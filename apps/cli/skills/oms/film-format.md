@@ -45,8 +45,8 @@ A motion is a look written down: `MOTION.md` (its rules), `tokens.json` (exact c
 
 ```tsx
 import {MotionScope} from '@motionhub/runtime';
-import tokens from './motions/@iamsuosi/plumb-line/tokens.json';
-import {Heading} from './motions/@iamsuosi/plumb-line/react/parts/heading.tsx';
+import tokens from './motions/@motionhub/plumb-line/tokens.json';
+import {Heading} from './motions/@motionhub/plumb-line/react/parts/heading.tsx';
 ```
 
 - A motion's own faces (its `react/fonts/`, when it ships them) are loaded for you before the film draws: set type with its `var(--font-<name>)`, never by a family name of your own. A motion that names faces it does not ship needs them declared from the project's files; `check` warns of any text, or any character of it, drawn in a face never loaded.
