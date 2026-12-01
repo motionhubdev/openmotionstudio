@@ -89,7 +89,9 @@ function stateGuard(dir: string): Plugin {
         return undefined;
       });
       build.onLoad({ filter: /.*/ }, async (args) => {
-        const path = fold(args.path);
+        // Both sides as the file system names them: on Windows a path may hold a short 8.3 name (RUNNER~1) that
+        // realpath writes out in full, so the module's path is resolved too before they are compared.
+        const path = fold(await realpath(args.path).catch(() => args.path));
         if (path === state || path.startsWith(state + sep)) return { errors: [{ text: STATE_IMPORT_ERROR }] };
         // A reference copied out of .motion-studio/ (a shell can) is still a reference.
         const same = bySize.size && isReferenceVideo(args.path) ? bySize.get((await stat(args.path)).size) : undefined;
