@@ -1,0 +1,18 @@
+{
+  "manifest": 0,
+  "kind": "model",
+  "id": "minimax",
+  "version": "1.0.0",
+  "name": "MiniMax",
+  "note": "Messages",
+  "order": 6,
+  "protocol": "anthropic",
+  "baseUrl": "https://api.minimax.io/anthropic",
+  "model": "MiniMax-M3",
+  "images": false,
+  "translations": {
+    "zh": {
+      "Messages": "Messages"
+    }
+  }
+}

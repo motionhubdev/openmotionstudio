@@ -189,6 +189,8 @@ export interface Providers {
   active: string | null;
   /** True where this machine has no keychain and keys are sealed with a fixed secret (Linux without a keyring). */
   weakKeyStorage: boolean;
+  /** What a provider can be made from: the model plugins' presets, in their order (ADR 0028). */
+  presets: ModelManifest[];
 }
 
 /** A provider to add (no id) or change. A key, when given, replaces the stored one. */
@@ -202,7 +204,7 @@ export interface ProviderInput {
   key?: string;
 }
 
-import type { PluginManifest } from './plugin';
+import type { ModelManifest, VoiceManifest } from './plugin';
 import type { Box, PickedElement, Tweakable } from './preview';
 
 /** A place the person marked on the picture, or a stretch of the timeline, sent with their next message. */
@@ -726,7 +728,7 @@ export interface StudioApi {
   /** The voice providers set up (ADR 0012), without their keys. */
   voices(): Promise<VoiceView[]>;
   /** The voice providers the Studio speaks through: its voice plugins' manifests, in their order (ADR 0028). */
-  voicePlugins(): Promise<PluginManifest[]>;
+  voicePlugins(): Promise<VoiceManifest[]>;
   /** Sets a voice provider up or changes it; a key, when given, replaces the stored one. */
   saveVoice(input: VoiceInput): Promise<VoiceView[]>;
   removeVoice(kind: VoiceKind): Promise<VoiceView[]>;

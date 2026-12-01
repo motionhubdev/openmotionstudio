@@ -9,6 +9,17 @@ import azure from '../../plugins/voice/azure/oms.json';
 import elevenlabs from '../../plugins/voice/elevenlabs/oms.json';
 import minimax from '../../plugins/voice/minimax/oms.json';
 import openai from '../../plugins/voice/openai/oms.json';
+// The model presets, likewise.
+import anthropicPreset from '../../plugins/model/anthropic/oms.json';
+import openrouterPreset from '../../plugins/model/openrouter/oms.json';
+import openaiPreset from '../../plugins/model/openai/oms.json';
+import deepseekPreset from '../../plugins/model/deepseek/oms.json';
+import geminiPreset from '../../plugins/model/gemini/oms.json';
+import minimaxPreset from '../../plugins/model/minimax/oms.json';
+import ollamaPreset from '../../plugins/model/ollama/oms.json';
+import lmstudioPreset from '../../plugins/model/lmstudio/oms.json';
+import customPreset from '../../plugins/model/custom/oms.json';
+const presets = [anthropicPreset, openrouterPreset, openaiPreset, deepseekPreset, geminiPreset, minimaxPreset, ollamaPreset, lmstudioPreset, customPreset];
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 let language = 'zh-CN';
@@ -17,7 +28,7 @@ let complete = true;
 let library: any[] = [];
 let created = 0;
 const listeners = new Set<() => void>();
-const providers = { active: 'test', weakKeyStorage: false, providers: [{id: 'test', name: 'English provider name', model: 'model-English', protocol: 'openai', baseUrl: 'https://example.com', images: true, hasKey: true, ready: true}] };
+const providers = { active: 'test', weakKeyStorage: false, presets, providers: [{id: 'test', name: 'English provider name', model: 'model-English', protocol: 'openai', baseUrl: 'https://example.com', images: true, hasKey: true, ready: true}] };
 const agents = {current: 'built-in', settings: {claude: {model: '', effort: '', fallbackModel: '', budgetUsd: null}, codex: {model: '', effort: ''}}, harnesses: [{kind: 'codex', name: 'Codex', state: 'signed-out', version: '1.0', hint: 'Sign in with your ChatGPT account'}]};
 let update: StudioUpdate = { installed: '0.1.0', available: null, dismissed: null, status: 'idle' };
 let automaticUpdates = true;

@@ -7,8 +7,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ app: { getAppPath: () => '' }, protocol: {}, safeStorage: {} }));
 
-const { loadPlugins } = await import('../plugins/registry');
-loadPlugins((await import('node:url')).fileURLToPath(new URL('../../../plugins/', import.meta.url)));
 const { clipKey, readNarration, voiceFilm, voiceOf } = await import('../narration');
 
 const ffmpeg = ffmpegStatic!;

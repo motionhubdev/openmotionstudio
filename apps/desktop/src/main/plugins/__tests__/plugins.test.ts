@@ -8,7 +8,7 @@ import { fromBase64, pack, toBase64, unpack, type HostMessage } from '../../../s
 import { Bridge, type HostSocket } from '../bridge';
 import { Gate } from '../gate';
 import { checkSettings, readManifest } from '../manifest';
-import { loadPlugins, pluginFile, voicePlugin, voicePlugins } from '../registry';
+import { loadPlugins, modelPresets, pluginFile, voicePlugin, voicePlugins } from '../registry';
 
 const source = fileURLToPath(new URL('../../../../plugins/', import.meta.url));
 const minimaxJson = () => JSON.parse(readFileSync(`${source}voice/minimax/oms.json`, 'utf8')) as Record<string, unknown>;
@@ -23,10 +23,33 @@ describe('the manifests', () => {
     expect(loaded.refused).toEqual([]);
     expect(voicePlugins().map((p) => p.id)).toEqual(['azure', 'elevenlabs', 'minimax', 'openai']);
     for (const plugin of voicePlugins()) expect(plugin.capabilities).toEqual(expect.arrayContaining(['speak', 'voices']));
+    // The presets settings.tsx held before slice 2, in the same order.
+    expect(modelPresets().map((p) => [p.name, p.protocol, p.baseUrl])).toEqual([
+      ['Anthropic', 'anthropic', 'https://api.anthropic.com'],
+      ['OpenRouter', 'openai', 'https://openrouter.ai/api/v1'],
+      ['OpenAI', 'openai', 'https://api.openai.com/v1'],
+      ['DeepSeek', 'openai', 'https://api.deepseek.com'],
+      ['Gemini', 'openai', 'https://generativelanguage.googleapis.com/v1beta/openai'],
+      ['MiniMax', 'anthropic', 'https://api.minimax.io/anthropic'],
+      ['Ollama', 'openai', 'http://localhost:11434/v1'],
+      ['LM Studio', 'openai', 'http://localhost:1234/v1'],
+      ['Custom', 'openai', 'https://'],
+    ]);
+  });
+
+  const presetJson = () => JSON.parse(readFileSync(`${source}model/deepseek/oms.json`, 'utf8')) as Record<string, unknown>;
+  it.each([
+    ['a protocol there is none of', { protocol: 'gemini' }, 'protocol must be'],
+    ['plain http beyond this machine', { baseUrl: 'http://api.deepseek.com' }, 'baseUrl must be'],
+    ['an address with a query', { baseUrl: 'https://api.deepseek.com/?k=1' }, 'baseUrl must be'],
+    ['a model name with a blank', { model: 'deep seek' }, 'model must be'],
+    ['a note with no Chinese', { note: 'Something new' }, 'has no Chinese'],
+  ])('refuses a preset with %s', (_what, change, said) => {
+    expect(() => readManifest({ ...presetJson(), ...change }, 'model/deepseek')).toThrow(said);
   });
 
   it.each([
-    ['a kind there is no plugin of', { kind: 'protocol' }, 'kind must be voice'],
+    ['a kind there is no plugin of', { kind: 'protocol' }, 'kind must be voice or model'],
     ['an id with capitals', { id: 'MiniMax' }, 'id must be'],
     ['code outside its folder', { main: '../index.js' }, 'main must be'],
     ['a host with a scheme', { hosts: ['https://api.minimax.io'] }, 'is not a host name'],

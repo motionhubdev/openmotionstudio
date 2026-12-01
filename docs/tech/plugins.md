@@ -1,6 +1,6 @@
 # Plugins
 
-> **Status:** Plan — slices 0 and 1 built · **Updated:** 2026-12-01
+> **Status:** Plan — slices 0 to 2 built · **Updated:** 2026-12-01
 
 How the Studio's voices, model presets, model protocols and skill move into its own plugin framework
 ([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)): the design, what each kind
@@ -14,7 +14,7 @@ Five slices, each one pull request that passes the gate and ships nothing half-m
 | --- | --- | --- | --- |
 | 0. Checks (done) | nothing; answered in a throwaway branch, results below | — | — |
 | 1. Framework and voices (built) | `voice.ts`, `recording.ts`'s transcription, `cleanVoice`, the voice form's fields, `oms voice` | 4 voices | `voicePlugins()` |
-| 2. Model presets | `PRESETS` in `settings.tsx` | none (data) | `modelPresets()` |
+| 2. Model presets (built) | `PRESETS` in `settings.tsx` | none (data) | none: `Providers.presets` |
 | 3. Model protocols | `agent/model.ts`, `agent/openai.ts`, `test-connection.ts` | 2 protocols | none |
 | 4. The skill | `film/film.md` | none (data) | none |
 
@@ -42,7 +42,7 @@ apps/desktop/plugins/
   voice/{azure,elevenlabs,minimax,openai}/       oms.json, index.ts
   voice/__tests__/                               each voice's code against recorded answers, with no key sent
   protocol/{anthropic,openai}/                   (slice 3)
-  model/{anthropic,openrouter,…,custom}/         (slice 2)
+  model/{anthropic,openrouter,…,custom}/         oms.json: a preset, data only
   skill/film/                                    (slice 4)
 apps/desktop/src/main/plugins/
   manifest.ts      reads and checks one oms.json, and a person's settings against it; pure
@@ -227,18 +227,21 @@ transcribe?(setup: Setup, flac: Uint8Array, language: string): Promise<Word[]>  
   select, a `pattern` a text field). Azure's "needs its region" becomes `"optional": false` with the same message.
 - `settings.json`'s `voices` and `keys.json`'s `voice:<id>` keep their keys; a v0.1 file is a test fixture.
 
-### Model preset (slice 2)
+### Model preset (slice 2, built)
 
 ```jsonc
-{ "manifest": 0, "kind": "model", "id": "deepseek", "name": "DeepSeek", "note": "Chat Completions",
-  "protocol": "openai", "baseUrl": "https://api.deepseek.com", "model": "deepseek-chat", "images": false,
+{ "manifest": 0, "kind": "model", "id": "deepseek", "version": "1.0.0", "name": "DeepSeek", "note": "Chat Completions",
+  "order": 4, "protocol": "openai", "baseUrl": "https://api.deepseek.com", "model": "deepseek-chat", "images": false,
   "translations": { "zh": { "Chat Completions": "Chat Completions" } } }
 ```
 
-The nine presets in `settings.tsx` become nine folders, in the order of an `order` field. `modelPresets()` returns them
-to the model form, which keeps everything else. A preset is copied into `settings.json` when the person saves it, so a
-preset changed in a later release changes nothing set up. A preset naming a protocol the registry lacks is refused at
-load.
+The nine presets that were `PRESETS` in `settings.tsx` are nine folders in `plugins/model/`, in the same order and
+words; a data plugin is its manifest alone, copied by the build. They reach the renderer on `Providers.presets`, the
+reply Settings already has, so no IPC method was added and the form has them as it opens. A preset is copied into
+`settings.json` when the person saves a provider from it, so a preset changed in a later release changes nothing set
+up. `manifest.ts` refuses a preset whose protocol is not `anthropic` or `openai` (slice 3 reads them from the
+registry), whose address is neither `https` nor plain `http` on this machine (or carries a query), whose model has
+a blank, or whose note has no Chinese.
 
 ### Protocol (slice 3)
 
@@ -322,9 +325,11 @@ Built as above. Beyond the plan: the links a host answered with (MiniMax's CDN),
 (slice 0 measured Windows only), which waits for those machines; and a page's own Diagnostics entry for a refused
 plugin, which `main.log` covers.
 
-### Slice 2: model presets (about 2 days)
+### Slice 2: model presets (built, 2026-12-01)
 
-`model/*/oms.json`, `modelPresets()`, the model form reading it, `PRESETS` deleted, translations.
+`model/*/oms.json`, `Providers.presets`, the model form reading it, `PRESETS` deleted, the notes' Chinese moved into
+the manifests. Every suite now reads the plugins from source in one Vitest setup file
+(`src/main/plugins/__tests__/setup.ts`).
 
 ### Slice 3: model protocols (about 1 week)
 

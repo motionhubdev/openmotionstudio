@@ -2,7 +2,7 @@
 // answers and errors in, every message checked before anything uses it, and the sockets a plugin asks for opened by
 // the host (through the gate) and relayed. The same for Electron's MessagePort and oms's DevTools binding.
 
-import { pack, unpack, type HostMessage, type PageMessage, type PluginManifest } from '../../shared/plugin';
+import { pack, unpack, type HostMessage, type PageMessage, type VoiceManifest } from '../../shared/plugin';
 import type { Gate } from './gate';
 
 /** How a host reaches its page: a message out, and each message in handed to `receive`. */
@@ -25,7 +25,7 @@ export type OpenSocket = (url: string, headers: Record<string, string>) => HostS
 
 /** A plugin's code as a host runs it: one call, its key held for it. */
 export interface PluginHost {
-  call(plugin: PluginManifest, method: string, args: unknown[], key: string, deadlineMs: number): Promise<unknown>;
+  call(plugin: VoiceManifest, method: string, args: unknown[], key: string, deadlineMs: number): Promise<unknown>;
 }
 
 /** The longest message a page may send, in characters: a 50 MB clip as base64 and room around it. */

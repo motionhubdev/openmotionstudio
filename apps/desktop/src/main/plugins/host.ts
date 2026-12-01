@@ -7,7 +7,7 @@
 import { BrowserWindow, MessageChannelMain, net, session, type Session } from 'electron';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { HostMessage, PluginManifest } from '../../shared/plugin';
+import type { HostMessage, VoiceManifest } from '../../shared/plugin';
 import { Bridge, type HostSocket, type PluginHost } from './bridge';
 import { Gate } from './gate';
 import { pluginFile } from './registry';
@@ -23,7 +23,7 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 /** What the page's request carries that the vendor is not sent: the host speaks for it. */
 const DROPPED = new Set(['origin', 'referer', 'cookie', 'host', 'content-length']);
 
-const pageOrigin = (plugin: PluginManifest) => `${PLUGIN_SCHEME}://${plugin.kind}.${plugin.id}`;
+const pageOrigin = (plugin: VoiceManifest) => `${PLUGIN_SCHEME}://${plugin.kind}.${plugin.id}`;
 
 /** The page: only the Studio's script, which imports the plugin's code. */
 const PAGE = '<!doctype html><meta charset="utf-8"><title>Plugin</title><script type="module" src="host.js"></script>';
@@ -53,7 +53,7 @@ export class ElectronPluginHost implements PluginHost {
     private readonly openSocket: (url: string, headers: Record<string, string>) => HostSocket = nodeSocket,
   ) {}
 
-  async call(plugin: PluginManifest, method: string, args: unknown[], key: string, deadlineMs: number): Promise<unknown> {
+  async call(plugin: VoiceManifest, method: string, args: unknown[], key: string, deadlineMs: number): Promise<unknown> {
     const name = `${plugin.kind}:${plugin.id}`;
     const recent = (this.crashes.get(name) ?? []).filter((t) => Date.now() - t < 60_000);
     if (recent.length >= CRASHES) throw new Error(`${plugin.name} stopped too often and is off until the Studio restarts.`);
@@ -77,7 +77,7 @@ export class ElectronPluginHost implements PluginHost {
     for (const name of [...this.pages.keys()]) this.close(name);
   }
 
-  private gate(plugin: PluginManifest): Gate {
+  private gate(plugin: VoiceManifest): Gate {
     const name = `${plugin.kind}:${plugin.id}`;
     let gate = this.gates.get(name);
     if (!gate) this.gates.set(name, (gate = new Gate(plugin)));
@@ -98,7 +98,7 @@ export class ElectronPluginHost implements PluginHost {
     );
   }
 
-  private page(plugin: PluginManifest): Promise<Page> {
+  private page(plugin: VoiceManifest): Promise<Page> {
     const name = `${plugin.kind}:${plugin.id}`;
     let page = this.pages.get(name);
     if (!page) {
@@ -112,7 +112,7 @@ export class ElectronPluginHost implements PluginHost {
     return page;
   }
 
-  private async open(plugin: PluginManifest, name: string): Promise<Page> {
+  private async open(plugin: VoiceManifest, name: string): Promise<Page> {
     const ses = this.session(plugin, name);
     const win = new BrowserWindow({
       show: false,
@@ -159,7 +159,7 @@ export class ElectronPluginHost implements PluginHost {
   }
 
   /** The plugin's own session: its files on oms-plugin:, its HTTPS through the gate, nothing else. Set up once. */
-  private session(plugin: PluginManifest, name: string): Session {
+  private session(plugin: VoiceManifest, name: string): Session {
     const ses = session.fromPartition(`plugin:${name}`, { cache: false });
     if (this.sessions.has(name)) return ses;
     this.sessions.add(name);

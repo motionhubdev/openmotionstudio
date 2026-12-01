@@ -1,12 +1,11 @@
 import { fileURLToPath } from 'node:url';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { loadPlugins } from '../../desktop/src/main/plugins/registry';
 import { recordingReport, renderStages, voiceSetup } from '../worker';
 
-// The voices from their source, as a pack carries them built in dist/resources/plugins/.
-beforeAll(() => {
-  loadPlugins(fileURLToPath(new URL('../../desktop/plugins/', import.meta.url)));
-});
+// The worker reads its packed plugins (dist/resources/plugins/) when it loads, which a test has none of: the setup's
+// copy, read from source, again.
+loadPlugins(fileURLToPath(new URL('../../desktop/plugins/', import.meta.url)));
 
 describe('renderStages', () => {
   it('draws with a Chrome a core, as memory allows, and at most eight', () => {

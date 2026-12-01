@@ -2,17 +2,12 @@ import ffmpegStatic from 'ffmpeg-static';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FilmInfo } from '../../shared/preview';
 import type { PluginHost } from '../plugins/bridge';
-import { loadPlugins } from '../plugins/registry';
 import { alignLines, captionWords, languageOf, voiceRecording } from '../recording';
 import type { Word } from '../voice';
 
-beforeAll(() => {
-  loadPlugins(fileURLToPath(new URL('../../../plugins/', import.meta.url)));
-});
 
 const ffmpeg = ffmpegStatic as unknown as string;
 let dir: string;

@@ -1,7 +1,6 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // A stand-in keychain: sealing reverses the text, so a sealed key never equals the key.
@@ -15,8 +14,6 @@ vi.mock('electron', () => ({
 }));
 
 const { ProviderStore } = await import('../providers');
-const { loadPlugins } = await import('../plugins/registry');
-loadPlugins(fileURLToPath(new URL('../../../plugins/', import.meta.url)));
 
 const KEY = 'sk-ant-secret-0123456789';
 const WIRE = { protocol: 'anthropic' as const, images: true };

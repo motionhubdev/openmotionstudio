@@ -2,15 +2,9 @@
 // host and never to the plugin's code, and what the plugin answers checked before it is kept. The plugins' own code is
 // tested beside them (plugins/voice/__tests__/).
 
-import { fileURLToPath } from 'node:url';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { PluginHost } from '../plugins/bridge';
-import { loadPlugins } from '../plugins/registry';
 import { speak, transcribe, voicesOf } from '../voice';
-
-beforeAll(() => {
-  loadPlugins(fileURLToPath(new URL('../../../plugins/', import.meta.url)));
-});
 
 /** A host that answers every call with `value`, and keeps what it was asked. */
 function host(value: unknown) {

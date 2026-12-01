@@ -5,12 +5,12 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
-import type { PluginManifest } from '../../shared/plugin';
+import type { AnyManifest, ModelManifest, VoiceManifest } from '../../shared/plugin';
 import { readManifest } from './manifest';
 
 export interface Loaded {
   dir: string;
-  plugins: PluginManifest[];
+  plugins: AnyManifest[];
   /** The folders left out, and why. */
   refused: { folder: string; reason: string }[];
 }
@@ -19,7 +19,7 @@ let loaded: Loaded | null = null;
 
 /** Reads every plugin under `dir`, replacing what was read before. */
 export function loadPlugins(dir: string): Loaded {
-  const plugins: PluginManifest[] = [];
+  const plugins: AnyManifest[] = [];
   const refused: Loaded['refused'] = [];
   for (const kind of existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()) : []) {
     // A kind's tests sit beside its plugins in the source (plugins/voice/__tests__), never in a build.
@@ -45,26 +45,29 @@ function current(): Loaded {
 }
 
 /** The voice plugins, in their order. */
-export const voicePlugins = (): PluginManifest[] => current().plugins.filter((p) => p.kind === 'voice');
+export const voicePlugins = (): VoiceManifest[] => current().plugins.filter((p): p is VoiceManifest => p.kind === 'voice');
+
+/** The model presets, in their order: what a provider can be made from. */
+export const modelPresets = (): ModelManifest[] => current().plugins.filter((p): p is ModelManifest => p.kind === 'model');
 
 /** The voice plugin `id`, if the Studio has one by that id. */
-export const voicePlugin = (id: unknown): PluginManifest | undefined => voicePlugins().find((p) => p.id === id);
+export const voicePlugin = (id: unknown): VoiceManifest | undefined => voicePlugins().find((p) => p.id === id);
 
 /** The voice plugin `id`, or an error naming the voices there are. */
-export function requireVoice(id: unknown): PluginManifest {
+export function requireVoice(id: unknown): VoiceManifest {
   const found = voicePlugin(id);
   if (!found) throw new Error(`Not a voice provider: ${String(id)}. The Studio speaks through ${voicePlugins().map((p) => p.name).join(', ')}.`);
   return found;
 }
 
 /** The voices that transcribe a person's own recording, in their order. */
-export const transcribers = (): PluginManifest[] => voicePlugins().filter((p) => p.capabilities.includes('transcribe'));
+export const transcribers = (): VoiceManifest[] => voicePlugins().filter((p) => p.capabilities.includes('transcribe'));
 
 /** The folder a plugin's files are in. */
-export const pluginFolder = (plugin: PluginManifest): string => join(current().dir, plugin.kind, plugin.id);
+export const pluginFolder = (plugin: Pick<AnyManifest, 'kind' | 'id'>): string => join(current().dir, plugin.kind, plugin.id);
 
 /** `name` in the plugin's folder, as its real path, or null if it is not there or leads out of the folder. */
-export async function pluginFile(plugin: PluginManifest, name: string): Promise<string | null> {
+export async function pluginFile(plugin: VoiceManifest, name: string): Promise<string | null> {
   try {
     const root = await realpath(pluginFolder(plugin));
     const file = await realpath(join(root, name));

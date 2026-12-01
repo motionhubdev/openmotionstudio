@@ -11,7 +11,7 @@ import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import type { StudioPreferences, AgentSettings, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceView } from '../shared/api';
 import { checkSettings } from './plugins/manifest';
-import { requireVoice, voicePlugins } from './plugins/registry';
+import { modelPresets, requireVoice, voicePlugins } from './plugins/registry';
 import type { VoiceSetup } from './voice';
 import { CLAUDE_EFFORTS } from './agent/harness';
 
@@ -248,7 +248,7 @@ export class ProviderStore {
       hasKey: p.id in keys,
       ready: p.id in keys || isLocal(p.baseUrl),
     }));
-    return { providers, active: settings.active, weakKeyStorage: weakKeyStorage() };
+    return { providers, active: settings.active, weakKeyStorage: weakKeyStorage(), presets: modelPresets() };
   }
 
   /** Adds a provider (no id) or changes one; a key, when given, replaces the stored one. */

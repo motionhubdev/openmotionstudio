@@ -5,8 +5,10 @@
 /** The only manifest version there is. */
 export const MANIFEST_VERSION = 0;
 
+import type { Protocol } from './api';
+
 /** The kinds built so far: a kind exists only with the plugins it already has (ADR 0028). */
-export type PluginKind = 'voice';
+export type PluginKind = 'voice' | 'model';
 
 /** What a voice plugin's code can do: every one speaks and lists voices; some transcribe a recording. */
 export type VoiceCapability = 'speak' | 'voices' | 'transcribe';
@@ -37,7 +39,7 @@ export interface PluginCredential {
   env: string;
 }
 
-export interface PluginManifest {
+export interface VoiceManifest {
   manifest: typeof MANIFEST_VERSION;
   kind: PluginKind;
   id: string;
@@ -60,8 +62,34 @@ export interface PluginManifest {
   translations: { zh: Record<string, string> };
 }
 
+/**
+ * A model preset (docs/tech/plugins.md, slice 2): where a service is reached and over which protocol, as data. It is
+ * copied into settings.json when the person adds a provider from it, and is theirs from then on.
+ */
+export interface ModelManifest {
+  manifest: typeof MANIFEST_VERSION;
+  kind: 'model';
+  id: string;
+  version: string;
+  /** The service's name, given to the provider made from it: never translated. */
+  name: string;
+  /** What the preset's button says beneath its name. */
+  note: string;
+  order: number;
+  protocol: Protocol;
+  baseUrl: string;
+  /** The model it starts with; empty where the service renames its models often, for the person to name. */
+  model: string;
+  /** Whether its models read pictures. */
+  images: boolean;
+  translations: { zh: Record<string, string> };
+}
+
+/** Every plugin the registry reads. */
+export type AnyManifest = VoiceManifest | ModelManifest;
+
 /** A plugin's string as the person reads it: its Chinese when the interface is Chinese and the plugin has one. */
-export const pluginText = (plugin: Pick<PluginManifest, 'translations'>, text: string, chinese: boolean): string =>
+export const pluginText = (plugin: Pick<AnyManifest, 'translations'>, text: string, chinese: boolean): string =>
   (chinese && plugin.translations.zh[text]) || text;
 
 // What a voice plugin's code is given and answers.

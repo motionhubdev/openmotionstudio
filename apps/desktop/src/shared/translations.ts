@@ -522,8 +522,6 @@ export const zh: Record<string, string> = {
   "Finish signing in in your browser; this waits for it.": "请在浏览器中完成登录，此处会等待登录结果。",
   "This system has no keychain, so keys are kept with a fixed secret any program on it could open.": "系统没有可用的钥匙串，密钥将使用固定密钥加密，本机其他程序可能读取它们。",
   "The model's id at this service": "该服务中的模型 ID",
-  "This computer, no key": "本机服务，无需密钥",
-  "Any compatible server": "任意兼容服务",
   "Custom": "自定义",
   "Stored: leave empty to keep it": "已保存，留空即可保留",
   "List the voices first": "请先获取音色列表",

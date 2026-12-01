@@ -34,6 +34,7 @@ for (const kind of await readdir(source, { withFileTypes: true })) {
     const manifest = JSON.parse(await readFile(join(from, 'oms.json'), 'utf8'));
     await mkdir(to, { recursive: true });
     await cp(join(from, 'oms.json'), join(to, 'oms.json'));
-    await build({ ...page, entryPoints: [join(from, manifest.main.replace(/\.js$/, '.ts'))], outfile: join(to, manifest.main), plugins: [noNode] });
+    // A data plugin (a model preset) is its manifest alone.
+    if (manifest.main) await build({ ...page, entryPoints: [join(from, manifest.main.replace(/\.js$/, '.ts'))], outfile: join(to, manifest.main), plugins: [noNode] });
   }
 }

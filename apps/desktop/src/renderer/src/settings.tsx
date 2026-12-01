@@ -27,24 +27,14 @@ import type {
   WorkspaceSettings,
 } from '../../shared/api';
 import { reason } from './reason';
-import { pluginText, type PluginManifest } from '../../shared/plugin';
+import { pluginText, type ModelManifest, type VoiceManifest } from '../../shared/plugin';
 
-type Preset = Omit<ProviderInput, 'key'> & { note: string };
 
-/** Where each service is reached. A model left empty is the person's to name: services rename theirs often. */
-const PRESETS: Preset[] = [
-  { note: 'Messages', name: 'Anthropic', protocol: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'claude-opus-5-5', images: true },
-  { note: 'Chat Completions', name: 'OpenRouter', protocol: 'openai', baseUrl: 'https://openrouter.ai/api/v1', model: '', images: true },
-  { note: 'Chat Completions', name: 'OpenAI', protocol: 'openai', baseUrl: 'https://api.openai.com/v1', model: '', images: true },
-  { note: 'Chat Completions', name: 'DeepSeek', protocol: 'openai', baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat', images: false },
-  { note: 'Chat Completions', name: 'Gemini', protocol: 'openai', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: '', images: true },
-  { note: 'Messages', name: 'MiniMax', protocol: 'anthropic', baseUrl: 'https://api.minimax.io/anthropic', model: 'MiniMax-M3', images: false },
-  { note: 'This computer, no key', name: 'Ollama', protocol: 'openai', baseUrl: 'http://localhost:11434/v1', model: '', images: false },
-  { note: 'This computer, no key', name: 'LM Studio', protocol: 'openai', baseUrl: 'http://localhost:1234/v1', model: '', images: false },
-  { note: 'Any compatible server', name: 'Custom', protocol: 'openai', baseUrl: 'https://', model: '', images: true },
-];
-
-const fromPreset = ({ note: _, ...preset }: Preset): ProviderInput => ({ ...preset, key: '' });
+/** A provider to add, from a model plugin's preset: copied, and the person's from then on. */
+const fromPreset = (preset: ModelManifest): ProviderInput => ({ name: preset.name, protocol: preset.protocol, baseUrl: preset.baseUrl, model: preset.model, images: preset.images, key: '' });
+/** A form for a server of the person's own, before any preset is read (none is missing in a build). */
+const NO_PRESET: ProviderInput = { name: '', protocol: 'openai', baseUrl: 'https://', model: '', images: true, key: '' };
+const fromFirstPreset = (presets: ModelManifest[]): ProviderInput => (presets[0] ? fromPreset(presets[0]) : NO_PRESET);
 const fromView = (p: ProviderView): ProviderInput => ({ id: p.id, name: p.name, protocol: p.protocol, baseUrl: p.baseUrl, model: p.model, images: p.images, key: '' });
 
 const initials = (name: string) =>
@@ -58,7 +48,7 @@ const initials = (name: string) =>
 const SAMPLE = { zh: '热量从高处流向低处，除非你推它一把。', en: 'Heat moves downhill, unless you push it.' };
 
 /** A plugin's settings as the form starts them: the person's saved ones, else each one's default. */
-const startSettings = (plugin: PluginManifest, view: VoiceView | undefined): Record<string, string> =>
+const startSettings = (plugin: VoiceManifest, view: VoiceView | undefined): Record<string, string> =>
   Object.fromEntries(Object.entries(plugin.settings).map(([name, s]) => [name, view?.settings[name] ?? s.default ?? '']));
 
 /** A voice provider (its plugin): how to get its key, the key and what else it needs, a voice to hear, and what a film writes for it. */
@@ -67,7 +57,7 @@ function VoicePane({
   view,
   onVoices,
 }: {
-  plugin: PluginManifest;
+  plugin: VoiceManifest;
   view: VoiceView | undefined;
   onVoices(voices: VoiceView[]): void;
   onClose(): void;
@@ -669,7 +659,7 @@ export function Settings({
   onChange(p: Providers): void;
   onClose(): void;
 }) {
-  const { t, t: tr } = usePreferences();
+  const { t, t: tr, chinese } = usePreferences();
   const page = useRef<HTMLDivElement>(null);
   const dirty = useRef(false);
   function setDirty(value: boolean) {
@@ -723,7 +713,7 @@ export function Settings({
   const [shown, setShown] = useState<OutsideKind | null>(agent ?? null);
   /** The voice providers set up, and which one is open in the right pane, if any. */
   const [voices, setVoices] = useState<VoiceView[] | null>(null);
-  const [voicePlugins, setVoicePlugins] = useState<PluginManifest[]>([]);
+  const [voicePlugins, setVoicePlugins] = useState<VoiceManifest[]>([]);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [agentError, setAgentError] = useState('');
   const [voiceShown, setVoiceShown] = useState<VoiceKind | null>(voice ?? null);
@@ -756,7 +746,7 @@ export function Settings({
   const shownVoice = voicePlugins.find((p) => p.id === voiceShown);
   const harness = agents?.harnesses.find((h) => h.kind === shown) ?? (section === 'agents' ? agents?.harnesses[0] : undefined);
   const first = providers.providers.find((p) => p.id === providers.active) ?? providers.providers[0];
-  const [form, setForm] = useState<ProviderInput>(first ? fromView(first) : fromPreset(PRESETS[0]!));
+  const [form, setForm] = useState<ProviderInput>(first ? fromView(first) : fromFirstPreset(providers.presets));
   const [preset, setPreset] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [test, setTest] = useState<ProviderTest | 'testing' | null>(null);
@@ -800,7 +790,7 @@ export function Settings({
     const next = await run(() => window.studio.removeProvider(id));
     if (next) {
       const other = next.providers.find((p) => p.id === next.active) ?? next.providers[0];
-      select(other ? fromView(other) : fromPreset(PRESETS[0]!));
+      select(other ? fromView(other) : fromFirstPreset(providers.presets));
     }
   }
 
@@ -840,7 +830,7 @@ export function Settings({
 
   function discardAndContinue(target: HTMLElement) {
     const saved = providers.providers.find((p) => p.id === form.id);
-    setForm(saved ? fromView(saved) : fromPreset(PRESETS[0]!));
+    setForm(saved ? fromView(saved) : fromFirstPreset(providers.presets));
     setReload((n) => n + 1);
     continueNavigation(target);
   }
@@ -974,7 +964,7 @@ export function Settings({
             className={`provider-row add${form.id || shown || voiceShown ? '' : ' selected'}`}
             onClick={() => {
               setPreset(0);
-              select(fromPreset(PRESETS[0]!));
+              select(fromFirstPreset(providers.presets));
             }}
           >
             <Plus size={14} /> <Translated text="Add a provider" />
@@ -1084,7 +1074,7 @@ export function Settings({
           {!form.id && (
             <fieldset className="presets">
               <legend className="label"><Translated text="Service" /></legend>
-              {PRESETS.map((p, i) => (
+              {providers.presets.map((p, i) => (
                 <button
                   key={p.name}
                   type="button"
@@ -1097,7 +1087,7 @@ export function Settings({
                   }}
                 >
                   <strong>{tr(p.name)}</strong>
-                  <span>{tr(p.note)}</span>
+                  <span>{pluginText(p, p.note, chinese)}</span>
                 </button>
               ))}
             </fieldset>

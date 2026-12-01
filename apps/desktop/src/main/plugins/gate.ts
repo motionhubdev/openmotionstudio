@@ -8,7 +8,7 @@
 //
 // Pure: no Electron, no network, so the Studio, oms and the tests share it.
 
-import type { PluginManifest } from '../../shared/plugin';
+import type { VoiceManifest } from '../../shared/plugin';
 
 /** How many links a plugin may be holding from its hosts' answers at once. */
 const MAX_OFFERED = 64;
@@ -20,7 +20,7 @@ export class Gate {
   private holders = 0;
   private readonly offered = new Set<string>();
 
-  constructor(readonly plugin: PluginManifest) {}
+  constructor(readonly plugin: VoiceManifest) {}
 
   /** Whether `host` (a name, no port) is one the manifest names. */
   named(host: string): boolean {

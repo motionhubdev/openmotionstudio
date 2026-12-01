@@ -81,7 +81,8 @@ apps/desktop/
                        bridge (plugin.ts), and the interface's messages in Chinese (i18n.ts, translations.ts)
   src/renderer/        React UI
   plugins/             the Studio's plugins, by kind: voice/{azure,elevenlabs,minimax,openai}/, each an oms.json and
-                       its code, built into resources/plugins/ by scripts/build-plugins.mjs (ADR 0028)
+                       its code, and model/<preset>/, an oms.json each; built into resources/plugins/ by
+                       scripts/build-plugins.mjs (ADR 0028)
 apps/cli/
   oms.mjs              the `oms` command (`@motionhub/oms`): install the skill, init, check, still, render, player,
                        preview, sound, motion, font, voice
@@ -371,7 +372,8 @@ Two protocols, every provider a preset over one of them:
   No `max_tokens` is sent, since servers' ceilings differ; a reply cut off at the server's is reported.
 - A provider is `{id, name, protocol, baseUrl, model, images}` in `settings.json` in the app's userData, with the active
   one. `images` says whether the model reads pictures: without it, a still reaches the model as its caption only. The
-  presets are Anthropic, OpenRouter, OpenAI, DeepSeek, Gemini (its compatible endpoint), MiniMax, Ollama and LM Studio;
+  presets are Anthropic, OpenRouter, OpenAI, DeepSeek, Gemini (its compatible endpoint), MiniMax, Ollama and LM Studio,
+  each a model plugin in `plugins/model/` ([plugins](plugins.md)) that Settings receives on `Providers.presets`;
   where a service renames its models often, the model is left for the person to name.
 - A key is sealed with Electron's `safeStorage` (the OS keychain's secret) and kept as ciphertext in `keys.json` beside
   the settings, opened only for a call, and never sent to the renderer. On Linux without a keyring Electron seals with a

@@ -13,7 +13,7 @@ import type { Reference, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceS
 import type { FilmInfo } from '../../shared/preview';
 import { onSilence } from './preview';
 import { reason } from './reason';
-import { pluginText, type PluginManifest } from '../../shared/plugin';
+import { pluginText, type VoiceManifest } from '../../shared/plugin';
 
 /** What a voice says when heard: the film's own first line, cut short, else a sentence in its language. */
 export function sampleText(lines: { text: string }[], language?: string): string {
@@ -49,7 +49,7 @@ function VoicePicker({
 }: {
   providers: VoiceSetUp[];
   /** The voice plugins, for their names. */
-  plugins: PluginManifest[];
+  plugins: VoiceManifest[];
   /** The film's voice as it writes it, `provider:voice`, if it has one. */
   current: string | undefined;
   sample: string;
@@ -238,7 +238,7 @@ export function VoiceView({
 }) {
   const { t: tr, chinese } = usePreferences();
   const [voices, setVoices] = useState<VoiceSetUp[] | null>(null);
-  const [plugins, setPlugins] = useState<PluginManifest[]>([]);
+  const [plugins, setPlugins] = useState<VoiceManifest[]>([]);
   const [progress, setProgress] = useState<{ done: number; of: number } | null>(null);
   const [voiced, setVoiced] = useState<VoicedFilm | null>(null);
   const [error, setError] = useState<string | null>(null);
