@@ -115,10 +115,11 @@ Studio.
 
 ### The project motion
 
-A one-file motion: front matter with `spec: motion/0.7`, `name` and `tokens` (at least one colour and one face,
-measured from the reference's frames, or the person's own brand when they give one), then the five sections. It
-describes the look, never this film (SPEC §5): the reference's shots stay in `shots.md`. The film draws in it like any
-project motion.
+A one-file motion: front matter with `spec` (the newest the Studio's `@motionhub/cli` checks: `motion/0.5` with 0.8.1,
+where one-file motions began), `name` and `tokens` (at least one colour and one face, measured from the reference's
+frames, or the person's own brand when they give one), then the five sections. It describes the look, never this
+film (SPEC §5): the reference's shots stay in `shots.md`. The film draws in it like any project motion, and
+`checkMotion` from `@motionhub/cli` (with `hub: false`) is what says it is valid.
 
 ## The main process
 
