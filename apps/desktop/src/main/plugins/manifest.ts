@@ -1,7 +1,7 @@
 // A plugin's oms.json, read and checked (docs/tech/plugins.md, "The manifest"): what it may say, and the settings a
 // person gives it checked against what it says. Pure: no disk, no Electron, so oms and the tests use it as it is.
 
-import { MANIFEST_VERSION, type AnyManifest, type ModelManifest, type PluginSetting, type ProtocolManifest, type VoiceCapability, type VoiceManifest } from '../../shared/plugin';
+import { MANIFEST_VERSION, type AnyManifest, type ModelManifest, type PluginSetting, type ProtocolManifest, type SkillManifest, type VoiceCapability, type VoiceManifest } from '../../shared/plugin';
 
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** A host a plugin names: a lowercase name with a dot, or `*.` and one. No scheme, path, port or address. */
@@ -22,6 +22,7 @@ export function readManifest(json: unknown, where: string): AnyManifest {
   try {
     if (json && typeof json === 'object' && (json as { kind?: unknown }).kind === 'model') return checkModel(json as Record<string, unknown>);
     if (json && typeof json === 'object' && (json as { kind?: unknown }).kind === 'protocol') return checkProtocol(json as Record<string, unknown>);
+    if (json && typeof json === 'object' && (json as { kind?: unknown }).kind === 'skill') return checkSkill(json as Record<string, unknown>);
     return check(json);
   } catch (error) {
     if (error instanceof Refusal) throw new Error(`${where}/oms.json: ${error.message}.`);
@@ -33,7 +34,7 @@ function check(json: unknown): VoiceManifest {
   if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Refusal('it is not an object');
   const m = json as Record<string, unknown>;
   if (m.manifest !== MANIFEST_VERSION) throw new Refusal(`manifest must be ${MANIFEST_VERSION}`);
-  if (m.kind !== 'voice') throw new Refusal('kind must be voice, model or protocol');
+  if (m.kind !== 'voice') throw new Refusal('kind must be voice, model, protocol or skill');
   if (typeof m.id !== 'string' || !ID.test(m.id)) throw new Refusal('id must be lowercase letters, digits and dashes');
   if (typeof m.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(m.version)) throw new Refusal('version must be as 1.0.0');
   const name = text(m.name, 'name', 60);
@@ -93,6 +94,17 @@ function check(json: unknown): VoiceManifest {
     guide: { steps, link, linkLabel },
     translations: { zh: zh as Record<string, string> },
   };
+}
+
+/** A skill: its text, a Markdown file in its folder. */
+function checkSkill(m: Record<string, unknown>): SkillManifest {
+  if (m.manifest !== MANIFEST_VERSION) throw new Refusal(`manifest must be ${MANIFEST_VERSION}`);
+  if (typeof m.id !== 'string' || !ID.test(m.id)) throw new Refusal('id must be lowercase letters, digits and dashes');
+  if (typeof m.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(m.version)) throw new Refusal('version must be as 1.0.0');
+  const name = text(m.name, 'name', 60);
+  const file = text(m.file, 'file');
+  if (!/^[\w.-]+(\/[\w.-]+)*\.md$/.test(file) || file.split('/').includes('..')) throw new Refusal('file must be a .md file inside the plugin');
+  return { manifest: MANIFEST_VERSION, kind: 'skill', id: m.id, version: m.version, name, file };
 }
 
 /**

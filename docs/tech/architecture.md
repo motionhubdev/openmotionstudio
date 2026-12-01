@@ -40,7 +40,8 @@ apps/desktop/
     assets.ts          images, fonts and sounds the person picks, copied into the project's media/ without
                        overwriting, and the list of what media/ holds
     film/
-      film.ts          film.tsx: start one, bundle it with esbuild on every change; film.md is the agent's skill
+      film.ts          film.tsx: start one, bundle it with esbuild on every change; the agent's skill, read from
+                       the film skill plugin (plugins/skill/film/SKILL.md)
       preview.ts       the oms-preview: scheme the film's page, the Studio's preview scripts, the film's bundle and
                        the project's own files are served on
       serve.ts         those files and their policy, without Electron, for the scheme and for the stills' Chrome
@@ -81,9 +82,9 @@ apps/desktop/
   src/shared/          what both sides agree on: StudioApi, the preview bridge's messages, the plugins' manifest and
                        bridge (plugin.ts), and the interface's messages in Chinese (i18n.ts, translations.ts)
   src/renderer/        React UI
-  plugins/             the Studio's plugins, by kind: voice/{azure,elevenlabs,minimax,openai}/, each an oms.json and
-                       its code, and model/<preset>/, an oms.json each; built into resources/plugins/ by
-                       scripts/build-plugins.mjs (ADR 0028)
+  plugins/             the Studio's plugins, by kind (ADR 0028, [plugins](plugins.md)): voice/ and protocol/, an oms.json
+                       and code each; model/, a preset's oms.json each; skill/film/, the agent's skill; built into
+                       resources/plugins/ by scripts/build-plugins.mjs
 apps/cli/
   oms.mjs              the `oms` command (`@motionhub/oms`): install the skill, init, check, still, render, player,
                        preview, sound, motion, font, voice
@@ -320,7 +321,7 @@ Two ways out, both from the top bar's Export: an MP4 (above), and, from the menu
 A loop of our own ([ADR 0003](../adr/0003-a-built-in-agent-on-the-persons-own-model.md)): the model is called with the
 conversation and the tools, tool calls are executed in `main`, their results appended, until the model ends its turn.
 
-- **Context** (built): the skill (`film/film.md`: the film's format, how to draw in a motion, how to work) as the system
+- **Context** (built): the skill (the film skill plugin, `plugins/skill/film/SKILL.md`: the film's format, how to draw in a motion, how to work) as the system
   prompt. The agent finds the project's files and
   motions with its tools.
 - **Marks** (built): the person picks an element on the picture, drags out a region, or drags along the timeline's
@@ -478,7 +479,7 @@ panels, built and planned, each a projection of the project:
   be readable or the flash limit; motion authors write their rules on that line.
 - **Where plugin code runs** (ADR 0028): a sandboxed page with only its manifest's hosts and no key, never the main
   process, for the Studio's own plugins as for any later one. The manifest and the bridge's messages are not a
-  contract yet and may change in any release; [plugins](plugins.md) is the plan.
+  contract yet and may change in any release; [plugins](plugins.md) is how it is built.
 
 Cheap to change at any time: every panel, the layout, the skills' wording (within ADR 0026), the presets.
 

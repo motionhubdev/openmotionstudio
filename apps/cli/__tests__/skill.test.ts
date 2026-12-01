@@ -6,7 +6,7 @@ const at = (path: string) => readFile(new URL(path, import.meta.url), 'utf8');
 // `npx skills add` copies skills/oms from the repository as it is, so the film format the skill reads is committed there,
 // and must be the Studio's own (build-cli.mjs writes it).
 it("carries the Studio's film format whole, as the Studio's agent has it", async () => {
-  const guide = await at('../../desktop/src/main/film/film.md');
+  const guide = await at('../../desktop/plugins/skill/film/SKILL.md');
   const format = guide.slice(guide.indexOf('# The film'), guide.indexOf('# How you work'));
   expect(guide.indexOf('# The film')).toBeGreaterThanOrEqual(0);
   expect(guide.indexOf('# How you work')).toBeGreaterThan(guide.indexOf('# The film'));

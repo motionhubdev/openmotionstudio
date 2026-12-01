@@ -1,0 +1,8 @@
+{
+  "manifest": 0,
+  "kind": "skill",
+  "id": "film",
+  "version": "1.0.0",
+  "name": "Film",
+  "file": "SKILL.md"
+}

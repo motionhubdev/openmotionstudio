@@ -1,14 +1,14 @@
 # Plugins
 
-> **Status:** Plan — slices 0 to 3 built · **Updated:** 2026-12-01
+> **Status:** Current · **Updated:** 2026-12-01
 
-How the Studio's voices, model presets, model protocols and skill move into its own plugin framework
-([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)): the design, what each kind
-becomes, and the order of work, before any of it is offered to others.
+How the Studio's voices, model presets, model protocols and skill run as its own plugins
+([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)): the design, each kind, what the
+tests pin, and how it was built, before any of it is offered to others.
 
 ## Conclusion
 
-Five slices, each one pull request that passes the gate and ships nothing half-moved:
+Built in five slices, each a commit that passes the gate and ships nothing half-moved:
 
 | Slice | What moves | Code in a page | New on the IPC surface |
 | --- | --- | --- | --- |
@@ -16,7 +16,7 @@ Five slices, each one pull request that passes the gate and ships nothing half-m
 | 1. Framework and voices (built) | `voice.ts`, `recording.ts`'s transcription, `cleanVoice`, the voice form's fields, `oms voice` | 4 voices | `voicePlugins()` |
 | 2. Model presets (built) | `PRESETS` in `settings.tsx` | none (data) | none: `Providers.presets` |
 | 3. Model protocols (built) | `agent/model.ts`, `agent/openai.ts`, `test-connection.ts` | 2 protocols | none |
-| 4. The skill | `film/film.md` | none (data) | none |
+| 4. The skill (built) | `film/film.md` | none (data) | none |
 
 Nothing a person's machine holds changes: `settings.json`, `keys.json`, a film's `voice="kind:name"` and a project's
 files read the same before and after every slice.
@@ -44,7 +44,7 @@ apps/desktop/plugins/
   protocol/{anthropic,openai}/                   oms.json, index.ts: Messages through the SDK, Chat Completions
   protocol/__tests__/                            the Chat Completions translation, stream and call
   model/{anthropic,openrouter,…,custom}/         oms.json: a preset, data only
-  skill/film/                                    (slice 4)
+  skill/film/                                    oms.json, SKILL.md: the agent's skill, read at start
 apps/desktop/src/main/plugins/
   manifest.ts      reads and checks one oms.json, and a person's settings against it; pure
   registry.ts      every plugin under a folder, by kind and id, read once at start; a plugin's files, kept to its folder
@@ -189,44 +189,52 @@ the `Fetch` domain. A plugin runs the same way, and the network stays shut:
 ## The bridge
 
 ```ts
-// main → page
-{ type: 'call', id: number, method: string, args: unknown[] }
-{ type: 'cancel', id: number }
-// page → main
-{ type: 'event', id: number, event: unknown }        // a model's text as it streams
-{ type: 'result', id: number, value: unknown }
-{ type: 'error', id: number, message: string, status?: number }
+// host → page
+{ t: 'call', id, method, args }          { t: 'cancel', id }
+{ t: 'socket', sid, event: 'open' | 'message' | 'error' | 'close', … }    // a relayed socket's events
+// page → host
+{ t: 'ready' }                           { t: 'event', id, event }        // a model's text as it streams
+{ t: 'result', id, value }               { t: 'error', id, message, status? }
+{ t: 'socket-open', sid, url }           { t: 'socket-send', sid, data }  { t: 'socket-close', sid }
 ```
 
-`bridge.ts` checks each message against the kind's methods (`speak`, `voices`, `transcribe`; `call`, `test`) and each
-result against its shape (`Speech`: a `Uint8Array` of at most 50 MB and words with finite times; a `Message` as the
-Messages API has it) before anything uses it. A malformed one fails the call with the plugin's name. Errors reach the
-person as the plugin wrote them, prefixed with its name; the page never had a key to leak into one.
+Every message is JSON, bytes packed as base64 (`pack`, `unpack`), so the same messages cross Electron's MessagePort and
+`oms`'s DevTools binding. `bridge.ts` checks each one on arrival; one the page does not send breaks the bridge and
+fails every call waiting on it. A call has a deadline, and a stop (`AbortSignal`) ends it at once and tells the page.
+An error comes back as a `PluginError`: the plugin's own words, named, and the provider's status where there was one.
+What a kind answers is checked by its caller before anything uses it: `voice.ts` a clip (bytes, at most 50 MB) and
+words with finite times, `agent/model.ts` a message whose parts are text or tool calls naming a tool. The page never
+had a key to leak into an error.
+
+A call says what it may reach with (`Access`): its key, and for a protocol the provider it is for. The host this
+process runs plugins in is set once at start (`usePluginHost`: the Studio's `ElectronPluginHost`, `oms`'s
+`ChromePluginHost`); tests use an in-process one (`src/main/plugins/__tests__/direct-host.ts`) or a fake.
 
 ## The kinds
 
-### Voice (slice 1)
+### Voice (slice 1, built)
 
 ```ts
-speak(setup: Setup, voice: string, text: string, speed: number): Promise<{ audio: Uint8Array; words: Word[]; misread?: Misread[] }>
-voices(setup: Setup): Promise<VoiceChoice[]>
-transcribe?(setup: Setup, flac: Uint8Array, language: string): Promise<Word[]>   // capability "transcribe"
+speak(setup, voice: string, text: string, speed: number, io): Promise<{ audio: Uint8Array; words: Word[]; misread? }>
+voices(setup, io): Promise<{ id, name, language? }[]>
+transcribe?(setup, flac: Uint8Array, language: string, io): Promise<Word[]>   // capability "transcribe"
 ```
 
-`Setup` is the plugin's settings as the person saved them, without the key. What moves and what stays:
+`setup` is the plugin's settings as the person saved them, checked against its manifest, never the key; `io` is the
+page's network (`fetch`, `socket`), through which a test gives recorded answers.
 
-- Each provider's branch of `speak`, `voicesOf` and `recording.ts`'s `transcribe` moves to its plugin with its readers
+- Each provider's branch of `speak`, `voicesOf` and `recording.ts`'s `transcribe` is its plugin, with its readers
   (`azureWords`, `elevenLabsWords`, `miniMaxWords`, `openAiWords`, `azureAudio`, `azureText`) and their tests.
-  `groupWords` and `UNSPACED` are shared by three voices: they go to `src/shared/words.ts`, which the plugins' bundles
-  include.
-- `voice.ts` keeps the `Speech` and `Word` types and becomes `speak(id, voice, text, speed)`: the registry's plugin, its
-  settings, a call through the host. `narration.ts`, `workspace.ts` and `oms` call it as they call `speak` today.
-- `VoiceKind` becomes `string`, checked against the registry wherever it crosses IPC. `VOICE_KINDS`, `VOICE_NAMES`,
-  `TRANSCRIBERS` and the renderer's `PROVIDERS` list are replaced by `voicePlugins()` (id, name, note, settings fields,
-  capabilities, translated), one new `StudioApi` method.
-- `cleanVoice` checks the form against the manifest's settings; the voice form draws its fields from them (an `enum` a
-  select, a `pattern` a text field). Azure's "needs its region" becomes `"optional": false` with the same message.
-- `settings.json`'s `voices` and `keys.json`'s `voice:<id>` keep their keys; a v0.1 file is a test fixture.
+  `groupWords`, `round` and `answer` are shared through `src/shared/words.ts`, which each bundle includes.
+- `voice.ts` keeps `Speech` and `speak`, `voicesOf` and `transcribe`: the registry's plugin, its settings checked,
+  a call through the host. `narration.ts`, `recording.ts`, `workspace.ts` and `oms` call them as before.
+- `VoiceKind` is a `string` checked against the registry wherever it crosses IPC. `VOICE_KINDS`, `VOICE_NAMES`,
+  `TRANSCRIBERS`, the renderer's `PROVIDERS` and `VOICE_GUIDES` are gone: Settings and the voice view read
+  `voicePlugins()`, one new `StudioApi` method.
+- `cleanVoice` checks the form against the manifest's settings; the form is drawn from them. `VoiceView` and
+  `VoiceInput` carry a voice's settings as one object, `settings`.
+- `settings.json`'s `voices` (each voice's settings flat beside its chosen voice) and `keys.json`'s `voice:<id>` keep
+  their shape; a v0.1 file is a test fixture.
 
 ### Model preset (slice 2, built)
 
@@ -271,20 +279,24 @@ call(request: ProtocolRequest, io: PluginIo, context: CallContext): Promise<Mess
 - The protocols are type-checked with Node's types (`tsconfig.node.json`): the SDK's types bring Node's globals, which
   clash with the preview's in the browser project. The build still refuses a Node import in them.
 
-### Skill (slice 4)
+### Skill (slice 4, built)
 
-`skill/film/` holds `SKILL.md` (today's `film.md`) and `{ "kind": "skill", "id": "film", "for": "agent" }`. The registry
-reads it at start; `FILM_SKILL` becomes `skill('film')`, used by the built-in agent, Claude Code and Codex as today.
-`oms`'s own skill (`apps/cli/skills/oms/`) stays where it is: it is installed into a terminal agent, not read by the
-Studio. Choosing among several skills (an explainer, a product demo) is a product decision this plan does not take;
-the kind exists so that it can be made without moving code.
+`skill/film/` holds `SKILL.md` (moved from `src/main/film/film.md` with its history) and
+`{ "kind": "skill", "id": "film", "file": "SKILL.md" }`. The registry reads a skill's text with its manifest, and
+refuses one whose file is missing, empty or outside its folder. `filmSkill()` (`film/film.ts`) is `skill('film')`,
+given to the built-in agent, Claude Code and Codex as `FILM_SKILL` was. `oms`'s own skill (`apps/cli/skills/oms/`)
+stays where it is; its `film-format.md` is cut from `SKILL.md` when `oms` is packed, as it was from `film.md`.
+Choosing among several skills (an explainer, a product demo) is a product decision not taken here: the kind lets it be
+made without moving code.
 
 ## Translations
 
-A plugin's `name` is a product name and is not translated. Its `note`, setting labels and enum labels are English in
-the manifest with their Chinese in `translations.zh`; `t()` looks a plugin's strings up there before
-`translations.ts`. `i18n.test.ts` loads every bundled manifest and fails on a string without its Chinese, as it fails
-on a label outside `t()` today.
+A plugin's `name` is a product name and is not translated. Every other string of a manifest a person reads (a note,
+a setting's or a choice's label, a guide's steps and link, a `missing` message) is English with its Chinese in the
+manifest's `translations.zh`, and `manifest.ts` refuses one without it, so a bundled plugin missing its Chinese fails
+the gate. The renderer shows them through `pluginText` (`src/shared/plugin.ts`); `test-i18n.mjs` draws Settings in
+Chinese from the manifests themselves. An error the main process throws with a plugin's message is translated as any
+system message is, through `translations.ts`.
 
 ## What the tests pin
 
@@ -314,7 +326,7 @@ on a label outside `t()` today.
   it sends.
 - **Translations**: `test-i18n.mjs` draws Settings in Chinese from the manifests' own.
 
-## Order of work
+## How it was built
 
 ### Slice 0: checks (done, 2026-12-01)
 
@@ -352,24 +364,25 @@ Built as above. Beyond the plan: one page a provider (the plan had one a protoco
 between two providers on one address), the host owning the credential header, and an in-process host for tests
 (`src/main/plugins/__tests__/direct-host.ts`). `test-connection.ts` needed no change.
 
-### Slice 4: the skill (about 1 day)
+### Slice 4: the skill (built, 2026-12-01)
 
-`skill/film/`, `FILM_SKILL` from the registry, `film.md` deleted, `film.test.ts` pointed at the plugin.
-
-After slice 4 this plan is rewritten to describe what was built, and `architecture.md`'s components list the plugins.
+Built as above; `pnpm test:control` sends real agent turns with the skill read from its plugin.
 
 ## Risks
 
-- **A page per plugin is too heavy on macOS or Linux**: measured in slice 1; the fallback is one page per kind holding
-  its plugins as separate modules, at the cost of plugins of a kind sharing a network allowlist.
-- **Proxying `https:` behaves differently from `http:`** (slice 0 proxied loopback `http:` only): slice 1's first test
-  is a proxied, streamed request to a real HTTPS host.
+- **A page's cost on macOS and Linux is not measured** (Windows: about 140 ms and 21 to 30 MB private memory a page).
+  Pages start on their first call and close after a minute idle, and a protocol's is one a provider in use. If it is
+  too heavy there, the fallback is one page a kind, at the cost of its plugins sharing a gate.
+- **Streaming over real HTTPS through the proxy** is checked against Anthropic only with a refused key
+  (`OMS_TEST_NETWORK`); a real streamed answer is checked by hand before a release.
 - **A framework with no outside user grows**: the manifest holds only fields a bundled plugin uses; a field with no
   plugin using it is deleted in the change that stops using it.
-- **Two hosts drift**: the Studio's and `oms`'s hosts share `shared/plugin.ts`, the page script and the end-to-end test
-  each runs; a plugin is never written for one of them.
+- **Two hosts drift**: the Studio's and `oms`'s hosts share the gate, the bridge, the page script and the end-to-end
+  test; a plugin is never written for one of them.
+- **The protocols are type-checked with Node's types**, so a Node global (`Buffer`) in them would pass the type-check;
+  the end-to-end test runs them in a real page, where it would fail.
 
-## Not in this plan
+## Not built
 
 Installing a plugin from outside, a catalogue (motionhub's index is the likely one), signatures checked on load, a
 reviewed build from source, revocation, MCP servers, and choosing among skills. Opening the framework is the decision

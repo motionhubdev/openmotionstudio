@@ -51,7 +51,7 @@ export async function reviewBuild(
             scene: scene.id,
           });
       }
-    // Layers are boxes of the frame that do not collide (film.md): two placed boxes of a scene that overlap are said, each
+    // Layers are boxes of the frame that do not collide (the film skill): two placed boxes of a scene that overlap are said, each
     // pair once. A layer the size of the frame, where a component draws in the frame's own coordinates, is left out.
     for (const scene of film.scenes) {
       const placed = scene.layers.filter((l) => !(l.x <= 0 && l.y <= 0 && l.x + l.w >= film.width && l.y + l.h >= film.height));
@@ -90,7 +90,7 @@ export async function reviewBuild(
         await stage.png(time);
         review.checkedFrames++;
         const seen = await stage.inspect();
-        // A scene enters from the film's ground over about half a second (film.md); one that still shows none of its own
+        // A scene enters from the film's ground over about half a second (the film skill); one that still shows none of its own
         // layers then holds the ground alone.
         const opening = entered.get(time);
         if (opening && opening.layers.length && seen.shown && !opening.layers.some((layer) => seen.shown!.includes(layer.id)))

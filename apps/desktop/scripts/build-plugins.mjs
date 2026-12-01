@@ -32,9 +32,9 @@ for (const kind of await readdir(source, { withFileTypes: true })) {
     const from = join(source, kind.name, plugin.name);
     const to = join(out, kind.name, plugin.name);
     const manifest = JSON.parse(await readFile(join(from, 'oms.json'), 'utf8'));
-    await mkdir(to, { recursive: true });
-    await cp(join(from, 'oms.json'), join(to, 'oms.json'));
-    // A data plugin (a model preset) is its manifest alone.
+    // The manifest and every file the plugin carries but its sources and tests (a skill's Markdown); code is bundled below.
+    await cp(from, to, { recursive: true, filter: (path) => !/[\\/]__tests__([\\/]|$)|\.ts$/.test(path) });
+    // A data plugin (a preset, a skill) has no code to bundle.
     if (manifest.main) await build({ ...page, entryPoints: [join(from, manifest.main.replace(/\.js$/, '.ts'))], outfile: join(to, manifest.main), plugins: [noNode] });
   }
 }

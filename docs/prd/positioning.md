@@ -53,9 +53,9 @@ The same film is made in either, and opened in the other as it is:
 - **No NLE work**: no colour grading, masks or multi-track audio editing. Export and finish elsewhere.
 - **No other engine.** A Remotion or HyperFrames project is not opened or converted; the Studio's films are its own
   (ADR 0005).
-- **No plugin marketplace yet.** Motions come from motionhub. The Studio's own voices, providers and skill move into a
-  plugin framework of its own ([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)),
-  loaded only from its resources; opening it to plugins from others is a later decision.
+- **No plugin marketplace yet.** Motions come from motionhub. The Studio's own voices, providers and skill are its own
+  plugins ([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)),
+  loaded only from its resources; opening them to plugins from others is a later decision.
 - **No new motion format.** The Studio reads and writes the motionhub format as it is specified in `motionhubdev/motionhub`;
   a change to the format is made there first.
 - **No agent vendor lock-in**, and no proxy of ours between a person and their model.

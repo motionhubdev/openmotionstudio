@@ -10,7 +10,7 @@ import { fromBase64, pack, toBase64, unpack, type HostMessage } from '../../../s
 import { Bridge, type HostSocket } from '../bridge';
 import { Gate, providerOrigin } from '../gate';
 import { checkSettings, readManifest } from '../manifest';
-import { loadPlugins, modelPresets, pluginFile, protocolPlugins, requireProtocol, voicePlugin, voicePlugins } from '../registry';
+import { loadPlugins, modelPresets, pluginFile, protocolPlugins, requireProtocol, skill, skillPlugins, voicePlugin, voicePlugins } from '../registry';
 
 const source = fileURLToPath(new URL('../../../../plugins/', import.meta.url));
 const minimaxJson = () => JSON.parse(readFileSync(`${source}voice/minimax/oms.json`, 'utf8')) as Record<string, unknown>;
@@ -54,6 +54,25 @@ describe('the manifests', () => {
     }
   });
 
+  it('read a skill with its text, and refuse one whose text is not there or not Markdown', () => {
+    expect(skillPlugins().map((p) => p.id)).toEqual(['film']);
+    expect(skill('film')).toContain('# The film');
+    expect(() => skill('explainer')).toThrow('no skill explainer');
+    expect(() => readManifest({ manifest: 0, kind: 'skill', id: 'x', version: '1.0.0', name: 'X', file: '../film/SKILL.md' }, 'skill/x')).toThrow('file must be a .md file inside');
+    const dir = mkdtempSync(join(tmpdir(), 'oms-plugins-'));
+    try {
+      for (const [id, text] of [['empty', '  \n'], ['missing', null]] as const) {
+        mkdirSync(join(dir, 'skill', id), { recursive: true });
+        writeFileSync(join(dir, 'skill', id, 'oms.json'), JSON.stringify({ manifest: 0, kind: 'skill', id, version: '1.0.0', name: id, file: 'SKILL.md' }));
+        if (text !== null) writeFileSync(join(dir, 'skill', id, 'SKILL.md'), text);
+      }
+      expect(loadPlugins(dir).refused.map((r) => r.folder)).toEqual(['skill/empty', 'skill/missing']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      loadPlugins(source);
+    }
+  });
+
   const presetJson = () => JSON.parse(readFileSync(`${source}model/deepseek/oms.json`, 'utf8')) as Record<string, unknown>;
   it.each([
     ['a protocol that is not a name', { protocol: 'Chat Completions' }, 'protocol must name'],
@@ -66,7 +85,7 @@ describe('the manifests', () => {
   });
 
   it.each([
-    ['a kind there is no plugin of', { kind: 'skill' }, 'kind must be voice, model or protocol'],
+    ['a kind there is no plugin of', { kind: 'theme' }, 'kind must be voice, model, protocol or skill'],
     ['an id with capitals', { id: 'MiniMax' }, 'id must be'],
     ['code outside its folder', { main: '../index.js' }, 'main must be'],
     ['a host with a scheme', { hosts: ['https://api.minimax.io'] }, 'is not a host name'],

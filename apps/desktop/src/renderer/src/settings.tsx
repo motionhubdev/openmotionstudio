@@ -29,7 +29,6 @@ import type {
 import { reason } from './reason';
 import { pluginText, type ModelManifest, type VoiceManifest } from '../../shared/plugin';
 
-
 /** A provider to add, from a model plugin's preset: copied, and the person's from then on. */
 const fromPreset = (preset: ModelManifest): ProviderInput => ({ name: preset.name, protocol: preset.protocol, baseUrl: preset.baseUrl, model: preset.model, images: preset.images, key: '' });
 /** A form for a server of the person's own, before any preset is read (none is missing in a build). */

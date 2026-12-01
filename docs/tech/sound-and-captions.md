@@ -43,7 +43,7 @@ Music and effects the person brings, heard in the preview and mixed into the MP4
   picture, cut or padded to the film's length. The Remotion export writes each as Remotion's `<Audio>`.
 - **Timeline** gains a Sound row: each sound a band with its waveform and fades, selected into the Inspector for its
   volume and fades.
-- **Agent**: `film.md` teaches `<Sound>`; `check` reports each sound's span and any that runs past the film or names a
+- **Agent**: the film skill (`SKILL.md`) teaches `<Sound>`; `check` reports each sound's span and any that runs past the film or names a
   missing file; the @ picker offers audio assets.
 - **Tests**: the filter graph for a set of sounds (times, trims, loops, fades, levels); what Assets accept; `check`'s
   sound report.
@@ -108,7 +108,7 @@ in the app with the run-desktop skill; A and C each end with a real export liste
 
 | Slice | Runtime (motions) | Main | Renderer | Docs |
 | --- | --- | --- | --- | --- |
-| A | `<Sound>` | `assets.ts`, `film/capture.ts`, `film/remotion-export.ts`, `agent/tools.ts`, `film/film.md` | `preview/core.tsx`, `timeline.tsx` | ADR 0010, `architecture.md`, `design.md`, CHANGELOG |
+| A | `<Sound>` | `assets.ts`, `film/capture.ts`, `film/remotion-export.ts`, `agent/tools.ts`, `plugins/skill/film/SKILL.md` | `preview/core.tsx`, `timeline.tsx` | ADR 0010, `architecture.md`, `design.md`, CHANGELOG |
 | B | `<Line at dur>`, `<Film captions>`, `<Caption line>` | `film/capture.ts` | `timeline.tsx`, `export-dialog.tsx` | `design.md`, CHANGELOG |
 | C | `<Film voice>`, `useLine` | new `voice.ts`, `providers.ts`, `agent/tools.ts`, `usage.ts` | `settings.tsx`, stage bar | ADR 0011, `architecture.md`, `design.md`, CHANGELOG |
 

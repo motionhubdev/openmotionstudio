@@ -8,7 +8,7 @@ export const MANIFEST_VERSION = 0;
 import type { Protocol } from './api';
 
 /** The kinds built so far: a kind exists only with the plugins it already has (ADR 0028). */
-export type PluginKind = 'voice' | 'model' | 'protocol';
+export type PluginKind = 'voice' | 'model' | 'protocol' | 'skill';
 
 /** What a voice plugin's code can do: every one speaks and lists voices; some transcribe a recording. */
 export type VoiceCapability = 'speak' | 'voices' | 'transcribe';
@@ -127,11 +127,25 @@ export interface CallContext {
   signal: AbortSignal;
 }
 
+/**
+ * A skill (docs/tech/plugins.md, slice 4): Markdown an agent is given, under ADR 0026's split between what may change
+ * a film's look and what holds in every film. Data: read by the main process when the plugins are read.
+ */
+export interface SkillManifest {
+  manifest: typeof MANIFEST_VERSION;
+  kind: 'skill';
+  id: string;
+  version: string;
+  name: string;
+  /** Its text, a Markdown file inside its folder. */
+  file: string;
+}
+
 /** Every plugin the registry reads. */
-export type AnyManifest = VoiceManifest | ModelManifest | ProtocolManifest;
+export type AnyManifest = VoiceManifest | ModelManifest | ProtocolManifest | SkillManifest;
 
 /** A plugin's string as the person reads it: its Chinese when the interface is Chinese and the plugin has one. */
-export const pluginText = (plugin: Pick<AnyManifest, 'translations'>, text: string, chinese: boolean): string =>
+export const pluginText = (plugin: { translations: { zh: Record<string, string> } }, text: string, chinese: boolean): string =>
   (chinese && plugin.translations.zh[text]) || text;
 
 // What a voice plugin's code is given and answers.

@@ -9,6 +9,7 @@
 // the runtime to the preview core (src/preview/core.tsx) and bundling three.js from its own copy,
 // and plays, stills and exports it from there; the faces of the project's motions go beside it in fonts.css.
 
+import { skill } from '../plugins/registry';
 import type { BuildContext, BuildOptions, Message, Plugin } from 'esbuild';
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
@@ -20,7 +21,6 @@ import { STATE_DIR } from '../project';
 import { fileId, referenceList } from '../references';
 import { isReferenceVideo } from '../../shared/api';
 import STARTER from './starter.tsx.txt?raw';
-import SKILL from './film.md?raw';
 import { log, logFailure } from '../log';
 
 // Load the unpacked API as well as its executable: esbuild resolves its child relative to its own entry point.
@@ -30,8 +30,11 @@ const bundlerEntry = require.resolve('esbuild').replace(/([/\\])app\.asar([/\\])
 log('bundler.load', { entry: bundlerEntry });
 const { build, context, formatMessages } = require(bundlerEntry) as typeof import('esbuild');
 
-/** What the agent is told about making a film (film.md). */
-export const FILM_SKILL: string = SKILL;
+/**
+ * What the agent is told about making a film: the film skill plugin (plugins/skill/film/SKILL.md, ADR 0028), read with
+ * the plugins at start.
+ */
+export const filmSkill = (): string => skill('film');
 
 export const FILM = 'film.tsx';
 /** Where a project's film is bundled to. A function, so this module reads STATE_DIR only once it is defined. */

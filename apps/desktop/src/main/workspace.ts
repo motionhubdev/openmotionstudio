@@ -64,7 +64,7 @@ import { addReferences, referenceFile, referenceList, removeReference, removeRef
 import { projectFileToOpen, projectFiles, readProjectFile } from './files';
 import { archiveConversation, pastConversation, pastConversations } from './conversations';
 import { reviewBuild } from './film/review';
-import { FILM, FILM_SKILL, buildDir, startFilm, watchFilm } from './film/film';
+import { FILM, buildDir, filmSkill, startFilm, watchFilm } from './film/film';
 import { type ExportedSpeech, exportedSpeech, writeRemotionProject } from './film/remotion-export';
 import { motionDetail, motionReel, projectMotions, searchMotions, useMotion, removeMotion } from './motions';
 import { STATE_DIR, projectAt, rememberProject } from './project';
@@ -635,7 +635,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (!state.claude) {
           const resume = !!agent.thread;
           agent.thread ??= newClaudeSession();
-          const session = new ClaudeSession(found.bin, dir, claudeArgs(FILM_SKILL, studioUrl, { id: agent.thread, resume }, settings));
+          const session = new ClaudeSession(found.bin, dir, claudeArgs(filmSkill(), studioUrl, { id: agent.thread, resume }, settings));
           state.claude = session;
           state.claudeSettings = savedSettings;
           // A session that ends (Stop, or Claude Code's own exit) is started again, resumed, for the next message.
@@ -650,7 +650,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (found.state !== 'found')
           throw new AgentProblem(found.state === 'old' ? 'Codex is too old for the Studio. Update it to go on.' : 'Codex is not installed on this computer.', 'setup');
         state.codex ??= await startCodex(found.bin, dir, app.getVersion());
-        const thread = (agent.thread = await openThread(state.codex, dir, FILM_SKILL, studioUrl, agent.thread));
+        const thread = (agent.thread = await openThread(state.codex, dir, filmSkill(), studioUrl, agent.thread));
         const codex = state.codex;
         const [read, models, settings] = await Promise.all([
           codex.request<{ config: Parameters<typeof codexChoice>[1] }>('config/read', { cwd: dir }),
@@ -1121,7 +1121,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           {
             messages,
             content,
-            call: caller(provider, FILM_SKILL, TOOLS),
+            call: caller(provider, filmSkill(), TOOLS),
             tools,
             emit: (event: AgentEvent) => {
               if (event.type === 'tool') toolCalls++;

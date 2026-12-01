@@ -5,7 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
-import type { AnyManifest, ModelManifest, ProtocolManifest, VoiceManifest } from '../../shared/plugin';
+import type { AnyManifest, ModelManifest, ProtocolManifest, SkillManifest, VoiceManifest } from '../../shared/plugin';
 import { readManifest } from './manifest';
 
 export interface Loaded {
@@ -13,6 +13,8 @@ export interface Loaded {
   plugins: AnyManifest[];
   /** The folders left out, and why. */
   refused: { folder: string; reason: string }[];
+  /** Each skill's text, read with its manifest. */
+  skills: Map<string, string>;
 }
 
 let loaded: Loaded | null = null;
@@ -21,6 +23,7 @@ let loaded: Loaded | null = null;
 export function loadPlugins(dir: string): Loaded {
   const plugins: AnyManifest[] = [];
   const refused: Loaded['refused'] = [];
+  const skills = new Map<string, string>();
   for (const kind of existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()) : []) {
     // A kind's tests sit beside its plugins in the source (plugins/voice/__tests__), never in a build.
     for (const entry of readdirSync(join(dir, kind.name), { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== '__tests__')) {
@@ -28,20 +31,27 @@ export function loadPlugins(dir: string): Loaded {
       try {
         const manifest = readManifest(JSON.parse(readFileSync(join(dir, folder, 'oms.json'), 'utf8')), folder);
         if (manifest.kind !== kind.name || manifest.id !== entry.name) throw new Error(`${folder}/oms.json: its kind and id must be its folder's.`);
+        if (manifest.kind === 'skill') {
+          const text = readFileSync(join(dir, folder, manifest.file), 'utf8');
+          if (!text.trim()) throw new Error(`${folder}/${manifest.file} is empty.`);
+          skills.set(manifest.id, text);
+        }
         plugins.push(manifest);
       } catch (error) {
         refused.push({ folder, reason: error instanceof Error ? error.message : String(error) });
       }
     }
   }
-  plugins.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+  // A skill has no place in a list: it is read by its id.
+  const order = (p: AnyManifest) => ('order' in p ? p.order : 0);
+  plugins.sort((a, b) => order(a) - order(b) || a.id.localeCompare(b.id));
   // A preset over a protocol the Studio does not have could never be called: it is refused with the reason.
   for (const preset of plugins.filter((p): p is ModelManifest => p.kind === 'model')) {
     if (plugins.some((p) => p.kind === 'protocol' && p.id === preset.protocol)) continue;
     plugins.splice(plugins.indexOf(preset), 1);
     refused.push({ folder: `model/${preset.id}`, reason: `model/${preset.id}/oms.json: there is no protocol ${preset.protocol}.` });
   }
-  loaded = { dir, plugins, refused };
+  loaded = { dir, plugins, refused, skills };
   return loaded;
 }
 
@@ -65,6 +75,16 @@ export function requireVoice(id: unknown): VoiceManifest {
   if (!found) throw new Error(`Not a voice provider: ${String(id)}. The Studio speaks through ${voicePlugins().map((p) => p.name).join(', ')}.`);
   return found;
 }
+
+/** The skill `id`'s text, as its plugin holds it. */
+export function skill(id: string): string {
+  const text = current().skills.get(id);
+  if (text === undefined) throw new Error(`The Studio has no skill ${id}: its plugin is missing or was refused (main.log says why).`);
+  return text;
+}
+
+/** The skills, by id. */
+export const skillPlugins = (): SkillManifest[] => current().plugins.filter((p): p is SkillManifest => p.kind === 'skill');
 
 /** The model protocols, in their order. */
 export const protocolPlugins = (): ProtocolManifest[] => current().plugins.filter((p): p is ProtocolManifest => p.kind === 'protocol');
