@@ -26,7 +26,8 @@ path, the film's frame cannot load it, and an export therefore never contains it
 
    While it is read (hashing, probing, finding cuts) the composer shows the reference as a chip with a spinner; then the
    chip shows its name, length and a poster frame, and is @-able like a scene or an asset. A file over the limits is
-   refused with why: longer than 10 minutes, larger than 2 GB, not a video ffmpeg can read.
+   refused with why: longer than 10 minutes, larger than 2 GB, not a video ffmpeg can read, or an eleventh reference
+   (a project holds at most 10: they sit in the project's folder, uncounted by git; remove one first).
 2. **Ask.** "Make a 15-second launch film for my product in the rhythm of this, from 0:12 to 0:27." The reference rides
    with the message as a reference (`kind: 'reference'`) with its id, name, and the time range the person typed or
    marked.
@@ -36,13 +37,16 @@ path, the film's frame cannot load it, and an export therefore never contains it
    stills as it does now.
 4. **Compare.** The stage foot gains **Reference** beside Pick, Region and Guides (key `R`). On, the stage splits: the
    reference on the left, the film on the right, each contained in its half with its label and its own time
-   (`Reference 0:15.0`, `Film 0:03.0`). One playhead drives both. The foot gains the offset: a field in seconds
+   (`Reference 0:15.0`, `Film 0:03.0`). One playhead drives both. With more than one reference, the reference's label
+   is a menu: each reference by name and length, the one shown ticked, and a remove button beside each; it shows the
+   one last chosen, else the last added. With one, the label is plain text. The foot gains the offset: a field in seconds
    (`+12.0 s`) with **Set from here** (the reference's current time becomes the film's current time). A narrow stage
    stacks the two. Sound plays from the film only; the reference is muted unless its speaker is turned on in its label.
 5. **Point and ask.** Marks work on the film's half as now. A mark's sheet gains **Like the reference here**, which
    adds the reference at the matching moment to the message.
-6. **Finish.** Export is unchanged. The project's title menu gains **Remove references**, which moves
-   `.motion-studio/references/` to the trash; `shots.md` and the project motion stay.
+6. **Finish.** Export is unchanged. One reference is removed from the label's menu; the project's title menu gains
+   **Remove references**, which moves every reference's file to the trash. Either way `shots.md` and the project
+   motion stay.
 
 ## On the disk
 
@@ -62,6 +66,7 @@ my-film/
 
 ```json
 {
+  "shown": "3f9a1c0be2d47a65",
   "references": [
     {
       "id": "3f9a1c0be2d47a65",
@@ -79,8 +84,11 @@ my-film/
 }
 ```
 
+- A project holds **up to 10 references**, in the order added. `shown` (beside `references`) is the id the Reference
+  view shows; absent, it shows the last added.
 - `id` is the hash; the same file added twice is one reference. `name` is the file's own name, shown to the person and
-  the agent. `cuts` are found once on import. `offset` is the reference's time at the film's 0, `0` until set.
+  the agent; two references with the same file name are told apart by their length. `cuts` are found once on import.
+  `offset` is the reference's time at the film's 0, `0` until set, kept for each reference.
 - Reading tolerates a missing file (no references) and refuses a malformed one with its path, as the other state files
   do. A reference whose file has gone is listed as missing and offered for removal.
 - `shots.md` and the project motion are the agent's ordinary writes through `write_file`, with checkpoints and Undo
@@ -137,8 +145,10 @@ New methods on `StudioApi` (`src/shared/api.ts`), each validated in the main pro
 | `addReference()` | Opens the picker, imports one file, returns the reference |
 | `addDroppedReferences(files)` | Imports dropped videos (at most 5) |
 | `setReferenceOffset(id, seconds)` | Writes the offset; `id` must be listed, seconds finite |
+| `showReference(id)` | Writes `shown`; `id` must be listed |
 | `referencePeaks(id)` | The waveform, through `soundPeaks`, extended to take a file the caller resolved |
-| `removeReferences()` | Moves the folder to the trash and empties the list |
+| `removeReference(id)` | Moves that reference's file to the trash and drops it from the list (and from `shown`) |
+| `removeReferences()` | Moves every reference's file to the trash and empties the list |
 
 An event, `references-changed`, tells the project's window to read the list again, as events reach it today
 ([ADR 0014](../adr/0014-project-sessions-outlive-editor-windows.md)).
@@ -208,7 +218,8 @@ reference picker lists references under their own group. `describeReferences` pa
   0.15 s of drift, as footage is in the preview core). Before its start or past its end it holds a muted placeholder
   saying so.
 - **Timeline** (`timeline.tsx`): a Reference lane under Scenes, shown when the project has a reference: ticks at each
-  cut and the waveform, both shifted by the offset so they sit under the film's time; a click seeks.
+  cut and the waveform of the reference the view shows (one lane, however many references), both shifted by its
+  offset so they sit under the film's time; the lane is named after it; a click seeks.
 - **Mark sheet**: **Like the reference here**.
 - **Title menu**: **Remove references**, with a confirmation that names the files.
 - Every label through `t()` with its Chinese in `translations.ts`; `docs/design.md` describes the view, the lane and
@@ -218,8 +229,9 @@ reference picker lists references under their own group. `describeReferences` pa
 
 The decisions, not the scaffolding:
 
-- **Import**: a file over 10 minutes, over 2 GB, or without a video stream is refused; the same file twice is one
-  reference; `references.json` is written atomically and read back; a missing file is listed as missing.
+- **Import**: a file over 10 minutes, over 2 GB, or without a video stream is refused, and so is an eleventh
+  reference; the same file twice is one reference; `references.json` is written atomically and read back; a missing
+  file is listed as missing; removing the shown reference falls back to the last added.
 - **Isolation**: the scheme's `reference` host answers only a listed id and only from `references/`, never a path;
   `filmPolicy` never names `reference`; a film importing from `.motion-studio/` fails its build with the message; a
   `.oms` of a project with references holds none of them.
@@ -238,7 +250,7 @@ Each runs end to end before the next.
 | --- | --- | --- |
 | **A. The agent sees it** | `references.ts` (import, probe, cuts, `references.json`), the IPC methods but peaks, the composer's attach item, drop and chip, `kind: 'reference'`, `study_reference` in the tools and MCP server, the build guard | A turn on a real model, given a dropped reference, describes its shots from the contact sheets; a film importing from `.motion-studio/` fails `check` |
 | **B. It writes the breakdown** | The skill's section in `film.md` (and `film-format.md`), the line in `craft.md` | The same brief yields a valid one-file project motion, a `shots.md`, a confirmation question, and a film whose scenes follow the shots |
-| **C. The person compares** | The `reference` host, the Reference view, offset and Set from here, the timeline lane with peaks, Like the reference here, Remove references, `design.md` | The person scrubs the film and the reference follows at the offset; the lane's cuts sit under the film's scenes they match |
+| **C. The person compares** | The `reference` host, the Reference view with its menu of references, offset and Set from here, the timeline lane with peaks, Like the reference here, removing one or all, `design.md` | The person scrubs the film and the reference follows at the offset; switching references keeps each one's offset; the lane's cuts sit under the film's scenes they match |
 
 A gates B and C; B and C are independent. Each slice updates `architecture.md`, `creator-workflow.md` and
 `CHANGELOG.md` for what it makes visible.
