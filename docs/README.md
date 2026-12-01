@@ -15,7 +15,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [Remaking a reference](tech/reference-remake.md) — a reference video studied by the agent, its look as a project motion and its shots in `shots.md`, compared beside the film; three slices.
 - [The assistant panel](tech/assistant-panel.md) — how it was rebuilt in five slices: turns' tokens and time, turns as blocks, the coding agents' settings, the composer, questions and errors.
 
-- [Plugins](tech/plugins.md) — plan: the Studio's voices, model presets, protocols and skill as its own plugins in sandboxed pages, slice by slice.
+- [Plugins](tech/plugins.md) — plan: the Studio's voices, model presets, protocols and skill as its own plugins: the manifest, the sandboxed host in the Studio and in oms, keys added outside the page, five slices.
 
 - [Desktop updates](tech/desktop-updates.md) — proposed update delivery, restart behavior and packaged upgrade tests.
 

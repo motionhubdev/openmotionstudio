@@ -46,7 +46,7 @@ this:
   and every message is checked there.
 - **A plugin never holds a key.** The key stays sealed in `keys.json`; the main process adds it, as the manifest says
   (`Authorization: Bearer`, `xi-api-key`, `Ocp-Apim-Subscription-Key`), to a request bound for that plugin's hosts.
-- **Nothing on disk moves.** A plugin's id is the value people's files already hold: `azure`, `elevenlabs`, `minimax` and
+- **Nothing on disk moves.** A plugin's id is unique within its kind and is the value people's files already hold: `azure`, `elevenlabs`, `minimax` and
   `openai` in `settings.json`'s `voices`, `anthropic` and `openai` as a provider's `protocol`. A model preset is copied
   into `settings.json` when the person adds it, as today, and is theirs from then on.
 - **No contract is offered yet.** The manifest and the bridge's messages carry a version and may change in any release.
