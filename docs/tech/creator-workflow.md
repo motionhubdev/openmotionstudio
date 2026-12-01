@@ -1,6 +1,6 @@
 # The creator's workflow
 
-> **Status:** Current · **Updated:** 2026-11-24
+> **Status:** Current · **Updated:** 2026-11-30
 
 How a creator explores a film, points at a change, checks the result and returns to earlier source.
 
@@ -51,6 +51,19 @@ outright; both take only a path the Studio listed, and refuse one the film's cod
 A font is listed, not installed into the operating system. A film's sounds are `<Sound>` elements
 (see the architecture, "Sound"), and a recorded clip is a `<Video>` the film imports (the architecture, "Video"); the
 Assets panel does not list clips yet, and media generation is outside this slice.
+
+A **reference video** is one the person gives the agent to study, never to put in the film
+([ADR 0027](../adr/0027-a-reference-video-is-studied-never-shown.md)): the composer's + menu has Add a reference
+video…, and a video dropped on the workspace is taken as one (assets are pictures, faces and sounds). `references.ts`
+probes it with the shipped ffmpeg, refuses one over 10 minutes, over 2 GB, one ffmpeg cannot read and an eleventh,
+copies it while hashing into `.motion-studio/references/<first 16 hex of its SHA-256>.<ext>` (the same file is taken
+once), finds its cuts once (ffmpeg's scene score over a 320-wide copy) and lists it in
+`.motion-studio/references.json`, written whole and moved in place. The new ones join the next message as references
+(`kind: 'reference'`, by id), and the @ picker lists them under References. The agent looks with `study_reference`
+(also on the Studio's MCP server): no name lists them; a name, a range and up to 12 frames answer one JPEG at most 1280
+wide, frames tiled left to right, with their times and the cuts in the range. A film never reaches a reference: its
+build refuses an import inside `.motion-studio/` and any video whose bytes are a reference's (a copy made with a shell),
+and a `.oms` leaves `.motion-studio/` out. The project's title menu moves every reference's file to the trash.
 
 ## Make a precise request
 

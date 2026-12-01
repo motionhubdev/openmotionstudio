@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-11-30 — Reference videos the agent studies, never the film
+
+- **What:** A person can give the agent videos to study: Add a reference video… in the composer's + menu, or a video dropped on the workspace. The Studio keeps each in the project's `.motion-studio/references/` under its hash, with its length, size, rate, sound and cuts in `.motion-studio/references.json` (up to 10 a project, 10 minutes and 2 GB each), and adds it to the next message; the @ picker lists them under References. The agent looks at one with the new `study_reference` tool (built-in, and on the Studio's MCP server for Claude Code and Codex): frames tiled into one picture, with their times and the cuts. A film's build now refuses any import from `.motion-studio/` and any video that is a copy of a reference. The project's title menu moves the references to the trash.
+- **Why:** "Make one like this" was described in words, which lose what the person liked: the cut points, the holds, the order of the reveals ([ADR 0027](docs/adr/0027-a-reference-video-is-studied-never-shown.md)).
+- **Breaking:** A film that imported a file from `.motion-studio/` no longer builds; nothing the Studio wrote did.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/references.ts`, `apps/desktop/src/main/agent/tools.ts`, `apps/desktop/src/main/film/film.ts`, [ADR 0027](docs/adr/0027-a-reference-video-is-studied-never-shown.md).
+
 ## 2026-11-27 — The oms skill guards claims, holds and the review more closely
 
 - **What:** The `oms` skill's craft guide adds starting beats for seven kinds of film (ad, tutorial, before and after, data story, offer, kinetic type, logo), rules for a hook, still text while it is read, few beats, one call to action, a held last picture and at most three flashes a second, and widens "Honest pictures": no invented quote, review, price, code, deadline, spec or feature, the product's real screens and supplied logo, generated people and documents said to be generated, before and after framed alike. Its review asks three more questions: every claim given, text still and clear, the story read with the sound off. Every agent, the Studio's included, now holds these claims, legibility and the flash limit whatever motion a film draws in; a motion still decides durations, easings and layout ([ADR 0026](docs/adr/0026-a-motion-decides-the-look-not-what-a-film-may-claim.md)).

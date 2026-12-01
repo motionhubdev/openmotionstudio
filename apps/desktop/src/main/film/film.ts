@@ -12,11 +12,13 @@
 import type { BuildContext, BuildOptions, Message, Plugin } from 'esbuild';
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
-import { copyFile, readFile, realpath, writeFile } from 'node:fs/promises';
+import { copyFile, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import type { BuildResult } from '../../shared/api';
 import { motionFaces } from '../motions';
 import { STATE_DIR } from '../project';
+import { fileId, referenceList } from '../references';
+import { isReferenceVideo } from '../../shared/api';
 import STARTER from './starter.tsx.txt?raw';
 import SKILL from './film.md?raw';
 import { log, logFailure } from '../log';
@@ -61,7 +63,8 @@ const studioThree: Plugin = {
  * The Studio's own state (`.motion-studio/`: history, conversations, the build, reference videos) is never part of a
  * film: an import that resolves inside it fails the build, so no export or web player can carry it (ADR 0027).
  */
-export const STATE_IMPORT_ERROR = "A film cannot use the Studio's own files in .motion-studio/. A reference video is for study only: draw the shot instead.";
+const STUDY_ONLY = 'A reference video is for study only: draw the shot instead.';
+export const STATE_IMPORT_ERROR = `A film cannot use the Studio's own files in .motion-studio/. ${STUDY_ONLY}`;
 function stateGuard(dir: string): Plugin {
   return {
     name: 'studio-state',
@@ -70,12 +73,23 @@ function stateGuard(dir: string): Plugin {
       // macOS's and Windows's file systems ignore case, so .Motion-Studio is .motion-studio there; Linux's do not.
       const fold = (path: string) => (process.platform === 'win32' || process.platform === 'darwin' ? path.toLowerCase() : path);
       let state = '';
+      /** The project's references by size: a video of the same size is hashed to tell a copy from another clip. */
+      let bySize = new Map<number, { id: string; name: string }[]>();
       build.onStart(async () => {
         state = fold(join(await realpath(dir).catch(() => resolve(dir)), STATE_DIR));
+        bySize = new Map();
+        for (const ref of (await referenceList(dir).catch(() => ({ references: [] }))).references)
+          bySize.set(ref.bytes, [...(bySize.get(ref.bytes) ?? []), ref]);
       });
-      build.onLoad({ filter: /.*/ }, (args) => {
+      build.onLoad({ filter: /.*/ }, async (args) => {
         const path = fold(args.path);
-        return path === state || path.startsWith(state + sep) ? { errors: [{ text: STATE_IMPORT_ERROR }] } : undefined;
+        if (path === state || path.startsWith(state + sep)) return { errors: [{ text: STATE_IMPORT_ERROR }] };
+        // A reference copied out of .motion-studio/ (a shell can) is still a reference.
+        const same = bySize.size && isReferenceVideo(args.path) ? bySize.get((await stat(args.path)).size) : undefined;
+        if (!same) return undefined;
+        const id = await fileId(args.path);
+        const copied = same.find((ref) => ref.id === id);
+        return copied ? { errors: [{ text: `This file is a copy of the reference video ${copied.name}. ${STUDY_ONLY}` }] } : undefined;
       });
     },
   };

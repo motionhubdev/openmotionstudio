@@ -49,6 +49,14 @@ const api: StudioApi = {
       CHANNELS.importDroppedAssets,
       [...files].map((file) => webUtils.getPathForFile(file)).filter(Boolean),
     ),
+  references: () => ipcRenderer.invoke(CHANNELS.references),
+  addReferences: () => ipcRenderer.invoke(CHANNELS.addReferences),
+  addDroppedReferences: (files) =>
+    ipcRenderer.invoke(
+      CHANNELS.addDroppedReferences,
+      [...files].map((file) => webUtils.getPathForFile(file)).filter(Boolean),
+    ),
+  removeReferences: () => ipcRenderer.invoke(CHANNELS.removeReferences),
   reviewFilm: () => ipcRenderer.invoke(CHANNELS.reviewFilm),
   history: () => ipcRenderer.invoke(CHANNELS.history),
   restoreCheckpoint: (id) => ipcRenderer.invoke(CHANNELS.restoreCheckpoint, id),

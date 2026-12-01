@@ -5,8 +5,10 @@ export function readReferences(value: unknown): Reference[] {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > 8) throw new Error('A message carries at most eight references.');
   return value.map((raw) => {
-    if (!raw || !['scene', 'layer', 'line', 'asset', 'motion', 'issue', 'code'].includes(raw.kind) || typeof raw.label !== 'string' || !raw.label.trim())
+    if (!raw || !['scene', 'layer', 'line', 'asset', 'motion', 'issue', 'code', 'reference'].includes(raw.kind) || typeof raw.label !== 'string' || !raw.label.trim())
       throw new Error('Not a reference.');
+    // a reference video is named by its id, which study_reference takes
+    if (raw.kind === 'reference' && (typeof raw.path !== 'string' || !/^[0-9a-f]{16}$/.test(raw.path))) throw new Error('Not a reference video.');
     const result: Reference = { kind: raw.kind, label: raw.label.slice(0, 200) };
     for (const key of ['scene', 'layer', 'line', 'path', 'detail', 'source'] as const) {
       if (raw[key] !== undefined) {

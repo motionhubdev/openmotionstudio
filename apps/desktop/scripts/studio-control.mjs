@@ -5,7 +5,9 @@
 //
 //   status                                      the library, open projects, tasks, builds and export progress
 //   new     --brief "<words>" [--agent claude]  a project from a brief, sent to the agent (claude, codex or built-in)
-//   say     --project <folder> --text "<notes>" a turn of notes to the project's agent
+//   say     --project <folder> --text "<notes>" [--reference <name>]
+//                                               a turn of notes to the project's agent, with a reference video
+//   reference --project <folder> --file <video> a video added to the project's references, as a drop does
 //   wait    --project <folder> [--since <ms>] [--timeout <s>]
 //                                               until the turn begun since then ends: its outcome, reply and usage
 //   voice   --project <folder>                  the film's lines spoken in its voice
@@ -20,7 +22,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const [call, ...rest] = process.argv.slice(2);
-if (!call) throw new Error('usage: node studio-control.mjs <status|new|say|wait|voice|export|pack> [--name value ...]');
+if (!call) throw new Error('usage: node studio-control.mjs <status|new|say|wait|reference|voice|export|pack> [--name value ...]');
 const input = {};
 let userData = process.env.OMS_USER_DATA;
 for (let i = 0; i < rest.length; i += 2) {

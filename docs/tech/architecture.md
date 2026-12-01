@@ -184,8 +184,10 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   `<Film>` reports (`onFilm`), and sends it with the film (`FilmInfo.scenes`, `FilmInfo.layers`). esbuild bundles it into
   `.motion-studio/build/film.js` on every change of a file it imports, leaving React and the runtime to the preview core,
   which provides them to the bundle as `require`. An import that resolves inside the project's `.motion-studio/`
-  (its history, conversations, build and reference videos) fails the build, in the Studio and in `oms` alike, so no
-  export or web player carries the Studio's state. three.js, which motionhub's spec lets a motion's parts import with
+  (its history, conversations, build and reference videos) fails the build, in the Studio and in `oms` alike, and so
+  does a video whose bytes are one of the project's reference videos (a copy taken out with a shell), so no export or
+  web player carries the Studio's state or a reference
+  ([ADR 0027](../adr/0027-a-reference-video-is-studied-never-shown.md)). three.js, which motionhub's spec lets a motion's parts import with
   its subpaths, is the Studio's own copy at the version motionhub's player pins (0.187.0), bundled into a film that
   imports it; a project's `node_modules/three` does not replace it, and a Remotion export pins the same version. In a
   packaged app the main process loads esbuild's API from `app.asar.unpacked` as well as unpacking its binary: the API

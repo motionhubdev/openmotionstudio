@@ -250,7 +250,7 @@ export interface SentMark {
 
 /** A source-aware reference, attached separately from the creator's words. */
 export interface Reference {
-  kind: 'scene' | 'layer' | 'line' | 'asset' | 'motion' | 'issue' | 'code';
+  kind: 'scene' | 'layer' | 'line' | 'asset' | 'motion' | 'issue' | 'code' | 'reference';
   label: string;
   scene?: string;
   layer?: string;
@@ -436,6 +436,46 @@ export interface Example {
   line: string;
   seconds: number;
 }
+/**
+ * A video the person gave the agent to study and to compare against (ADR 0027): kept in .motion-studio/references/
+ * under its hash, never part of a film.
+ */
+export interface ReferenceVideo {
+  /** The first 16 hex of the file's SHA-256. */
+  id: string;
+  /** The file's own name, as the person and the agent see it. */
+  name: string;
+  /** Its name in .motion-studio/references/. */
+  file: string;
+  bytes: number;
+  seconds: number;
+  width: number;
+  height: number;
+  fps: number;
+  audio: boolean;
+  /** Where one shot cuts to the next, in seconds, found once when it was added. */
+  cuts: number[];
+  /** The reference's time at the film's start, for comparing them. */
+  offset: number;
+  /** Its file has gone from the project. */
+  missing?: boolean;
+}
+/** What a reference video may be: the containers Chromium plays. */
+export const REFERENCE_EXTENSIONS = ['mp4', 'mov', 'webm', 'm4v'];
+/** Whether a file's name makes it a reference video rather than an asset. */
+export const isReferenceVideo = (name: string): boolean => REFERENCE_EXTENSIONS.includes(name.slice(name.lastIndexOf('.') + 1).toLowerCase());
+/** A reference video as the next message carries it: by its id, for study_reference. */
+export const referenceVideo = (video: ReferenceVideo): Reference => ({
+  kind: 'reference',
+  label: video.name,
+  path: video.id,
+  detail: `A reference video to study, never to put in the film: ${video.name}, ${Math.round(video.seconds * 10) / 10} s, ${video.width}×${video.height}. Look at it with study_reference.`,
+});
+export interface ReferenceList {
+  /** The reference the Reference view shows; absent, the last added. */
+  shown?: string;
+  references: ReferenceVideo[];
+}
 export interface Asset {
   path: string;
   name: string;
@@ -557,6 +597,14 @@ export interface StudioApi {
    * the page made has none), so the renderer never names a path.
    */
   importDroppedAssets(files: File[]): Promise<Asset[]>;
+  /** The open project's reference videos (ADR 0027). */
+  references(): Promise<ReferenceList>;
+  /** Picks videos to study and takes them into the project's references; resolves with the list as it now is. */
+  addReferences(): Promise<ReferenceList>;
+  /** Takes dropped videos into the project's references, reading their paths as importDroppedAssets does. */
+  addDroppedReferences(files: File[]): Promise<ReferenceList>;
+  /** Moves every reference's file to the system's trash. */
+  removeReferences(): Promise<ReferenceList>;
   /** Renames an asset the video does not use, keeping its extension; resolves with the assets as they now are. */
   renameAsset(path: string, name: string): Promise<Asset[]>;
   /** Moves an asset the video does not use to the system's trash; resolves with the assets as they now are. */
@@ -720,6 +768,10 @@ export const CHANNELS = {
   openExample: 'examples:open',
   projectAssets: 'assets:list',
   importAssets: 'assets:import',
+  references: 'references:list',
+  addReferences: 'references:add',
+  addDroppedReferences: 'references:add-dropped',
+  removeReferences: 'references:remove-all',
   projectFiles: 'files:list',
   readProjectFile: 'files:read',
   openProjectFile: 'files:open',

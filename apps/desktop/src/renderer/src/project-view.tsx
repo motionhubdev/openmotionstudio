@@ -24,6 +24,7 @@ import {
   X,
   Sparkles,
   GitCommitVertical,
+  Clapperboard,
 } from 'lucide-react';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import {
@@ -33,7 +34,9 @@ import {
   type Agents,
   type BuildResult,
   MAX_MARKS,
+  isReferenceVideo,
   ofPicture,
+  referenceVideo,
   type Mark,
   type Project,
   type ProjectTask,
@@ -160,6 +163,11 @@ function ProjectMenu({ project, onError, onVersions }: { project: Project; onErr
   /** The name being typed while the title is being renamed. */
   const [naming, setNaming] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  /** How many reference videos the project holds, read as the menu opens. */
+  const [references, setReferences] = useState(0);
+  useEffect(() => {
+    if (open) window.studio.references().then((list) => setReferences(list.references.length), onError);
+  }, [open]);
   useEffect(() => {
     const stop = window.studio.onTasks(setTasks);
     window.studio.tasks().then(setTasks, onError);
@@ -256,6 +264,12 @@ function ProjectMenu({ project, onError, onVersions }: { project: Project; onErr
               <SquareArrowOutUpRight size={15} aria-hidden="true" />
               {tr("Open in its own window")}
               <kbd>{'Ctrl/⌘ Shift N'}</kbd>
+            </button>
+          )}
+          {references > 0 && (
+            <button type="button" role="menuitem" className="icon-item" onClick={() => act(() => window.studio.removeReferences())}>
+              <Clapperboard size={15} aria-hidden="true" />
+              {tr("Move the {0} reference videos to the trash", { 0: references })}
             </button>
           )}
           <hr />
@@ -785,6 +799,24 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     }
   }
 
+  /** Adds videos to study (picked, or dropped on the window) to the project's references and the next message's tray. */
+  async function addReferencesForMessage(dropped?: File[]) {
+    if (busy || importing || checking || progress !== null) return;
+    setImporting(true);
+    try {
+      const before = new Set((await window.studio.references()).references.map((r) => r.id));
+      const after = dropped ? await window.studio.addDroppedReferences(dropped) : await window.studio.addReferences();
+      const added = after.references.filter((r) => !before.has(r.id));
+      if (!added.length) return;
+      setRefs((current) => [...current, ...added.slice(0, 8 - current.length).map(referenceVideo)]);
+      setFocusRequest((n) => n + 1);
+    } catch (e) {
+      setToast({ text: reason(e), error: true });
+    } finally {
+      setImporting(false);
+    }
+  }
+
   // The timeline is at least its chosen height and takes whatever the stage, no taller than its film, leaves.
   // Folded, it is its head and the stage takes the rest.
   const rows = layout.folded ? `minmax(0, 1fr) ${FOLDED}px` : `minmax(0, auto) minmax(${layout.bottom}px, 1fr)`;
@@ -904,7 +936,14 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
             setFileDrop(false);
             if (!event.dataTransfer.files.length) return;
             event.preventDefault();
-            void importForMessage([...event.dataTransfer.files]);
+            // A video is a reference to study (assets are pictures, faces and sounds); the rest are assets.
+            const files = [...event.dataTransfer.files];
+            const videos = files.filter((file) => isReferenceVideo(file.name));
+            const others = files.filter((file) => !isReferenceVideo(file.name));
+            void (async () => {
+              if (others.length) await importForMessage(others);
+              if (videos.length) await addReferencesForMessage(videos);
+            })();
           }}
           style={{
             // A panel put away keeps a rail in its column, as the folded timeline keeps its head.
@@ -952,6 +991,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
               }}
               onReference={reference}
               onImport={() => void importForMessage()}
+              onAddReference={() => void addReferencesForMessage()}
               onOpenPanel={(panel) => (panel === 'motions' ? setCentre({ kind: 'motions' }) : openSide(panel))}
               onRemoveRef={(i) => setRefs((items) => items.filter((_, n) => n !== i))}
               onSettings={onSettings}

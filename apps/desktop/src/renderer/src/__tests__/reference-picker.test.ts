@@ -43,6 +43,13 @@ describe('the @ picker', () => {
       'Motions:Kinetic title',
     ]);
     expect(picks.find((p) => p.label === 'artwork')!.ref).toEqual({ kind: 'layer', label: 'artwork', scene: 'open', layer: 'artwork', time: 0.5 });
+  });
+
+  it('offers the reference videos the agent can study, by id, and not one whose file has gone', () => {
+    const video = { id: '3f9a1c0be2d47a65', name: 'launch.mp4', file: '3f9a1c0be2d47a65.mp4', bytes: 1, seconds: 31.4, width: 1920, height: 1080, fps: 30, audio: true, cuts: [], offset: 0 };
+    const withVideos = pickables(null, [], [], [video, { ...video, id: 'aaaaaaaaaaaaaaaa', name: 'gone.mp4', missing: true }]);
+    expect(withVideos.map((p) => `${p.group}:${p.label}`)).toEqual(['References:launch.mp4']);
+    expect(withVideos[0]!.ref).toMatchObject({ kind: 'reference', label: 'launch.mp4', path: '3f9a1c0be2d47a65' });
     expect(picks.find((p) => p.group === 'Lines' && p.label === 'Make it yours.')!.ref).toMatchObject({ kind: 'line', scene: 'close', line: 'end', time: 4 });
     // What the tray sends is what the main process validates, unchanged.
     for (const at of [0, 8]) {

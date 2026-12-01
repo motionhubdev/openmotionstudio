@@ -1,3 +1,4 @@
+import ffmpegStatic from 'ffmpeg-static';
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '../../../shared/api';
 import { MAX_CALLS, runTurn, transcript } from '../loop';
@@ -33,6 +34,7 @@ function setup(replies: Message[]) {
     voiceKinds: vi.fn(),
     voiceChoices: vi.fn(),
     voiceFilm: vi.fn(),
+    ffmpeg: () => ffmpegStatic!,
   };
   const controller = new AbortController();
   const turn = {

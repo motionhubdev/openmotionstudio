@@ -25,6 +25,7 @@ import {
   type VoicedFilm,
   applyEvent,
   ofPicture,
+  REFERENCE_EXTENSIONS,
 } from '../shared/api';
 import type { FilmInfo } from '../shared/preview';
 import {
@@ -58,6 +59,7 @@ import { voiceFilm } from './narration';
 import { speak, voicesOf } from './voice';
 import { EXAMPLES } from './examples';
 import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
+import { addReferences, referenceList, removeReferences } from './references';
 import { projectFileToOpen, projectFiles, readProjectFile } from './files';
 import { archiveConversation, pastConversation, pastConversations } from './conversations';
 import { reviewBuild } from './film/review';
@@ -139,7 +141,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   let needsInput = false;
   const taskChannels = new Set<string>([
     CHANNELS.sendMessage, CHANNELS.exportFilm, CHANNELS.exportRemotion, CHANNELS.voiceFilm,
-    CHANNELS.importAssets, CHANNELS.importDroppedAssets, CHANNELS.useMotion, CHANNELS.undoTurn, CHANNELS.restoreCheckpoint,
+    CHANNELS.importAssets, CHANNELS.importDroppedAssets, CHANNELS.addReferences, CHANNELS.addDroppedReferences, CHANNELS.useMotion, CHANNELS.undoTurn, CHANNELS.restoreCheckpoint,
   ]);
   const handle = (channel: string, listener: Handler) => handlers.set(channel, (event, ...args) => {
     const tracked = taskChannels.has(channel) && !working && !exporting && tasks.size === 0 && open;
@@ -611,6 +613,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           voiceKinds: async () => (await providers().voices()).map((v) => v.kind),
           voiceChoices: async (kind) => voicesOf(await providers().voiceSetup(kind)),
           voiceFilm: () => voiceOpenFilm(state),
+          ffmpeg: ffmpegPath,
         },
         app.getVersion(),
       );
@@ -710,6 +713,45 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       } finally {
         if (working === controller) working = null;
       }
+    });
+    // Reference videos (references.ts): studied by the agent, never drawn by the film.
+    handle(CHANNELS.references, () => referenceList(requireOpen().project.path));
+    const takeReferences = async (pick: () => Promise<string[] | null>) => {
+      const state = requireOpen();
+      if (working || exporting) throw new Error('Finish the current task before adding a reference.');
+      const controller = new AbortController();
+      working = controller;
+      try {
+        const paths = await pick();
+        if (!paths) return referenceList(state.project.path);
+        if (open !== state) throw new Error('The project was closed.');
+        return await addReferences(state.project.path, ffmpegPath(), paths);
+      } finally {
+        if (working === controller) working = null;
+      }
+    };
+    handle(CHANNELS.addReferences, (event) =>
+      takeReferences(async () => {
+        const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
+        const options: OpenDialogOptions = {
+          title: (await studioTranslator())('Add a video for the assistant to study'),
+          properties: ['openFile', 'multiSelections'],
+          filters: [{ name: 'Videos', extensions: REFERENCE_EXTENSIONS }],
+        };
+        const chosen = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+        return chosen.canceled ? null : chosen.filePaths;
+      }),
+    );
+    handle(CHANNELS.addDroppedReferences, (_event, paths: unknown) =>
+      takeReferences(async () => {
+        if (!Array.isArray(paths) || !paths.length || paths.length > 5 || !paths.every((p) => typeof p === 'string' && isAbsolute(p)))
+          throw new Error('Drop up to five videos from your computer to add them as references.');
+        return paths as string[];
+      }),
+    );
+    handle(CHANNELS.removeReferences, () => {
+      if (working || exporting) throw new Error('Finish the current task before removing references.');
+      return removeReferences(requireOpen().project.path, (file) => shell.trashItem(file));
     });
     handle(CHANNELS.projectFiles, () => projectFiles(requireOpen().project.path));
     handle(CHANNELS.readProjectFile, (_event, path: unknown) => readProjectFile(requireOpen().project.path, path));
@@ -1034,6 +1076,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           voiceKinds: async () => (await providers().voices()).map((v) => v.kind),
           voiceChoices: async (kind) => voicesOf(await providers().voiceSetup(kind)),
           voiceFilm: () => voiceOpenFilm(state),
+          ffmpeg: ffmpegPath,
         };
         // Where film.tsx writes each marked or referenced scene, layer and line, for the agent to read first.
         const locate = filmSpans(await readFile(join(dir, FILM), 'utf8'));

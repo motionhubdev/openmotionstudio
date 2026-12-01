@@ -13,6 +13,7 @@ import type { Stage } from '../film/capture';
 import { soundFile } from '../film/mix';
 import { STATE_DIR } from '../project';
 import { describeFind, takenReport, type MediaFind, type MediaKind, type takeMedia } from '../media';
+import { MAX_STUDY_FRAMES, contactSheet, findReference, referenceFile, referenceList, studyTimes } from '../references';
 
 type Tool = Anthropic.Beta.BetaTool;
 type Block = Anthropic.Beta.BetaToolResultBlockParam['content'];
@@ -39,6 +40,8 @@ export interface ToolContext {
   voiceChoices(kind: VoiceKind): Promise<VoiceChoice[]>;
   /** Speaks the film's lines in its voice into voice/, only what changed, and builds it again. */
   voiceFilm(): Promise<VoicedFilm>;
+  /** The ffmpeg the Studio ships, which reads the reference videos. */
+  ffmpeg(): string;
 }
 
 export interface ToolOutcome {
@@ -99,6 +102,20 @@ export const TOOLS: Tool[] = [
       type: 'object',
       properties: { time: { type: 'number', description: "Seconds from the film's start." } },
       required: ['time'],
+    },
+  },
+  {
+    name: 'study_reference',
+    description:
+      "Shows frames of a reference video the person gave you to study (never to use in the film), as one picture: the frames left to right, top to bottom, with each one's time and the cuts in the range. With no name, lists the references. Study the part the brief needs, cut by cut; study a stretch again closer where a move is unclear.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: "The reference's name, as listed (or its id)." },
+        from: { type: 'number', description: 'Seconds into it to start; its start if left out.' },
+        to: { type: 'number', description: 'Seconds into it to end; its end if left out.' },
+        frames: { type: 'number', description: `How many frames, 1 to ${MAX_STUDY_FRAMES}; 8 if left out.` },
+      },
     },
   },
   {
@@ -302,6 +319,8 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
         return await check(ctx);
       case 'still':
         return await still(ctx, input.time);
+      case 'study_reference':
+        return await studyReference(ctx, input);
       case 'search_motions': {
         const found = await ctx.searchMotions(typeof input.words === 'string' ? input.words : '');
         if (!found.length) return text('No motion has any of those words. Search with none to list them all.');
@@ -452,6 +471,54 @@ function soundLine(sound: FilmSound): string {
     .filter(Boolean)
     .join(' and ');
   return `- ${sound.src}: ${when}, at ${sound.volume} dB${fades ? `, ${fades}` : ''}`;
+}
+
+const seconds = (value: number): string => `${Math.round(value * 100) / 100} s`;
+
+/** Frames of a reference video, tiled into one picture with their times and the cuts between them (ADR 0027). */
+async function studyReference(ctx: ToolContext, input: Record<string, unknown>): Promise<ToolOutcome> {
+  const list = await referenceList(ctx.dir);
+  const describe = (r: (typeof list.references)[number]) =>
+    `${r.name}: ${seconds(r.seconds)}, ${r.width}×${r.height} at ${r.fps} fps, ${r.audio ? 'with' : 'without'} sound, ${r.cuts.length} cuts${r.missing ? ' (its file has gone)' : ''}`;
+  if (!list.references.length) return text("The person has given no reference video. They add one from the composer's + menu or by dropping it on the window.");
+  if (input.name === undefined || input.name === '') return text(`References:\n${list.references.map(describe).join('\n')}`);
+  if (typeof input.name !== 'string') return text('name must be text.', false);
+  const ref = findReference(list, input.name);
+  if (!ref) return text(`No reference is named ${input.name}. References: ${list.references.map((r) => r.name).join(', ')}.`, false);
+  if (ref.missing) return text(`${ref.name}'s file has gone from the project; ask the person to add it again.`, false);
+  const number = (key: string, fallback: number) => {
+    const value = input[key];
+    if (value === undefined) return fallback;
+    if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`${key} must be a number.`);
+    return value;
+  };
+  let from: number, to: number, count: number;
+  try {
+    from = number('from', 0);
+    to = number('to', ref.seconds);
+    count = Math.round(number('frames', 8));
+  } catch (error) {
+    return text((error as Error).message, false);
+  }
+  if (from < 0 || to > ref.seconds + 0.01 || from >= to) return text(`from and to must lie in 0 to ${seconds(ref.seconds)}, from before to.`, false);
+  if (count < 1 || count > MAX_STUDY_FRAMES) return text(`frames must be 1 to ${MAX_STUDY_FRAMES}.`, false);
+  const times = studyTimes(ref, from, Math.min(to, ref.seconds), count);
+  const jpeg = (await contactSheet(ctx.ffmpeg(), referenceFile(ctx.dir, ref), times)).toString('base64');
+  const cuts = ref.cuts.filter((c) => c >= from && c <= to);
+  const caption = [
+    `${ref.name}, ${seconds(from)} to ${seconds(to)} of ${seconds(ref.seconds)} (${ref.width}×${ref.height}).`,
+    `Frames, left to right and top to bottom: ${times.map(seconds).join(', ')}.`,
+    `Cuts in this range: ${cuts.length ? cuts.map(seconds).join(', ') : 'none'}.`,
+  ].join('\n');
+  return {
+    ok: true,
+    content: [
+      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpeg } },
+      { type: 'text', text: caption },
+    ],
+    text: caption,
+    image: `data:image/jpeg;base64,${jpeg}`,
+  };
 }
 
 async function still(ctx: ToolContext, time: unknown): Promise<ToolOutcome> {

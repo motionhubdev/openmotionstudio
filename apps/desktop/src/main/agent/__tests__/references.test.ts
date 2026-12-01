@@ -23,9 +23,13 @@ it('rejects invalid references and bounds their payloads', () => {
     [{ kind: 'unknown', label: 'x' }],
     [{ kind: 'scene', label: 'x', time: NaN }],
     Array(9).fill({ kind: 'scene', label: 'x' }),
+    // a reference video is named by its id
+    [{ kind: 'reference', label: 'launch.mp4' }],
+    [{ kind: 'reference', label: 'launch.mp4', path: '../film.tsx' }],
   ])
     expect(() => readReferences(value)).toThrow();
   expect(readReferences([{ kind: 'issue', label: 'x', detail: 'a'.repeat(5000) }])[0]?.detail).toHaveLength(4000);
+  expect(readReferences([{ kind: 'reference', label: 'launch.mp4', path: '3f9a1c0be2d47a65' }])[0]).toMatchObject({ kind: 'reference', path: '3f9a1c0be2d47a65' });
 });
 it('finds where film.tsx writes a scene, a layer and a line', () => {
   const locate = filmSpans(

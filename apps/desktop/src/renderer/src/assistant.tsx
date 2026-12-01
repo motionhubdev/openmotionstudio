@@ -420,6 +420,8 @@ interface Props {
   onReference(ref: Reference): void;
   /** Imports images or fonts into the project and adds them to the next message. */
   onImport(): void;
+  /** Adds videos to study to the project's references and to the next message. */
+  onAddReference(): void;
   /** Opens the project's assets or the motion library beside the stage. */
   onOpenPanel(panel: 'assets' | 'motions'): void;
   focusRequest: number;
@@ -503,6 +505,7 @@ export function Assistant({
   onRemoveRef,
   onReference,
   onImport,
+  onAddReference,
   onOpenPanel,
   focusRequest,
   brief,
@@ -558,7 +561,7 @@ export function Assistant({
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
   const [pickAt, setPickAt] = useState(0);
   const files = useProjectFiles(mention !== null);
-  const matches = mention ? matchPicks(pickables(film, files.assets, files.motions), mention.query) : [];
+  const matches = mention ? matchPicks(pickables(film, files.assets, files.motions, files.references), mention.query) : [];
   /** Takes the @ and what follows it out of the draft, and adds the pick to the tray. */
   function pick(chosen: Pickable) {
     if (!mention) return;
@@ -1370,6 +1373,7 @@ export function Assistant({
                 {(
                   [
                     ['Import files…', 'Images, fonts and sounds from your computer', () => onImport()],
+                    ['Add a reference video…', 'A video for the assistant to study, never put in the film', () => onAddReference()],
                     ['From the assets', 'Drag one onto the picture or the message', () => onOpenPanel('assets')],
                     ['From the motion library', 'A look from motionhub to apply', () => onOpenPanel('motions')],
                   ] as const

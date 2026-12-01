@@ -1,0 +1,214 @@
+// Reference videos (ADR 0027, docs/tech/reference-remake.md): a video the person picked or dropped, kept in
+// .motion-studio/references/ under its hash and listed in .motion-studio/references.json, for the agent to study and
+// the person to compare against, never for a film to draw (film.ts refuses it). Paths entering this module come only
+// from the native picker or a drop; nothing here touches Electron, so oms's build can read the list too.
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, extname, join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { isReferenceVideo, type ReferenceList, type ReferenceVideo } from '../shared/api';
+import { STATE_DIR } from './project';
+
+export const MAX_REFERENCES = 10;
+export const MAX_REFERENCE_SECONDS = 10 * 60;
+export const MAX_REFERENCE_BYTES = 2 * 1024 ** 3;
+/** The most frames one study_reference answers, tiled into one picture. */
+export const MAX_STUDY_FRAMES = 12;
+/** The contact sheet's widest side, as `still` sends a frame. */
+const SHEET_WIDTH = 1280;
+/** How different a frame must be from the last to count as a cut (ffmpeg's scene score, 0 to 1). */
+const CUT_SCORE = 0.3;
+const MAX_CUTS = 500;
+
+export const referencesDir = (dir: string): string => join(dir, STATE_DIR, 'references');
+const listFile = (dir: string): string => join(dir, STATE_DIR, 'references.json');
+export const referenceFile = (dir: string, ref: Pick<ReferenceVideo, 'file'>): string => join(referencesDir(dir), ref.file);
+
+/** The project's references, each said missing when its file has gone. */
+export async function referenceList(dir: string): Promise<ReferenceList> {
+  let raw: string;
+  try {
+    raw = await readFile(listFile(dir), 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { references: [] };
+    throw error;
+  }
+  let list: ReferenceList;
+  try {
+    list = JSON.parse(raw) as ReferenceList;
+    if (!Array.isArray(list.references)) throw new Error('it has no list of references');
+  } catch (error) {
+    throw new Error(`${listFile(dir)} could not be read: ${(error as Error).message}`);
+  }
+  const references = await Promise.all(
+    list.references.map(async (ref) => {
+      const { missing: _, ...kept } = ref;
+      const there = await stat(referenceFile(dir, ref)).then((s) => s.isFile(), () => false);
+      return there ? kept : { ...kept, missing: true };
+    }),
+  );
+  return list.shown && references.some((r) => r.id === list.shown) ? { shown: list.shown, references } : { references };
+}
+
+/** Writes the list whole, then moves it in place, so a crash leaves the last one. */
+async function saveList(dir: string, list: ReferenceList): Promise<void> {
+  const file = listFile(dir);
+  await mkdir(join(dir, STATE_DIR), { recursive: true });
+  const kept: ReferenceList = { ...(list.shown ? { shown: list.shown } : {}), references: list.references.map(({ missing: _, ...ref }) => ref) };
+  await writeFile(`${file}.partial`, `${JSON.stringify(kept, null, 2)}\n`);
+  await rename(`${file}.partial`, file);
+}
+
+/**
+ * What ffmpeg said on stderr. Its exit status is not the answer: `ffmpeg -i <file>` exits 1 after describing the file,
+ * so each caller judges from what was said or written; only a run that was stopped or could not start fails.
+ */
+const run = (ffmpeg: string, args: string[], timeout: number): Promise<string> =>
+  new Promise((done, fail) =>
+    execFile(ffmpeg, ['-hide_banner', ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout, windowsHide: true }, (error, _stdout, stderr) => {
+      if (error?.killed) fail(new Error('ffmpeg took too long reading the video.'));
+      else if (error && typeof error.code === 'string') fail(new Error(`ffmpeg could not run: ${error.message}`));
+      else done(String(stderr));
+    }),
+  );
+
+/** What ffmpeg says of a video: its length, picture size, rate and whether it has sound; null when it is none. */
+export async function probeVideo(ffmpeg: string, file: string): Promise<Pick<ReferenceVideo, 'seconds' | 'width' | 'height' | 'fps' | 'audio'> | null> {
+  const said = await run(ffmpeg, ['-i', file], 30_000);
+  const duration = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(said);
+  const video = /Stream #[^\n]*Video:[^\n]*?(\d{2,5})x(\d{2,5})[^\n]*/.exec(said);
+  if (!duration || !video) return null;
+  const fps = /([\d.]+) fps/.exec(video[0]) ?? /([\d.]+) tbr/.exec(video[0]);
+  return {
+    seconds: Number(duration[1]) * 3600 + Number(duration[2]) * 60 + Number(duration[3]),
+    width: Number(video[1]),
+    height: Number(video[2]),
+    fps: fps ? Math.round(Number(fps[1]) * 100) / 100 : 30,
+    audio: /Stream #[^\n]*Audio:/.test(said),
+  };
+}
+
+/** Where the picture changes from one shot to the next, in seconds, from a small copy so a long file stays quick. */
+export async function findCuts(ffmpeg: string, file: string): Promise<number[]> {
+  const said = await run(ffmpeg, ['-nostats', '-i', file, '-an', '-vf', `scale=320:-2,select='gt(scene,${CUT_SCORE})',showinfo`, '-f', 'null', '-'], 5 * 60_000);
+  const cuts = [...said.matchAll(/pts_time:([\d.]+)/g)].map((m) => Math.round(Number(m[1]) * 100) / 100);
+  return [...new Set(cuts)].sort((a, b) => a - b).slice(0, MAX_CUTS);
+}
+
+/** A file's id as a reference: the first 16 hex of its SHA-256. */
+export async function fileId(file: string): Promise<string> {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
+  return hash.digest('hex').slice(0, 16);
+}
+
+/** Copies `from` into the references folder while hashing it; resolves with its hash and where it was written. */
+async function copyHashed(dir: string, from: string): Promise<{ id: string; partial: string }> {
+  await mkdir(referencesDir(dir), { recursive: true });
+  const partial = join(referencesDir(dir), `.${process.pid}-${Date.now()}.partial`);
+  const hash = createHash('sha256');
+  await pipeline(
+    createReadStream(from),
+    async function* (chunks) {
+      for await (const chunk of chunks) {
+        hash.update(chunk as Buffer);
+        yield chunk;
+      }
+    },
+    createWriteStream(partial, { flags: 'wx' }),
+  );
+  return { id: hash.digest('hex').slice(0, 16), partial };
+}
+
+/**
+ * Takes videos into the project's references, each refused with why when it is not a video ffmpeg reads, is longer than
+ * ten minutes or larger than 2 GB, or would be the eleventh. A file already held is taken once. The last one taken is
+ * the one shown.
+ */
+export async function addReferences(dir: string, ffmpeg: string, paths: string[]): Promise<ReferenceList> {
+  const list = await referenceList(dir);
+  for (const path of paths) {
+    const name = basename(path);
+    if (!isReferenceVideo(path)) throw new Error(`${name} is not a video the Studio takes as a reference (MP4, MOV, WebM).`);
+    const info = await stat(path);
+    if (!info.isFile()) throw new Error(`${name} is not a file.`);
+    if (info.size > MAX_REFERENCE_BYTES) throw new Error(`${name} is larger than 2 GB.`);
+    const probed = await probeVideo(ffmpeg, path);
+    if (!probed) throw new Error(`${name} is not a video the Studio can read.`);
+    if (probed.seconds > MAX_REFERENCE_SECONDS) throw new Error(`${name} is longer than 10 minutes: cut the part you want to study first.`);
+    const { id, partial } = await copyHashed(dir, path);
+    const held = list.references.find((r) => r.id === id);
+    if (held) {
+      await rm(partial, { force: true });
+      list.shown = id;
+      continue;
+    }
+    if (list.references.length >= MAX_REFERENCES) {
+      await rm(partial, { force: true });
+      throw new Error(`A project holds at most ${MAX_REFERENCES} references. Remove one before adding ${name}.`);
+    }
+    const file = `${id}${extname(path).toLowerCase()}`;
+    await rename(partial, join(referencesDir(dir), file));
+    const cuts = await findCuts(ffmpeg, join(referencesDir(dir), file)).catch(() => []);
+    list.references.push({ id, name, file, bytes: info.size, ...probed, cuts, offset: 0 });
+    list.shown = id;
+  }
+  await saveList(dir, list);
+  return referenceList(dir);
+}
+
+/** Moves every reference's file to the trash (`trash`, the system's) and empties the list. */
+export async function removeReferences(dir: string, trash: (file: string) => Promise<void>): Promise<ReferenceList> {
+  const list = await referenceList(dir);
+  for (const ref of list.references) if (!ref.missing) await trash(referenceFile(dir, ref));
+  await saveList(dir, { references: [] });
+  return { references: [] };
+}
+
+/** The reference a name or an id names: its file's own name first, then its hash. */
+export function findReference(list: ReferenceList, name: string): ReferenceVideo | undefined {
+  return list.references.find((r) => r.name === name) ?? list.references.find((r) => r.id === name);
+}
+
+/**
+ * The times to show of `[from, to]`: just after each cut inside it first (where a shot has settled), then evenly through
+ * it to make up `count`, in order and none closer than a tenth of a second.
+ */
+export function studyTimes(ref: Pick<ReferenceVideo, 'seconds' | 'cuts'>, from: number, to: number, count: number): number[] {
+  const last = Math.max(0, ref.seconds - 0.05);
+  const at = (t: number) => Math.round(Math.min(Math.max(t, from), Math.min(to, last)) * 100) / 100;
+  const times: number[] = [];
+  const add = (t: number) => {
+    if (times.length < count && times.every((u) => Math.abs(u - t) >= 0.1)) times.push(t);
+  };
+  add(at(from));
+  for (const cut of ref.cuts) if (cut > from && cut < to) add(at(cut + 0.1));
+  for (let i = 1; times.length < count && i <= count * 4; i++) add(at(from + ((to - from) * i) / (count * 4 + 1)));
+  return times.sort((a, b) => a - b);
+}
+
+/** One picture of the frames at `times`, tiled left to right and top to bottom, at most SHEET_WIDTH wide, as JPEG. */
+export async function contactSheet(ffmpeg: string, file: string, times: number[]): Promise<Buffer> {
+  const columns = Math.min(4, times.length);
+  const rows = Math.ceil(times.length / columns);
+  const width = Math.min(480, Math.floor(SHEET_WIDTH / columns / 2) * 2);
+  const scratch = await mkdtemp(join(tmpdir(), 'oms-study-'));
+  try {
+    for (const [i, time] of times.entries()) {
+      const out = join(scratch, `f${String(i).padStart(2, '0')}.jpg`);
+      await run(ffmpeg, ['-loglevel', 'error', '-ss', String(time), '-i', file, '-frames:v', '1', '-vf', `scale=${width}:-2`, '-q:v', '3', '-y', out], 60_000);
+      if (!(await stat(out).then(() => true, () => false))) throw new Error(`No frame could be read at ${time} s.`);
+    }
+    // A short last row is filled by repeating nothing: the tile is exactly as large as the frames it holds.
+    const sheet = join(scratch, 'sheet.jpg');
+    const pad = columns * rows - times.length;
+    const filter = pad ? `tpad=stop=${pad}:stop_mode=add:color=black,tile=${columns}x${rows}` : `tile=${columns}x${rows}`;
+    await run(ffmpeg, ['-loglevel', 'error', '-framerate', '1', '-i', join(scratch, 'f%02d.jpg'), '-vf', filter, '-frames:v', '1', '-q:v', '3', '-y', sheet], 60_000);
+    return await readFile(sheet);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+}
