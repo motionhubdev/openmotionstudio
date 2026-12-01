@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-01 — The stage's play bar keeps its buttons' size
+
+- **What:** The buttons under a film keep their size however narrow the stage is, and play stays round; as the stage narrows it drops the film's size and rate, then the tools' names, then the film's length.
+- **Why:** The bar's buttons shrank with it where its labels no longer fitted, which squeezed play into an oval.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/renderer/src/styles.css`, `docs/design.md`.
+
 ## 2026-12-01 — The editor's stage shows its picture again
 
 - **What:** The editor's stage draws the film's picture again, above its play bar.

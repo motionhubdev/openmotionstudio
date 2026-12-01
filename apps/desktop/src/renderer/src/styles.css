@@ -1180,6 +1180,11 @@ button.status:hover {
   color: inherit;
 }
 
+/* Its buttons keep their size however narrow the stage is (play stays round): the time and the spacer give way. */
+.stage-bar button {
+  flex: none;
+}
+
 .stage-bar .icon-button:hover:not(:disabled, [aria-pressed='true']) {
   background: rgb(255 255 255 / 0.12);
   color: #fff;
@@ -1399,10 +1404,22 @@ button.status:hover {
   border-radius: 0;
 }
 
-/* A narrow stage keeps the tools' icons and lets the film's size go. */
-@container (max-width: 620px) {
-  .stage-bar .spec,
+/* A narrowing stage lets the film's size go, then the tools' names, then the film's length, so its buttons keep their
+   size (the foot needs about 770px with all of them, in either language). */
+@container (max-width: 780px) {
+  .stage-bar .spec {
+    display: none;
+  }
+}
+
+@container (max-width: 660px) {
   .pointing button span {
+    display: none;
+  }
+}
+
+@container (max-width: 540px) {
+  .stage-bar .timecode span {
     display: none;
   }
 }

@@ -117,8 +117,8 @@ A top bar over a grid of panels (`project-view.tsx`):
   contained in its half. The reference's head is its name (with more than one, a select of them, each with its length),
   its own time, its sound off or on (muted until turned on) and an × that moves it to the trash; under its picture,
   the reference's second at the film's start, typed. It follows the film's playhead, and before it starts or once it
-  has ended it says so in muted words. A narrow stage keeps the group's icons and
-  drops the size. The size and rate open, upward over the picture, the usual sizes by shape with where each is used
+  has ended it says so in muted words. The foot's buttons keep their size however narrow the stage
+  (play stays round): a narrowing stage drops the size, then the tools' names, then the film's length. The size and rate open, upward over the picture, the usual sizes by shape with where each is used
   (landscape 16:9 at 1920×1080, 3840×2160 and 1280×720; portrait 9:16 at 1080×1920; portrait 4:5 at 1080×1350; square
   1:1 at 1080×1080) as tiles two to a row, and the rates 24, 25, 30 and 60, the film's own marked with a dot. Choosing
   changes nothing yet: a size and a rate can both be chosen, and the menu's foot says what will change (from → to) and
