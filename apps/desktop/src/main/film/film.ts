@@ -73,8 +73,10 @@ function stateGuard(dir: string): Plugin {
       build.onStart(async () => {
         state = fold(join(await realpath(dir).catch(() => resolve(dir)), STATE_DIR));
       });
-      build.onLoad({ filter: /.*/ }, (args) => {
-        const path = fold(args.path);
+      build.onLoad({ filter: /.*/ }, async (args) => {
+        // Both sides as the file system names them: on Windows a path may hold a short 8.3 name (RUNNER~1) that
+        // realpath writes out in full, so the module's path is resolved too before they are compared.
+        const path = fold(await realpath(args.path).catch(() => args.path));
         return path === state || path.startsWith(state + sep) ? { errors: [{ text: STATE_IMPORT_ERROR }] } : undefined;
       });
     },
