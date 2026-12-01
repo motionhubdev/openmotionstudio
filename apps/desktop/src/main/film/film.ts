@@ -67,13 +67,14 @@ function stateGuard(dir: string): Plugin {
     name: 'studio-state',
     setup(build) {
       // The project as the file system names it: esbuild hands onLoad real paths (macOS's /var is /private/var).
+      // macOS's and Windows's file systems ignore case, so .Motion-Studio is .motion-studio there; Linux's do not.
+      const fold = (path: string) => (process.platform === 'win32' || process.platform === 'darwin' ? path.toLowerCase() : path);
       let state = '';
       build.onStart(async () => {
-        state = join(await realpath(dir).catch(() => resolve(dir)), STATE_DIR).toLowerCase();
+        state = fold(join(await realpath(dir).catch(() => resolve(dir)), STATE_DIR));
       });
       build.onLoad({ filter: /.*/ }, (args) => {
-        // lower-cased: macOS and Windows file systems ignore case, so .Motion-Studio is .motion-studio there
-        const path = args.path.toLowerCase();
+        const path = fold(args.path);
         return path === state || path.startsWith(state + sep) ? { errors: [{ text: STATE_IMPORT_ERROR }] } : undefined;
       });
     },

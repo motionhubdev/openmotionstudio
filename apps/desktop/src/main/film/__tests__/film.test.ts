@@ -1,4 +1,5 @@
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -100,9 +101,10 @@ export default function Main() { return null; }
     const tries = [
       "import history from './.motion-studio/history.json';\nexport default function Main() { return history; }\n",
       "import clip from './.motion-studio/references/ref.mp4';\nexport default function Main() { return clip; }\n",
-      // a differently cased path names the same folder on macOS and Windows
-      "import clip from './.Motion-Studio/references/ref.mp4';\nexport default function Main() { return clip; }\n",
     ];
+    // a differently cased path names the same folder where the file system ignores case (macOS, Windows)
+    if (existsSync(join(root, '.Motion-Studio')))
+      tries.push("import clip from './.Motion-Studio/references/ref.mp4';\nexport default function Main() { return clip; }\n");
     for (const film of tries) {
       await writeFile(join(root, FILM), film);
       expect(await buildFilmOnce(root, join(root, 'out'))).toMatchObject({ ok: false, errors: [expect.stringContaining(STATE_IMPORT_ERROR)] });
