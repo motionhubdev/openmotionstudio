@@ -7,9 +7,9 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { HostMessage, VoiceManifest } from '../../shared/plugin';
+import type { HostMessage, CodeManifest } from '../../shared/plugin';
 import { openChrome, type Pipe } from '../film/chrome';
-import { Bridge, type HostSocket, type PluginHost } from './bridge';
+import { Bridge, pageName, type Access, type CallOptions, type HostSocket, type PluginHost } from './bridge';
 import { Gate } from './gate';
 import { pluginFile } from './registry';
 
@@ -29,12 +29,11 @@ interface Paused {
   request: { url: string; method: string; headers: Record<string, string>; postData?: string; postDataEntries?: { bytes?: string }[] };
 }
 
-const pageOrigin = (plugin: VoiceManifest) => `https://${plugin.id}.${plugin.kind}.plugin.invalid`;
+const pageOrigin = (plugin: CodeManifest) => `https://${plugin.id}.${plugin.kind}.plugin.invalid`;
 
 export class ChromePluginHost implements PluginHost {
   private chrome: Promise<{ pipe: Pipe; close(): Promise<void>; profile: string }> | null = null;
-  private readonly pages = new Map<string, Promise<Bridge>>();
-  private readonly gates = new Map<string, Gate>();
+  private readonly pages = new Map<string, Promise<{ bridge: Bridge; gate: Gate }>>();
   private idle: ReturnType<typeof setTimeout> | null = null;
   private calls = 0;
 
@@ -47,12 +46,14 @@ export class ChromePluginHost implements PluginHost {
       new (WebSocket as unknown as new (url: string, init: { headers: Record<string, string> }) => HostSocket)(url, { headers }),
   ) {}
 
-  async call(plugin: VoiceManifest, method: string, args: unknown[], key: string, deadlineMs: number): Promise<unknown> {
+  async call(plugin: CodeManifest, method: string, args: unknown[], access: Access, deadlineMs: number, options?: CallOptions): Promise<unknown> {
     if (this.idle) clearTimeout(this.idle);
     this.calls++;
-    const release = this.gate(plugin).hold(key);
+    let release = () => {};
     try {
-      return await (await this.page(plugin)).call(method, args, deadlineMs);
+      const page = await this.page(plugin, access);
+      release = page.gate.hold(access.key);
+      return await page.bridge.call(method, args, deadlineMs, options);
     } finally {
       release();
       if (--this.calls === 0) {
@@ -66,19 +67,12 @@ export class ChromePluginHost implements PluginHost {
   async close(): Promise<void> {
     const chrome = this.chrome;
     this.chrome = null;
-    for (const page of this.pages.values()) void page.then((b) => b.fail(new Error('The plugin was closed.')), () => {});
+    for (const page of this.pages.values()) void page.then((p) => p.bridge.fail(new Error('The plugin was closed.')), () => {});
     this.pages.clear();
     if (!chrome) return;
     const { close, profile } = await chrome.catch(() => ({ close: async () => {}, profile: '' }));
     await close();
     if (profile) await rm(profile, { recursive: true, force: true }).catch(() => {});
-  }
-
-  private gate(plugin: VoiceManifest): Gate {
-    const name = `${plugin.kind}:${plugin.id}`;
-    let gate = this.gates.get(name);
-    if (!gate) this.gates.set(name, (gate = new Gate(plugin)));
-    return gate;
   }
 
   private browser() {
@@ -91,20 +85,22 @@ export class ChromePluginHost implements PluginHost {
     return this.chrome;
   }
 
-  private page(plugin: VoiceManifest): Promise<Bridge> {
-    const name = `${plugin.kind}:${plugin.id}`;
+  private page(plugin: CodeManifest, access: Access): Promise<{ bridge: Bridge; gate: Gate }> {
+    const name = pageName(plugin, access);
     let page = this.pages.get(name);
     if (!page) {
-      page = this.open(plugin);
-      this.pages.set(name, page);
-      page.catch(() => this.pages.delete(name));
+      const opening = this.open(plugin, name, new Gate(plugin, access.provider?.origin));
+      page = opening;
+      this.pages.set(name, opening);
+      opening.catch(() => {
+        if (this.pages.get(name) === opening) this.pages.delete(name);
+      });
     }
     return page;
   }
 
-  private async open(plugin: VoiceManifest): Promise<Bridge> {
+  private async open(plugin: CodeManifest, name: string, gate: Gate): Promise<{ bridge: Bridge; gate: Gate }> {
     const { pipe } = await this.browser();
-    const gate = this.gate(plugin);
     const origin = pageOrigin(plugin);
     const { targetId } = await pipe.send<{ targetId: string }>('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await pipe.send<{ sessionId: string }>('Target.attachToTarget', { targetId, flatten: true });
@@ -120,7 +116,7 @@ export class ChromePluginHost implements PluginHost {
       else if (message.method === 'Inspector.targetCrashed') {
         bridge.fail(new Error(`${plugin.name} stopped: its page crashed.`));
         // The next call opens it again.
-        this.pages.delete(`${plugin.kind}:${plugin.id}`);
+        this.pages.delete(name);
       }
       else if (message.method === 'Fetch.requestPaused') void this.answer(pipe, sessionId, plugin, gate, origin, message.params as unknown as Paused);
     });
@@ -130,11 +126,11 @@ export class ChromePluginHost implements PluginHost {
     await pipe.send('Runtime.addBinding', { name: 'omsSend' }, sessionId);
     await pipe.send('Page.navigate', { url: `${origin}/?main=${encodeURIComponent(plugin.main)}` }, sessionId);
     await Promise.race([bridge.ready, new Promise((_, fail) => setTimeout(() => fail(new Error(`${plugin.name} did not start.`)), 15_000).unref?.())]);
-    return bridge;
+    return { bridge, gate };
   }
 
   /** One request of the page's, answered: its files, a preflight, or through the gate; anything else fails. */
-  private async answer(pipe: Pipe, sessionId: string, plugin: VoiceManifest, gate: Gate, origin: string, { requestId, request }: Paused): Promise<void> {
+  private async answer(pipe: Pipe, sessionId: string, plugin: CodeManifest, gate: Gate, origin: string, { requestId, request }: Paused): Promise<void> {
     const fulfil = (responseCode: number, headers: { name: string; value: string }[], body: Uint8Array | string) =>
       pipe.send('Fetch.fulfillRequest', { requestId, responseCode, responseHeaders: [...headers, ...CORS], body: Buffer.from(body).toString('base64') }, sessionId);
     try {
@@ -149,7 +145,8 @@ export class ChromePluginHost implements PluginHost {
       if (request.method === 'OPTIONS') return void (await fulfil(204, [], ''));
       const decision = gate.decide(request.method, request.url);
       if (!decision.allow) return void (await pipe.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }, sessionId));
-      const headers = Object.fromEntries(Object.entries(request.headers).filter(([name]) => !DROPPED.has(name.toLowerCase())));
+      // The credential's header is the host's alone: whatever the page put there goes.
+      const headers = Object.fromEntries(Object.entries(request.headers).filter(([name]) => !DROPPED.has(name.toLowerCase()) && name.toLowerCase() !== gate.plugin.credential.header.toLowerCase()));
       const body = request.postDataEntries?.length
         ? Buffer.concat(request.postDataEntries.map((e) => Buffer.from(e.bytes ?? '', 'base64')))
         : request.postData !== undefined

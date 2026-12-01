@@ -31,19 +31,6 @@ export function messageTokens(usage: unknown): Tokens {
   };
 }
 
-/** A Chat Completions `usage`, whose prompt tokens include the cached ones and completion tokens the reasoning. */
-export function chatTokens(usage: unknown): Tokens {
-  const u = (usage ?? {}) as { prompt_tokens?: unknown; completion_tokens?: unknown; prompt_tokens_details?: { cached_tokens?: unknown }; completion_tokens_details?: { reasoning_tokens?: unknown } };
-  const cached = count(u.prompt_tokens_details?.cached_tokens);
-  return {
-    input: Math.max(0, count(u.prompt_tokens) - cached),
-    cacheRead: cached,
-    cacheWrite: 0,
-    output: count(u.completion_tokens),
-    reasoning: count(u.completion_tokens_details?.reasoning_tokens),
-  };
-}
-
 /** One of Codex's `thread/tokenUsage/updated` breakdowns: input includes the cached input and cache writes. */
 export function codexTokens(breakdown: unknown): Tokens {
   const b = (breakdown ?? {}) as Record<string, unknown>;

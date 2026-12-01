@@ -5,7 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
-import type { AnyManifest, ModelManifest, VoiceManifest } from '../../shared/plugin';
+import type { AnyManifest, ModelManifest, ProtocolManifest, VoiceManifest } from '../../shared/plugin';
 import { readManifest } from './manifest';
 
 export interface Loaded {
@@ -35,6 +35,12 @@ export function loadPlugins(dir: string): Loaded {
     }
   }
   plugins.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+  // A preset over a protocol the Studio does not have could never be called: it is refused with the reason.
+  for (const preset of plugins.filter((p): p is ModelManifest => p.kind === 'model')) {
+    if (plugins.some((p) => p.kind === 'protocol' && p.id === preset.protocol)) continue;
+    plugins.splice(plugins.indexOf(preset), 1);
+    refused.push({ folder: `model/${preset.id}`, reason: `model/${preset.id}/oms.json: there is no protocol ${preset.protocol}.` });
+  }
   loaded = { dir, plugins, refused };
   return loaded;
 }
@@ -60,6 +66,16 @@ export function requireVoice(id: unknown): VoiceManifest {
   return found;
 }
 
+/** The model protocols, in their order. */
+export const protocolPlugins = (): ProtocolManifest[] => current().plugins.filter((p): p is ProtocolManifest => p.kind === 'protocol');
+
+/** The protocol `id`, or an error naming the protocols there are. */
+export function requireProtocol(id: unknown): ProtocolManifest {
+  const found = protocolPlugins().find((p) => p.id === id);
+  if (!found) throw new Error(`A provider speaks ${protocolPlugins().map((p) => p.note).join(' or ')}; not ${String(id)}.`);
+  return found;
+}
+
 /** The voices that transcribe a person's own recording, in their order. */
 export const transcribers = (): VoiceManifest[] => voicePlugins().filter((p) => p.capabilities.includes('transcribe'));
 
@@ -67,7 +83,7 @@ export const transcribers = (): VoiceManifest[] => voicePlugins().filter((p) => 
 export const pluginFolder = (plugin: Pick<AnyManifest, 'kind' | 'id'>): string => join(current().dir, plugin.kind, plugin.id);
 
 /** `name` in the plugin's folder, as its real path, or null if it is not there or leads out of the folder. */
-export async function pluginFile(plugin: VoiceManifest, name: string): Promise<string | null> {
+export async function pluginFile(plugin: Pick<AnyManifest, 'kind' | 'id'>, name: string): Promise<string | null> {
   try {
     const root = await realpath(pluginFolder(plugin));
     const file = await realpath(join(root, name));

@@ -1,0 +1,18 @@
+{
+  "manifest": 0,
+  "kind": "protocol",
+  "id": "anthropic",
+  "version": "1.0.0",
+  "name": "Anthropic Messages",
+  "note": "Messages",
+  "order": 1,
+  "main": "index.js",
+  "credential": {
+    "header": "x-api-key"
+  },
+  "translations": {
+    "zh": {
+      "Messages": "Messages"
+    }
+  }
+}

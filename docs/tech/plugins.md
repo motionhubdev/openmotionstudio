@@ -1,6 +1,6 @@
 # Plugins
 
-> **Status:** Plan — slices 0 to 2 built · **Updated:** 2026-12-01
+> **Status:** Plan — slices 0 to 3 built · **Updated:** 2026-12-01
 
 How the Studio's voices, model presets, model protocols and skill move into its own plugin framework
 ([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)): the design, what each kind
@@ -15,7 +15,7 @@ Five slices, each one pull request that passes the gate and ships nothing half-m
 | 0. Checks (done) | nothing; answered in a throwaway branch, results below | — | — |
 | 1. Framework and voices (built) | `voice.ts`, `recording.ts`'s transcription, `cleanVoice`, the voice form's fields, `oms voice` | 4 voices | `voicePlugins()` |
 | 2. Model presets (built) | `PRESETS` in `settings.tsx` | none (data) | none: `Providers.presets` |
-| 3. Model protocols | `agent/model.ts`, `agent/openai.ts`, `test-connection.ts` | 2 protocols | none |
+| 3. Model protocols (built) | `agent/model.ts`, `agent/openai.ts`, `test-connection.ts` | 2 protocols | none |
 | 4. The skill | `film/film.md` | none (data) | none |
 
 Nothing a person's machine holds changes: `settings.json`, `keys.json`, a film's `voice="kind:name"` and a project's
@@ -41,7 +41,8 @@ Built in slice 1 (the kinds to come are marked):
 apps/desktop/plugins/
   voice/{azure,elevenlabs,minimax,openai}/       oms.json, index.ts
   voice/__tests__/                               each voice's code against recorded answers, with no key sent
-  protocol/{anthropic,openai}/                   (slice 3)
+  protocol/{anthropic,openai}/                   oms.json, index.ts: Messages through the SDK, Chat Completions
+  protocol/__tests__/                            the Chat Completions translation, stream and call
   model/{anthropic,openrouter,…,custom}/         oms.json: a preset, data only
   skill/film/                                    (slice 4)
 apps/desktop/src/main/plugins/
@@ -243,24 +244,32 @@ up. `manifest.ts` refuses a preset whose protocol is not `anthropic` or `openai`
 registry), whose address is neither `https` nor plain `http` on this machine (or carries a query), whose model has
 a blank, or whose note has no Chinese.
 
-### Protocol (slice 3)
+### Protocol (slice 3, built)
 
 ```ts
-call(request: { provider: { baseUrl: string; model: string; images: boolean; local: boolean };
-                system: string; tools: Tool[]; messages: MessageParam[] }): Promise<Message>  // text streamed as events
-test(provider): Promise<{ ms: number }>                                                     // test-connection.ts
+call(request: ProtocolRequest, io: PluginIo, context: CallContext): Promise<Message>   // text sent as events
+// ProtocolRequest: { baseUrl, model, images, system, tools, messages }; the conversation in the Messages shape
+// CallContext: { emit(text), signal }: what a page gives a call after its network
 ```
 
-- `anthropic` is `messagesCaller` with the official SDK bundled for the browser
-  (`dangerouslyAllowBrowser: true`, an `apiKey` placeholder the host's header replaces): it is safe here because the
-  page has no key. Anthropic's own extras (fallbacks, effort, caching) stay inside it, keyed on the host as today.
-- `openai` is `openai.ts` as it is: `toChat`, `readStream`, `chatCaller` over `fetch`.
-- `agent/model.ts` keeps `caller(provider, system, tools): Call`, now a call through the host, with the `AbortSignal`
-  sent as `cancel`. The loop, the tools, approvals, checkpoints and `usage.jsonl` stay in the main process; the 40-call
-  limit is unchanged.
-- `failure()` maps the plugin's `status` and message as it maps `ProviderError` today.
-- `Protocol` in `shared/api.ts` becomes `string`, checked against the registry; stored providers say `anthropic` or
-  `openai` already.
+- **One page a provider.** A protocol names no hosts. A call names its provider (`Access.provider`: its id and
+  origin) and runs in that provider's own page, session and gate, which reach that origin alone: HTTPS anywhere, plain
+  HTTP only on this machine (`providerOrigin`). Two providers on one address with different keys never share a page,
+  so neither's key can reach the other's requests.
+- `anthropic` is the Messages call with the official SDK bundled for the page (about 370 KB), `dangerouslyAllowBrowser`
+  on and a placeholder key: the page has no key to guard. Anthropic's own extras (fallbacks, effort, caching) stay
+  inside it, keyed on the address as before. The host drops whatever the page sent in the credential's header, and the
+  SDK's browser marker, and sets the key.
+- `openai` is `openai.ts` moved whole: `toChat`, `readStream` and the call over the page's `fetch`, with `chatTokens`
+  brought from `usage.ts`.
+- The bridge carries `event` (the text as it comes) and `cancel`; a stop ends the call at once and tells the page.
+  An error keeps the provider's `status`, and `failure()` words it for the person as before (`PluginError`).
+- `agent/model.ts` keeps `caller(provider, system, tools): Call` and checks the answer is a message before the loop
+  reads it. The loop, the tools, approvals, checkpoints and `usage.jsonl` stay in the main process.
+- `Protocol` in `shared/api.ts` is a `string` checked against the registry; stored providers say `anthropic` or
+  `openai` already. A preset over a protocol the Studio lacks is refused at load.
+- The protocols are type-checked with Node's types (`tsconfig.node.json`): the SDK's types bring Node's globals, which
+  clash with the preview's in the browser project. The build still refuses a Node import in them.
 
 ### Skill (slice 4)
 
@@ -284,10 +293,16 @@ on a label outside `t()` today.
   of the network. MiniMax reaches its own host with the key and its two links without it; OpenAI's upload carries a
   take byte for byte; the rogue plugin's `fetch` elsewhere, plain HTTP, a link never offered, its own WebSocket, a
   relayed socket elsewhere and an image elsewhere are all refused, and the fake vendor sees none of them.
-  `OMS_TEST_NETWORK=1` adds a real request through the Studio's proxy: an Azure voice list with a key that is not
-  one, answered 401 by Azure.
+  The protocols, in the Studio's pages: Messages through Anthropic's SDK streams with the provider's key in place of
+  its placeholder and nothing of the page's; two providers on one address at once each send their own key; a server
+  on this machine gets plain HTTP and no key; an unreachable provider fails as the network would; a stop ends a
+  streaming call at once. `OMS_TEST_NETWORK=1` adds real requests through the Studio's proxy with a key that is not
+  one: an Azure voice list and a Messages call to Anthropic, each refused 401 by the service.
+- **A call to the model** (`model.test.ts`, the plugins' code in this process through a real gate): each provider's
+  own key, streamed text, a stop, failures worded for the person, an answer that is not a message refused.
+  `pnpm test:control` sends real agent turns through the Chat Completions plugin to a mock model.
 - **The gate** (`plugins.test.ts`): its own hosts over HTTPS only, no port, user or look-alike host; a wildcard only
-  below its name; the key only while a call holds it and on no other host; a link offered only by its own hosts,
+  below its name; a protocol's page its one provider's origin, plain HTTP only on this machine; the key only while a call holds it and on no other host; a link offered only by its own hosts,
   once, with GET, and forgotten when the last call ends.
 - **The bridge**: results and errors named, a message the page does not send breaks it, a deadline fails a call, a
   socket opened only to the plugin's hosts with the key in its handshake, bytes packed and unpacked whole, the key in
@@ -331,11 +346,11 @@ plugin, which `main.log` covers.
 the manifests. Every suite now reads the plugins from source in one Vitest setup file
 (`src/main/plugins/__tests__/setup.ts`).
 
-### Slice 3: model protocols (about 1 week)
+### Slice 3: model protocols (built, 2026-12-01)
 
-The two protocols moved with `openai.test.ts`; `model.ts` and `test-connection.ts` through the host; streaming,
-cancel and `failure()` tested; a turn on each protocol in `test:ui` against a local fake server; an Anthropic turn by
-hand before merging.
+Built as above. Beyond the plan: one page a provider (the plan had one a protocol, which would have shared a key
+between two providers on one address), the host owning the credential header, and an in-process host for tests
+(`src/main/plugins/__tests__/direct-host.ts`). `test-connection.ts` needed no change.
 
 ### Slice 4: the skill (about 1 day)
 

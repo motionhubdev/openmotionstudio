@@ -2,7 +2,7 @@ import { appendFile, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type UsageLine, chatTokens, claudeResult, codexTokens, messageTokens, readUsage, recordUsage, totals, usageFile } from '../usage';
+import { type UsageLine, claudeResult, codexTokens, messageTokens, readUsage, recordUsage, totals, usageFile } from '../usage';
 
 vi.mock('electron', () => ({}));
 
@@ -16,12 +16,6 @@ describe('tokens on one footing', () => {
       reasoning: 0,
     });
     expect(messageTokens(undefined)).toEqual({ input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 });
-  });
-
-  it('takes the cached part out of a Chat Completions prompt', () => {
-    expect(
-      chatTokens({ prompt_tokens: 1200, completion_tokens: 300, prompt_tokens_details: { cached_tokens: 1000 }, completion_tokens_details: { reasoning_tokens: 120 } }),
-    ).toEqual({ input: 200, cacheRead: 1000, cacheWrite: 0, output: 300, reasoning: 120 });
   });
 
   it('takes the cached input and cache writes out of a Codex call’s input', () => {

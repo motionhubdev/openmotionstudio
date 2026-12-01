@@ -10,7 +10,7 @@ import { speak, transcribe, voicesOf } from '../voice';
 function host(value: unknown) {
   const calls: { plugin: string; method: string; args: unknown[]; key: string }[] = [];
   const via: PluginHost = {
-    call: async (plugin, method, args, key) => {
+    call: async (plugin, method, args, { key }) => {
       calls.push({ plugin: plugin.id, method, args, key });
       return value;
     },

@@ -1,14 +1,14 @@
 // The Studio's plugin host (ADR 0028, docs/tech/plugins.md): each code plugin runs, from its first call until it is
-// idle, in a hidden sandboxed page of its own, in a session of its own, on the oms-plugin: scheme that serves only the
-// Studio's page script and the plugin's folder. Every request the page makes is made here: HTTPS is proxied through the
-// gate (its hosts, its key while a call holds it, the links they answered with), sockets are opened here and relayed,
-// and anything else is cancelled before it leaves the session.
+// idle, in a hidden sandboxed page of its own (a protocol, one page a provider), in a session of its own, on the
+// oms-plugin: scheme that serves only the Studio's page script and the plugin's folder. Every request the page makes is
+// made here: HTTP(S) is proxied through the gate (its hosts, its key while a call holds it, the links they answered
+// with), sockets are opened here and relayed, and anything else is cancelled before it leaves the session.
 
 import { BrowserWindow, MessageChannelMain, net, session, type Session } from 'electron';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { HostMessage, VoiceManifest } from '../../shared/plugin';
-import { Bridge, type HostSocket, type PluginHost } from './bridge';
+import type { CodeManifest, HostMessage } from '../../shared/plugin';
+import { Bridge, pageName, type Access, type CallOptions, type HostSocket, type PluginHost } from './bridge';
 import { Gate } from './gate';
 import { pluginFile } from './registry';
 
@@ -16,14 +16,17 @@ export const PLUGIN_SCHEME = 'oms-plugin';
 
 /** How long a page lives after its last call. */
 const IDLE_MS = 60_000;
-/** A plugin whose page crashes this often within a minute is left off until the Studio restarts. */
+/** A plugin whose pages crash this often within a minute is left off until the Studio restarts. */
 const CRASHES = 3;
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };
-/** What the page's request carries that the vendor is not sent: the host speaks for it. */
-const DROPPED = new Set(['origin', 'referer', 'cookie', 'host', 'content-length']);
+/**
+ * What the page's request carries that the service is not sent: the host speaks for it. Anthropic's SDK, run in a
+ * page, marks its requests as a browser's; the service is reached from the main process, as it was before plugins.
+ */
+const DROPPED = new Set(['origin', 'referer', 'cookie', 'host', 'content-length', 'anthropic-dangerous-direct-browser-access']);
 
-const pageOrigin = (plugin: VoiceManifest) => `${PLUGIN_SCHEME}://${plugin.kind}.${plugin.id}`;
+const pageOrigin = (plugin: CodeManifest) => `${PLUGIN_SCHEME}://${plugin.kind}.${plugin.id}`;
 
 /** The page: only the Studio's script, which imports the plugin's code. */
 const PAGE = '<!doctype html><meta charset="utf-8"><title>Plugin</title><script type="module" src="host.js"></script>';
@@ -31,6 +34,7 @@ const PAGE = '<!doctype html><meta charset="utf-8"><title>Plugin</title><script 
 interface Page {
   win: BrowserWindow;
   bridge: Bridge;
+  gate: Gate;
   idle: ReturnType<typeof setTimeout> | null;
   /** Closed by the host (idle, Quit): its page going away then is no crash. */
   closed: boolean;
@@ -38,8 +42,10 @@ interface Page {
 
 export class ElectronPluginHost implements PluginHost {
   private readonly pages = new Map<string, Promise<Page>>();
-  private readonly gates = new Map<string, Gate>();
   private readonly sessions = new Set<string>();
+  /** Each page's gate, by page: a page opened again after it idled has a new one, which its session's handlers ask. */
+  private readonly gates = new Map<string, Gate>();
+  /** When each plugin's pages crashed, by plugin. */
   private readonly crashes = new Map<string, number[]>();
 
   constructor(
@@ -47,41 +53,31 @@ export class ElectronPluginHost implements PluginHost {
     private readonly scripts: string,
     /** Where the Studio says what happened to a plugin's page (main.log). */
     private readonly log: (line: string) => void,
-    /** How a request the gate allows is made: the network, or scripts/test-plugins.mjs's fake vendor. */
+    /** How a request the gate allows is made: the network, or scripts/test-plugins.mjs's fake service. */
     private readonly send: (url: string, init: RequestInit) => Promise<Response> = (url, init) =>
       net.fetch(url, { ...init, bypassCustomProtocolHandlers: true } as RequestInit & { bypassCustomProtocolHandlers: boolean }),
     private readonly openSocket: (url: string, headers: Record<string, string>) => HostSocket = nodeSocket,
   ) {}
 
-  async call(plugin: VoiceManifest, method: string, args: unknown[], key: string, deadlineMs: number): Promise<unknown> {
-    const name = `${plugin.kind}:${plugin.id}`;
-    const recent = (this.crashes.get(name) ?? []).filter((t) => Date.now() - t < 60_000);
+  async call(plugin: CodeManifest, method: string, args: unknown[], access: Access, deadlineMs: number, options?: CallOptions): Promise<unknown> {
+    const recent = (this.crashes.get(`${plugin.kind}:${plugin.id}`) ?? []).filter((t) => Date.now() - t < 60_000);
     if (recent.length >= CRASHES) throw new Error(`${plugin.name} stopped too often and is off until the Studio restarts.`);
-    const release = this.gate(plugin).hold(key);
+    const name = pageName(plugin, access);
+    const page = await this.page(plugin, name, access);
+    const release = page.gate.hold(access.key);
+    if (page.idle) clearTimeout(page.idle);
+    page.idle = null;
     try {
-      const page = await this.page(plugin);
-      if (page.idle) clearTimeout(page.idle);
-      page.idle = null;
-      try {
-        return await page.bridge.call(method, args, deadlineMs);
-      } finally {
-        if (!page.bridge.busy) page.idle = setTimeout(() => this.close(name), IDLE_MS);
-      }
+      return await page.bridge.call(method, args, deadlineMs, options);
     } finally {
       release();
+      if (!page.bridge.busy) page.idle = setTimeout(() => this.close(name), IDLE_MS);
     }
   }
 
   /** Closes every page: on Quit. */
   closeAll(): void {
     for (const name of [...this.pages.keys()]) this.close(name);
-  }
-
-  private gate(plugin: VoiceManifest): Gate {
-    const name = `${plugin.kind}:${plugin.id}`;
-    let gate = this.gates.get(name);
-    if (!gate) this.gates.set(name, (gate = new Gate(plugin)));
-    return gate;
   }
 
   private close(name: string): void {
@@ -98,11 +94,10 @@ export class ElectronPluginHost implements PluginHost {
     );
   }
 
-  private page(plugin: VoiceManifest): Promise<Page> {
-    const name = `${plugin.kind}:${plugin.id}`;
+  private page(plugin: CodeManifest, name: string, access: Access): Promise<Page> {
     let page = this.pages.get(name);
     if (!page) {
-      const opening = this.open(plugin, name);
+      const opening = this.open(plugin, name, new Gate(plugin, access.provider?.origin));
       page = opening;
       this.pages.set(name, opening);
       opening.catch(() => {
@@ -112,8 +107,8 @@ export class ElectronPluginHost implements PluginHost {
     return page;
   }
 
-  private async open(plugin: VoiceManifest, name: string): Promise<Page> {
-    const ses = this.session(plugin, name);
+  private async open(plugin: CodeManifest, name: string, gate: Gate): Promise<Page> {
+    const ses = this.session(plugin, name, gate);
     const win = new BrowserWindow({
       show: false,
       webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, preload: join(__dirname, '../preload/plugin.js'), spellcheck: false },
@@ -125,15 +120,16 @@ export class ElectronPluginHost implements PluginHost {
       if (!event.url.startsWith(`${pageOrigin(plugin)}/`)) event.preventDefault();
     });
     const { port1, port2 } = new MessageChannelMain();
-    const bridge = new Bridge(plugin.name, { send: (message: HostMessage) => port1.postMessage(message) }, this.gate(plugin), this.openSocket);
+    const bridge = new Bridge(plugin.name, { send: (message: HostMessage) => port1.postMessage(message) }, gate, this.openSocket);
     port1.on('message', (event) => bridge.receive(event.data));
     port1.start();
-    const page: Page = { win, bridge, idle: null, closed: false };
+    const page: Page = { win, bridge, gate, idle: null, closed: false };
     const gone = (why: string) => {
       if (page.closed) return;
       page.closed = true;
       this.log(`plugin ${name}: ${why}`);
-      this.crashes.set(name, [...(this.crashes.get(name) ?? []), Date.now()]);
+      const kind = `${plugin.kind}:${plugin.id}`;
+      this.crashes.set(kind, [...(this.crashes.get(kind) ?? []), Date.now()]);
       bridge.fail(new Error(`${plugin.name} stopped: ${why}`));
       // Only this page: by now another may be opening in its place.
       void this.pages.get(name)?.then((current) => current === page && this.pages.delete(name), () => {});
@@ -158,12 +154,13 @@ export class ElectronPluginHost implements PluginHost {
     return page;
   }
 
-  /** The plugin's own session: its files on oms-plugin:, its HTTPS through the gate, nothing else. Set up once. */
-  private session(plugin: VoiceManifest, name: string): Session {
+  /** The page's own session: its files on oms-plugin:, its HTTP(S) through its gate, nothing else. Set up once. */
+  private session(plugin: CodeManifest, name: string, gate: Gate): Session {
     const ses = session.fromPartition(`plugin:${name}`, { cache: false });
+    this.gates.set(name, gate);
     if (this.sessions.has(name)) return ses;
     this.sessions.add(name);
-    const gate = this.gate(plugin);
+    const current = () => this.gates.get(name)!;
     const origin = pageOrigin(plugin);
     ses.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     ses.setPermissionCheckHandler(() => false);
@@ -171,14 +168,14 @@ export class ElectronPluginHost implements PluginHost {
     // never starts.
     ses.webRequest.onBeforeRequest((details, callback) => {
       const own = details.url === origin || details.url.startsWith(`${origin}/`);
-      const ok = own || (details.url.startsWith('https://') && gate.permits(details.method, details.url));
+      const ok = own || (/^https?:\/\//.test(details.url) && current().permits(details.method, details.url));
       if (!ok) this.log(`plugin ${name}: refused ${details.resourceType} to ${redact(details.url)}`);
       callback({ cancel: !ok });
     });
     ses.protocol.handle(PLUGIN_SCHEME, async (request) => {
       const url = new URL(request.url);
       if (`${url.protocol}//${url.host}` !== origin) return new Response('Not found', { status: 404 });
-      const policy = `default-src 'none'; script-src ${origin}; connect-src https:; base-uri 'none'; form-action 'none'`;
+      const policy = `default-src 'none'; script-src ${origin}; connect-src https: http:; base-uri 'none'; form-action 'none'`;
       if (url.pathname === '/') return new Response(PAGE, { headers: { 'content-type': 'text/html', 'content-security-policy': policy } });
       const file = url.pathname === '/host.js' ? join(this.scripts, 'host.js') : await pluginFile(plugin, decodeURIComponent(url.pathname.slice(1)));
       if (!file || !/\.(js|json)$/.test(file)) return new Response('Not found', { status: 404 });
@@ -188,37 +185,44 @@ export class ElectronPluginHost implements PluginHost {
         return new Response('Not found', { status: 404 });
       }
     });
-    ses.protocol.handle('https', async (request) => {
-      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-      const decision = gate.decide(request.method, request.url);
-      if (!decision.allow) return new Response('The Studio does not let this plugin reach that address.', { status: 403, headers: CORS });
-      const headers = new Headers();
-      request.headers.forEach((value, header) => {
-        if (!DROPPED.has(header.toLowerCase())) headers.set(header, value);
-      });
-      for (const [header, value] of Object.entries(decision.headers)) headers.set(header, value);
-      let response: Response;
-      try {
-        // A streamed body is sent as it comes.
-        response = await this.send(request.url, { method: request.method, headers, body: request.body, duplex: 'half', redirect: 'manual' } as RequestInit);
-      } catch (error) {
-        return new Response(`The request failed: ${error instanceof Error ? error.message : String(error)}`, { status: 502, headers: CORS });
-      }
-      const out = new Headers(response.headers);
-      for (const [header, value] of Object.entries(CORS)) out.set(header, value);
-      out.delete('set-cookie');
-      // A redirect is not followed for the page: it would leave the gate.
-      if (response.status >= 300 && response.status < 400) return new Response(`The service redirected to ${redact(response.headers.get('location') ?? '')}.`, { status: 502, headers: CORS });
-      const type = response.headers.get('content-type') ?? '';
-      if (/json|text\/plain/.test(type) && !/event-stream/.test(type)) {
-        const text = await response.text();
-        gate.answered(request.url, text);
-        return new Response(text, { status: response.status, headers: out });
-      }
-      return new Response(response.body, { status: response.status, headers: out });
-    });
-    ses.protocol.handle('http', () => new Response('The Studio does not let a plugin use plain HTTP.', { status: 403, headers: CORS }));
+    const proxy = (request: Request) => this.proxy(current(), request);
+    ses.protocol.handle('https', proxy);
+    ses.protocol.handle('http', proxy);
     return ses;
+  }
+
+  /** One request of a page's, made here if its gate allows it: the key added, the answer handed back as it comes. */
+  private async proxy(gate: Gate, request: Request): Promise<Response> {
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    const decision = gate.decide(request.method, request.url);
+    if (!decision.allow) return new Response('The Studio does not let this plugin reach that address.', { status: 403, headers: CORS });
+    const headers = new Headers();
+    request.headers.forEach((value, header) => {
+      if (!DROPPED.has(header.toLowerCase())) headers.set(header, value);
+    });
+    // The credential's header is the host's alone: whatever the page put there (a placeholder) goes.
+    headers.delete(gate.plugin.credential.header);
+    for (const [header, value] of Object.entries(decision.headers)) headers.set(header, value);
+    let response: Response;
+    try {
+      // A streamed body is sent as it comes, and an answer handed back as it comes (a model's streamed reply).
+      response = await this.send(request.url, { method: request.method, headers, body: request.body, duplex: 'half', redirect: 'manual', signal: request.signal } as RequestInit);
+    } catch {
+      // Not reached: the page's fetch fails as the network's would, which a protocol words as "could not be reached".
+      return Response.error();
+    }
+    const out = new Headers(response.headers);
+    for (const [header, value] of Object.entries(CORS)) out.set(header, value);
+    out.delete('set-cookie');
+    // A redirect is not followed for the page: it would leave the gate.
+    if (response.status >= 300 && response.status < 400) return new Response(`The service redirected to ${redact(response.headers.get('location') ?? '')}.`, { status: 502, headers: CORS });
+    const type = response.headers.get('content-type') ?? '';
+    if (/json|text\/plain/.test(type) && !/event-stream/.test(type)) {
+      const text = await response.text();
+      gate.answered(request.url, text);
+      return new Response(text, { status: response.status, headers: out });
+    }
+    return new Response(response.body, { status: response.status, headers: out });
   }
 }
 

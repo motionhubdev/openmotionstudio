@@ -1,14 +1,16 @@
 // The plugin framework's decisions (docs/tech/plugins.md, "What the tests pin"): what a manifest may say, what a
 // plugin's page may reach and with what key, and what crosses the bridge.
 
-import { readFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { fromBase64, pack, toBase64, unpack, type HostMessage } from '../../../shared/plugin';
 import { Bridge, type HostSocket } from '../bridge';
-import { Gate } from '../gate';
+import { Gate, providerOrigin } from '../gate';
 import { checkSettings, readManifest } from '../manifest';
-import { loadPlugins, modelPresets, pluginFile, voicePlugin, voicePlugins } from '../registry';
+import { loadPlugins, modelPresets, pluginFile, protocolPlugins, requireProtocol, voicePlugin, voicePlugins } from '../registry';
 
 const source = fileURLToPath(new URL('../../../../plugins/', import.meta.url));
 const minimaxJson = () => JSON.parse(readFileSync(`${source}voice/minimax/oms.json`, 'utf8')) as Record<string, unknown>;
@@ -37,9 +39,24 @@ describe('the manifests', () => {
     ]);
   });
 
+  it('refuse a preset over a protocol the Studio does not have, and read the two it has', () => {
+    expect(protocolPlugins().map((p) => [p.id, p.credential.header])).toEqual([['anthropic', 'x-api-key'], ['openai', 'Authorization']]);
+    expect(() => requireProtocol('gemini')).toThrow('A provider speaks Messages or Chat Completions; not gemini.');
+    const dir = mkdtempSync(join(tmpdir(), 'oms-plugins-'));
+    try {
+      cpSync(join(source, 'protocol', 'openai'), join(dir, 'protocol', 'openai'), { recursive: true });
+      mkdirSync(join(dir, 'model', 'gemini-native'), { recursive: true });
+      writeFileSync(join(dir, 'model', 'gemini-native', 'oms.json'), JSON.stringify({ ...presetJson(), id: 'gemini-native', protocol: 'gemini' }));
+      expect(loadPlugins(dir).refused).toEqual([{ folder: 'model/gemini-native', reason: 'model/gemini-native/oms.json: there is no protocol gemini.' }]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      loadPlugins(source);
+    }
+  });
+
   const presetJson = () => JSON.parse(readFileSync(`${source}model/deepseek/oms.json`, 'utf8')) as Record<string, unknown>;
   it.each([
-    ['a protocol there is none of', { protocol: 'gemini' }, 'protocol must be'],
+    ['a protocol that is not a name', { protocol: 'Chat Completions' }, 'protocol must name'],
     ['plain http beyond this machine', { baseUrl: 'http://api.deepseek.com' }, 'baseUrl must be'],
     ['an address with a query', { baseUrl: 'https://api.deepseek.com/?k=1' }, 'baseUrl must be'],
     ['a model name with a blank', { model: 'deep seek' }, 'model must be'],
@@ -49,7 +66,7 @@ describe('the manifests', () => {
   });
 
   it.each([
-    ['a kind there is no plugin of', { kind: 'protocol' }, 'kind must be voice or model'],
+    ['a kind there is no plugin of', { kind: 'skill' }, 'kind must be voice, model or protocol'],
     ['an id with capitals', { id: 'MiniMax' }, 'id must be'],
     ['code outside its folder', { main: '../index.js' }, 'main must be'],
     ['a host with a scheme', { hosts: ['https://api.minimax.io'] }, 'is not a host name'],
@@ -140,6 +157,28 @@ describe('the gate', () => {
     gate.answered('https://api.minimax.io/v1/t2a_v2', '"https://cdn.example/a.mp3"');
     release();
     expect(gate.permits('GET', 'https://cdn.example/a.mp3')).toBe(false);
+  });
+});
+
+describe('a protocol’s gate', () => {
+  const openai = () => protocolPlugins().find((p) => p.id === 'openai')!;
+
+  it('reaches only the one provider it serves, with that provider’s key', () => {
+    const gate = new Gate(openai(), providerOrigin('https://api.deepseek.com/v1'));
+    gate.hold('sk-deep');
+    expect(gate.decide('POST', 'https://api.deepseek.com/v1/chat/completions')).toEqual({ allow: true, headers: { Authorization: 'Bearer sk-deep' } });
+    for (const address of ['https://api.openai.com/v1/chat/completions', 'http://api.deepseek.com/v1', 'https://api.deepseek.com:8443/v1', 'https://evil.example/']) {
+      expect(gate.decide('POST', address)).toEqual({ allow: false });
+    }
+  });
+
+  it('reaches a server on this machine over plain HTTP, and no other plain HTTP', () => {
+    const gate = new Gate(openai(), providerOrigin('http://localhost:11434/v1'));
+    gate.hold('');
+    expect(gate.decide('POST', 'http://localhost:11434/v1/chat/completions')).toEqual({ allow: true, headers: {} });
+    expect(gate.decide('POST', 'http://localhost:1234/v1/chat/completions')).toEqual({ allow: false });
+    expect(() => providerOrigin('http://192.168.1.5:11434/v1')).toThrow('https');
+    expect(() => new Gate(openai(), 'https://api.deepseek.com/v1')).toThrow('origin');
   });
 });
 

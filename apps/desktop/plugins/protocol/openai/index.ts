@@ -1,17 +1,33 @@
-// The OpenAI Chat Completions protocol, for the servers that speak only it (OpenAI,
-// OpenRouter, DeepSeek, Gemini's compatible endpoint, Ollama, LM Studio). The agent keeps
-// its conversation in the Messages shape (model.ts); this module translates a call into a
-// chat completion and its streamed answer back into a message, so the loop and the saved
+// OpenAI's Chat Completions protocol, for the servers that speak only it (OpenAI, OpenRouter, DeepSeek, Gemini's
+// compatible endpoint, Ollama, LM Studio). The agent keeps its conversation in the Messages shape (agent/model.ts);
+// this translates a call into a chat completion and its streamed answer back into a message, so the loop and the saved
 // conversation never know which protocol a provider speaks.
+//
+// It runs in its provider's page (docs/tech/plugins.md): its fetch goes to the host, which sends it to that provider
+// alone, with the key as a Bearer token where the provider has one. The page never has the key.
 
 import type Anthropic from '@anthropic-ai/sdk';
-import type { Provider } from '../providers';
-import type { Call, Message, MessageParam } from './model';
-import { chatTokens } from '../usage';
+import type { CallContext, PluginIo, ProtocolRequest } from '../../../src/shared/plugin';
 
-type Tool = Anthropic.Beta.BetaTool;
+type Message = Anthropic.Beta.BetaMessage;
+type MessageParam = Anthropic.Beta.BetaMessageParam;
 
-/** A provider's answer that is not a success: its status and its own words. */
+const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0);
+
+/** A Chat Completions `usage`, whose prompt tokens include the cached ones and completion tokens the reasoning. */
+export function chatTokens(usage: unknown): { input: number; cacheRead: number; cacheWrite: number; output: number; reasoning: number } {
+  const u = (usage ?? {}) as { prompt_tokens?: unknown; completion_tokens?: unknown; prompt_tokens_details?: { cached_tokens?: unknown }; completion_tokens_details?: { reasoning_tokens?: unknown } };
+  const cached = count(u.prompt_tokens_details?.cached_tokens);
+  return {
+    input: Math.max(0, count(u.prompt_tokens) - cached),
+    cacheRead: cached,
+    cacheWrite: 0,
+    output: count(u.completion_tokens),
+    reasoning: count(u.completion_tokens_details?.reasoning_tokens),
+  };
+}
+
+/** A provider's answer that is not a success: its status and its own words, which the Studio words for the person. */
 export class ProviderError extends Error {
   constructor(
     readonly status: number,
@@ -94,7 +110,7 @@ interface Chunk {
 export async function readStream(body: ReadableStream<Uint8Array>, model: string, onText: (text: string) => void): Promise<Message> {
   let text = '';
   let finish: string | null = null;
-  // In the Messages shape, the cached prompt apart (usage.ts chatTokens).
+  // In the Messages shape, the cached prompt apart (chatTokens).
   let usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, reasoning_tokens: 0 };
   const calls = new Map<number, { id: string; name: string; args: string }>();
   const decoder = new TextDecoder();
@@ -155,37 +171,35 @@ export async function readStream(body: ReadableStream<Uint8Array>, model: string
   return { id: 'chat', type: 'message', role: 'assistant', model, content, stop_reason: stop, usage } as unknown as Message;
 }
 
-export function chatCaller(provider: Provider, system: string, tools: Tool[]): Call {
-  const functions = tools.map((t) => ({
+export async function call(request: ProtocolRequest, io: PluginIo, context: CallContext): Promise<Message> {
+  const functions = (request.tools as Anthropic.Beta.BetaTool[]).map((t) => ({
     type: 'function' as const,
     function: { name: t.name, description: t.description, parameters: t.input_schema },
   }));
-  return async (messages, onText, signal) => {
-    const response = await fetch(`${provider.baseUrl}/chat/completions`, {
-      method: 'POST',
-      signal,
-      headers: {
-        'content-type': 'application/json',
-        ...(provider.key ? { authorization: `Bearer ${provider.key}` } : {}),
-      },
-      body: JSON.stringify({
-        model: provider.model,
-        messages: toChat(system, messages, provider.images),
-        tools: functions,
-        stream: true,
-        stream_options: { include_usage: true },
-      }),
-    });
-    if (!response.ok || !response.body) {
-      const detail = (await response.text().catch(() => '')).slice(0, 500);
-      let reason = detail;
-      try {
-        reason = (JSON.parse(detail) as { error?: { message?: string } }).error?.message ?? detail;
-      } catch {
-        // not JSON: the text as it came
-      }
-      throw new ProviderError(response.status, reason || response.statusText);
+  const response = await io.fetch(`${request.baseUrl}/chat/completions`, {
+    method: 'POST',
+    signal: context.signal,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model: request.model,
+      messages: toChat(request.system, request.messages as MessageParam[], request.images),
+      tools: functions,
+      stream: true,
+      stream_options: { include_usage: true },
+    }),
+  });
+  if (!response.ok || !response.body) {
+    const detail = (await response.text().catch(() => '')).slice(0, 500);
+    let reason = detail;
+    try {
+      reason = (JSON.parse(detail) as { error?: { message?: string } }).error?.message ?? detail;
+    } catch {
+      // not JSON: the text as it came
     }
-    return readStream(response.body, provider.model, onText);
-  };
+    throw new ProviderError(response.status, reason || response.statusText);
+  }
+  return readStream(response.body, request.model, (text) => context.emit(text));
 }
+
+/** A connection test is a call (agent/test-connection.ts). */
+export default { call };
