@@ -16,7 +16,7 @@ export interface Layout {
 
 const KEY = 'oms.layout';
 const DEFAULT: Layout = { left: 360, right: 320, bottom: 240, folded: false, assistant: true, side: true };
-/** The right panel is never narrower than its four tabs. The timeline's height is the least it has: it takes what the stage leaves. */
+/** The right panel is never narrower than its four tabs. The timeline is the height it is dragged to, and the stage takes the rest. */
 export const LIMITS = { left: [280, 560], right: [280, 480], bottom: [120, 420] } as const;
 
 function stored(): Layout {

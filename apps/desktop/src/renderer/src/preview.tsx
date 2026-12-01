@@ -39,6 +39,27 @@ export const timecode = (s: number) => {
   return `${String(Math.floor(whole / 60)).padStart(2, '0')}:${(whole % 60).toFixed(2).padStart(5, '0')}`;
 };
 
+/** What stops a sound the page cannot reach itself: the film in its frame, a sample held outside the page. */
+const stoppers = new Set<() => void>();
+
+/** Registers a way to stop something playing for `silence`; returns its removal. */
+export function onSilence(stop: () => void): () => void {
+  stoppers.add(stop);
+  return () => void stoppers.delete(stop);
+}
+
+/**
+ * Stops everything this surface plays, when the person leaves it (another page, another window, a window hidden or
+ * closed): each video and sound on the page and whatever registered with `onSilence`. A muted loop that starts by itself
+ * (a motion's reel) is left playing: it makes no sound, and nothing would start it again.
+ */
+export function silence(): void {
+  for (const media of document.querySelectorAll<HTMLMediaElement>('video, audio')) {
+    if (!(media.muted && media.autoplay)) media.pause();
+  }
+  for (const stop of stoppers) stop();
+}
+
 /** A mark shows on the picture while the playhead is this close to its moment. */
 const NEAR = 0.25;
 
@@ -87,12 +108,10 @@ export function usePlayer(build: BuildResult | null): Player {
   now.current = { t, playing, loop, muted, film };
 
   const tell = (message: ToPreview) => frame.current?.contentWindow?.postMessage(message, '*');
-  useEffect(() => window.studio.onViewVisibility((visible) => {
-    if (!visible) {
-      now.current.playing = false;
-      setPlaying(false);
-      tell({ type: 'oms:pause' });
-    }
+  useEffect(() => onSilence(() => {
+    now.current.playing = false;
+    setPlaying(false);
+    tell({ type: 'oms:pause' });
   }), []);
 
   useEffect(() => {
@@ -568,7 +587,7 @@ export function Stage({
   return (
     <div className="stage" ref={root} style={hidden ? { display: 'none' } : undefined}>
       {/* With the Reference view on, the reference and the film share the stage's width, side by side. */}
-      <div className={reference ? 'stage-split' : 'stage-solo'}>
+      <div className={reference ? 'stage-split' : 'stage-film'}>
       {reference}
       <div
         className={`picture${dropping ? ' dropping' : ''}`}

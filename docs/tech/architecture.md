@@ -105,7 +105,7 @@ window hides it to the tray. Another app launch restores it, then quits saying s
 shows: the Studio running may be an older build). Home lists project tasks and real progress, with Open
 here and Open in editor window. The first close of the main window explains this once (`backgroundNoticeSeen`). Each task change also rebuilds the
 tray (`showTasksInTray`): its tooltip, a menu item per project waiting on the person, and the badge count where the
-system has one (`app.setBadgeCount`; the tray's title on a Mac). Views pause playback when hidden; task events and approvals remain live.
+system has one (`app.setBadgeCount`; the tray's title on a Mac). A surface stops everything it plays (the film, a template's video, a sample, a sound) when it is detached, covered, hidden, minimised or left for another Studio window (`view:visibility` false, then `silence()` in `preview.tsx`), and when Settings or another view takes its page; switching to another application leaves it playing. Task events and approvals remain live.
 
 Each project retains an in-memory UI/preview session. Stills and exports receive its stage opener, which draws in
 headless Chrome ([ADR 0021](../adr/0021-the-studio-draws-stills-and-exports-in-the-headless-chrome-oms-uses.md)). IPC is routed by the calling view's webContents id and main frame, even when the view moves between
@@ -157,10 +157,10 @@ table of content at the top of its `film.tsx`. The explainer ships its narration
 the preview core reads from the project as it reads any narration, so it speaks with no voice provider set up; its
 `<Film voice>` is `recording:template`, a take no provider speaks over. Home plays each template as a video the Studio's
 own export made of it: `pnpm templates` (`scripts/render-templates.mjs`) drives the built app in a hidden window with
-an isolated profile, exports every template, and keeps a 960 px MP4 without sound and a poster frame
+an isolated profile, exports every template, and keeps a 960 px MP4 with its sound (96 kb/s AAC) and a poster frame
 per template in `src/renderer/src/templates/`, which the renderer bundles; `manifest.json` there holds the hash of each
 template's whole folder, and `examples.test.ts` fails when any file of a template changed without being rendered
-again. The files are rendered on a developer's machine and committed (about 2 MB in all): CI does not render them.
+again. The files are rendered on a developer's machine and committed (about 3.5 MB in all): CI does not render them.
 
 The preview core loads every face the page declares before it reports the film ready: the project's motions' faces
 (`build/fonts.css`) before the film's code, and the faces the film declares itself once its first frame is drawn, so

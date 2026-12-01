@@ -70,6 +70,9 @@ choice, or the one chosen in Settings → General, set as `data-theme` on `<html
 - Sizes: 11 and 12 (labels, tool steps), 13 (body), 14 (project name), 16 (card and dialog titles), 20, 26 (the
   title on Home). Times are always `mm:ss.cc` in mono (`timecode()`).
 - Radius: 6 controls, 8 buttons, 12 panels, 16 dialogs. Spacing steps by 4: 4, 8, 12, 16, 24, 32.
+- Whatever a click acts on shows the hand (buttons, disclosures, checkboxes, switches, sliders and a label that toggles
+  its box); a field typed into keeps the text cursor, a disabled control none, and the handles, the region tool and
+  the marks lane their own (resize, crosshair, text).
 - Panels sit 8 px apart on the ground, separated by a line, not a shadow; only the dialog and toasts float. The film's
   frame carries the one other shadow, on the ink. A button is paper raised by a hairline, a lit top edge and a small
   shadow, sinking a half pixel when pressed, as the website's are.
@@ -117,8 +120,8 @@ A top bar over a grid of panels (`project-view.tsx`):
   contained in its half. The reference's head is its name (with more than one, a select of them, each with its length),
   its own time, its sound off or on (muted until turned on) and an × that moves it to the trash; under its picture,
   the reference's second at the film's start, typed. It follows the film's playhead, and before it starts or once it
-  has ended it says so in muted words. A narrow stage keeps the group's icons and
-  drops the size. The size and rate open, upward over the picture, the usual sizes by shape with where each is used
+  has ended it says so in muted words. The foot's buttons keep their size however narrow the stage
+  (play stays round): a narrowing stage drops the size, then the tools' names, then the film's length. The size and rate open, upward over the picture, the usual sizes by shape with where each is used
   (landscape 16:9 at 1920×1080, 3840×2160 and 1280×720; portrait 9:16 at 1080×1920; portrait 4:5 at 1080×1350; square
   1:1 at 1080×1080) as tiles two to a row, and the rates 24, 25, 30 and 60, the film's own marked with a dot. Choosing
   changes nothing yet: a size and a rate can both be chosen, and the menu's foot says what will change (from → to) and
@@ -130,8 +133,9 @@ A top bar over a grid of panels (`project-view.tsx`):
   with the next message; Start from a look, on an empty conversation, opens the motion library. Versions (the turns'
   checkpoints) opens from the project's title menu and Checks from the status; either shows its title with a way back to
   the tabs.
-- The assistant's and the right panel's widths are dragged at their edges, and the timeline's height is the least it
-  has: it takes whatever the stage leaves (handles take the arrow keys too). The timeline folds to its head, and the
+- The assistant's width (280 to 560 px) and the right panel's (280 to 480 px) are dragged at their edges, and the
+  timeline's height (120 to 420 px) at its top: the handles sit in the gaps between the panels and take the arrow keys
+  too. The stage takes the height the timeline leaves, and keeps 200 px in a short window, where the timeline gives way. The timeline folds to its head, and the
   stage then takes the rest; `layout.tsx` keeps the sizes in that window's session-local storage.
 - The timeline (`timeline.tsx`) is a head (its zoom, fit, follow and fold), a ruler, a Scenes lane for a film of scenes (each scene a block named by its title over a strip of its frames, as many
   40 px frames as its width holds, each the nearest in time; until they are made, the title alone; a triangle by the
@@ -205,7 +209,7 @@ shortcuts) and the content.
   stays in the list, marked, with Locate project folder.
 - **Templates** are cards showing the film's poster frame, played from its start while the card is hovered or focused
   (not with reduced motion). The picture is the template's film as the Studio's own export drew it, never a redrawing; a template carries
-  its face (Inter) and every file it plays in its own folder, so the copy looks as its video did. One opened plays on the stage as the editor's does (on ink, play, a seek, `mm:ss.cc`)
+  its face (Inter) and every file it plays in its own folder, so the copy looks as its video did. One opened plays on the stage as the editor's does (on ink, play, its sound, on at first and switched off and on beside play, a seek, `mm:ss.cc`); a card's film is always silent
   beside its description and **Use this template**, which copies it into a fresh workspace project; repeated names
   get numeric suffixes. A template's film words are the film's and are
   not translated.
@@ -230,7 +234,7 @@ the film's own picture, and with reduced motion nothing animates or plays by its
 
 ## Settings
 
-Settings (`settings.tsx`) is a page over Home or the editor, which stays mounted under it (its film paused): a back
+Settings (`settings.tsx`) is a page over Home or the editor, which stays mounted under it (what it played stopped): a back
 arrow and **Settings**, then a rail of sections (General, Model Providers, Coding Agents, Voice Services, Workspace,
 Diagnostics) beside the open one. General's choices (theme, language, launch at login) save as they are made and reach
 every window; a choice that applies at once is a switch, ink when on. Updates keeps the installed version, the check or
@@ -257,8 +261,8 @@ runs; the editor comes back on the renamed folder where it was), Duplicate as a 
 the Studio's state, which opens), Versions… (the turns' checkpoints, in the project tools), and Open in its own window (also Ctrl/Cmd+Shift+N), which moves its existing view
 into a dedicated window, or Move back to the main window when it is in one. Below a rule, Show in folder over the folder's path, written out and wrapping. Home and
 the other projects are reached from the Home icon beside the title. Closing a dedicated window only detaches the view; reopening restores the same conversation, draft and
-pending requests. A project appears in one editing surface at a time. Hidden views pause preview playback while
-agents and exports continue. Sessions are retained for this app run; explicit Quit ends them.
+pending requests. A project appears in one editing surface at a time. Leaving a page or a window stops what it plays: another page, Settings, another Studio
+window, a window hidden, minimised or closed; going to another application does not. Agents and exports continue. Sessions are retained for this app run; explicit Quit ends them.
 
 ## The panels
 

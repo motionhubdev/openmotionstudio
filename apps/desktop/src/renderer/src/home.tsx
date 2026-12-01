@@ -27,6 +27,8 @@ import {
   SlidersHorizontal,
   TerminalSquare,
   Sun,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { MAX_BRIEF } from '../../shared/api';
 import type { AgentKind, Agents, Example, LibraryProject, Project, ProjectTask, Providers, VoiceKind, WorkspaceSettings } from '../../shared/api';
@@ -65,16 +67,17 @@ const POSTER_AT = 1.5;
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * Starts a template's video. It is muted and local, so playing fails only when a pause or a seek interrupts it, which
- * is the person's own doing and needs no word.
+ * Starts a template's video. It is local and the window lets a video start with its sound (Electron's default autoplay
+ * policy), so playing fails only when a pause or a seek interrupts it, which is the person's own doing and needs no word.
  */
 const play = (video: HTMLVideoElement | null) => void video?.play().catch(() => undefined);
 
-/** A template's film on the stage, as the editor plays a film: on ink, with play, a seek and the time. */
+/** A template's film on the stage, as the editor plays a film: on ink, with play, its sound (on at first), a seek and the time. */
 function TemplatePlayer({ example }: { example: Example }) {
   const { t } = usePreferences();
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(example.seconds);
   useEffect(() => {
@@ -96,7 +99,7 @@ function TemplatePlayer({ example }: { example: Example }) {
           ref={video}
           src={rendered(example.id, 'mp4')}
           poster={rendered(example.id, 'jpg')}
-          muted
+          muted={muted}
           loop
           playsInline
           onPlay={() => setPlaying(true)}
@@ -113,6 +116,16 @@ function TemplatePlayer({ example }: { example: Example }) {
           onClick={() => (video.current?.paused ? play(video.current) : video.current?.pause())}
         >
           {playing ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
+        </button>
+        <button
+          type="button"
+          className="icon-button"
+          aria-pressed={muted}
+          aria-label={t(muted ? 'Sound off' : 'Sound on')}
+          data-tip={t(muted ? 'Turn the sound on' : 'Turn the sound off')}
+          onClick={() => setMuted(!muted)}
+        >
+          {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
         </button>
         <input
           type="range"

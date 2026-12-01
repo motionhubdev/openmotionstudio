@@ -578,7 +578,10 @@ export interface StudioApi {
   tasks(): Promise<ProjectTask[]>;
   onSettingsChanged(listener: (external: boolean) => void): () => void;
   onTasks(listener: (tasks: ProjectTask[]) => void): () => void;
-  /** Pauses UI playback when an editor is detached or its host is hidden; background tasks are unaffected. */
+  /**
+   * False when this surface goes out of sight or behind another Studio window (detached, covered, hidden, minimised, or
+   * another Studio window focused): everything it plays stops. True when Home is shown again. Background tasks go on.
+   */
   onViewVisibility(listener: (visible: boolean) => void): () => void;
   /** Opens or focuses the project of a task reported by the main process. */
   openTask(path: string, separate?: boolean): Promise<void>;

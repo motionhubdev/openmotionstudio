@@ -3,6 +3,62 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-01 — Everything clickable shows the hand
+
+- **What:** Checkboxes, the labels that toggle them and switch rows show the hand cursor, as buttons, disclosures, switches and sliders do, from one rule; a disabled control shows none.
+- **Why:** Only buttons and a few controls set it one by one, so a checkbox and the row of a switch in Settings looked unclickable.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/renderer/src/styles.css`, `docs/design.md`.
+
+## 2026-12-01 — The panels resize by dragging again
+
+- **What:** The assistant (280 to 560 px), the project tools (280 to 480 px) and the timeline (120 to 420 px) resize by dragging their edges again. The timeline is the height it is dragged to and the stage takes the rest, instead of the timeline taking whatever the stage left.
+- **Why:** Each handle sat in the gap beside its panel but inside it, and the panel clips what it holds, so no handle could be seen or grabbed; and the timeline's dragged height was only its least, so in a tall window dragging it changed nothing.
+- **Breaking:** None
+- **Upgrade:** Nothing: a height kept from before is used as the timeline's height.
+- **Refs:** `apps/desktop/src/renderer/src/project-view.tsx`, `apps/desktop/src/renderer/src/layout.tsx`, `docs/design.md`.
+
+## 2026-12-01 — The stage's play bar keeps its buttons' size
+
+- **What:** The buttons under a film keep their size however narrow the stage is, and play stays round; as the stage narrows it drops the film's size and rate, then the tools' names, then the film's length.
+- **Why:** The bar's buttons shrank with it where its labels no longer fitted, which squeezed play into an oval.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/renderer/src/styles.css`, `docs/design.md`.
+
+## 2026-12-01 — The editor's stage shows its picture again
+
+- **What:** The editor's stage draws the film's picture again, above its play bar.
+- **Why:** The Reference view wrapped the film's picture in a `stage-solo` box, a name the pill of one layer drawn alone already had; the pill's rules won, so the picture shrank into a small box at the top of the stage and the play bar rose to the top.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/renderer/src/preview.tsx`, `apps/desktop/src/renderer/src/styles.css`, the entry for the Reference view.
+
+## 2026-11-30 — Leaving a page or a window stops what it plays
+
+- **What:** A page or a window the person leaves stops everything it plays: the film, a template's video, a voice sample, an asset's sound, a reference. It stops on another page (Settings, the code, voices or motions in the stage's place), on another Studio window taking the focus, and on a window covered, hidden, minimised or closed. Going to another application leaves it playing.
+- **Why:** A template kept playing with its sound behind the editor it had just opened or in a hidden or minimised main window, and the editor stopped only its film, so samples and sounds went on out of sight.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/main/index.ts`, `apps/desktop/src/renderer/src/preview.tsx`, `docs/design.md`, `docs/tech/architecture.md`.
+
+## 2026-11-30 — A template's preview plays its sound
+
+- **What:** An opened template plays with its sound, on at first, with a switch beside play that turns it off and on; the cards stay silent. The bundled template videos now carry their sound.
+- **Why:** Templates come with music, effects and narration, and a preview without them did not show what the copy would be.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/renderer/src/home.tsx`, `apps/desktop/scripts/render-templates.mjs`, `docs/design.md`.
+
+## 2026-11-30 — The Mac window loses its title bar again
+
+- **What:** On macOS the window has no title bar again: its buttons sit over the top bar of each page and the logo starts at the window's left edge.
+- **Why:** Moving windows into workspaces (2026-11-15) dropped `hiddenInset` from the window while the pages still left the buttons room, so a title bar sat above a blank gap left of the logo.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/main/index.ts`, `docs/design.md`.
+
 ## 2026-11-30 — oms 0.3.2
 
 - **What:** `@motionhub/oms` 0.3.2 on npm. Its skill names motionhub's own motions by their `@motionhub` scope (0.3.1's example, `@iamsuosi/plumb-line`, no longer resolves), carries the stricter craft and review rules (kinds of film, honest pictures, three more review questions; the entry of 2026-11-27) and says a remake shows the person's own product; its build refuses an import from `.motion-studio/` and a copy of a reference video (the entry below).

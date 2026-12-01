@@ -11,6 +11,7 @@ import { ArrowLeft, AtSign, Check, Loader, Mic, Play, Search, Settings, Volume2 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Reference, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceSetUp } from '../../shared/api';
 import type { FilmInfo } from '../../shared/preview';
+import { onSilence } from './preview';
 import { reason } from './reason';
 
 const PROVIDERS: { kind: VoiceKind; name: string; note: string }[] = [
@@ -79,7 +80,14 @@ function VoicePicker({
       (e) => setChoices((c) => ({ ...c, [kind]: reason(e) })),
     );
   }, [kind]);
-  useEffect(() => () => audio.current?.pause(), []);
+  // The sample is held outside the page, so leaving the page or the window stops it here.
+  useEffect(() => {
+    const stop = onSilence(() => audio.current?.pause());
+    return () => {
+      stop();
+      audio.current?.pause();
+    };
+  }, []);
   const listed = choices[kind];
   const found = Array.isArray(listed) ? voicesFound(listed, words).slice(0, 200) : [];
 
