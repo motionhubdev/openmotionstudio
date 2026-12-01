@@ -105,7 +105,7 @@ window hides it to the tray. Another app launch restores it, then quits saying s
 shows: the Studio running may be an older build). Home lists project tasks and real progress, with Open
 here and Open in editor window. The first close of the main window explains this once (`backgroundNoticeSeen`). Each task change also rebuilds the
 tray (`showTasksInTray`): its tooltip, a menu item per project waiting on the person, and the badge count where the
-system has one (`app.setBadgeCount`; the tray's title on a Mac). Views pause playback when hidden; task events and approvals remain live.
+system has one (`app.setBadgeCount`; the tray's title on a Mac). A surface stops everything it plays (the film, a template's video, a sample, a sound) when it is detached, covered, hidden, minimised or left for another Studio window (`view:visibility` false, then `silence()` in `preview.tsx`), and when Settings or another view takes its page; switching to another application leaves it playing. Task events and approvals remain live.
 
 Each project retains an in-memory UI/preview session. Stills and exports receive its stage opener, which draws in
 headless Chrome ([ADR 0021](../adr/0021-the-studio-draws-stills-and-exports-in-the-headless-chrome-oms-uses.md)). IPC is routed by the calling view's webContents id and main frame, even when the view moves between

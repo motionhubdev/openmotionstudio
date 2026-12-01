@@ -145,6 +145,32 @@ function detach(entry: Editor): void {
   entry.host = null;
 }
 
+/** The surface a Studio window shows: the main window's editor or Home, or a dedicated window's editor. */
+function front(host: BaseWindow): WebContents | null {
+  if (host === mainWindow) return activeEditor?.view.webContents ?? mainWindow.webContents;
+  return [...editors.values()].find((entry) => entry.host === host)?.view.webContents ?? null;
+}
+
+/** What a Studio window shows stops playing (`viewVisibility` false). */
+function silence(host: BaseWindow): void {
+  const contents = front(host);
+  if (contents && !contents.isDestroyed()) contents.send(EVENTS.viewVisibility, false);
+}
+
+/**
+ * Nothing plays out of sight or behind another Studio window: a window hidden, minimised or left for another of the
+ * Studio's stops what it shows (closing an editor's window detaches its view, which says the same).
+ */
+function quietWhenLeft(host: BaseWindow): void {
+  host.on('hide', () => silence(host));
+  host.on('minimize', () => silence(host));
+  host.on('focus', () => {
+    for (const other of [mainWindow, ...[...editors.values()].map((entry) => entry.window)]) {
+      if (other && other !== host && !other.isDestroyed()) silence(other);
+    }
+  });
+}
+
 function showMain(): void {
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show(); mainWindow.focus();
@@ -167,6 +193,8 @@ function showHome(): void {
 
 function openInMain(entry: Editor): void {
   if (activeEditor && activeEditor !== entry) detach(activeEditor);
+  // Home goes behind the editor, so what it plays stops.
+  mainWindow.webContents.send(EVENTS.viewVisibility, false);
   const separate = entry.window;
   detach(entry);
   entry.window = null;
@@ -191,7 +219,7 @@ function openSeparate(entry: Editor): void {
   window.contentView.addChildView(entry.view);
   entry.view.setVisible(true); fit(entry);
   window.on('resize', () => fit(entry));
-  window.on('hide', () => entry.view.webContents.send(EVENTS.viewVisibility, false));
+  quietWhenLeft(window);
   window.on('close', () => {
     // The view and its pending IPC calls belong to the project, not this native window.
     if (entry.host === window) detach(entry);
@@ -360,7 +388,7 @@ async function createMain(): Promise<void> {
       mainWindow.hide(); changed();
     })().catch(error => { logFailure('window.close', error); }).finally(() => { explainingClose = false; });
   });
-  mainWindow.on('hide', () => { activeEditor?.view.webContents.send(EVENTS.viewVisibility, false); });
+  quietWhenLeft(mainWindow);
   mainWindow.on('resize', () => { if (activeEditor) fit(activeEditor); });
   mainWindow.once('ready-to-show', showMain);
   tray = new Tray(nativeImage.createFromPath(join(app.getAppPath(), 'resources', 'icon.png')).resize({ width: 20, height: 20 }));

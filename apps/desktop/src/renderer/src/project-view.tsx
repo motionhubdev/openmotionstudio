@@ -57,7 +57,7 @@ import { HistoryPanel } from './history-panel';
 import { LIMITS, Splitter, useLayout } from './layout';
 import { MotionLibrary } from './motion-library';
 import { ReferencePane, shownReference } from './reference-view';
-import { Stage, usePlayer } from './preview';
+import { Stage, silence, usePlayer } from './preview';
 import { Fold, Timeline } from './timeline';
 import { reason } from './reason';
 
@@ -590,9 +590,12 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     };
   }, [build?.ok, build?.version]);
 
+  // Settings over the editor, or another view in the stage's place (code, voices, motions), is another page: what played
+  // stops. The voice view plays its lines through the film once it is open.
   useEffect(() => {
-    if (settingsOpen) player.tell({ type: 'oms:pause' });
+    if (settingsOpen) silence();
   }, [settingsOpen]);
+  useEffect(() => silence(), [centre?.kind]);
 
   // The export menu closes when the person clicks anywhere else.
   useEffect(() => {

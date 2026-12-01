@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-11-30 — Leaving a page or a window stops what it plays
+
+- **What:** A page or a window the person leaves stops everything it plays: the film, a template's video, a voice sample, an asset's sound, a reference. It stops on another page (Settings, the code, voices or motions in the stage's place), on another Studio window taking the focus, and on a window covered, hidden, minimised or closed. Going to another application leaves it playing.
+- **Why:** A template kept playing with its sound behind the editor it had just opened or in a hidden or minimised main window, and the editor stopped only its film, so samples and sounds went on out of sight.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/main/index.ts`, `apps/desktop/src/renderer/src/preview.tsx`, `docs/design.md`, `docs/tech/architecture.md`.
+
 ## 2026-11-30 — A template's preview plays its sound
 
 - **What:** An opened template plays with its sound, on at first, with a switch beside play that turns it off and on; the cards stay silent. The bundled template videos now carry their sound.

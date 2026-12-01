@@ -230,7 +230,7 @@ the film's own picture, and with reduced motion nothing animates or plays by its
 
 ## Settings
 
-Settings (`settings.tsx`) is a page over Home or the editor, which stays mounted under it (its film paused): a back
+Settings (`settings.tsx`) is a page over Home or the editor, which stays mounted under it (what it played stopped): a back
 arrow and **Settings**, then a rail of sections (General, Model Providers, Coding Agents, Voice Services, Workspace,
 Diagnostics) beside the open one. General's choices (theme, language, launch at login) save as they are made and reach
 every window; a choice that applies at once is a switch, ink when on. Updates keeps the installed version, the check or
@@ -257,8 +257,8 @@ runs; the editor comes back on the renamed folder where it was), Duplicate as a 
 the Studio's state, which opens), Versions… (the turns' checkpoints, in the project tools), and Open in its own window (also Ctrl/Cmd+Shift+N), which moves its existing view
 into a dedicated window, or Move back to the main window when it is in one. Below a rule, Show in folder over the folder's path, written out and wrapping. Home and
 the other projects are reached from the Home icon beside the title. Closing a dedicated window only detaches the view; reopening restores the same conversation, draft and
-pending requests. A project appears in one editing surface at a time. Hidden views pause preview playback while
-agents and exports continue. Sessions are retained for this app run; explicit Quit ends them.
+pending requests. A project appears in one editing surface at a time. Leaving a page or a window stops what it plays: another page, Settings, another Studio
+window, a window hidden, minimised or closed; going to another application does not. Agents and exports continue. Sessions are retained for this app run; explicit Quit ends them.
 
 ## The panels
 

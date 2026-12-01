@@ -6,10 +6,16 @@ import { Component, StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app';
 import { Tooltips } from './tooltip';
+import { silence } from './preview';
 import './styles.css';
 
 // A Mac draws its window buttons over the top bar, which leaves room for them (styles.css).
 if (navigator.userAgent.includes('Macintosh')) document.documentElement.dataset.platform = 'mac';
+
+// A surface left for another window, hidden or closed stops what it plays.
+window.studio.onViewVisibility((visible) => {
+  if (!visible) silence();
+});
 
 class WorkspaceBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
