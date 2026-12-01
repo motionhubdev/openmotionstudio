@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-01 — The panels resize by dragging again
+
+- **What:** The assistant (280 to 560 px), the project tools (280 to 480 px) and the timeline (120 to 420 px) resize by dragging their edges again. The timeline is the height it is dragged to and the stage takes the rest, instead of the timeline taking whatever the stage left.
+- **Why:** Each handle sat in the gap beside its panel but inside it, and the panel clips what it holds, so no handle could be seen or grabbed; and the timeline's dragged height was only its least, so in a tall window dragging it changed nothing.
+- **Breaking:** None
+- **Upgrade:** Nothing: a height kept from before is used as the timeline's height.
+- **Refs:** `apps/desktop/src/renderer/src/project-view.tsx`, `apps/desktop/src/renderer/src/layout.tsx`, `docs/design.md`.
+
 ## 2026-12-01 — The stage's play bar keeps its buttons' size
 
 - **What:** The buttons under a film keep their size however narrow the stage is, and play stays round; as the stage narrows it drops the film's size and rate, then the tools' names, then the film's length.

@@ -67,6 +67,8 @@ type Toast = { text: string; error: boolean; file?: string };
 const RAIL = 40;
 /** The height of the timeline folded to its head, in pixels. */
 const FOLDED = 38;
+/** The least height the stage keeps under an open timeline: its foot and a picture still worth looking at. */
+const STAGE_LEAST = 200;
 
 /** Every key the workspace answers, by what it is for, as the shortcuts dialog lists them. */
 const SHORTCUTS: [group: string, keys: string[], what: string][] = [
@@ -382,7 +384,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     return () => query.removeEventListener('change', change);
   }, []);
   const showSide = layout.side && (!compact || compactSide);
-  /** The timeline's height as drawn, which can be more than the layout's, so its handle drags from what is seen. */
+  /** The timeline's height as drawn, which can be less than the layout's in a short window, so its handle drags from what is seen. */
   const timelineSheet = useRef<HTMLElement>(null);
   const [timelineHeight, setTimelineHeight] = useState<number | null>(null);
   useEffect(() => {
@@ -853,9 +855,9 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     }
   }
 
-  // The timeline is at least its chosen height and takes whatever the stage, no taller than its film, leaves.
-  // Folded, it is its head and the stage takes the rest.
-  const rows = layout.folded ? `minmax(0, 1fr) ${FOLDED}px` : `minmax(0, auto) minmax(${layout.bottom}px, 1fr)`;
+  // The timeline is the height it was dragged to and the stage takes the rest, keeping room for its picture and foot
+  // in a short window, where the timeline gives way. Folded, it is its head.
+  const rows = layout.folded ? `minmax(0, 1fr) ${FOLDED}px` : `minmax(${STAGE_LEAST}px, 1fr) minmax(0, ${layout.bottom}px)`;
 
   return (
     <main className="project">
@@ -1055,14 +1057,6 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
               onUndone={() => setMarks([])}
               onHide={() => setLayout({ assistant: false })}
             />
-            <Splitter
-              axis="x"
-              value={layout.left}
-              limits={LIMITS.left}
-              onChange={(left) => setLayout({ left })}
-              label={tr("Resize the assistant")}
-              style={{ right: -7 }}
-            />
           </section>
           {code && (
             <CodeView path={code.path} revision={build?.version ?? 0} focus={code.focus} onClose={closeCentre} onReference={reference} />
@@ -1240,15 +1234,6 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
                 <CodeFiles revision={build?.version ?? 0} open={code?.path ?? null} onOpen={(path) => setCentre({ kind: 'code', path, focus: null })} />
               ) : null}
             </div>
-            <Splitter
-              axis="x"
-              sign={-1}
-              value={layout.right}
-              limits={LIMITS.right}
-              onChange={(right) => setLayout({ right })}
-              label={tr("Resize the side panel")}
-              style={{ left: -7 }}
-            />
           </aside>
           <section
             ref={timelineSheet}
@@ -1256,17 +1241,6 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
             style={wide ? { display: 'none' } : undefined}
             aria-label={t("Timeline")}
           >
-            {!layout.folded && (
-              <Splitter
-                axis="y"
-                sign={-1}
-                value={timelineHeight ?? layout.bottom}
-                limits={LIMITS.bottom}
-                onChange={(value) => setLayout({ bottom: value })}
-                label={tr("Resize the timeline")}
-                style={{ top: -7 }}
-              />
-            )}
             {player.film && !layout.folded ? (
               <Timeline
                 reference={referenceOn && shown ? { ...shown, peaks: referencePeaks?.id === shown.id ? referencePeaks.peaks : [] } : null}
@@ -1309,6 +1283,39 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
               </div>
             )}
           </section>
+          {/* The handles sit in the gaps between the panels, which clip what they hold. */}
+          {layout.assistant && (
+            <Splitter
+              axis="x"
+              value={layout.left}
+              limits={LIMITS.left}
+              onChange={(left) => setLayout({ left })}
+              label={tr("Resize the assistant")}
+              style={{ gridColumn: 1, gridRow: '1 / -1', justifySelf: 'end', marginRight: -7 }}
+            />
+          )}
+          {showSide && !wide && (
+            <Splitter
+              axis="x"
+              sign={-1}
+              value={layout.right}
+              limits={LIMITS.right}
+              onChange={(right) => setLayout({ right })}
+              label={tr("Resize the side panel")}
+              style={{ gridColumn: 3, gridRow: 1, justifySelf: 'start', marginLeft: -7 }}
+            />
+          )}
+          {!wide && !layout.folded && (
+            <Splitter
+              axis="y"
+              sign={-1}
+              value={timelineHeight ?? layout.bottom}
+              limits={LIMITS.bottom}
+              onChange={(value) => setLayout({ bottom: value })}
+              label={tr("Resize the timeline")}
+              style={{ gridColumn: '2 / -1', gridRow: 2, alignSelf: 'start', marginTop: -7 }}
+            />
+          )}
         </div>
       ) : (
         <div className="empty">

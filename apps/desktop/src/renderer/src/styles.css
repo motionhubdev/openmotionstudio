@@ -702,8 +702,9 @@ button.status:hover {
   flex: 1;
 }
 
+/* A handle is a cell of the workspace's grid laid over a panel's edge, in the gap beside it (project-view.tsx). */
 .splitter {
-  position: absolute;
+  position: relative;
   z-index: 5;
   background: transparent;
 }
@@ -714,16 +715,14 @@ button.status:hover {
 }
 
 .splitter.vertical {
-  top: 12px;
-  bottom: 12px;
+  margin-block: 12px;
   width: 6px;
   cursor: col-resize;
   border-radius: 3px;
 }
 
 .splitter.horizontal {
-  left: 12px;
-  right: 12px;
+  margin-inline: 12px;
   height: 6px;
   cursor: row-resize;
   border-radius: 3px;
@@ -995,6 +994,7 @@ button.status:hover {
 
 .workspace > .timeline-sheet {
   grid-column: 2 / -1;
+  grid-row: 2;
 }
 
 /* A panel put away leaves a rail where it was, as the folded timeline leaves its head: the whole rail brings it back. */

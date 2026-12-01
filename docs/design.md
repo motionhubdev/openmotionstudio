@@ -130,8 +130,9 @@ A top bar over a grid of panels (`project-view.tsx`):
   with the next message; Start from a look, on an empty conversation, opens the motion library. Versions (the turns'
   checkpoints) opens from the project's title menu and Checks from the status; either shows its title with a way back to
   the tabs.
-- The assistant's and the right panel's widths are dragged at their edges, and the timeline's height is the least it
-  has: it takes whatever the stage leaves (handles take the arrow keys too). The timeline folds to its head, and the
+- The assistant's width (280 to 560 px) and the right panel's (280 to 480 px) are dragged at their edges, and the
+  timeline's height (120 to 420 px) at its top: the handles sit in the gaps between the panels and take the arrow keys
+  too. The stage takes the height the timeline leaves, and keeps 200 px in a short window, where the timeline gives way. The timeline folds to its head, and the
   stage then takes the rest; `layout.tsx` keeps the sizes in that window's session-local storage.
 - The timeline (`timeline.tsx`) is a head (its zoom, fit, follow and fold), a ruler, a Scenes lane for a film of scenes (each scene a block named by its title over a strip of its frames, as many
   40 px frames as its width holds, each the nearest in time; until they are made, the title alone; a triangle by the
