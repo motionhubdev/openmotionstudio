@@ -401,6 +401,10 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   const [references, setReferences] = useState<ReferenceList | null>(null);
   const [referenceOn, setReferenceOn] = useState(false);
   const shown = shownReference(references);
+  // with no reference left the view goes, so a reference added later does not open it unasked
+  useEffect(() => {
+    if (!shown) setReferenceOn(false);
+  }, [shown?.id]);
   /** The shown reference's sound, for its lane on the timeline. */
   const [referencePeaks, setReferencePeaks] = useState<{ id: string; peaks: number[] } | null>(null);
   useEffect(() => {

@@ -168,6 +168,13 @@ describe('the Reference view', () => {
     expect(trashed).toEqual([join(dir, '.motion-studio', 'references', a!.file)]);
   }, 60_000);
 
+  it('changes the list one change after another, so the last asked is the one kept', async () => {
+    const dir = await project();
+    const { references: [ref] } = await addReferences(dir, ffmpeg, [twoShots]);
+    await Promise.all([1, 1.2, 1.25, 3].map((s) => setReferenceOffset(dir, ref!.id, s)));
+    expect((await referenceList(dir)).references[0]!.offset).toBe(3);
+  }, 60_000);
+
   it('serves a listed reference by id with the byte ranges a video seeks by, and nothing else', async () => {
     const dir = await project();
     const { references: [ref] } = await addReferences(dir, ffmpeg, [twoShots]);

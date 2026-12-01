@@ -16,6 +16,9 @@
   --text2: #4a453e;
   --muted: #69635a;
   --stage: #2a2622;
+  /* words and icons drawn on the stage's ink */
+  --on-stage: rgb(255 255 255 / 0.78);
+  --on-stage-muted: rgb(255 255 255 / 0.55);
   --accent: #c4381f;
   --on-accent: #fbf8f2;
   --accent-edge: #a32d17;
@@ -1104,7 +1107,7 @@ button.status:hover {
   height: 36px;
   padding: 0 10px;
   /* on the stage's ink, as its foot is */
-  color: rgb(255 255 255 / 0.78);
+  color: var(--on-stage);
   font-size: 12px;
 }
 
@@ -1121,7 +1124,7 @@ button.status:hover {
 
 .reference-time {
   margin-left: auto;
-  color: rgb(255 255 255 / 0.55);
+  color: var(--on-stage-muted);
 }
 
 .reference-picture {
@@ -1144,7 +1147,7 @@ button.status:hover {
   margin: 0;
   display: grid;
   place-items: center;
-  color: rgb(255 255 255 / 0.55);
+  color: var(--on-stage-muted);
   font-size: 12px;
 }
 

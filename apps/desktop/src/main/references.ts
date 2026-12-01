@@ -151,7 +151,9 @@ async function copyHashed(dir: string, from: string): Promise<{ id: string; part
  * ten minutes or larger than 2 GB, or would be the eleventh. A file already held is taken once. The last one taken is
  * the one shown.
  */
-export async function addReferences(dir: string, ffmpeg: string, paths: string[]): Promise<ReferenceList & { taken: string[] }> {
+export const addReferences = (dir: string, ffmpeg: string, paths: string[]): Promise<ReferenceList & { taken: string[] }> =>
+  serial(dir, () => takeReferences(dir, ffmpeg, paths));
+async function takeReferences(dir: string, ffmpeg: string, paths: string[]): Promise<ReferenceList & { taken: string[] }> {
   // Every file is checked before any is copied, so one refused leaves the others as they were.
   const checked: { path: string; name: string; bytes: number; probed: NonNullable<Awaited<ReturnType<typeof probeVideo>>> }[] = [];
   for (const path of paths) {
@@ -188,15 +190,24 @@ export async function addReferences(dir: string, ffmpeg: string, paths: string[]
   return { ...(await referenceList(dir)), taken };
 }
 
+/** Each project's list changes one after another: a change reads the list the one before it wrote. */
+const changing = new Map<string, Promise<unknown>>();
+function serial<T>(dir: string, change: () => Promise<T>): Promise<T> {
+  const next = (changing.get(dir) ?? Promise.resolve()).then(change, change);
+  changing.set(dir, next.catch(() => {}));
+  return next;
+}
+
 /** Changes one listed reference with `change`, or refuses an id the list does not hold; resolves with the list. */
-async function changeReference(dir: string, id: unknown, change: (list: ReferenceList, ref: ReferenceVideo) => void): Promise<ReferenceList> {
+const changeReference = (dir: string, id: unknown, change: (list: ReferenceList, ref: ReferenceVideo) => void): Promise<ReferenceList> =>
+  serial(dir, async () => {
   const list = await referenceList(dir);
   const ref = list.references.find((r) => r.id === id);
   if (!ref) throw new Error('The project has no such reference.');
   change(list, ref);
   await saveList(dir, list);
   return referenceList(dir);
-}
+  });
 
 /** Sets which reference the Reference view shows. */
 export const showReference = (dir: string, id: unknown): Promise<ReferenceList> =>
@@ -212,7 +223,8 @@ export const setReferenceOffset = (dir: string, id: unknown, seconds: unknown): 
   });
 
 /** Moves one reference's file to the trash and drops it from the list, the one shown falling back to the last added. */
-export async function removeReference(dir: string, id: unknown, trash: (file: string) => Promise<void>): Promise<ReferenceList> {
+export const removeReference = (dir: string, id: unknown, trash: (file: string) => Promise<void>): Promise<ReferenceList> =>
+  serial(dir, async () => {
   const list = await referenceList(dir);
   const ref = list.references.find((r) => r.id === id);
   if (!ref) throw new Error('The project has no such reference.');
@@ -221,7 +233,7 @@ export async function removeReference(dir: string, id: unknown, trash: (file: st
   await saveList(dir, list);
   if (!ref.missing) await trash(referenceFile(dir, ref));
   return referenceList(dir);
-}
+  });
 
 /**
  * A reference's file for the Reference view (`/<id>` on the preview scheme's reference host), with the byte ranges a
@@ -250,12 +262,13 @@ export async function referenceResponse(dir: string, pathname: string, range: st
 }
 
 /** Moves every reference's file to the trash (`trash`, the system's) and empties the list. */
-export async function removeReferences(dir: string, trash: (file: string) => Promise<void>): Promise<ReferenceList> {
-  const list = await referenceList(dir);
-  for (const ref of list.references) if (!ref.missing) await trash(referenceFile(dir, ref));
-  await saveList(dir, { references: [] });
-  return { references: [] };
-}
+export const removeReferences = (dir: string, trash: (file: string) => Promise<void>): Promise<ReferenceList> =>
+  serial(dir, async () => {
+    const list = await referenceList(dir);
+    for (const ref of list.references) if (!ref.missing) await trash(referenceFile(dir, ref));
+    await saveList(dir, { references: [] });
+    return { references: [] };
+  });
 
 /** The reference a name or an id names: its file's own name first, then its hash. */
 export function findReference(list: ReferenceList, name: string): ReferenceVideo | undefined {

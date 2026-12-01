@@ -41,6 +41,8 @@ export function ReferencePane({
 }) {
   const { t: tr } = usePreferences();
   const video = useRef<HTMLVideoElement>(null);
+  /** A play asked of the video that has not begun yet: it is not seeked again meanwhile. */
+  const starting = useRef(false);
   const [sound, setSound] = useState(false);
   const ref = shownReference(list);
   const where = ref ? referenceTime(ref, t) : null;
@@ -56,8 +58,12 @@ export function ReferencePane({
       return;
     }
     if (playing) {
-      if (v.paused || Math.abs(v.currentTime - where.at) > DRIFT) v.currentTime = where.at;
-      if (v.paused) v.play().catch(() => {});
+      if (starting.current) return;
+      if (Math.abs(v.currentTime - where.at) > DRIFT) v.currentTime = where.at;
+      if (v.paused) {
+        starting.current = true;
+        v.play().catch(() => {}).finally(() => (starting.current = false));
+      }
     } else {
       v.pause();
       if (Math.abs(v.currentTime - where.at) > 0.01) v.currentTime = where.at;
@@ -116,12 +122,20 @@ export function ReferencePane({
           className="mono"
           aria-label={tr("Reference at the film's start, in seconds")}
           value={typed ?? String(ref.offset)}
-          onChange={(event) => {
-            setTyped(event.target.value);
-            const seconds = Number(event.target.value);
-            if (event.target.value.trim() && Number.isFinite(seconds)) void act(window.studio.setReferenceOffset(ref.id, seconds));
+          onChange={(event) => setTyped(event.target.value)}
+          // written once, when the person is done with it: Enter or leaving the field
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur();
+            if (event.key === 'Escape') {
+              setTyped(null);
+              event.currentTarget.blur();
+            }
           }}
-          onBlur={() => setTyped(null)}
+          onBlur={() => {
+            const seconds = Number(typed);
+            if (typed !== null && typed.trim() && Number.isFinite(seconds) && seconds !== ref.offset) void act(window.studio.setReferenceOffset(ref.id, seconds));
+            setTyped(null);
+          }}
         />
       </label>
     </div>
