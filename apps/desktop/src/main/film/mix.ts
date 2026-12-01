@@ -176,7 +176,11 @@ export function peaksOf(samples: Float32Array, rate: number): number[] {
  * each version of the file and kept in `.motion-studio/peaks/`, named by the file's path, size and time.
  */
 export async function soundPeaks(dir: string, ffmpeg: string, src: string): Promise<{ seconds: number; peaks: number[] }> {
-  const file = await soundFile(dir, src);
+  return filePeaks(dir, ffmpeg, await soundFile(dir, src), src);
+}
+
+/** The waveform of a file the caller has resolved (a sound of the film, a reference video's sound), kept as soundPeaks keeps it. */
+export async function filePeaks(dir: string, ffmpeg: string, file: string, src: string): Promise<{ seconds: number; peaks: number[] }> {
   const { size, mtimeMs } = await stat(file);
   const folder = join(dir, STATE_DIR, 'peaks');
   const kept = join(folder, `${createHash('sha256').update(`${file}\n${size}\n${mtimeMs}`).digest('hex').slice(0, 16)}.json`);

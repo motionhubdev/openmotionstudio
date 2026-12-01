@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { catalogueResource } from '../motions';
 import { buildDir } from './film';
 import { filmFile, filmPolicy } from './serve';
+import { referenceResponse } from '../references';
 
 export const SCHEME = 'oms-preview';
 export const PREVIEW_URL = `${SCHEME}://film/`;
@@ -81,6 +82,8 @@ export function servePreview(session: Session, film: () => string | null, output
         return new Response('The catalogue player could not be loaded.', { status: 502 });
       }
     }
+    // A reference video, for the Studio's own Reference view: a film's page cannot reach this host (filmPolicy).
+    if (url.host === 'reference') return referenceResponse(dir, url.pathname, request.headers.get('range'));
     if (url.host !== 'film') return new Response('Not found', { status: 404 });
     const found = await filmFile(dir, output ?? buildDir(dir), studioScripts(), url.pathname);
     if (found) return respond(found.body, found.type);

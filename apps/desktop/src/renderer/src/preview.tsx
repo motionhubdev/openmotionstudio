@@ -23,8 +23,9 @@ import {
   SkipForward,
   SquareDashed,
   X,
+  Clapperboard,
 } from 'lucide-react';
-import { type DragEvent, type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type DragEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { carriesAsset, droppedAsset } from './assets-panel';
 import { type Asset, type BuildResult, MARK_NOTE, MAX_MARKS, type Mark, type MarkChange, type Reference } from '../../shared/api';
 import type { Box, FilmInfo, FromPreview, PickedElement, ToPreview } from '../../shared/preview';
@@ -336,6 +337,8 @@ export function Stage({
   onFix,
   guides,
   onGuides,
+  reference = null,
+  onReference,
   disabled = false,
 }: {
   player: Player;
@@ -363,6 +366,10 @@ export function Stage({
   /** Whether the action-safe (90%) and title-safe (80%) guides are drawn over the frame. */
   guides: boolean;
   onGuides(): void;
+  /** The Reference view beside the picture, when it is on (reference-view.tsx). */
+  reference?: ReactNode;
+  /** Turns the Reference view on or off; absent while the project has no reference. */
+  onReference?(): void;
   disabled?: boolean;
 }) {
   const { t: tr } = usePreferences();
@@ -560,6 +567,9 @@ export function Stage({
 
   return (
     <div className="stage" ref={root} style={hidden ? { display: 'none' } : undefined}>
+      {/* With the Reference view on, the reference and the film share the stage's width, side by side. */}
+      <div className={reference ? 'stage-split' : 'stage-solo'}>
+      {reference}
       <div
         className={`picture${dropping ? ' dropping' : ''}`}
         ref={stage}
@@ -831,6 +841,7 @@ export function Stage({
           </div>
         )}
       </div>
+      </div>
       <Controls
         player={player}
         tool={tool}
@@ -838,6 +849,8 @@ export function Stage({
         disabled={disabled}
         guides={guides}
         onGuides={onGuides}
+        referenceOn={reference !== null && reference !== undefined}
+        onReference={onReference}
         canAsk={canApply}
         onAsk={onAsk}
         fullscreen={fullscreen}
@@ -862,6 +875,8 @@ function Controls({
   disabled,
   guides,
   onGuides,
+  referenceOn,
+  onReference,
   canAsk,
   onAsk,
   fullscreen,
@@ -873,6 +888,8 @@ function Controls({
   disabled: boolean;
   guides: boolean;
   onGuides(): void;
+  referenceOn: boolean;
+  onReference?(): void;
   canAsk: boolean;
   onAsk(text: string): void;
   fullscreen: boolean;
@@ -981,6 +998,19 @@ function Controls({
           <Frame size={14} />
           <span>{tr("Guides")}</span>
         </button>
+        {onReference && (
+          <button
+            type="button"
+            aria-pressed={referenceOn}
+            aria-label={tr("Compare with the reference video")}
+            data-tip={tr("Compare with the reference video")}
+            data-key="R"
+            onClick={onReference}
+          >
+            <Clapperboard size={14} />
+            <span>{tr("Reference")}</span>
+          </button>
+        )}
       </span>
       {film && <SpecMenu film={film} canAsk={canAsk} onAsk={onAsk} />}
       <button

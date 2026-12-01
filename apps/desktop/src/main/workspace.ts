@@ -54,12 +54,12 @@ import { drawPath, openChromeStage, studioChrome } from './film/chrome';
 import { studioStage } from './film/stage';
 import { studioScripts } from './film/preview';
 import ffmpegStatic from 'ffmpeg-static';
-import { soundPeaks } from './film/mix';
+import { filePeaks, soundPeaks } from './film/mix';
 import { voiceFilm } from './narration';
 import { speak, voicesOf } from './voice';
 import { EXAMPLES } from './examples';
 import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
-import { addReferences, referenceList, removeReferences } from './references';
+import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { projectFileToOpen, projectFiles, readProjectFile } from './files';
 import { archiveConversation, pastConversation, pastConversations } from './conversations';
 import { reviewBuild } from './film/review';
@@ -749,6 +749,18 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         return paths as string[];
       }),
     );
+    handle(CHANNELS.showReference, (_event, id: unknown) => showReference(requireOpen().project.path, id));
+    handle(CHANNELS.setReferenceOffset, (_event, id: unknown, seconds: unknown) => setReferenceOffset(requireOpen().project.path, id, seconds));
+    handle(CHANNELS.removeReference, (_event, id: unknown) => {
+      if (working || exporting) throw new Error('Finish the current task before removing a reference.');
+      return removeReference(requireOpen().project.path, id, (file) => shell.trashItem(file));
+    });
+    handle(CHANNELS.referencePeaks, async (_event, id: unknown) => {
+      const dir = requireOpen().project.path;
+      const ref = (await referenceList(dir)).references.find((r) => r.id === id && !r.missing);
+      if (!ref) throw new Error('The project has no such reference.');
+      return ref.audio ? filePeaks(dir, ffmpegPath(), referenceFile(dir, ref), ref.name) : { seconds: ref.seconds, peaks: [] };
+    });
     handle(CHANNELS.removeReferences, () => {
       if (working || exporting) throw new Error('Finish the current task before removing references.');
       return removeReferences(requireOpen().project.path, (file) => shell.trashItem(file));

@@ -57,6 +57,37 @@ export function soundShape(sound: FilmSound, wave: Waveform, points: number): nu
   });
 }
 
+/** The reference the Reference view shows, as the timeline draws it under the film's time (reference-view.tsx). */
+export interface TimelineReference {
+  name: string;
+  /** The reference's time at the film's start. */
+  offset: number;
+  seconds: number;
+  cuts: number[];
+  /** Its sound's peaks (50 a second), empty when it has none or until read. */
+  peaks: number[];
+}
+
+/**
+ * Where a reference lies on the film's time, `[from, to]`, its cuts in film seconds inside it, and its waveform there as
+ * `points` heights from 0 to 1 on the sound lanes' decibel scale; null when none of it falls in the film.
+ */
+export function referenceLane(ref: TimelineReference, filmSeconds: number, points: number) {
+  const from = Math.max(0, -ref.offset);
+  const to = Math.min(filmSeconds, ref.seconds - ref.offset);
+  if (to <= from) return null;
+  const cuts = ref.cuts.map((c) => c - ref.offset).filter((c) => c > from && c < to);
+  const rate = ref.peaks.length / ref.seconds;
+  const shape = ref.peaks.length
+    ? Array.from({ length: points }, (_, i) => {
+        const at = ref.offset + from + ((i + 0.5) / points) * (to - from);
+        const peak = ref.peaks[Math.min(ref.peaks.length - 1, Math.max(0, Math.floor(at * rate)))] ?? 0;
+        return peak > 0 ? Math.min(1, Math.max(0, 1 + (20 * Math.log10(peak)) / FLOOR_DB)) : 0;
+      })
+    : [];
+  return { from, to, cuts, shape };
+}
+
 /** The sounds laid on rows: each on the first row where it overlaps no other, so a hit never covers the bed under it. */
 export function soundRows<T extends { start: number; end: number }>(spans: T[]): T[][] {
   const rows: T[][] = [];
@@ -136,6 +167,7 @@ export function Timeline({
   stillsError,
   hovered,
   onHover,
+  reference = null,
 }: {
   film: FilmInfo;
   t: number;
@@ -161,6 +193,8 @@ export function Timeline({
   /** The layer under the pointer here or in the outline, lit in both and drawn on the picture. */
   hovered: Hovered;
   onHover(hovered: Hovered): void;
+  /** The reference the Reference view shows, drawn on a lane of its own while the view is on. */
+  reference?: TimelineReference | null;
 }) {
   const { t: tr } = usePreferences();
   const [zoom, setZoom] = useState(1);
@@ -338,6 +372,7 @@ export function Timeline({
               {tr("Scenes")}
               {stillsError && <TriangleAlert size={11} />}
             </span>
+            {reference && <span title={reference.name}>{tr("Reference")}</span>}
             <span title={full ? tr("A message carries at most {0} marks", {0: MAX_MARKS}) : tr("Drag along this lane to mark a stretch of the film")}>
               {tr("Marks")}
             </span>
@@ -432,6 +467,39 @@ export function Timeline({
                   </button>
                 ))}
               </div>
+              {reference && (
+                <div className="lane sound-lane reference-lane">
+                  {(() => {
+                    const lane = referenceLane(reference, seconds, Math.max(8, Math.min(600, Math.round(seconds * 20 * zoom))));
+                    if (!lane) return null;
+                    const { from, to, cuts, shape } = lane;
+                    return (
+                      <button
+                        type="button"
+                        className="sound-span"
+                        style={{ left: at(from), width: at(to - from) }}
+                        aria-label={tr("{0}, {1} to {2}", {0: reference.name, 1: timecode(from), 2: timecode(to)})}
+                        title={`${reference.name} · ${timecode(reference.offset + from)}–${timecode(reference.offset + to)}`}
+                        onClick={() => onSeek(from)}
+                      >
+                        {shape.length > 0 && (
+                          <svg viewBox={`0 0 ${shape.length} 2`} preserveAspectRatio="none" aria-hidden="true">
+                            <path
+                              d={`M0 1 ${shape.map((h, x) => `L${x + 0.5} ${1 - h}`).join(' ')} L${shape.length} 1 ${shape
+                                .map((h, x) => `L${shape.length - x - 0.5} ${1 + shape[shape.length - 1 - x]!}`)
+                                .join(' ')} Z`}
+                            />
+                          </svg>
+                        )}
+                        {cuts.map((cut) => (
+                          <i key={cut} className="reference-cut" style={{ left: `${((cut - from) / (to - from)) * 100}%` }} aria-hidden="true" />
+                        ))}
+                        <span>{reference.name}</span>
+                      </button>
+                    );
+                  })()}
+                </div>
+              )}
               <div
                 className={`lane marks-lane${full ? ' full' : ''}`}
                 onPointerDown={(event) => {

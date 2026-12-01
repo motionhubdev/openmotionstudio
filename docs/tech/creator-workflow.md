@@ -64,6 +64,13 @@ once), finds its cuts once (ffmpeg's scene score over a 320-wide copy) and lists
 wide, frames tiled left to right, with their times and the cuts in the range. A film never reaches a reference: its
 build refuses an import inside `.motion-studio/` and any video whose bytes are a reference's (a copy made with a shell),
 and a `.oms` leaves `.motion-studio/` out. The project's title menu moves every reference's file to the trash.
+The stage's Reference view (R) plays the reference shown (`references.json`'s `shown`, else the last added) beside the
+film, held to its time at the reference's `offset` (moved there when paused or scrubbed, put back past 0.15 s of drift
+while both play), from the preview scheme's `reference` host: a listed id only, answered in byte ranges so a long
+reference seeks without being read whole, and never reachable from a film's page, whose policy names its own host alone.
+Each reference keeps its own offset; one is removed from the view's head, all from the title menu. The timeline then
+draws a Reference lane: its span under the film's time, its waveform (the same peaks as a sound's, kept in
+`.motion-studio/peaks/`) and a tick at each cut.
 
 ## Make a precise request
 
