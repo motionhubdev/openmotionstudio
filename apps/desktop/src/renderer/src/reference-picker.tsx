@@ -3,13 +3,13 @@
 
 import { SystemMessage, usePreferences } from './preferences';
 import { useEffect, useState } from 'react';
-import type { Asset, ProjectMotion, Reference } from '../../shared/api';
+import { type Asset, type ProjectMotion, type Reference, type ReferenceVideo, referenceVideo } from '../../shared/api';
 import type { FilmInfo } from '../../shared/preview';
 import { sceneTitle } from './outline';
 import { timecode } from './preview';
 import { reason } from './reason';
 
-export type PickGroup = 'Scenes' | 'Layers' | 'Lines' | 'Assets' | 'Motions';
+export type PickGroup = 'Scenes' | 'Layers' | 'Lines' | 'Assets' | 'Motions' | 'References';
 
 /** One thing the picker offers: the reference it adds, and what it is matched and shown by. */
 export interface Pickable {
@@ -22,7 +22,7 @@ export interface Pickable {
 }
 
 /** Everything the next message can point at, in the picker's order. */
-export function pickables(film: FilmInfo | null, assets: Asset[], motions: ProjectMotion[]): Pickable[] {
+export function pickables(film: FilmInfo | null, assets: Asset[], motions: ProjectMotion[], references: ReferenceVideo[] = []): Pickable[] {
   const picks: Pickable[] = [];
   for (const scene of film?.scenes ?? []) {
     picks.push({ group: 'Scenes', label: sceneTitle(scene), where: timecode(scene.start), ref: { kind: 'scene', label: sceneTitle(scene), scene: scene.id, time: scene.start } });
@@ -57,8 +57,10 @@ export function pickables(film: FilmInfo | null, assets: Asset[], motions: Proje
       ref: { kind: 'motion', label: motion.name, path: motion.path, detail: `The project's motion ${motion.id}, in ${motion.path}: ${motion.line}` },
     });
   }
+  for (const video of references) if (!video.missing) picks.push({ group: 'References', label: video.name, where: `${Math.round(video.seconds)} s`, ref: referenceVideo(video) });
   return picks;
 }
+
 
 /** How many of each group the picker shows while nothing narrows it. */
 const PER_GROUP = 5;
@@ -77,7 +79,7 @@ export function matchPicks(picks: Pickable[], query: string): Pickable[] {
       return n < PER_GROUP;
     });
   }
-  const order: PickGroup[] = ['Scenes', 'Layers', 'Lines', 'Assets', 'Motions'];
+  const order: PickGroup[] = ['Scenes', 'Layers', 'Lines', 'Assets', 'Motions', 'References'];
   return picks
     .map((pick, at) => {
       const text = `${pick.label} ${pick.where ?? ''}`.toLowerCase();
@@ -139,19 +141,19 @@ export function ReferencePicker({
   );
 }
 
-/** The project's assets and motions, asked for while the picker is open. */
-export function useProjectFiles(open: boolean): { assets: Asset[]; motions: ProjectMotion[]; loading: boolean; error: string | null } {
-  const [files, setFiles] = useState<{ assets: Asset[]; motions: ProjectMotion[]; error: string | null } | null>(null);
+/** The project's assets, motions and reference videos, asked for while the picker is open. */
+export function useProjectFiles(open: boolean): { assets: Asset[]; motions: ProjectMotion[]; references: ReferenceVideo[]; loading: boolean; error: string | null } {
+  const [files, setFiles] = useState<{ assets: Asset[]; motions: ProjectMotion[]; references: ReferenceVideo[]; error: string | null } | null>(null);
   useEffect(() => {
     if (!open) return;
     let live = true;
-    Promise.all([window.studio.projectAssets(), window.studio.projectMotions()]).then(
-      ([assets, motions]) => live && setFiles({ assets, motions, error: null }),
-      (e) => live && setFiles({ assets: [], motions: [], error: reason(e) }),
+    Promise.all([window.studio.projectAssets(), window.studio.projectMotions(), window.studio.references()]).then(
+      ([assets, motions, list]) => live && setFiles({ assets, motions, references: list.references, error: null }),
+      (e) => live && setFiles({ assets: [], motions: [], references: [], error: reason(e) }),
     );
     return () => {
       live = false;
     };
   }, [open]);
-  return { assets: files?.assets ?? [], motions: files?.motions ?? [], loading: open && !files, error: files?.error ?? null };
+  return { assets: files?.assets ?? [], motions: files?.motions ?? [], references: files?.references ?? [], loading: open && !files, error: files?.error ?? null };
 }

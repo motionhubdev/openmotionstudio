@@ -7,7 +7,7 @@ import { BaseWindow, BrowserWindow, Menu, Tray, app, dialog, ipcMain, nativeImag
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, realpath, open as openFile, rm } from 'node:fs/promises';
 import { basename, isAbsolute, join } from 'node:path';
-import { CHANNELS, EVENTS, MAX_BRIEF, type AgentKind, type ChatItem, type Project, type ProjectTask } from '../shared/api';
+import { CHANNELS, EVENTS, MAX_BRIEF, referenceVideo, type AgentKind, type ChatItem, type Project, type ProjectTask, type Reference } from '../shared/api';
 import { keepFilmsInPlace, registerPreviewScheme, SCHEME, servePreview } from './film/preview';
 import { allowSoftwareWebGL } from './film/stage';
 import { startFilm } from './film/film';
@@ -15,7 +15,8 @@ import { openExample } from './examples';
 import { OMS_EXTENSION, filmFileQueue, filmFilesIn, takeProject } from './oms-file';
 import { createInWorkspace, duplicateProject, filmName, forgetProject, inLibrary, openProject, projectAt, projectLibrary, rememberProject, renameProject } from './project';
 import { providers, studioTranslator } from './providers';
-import { answerNextSave, createWorkspace, saveAgent, type WorkspaceHost } from './workspace';
+import { answerNextSave, createWorkspace, ffmpegPath, saveAgent, type WorkspaceHost } from './workspace';
+import { addReferences, findReference, referenceList } from './references';
 import { usageFile } from './usage';
 import { WebContentsView } from 'electron';
 import { log, logFailure } from './log';
@@ -458,10 +459,17 @@ async function startControl(): Promise<void> {
       if (!entry || entry.openedAt < since) throw new Error('No project was created.');
       return { project: entry.project.path, since };
     },
-    async say({ project, text }) {
+    async say({ project, text, reference }) {
       const entry = await editorOf(project);
+      // a reference video named by its file's name rides with the message, as one picked in the composer does
+      const refs: Reference[] = [];
+      if (reference !== undefined) {
+        const video = findReference(await referenceList(entry.project.path), String(reference));
+        if (!video) throw new Error(`The project has no reference named ${reference}.`);
+        refs.push(referenceVideo(video));
+      }
       const since = Date.now();
-      const sent = inView(entry.view.webContents, 'sendMessage', text, [], [], 0);
+      const sent = inView(entry.view.webContents, 'sendMessage', text, [], refs, 0);
       sent.catch((error) => logFailure('dev-control.say', error));
       await started(entry, since, sent);
       return { project: entry.project.path, since };
@@ -480,6 +488,12 @@ async function startControl(): Promise<void> {
       const items = await inView<ChatItem[]>(entry.view.webContents, 'conversation');
       const reply = [...items].reverse().find((item) => item.kind === 'assistant') as { text: string } | undefined;
       return { status: task.status, activity: task.activity, seconds: (task.updatedAt - task.startedAt) / 1000, reply: reply?.text ?? null, usage: await turnLog(entry) };
+    },
+    /** Adds a video to the project's references, as a drop on its window does. */
+    async reference({ project, file }) {
+      const entry = await editorOf(project);
+      if (typeof file !== 'string' || !isAbsolute(file)) throw new Error('Name an absolute path to a video (file).');
+      return addReferences(entry.project.path, ffmpegPath(), [file]);
     },
     async voice({ project }) {
       return inView((await editorOf(project)).view.webContents, 'voiceFilm');

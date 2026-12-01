@@ -1,8 +1,11 @@
+import ffmpegStatic from 'ffmpeg-static';
+import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ToolContext, projectPath, runTool } from '../tools';
+import { addReferences } from '../../references';
 
 vi.mock('electron', () => ({}));
 
@@ -23,6 +26,7 @@ beforeEach(async () => {
     voiceKinds: vi.fn(),
     voiceChoices: vi.fn(),
     voiceFilm: vi.fn(),
+    ffmpeg: () => ffmpegStatic!,
   };
 });
 
@@ -205,4 +209,24 @@ describe('voices', () => {
     ctx.voiceFilm = vi.fn().mockRejectedValue(new Error('Azure is not set up: add it in Models, under Voices.'));
     expect(await runTool('voice_lines', {}, ctx)).toMatchObject({ ok: false, text: 'Azure is not set up: add it in Models, under Voices.' });
   });
+});
+
+describe('study_reference', () => {
+  it('lists the references, refuses a range outside one, and answers frames as one picture with their times', async () => {
+    expect((await runTool('study_reference', {}, ctx)).text).toContain('no reference video');
+    const clip = join(dir, 'launch.mp4');
+    await new Promise<void>((done, fail) =>
+      execFile(ffmpegStatic!, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=s=160x90:r=25:d=3', '-pix_fmt', 'yuv420p', clip], (e) => (e ? fail(e) : done())),
+    );
+    await addReferences(dir, ffmpegStatic!, [clip]);
+    expect((await runTool('study_reference', {}, ctx)).text).toMatch(/launch\.mp4: 3 s, 160×90 at 25 fps, without sound/);
+    expect(await runTool('study_reference', { name: 'other.mp4' }, ctx)).toMatchObject({ ok: false, text: expect.stringContaining('launch.mp4') });
+    expect(await runTool('study_reference', { name: 'launch.mp4', from: 2, to: 9 }, ctx)).toMatchObject({ ok: false, text: expect.stringContaining('0 to 3 s') });
+    expect((await runTool('study_reference', { name: 'launch.mp4', frames: 13 }, ctx)).ok).toBe(false);
+    const studied = await runTool('study_reference', { name: 'launch.mp4', from: 0.5, to: 2.5, frames: 3 }, ctx);
+    expect(studied.ok).toBe(true);
+    expect(studied.image).toMatch(/^data:image\/jpeg;base64,/);
+    expect(studied.content).toEqual([expect.objectContaining({ type: 'image' }), expect.objectContaining({ type: 'text' })]);
+    expect(studied.text).toContain('Frames, left to right and top to bottom: 0.5 s,');
+  }, 60_000);
 });

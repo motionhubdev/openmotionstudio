@@ -1,3 +1,4 @@
+import ffmpegStatic from 'ffmpeg-static';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ToolContext } from '../tools';
 import { STUDIO_TOOLS, type StudioMcp, answer, mcpContent, startStudioMcp } from '../studio-mcp';
@@ -16,6 +17,7 @@ const tools: ToolContext = {
   voiceKinds: vi.fn(),
   voiceChoices: vi.fn(),
   voiceFilm: vi.fn(),
+  ffmpeg: () => ffmpegStatic!,
 };
 
 describe('the Studio tools an outside agent gets', () => {
