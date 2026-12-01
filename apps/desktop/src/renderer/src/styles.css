@@ -1072,8 +1072,9 @@ button.status:hover {
   width: 100%;
 }
 
-/* The Reference view: the reference and the film side by side, each half its own picture (reference-view.tsx). */
-.stage-solo {
+/* The Reference view: the reference and the film side by side, each half its own picture (reference-view.tsx); with no
+   reference the film's picture is the stage's own (.stage-solo is the pill of one layer drawn alone, not this). */
+.stage-film {
   display: contents;
 }
 

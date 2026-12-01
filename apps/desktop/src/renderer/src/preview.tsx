@@ -587,7 +587,7 @@ export function Stage({
   return (
     <div className="stage" ref={root} style={hidden ? { display: 'none' } : undefined}>
       {/* With the Reference view on, the reference and the film share the stage's width, side by side. */}
-      <div className={reference ? 'stage-split' : 'stage-solo'}>
+      <div className={reference ? 'stage-split' : 'stage-film'}>
       {reference}
       <div
         className={`picture${dropping ? ' dropping' : ''}`}

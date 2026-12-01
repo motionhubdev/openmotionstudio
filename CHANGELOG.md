@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-01 — The editor's stage shows its picture again
+
+- **What:** The editor's stage draws the film's picture again, above its play bar.
+- **Why:** The Reference view wrapped the film's picture in a `stage-solo` box, a name the pill of one layer drawn alone already had; the pill's rules won, so the picture shrank into a small box at the top of the stage and the play bar rose to the top.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/renderer/src/preview.tsx`, `apps/desktop/src/renderer/src/styles.css`, the entry for the Reference view.
+
 ## 2026-11-30 — Leaving a page or a window stops what it plays
 
 - **What:** A page or a window the person leaves stops everything it plays: the film, a template's video, a voice sample, an asset's sound, a reference. It stops on another page (Settings, the code, voices or motions in the stage's place), on another Studio window taking the focus, and on a window covered, hidden, minimised or closed. Going to another application leaves it playing.
