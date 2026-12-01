@@ -1,0 +1,77 @@
+// The plugins the Studio (or oms) carries, read once at start from their folder: resources/plugins/<kind>/<id>/oms.json,
+// built by scripts/build-plugins.mjs. Nothing here imports a plugin's code: it runs only in a page (host.ts, chrome-host.ts).
+// A plugin whose manifest is refused is left out and said why; the others load.
+
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { realpath } from 'node:fs/promises';
+import { isAbsolute, join, relative } from 'node:path';
+import type { PluginManifest } from '../../shared/plugin';
+import { readManifest } from './manifest';
+
+export interface Loaded {
+  dir: string;
+  plugins: PluginManifest[];
+  /** The folders left out, and why. */
+  refused: { folder: string; reason: string }[];
+}
+
+let loaded: Loaded | null = null;
+
+/** Reads every plugin under `dir`, replacing what was read before. */
+export function loadPlugins(dir: string): Loaded {
+  const plugins: PluginManifest[] = [];
+  const refused: Loaded['refused'] = [];
+  for (const kind of existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()) : []) {
+    // A kind's tests sit beside its plugins in the source (plugins/voice/__tests__), never in a build.
+    for (const entry of readdirSync(join(dir, kind.name), { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== '__tests__')) {
+      const folder = `${kind.name}/${entry.name}`;
+      try {
+        const manifest = readManifest(JSON.parse(readFileSync(join(dir, folder, 'oms.json'), 'utf8')), folder);
+        if (manifest.kind !== kind.name || manifest.id !== entry.name) throw new Error(`${folder}/oms.json: its kind and id must be its folder's.`);
+        plugins.push(manifest);
+      } catch (error) {
+        refused.push({ folder, reason: error instanceof Error ? error.message : String(error) });
+      }
+    }
+  }
+  plugins.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+  loaded = { dir, plugins, refused };
+  return loaded;
+}
+
+function current(): Loaded {
+  if (!loaded) throw new Error('The plugins have not been read: loadPlugins runs at start.');
+  return loaded;
+}
+
+/** The voice plugins, in their order. */
+export const voicePlugins = (): PluginManifest[] => current().plugins.filter((p) => p.kind === 'voice');
+
+/** The voice plugin `id`, if the Studio has one by that id. */
+export const voicePlugin = (id: unknown): PluginManifest | undefined => voicePlugins().find((p) => p.id === id);
+
+/** The voice plugin `id`, or an error naming the voices there are. */
+export function requireVoice(id: unknown): PluginManifest {
+  const found = voicePlugin(id);
+  if (!found) throw new Error(`Not a voice provider: ${String(id)}. The Studio speaks through ${voicePlugins().map((p) => p.name).join(', ')}.`);
+  return found;
+}
+
+/** The voices that transcribe a person's own recording, in their order. */
+export const transcribers = (): PluginManifest[] => voicePlugins().filter((p) => p.capabilities.includes('transcribe'));
+
+/** The folder a plugin's files are in. */
+export const pluginFolder = (plugin: PluginManifest): string => join(current().dir, plugin.kind, plugin.id);
+
+/** `name` in the plugin's folder, as its real path, or null if it is not there or leads out of the folder. */
+export async function pluginFile(plugin: PluginManifest, name: string): Promise<string | null> {
+  try {
+    const root = await realpath(pluginFolder(plugin));
+    const file = await realpath(join(root, name));
+    const rel = relative(root, file);
+    return rel && !rel.startsWith('..') && !isAbsolute(rel) ? file : null;
+  } catch {
+    return null;
+  }
+}
+

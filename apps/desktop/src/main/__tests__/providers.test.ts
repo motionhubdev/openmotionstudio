@@ -1,6 +1,7 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // A stand-in keychain: sealing reverses the text, so a sealed key never equals the key.
@@ -14,6 +15,8 @@ vi.mock('electron', () => ({
 }));
 
 const { ProviderStore } = await import('../providers');
+const { loadPlugins } = await import('../plugins/registry');
+loadPlugins(fileURLToPath(new URL('../../../plugins/', import.meta.url)));
 
 const KEY = 'sk-ant-secret-0123456789';
 const WIRE = { protocol: 'anthropic' as const, images: true };
@@ -55,7 +58,8 @@ describe('ProviderStore', () => {
       store.saveVoice({ kind: 'minimax', key: 'voice-key', voiceId: 'female-tianmei' }),
     ]);
     expect((await store.list()).providers.map((p) => [p.name, p.hasKey])).toEqual([['A', true], ['B', true]]);
-    expect(await store.voiceSetup('minimax')).toMatchObject({ key: 'voice-key', voiceId: 'female-tianmei' });
+    expect(await store.voiceSetup('minimax')).toMatchObject({ key: 'voice-key' });
+    expect((await store.voices())[0]).toMatchObject({ kind: 'minimax', voiceId: 'female-tianmei' });
   });
 
   it('keeps the key sealed, out of the settings and out of what the renderer sees', async () => {
@@ -153,53 +157,67 @@ describe('the coding agents’ settings', () => {
 });
 
 describe('the voice providers', () => {
+  it('read a v0.1 settings.json and keys.json as they are, and write voices back the same shape', async () => {
+    // As v0.1 kept them: each voice's settings flat beside its chosen voice, its key as voice:<kind>.
+    await writeFile(join(dir, 'settings.json'), JSON.stringify({ providers: [], active: null, voices: { minimax: { region: 'china', groupId: '123', voiceId: 'female-tianmei' }, azure: { region: 'eastasia' } } }));
+    await writeFile(join(dir, 'keys.json'), JSON.stringify({ 'voice:minimax': Buffer.from([...KEY].reverse().join('')).toString('base64'), 'voice:azure': Buffer.from('ka').toString('base64') }));
+    const store = new ProviderStore(dir);
+    expect(await store.voices()).toEqual([
+      { kind: 'azure', settings: { region: 'eastasia' }, hasKey: true },
+      { kind: 'minimax', voiceId: 'female-tianmei', settings: { region: 'china', groupId: '123' }, hasKey: true },
+    ]);
+    expect(await store.voiceSetup('minimax')).toEqual({ kind: 'minimax', region: 'china', groupId: '123', key: KEY });
+    await store.saveVoice({ kind: 'minimax', settings: { region: 'china', groupId: '123' }, voiceId: 'female-tianmei' });
+    expect(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8')).voices.minimax).toEqual({ region: 'china', groupId: '123', voiceId: 'female-tianmei' });
+  });
+
   it('keeps the selected voice across settings reloads, and lets the person clear it', async () => {
     const store = new ProviderStore(dir);
     await store.saveVoice({ kind: 'minimax', key: KEY, voiceId: ' female-tianmei ' });
-    expect(await new ProviderStore(dir).voices()).toEqual([{ kind: 'minimax', voiceId: 'female-tianmei', hasKey: true }]);
+    expect(await new ProviderStore(dir).voices()).toEqual([{ kind: 'minimax', voiceId: 'female-tianmei', settings: { region: 'global' }, hasKey: true }]);
     await store.saveVoice({ kind: 'minimax', voiceId: '' });
-    expect(await store.voices()).toEqual([{ kind: 'minimax', hasKey: true }]);
+    expect(await store.voices()).toEqual([{ kind: 'minimax', settings: { region: 'global' }, hasKey: true }]);
     await expect(store.saveVoice({ kind: 'minimax', voiceId: 'bad\nvoice' })).rejects.toThrow('voice id');
   });
 
   it('keep their keys sealed, out of the settings and out of what the renderer sees', async () => {
     const store = new ProviderStore(dir);
-    const views = await store.saveVoice({ kind: 'azure', key: ` ${KEY} `, region: 'eastasia' });
-    expect(views).toEqual([{ kind: 'azure', region: 'eastasia', hasKey: true }]);
+    const views = await store.saveVoice({ kind: 'azure', key: ` ${KEY} `, settings: { region: 'eastasia' } });
+    expect(views).toEqual([{ kind: 'azure', settings: { region: 'eastasia' }, hasKey: true }]);
     expect(JSON.stringify(views)).not.toContain(KEY);
     expect(await readFile(join(dir, 'settings.json'), 'utf8')).not.toContain(KEY);
     expect(await readFile(join(dir, 'keys.json'), 'utf8')).not.toContain(KEY);
     expect(await store.voiceSetup('azure')).toEqual({ kind: 'azure', region: 'eastasia', key: KEY });
     // A change without a key keeps the stored one; a form tried before saving uses its own.
-    await store.saveVoice({ kind: 'azure', region: 'eastus' });
+    await store.saveVoice({ kind: 'azure', settings: { region: 'eastus' } });
     expect(await store.voiceSetup('azure')).toMatchObject({ region: 'eastus', key: KEY });
-    expect(await store.voiceSetup('azure', { kind: 'azure', region: 'westeurope', key: 'typed' })).toEqual({ kind: 'azure', region: 'westeurope', key: 'typed' });
+    expect(await store.voiceSetup('azure', { kind: 'azure', settings: { region: 'westeurope' }, key: 'typed' })).toEqual({ kind: 'azure', region: 'westeurope', key: 'typed' });
     expect(await store.removeVoice('azure')).toEqual([]);
     expect(await readFile(join(dir, 'keys.json'), 'utf8')).not.toContain('voice:azure');
     await expect(store.voiceSetup('azure')).rejects.toThrow('not set up');
   });
 
-  it('refuse what each provider cannot run without, and anything that is not a name', async () => {
+  it('refuse what each provider cannot run without, and anything its plugin does not take', async () => {
     const store = new ProviderStore(dir);
     await expect(store.saveVoice({ kind: 'openai' })).rejects.toThrow('needs its key');
     await expect(store.saveVoice({ kind: 'azure', key: KEY })).rejects.toThrow('region');
-    await expect(store.saveVoice({ kind: 'azure', key: KEY, region: 'east.evil.example' })).rejects.toThrow('Azure region');
-    await expect(store.saveVoice({ kind: 'minimax', key: KEY, groupId: 'invalid', region: 'global' })).rejects.toThrow('group id');
-    await expect(store.saveVoice({ kind: 'minimax', key: KEY, groupId: '123', region: 'moon' })).rejects.toThrow('global or china');
+    await expect(store.saveVoice({ kind: 'azure', key: KEY, settings: { region: 'east.evil.example' } })).rejects.toThrow('as its region');
+    await expect(store.saveVoice({ kind: 'minimax', key: KEY, settings: { groupId: 'invalid', region: 'global' } })).rejects.toThrow('group id');
+    await expect(store.saveVoice({ kind: 'minimax', key: KEY, settings: { groupId: '123', region: 'moon' } })).rejects.toThrow('as its site');
     await expect(store.saveVoice({ kind: 'edge', key: KEY })).rejects.toThrow('Not a voice provider');
-    expect(await store.saveVoice({ kind: 'minimax', key: KEY, groupId: '123', region: 'china', model: 'speech-2.8-hd' })).toEqual([
-      { kind: 'minimax', groupId: '123', region: 'china', model: 'speech-2.8-hd', hasKey: true },
+    expect(await store.saveVoice({ kind: 'minimax', key: KEY, settings: { groupId: '123', region: 'china', model: 'speech-2.8-hd', other: 'x' } })).toEqual([
+      { kind: 'minimax', settings: { groupId: '123', region: 'china', model: 'speech-2.8-hd' }, hasKey: true },
     ]);
   });
 
   it('saves MiniMax without a group id, and clears a saved group for a sample or a save', async () => {
     const store = new ProviderStore(dir);
-    expect(await store.saveVoice({ kind: 'minimax', key: KEY, region: 'global' })).toEqual([
-      { kind: 'minimax', region: 'global', hasKey: true },
+    expect(await store.saveVoice({ kind: 'minimax', key: KEY, settings: { region: 'global' } })).toEqual([
+      { kind: 'minimax', settings: { region: 'global' }, hasKey: true },
     ]);
     expect(await store.voiceSetup('minimax')).toEqual({ kind: 'minimax', region: 'global', key: KEY });
-    await store.saveVoice({ kind: 'minimax', groupId: '123', region: 'china' });
-    const draft = { kind: 'minimax' as const, groupId: '', region: 'china' };
+    await store.saveVoice({ kind: 'minimax', settings: { groupId: '123', region: 'china' } });
+    const draft = { kind: 'minimax', settings: { groupId: '', region: 'china' } };
     expect(await store.voiceSetup('minimax', draft)).toEqual({ kind: 'minimax', region: 'china', key: KEY });
     await store.saveVoice(draft);
     expect(await new ProviderStore(dir).voiceSetup('minimax')).toEqual({ kind: 'minimax', region: 'china', key: KEY });

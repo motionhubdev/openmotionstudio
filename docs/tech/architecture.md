@@ -51,8 +51,11 @@ apps/desktop/
       mix.ts           a film's sounds for the export: each <Sound>'s file found in the project, decoded by ffmpeg
                        and mixed in blocks (ADR 0010, 0017); and each file's waveform for the timeline
       remotion-export.ts  the film written as a Remotion project
-    voice.ts           a line spoken through Azure, ElevenLabs, MiniMax or OpenAI, with its words' times, and the
-                       voices each offers (ADR 0012)
+    voice.ts           a line spoken, the voices offered and a recording transcribed through a voice plugin (ADR 0012,
+                       0028): the settings checked, the key handed to the plugin host, the answer checked
+    plugins/           the Studio's plugins ([plugins](plugins.md)): manifests read and checked, the gate on what a
+                       plugin may reach, the bridge to its page, and the two hosts that run its code: host.ts (a
+                       sandboxed page each) and chrome-host.ts (oms's headless Chrome)
     narration.ts       a film's lines voiced into the project's voice/, each clip once per voice, model and words
       review.ts        the sampled check before an export: build errors, a size MP4 refuses, layers past the frame,
                        and a draw of the start, each scene's middle, 85 % through each line and the end, in which
@@ -71,10 +74,14 @@ apps/desktop/
   src/preview/         the Studio's preview scripts: core.tsx (React, @motionhub/runtime and the film's player),
                        sound.ts (its sounds through Web Audio), footage.tsx (its recorded clips, <Video>) and
                        pick.ts (pointing at the picture)
-  src/preload/         the typed bridge the renderer calls (contextIsolation on, no Node in the renderer)
-  src/shared/          what both sides agree on: StudioApi, the preview bridge's messages, and the interface's
-                       messages in Chinese (i18n.ts, translations.ts)
+  src/preload/         the typed bridge the renderer calls (contextIsolation on, no Node in the renderer), and a
+                       plugin page's preload, which hands it its one port
+  src/plugin-page/     the Studio's script in a plugin's page: imports the plugin's code and answers the host
+  src/shared/          what both sides agree on: StudioApi, the preview bridge's messages, the plugins' manifest and
+                       bridge (plugin.ts), and the interface's messages in Chinese (i18n.ts, translations.ts)
   src/renderer/        React UI
+  plugins/             the Studio's plugins, by kind: voice/{azure,elevenlabs,minimax,openai}/, each an oms.json and
+                       its code, built into resources/plugins/ by scripts/build-plugins.mjs (ADR 0028)
 apps/cli/
   oms.mjs              the `oms` command (`@motionhub/oms`): install the skill, init, check, still, render, player,
                        preview, sound, motion, font, voice

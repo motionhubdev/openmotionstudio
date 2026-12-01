@@ -9,8 +9,10 @@ import { app, safeStorage } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
-import type { StudioPreferences, AgentSettings, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceKind, VoiceView } from '../shared/api';
-import { VOICE_KINDS, VOICE_NAMES, type VoiceSetup } from './voice';
+import type { StudioPreferences, AgentSettings, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceView } from '../shared/api';
+import { checkSettings } from './plugins/manifest';
+import { requireVoice, voicePlugins } from './plugins/registry';
+import type { VoiceSetup } from './voice';
 import { CLAUDE_EFFORTS } from './agent/harness';
 
 interface StoredProvider {
@@ -28,31 +30,36 @@ interface Settings {
   providers: StoredProvider[];
   active: string | null;
   agents?: Partial<AgentSettings>;
-  /** The voice providers set up, by kind; their keys are in keys.json as `voice:<kind>`. */
-  voices?: Partial<Record<VoiceKind, Omit<VoiceInput, 'kind' | 'key'>>>;
+  /**
+   * The voice providers set up, by their plugin's id: its settings by the plugin's names (`region`, `groupId`, `model`),
+   * and the voice the person chose; their keys are in keys.json as `voice:<id>`.
+   */
+  voices?: Record<string, Record<string, string>>;
   /** The install's random id for usage statistics (ADR 0025), tied to nothing else. */
   statisticsId?: string;
 }
 
 
-/** A voice provider as the form gave it, checked: what each kind needs beside its key, and nothing a URL could carry. */
-function cleanVoice(input: unknown): VoiceInput {
+/** A voice provider as the form gave it, checked: its plugin's settings as the plugin takes them, and nothing else. */
+function cleanVoice(input: unknown): Required<Pick<VoiceInput, 'kind' | 'settings'>> & Pick<VoiceInput, 'key' | 'voiceId'> {
   if (!input || typeof input !== 'object') throw new Error('Not a voice provider.');
   const given = input as Record<string, unknown>;
-  const kind = given.kind as VoiceKind;
-  if (!VOICE_KINDS.includes(kind)) throw new Error('Not a voice provider.');
-  const text = (value: unknown, pattern: RegExp, what: string) => {
-    if (value === undefined || value === null || value === '') return undefined;
-    if (typeof value !== 'string' || !pattern.test(value.trim())) throw new Error(`Not ${what}.`);
-    return value.trim();
-  };
+  const plugin = requireVoice(given.kind);
+  const settings = checkSettings(plugin, given.settings && typeof given.settings === 'object' ? (given.settings as Record<string, unknown>) : {});
   const key = typeof given.key === 'string' && given.key.trim() ? given.key.trim() : undefined;
-  const region = text(given.region, kind === 'minimax' ? /^(global|china)$/ : /^[a-z0-9]{2,40}$/, kind === 'minimax' ? 'MiniMax’s site (global or china)' : 'an Azure region, as eastasia');
-  const groupId = text(given.groupId, /^\d{1,40}$/, 'a MiniMax group id');
-  const model = text(given.model, /^[\w.:-]{1,80}$/, 'a model');
-  const voiceId = text(given.voiceId, /^[^\s\x00-\x1f]{1,200}$/, 'a voice id');
-  if (kind === 'azure' && !region) throw new Error('Azure needs its region, as eastasia: the resource’s Keys and Endpoint page shows it.');
-  return { kind, ...(key ? { key } : {}), ...(region ? { region } : {}), ...(groupId ? { groupId } : {}), ...(model ? { model } : {}), ...(voiceId ? { voiceId } : {}) };
+  let voiceId: string | undefined;
+  if (given.voiceId !== undefined && given.voiceId !== null && given.voiceId !== '') {
+    if (typeof given.voiceId !== 'string' || !/^[^\s\x00-\x1f]{1,200}$/.test(given.voiceId.trim())) throw new Error('Not a voice id.');
+    voiceId = given.voiceId.trim();
+  }
+  return { kind: plugin.id, settings, ...(key ? { key } : {}), ...(voiceId ? { voiceId } : {}) };
+}
+
+/** A voice as settings.json keeps it, read back: the voice chosen, and the plugin's own settings only. */
+function storedVoice(kind: string, saved: Record<string, string>): { voiceId?: string; settings: Record<string, string> } {
+  const names = Object.keys(requireVoice(kind).settings);
+  const settings = Object.fromEntries(Object.entries(saved).filter(([name, value]) => names.includes(name) && typeof value === 'string'));
+  return { ...(typeof saved.voiceId === 'string' && saved.voiceId ? { voiceId: saved.voiceId } : {}), settings };
 }
 
 const NO_AGENT_SETTINGS: AgentSettings = {
@@ -309,27 +316,26 @@ export class ProviderStore {
   /** The voice providers set up (ADR 0012), without their keys: only whether one is stored. */
   async voices(): Promise<VoiceView[]> {
     const [settings, keys] = await Promise.all([this.settings(), this.keys()]);
-    return VOICE_KINDS.flatMap((kind) => {
-      const saved = settings.voices?.[kind];
-      return saved ? [{ kind, ...saved, hasKey: `voice:${kind}` in keys }] : [];
+    return voicePlugins().flatMap(({ id }) => {
+      const saved = settings.voices?.[id];
+      return saved ? [{ kind: id, ...storedVoice(id, saved), hasKey: `voice:${id}` in keys }] : [];
     });
   }
 
   /** Sets a voice provider up, or changes it; a key, when given, replaces the stored one, sealed as a model provider's is. */
   async saveVoice(input: unknown): Promise<VoiceView[]> {
     return this.change(async () => {
-      const voice = cleanVoice(input);
+      const { kind, key, voiceId, settings: chosen } = cleanVoice(input);
       const settings = await this.settings();
-      const { kind, key, ...kept } = voice;
       const keys = await this.keys();
       if (key) {
         if (!safeStorage.isEncryptionAvailable()) throw new Error('This system has no keychain to keep a key in.');
         keys[`voice:${kind}`] = safeStorage.encryptString(key).toString('base64');
         await writeJson(this.keysFile, keys);
       } else if (!(`voice:${kind}` in keys)) {
-        throw new Error(`${VOICE_NAMES[kind]} needs its key.`);
+        throw new Error(`${requireVoice(kind).name} needs its key.`);
       }
-      settings.voices = { ...settings.voices, [kind]: kept };
+      settings.voices = { ...settings.voices, [kind]: { ...chosen, ...(voiceId ? { voiceId } : {}) } };
       await writeJson(this.settingsFile, settings);
       return this.voices();
     });
@@ -337,13 +343,13 @@ export class ProviderStore {
 
   async removeVoice(kind: unknown): Promise<VoiceView[]> {
     return this.change(async () => {
-      if (!VOICE_KINDS.includes(kind as VoiceKind)) throw new Error('Not a voice provider.');
+      const { id } = requireVoice(kind);
       const settings = await this.settings();
-      if (settings.voices) delete settings.voices[kind as VoiceKind];
+      if (settings.voices) delete settings.voices[id];
       await writeJson(this.settingsFile, settings);
       const keys = await this.keys();
-      if (`voice:${kind}` in keys) {
-        delete keys[`voice:${kind}`];
+      if (`voice:${id}` in keys) {
+        delete keys[`voice:${id}`];
         await writeJson(this.keysFile, keys);
       }
       return this.voices();
@@ -353,15 +359,12 @@ export class ProviderStore {
   /** A voice provider with its key opened, for one call; the form's own, not saved, when given (a sample before saving). */
   async voiceSetup(kind: unknown, draft?: unknown): Promise<VoiceSetup> {
     const voice = draft !== undefined ? cleanVoice(draft) : undefined;
-    if (voice) {
-      if (voice.key) return { ...voice, key: voice.key };
-      kind = voice.kind;
-    }
-    if (!VOICE_KINDS.includes(kind as VoiceKind)) throw new Error('Not a voice provider.');
-    const saved = (await this.settings()).voices?.[kind as VoiceKind];
-    const sealed = (await this.keys())[`voice:${kind}`];
-    if (!saved || !sealed) throw new Error(`${VOICE_NAMES[kind as VoiceKind]} is not set up: add it in Models, under Voices.`);
-    return { kind: kind as VoiceKind, ...(voice ?? saved), key: safeStorage.decryptString(Buffer.from(sealed, 'base64')) };
+    if (voice?.key) return { kind: voice.kind, ...voice.settings, key: voice.key };
+    const plugin = requireVoice(voice?.kind ?? kind);
+    const saved = (await this.settings()).voices?.[plugin.id];
+    const sealed = (await this.keys())[`voice:${plugin.id}`];
+    if (!saved || !sealed) throw new Error(`${plugin.name} is not set up: add it in Models, under Voices.`);
+    return { kind: plugin.id, ...(voice?.settings ?? storedVoice(plugin.id, saved).settings), key: safeStorage.decryptString(Buffer.from(sealed, 'base64')) };
   }
 
   /** The active provider with its key opened, for one call. */

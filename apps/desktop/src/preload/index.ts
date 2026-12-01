@@ -104,6 +104,7 @@ const api: StudioApi = {
   exportFilm: () => ipcRenderer.invoke(CHANNELS.exportFilm),
   onExportProgress: (listener) => subscribe(EVENTS.exportProgress, listener),
   voices: () => ipcRenderer.invoke(CHANNELS.voices),
+  voicePlugins: () => ipcRenderer.invoke(CHANNELS.voicePlugins),
   saveVoice: (input) => ipcRenderer.invoke(CHANNELS.saveVoice, input),
   removeVoice: (kind) => ipcRenderer.invoke(CHANNELS.removeVoice, kind),
   voiceChoices: (input) => ipcRenderer.invoke(CHANNELS.voiceChoices, input),

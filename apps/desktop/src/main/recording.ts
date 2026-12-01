@@ -11,16 +11,11 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { VoiceKind } from '../shared/api';
 import type { FilmInfo } from '../shared/preview';
 import { mediaSeconds } from './film/mix';
 import { type Clip, type Narration, VOICE_DIR, clipKey, keepNarration, normalised } from './narration';
-import { type VoiceIo, type VoiceSetup, type Word, VOICE_NAMES } from './voice';
-
-/** The providers that transcribe with each word's time. */
-export const TRANSCRIBERS: VoiceKind[] = ['minimax', 'openai', 'elevenlabs'];
-
-const NETWORK: VoiceIo = { fetch: (...args) => fetch(...args), WebSocket: WebSocket as unknown as VoiceIo['WebSocket'] };
+import type { PluginHost } from './plugins/bridge';
+import { type VoiceSetup, type Word, transcribe } from './voice';
 
 /** How much of a recording one request transcribes: MiniMax takes at most 470 s, OpenAI 25 MB. */
 const CHUNK_SECONDS = 300;
@@ -36,59 +31,6 @@ export function languageOf(text: string): string {
   if (/\p{Script=Hangul}/u.test(text)) return 'ko';
   if (/\p{Script=Han}/u.test(text)) return 'zh';
   return 'en';
-}
-
-async function answer<T>(response: Response, who: string): Promise<T> {
-  if (!response.ok) throw new Error(`${who} could not transcribe the recording: ${response.status} ${(await response.text()).slice(0, 300)}`);
-  return (await response.json()) as T;
-}
-
-/** A stretch of a recording, as FLAC at 16 kHz mono, transcribed with each word's time (seconds into the stretch). */
-export async function transcribe(setup: VoiceSetup, flac: Buffer, language: string, io: VoiceIo = NETWORK): Promise<Word[]> {
-  const form = new FormData();
-  const file = new Blob([new Uint8Array(flac)], { type: 'audio/flac' });
-  switch (setup.kind) {
-    case 'minimax': {
-      const base = setup.region === 'china' ? 'https://api.minimaxi.com' : 'https://api.minimax.io';
-      form.set('file', file, 'take.flac');
-      form.set('model', 'asr-1.0');
-      form.set('response_format', 'verbose_json');
-      form.set('timestamp_level', 'word');
-      const group = setup.groupId ? `&GroupId=${encodeURIComponent(setup.groupId)}` : '';
-      const json = await answer<{ segments?: { text: string; start: number; end: number }[]; base_resp?: { status_code?: number; status_msg?: string } }>(
-        await io.fetch(`${base}/v1/speech_to_text?language=${encodeURIComponent(language)}${group}`, { method: 'POST', headers: { Authorization: `Bearer ${setup.key}` }, body: form }),
-        'MiniMax',
-      );
-      if (json.base_resp?.status_code) throw new Error(`MiniMax could not transcribe the recording: ${json.base_resp.status_msg ?? json.base_resp.status_code}.`);
-      if (!Array.isArray(json.segments)) throw new Error('MiniMax gave no words for the recording.');
-      return json.segments.filter((w) => w.text?.trim()).map((w) => ({ text: w.text.trim(), start: round(w.start), end: round(w.end) }));
-    }
-    case 'openai': {
-      form.set('file', file, 'take.flac');
-      form.set('model', 'whisper-1');
-      form.set('language', language);
-      form.set('response_format', 'verbose_json');
-      form.append('timestamp_granularities[]', 'word');
-      const json = await answer<{ words?: { word: string; start: number; end: number }[] }>(
-        await io.fetch('https://api.openai.com/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: `Bearer ${setup.key}` }, body: form }),
-        'OpenAI',
-      );
-      return (json.words ?? []).filter((w) => w.word.trim()).map((w) => ({ text: w.word.trim(), start: round(w.start), end: round(w.end) }));
-    }
-    case 'elevenlabs': {
-      form.set('file', file, 'take.flac');
-      form.set('model_id', 'scribe_v1');
-      form.set('language_code', language);
-      form.set('timestamps_granularity', 'word');
-      const json = await answer<{ words?: { text: string; start: number; end: number; type?: string }[] }>(
-        await io.fetch('https://api.elevenlabs.io/v1/speech-to-text', { method: 'POST', headers: { 'xi-api-key': setup.key }, body: form }),
-        'ElevenLabs',
-      );
-      return (json.words ?? []).filter((w) => (w.type ?? 'word') === 'word' && w.text.trim()).map((w) => ({ text: w.text.trim(), start: round(w.start), end: round(w.end) }));
-    }
-    case 'azure':
-      throw new Error(`${VOICE_NAMES.azure} does not transcribe a recording here: use ${TRANSCRIBERS.map((k) => VOICE_NAMES[k]).join(', ')}.`);
-  }
 }
 
 /** A character as it is compared: what is spoken (letters and digits), folded; anything else is not compared. */
@@ -305,7 +247,7 @@ export interface RecordedFilm {
   /** Characters of the script heard as written, 0 to 1, over the whole film. */
   heard: number;
   /** Who transcribed the take, and whether its transcript was the one kept from an earlier import (nothing paid). */
-  transcriber: VoiceKind;
+  transcriber: string;
   cached: boolean;
   /** The lines cut though read otherwise than written: their captions show the written words, timed by what was said. */
   changed: { id: string; changes: LineFit['changes'] }[];
@@ -327,7 +269,7 @@ export async function voiceRecording(
   ffmpeg: string,
   cache: string,
   onStep: (text: string) => void = () => {},
-  io: VoiceIo = NETWORK,
+  via?: PluginHost,
 ): Promise<RecordedFilm> {
   if (!film.voice?.startsWith('recording:')) throw new Error(`A recording narrates a film whose voice names it: give its <Film> voice="recording:take"${film.voice ? ` instead of "${film.voice}"` : ''}.`);
   const lines = film.scenes.flatMap((scene) => scene.lines).filter((line) => line.text.trim() && captionWords(line.text).length);
@@ -348,7 +290,7 @@ export async function voiceRecording(
         onStep(`Transcribing ${Math.round(offset)}–${Math.round(Math.min(seconds, offset + CHUNK_SECONDS))} s of ${Math.round(seconds)} s`);
         const flac = join(work, 'part.flac');
         await run(ffmpeg, ['-ss', String(offset), '-t', String(CHUNK_SECONDS), '-i', file, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'flac', flac]);
-        for (const word of await transcribe(setup, await readFile(flac), language, io))
+        for (const word of await transcribe(setup, await readFile(flac), language, via))
           heard.push({ text: word.text, start: round(word.start + offset), end: round(word.end + offset) });
       }
     } finally {

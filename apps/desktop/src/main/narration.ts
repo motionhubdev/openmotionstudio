@@ -12,10 +12,11 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { VoiceKind, VoicedFilm } from '../shared/api';
+import type { VoicedFilm } from '../shared/api';
 import type { FilmInfo } from '../shared/preview';
 import { mediaSeconds } from './film/mix';
-import { type Speech, type VoiceIo, type VoiceSetup, type Word, VOICE_KINDS, VOICE_NAMES, speak } from './voice';
+import { voicePlugin, voicePlugins } from './plugins/registry';
+import { type Speech, type VoiceSetup, type Word, speak } from './voice';
 
 export const VOICE_DIR = 'voice';
 const LINES = 'lines.json';
@@ -35,13 +36,13 @@ export interface Narration {
 }
 
 /** A film's voice, `provider:name`, taken apart. */
-export function voiceOf(voice: string | null): { kind: VoiceKind; name: string } {
+export function voiceOf(voice: string | null): { kind: string; name: string } {
   const at = voice?.indexOf(':') ?? -1;
-  const kind = voice?.slice(0, at) as VoiceKind;
-  if (!voice || at < 0 || !VOICE_KINDS.includes(kind)) {
+  const kind = voice?.slice(0, at) ?? '';
+  if (!voice || at < 0 || !voicePlugin(kind)) {
     throw new Error(
       voice
-        ? `<Film voice="${voice}">: the Studio speaks through ${VOICE_KINDS.map((k) => VOICE_NAMES[k]).join(', ')}, as voice="azure:zh-CN-XiaoxiaoNeural".`
+        ? `<Film voice="${voice}">: the Studio speaks through ${voicePlugins().map((p) => p.name).join(', ')}, as voice="azure:zh-CN-XiaoxiaoNeural".`
         : 'The film names no voice: give its <Film> one, as voice="azure:zh-CN-XiaoxiaoNeural".',
     );
   }
@@ -82,7 +83,7 @@ export async function readNarration(dir: string): Promise<Narration | null> {
 export async function voiceFilm(
   dir: string,
   film: Pick<FilmInfo, 'scenes' | 'voice'>,
-  setupFor: (kind: VoiceKind) => Promise<VoiceSetup>,
+  setupFor: (kind: string) => Promise<VoiceSetup>,
   ffmpeg: string,
   onLine: (done: number, of: number) => void = () => {},
   speech: (setup: VoiceSetup, voice: string, text: string) => Promise<Speech> = (setup, voice, text) => speak(setup, voice, text),

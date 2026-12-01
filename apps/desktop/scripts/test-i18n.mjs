@@ -10,7 +10,7 @@ import electron from 'electron';
 const desktop = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const temp = await mkdtemp(join(tmpdir(), 'oms-i18n-test-'));
 await build({
-  stdin: { resolveDir: desktop, loader: 'tsx', contents: `import './scripts/fixtures/i18n';` }, loader: { '.png': 'dataurl' }, bundle: true,
+  stdin: { resolveDir: desktop, loader: 'tsx', contents: `import './scripts/fixtures/i18n';` }, loader: { '.png': 'dataurl', '.svg': 'dataurl' }, bundle: true,
   // Vite bundles the rendered templates (home.tsx); this smoke test plays none of them.
   define: { 'import.meta.glob': 'globalThis.noTemplates' }, banner: { js: 'globalThis.noTemplates = () => ({});' }, outfile: join(temp, 'test.js'), jsx: 'automatic', platform: 'browser', format: 'iife',
 });

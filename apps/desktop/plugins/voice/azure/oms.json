@@ -1,0 +1,40 @@
+{
+  "manifest": 0,
+  "kind": "voice",
+  "id": "azure",
+  "version": "1.0.0",
+  "name": "Azure",
+  "note": "Hundreds of voices in every language; a free tier",
+  "order": 1,
+  "main": "index.js",
+  "hosts": ["*.tts.speech.microsoft.com"],
+  "credential": { "header": "Ocp-Apim-Subscription-Key", "env": "AZURE_SPEECH_KEY" },
+  "settings": {
+    "region": {
+      "label": "Region",
+      "pattern": "[a-z0-9]{2,40}",
+      "placeholder": "eastasia",
+      "missing": "Azure needs its region, as eastasia: the resource’s Keys and Endpoint page shows it.",
+      "env": "AZURE_SPEECH_REGION"
+    }
+  },
+  "capabilities": ["speak", "voices"],
+  "guide": {
+    "steps": [
+      "In the Azure portal, create a Speech resource. Its free tier speaks a monthly allowance at no cost.",
+      "Open the resource’s Keys and Endpoint page: copy Key 1, and its Location, as eastasia."
+    ],
+    "link": "https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices",
+    "linkLabel": "Create a Speech resource"
+  },
+  "translations": {
+    "zh": {
+      "Hundreds of voices in every language; a free tier": "提供多语言、数百种音色及免费额度",
+      "Region": "区域",
+      "Azure needs its region, as eastasia: the resource’s Keys and Endpoint page shows it.": "Azure 需要填写区域（例如 eastasia），可在资源的“密钥和终结点”页面查看。",
+      "In the Azure portal, create a Speech resource. Its free tier speaks a monthly allowance at no cost.": "在 Azure 门户创建语音资源，其免费层每月提供一定额度。",
+      "Open the resource’s Keys and Endpoint page: copy Key 1, and its Location, as eastasia.": "打开资源的“密钥和终结点”页面，复制密钥 1 和区域（例如 eastasia）。",
+      "Create a Speech resource": "创建语音资源"
+    }
+  }
+}

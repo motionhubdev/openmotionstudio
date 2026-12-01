@@ -12,6 +12,7 @@ import type { FilmSound } from '../../shared/sound';
 import type { Stage } from '../film/capture';
 import { soundFile } from '../film/mix';
 import { STATE_DIR } from '../project';
+import { voicePlugins } from '../plugins/registry';
 import { describeFind, takenReport, type MediaFind, type MediaKind, type takeMedia } from '../media';
 import { MAX_STUDY_FRAMES, contactSheet, findReference, referenceFile, referenceList, studyTimes } from '../references';
 
@@ -172,7 +173,7 @@ export const TOOLS: Tool[] = [
     input_schema: {
       type: 'object',
       properties: {
-        provider: { type: 'string', enum: ['azure', 'elevenlabs', 'minimax', 'openai'] },
+        provider: { type: 'string', description: 'One provider the person has set up, as azure or minimax; all of them when left out.' },
         language: { type: 'string', description: 'A language or locale, as zh or en-US.' },
       },
     },
@@ -441,7 +442,7 @@ async function listVoices(ctx: ToolContext, provider: unknown, language: unknown
   const set = await ctx.voiceKinds();
   if (!set.length) {
     return text(
-      'The person has set up no voice provider. Ask them to set one up in Models, under Voices (Azure, ElevenLabs, MiniMax or OpenAI), then list the voices again.',
+      `The person has set up no voice provider. Ask them to set one up in Models, under Voices (${voicePlugins().map((p) => p.name).join(', ')}), then list the voices again.`,
       false,
     );
   }

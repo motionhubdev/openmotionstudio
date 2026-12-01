@@ -105,8 +105,8 @@ export interface AgentSettings {
   codex: { model: string; effort: string };
 }
 
-/** The voice providers a film's lines can be spoken through (ADR 0012). */
-export type VoiceKind = 'azure' | 'elevenlabs' | 'minimax' | 'openai';
+/** A voice provider a film's lines can be spoken through (ADR 0012): a voice plugin's id (ADR 0028), as `azure`. */
+export type VoiceKind = string;
 
 /** A voice provider as Models shows it: what is set, never its key, only whether one is. */
 export interface VoiceView {
@@ -114,12 +114,8 @@ export interface VoiceView {
   /** The voice explicitly selected by the person, used when giving a film its first voice. */
   voiceId?: string;
   hasKey: boolean;
-  /** Azure: its region; MiniMax: `global` or `china`. */
-  region?: string;
-  /** MiniMax: the account's optional group id. */
-  groupId?: string;
-  /** The provider's model, where it has several. */
-  model?: string;
+  /** Its plugin's settings as the person gave them (Azure's region, MiniMax's site), by the plugin's names. */
+  settings: Record<string, string>;
 }
 
 /** A voice provider as the form gives it; a key, when given, replaces the stored one. */
@@ -127,9 +123,7 @@ export interface VoiceInput {
   kind: VoiceKind;
   voiceId?: string;
   key?: string;
-  region?: string;
-  groupId?: string;
-  model?: string;
+  settings?: Record<string, string>;
 }
 
 /** A voice a provider offers. */
@@ -208,6 +202,7 @@ export interface ProviderInput {
   key?: string;
 }
 
+import type { PluginManifest } from './plugin';
 import type { Box, PickedElement, Tweakable } from './preview';
 
 /** A place the person marked on the picture, or a stretch of the timeline, sent with their next message. */
@@ -730,6 +725,8 @@ export interface StudioApi {
 
   /** The voice providers set up (ADR 0012), without their keys. */
   voices(): Promise<VoiceView[]>;
+  /** The voice providers the Studio speaks through: its voice plugins' manifests, in their order (ADR 0028). */
+  voicePlugins(): Promise<PluginManifest[]>;
   /** Sets a voice provider up or changes it; a key, when given, replaces the stored one. */
   saveVoice(input: VoiceInput): Promise<VoiceView[]>;
   removeVoice(kind: VoiceKind): Promise<VoiceView[]>;
@@ -807,6 +804,7 @@ export const CHANNELS = {
   sceneStills: 'film:scene-stills',
   soundPeaks: 'film:sound-peaks',
   voices: 'voices:list',
+  voicePlugins: 'voices:plugins',
   saveVoice: 'voices:save',
   removeVoice: 'voices:remove',
   voiceChoices: 'voices:choices',

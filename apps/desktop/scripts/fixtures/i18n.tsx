@@ -4,6 +4,11 @@ import { createRoot } from 'react-dom/client';
 import { App } from '../../src/renderer/src/app';
 import { PreferencesProvider } from '../../src/renderer/src/preferences';
 import '../../src/renderer/src/styles.css';
+// The voice plugins' own manifests, as the main process reads them (docs/tech/plugins.md).
+import azure from '../../plugins/voice/azure/oms.json';
+import elevenlabs from '../../plugins/voice/elevenlabs/oms.json';
+import minimax from '../../plugins/voice/minimax/oms.json';
+import openai from '../../plugins/voice/openai/oms.json';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 let language = 'zh-CN';
@@ -41,7 +46,7 @@ const api = {
   libraryAction: async (path: string, action: string) => { if (action === 'remove') library = library.filter(project => project.path !== path); },
   currentProject: async () => editor ? {name: 'English project name', path: '/test', film: true, display: '/test'} : null,
   providers: async () => providers, workspace: async () => ({path: '/English/workspace'}),
-  agents: async () => structuredClone(agents), voices: async () => [], systemStartup: async () => ({supported: false, enabled: false}),
+  agents: async () => structuredClone(agents), voices: async () => [], voicePlugins: async () => [azure, elevenlabs, minimax, openai], systemStartup: async () => ({supported: false, enabled: false}),
   tasks: async () => [],
   examples: async () => [{id:'data', name:'A story in numbers', title:'SMALL STEPS. BIG CHANGE.', line:'Turn a change into a clear visual.', seconds:7}],
   lastBuild: async () => null, projectUsage: async () => null,

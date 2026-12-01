@@ -507,6 +507,35 @@ export const describePath = (path: DrawPath): string => `${path.gpu ? 'the GPU' 
 /** A stage in Chrome: a frame as a PNG, with a box outlined in red where the person marked it (preview/pick.ts). */
 export type ChromeStage = PhotoStage & { png(t: number, box?: Box): Promise<Buffer> };
 
+/**
+ * A Chrome for plugin pages (docs/tech/plugins.md, "The host in oms"): on the CPU, not driven, its network shut as a
+ * film's is; sandboxed where the host allows. Closed by `close`, asked and then killed.
+ */
+export async function openChrome(binary: string, profile: string): Promise<{ pipe: Pipe; close(): Promise<void> }> {
+  let sandbox = sandboxWanted();
+  let started: { child: ChildProcess; pipe: Pipe };
+  try {
+    started = await start(binary, profile, sandbox, false, false);
+  } catch (error) {
+    if (!sandbox || process.env.OMS_CHROME_SANDBOX === '1' || !/sandbox|namespace/i.test(String(error))) throw error;
+    sandbox = false;
+    started = await start(binary, profile, sandbox, false, false);
+  }
+  if (!sandbox) warnUnsandboxed();
+  const { child, pipe } = started;
+  return {
+    pipe,
+    close: async () => {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      const gone = new Promise((done) => child.once('exit', done));
+      const kill = setTimeout(() => child.kill('SIGKILL'), 5000);
+      void pipe.send('Browser.close').catch(() => {});
+      await gone;
+      clearTimeout(kill);
+    },
+  };
+}
+
 async function openIn(binary: string, dir: string, output: string, studio: string, profile: string, driven: boolean, version: number): Promise<ChromeStage> {
   const path = await drawPath(binary);
   let sandbox = sandboxWanted();

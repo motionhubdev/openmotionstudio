@@ -20,6 +20,9 @@ import { addReferences, findReference, referenceList } from './references';
 import { usageFile } from './usage';
 import { WebContentsView } from 'electron';
 import { log, logFailure } from './log';
+import { ElectronPluginHost } from './plugins/host';
+import { loadPlugins } from './plugins/registry';
+import { usePluginHost } from './voice';
 import { count, useStatistics } from './statistics';
 
 // Chromium's graphics backend is selected before app readiness and applies to
@@ -424,6 +427,7 @@ async function shutdown(exit: () => void): Promise<void> {
       entry.view.webContents.close();
     }
     tray?.destroy();
+    pluginHost.closeAll();
   } catch (error) {
     logFailure('app.shutdown', error);
   }
@@ -557,6 +561,12 @@ async function startControl(): Promise<void> {
 }
 
 registerPreviewScheme();
+// The Studio's plugins (ADR 0028): read once, each run in its own sandboxed page when first called (plugins/host.ts).
+const pluginDir = join(app.getAppPath(), 'resources', 'plugins');
+const plugins = loadPlugins(pluginDir);
+for (const { folder, reason } of plugins.refused) log('plugins.refused', { folder, reason });
+const pluginHost = new ElectronPluginHost(pluginDir, (line) => log('plugins.page', { line }));
+usePluginHost(pluginHost);
 allowSoftwareWebGL();
 const primary = app.requestSingleInstanceLock();
 if (!primary) {

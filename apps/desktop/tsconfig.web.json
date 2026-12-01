@@ -1,16 +1,32 @@
 {
   "compilerOptions": {
     "target": "ES2023",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
-    "types": ["vite/client"],
+    "types": [
+      "vite/client"
+    ],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "isolatedModules": true,
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src/renderer/src/**/*", "src/preview/**/*", "src/shared/**/*", "../cli/player.ts"]
+  "include": [
+    "src/renderer/src/**/*",
+    "src/preview/**/*",
+    "src/plugin-page/**/*",
+    "plugins/**/*.ts",
+    "src/shared/**/*",
+    "../cli/player.ts"
+  ],
+  "exclude": [
+    "plugins/**/__tests__/**"
+  ]
 }

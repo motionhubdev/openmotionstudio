@@ -1,6 +1,6 @@
 # Plugins
 
-> **Status:** Plan · **Updated:** 2026-12-01
+> **Status:** Plan — slices 0 and 1 built · **Updated:** 2026-12-01
 
 How the Studio's voices, model presets, model protocols and skill move into its own plugin framework
 ([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)): the design, what each kind
@@ -13,7 +13,7 @@ Five slices, each one pull request that passes the gate and ships nothing half-m
 | Slice | What moves | Code in a page | New on the IPC surface |
 | --- | --- | --- | --- |
 | 0. Checks (done) | nothing; answered in a throwaway branch, results below | — | — |
-| 1. Framework and voices | `voice.ts`, `recording.ts`'s transcription, `cleanVoice`, the voice form's fields, `oms voice` | 4 voices | `voicePlugins()` |
+| 1. Framework and voices (built) | `voice.ts`, `recording.ts`'s transcription, `cleanVoice`, the voice form's fields, `oms voice` | 4 voices | `voicePlugins()` |
 | 2. Model presets | `PRESETS` in `settings.tsx` | none (data) | `modelPresets()` |
 | 3. Model protocols | `agent/model.ts`, `agent/openai.ts`, `test-connection.ts` | 2 protocols | none |
 | 4. The skill | `film/film.md` | none (data) | none |
@@ -35,31 +35,39 @@ files read the same before and after every slice.
 
 ## Layout and build
 
+Built in slice 1 (the kinds to come are marked):
+
 ```
 apps/desktop/plugins/
-  voice/{azure,elevenlabs,minimax,openai}/       oms.json, index.ts, __tests__/
-  protocol/{anthropic,openai}/                   oms.json, index.ts, __tests__/
-  model/{anthropic,openrouter,openai,deepseek,gemini,minimax,ollama,lmstudio,custom}/oms.json
-  skill/film/                                    oms.json, SKILL.md (now src/main/film/film.md)
+  voice/{azure,elevenlabs,minimax,openai}/       oms.json, index.ts
+  voice/__tests__/                               each voice's code against recorded answers, with no key sent
+  protocol/{anthropic,openai}/                   (slice 3)
+  model/{anthropic,openrouter,…,custom}/         (slice 2)
+  skill/film/                                    (slice 4)
 apps/desktop/src/main/plugins/
-  manifest.ts      reads and checks one oms.json (below); a pure function, tested on every bundled manifest
-  registry.ts      every plugin in resources/plugins/, by kind and id, read once at start
-  host.ts          a code plugin's page: session, scheme, network, keys, lifecycle
-  bridge.ts        calls, events, cancel and errors over the port; every message checked on arrival
+  manifest.ts      reads and checks one oms.json, and a person's settings against it; pure
+  registry.ts      every plugin under a folder, by kind and id, read once at start; a plugin's files, kept to its folder
+  gate.ts          what a plugin may reach and with what key (below); pure, shared by both hosts
+  bridge.ts        calls, errors and relayed sockets over the port; every message checked on arrival; PluginHost
+  host.ts          the Studio's host: a code plugin's page, its session, scheme, proxy, floor and lifecycle
+  chrome-host.ts   oms's host: the same, as a target in its headless Chrome
+apps/desktop/src/main/voice.ts                   the call into a voice plugin: settings checked, key to the host, answer checked
 apps/desktop/src/preload/plugin.ts               the page's preload: hands the port to the page, nothing else
 apps/desktop/src/plugin-page/host.ts             the Studio's script in the page: imports the plugin, answers calls
-apps/desktop/src/shared/plugin.ts                manifest and bridge types, shared by main, page and oms
-apps/desktop/src/main/film/chrome.ts             gains a plugin target beside the film's (oms, and nothing else)
+apps/desktop/src/shared/plugin.ts                manifest, voice and bridge types, shared by main, page, renderer and oms
+apps/desktop/src/shared/words.ts                 what the voices share: word grouping, rounding, a provider's JSON answer
 apps/desktop/scripts/build-plugins.mjs           esbuild: each code plugin and the page script into resources/plugins/
+apps/desktop/scripts/test-plugins.mjs            both hosts end to end, in pnpm test:ui
 ```
 
-`build-plugins.mjs` runs beside `build-preview.mjs` in `dev`, `build` and `package`. Each code plugin is bundled into
-one ES module (`platform: 'browser'`, no Node built-ins: the build fails on one), copied with its `oms.json`; data
-plugins are copied as they are. `resources/**` is already in the installer. `oms`'s build
-(`scripts/build-cli.mjs`) copies the same `resources/plugins/` into its package.
+`build-plugins.mjs` runs beside `build-preview.mjs` in `dev` and `build` (and so `package`). Each code plugin is
+bundled into one ES module (`platform: 'browser'`; a Node built-in fails the build), copied with its `oms.json`.
+`resources/**` is already in the installer, and `resources/plugins/` is ignored by git. `oms`'s build
+(`scripts/build-cli.mjs`) copies the same `resources/plugins/` into `dist/`.
 
-Plugins are never imported by the main process or `oms`: the registry reads them from `resources/plugins/` at start,
-so the Studio's own plugins take the path a later plugin will.
+Plugins are never imported by the main process or `oms`: the registry reads them from `resources/plugins/` at start
+(`index.ts`, `apps/cli/worker.ts`), so the Studio's own plugins take the path a later plugin will. Tests read the
+manifests from `apps/desktop/plugins/` itself.
 
 ## The manifest
 
@@ -69,41 +77,46 @@ so the Studio's own plugins take the path a later plugin will.
   "kind": "voice",
   "id": "minimax",
   "version": "1.0.0",
-  "name": "MiniMax",
+  "name": "MiniMax",                         // a product name: never translated
   "note": "Natural Chinese voices",
-  "main": "index.js",                       // code kinds only
+  "order": 3,                                // its place in a list of its kind
+  "main": "index.js",
   "hosts": ["api.minimax.io", "api.minimaxi.com"],
-  "credentials": {
-    "key": { "header": "Authorization", "scheme": "Bearer", "env": "MINIMAX_API_KEY" }
-  },
+  "credential": { "header": "Authorization", "scheme": "Bearer", "env": "MINIMAX_API_KEY" },
   "settings": {
-    "region":  { "label": "Site", "enum": ["global", "china"], "default": "global", "env": "MINIMAX_REGION" },
-    "groupId": { "label": "Group id", "pattern": "^\\d{1,40}$", "optional": true, "env": "MINIMAX_GROUP_ID" },
-    "model":   { "label": "Model", "pattern": "^[\\w.:-]{1,80}$", "optional": true, "env": "MINIMAX_TTS_MODEL" }
+    "region":  { "label": "Site", "enum": [{ "value": "global", "label": "minimax.io" }, { "value": "china", "label": "minimaxi.com (mainland China)" }], "default": "global", "env": "MINIMAX_REGION" },
+    "groupId": { "label": "Group id (optional)", "pattern": "[0-9]{1,40}", "optional": true, "env": "MINIMAX_GROUP_ID" },
+    "model":   { "label": "Model", "pattern": "[A-Za-z0-9_.:-]{1,80}", "optional": true, "placeholder": "speech-2.8-hd", "env": "MINIMAX_TTS_MODEL" }
   },
   "capabilities": ["speak", "voices", "transcribe"],
-  "translations": { "zh": { "Natural Chinese voices": "自然的中文音色", "Site": "站点", "Group id": "Group ID", "Model": "模型" } }
+  "guide": { "steps": ["Sign in to MiniMax’s platform: …", "Create a key under API Keys. …"], "link": "https://www.minimax.io/…", "linkLabel": "Open MiniMax’s keys" },
+  "translations": { "zh": { "Natural Chinese voices": "自然的中文音色", "Site": "站点", "…": "…" } }
 }
 ```
 
+A pattern matches the whole value. A setting's `missing` says what to tell the person when one that is not optional
+is left out (Azure's region). The form in Settings is drawn from `settings` (an `enum` a select, a `pattern` a text
+field), its help from `guide`; `oms` reads each from the variable `env` names. One key, `credential`, is all four
+voices need.
+
 `manifest.ts` refuses, with the file and the field in the message:
 
-- an unknown `manifest` version or `kind`, an `id` that is not `^[a-z0-9][a-z0-9-]{0,39}$`, or two plugins with one
-  kind and id;
-- for a code kind: a `main` outside the folder, no `hosts` (unless the kind takes its hosts from settings, below), a
-  host that is not a lowercase name or `*.` and a name (no scheme, path, port, IP or bare `*`), a credential without
-  a header;
-- a setting that is neither an `enum` nor a `pattern` (each value a form or an environment gives is checked against
-  it, as `cleanVoice` checks today), a `label` or `note` without its `zh` translation.
+- an unknown `manifest` version or `kind`, an `id` that is not `^[a-z0-9][a-z0-9-]{0,39}$`, a folder that is not
+  `<kind>/<id>`, a `main` outside the folder;
+- a host that is not a lowercase name with a dot or `*.` and one: no scheme, path, port, address or bare `*`;
+- a credential without a header name or an environment variable;
+- a setting that is neither an `enum` nor a `pattern`, or named `kind`, `key` or `voiceId`;
+- a voice that does not both speak and list its voices;
+- a `note`, setting label, choice label, `missing`, guide step or link label without its Chinese in `translations.zh`.
 
-A plugin refused is logged in `main.log` and listed in Settings → Diagnostics with the reason; the others load. A
-refused bundled plugin is a bug the tests catch first (every bundled manifest is checked in `plugins.test.ts`).
+A plugin refused is logged in `main.log` (`plugins.refused`) with the reason; the others load. Every bundled
+manifest is checked by `plugins.test.ts`, so a refused bundled plugin fails the gate first.
 
 ## The host in the Studio
 
 - **The page.** On a code plugin's first call, a hidden `BrowserWindow` (never shown) with `sandbox: true`,
   `contextIsolation: true`, `nodeIntegration: false`, `webSecurity: true`, the preload `plugin.ts`, and its own
-  in-memory session `partition: 'plugin:<kind>:<id>'`. It loads `oms-plugin://<kind>.<id>/`, a page holding only the
+  in-memory session `partition: 'plugin:<kind>:<id>'` that grants no permission. It loads `oms-plugin://<kind>.<id>/`, a page holding only the
   Studio's `host.js`, which imports the plugin's module and answers calls.
 - **The scheme.** `oms-plugin:` is registered beside `oms-preview:` and handled only in plugin partitions. It serves
   `host.js` and the plugin's own folder, kept to that folder as `serve.ts` keeps a film's files, under the policy
@@ -117,7 +130,7 @@ refused bundled plugin is a bug the tests catch first (every bundled manifest is
   Electron: closing the last one must not quit the app (`window-all-closed` is handled), and nothing that counts or
   broadcasts to the Studio's windows may count it. A page that crashes or stops
   answering fails its calls with `"<name> stopped: …"` and starts again on the next call; three crashes in a minute
-  leave the plugin off until the Studio restarts, said in Diagnostics.
+  leave the plugin off until the Studio restarts: each call then says so, and `main.log` has each crash.
 - **Concurrency.** A page answers several calls at once (a narration voices its lines one after another, but two
   projects can voice at once, and a turn's model call can overlap a voice sample); each call has an id, a deadline (90 s for a line, as `LINE_MS`; 10 min for a model turn's call) and can be cancelled.
 
@@ -142,6 +155,10 @@ mechanism: **every request a plugin makes is made by its host**, in the Studio a
   governed (below).
 - **Keys.** When a call starts, the main process opens the key from `keys.json` (the voice's `voice:<id>`, the
   provider's id, as today) and keeps it for that call's hosts; when the plugin's last call ends, the key is dropped.
+- **Links a host answered with.** MiniMax answers a line with links to its audio and subtitles on a CDN no manifest
+  could name. Every `https` link in a JSON or text answer from one of the plugin's own hosts may be fetched once,
+  with GET and without the key, while the call that got it lasts; nothing else is offered. A redirect is never
+  followed for the page.
 - **Local servers.** A `baseUrl` on this machine (`localhost`, `127.0.0.1`, `[::1]`) is allowed for the call and sent no
   key, as `isLocal` decides today.
 - **What this does not stop.** A response is the vendor's: a server that echoed request headers would hand the key to
@@ -154,7 +171,7 @@ mechanism: **every request a plugin makes is made by its host**, in the Studio a
 shut (`--host-resolver-rules=MAP * ~NOTFOUND` and a dead proxy) and every request of the film's target answered by
 the `Fetch` domain. A plugin runs the same way, and the network stays shut:
 
-- one more target per code plugin, at `https://<kind>.<id>.plugin.invalid/`, its files fulfilled from
+- one more target per code plugin, at `https://<id>.<kind>.plugin.invalid/`, its files fulfilled from
   `resources/plugins/` with the same policy;
 - `Fetch.requestPaused` fails a request to a host not allowed, answers a preflight, and for an allowed one makes the
   request from Node with the key's header and fulfils the page with the whole response (`Fetch.fulfillRequest`
@@ -259,21 +276,25 @@ on a label outside `t()` today.
 
 ## What the tests pin
 
-Pinned because a mistake there is expensive and silent (CLAUDE.md, "Test the decisions"):
-
-- **Network**: a plugin page's request to a host not allowed is refused and never reaches that host, in the Studio
-  and in `oms`, for `fetch`, a redirect and a WebSocket the page opens itself.
-- **Keys**: a fake vendor on an allowed host receives the key and one on another host never does, for `fetch` and
-  `host.socket`; a preflight never carries it; it is dropped when the last call ends; it is never in a bridge message
-  or an error.
-- **Disk**: a v0.1 `settings.json` and `keys.json` load with their voices and providers unchanged; nothing is written
-  by loading.
-- **Manifests**: every bundled manifest passes; each refusal above has a case.
-- **Bridge**: a malformed result or an unknown method fails the call with the plugin's name; cancel stops a stream.
-- **Each plugin**: its recorded answers (the `voice.test.ts` and `openai.test.ts` cases, moved) run against its module
-  in Vitest, with `fetch` replaced, as they do today.
-- **End to end**: `pnpm test:ui` voices a line through a local fake vendor in a real sandboxed page; `oms voice` does the
-  same in its Chrome (`apps/cli/scripts/test-installed.mjs`).
+- **Network and keys, end to end** (`scripts/test-plugins.mjs`, in `pnpm test:ui`): the built voices and a rogue
+  plugin run in both hosts, the Studio's sandboxed pages and `oms`'s headless Chrome, against a fake vendor in place
+  of the network. MiniMax reaches its own host with the key and its two links without it; OpenAI's upload carries a
+  take byte for byte; the rogue plugin's `fetch` elsewhere, plain HTTP, a link never offered, its own WebSocket, a
+  relayed socket elsewhere and an image elsewhere are all refused, and the fake vendor sees none of them.
+  `OMS_TEST_NETWORK=1` adds a real request through the Studio's proxy: an Azure voice list with a key that is not
+  one, answered 401 by Azure.
+- **The gate** (`plugins.test.ts`): its own hosts over HTTPS only, no port, user or look-alike host; a wildcard only
+  below its name; the key only while a call holds it and on no other host; a link offered only by its own hosts,
+  once, with GET, and forgotten when the last call ends.
+- **The bridge**: results and errors named, a message the page does not send breaks it, a deadline fails a call, a
+  socket opened only to the plugin's hosts with the key in its handshake, bytes packed and unpacked whole, the key in
+  no message.
+- **Manifests**: every bundled one read; each refusal above has a case; settings checked with their defaults.
+- **Disk**: a v0.1 `settings.json` and `keys.json` read as they are, and voices written back in the same shape
+  (`providers.test.ts`).
+- **Each voice**: its recorded answers (moved from `voice.test.ts` and `recording.test.ts`), with no key in anything
+  it sends.
+- **Translations**: `test-i18n.mjs` draws Settings in Chinese from the manifests' own.
 
 ## Order of work
 
@@ -294,18 +315,12 @@ What it decided, written into the sections above: every plugin request is made b
 through `host.socket`) in both; `onBeforeRequest` stays as the floor in the Studio; `oms` keeps its network shut. The
 budget holds on Windows; macOS and Linux are measured in slice 1 before its pull request merges.
 
-### Slice 1: the framework and the voices (about 2 weeks)
+### Slice 1: the framework and the voices (built, 2026-12-01)
 
-1. `shared/plugin.ts`, `manifest.ts` and its tests; the four voice manifests.
-2. `build-plugins.mjs`, the page script and preload, `registry.ts`; `dev`, `build`, `package` and `build-cli` run it.
-3. `host.ts`: the page, the scheme, the partition, network and keys, lifecycle; the network and key tests.
-4. `bridge.ts` and its tests.
-5. The four voices moved, their tests with them; `shared/words.ts`.
-6. `voice.ts`, `recording.ts`, `providers.ts`, `workspace.ts` on the registry; `voicePlugins()` in `StudioApi`, preload
-   and IPC; the voice form drawn from settings; `VoiceKind` as a checked string.
-7. `chrome.ts`'s plugin target and `oms`'s environment from manifests; `test-installed.mjs` voices a line.
-8. Translations from manifests; `i18n.test.ts`.
-9. `architecture.md` (Components, Providers), ADR 0012's cross-reference; the gate on three platforms.
+Built as above. Beyond the plan: the links a host answered with (MiniMax's CDN), a page's console errors in
+`main.log`, and `scripts/test-plugins.mjs`. Not done: a page's memory and first-call time on macOS and Linux
+(slice 0 measured Windows only), which waits for those machines; and a page's own Diagnostics entry for a refused
+plugin, which `main.log` covers.
 
 ### Slice 2: model presets (about 2 days)
 

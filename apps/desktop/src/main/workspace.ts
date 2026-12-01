@@ -57,6 +57,7 @@ import ffmpegStatic from 'ffmpeg-static';
 import { filePeaks, soundPeaks } from './film/mix';
 import { voiceFilm } from './narration';
 import { speak, voicesOf } from './voice';
+import { voicePlugins } from './plugins/registry';
 import { EXAMPLES } from './examples';
 import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
@@ -890,6 +891,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       return run;
     });
     handle(CHANNELS.voices, () => providers().voices());
+    handle(CHANNELS.voicePlugins, () => voicePlugins());
     handle(CHANNELS.saveVoice, (_event, input: unknown) => providers().saveVoice(input));
     handle(CHANNELS.removeVoice, (_event, kind: unknown) => providers().removeVoice(kind));
     handle(CHANNELS.voiceChoices, async (_event, input: unknown) => {

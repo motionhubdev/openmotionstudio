@@ -4,7 +4,11 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { loadPlugins } from '../../plugins/registry';
 import { type ToolContext, projectPath, runTool } from '../tools';
+
+loadPlugins(fileURLToPath(new URL('../../../../plugins/', import.meta.url)));
 import { addReferences } from '../../references';
 
 vi.mock('electron', () => ({}));

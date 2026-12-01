@@ -9,7 +9,8 @@ export default defineConfig({
       'import.meta.env.OMS_DEV_CONTROL': JSON.stringify(process.env.NODE_ENV_ELECTRON_VITE === 'development' || process.env.OMS_DEV_CONTROL === '1'),
     },
   },
-  preload: {},
+  // The renderer's bridge, and a plugin page's preload (src/preload/plugin.ts), which hands it its one port.
+  preload: { build: { rollupOptions: { input: { index: 'src/preload/index.ts', plugin: 'src/preload/plugin.ts' } } } },
   renderer: {
     plugins: [react()],
   },

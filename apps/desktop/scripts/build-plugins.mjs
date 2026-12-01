@@ -1,0 +1,39 @@
+// Builds the Studio's plugins into resources/plugins/ (ADR 0028, docs/tech/plugins.md): each plugin's oms.json as it
+// is, its code bundled into one ES module for a browser page, and the Studio's own page script (host.js) beside them.
+// A plugin's code that reaches for Node fails the build: it only ever runs in a page. Run before `dev` and `build`.
+
+import { build } from 'esbuild';
+import { builtinModules } from 'node:module';
+import { cp, mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const source = join(root, 'plugins');
+const out = join(root, 'resources', 'plugins');
+
+const page = { bundle: true, format: 'esm', platform: 'browser', target: 'chrome130', minify: true, logLevel: 'warning', absWorkingDir: root };
+const noNode = {
+  name: 'no-node',
+  setup(builder) {
+    const node = new RegExp(`^(node:.*|${builtinModules.map((m) => m.replace(/[/\\^$*+?.()|[\]{}]/g, '\\$&')).join('|')})$`);
+    builder.onResolve({ filter: node }, ({ path, importer }) => ({ errors: [{ text: `${importer} imports ${path}: a plugin's code runs in a page, with no Node.` }] }));
+  },
+};
+
+await rm(out, { recursive: true, force: true });
+await mkdir(out, { recursive: true });
+await build({ ...page, entryPoints: ['src/plugin-page/host.ts'], outfile: join(out, 'host.js'), plugins: [noNode] });
+for (const kind of await readdir(source, { withFileTypes: true })) {
+  if (!kind.isDirectory()) continue;
+  for (const plugin of await readdir(join(source, kind.name), { withFileTypes: true })) {
+    // A kind's tests sit beside its plugins.
+    if (!plugin.isDirectory() || plugin.name === '__tests__') continue;
+    const from = join(source, kind.name, plugin.name);
+    const to = join(out, kind.name, plugin.name);
+    const manifest = JSON.parse(await readFile(join(from, 'oms.json'), 'utf8'));
+    await mkdir(to, { recursive: true });
+    await cp(join(from, 'oms.json'), join(to, 'oms.json'));
+    await build({ ...page, entryPoints: [join(from, manifest.main.replace(/\.js$/, '.ts'))], outfile: join(to, manifest.main), plugins: [noNode] });
+  }
+}

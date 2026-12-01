@@ -13,8 +13,11 @@ import { exportFrames, renderStages } from '../desktop/src/main/film/capture';
 import { findFfmpeg } from './ffmpeg';
 import { describePath, drawPath, findChrome, openChromeStage } from '../desktop/src/main/film/chrome';
 import { voiceFilm } from '../desktop/src/main/narration';
-import { TRANSCRIBERS, voiceRecording, type RecordedFilm } from '../desktop/src/main/recording';
-import { VOICE_NAMES, voicesOf, type VoiceSetup } from '../desktop/src/main/voice';
+import { voiceRecording, type RecordedFilm } from '../desktop/src/main/recording';
+import { usePluginHost, voicesOf, type VoiceSetup } from '../desktop/src/main/voice';
+import { ChromePluginHost } from '../desktop/src/main/plugins/chrome-host';
+import { checkSettings } from '../desktop/src/main/plugins/manifest';
+import { loadPlugins, requireVoice, transcribers, voicePlugin, voicePlugins } from '../desktop/src/main/plugins/registry';
 import type { VoiceKind, VoicedFilm } from '../desktop/src/shared/api';
 import { removeBuilt, servePlayer, watchProject, writePlayer } from './web';
 import { OMS_EXTENSION, packProject } from '../desktop/src/main/oms-file';
@@ -45,6 +48,14 @@ export async function font(dir: string, scratch: string, family: string, weights
 export const OFL = join(__dirname, 'OFL.txt');
 
 const studio = join(__dirname, 'resources', 'preview');
+
+// The voices, run in a headless Chrome of their own as the Studio runs them in its pages (docs/tech/plugins.md).
+const pluginDir = join(__dirname, 'resources', 'plugins');
+loadPlugins(pluginDir);
+const pluginHost = new ChromePluginHost(findChrome, pluginDir);
+usePluginHost(pluginHost);
+/** Closes the voices' Chrome, which a command that spoke leaves open for a few seconds. */
+export const closePlugins = () => pluginHost.close();
 
 /**
  * Builds the film in `dir` into `scratch`, which also holds each Chrome's own profile; Chrome is found only to open a
@@ -185,34 +196,23 @@ export async function preview(dir: string, scratch: string, port: number, say: (
   };
 }
 
-/** The environment variables a voice provider's key and settings are read from: oms keeps no key of its own. */
-export const VOICE_ENV: Record<VoiceKind, { key: string; also: string }> = {
-  minimax: { key: 'MINIMAX_API_KEY', also: 'MINIMAX_GROUP_ID if the account has one, MINIMAX_REGION=china (or MINIMAX_BASE_URL=https://api.minimaxi.com) for an account on minimaxi.com, MINIMAX_TTS_MODEL' },
-  elevenlabs: { key: 'ELEVENLABS_API_KEY', also: 'ELEVENLABS_MODEL' },
-  openai: { key: 'OPENAI_API_KEY', also: 'OPENAI_TTS_MODEL' },
-  azure: { key: 'AZURE_SPEECH_KEY', also: 'AZURE_SPEECH_REGION, which it needs' },
-};
-
-/** A provider set up from the environment, as the Studio sets one up in Models; a missing key says which variable. */
+/**
+ * A voice provider set up from the environment, as the Studio sets one up in Models: the key and each setting from the
+ * variable its plugin's manifest names. A missing key says which variable; oms keeps no key of its own.
+ */
 export function voiceSetup(kind: VoiceKind, env: NodeJS.ProcessEnv = process.env): VoiceSetup {
-  const { key, also } = VOICE_ENV[kind];
-  const value = env[key]?.trim();
-  if (!value) throw new Error(`${VOICE_NAMES[kind]} speaks with the key in ${key} (and ${also}): set it in the environment oms runs in. oms reads keys from there only and writes them nowhere.`);
-  switch (kind) {
-    case 'minimax': {
-      // MINIMAX_BASE_URL as VisoTalk read it: an account on minimaxi.com is China's site.
-      const china = env.MINIMAX_REGION?.trim() === 'china' || /(^|\/\/)api\.minimaxi\.com/.test(env.MINIMAX_BASE_URL?.trim() ?? '');
-      return { kind, key: value, groupId: env.MINIMAX_GROUP_ID?.trim() || undefined, region: china ? 'china' : 'global', model: env.MINIMAX_TTS_MODEL?.trim() || undefined };
-    }
-    case 'elevenlabs':
-      return { kind, key: value, model: env.ELEVENLABS_MODEL?.trim() || undefined };
-    case 'openai':
-      return { kind, key: value, model: env.OPENAI_TTS_MODEL?.trim() || undefined };
-    case 'azure': {
-      const region = env.AZURE_SPEECH_REGION?.trim();
-      if (!region) throw new Error('Azure speaks in a region: set AZURE_SPEECH_REGION (as eastasia) beside AZURE_SPEECH_KEY.');
-      return { kind, key: value, region };
-    }
+  const plugin = requireVoice(kind);
+  const key = env[plugin.credential.env]?.trim();
+  const also = Object.values(plugin.settings).flatMap((s) => (s.env ? [s.env] : []));
+  if (!key) throw new Error(`${plugin.name} speaks with the key in ${plugin.credential.env}${also.length ? ` (and ${also.join(', ')} where it needs them)` : ''}: set it in the environment oms runs in. oms reads keys from there only and writes them nowhere.`);
+  const given = Object.fromEntries(Object.entries(plugin.settings).map(([name, s]) => [name, s.env ? env[s.env] : undefined]));
+  // MINIMAX_BASE_URL as VisoTalk read it: an account on minimaxi.com is China's site.
+  if (plugin.id === 'minimax' && !given.region?.trim() && /(^|\/\/)api\.minimaxi\.com/.test(env.MINIMAX_BASE_URL?.trim() ?? '')) given.region = 'china';
+  try {
+    return { kind: plugin.id, ...checkSettings(plugin, given), key };
+  } catch (error) {
+    const missing = Object.entries(plugin.settings).find(([name, s]) => !s.optional && !s.default && !given[name]?.trim());
+    throw missing?.[1].env ? new Error(`${plugin.name} needs ${missing[1].env} beside ${plugin.credential.env}.`) : error;
   }
 }
 
@@ -237,9 +237,10 @@ const TRANSCRIPTS = join(homedir(), '.cache', 'oms', 'transcripts');
  * environment holds), matched to the lines and cut into voice/.
  */
 export async function record(dir: string, scratch: string, file: string, kind: VoiceKind | undefined, onStep: (text: string) => void): Promise<RecordedFilm> {
-  const by = kind ?? TRANSCRIBERS.find((k) => process.env[VOICE_ENV[k].key]?.trim());
-  if (!by) throw new Error(`A recording is transcribed by MiniMax, OpenAI or ElevenLabs, with its key in ${TRANSCRIBERS.map((k) => VOICE_ENV[k].key).join(', ')}: set one in the environment oms runs in.`);
-  if (!TRANSCRIBERS.includes(by)) throw new Error(`${VOICE_NAMES[by]} does not transcribe a recording here: use ${TRANSCRIBERS.join(', ')}.`);
+  const able = transcribers();
+  const by = kind ?? able.find((p) => process.env[p.credential.env]?.trim())?.id;
+  if (!by) throw new Error(`A recording is transcribed by ${able.map((p) => p.name).join(', ')}, with its key in ${able.map((p) => p.credential.env).join(', ')}: set one in the environment oms runs in.`);
+  if (!able.some((p) => p.id === by)) throw new Error(`${voicePlugin(by)?.name ?? by} does not transcribe a recording here: use ${able.map((p) => p.id).join(', ')}.`);
   const { build, open } = await opener(dir, scratch);
   if (!build.ok) throw new Error(build.errors.join('\n'));
   return voiceRecording(dir, await filmOf(open), file, voiceSetup(by), await findFfmpeg(), TRANSCRIPTS, onStep);
@@ -250,7 +251,7 @@ export function recordingReport(done: RecordedFilm, file: string): string[] {
   const quote = (text: string) => `"${text}"`;
   const change = ({ written, heard }: RecordedFilm['changed'][number]['changes'][number]) =>
     !written ? `added ${quote(heard)}` : !heard ? `${quote(written)} not heard` : `${quote(written)} heard as ${quote(heard)}`;
-  const by = VOICE_NAMES[done.transcriber];
+  const by = voicePlugin(done.transcriber)?.name ?? done.transcriber;
   const report = [
     done.cached ? `Used the transcript kept from an earlier import of this take (by ${by}): nothing was paid.` : `Transcribed by ${by}.`,
     `Cut ${done.lines} line${done.lines === 1 ? '' : 's'} (${done.seconds.toFixed(1)} s of speech) from ${file} into voice/, ${Math.round(done.heard * 100)}% of the script heard as written.`,
@@ -281,3 +282,6 @@ export async function still(dir: string, scratch: string, seconds: number): Prom
     await stage.close();
   }
 }
+
+/** The voice providers oms speaks through: its voice plugins' ids. */
+export const voiceIds = (): string[] => voicePlugins().map((p) => p.id);

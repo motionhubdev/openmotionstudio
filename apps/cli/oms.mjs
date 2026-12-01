@@ -123,9 +123,13 @@ async function voice(args) {
   const { values, positionals } = parseArgs({ args, options: { list: { type: 'string' }, recording: { type: 'string' }, transcribe: { type: 'string' } }, allowPositionals: true });
   const worker = createRequire(import.meta.url)(join(root, 'dist/worker.cjs'));
   if (values.list) {
-    if (positionals.length || !Object.hasOwn(worker.VOICE_ENV, values.list)) throw new Error(usage);
-    // A tab after the voice, which may hold blanks and brackets itself (minimax:Chinese (Mandarin)_News_Anchor).
-    for (const choice of await worker.voices(values.list)) console.log(`${values.list}:${choice.id}${choice.name && choice.name !== choice.id ? `\t${choice.name}` : ''}${choice.language ? `\t(${choice.language})` : ''}`);
+    if (positionals.length || !worker.voiceIds().includes(values.list)) throw new Error(usage);
+    try {
+      // A tab after the voice, which may hold blanks and brackets itself (minimax:Chinese (Mandarin)_News_Anchor).
+      for (const choice of await worker.voices(values.list)) console.log(`${values.list}:${choice.id}${choice.name && choice.name !== choice.id ? `\t${choice.name}` : ''}${choice.language ? `\t(${choice.language})` : ''}`);
+    } finally {
+      await worker.closePlugins();
+    }
     return;
   }
   if (positionals.length !== 1 || (values.transcribe && !values.recording)) throw new Error(usage);
@@ -141,6 +145,7 @@ async function voice(args) {
     console.log(`Spoke ${done.spoken} line${done.spoken === 1 ? '' : 's'} (${done.characters} characters, ${done.seconds.toFixed(1)} s of speech) into voice/; ${done.kept} kept as they were. Run oms check: each voiced line now lasts as long as its speech.`);
     for (const m of done.misread ?? []) console.log(`warning: in line ${m.line}, the voice read "${m.written}" as "${m.said}". Write it so it cannot be read otherwise (spell it out, or move it from the line's end), then voice again.`);
   } finally {
+    await worker.closePlugins();
     await rm(scratch, { recursive: true, force: true, maxRetries: 4 });
   }
 }
