@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-11-30 — oms 0.3.2
+
+- **What:** `@motionhub/oms` 0.3.2 on npm. Its skill names motionhub's own motions by their `@motionhub` scope (0.3.1's example, `@iamsuosi/plumb-line`, no longer resolves), carries the stricter craft and review rules (kinds of film, honest pictures, three more review questions; the entry of 2026-11-27) and says a remake shows the person's own product; its build refuses an import from `.motion-studio/` and a copy of a reference video (the entry below).
+- **Why:** An agent following 0.3.1's skill was told to take a motion that motionhub.dev no longer has under that name, and terminal agents did not get the rules the Studio's agent already had.
+- **Breaking:** A film that imported a file from `.motion-studio/` no longer builds with `oms`.
+- **Upgrade:** `npm install -g @motionhub/oms@latest`, then move the installed skill folder aside (`~/.claude/skills/oms` or `~/.codex/skills/oms`) and run `oms install claude` or `oms install codex` again for the new skill.
+- **Refs:** `apps/cli/package.json`, [publishing oms](docs/ops/publishing-oms.md), the entries below of 2026-11-30 and 2026-11-27.
+
 ## 2026-11-30 — Reference videos the agent studies, never the film
 
 - **What:** A person can give the agent videos to study: Add a reference video… in the composer's + menu, or a video dropped on the workspace. The Studio keeps each in the project's `.motion-studio/references/` under its hash, with its length, size, rate, sound and cuts in `.motion-studio/references.json` (up to 10 a project, 10 minutes and 2 GB each), and adds it to the next message; the @ picker lists them under References. The agent looks at one with the new `study_reference` tool (built-in, and on the Studio's MCP server for Claude Code and Codex): frames tiled into one picture, with their times and the cuts. Given a reference the first time, every agent writes its look as a motion of the project's own and its shots in `shots.md`, and asks the person to confirm the shots before it writes the film. The stage's Reference view (R) plays the reference beside the film on the same playhead, at an offset kept for each reference, and the timeline draws its cuts and sound on a lane of its own. A film's build now refuses any import from `.motion-studio/` and any video that is a copy of a reference. The project's title menu moves the references to the trash.
