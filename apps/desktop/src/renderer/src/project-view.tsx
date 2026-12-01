@@ -42,6 +42,7 @@ import {
   type ProjectTask,
   type Providers,
   type Reference,
+  type ReferenceList,
   type FilmReview,
   type SceneStills,
 } from '../../shared/api';
@@ -55,6 +56,7 @@ import { type Hovered, Outline } from './outline';
 import { HistoryPanel } from './history-panel';
 import { LIMITS, Splitter, useLayout } from './layout';
 import { MotionLibrary } from './motion-library';
+import { ReferencePane, shownReference } from './reference-view';
 import { Stage, usePlayer } from './preview';
 import { Fold, Timeline } from './timeline';
 import { reason } from './reason';
@@ -76,6 +78,7 @@ const SHORTCUTS: [group: string, keys: string[], what: string][] = [
   ['Playing', ['Home', 'End'], 'The start or the end'],
   ['Pointing', ['C'], 'Pick an element, then mark a region, then put the tool down'],
   ['Pointing', ['G'], 'Show or hide the safe-area guides'],
+  ['Pointing', ['R'], 'Compare the film with its reference video'],
   ['Pointing', ['Esc'], 'Let a mark go, then put the tool down, then clear the selection'],
   ['Timeline', ['+', '−'], 'Zoom in or out (Ctrl and the wheel, about the pointer)'],
   ['Timeline', ['Shift', 'Z'], 'Fit the whole film'],
@@ -156,7 +159,7 @@ function Shortcuts({ onClose, onSettings }: { onClose(): void; onSettings(): voi
  * it as a new project, and move it between the main window and a window of its own; and where its folder is, which
  * opens it. Home and the other projects are reached from Home.
  */
-function ProjectMenu({ project, onError, onVersions }: { project: Project; onError(error: unknown): void; onVersions(): void }) {
+function ProjectMenu({ project, onError, onVersions, onReferences }: { project: Project; onError(error: unknown): void; onVersions(): void; onReferences(list: ReferenceList): void }) {
   const { t: tr } = usePreferences();
   const [tasks, setTasks] = useState<ProjectTask[]>([]);
   const [open, setOpen] = useState(false);
@@ -267,7 +270,7 @@ function ProjectMenu({ project, onError, onVersions }: { project: Project; onErr
             </button>
           )}
           {references > 0 && (
-            <button type="button" role="menuitem" className="icon-item" onClick={() => act(() => window.studio.removeReferences())}>
+            <button type="button" role="menuitem" className="icon-item" onClick={() => act(() => window.studio.removeReferences().then(onReferences))}>
               <Clapperboard size={15} aria-hidden="true" />
               {tr("Move the {0} reference videos to the trash", { 0: references })}
             </button>
@@ -394,6 +397,30 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   const [hovered, setHovered] = useState<Hovered>(null);
   /** Whether the stage shows the safe-area guides. */
   const [guides, setGuides] = useState(false);
+  /** The project's reference videos, and whether the stage shows the one shown beside the film (reference-view.tsx). */
+  const [references, setReferences] = useState<ReferenceList | null>(null);
+  const [referenceOn, setReferenceOn] = useState(false);
+  const shown = shownReference(references);
+  // with no reference left the view goes, so a reference added later does not open it unasked
+  useEffect(() => {
+    if (!shown) setReferenceOn(false);
+  }, [shown?.id]);
+  /** The shown reference's sound, for its lane on the timeline. */
+  const [referencePeaks, setReferencePeaks] = useState<{ id: string; peaks: number[] } | null>(null);
+  useEffect(() => {
+    window.studio.references().then(setReferences, (e) => setToast({ text: reason(e), error: true }));
+  }, [project.path]);
+  useEffect(() => {
+    if (!referenceOn || !shown || referencePeaks?.id === shown.id) return;
+    let live = true;
+    window.studio.referencePeaks(shown.id).then(
+      (wave) => live && setReferencePeaks({ id: shown.id, peaks: wave.peaks }),
+      () => live && setReferencePeaks({ id: shown.id, peaks: [] }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [referenceOn, shown?.id]);
   /** What was last selected in a panel, which goes with the next message unless it is put aside. */
   const [selection, setSelection] = useState<Reference | null>(null);
   const [refs, setRefs] = useState<Reference[]>([]);
@@ -616,6 +643,8 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
         setLayout({ folded: !layout.folded });
       } else if (event.key === 'g' || event.key === 'G') {
         setGuides((shown) => !shown);
+      } else if ((event.key === 'r' || event.key === 'R') && shown) {
+        setReferenceOn((on) => !on);
       } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
         const direction = event.key === 'ArrowLeft' ? -1 : 1;
@@ -805,6 +834,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     setImporting(true);
     try {
       const after = dropped ? await window.studio.addDroppedReferences(dropped) : await window.studio.addReferences();
+      setReferences(after);
       // the videos just given, new or already held, each once in the tray
       const given = after.references.filter((r) => after.taken.includes(r.id));
       if (!given.length) return;
@@ -837,7 +867,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
           <Home size={18} />
         </button>
         <ChevronRight size={14} className="muted" aria-hidden="true" />
-        <ProjectMenu project={project} onError={(e) => setToast({ text: reason(e), error: true })} onVersions={() => openSide('history')} />
+        <ProjectMenu project={project} onError={(e) => setToast({ text: reason(e), error: true })} onVersions={() => openSide('history')} onReferences={setReferences} />
         {project.film && status}
         <span className="spacer" />
         <button
@@ -1077,6 +1107,18 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
             working={busy}
             guides={guides}
             onGuides={() => setGuides(!guides)}
+            onReference={shown ? () => setReferenceOn(!referenceOn) : undefined}
+            reference={
+              referenceOn && references && shown ? (
+                <ReferencePane
+                  list={references}
+                  t={player.t}
+                  playing={player.playing}
+                  onList={setReferences}
+                  onError={(text) => setToast({ text, error: true })}
+                />
+              ) : null
+            }
             onFix={(label, detail) => reference({ kind: 'issue', label, detail })}
             disabled={busy || importing || checking || !build?.ok}
             canApply={canAsk}
@@ -1224,6 +1266,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
             )}
             {player.film && !layout.folded ? (
               <Timeline
+                reference={referenceOn && shown ? { ...shown, peaks: referencePeaks?.id === shown.id ? referencePeaks.peaks : [] } : null}
                 film={player.film}
                 t={player.t}
                 playing={player.playing}

@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-11-27
+> **Status:** Current · **Updated:** 2026-11-30
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -112,7 +112,12 @@ A top bar over a grid of panels (`project-view.tsx`):
 - The **stage** is the film's height where there is room: its picture takes the film's shape with 16 px of ink around
   the frame, and its foot is the controls (previous frame, play, next frame, the time, loop, and sound on or off for a
   film with sounds; then Pick, Region and
-  Guides as one labelled group, the film's size and rate, and full screen). A narrow stage keeps the group's icons and
+  Guides, and Reference for a project with a reference video, as one labelled group, the film's size and rate, and full
+  screen). Reference (R) splits the stage: the reference on the left, the film on the right, a hairline between, each
+  contained in its half. The reference's head is its name (with more than one, a select of them, each with its length),
+  its own time, its sound off or on (muted until turned on) and an × that moves it to the trash; under its picture,
+  the reference's second at the film's start, typed. It follows the film's playhead, and before it starts or once it
+  has ended it says so in muted words. A narrow stage keeps the group's icons and
   drops the size. The size and rate open, upward over the picture, the usual sizes by shape with where each is used
   (landscape 16:9 at 1920×1080, 3840×2160 and 1280×720; portrait 9:16 at 1080×1920; portrait 4:5 at 1080×1350; square
   1:1 at 1080×1080) as tiles two to a row, and the rates 24, 25, 30 and 60, the film's own marked with a dot. Choosing
@@ -132,7 +137,8 @@ A top bar over a grid of panels (`project-view.tsx`):
   40 px frames as its width holds, each the nearest in time; until they are made, the title alone; a triangle by the
   lane's name, its reason on hover, when they could not be made; the
   one under the playhead inked, its lines on hover; a selected scene ringed in cobalt, the scene of a selected layer
-  ringed thinly), the Marks lane (a flag for each mark, a cobalt band for a stretch, dragged out along the lane; empty,
+  ringed thinly), while the Reference view is on a Reference lane (the reference's span under the film's time, as a
+  sound's band with its waveform, a cobalt tick at each of its cuts; a click seeks to its start), the Marks lane (a flag for each mark, a cobalt band for a stretch, dragged out along the lane; empty,
   it says so in muted words, and it tints on hover), for a film with sounds a Sound row (each sound a cobalt-tinted
   band from where it starts for as long as it plays, its file's name in mono over its waveform, filled cobalt on a
   decibel scale through its volume and fades; overlapping sounds on rows of their own, named once; a file that will

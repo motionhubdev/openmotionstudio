@@ -605,6 +605,14 @@ export interface StudioApi {
   addDroppedReferences(files: File[]): Promise<ReferenceList & { taken: string[] }>;
   /** Moves every reference's file to the system's trash. */
   removeReferences(): Promise<ReferenceList>;
+  /** Moves one reference's file to the system's trash. */
+  removeReference(id: string): Promise<ReferenceList>;
+  /** Shows a reference in the Reference view. */
+  showReference(id: string): Promise<ReferenceList>;
+  /** Sets a reference's time at the film's start. */
+  setReferenceOffset(id: string, seconds: number): Promise<ReferenceList>;
+  /** A reference's sound as the timeline draws it: its length and 50 peaks a second; none when it has no sound. */
+  referencePeaks(id: string): Promise<{ seconds: number; peaks: number[] }>;
   /** Renames an asset the video does not use, keeping its extension; resolves with the assets as they now are. */
   renameAsset(path: string, name: string): Promise<Asset[]>;
   /** Moves an asset the video does not use to the system's trash; resolves with the assets as they now are. */
@@ -772,6 +780,10 @@ export const CHANNELS = {
   addReferences: 'references:add',
   addDroppedReferences: 'references:add-dropped',
   removeReferences: 'references:remove-all',
+  removeReference: 'references:remove',
+  showReference: 'references:show',
+  setReferenceOffset: 'references:offset',
+  referencePeaks: 'references:peaks',
   projectFiles: 'files:list',
   readProjectFile: 'files:read',
   openProjectFile: 'files:open',

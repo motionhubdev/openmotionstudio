@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { filmMayNavigate } from '../preview';
-import { safePreviewFile, within } from '../serve';
+import { filmPolicy, safePreviewFile, within } from '../serve';
 
 vi.mock('electron', () => ({ app: {}, protocol: {} }));
 
@@ -49,6 +49,9 @@ it('keeps a film on its own host, where nothing reaches the network', () => {
   const film = 'oms-preview://film/';
   // the catalogue host is fetched from motionhub.dev by the main process: a film there could send what it read in the URL
   expect(filmMayNavigate('oms-preview://catalogue/play/secret.js', film)).toBe(false);
+  // the reference host serves the Studio's Reference view; a film's page may never load or fetch from it
+  expect(filmPolicy('oms-preview://film')).not.toContain('reference');
+  expect(filmMayNavigate('oms-preview://reference/3f9a1c0be2d47a65', film)).toBe(false);
   expect(filmMayNavigate('oms-preview://catalogue/play/secret.js', 'about:blank', `${film}?render=1`)).toBe(false);
   expect(filmMayNavigate('https://example.com/', film)).toBe(false);
   expect(filmMayNavigate(`${film}?render=1&v=2`, film)).toBe(true);

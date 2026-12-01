@@ -4,7 +4,7 @@ import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { MAX_REFERENCES, addReferences, contactSheet, findReference, referenceList, removeReferences, studyTimes } from '../references';
+import { MAX_REFERENCES, addReferences, contactSheet, findReference, referenceList, referenceResponse, removeReference, removeReferences, setReferenceOffset, showReference, studyTimes } from '../references';
 import { STATE_IMPORT_ERROR, buildFilmOnce } from '../film/film';
 
 vi.mock('electron', () => ({}));
@@ -148,6 +148,50 @@ describe('adding references', () => {
     expect(await removeReferences(dir, async (file) => void trashed.push(file))).toEqual({ references: [] });
     expect(trashed).toHaveLength(2);
     expect(await referenceList(dir)).toEqual({ references: [] });
+  }, 60_000);
+});
+
+describe('the Reference view', () => {
+  it('shows one, keeps each its own offset, and removes one, the shown falling back to the last added', async () => {
+    const dir = await project();
+    const { references: [a, b] } = await addReferences(dir, ffmpeg, [twoShots, short]);
+    expect((await showReference(dir, a!.id)).shown).toBe(a!.id);
+    await setReferenceOffset(dir, a!.id, 1.234);
+    const list = await setReferenceOffset(dir, b!.id, -99);
+    expect(list.references.map((r) => r.offset)).toEqual([1.23, -b!.seconds]);
+    await expect(showReference(dir, 'ffffffffffffffff')).rejects.toThrow('no such reference');
+    await expect(setReferenceOffset(dir, a!.id, 'soon')).rejects.toThrow('number of seconds');
+    const trashed: string[] = [];
+    const after = await removeReference(dir, a!.id, async (file) => void trashed.push(file));
+    expect(after.references.map((r) => r.id)).toEqual([b!.id]);
+    expect(after.shown).toBeUndefined();
+    expect(trashed).toEqual([join(dir, '.motion-studio', 'references', a!.file)]);
+  }, 60_000);
+
+  it('changes the list one change after another, so the last asked is the one kept', async () => {
+    const dir = await project();
+    const { references: [ref] } = await addReferences(dir, ffmpeg, [twoShots]);
+    await Promise.all([1, 1.2, 1.25, 3].map((s) => setReferenceOffset(dir, ref!.id, s)));
+    expect((await referenceList(dir)).references[0]!.offset).toBe(3);
+  }, 60_000);
+
+  it('serves a listed reference by id with the byte ranges a video seeks by, and nothing else', async () => {
+    const dir = await project();
+    const { references: [ref] } = await addReferences(dir, ffmpeg, [twoShots]);
+    const whole = await readFile(join(dir, '.motion-studio', 'references', ref!.file));
+    const all = await referenceResponse(dir, `/${ref!.id}`, null);
+    expect(all.status).toBe(200);
+    expect(all.headers.get('accept-ranges')).toBe('bytes');
+    expect(Buffer.from(await all.arrayBuffer()).equals(whole)).toBe(true);
+    const part = await referenceResponse(dir, `/${ref!.id}`, 'bytes=10-19');
+    expect(part.status).toBe(206);
+    expect(part.headers.get('content-range')).toBe(`bytes 10-19/${whole.length}`);
+    expect(Buffer.from(await part.arrayBuffer()).equals(whole.subarray(10, 20))).toBe(true);
+    const tail = await referenceResponse(dir, `/${ref!.id}`, 'bytes=-5');
+    expect(Buffer.from(await tail.arrayBuffer()).equals(whole.subarray(whole.length - 5))).toBe(true);
+    expect((await referenceResponse(dir, `/${ref!.id}`, `bytes=${whole.length}-`)).status).toBe(416);
+    for (const path of ['/ffffffffffffffff', `/../${ref!.file}`, '/references.json', `/${ref!.file}`])
+      expect((await referenceResponse(dir, path, null)).status).toBe(404);
   }, 60_000);
 });
 
