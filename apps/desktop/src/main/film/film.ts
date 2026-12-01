@@ -78,8 +78,15 @@ function stateGuard(dir: string): Plugin {
       build.onStart(async () => {
         state = fold(join(await realpath(dir).catch(() => resolve(dir)), STATE_DIR));
         bySize = new Map();
-        for (const ref of (await referenceList(dir).catch(() => ({ references: [] }))).references)
-          bySize.set(ref.bytes, [...(bySize.get(ref.bytes) ?? []), ref]);
+        let list;
+        try {
+          list = await referenceList(dir);
+        } catch (error) {
+          // a list it cannot read would let a copied reference through: the film waits until it reads again
+          return { errors: [{ text: `${(error as Error).message}. Fix or delete that file to build the film again.` }] };
+        }
+        for (const ref of list.references) bySize.set(ref.bytes, [...(bySize.get(ref.bytes) ?? []), ref]);
+        return undefined;
       });
       build.onLoad({ filter: /.*/ }, async (args) => {
         const path = fold(args.path);

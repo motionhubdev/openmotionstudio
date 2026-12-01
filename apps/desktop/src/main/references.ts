@@ -26,6 +26,16 @@ const MAX_CUTS = 500;
 export const referencesDir = (dir: string): string => join(dir, STATE_DIR, 'references');
 const listFile = (dir: string): string => join(dir, STATE_DIR, 'references.json');
 export const referenceFile = (dir: string, ref: Pick<ReferenceVideo, 'file'>): string => join(referencesDir(dir), ref.file);
+/**
+ * Whether a listed reference names a file the Studio could have written: its id, a known extension, in references/.
+ * The list sits in the project folder, which can arrive from anywhere, so nothing else in it is trusted with a path.
+ */
+const wellNamed = (ref: Partial<ReferenceVideo>): boolean =>
+  typeof ref.id === 'string' &&
+  /^[0-9a-f]{16}$/.test(ref.id) &&
+  typeof ref.file === 'string' &&
+  /^[0-9a-f]{16}\.(mp4|mov|webm|m4v)$/.test(ref.file) &&
+  ref.file.startsWith(ref.id);
 
 /** The project's references, each said missing when its file has gone. */
 export async function referenceList(dir: string): Promise<ReferenceList> {
@@ -43,8 +53,9 @@ export async function referenceList(dir: string): Promise<ReferenceList> {
   } catch (error) {
     throw new Error(`${listFile(dir)} could not be read: ${(error as Error).message}`);
   }
+  // an entry naming any other file is dropped: never read, trashed or served
   const references = await Promise.all(
-    list.references.map(async (ref) => {
+    list.references.filter(wellNamed).map(async (ref) => {
       const { missing: _, ...kept } = ref;
       const there = await stat(referenceFile(dir, ref)).then((s) => s.isFile(), () => false);
       return there ? kept : { ...kept, missing: true };
@@ -78,12 +89,19 @@ const run = (ffmpeg: string, args: string[], timeout: number): Promise<string> =
 /** What ffmpeg says of a video: its length, picture size, rate and whether it has sound; null when it is none. */
 export async function probeVideo(ffmpeg: string, file: string): Promise<Pick<ReferenceVideo, 'seconds' | 'width' | 'height' | 'fps' | 'audio'> | null> {
   const said = await run(ffmpeg, ['-i', file], 30_000);
-  const duration = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(said);
-  const video = /Stream #[^\n]*Video:[^\n]*?(\d{2,5})x(\d{2,5})[^\n]*/.exec(said);
-  if (!duration || !video) return null;
-  const fps = /([\d.]+) fps/.exec(video[0]) ?? /([\d.]+) tbr/.exec(video[0]);
+  // the picture's stream, not a cover picture an MP4 or MOV may carry as a video stream of its own
+  const line = said.split('\n').find((l) => /Stream #.*Video:/.test(l) && !l.includes('(attached pic)'));
+  const video = line ? /(\d{2,5})x(\d{2,5})/.exec(line.slice(line.indexOf('Video:'))) : null;
+  if (!line || !video) return null;
+  const hms = (m: RegExpExecArray | RegExpMatchArray | null | undefined) => (m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : null);
+  // A WebM a browser recorded says `Duration: N/A`: its length is where a copy of its stream ends.
+  const seconds =
+    hms(/Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(said)) ??
+    hms([...(await run(ffmpeg, ['-i', file, '-map', '0:v:0', '-c', 'copy', '-f', 'null', '-'], 120_000)).matchAll(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/g)].at(-1));
+  if (seconds === null || !(seconds > 0)) return null;
+  const fps = /([\d.]+) fps/.exec(line) ?? /([\d.]+) tbr/.exec(line);
   return {
-    seconds: Number(duration[1]) * 3600 + Number(duration[2]) * 60 + Number(duration[3]),
+    seconds,
     width: Number(video[1]),
     height: Number(video[2]),
     fps: fps ? Math.round(Number(fps[1]) * 100) / 100 : 30,
@@ -119,7 +137,11 @@ async function copyHashed(dir: string, from: string): Promise<{ id: string; part
       }
     },
     createWriteStream(partial, { flags: 'wx' }),
-  );
+  ).catch(async (error) => {
+    // a copy cut short leaves nothing behind
+    await rm(partial, { force: true });
+    throw error;
+  });
   return { id: hash.digest('hex').slice(0, 16), partial };
 }
 
@@ -128,8 +150,9 @@ async function copyHashed(dir: string, from: string): Promise<{ id: string; part
  * ten minutes or larger than 2 GB, or would be the eleventh. A file already held is taken once. The last one taken is
  * the one shown.
  */
-export async function addReferences(dir: string, ffmpeg: string, paths: string[]): Promise<ReferenceList> {
-  const list = await referenceList(dir);
+export async function addReferences(dir: string, ffmpeg: string, paths: string[]): Promise<ReferenceList & { taken: string[] }> {
+  // Every file is checked before any is copied, so one refused leaves the others as they were.
+  const checked: { path: string; name: string; bytes: number; probed: NonNullable<Awaited<ReturnType<typeof probeVideo>>> }[] = [];
   for (const path of paths) {
     const name = basename(path);
     if (!isReferenceVideo(path)) throw new Error(`${name} is not a video the Studio takes as a reference (MP4, MOV, WebM).`);
@@ -139,25 +162,29 @@ export async function addReferences(dir: string, ffmpeg: string, paths: string[]
     const probed = await probeVideo(ffmpeg, path);
     if (!probed) throw new Error(`${name} is not a video the Studio can read.`);
     if (probed.seconds > MAX_REFERENCE_SECONDS) throw new Error(`${name} is longer than 10 minutes: cut the part you want to study first.`);
-    const { id, partial } = await copyHashed(dir, path);
-    const held = list.references.find((r) => r.id === id);
-    if (held) {
-      await rm(partial, { force: true });
-      list.shown = id;
-      continue;
-    }
-    if (list.references.length >= MAX_REFERENCES) {
-      await rm(partial, { force: true });
-      throw new Error(`A project holds at most ${MAX_REFERENCES} references. Remove one before adding ${name}.`);
-    }
-    const file = `${id}${extname(path).toLowerCase()}`;
-    await rename(partial, join(referencesDir(dir), file));
-    const cuts = await findCuts(ffmpeg, join(referencesDir(dir), file)).catch(() => []);
-    list.references.push({ id, name, file, bytes: info.size, ...probed, cuts, offset: 0 });
-    list.shown = id;
+    checked.push({ path, name, bytes: info.size, probed });
   }
-  await saveList(dir, list);
-  return referenceList(dir);
+  const list = await referenceList(dir);
+  const taken: string[] = [];
+  for (const { path, name, bytes, probed } of checked) {
+    const { id, partial } = await copyHashed(dir, path);
+    try {
+      if (!list.references.some((r) => r.id === id)) {
+        if (list.references.length >= MAX_REFERENCES) throw new Error(`A project holds at most ${MAX_REFERENCES} references. Remove one before adding ${name}.`);
+        const file = `${id}${extname(path).toLowerCase()}`;
+        await rename(partial, join(referencesDir(dir), file));
+        const cuts = await findCuts(ffmpeg, join(referencesDir(dir), file)).catch(() => []);
+        list.references.push({ id, name, file, bytes, ...probed, cuts, offset: 0 });
+      }
+    } finally {
+      await rm(partial, { force: true });
+    }
+    list.shown = id;
+    taken.push(id);
+    // saved as each is taken: one refused later keeps those before it listed
+    await saveList(dir, list);
+  }
+  return { ...(await referenceList(dir)), taken };
 }
 
 /** Moves every reference's file to the trash (`trash`, the system's) and empties the list. */

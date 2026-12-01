@@ -1,6 +1,6 @@
 import ffmpegStatic from 'ffmpeg-static';
 import { execFile } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -55,7 +55,9 @@ describe('adding references', () => {
     expect(other).toMatchObject({ name: 'short.mov', audio: false, file: `${other!.id}.mov` });
     expect(list.shown).toBe(other!.id);
     // the list is on disk as it was answered, without anything partial left beside it
-    expect(await referenceList(dir)).toEqual(list);
+    const { taken, ...listed } = list;
+    expect(taken).toEqual([ref!.id, other!.id]);
+    expect(await referenceList(dir)).toEqual(listed);
     expect(JSON.parse(await readFile(join(dir, '.motion-studio', 'references.json'), 'utf8')).references).toHaveLength(2);
   }, 60_000);
 
@@ -75,7 +77,7 @@ describe('adding references', () => {
     await expect(addReferences(dir, ffmpeg, [join(root, 'notes.txt')])).rejects.toThrow('not a video');
     await writeFile(join(root, 'fake.mp4'), 'not a video at all');
     await expect(addReferences(dir, ffmpeg, [join(root, 'fake.mp4')])).rejects.toThrow('not a video the Studio can read');
-    const full = { references: Array.from({ length: MAX_REFERENCES }, (_, i) => ({ id: `${i}`.padStart(16, '0'), name: `${i}.mp4`, file: `${i}.mp4`, bytes: 1, seconds: 1, width: 1, height: 1, fps: 1, audio: false, cuts: [], offset: 0 })) };
+    const full = { references: Array.from({ length: MAX_REFERENCES }, (_, i) => ({ id: `${i}`.padStart(16, '0'), name: `${i}.mp4`, file: `${`${i}`.padStart(16, '0')}.mp4`, bytes: 1, seconds: 1, width: 1, height: 1, fps: 1, audio: false, cuts: [], offset: 0 })) };
     await mkdir(join(dir, '.motion-studio'), { recursive: true });
     await writeFile(join(dir, '.motion-studio', 'references.json'), JSON.stringify(full));
     await expect(addReferences(dir, ffmpeg, [short])).rejects.toThrow(`at most ${MAX_REFERENCES}`);
@@ -90,6 +92,54 @@ describe('adding references', () => {
     await expect(referenceList(dir)).rejects.toThrow('references.json could not be read');
     expect(await referenceList(await project())).toEqual({ references: [] });
   }, 60_000);
+
+  it('checks every file before copying any, and keeps those taken before a later one is refused', async () => {
+    const dir = await project();
+    await writeFile(join(root, 'notes.txt'), 'words');
+    await expect(addReferences(dir, ffmpeg, [short, join(root, 'notes.txt')])).rejects.toThrow('not a video');
+    expect(await referenceList(dir)).toEqual({ references: [] });
+    // the eleventh is refused after those before it are listed, and nothing partial is left
+    const nine = { references: Array.from({ length: MAX_REFERENCES - 1 }, (_, i) => ({ id: `${i}`.padStart(16, 'a'), name: `${i}.mp4`, file: `${`${i}`.padStart(16, 'a')}.mp4`, bytes: 1, seconds: 1, width: 1, height: 1, fps: 1, audio: false, cuts: [], offset: 0 })) };
+    await mkdir(join(dir, '.motion-studio'), { recursive: true });
+    await writeFile(join(dir, '.motion-studio', 'references.json'), JSON.stringify(nine));
+    await expect(addReferences(dir, ffmpeg, [short, twoShots])).rejects.toThrow(`at most ${MAX_REFERENCES}`);
+    const after = JSON.parse(await readFile(join(dir, '.motion-studio', 'references.json'), 'utf8'));
+    expect(after.references.map((r: { name: string }) => r.name)).toContain('short.mov');
+    expect((await readdir(join(dir, '.motion-studio', 'references'))).filter((f) => f.endsWith('.partial'))).toEqual([]);
+  }, 60_000);
+
+  it('says which files it took, a file it already held among them', async () => {
+    const dir = await project();
+    const first = await addReferences(dir, ffmpeg, [short]);
+    const again = await addReferences(dir, ffmpeg, [short, twoShots]);
+    expect(again.taken).toEqual([first.taken[0], expect.any(String)]);
+    expect(again.references).toHaveLength(2);
+  }, 60_000);
+
+  it('measures a WebM a browser recorded, whose header has no duration', async () => {
+    const live = join(root, 'recording.webm');
+    await make(['-f', 'lavfi', '-i', 'testsrc=s=160x90:r=25:d=2', '-c:v', 'libvpx', '-live', '1', '-f', 'webm', live]);
+    const [ref] = (await addReferences(await project(), ffmpeg, [live])).references;
+    expect(ref).toMatchObject({ name: 'recording.webm', width: 160, height: 90 });
+    expect(ref!.seconds).toBeCloseTo(2, 0);
+  }, 60_000);
+
+  it('never trusts a listed file name with a path', async () => {
+    const dir = await project();
+    const outside = join(root, 'thesis.txt');
+    await writeFile(outside, 'mine');
+    const crafted = [
+      { id: 'aaaaaaaaaaaaaaaa', name: 'x.mp4', file: '../../thesis.txt', bytes: 1, seconds: 1, width: 1, height: 1, fps: 1, audio: false, cuts: [], offset: 0 },
+      { id: 'bbbbbbbbbbbbbbbb', name: 'y.mp4', file: outside, bytes: 1, seconds: 1, width: 1, height: 1, fps: 1, audio: false, cuts: [], offset: 0 },
+    ];
+    await mkdir(join(dir, '.motion-studio'), { recursive: true });
+    await writeFile(join(dir, '.motion-studio', 'references.json'), JSON.stringify({ references: crafted }));
+    expect((await referenceList(dir)).references).toEqual([]);
+    const trashed: string[] = [];
+    await removeReferences(dir, async (file) => void trashed.push(file));
+    expect(trashed).toEqual([]);
+    expect(await readFile(outside, 'utf8')).toBe('mine');
+  });
 
   it('moves every file to the trash and empties the list', async () => {
     const dir = await project();
@@ -148,5 +198,8 @@ describe("a film and the project's references", () => {
     expect(refused.errors[0]).not.toContain(STATE_IMPORT_ERROR);
     await writeFile(join(dir, 'film.tsx'), "import clip from './media/mine.mov';\nexport default function Main() { return clip; }\n");
     expect(await buildFilmOnce(dir, join(dir, 'out'))).toMatchObject({ ok: true });
+    // a list it cannot read stops the build rather than letting a copy through
+    await writeFile(join(dir, '.motion-studio', 'references.json'), '{');
+    expect(await buildFilmOnce(dir, join(dir, 'out'))).toMatchObject({ ok: false, errors: [expect.stringContaining('references.json could not be read')] });
   }, 60_000);
 });

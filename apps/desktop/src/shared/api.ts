@@ -600,9 +600,9 @@ export interface StudioApi {
   /** The open project's reference videos (ADR 0027). */
   references(): Promise<ReferenceList>;
   /** Picks videos to study and takes them into the project's references; resolves with the list as it now is. */
-  addReferences(): Promise<ReferenceList>;
+  addReferences(): Promise<ReferenceList & { taken: string[] }>;
   /** Takes dropped videos into the project's references, reading their paths as importDroppedAssets does. */
-  addDroppedReferences(files: File[]): Promise<ReferenceList>;
+  addDroppedReferences(files: File[]): Promise<ReferenceList & { taken: string[] }>;
   /** Moves every reference's file to the system's trash. */
   removeReferences(): Promise<ReferenceList>;
   /** Renames an asset the video does not use, keeping its extension; resolves with the assets as they now are. */

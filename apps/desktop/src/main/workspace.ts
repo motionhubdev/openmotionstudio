@@ -723,7 +723,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       working = controller;
       try {
         const paths = await pick();
-        if (!paths) return referenceList(state.project.path);
+        if (!paths) return { ...(await referenceList(state.project.path)), taken: [] };
         if (open !== state) throw new Error('The project was closed.');
         return await addReferences(state.project.path, ffmpegPath(), paths);
       } finally {

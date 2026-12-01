@@ -804,11 +804,14 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     if (busy || importing || checking || progress !== null) return;
     setImporting(true);
     try {
-      const before = new Set((await window.studio.references()).references.map((r) => r.id));
       const after = dropped ? await window.studio.addDroppedReferences(dropped) : await window.studio.addReferences();
-      const added = after.references.filter((r) => !before.has(r.id));
-      if (!added.length) return;
-      setRefs((current) => [...current, ...added.slice(0, 8 - current.length).map(referenceVideo)]);
+      // the videos just given, new or already held, each once in the tray
+      const given = after.references.filter((r) => after.taken.includes(r.id));
+      if (!given.length) return;
+      setRefs((current) => {
+        const fresh = given.filter((r) => !current.some((ref) => ref.kind === 'reference' && ref.path === r.id));
+        return [...current, ...fresh.slice(0, 8 - current.length).map(referenceVideo)];
+      });
       setFocusRequest((n) => n + 1);
     } catch (e) {
       setToast({ text: reason(e), error: true });
