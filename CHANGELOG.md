@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-11-30 — The Mac window loses its title bar again
+
+- **What:** On macOS the window has no title bar again: its buttons sit over the top bar of each page and the logo starts at the window's left edge.
+- **Why:** Moving windows into workspaces (2026-11-15) dropped `hiddenInset` from the window while the pages still left the buttons room, so a title bar sat above a blank gap left of the logo.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/main/index.ts`, `docs/design.md`.
+
 ## 2026-11-30 — oms 0.3.2
 
 - **What:** `@motionhub/oms` 0.3.2 on npm. Its skill names motionhub's own motions by their `@motionhub` scope (0.3.1's example, `@iamsuosi/plumb-line`, no longer resolves), carries the stricter craft and review rules (kinds of film, honest pictures, three more review questions; the entry of 2026-11-27) and says a remake shows the person's own product; its build refuses an import from `.motion-studio/` and a copy of a reference video (the entry below).

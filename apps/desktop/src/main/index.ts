@@ -332,6 +332,8 @@ async function createMain(): Promise<void> {
   mainWindow = new BrowserWindow({
     width: 1440, height: 900, minWidth: 960, minHeight: 600, show: false,
     title: 'OpenMotionStudio', icon: icon(),
+    // On a Mac the window has no title bar: its buttons sit over each page's top bar (styles.css leaves them room).
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 18, y: 18 } } : {}),
     webPreferences: { partition, preload: join(__dirname, '../preload/index.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   homeWorkspace = createWorkspace(mainWindow, changed);
