@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-11-30 — A template's preview plays its sound
+
+- **What:** An opened template plays with its sound, on at first, with a switch beside play that turns it off and on; the cards stay silent. The bundled template videos now carry their sound.
+- **Why:** Templates come with music, effects and narration, and a preview without them did not show what the copy would be.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/renderer/src/home.tsx`, `apps/desktop/scripts/render-templates.mjs`, `docs/design.md`.
+
 ## 2026-11-30 — The Mac window loses its title bar again
 
 - **What:** On macOS the window has no title bar again: its buttons sit over the top bar of each page and the logo starts at the window's left edge.

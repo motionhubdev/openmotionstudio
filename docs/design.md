@@ -205,7 +205,7 @@ shortcuts) and the content.
   stays in the list, marked, with Locate project folder.
 - **Templates** are cards showing the film's poster frame, played from its start while the card is hovered or focused
   (not with reduced motion). The picture is the template's film as the Studio's own export drew it, never a redrawing; a template carries
-  its face (Inter) and every file it plays in its own folder, so the copy looks as its video did. One opened plays on the stage as the editor's does (on ink, play, a seek, `mm:ss.cc`)
+  its face (Inter) and every file it plays in its own folder, so the copy looks as its video did. One opened plays on the stage as the editor's does (on ink, play, its sound, on at first and switched off and on beside play, a seek, `mm:ss.cc`); a card's film is always silent
   beside its description and **Use this template**, which copies it into a fresh workspace project; repeated names
   get numeric suffixes. A template's film words are the film's and are
   not translated.

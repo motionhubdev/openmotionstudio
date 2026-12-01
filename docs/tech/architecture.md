@@ -157,10 +157,10 @@ table of content at the top of its `film.tsx`. The explainer ships its narration
 the preview core reads from the project as it reads any narration, so it speaks with no voice provider set up; its
 `<Film voice>` is `recording:template`, a take no provider speaks over. Home plays each template as a video the Studio's
 own export made of it: `pnpm templates` (`scripts/render-templates.mjs`) drives the built app in a hidden window with
-an isolated profile, exports every template, and keeps a 960 px MP4 without sound and a poster frame
+an isolated profile, exports every template, and keeps a 960 px MP4 with its sound (96 kb/s AAC) and a poster frame
 per template in `src/renderer/src/templates/`, which the renderer bundles; `manifest.json` there holds the hash of each
 template's whole folder, and `examples.test.ts` fails when any file of a template changed without being rendered
-again. The files are rendered on a developer's machine and committed (about 2 MB in all): CI does not render them.
+again. The files are rendered on a developer's machine and committed (about 3.5 MB in all): CI does not render them.
 
 The preview core loads every face the page declares before it reports the film ready: the project's motions' faces
 (`build/fonts.css`) before the film's code, and the faces the film declares itself once its first frame is drawn, so
