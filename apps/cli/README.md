@@ -26,7 +26,7 @@ Start a new host session. Ask “Use OMS to make a 20-second portrait film from 
     oms pack "My Film"
     oms preview "My Film"
     oms motion search ink
-    oms motion use @iamsuosi/plumb-line "My Film"
+    oms motion use @motionhub/plumb-line "My Film"
     oms sound "My Film" --cues "0.5:land, 2:count" --seconds 6 --out "My Film/media/effects.wav"
     oms font "My Film" --family "Noto Sans SC" --weights 400,700
     MINIMAX_API_KEY=… MINIMAX_REGION=china oms voice "My Film"
