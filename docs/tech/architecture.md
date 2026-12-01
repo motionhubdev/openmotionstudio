@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-11-30
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-01
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -464,6 +464,9 @@ panels, built and planned, each a projection of the project:
 - **What usage statistics send** (ADR 0025): people trust the list of events not to grow into their work.
 - **What a motion may replace in the skill** (ADR 0026): its look and timing, never what a film may claim, what must
   be readable or the flash limit; motion authors write their rules on that line.
+- **Where plugin code runs** (ADR 0028): a sandboxed page with only its manifest's hosts and no key, never the main
+  process, for the Studio's own plugins as for any later one. The manifest and the bridge's messages are not a
+  contract yet and may change in any release; [plugins](plugins.md) is the plan.
 
 Cheap to change at any time: every panel, the layout, the skills' wording (within ADR 0026), the presets.
 
