@@ -70,6 +70,9 @@ choice, or the one chosen in Settings → General, set as `data-theme` on `<html
 - Sizes: 11 and 12 (labels, tool steps), 13 (body), 14 (project name), 16 (card and dialog titles), 20, 26 (the
   title on Home). Times are always `mm:ss.cc` in mono (`timecode()`).
 - Radius: 6 controls, 8 buttons, 12 panels, 16 dialogs. Spacing steps by 4: 4, 8, 12, 16, 24, 32.
+- Whatever a click acts on shows the hand (buttons, disclosures, checkboxes, switches, sliders and a label that toggles
+  its box); a field typed into keeps the text cursor, a disabled control none, and the handles, the region tool and
+  the marks lane their own (resize, crosshair, text).
 - Panels sit 8 px apart on the ground, separated by a line, not a shadow; only the dialog and toasts float. The film's
   frame carries the one other shadow, on the ink. A button is paper raised by a hairline, a lit top edge and a small
   shadow, sinking a half pixel when pressed, as the website's are.

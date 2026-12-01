@@ -123,11 +123,23 @@ p {
 button {
   font: inherit;
   color: inherit;
+}
+
+/* Whatever a click acts on shows the hand: buttons, disclosures, checkboxes, switches and sliders, and a label that
+   toggles its box. A field typed into keeps the text cursor; a disabled control does not invite a click. */
+button,
+summary,
+input:is([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']),
+label:has(input:is([type='checkbox'], [type='radio'])) {
   cursor: pointer;
 }
 
 button:disabled {
   opacity: 0.45;
+}
+
+:is(button, input):disabled,
+label:has(input:is([type='checkbox'], [type='radio']):disabled) {
   cursor: default;
 }
 
@@ -1254,10 +1266,6 @@ button.status:hover {
   color: #fff;
 }
 
-.stage-bar .spec:disabled {
-  cursor: default;
-}
-
 .stage-bar .spec:disabled svg {
   display: none;
 }
@@ -1569,7 +1577,6 @@ button.status:hover {
 
 .mark-look input[type='color'] {
   padding: 2px;
-  cursor: pointer;
 }
 
 .mark-look input[type='range'] {
@@ -1862,7 +1869,6 @@ button.status:hover {
 }
 
 .tool summary {
-  cursor: pointer;
   list-style: none;
   display: flex;
   align-items: center;
@@ -2769,9 +2775,6 @@ kbd {
   color: var(--muted);
   font-size: 11px;
 }
-.history-list summary {
-  cursor: pointer;
-}
 .history-list details ul {
   padding: 8px 0 0 14px;
   overflow-wrap: anywhere;
@@ -2898,7 +2901,6 @@ kbd {
 }
 .outline-global > summary {
   list-style: none;
-  cursor: pointer;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -3293,7 +3295,6 @@ kbd {
   height: 26px;
   margin: 0;
   opacity: 0;
-  cursor: pointer;
   z-index: 2;
 }
 .timeline-seek:focus-visible {
@@ -5433,7 +5434,6 @@ input.switch {
   appearance: none;
   border-radius: 999px;
   background: var(--line);
-  cursor: pointer;
   transition: background 0.15s;
 }
 
@@ -6086,7 +6086,6 @@ input.switch:disabled {
 }
 
 .home-help summary {
-  cursor: pointer;
   font-weight: 500;
 }
 
@@ -6261,7 +6260,6 @@ input.switch:disabled {
   margin: 0 8px;
   appearance: none;
   background: transparent;
-  cursor: pointer;
 }
 
 .stage-seek::-webkit-slider-runnable-track {

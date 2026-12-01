@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-01 — Everything clickable shows the hand
+
+- **What:** Checkboxes, the labels that toggle them and switch rows show the hand cursor, as buttons, disclosures, switches and sliders do, from one rule; a disabled control shows none.
+- **Why:** Only buttons and a few controls set it one by one, so a checkbox and the row of a switch in Settings looked unclickable.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/renderer/src/styles.css`, `docs/design.md`.
+
 ## 2026-12-01 — The panels resize by dragging again
 
 - **What:** The assistant (280 to 560 px), the project tools (280 to 480 px) and the timeline (120 to 420 px) resize by dragging their edges again. The timeline is the height it is dragged to and the stage takes the rest, instead of the timeline taking whatever the stage left.
