@@ -161,6 +161,9 @@ describe('studying a reference', () => {
     expect(times.every((t) => t >= 0 && t <= 9.95)).toBe(true);
     // only cuts inside the range count
     expect(studyTimes(ref, 3, 6, 2)).toEqual([3, 5.1]);
+    // the frames beyond the cuts spread over every shot, not the first: three 2 s shots, six frames, two a shot
+    const shots = studyTimes({ seconds: 6, cuts: [2, 4] }, 0, 6, 6);
+    expect([shots.filter((t) => t < 2).length, shots.filter((t) => t >= 2 && t < 4).length, shots.filter((t) => t >= 4).length]).toEqual([2, 2, 2]);
   });
 
   it('tiles the frames into one JPEG at most 1280 wide', async () => {

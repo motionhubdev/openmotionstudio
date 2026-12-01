@@ -469,7 +469,7 @@ async function startControl(): Promise<void> {
         refs.push(referenceVideo(video));
       }
       const since = Date.now();
-      const sent = inView(entry.view.webContents, 'sendMessage', text, refs, [], 0);
+      const sent = inView(entry.view.webContents, 'sendMessage', text, [], refs, 0);
       sent.catch((error) => logFailure('dev-control.say', error));
       await started(entry, since, sent);
       return { project: entry.project.path, since };

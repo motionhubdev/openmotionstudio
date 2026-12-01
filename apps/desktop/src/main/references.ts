@@ -201,8 +201,9 @@ export function findReference(list: ReferenceList, name: string): ReferenceVideo
 }
 
 /**
- * The times to show of `[from, to]`: just after each cut inside it first (where a shot has settled), then evenly through
- * it to make up `count`, in order and none closer than a tenth of a second.
+ * The times to show of `[from, to]`: just after each cut inside it first (where a shot has settled), then each time the
+ * one farthest from those already chosen, so the rest spread over the whole range rather than gather at its start; in
+ * order and none closer than a tenth of a second.
  */
 export function studyTimes(ref: Pick<ReferenceVideo, 'seconds' | 'cuts'>, from: number, to: number, count: number): number[] {
   const last = Math.max(0, ref.seconds - 0.05);
@@ -213,7 +214,13 @@ export function studyTimes(ref: Pick<ReferenceVideo, 'seconds' | 'cuts'>, from: 
   };
   add(at(from));
   for (const cut of ref.cuts) if (cut > from && cut < to) add(at(cut + 0.1));
-  for (let i = 1; times.length < count && i <= count * 4; i++) add(at(from + ((to - from) * i) / (count * 4 + 1)));
+  const candidates = Array.from({ length: count * 4 }, (_, i) => at(from + ((to - from) * (i + 1)) / (count * 4 + 1)));
+  while (times.length < count) {
+    const gap = (t: number) => Math.min(...times.map((u) => Math.abs(u - t)));
+    const farthest = candidates.reduce((best, t) => (gap(t) > gap(best) ? t : best), candidates[0]!);
+    if (gap(farthest) < 0.1) break;
+    add(farthest);
+  }
   return times.sort((a, b) => a - b);
 }
 
