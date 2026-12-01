@@ -44,8 +44,10 @@ this:
   only its folder. Its network is limited to the hosts its manifest names; the main process refuses any other request
   in that partition. It talks to the main process through one message port given by a fixed bridge of the Studio's own,
   and every message is checked there.
-- **A plugin never holds a key.** The key stays sealed in `keys.json`; the main process adds it, as the manifest says
-  (`Authorization: Bearer`, `xi-api-key`, `Ocp-Apim-Subscription-Key`), to a request bound for that plugin's hosts.
+- **A plugin never holds a key, and never makes a request itself.** Every request it makes is made by its host: an
+  HTTP request is proxied by the main process (or `oms`), a socket is opened by the host and relayed. The key stays
+  sealed in `keys.json` and is added there, as the manifest says (`Authorization: Bearer`, `xi-api-key`,
+  `Ocp-Apim-Subscription-Key`), only to a request bound for that plugin's hosts.
 - **Nothing on disk moves.** A plugin's id is unique within its kind and is the value people's files already hold: `azure`, `elevenlabs`, `minimax` and
   `openai` in `settings.json`'s `voices`, `anthropic` and `openai` as a provider's `protocol`. A model preset is copied
   into `settings.json` when the person adds it, as today, and is theirs from then on.
@@ -68,11 +70,12 @@ stays true whoever writes the plugin.
 - A sandboxed page per running plugin: memory and a start-up delay on its first call, kept down by starting it lazily
   and closing it when idle.
 - Every voice and protocol moves out of the main process: Node's `Buffer` becomes `Uint8Array`, the Anthropic SDK runs
-  in a page, and calls become messages. Azure speaks over a WebSocket whose key is a header, which a page cannot set;
-  whether the main process can add it to the handshake is the first thing the voice slice checks.
+  in a page, and calls become messages. Proxying every request costs a hop through the main process, and Azure's
+  socket is relayed frame by frame.
 - `oms` uses the same voices (`apps/cli/worker.ts` imports `voice.ts`) and has no Electron. It runs a plugin in the
   headless Chrome it already drives ([ADR 0021](0021-the-studio-draws-stills-and-exports-in-the-headless-chrome-oms-uses.md)),
-  limiting its hosts and adding its key through the DevTools protocol's request interception: two hosts for one plugin.
+  with its network still shut, answering each request through the DevTools protocol's request interception: two hosts
+  for one plugin. The checks behind this choice are in [plugins](../tech/plugins.md), slice 0.
 - A framework with no outside user can grow abstractions nobody needs. The guard: a kind exists only with the plugins it
   already has, and the manifest holds only what those plugins use.
 - Positioning's "no plugin marketplace" now reads "not yet": opening the framework is its own decision.

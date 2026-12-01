@@ -12,7 +12,7 @@ Five slices, each one pull request that passes the gate and ships nothing half-m
 
 | Slice | What moves | Code in a page | New on the IPC surface |
 | --- | --- | --- | --- |
-| 0. Checks | nothing; three questions answered in a throwaway branch | — | — |
+| 0. Checks (done) | nothing; answered in a throwaway branch, results below | — | — |
 | 1. Framework and voices | `voice.ts`, `recording.ts`'s transcription, `cleanVoice`, the voice form's fields, `oms voice` | 4 voices | `voicePlugins()` |
 | 2. Model presets | `PRESETS` in `settings.tsx` | none (data) | `modelPresets()` |
 | 3. Model protocols | `agent/model.ts`, `agent/openai.ts`, `test-connection.ts` | 2 protocols | none |
@@ -107,12 +107,15 @@ refused bundled plugin is a bug the tests catch first (every bundled manifest is
   Studio's `host.js`, which imports the plugin's module and answers calls.
 - **The scheme.** `oms-plugin:` is registered beside `oms-preview:` and handled only in plugin partitions. It serves
   `host.js` and the plugin's own folder, kept to that folder as `serve.ts` keeps a film's files, under the policy
-  `default-src 'none'; script-src oms-plugin://<kind>.<id>; connect-src <its hosts as https: and wss:>`.
+  `default-src 'none'; script-src oms-plugin://<kind>.<id>; connect-src <its hosts as https:>` (no `ws:` or `wss:`:
+  a plugin's socket is the host's, below).
 - **The port.** The main process makes a `MessageChannelMain`, sends one end with `webContents.postMessage`; the preload
   passes it to the page with `window.postMessage` and exposes nothing through `contextBridge`.
 - **Navigation and windows.** `will-navigate`, `will-frame-navigate` and `setWindowOpenHandler` refuse everything; a
   page that tries is closed and its call fails.
-- **Lifecycle.** Started on the first call, closed after 60 s without one, and on Quit. A page that crashes or stops
+- **Lifecycle.** Started on the first call, closed after 60 s without one, and on Quit. A plugin page is a window to
+  Electron: closing the last one must not quit the app (`window-all-closed` is handled), and nothing that counts or
+  broadcasts to the Studio's windows may count it. A page that crashes or stops
   answering fails its calls with `"<name> stopped: …"` and starts again on the next call; three crashes in a minute
   leave the plugin off until the Studio restarts, said in Diagnostics.
 - **Concurrency.** A page answers several calls at once (a narration voices its lines one after another, but two
@@ -120,43 +123,50 @@ refused bundled plugin is a bug the tests catch first (every bundled manifest is
 
 ## Network and keys
 
-The decision the slices exist to pin: **a plugin reaches only its hosts and never holds a key.**
+The decision the slices exist to pin: **a plugin reaches only its hosts and never holds a key.** Slice 0 chose the
+mechanism: **every request a plugin makes is made by its host**, in the Studio and in `oms` alike.
 
 - **Allowed hosts.** A voice's are its manifest's `hosts`. A protocol's come from the provider it is called for: the
   host of the `baseUrl` the person set (`api.deepseek.com`, `localhost:11434`), added for the call and dropped after.
-  The partition's `webRequest.onBeforeRequest` cancels every request to anything else, including redirects, and `data:`
-  or `blob:` are page-local only.
+- **HTTP is proxied.** The plugin's partition handles `http:` and `https:` itself (`session.protocol.handle`). The
+  handler refuses a host not allowed, answers a CORS preflight itself, makes the request from the main process
+  (`net.fetch`, bypassing the handler) with the key's header set as the manifest says, replacing any the page set, and
+  hands the response back with CORS headers added. The page calls `fetch` as on the web; streaming bodies pass
+  through unbuffered. The vendor never sees a preflight or the page's origin, so a vendor with no CORS support
+  (most Chat Completions servers) works, and the key is never on a preflight.
+- **`webRequest.onBeforeRequest` stays as the floor**: it cancels any request in the partition, of any type, to a host
+  not allowed, before the handler or the network sees it.
+- **Sockets are the host's.** A plugin opens none itself (`connect-src` names no `ws:`): it calls `host.socket(url)`,
+  and the main process opens it with Node's `WebSocket` and its `headers` option (as `voice.ts` does today), the key
+  added, and relays frames over the port. The same call works in `oms`, where a page's own WebSocket cannot be
+  governed (below).
 - **Keys.** When a call starts, the main process opens the key from `keys.json` (the voice's `voice:<id>`, the
-  provider's id, as today) and keeps it in a map for that call's hosts; `onBeforeSendHeaders` sets the manifest's
-  header (`Bearer <key>`, or the key itself) on a request to one of them, replacing any the page set. When the
-  plugin's last call ends, the key is dropped. A setting with a secret (none today) would be a credential, not a
-  setting, and follows the same path.
+  provider's id, as today) and keeps it for that call's hosts; when the plugin's last call ends, the key is dropped.
 - **Local servers.** A `baseUrl` on this machine (`localhost`, `127.0.0.1`, `[::1]`) is allowed for the call and sent no
   key, as `isLocal` decides today.
-- **What the page can see.** Request headers set by the session are not visible to page script, and responses are
-  the vendor's. A plugin can still misuse its own hosts (send text to a vendor's other endpoint); that is what the
-  declared hosts bound, and why opening the framework will need review.
-- **WebSockets.** Azure speaks over a WebSocket whose key is a header. Slice 0 checks that `onBeforeSendHeaders` sets
-  it on the handshake. If it does not, the host gives every code plugin one more call, `host.socket(url)`, which the
-  main process opens itself (checking the host, adding the key) and relays over the port.
+- **What this does not stop.** A response is the vendor's: a server that echoed request headers would hand the key to
+  the page (slice 0's fake vendor did). Real vendors do not; the bound is that the key goes only to hosts the manifest
+  or the person named, which is what opening the framework will need reviewed.
 
 ## The host in `oms`
 
-`oms` has no Electron (ADR 0016) and already drives a pinned headless Chrome over a pipe (ADR 0021), intercepting every
-request of the film's target with the `Fetch` domain. A plugin runs the same way:
+`oms` has no Electron (ADR 0016) and already drives a pinned headless Chrome over a pipe (ADR 0021), with the network
+shut (`--host-resolver-rules=MAP * ~NOTFOUND` and a dead proxy) and every request of the film's target answered by
+the `Fetch` domain. A plugin runs the same way, and the network stays shut:
 
-- one more target per code plugin, at `oms-plugin://<kind>.<id>/`, its files fulfilled from `resources/plugins/` with
-  the same policy;
-- `Fetch.requestPaused` fails a request to a host not allowed, and continues an allowed one with the key's header added
-  (`Fetch.continueRequest` with `headers`);
+- one more target per code plugin, at `https://<kind>.<id>.plugin.invalid/`, its files fulfilled from
+  `resources/plugins/` with the same policy;
+- `Fetch.requestPaused` fails a request to a host not allowed, answers a preflight, and for an allowed one makes the
+  request from Node with the key's header and fulfils the page with the whole response (`Fetch.fulfillRequest`
+  carries a whole body: right for a voice; `oms` runs no model, so nothing has to stream);
+- `host.socket` is a socket `oms` opens in Node and relays. A page's own WebSocket is never used here: slice 0 showed
+  that `Fetch` does not see a WebSocket handshake, and that `Network.setExtraHTTPHeaders` puts its header on every
+  host's handshake, an allowed one or not. With the network shut, a page's own socket reaches nothing;
 - the key is read from the environment variable the manifest's `env` names (`MINIMAX_API_KEY`), and each setting from
   its own, replacing `VOICE_ENV` and `voiceSetup` in `apps/cli/worker.ts`; the error for a missing one is built from the
   manifest, as it is written today;
 - the bridge is `Runtime.addBinding` one way and `Runtime.evaluate` the other, carrying the same messages; audio crosses
   as base64.
-
-`Fetch` does not see WebSocket handshakes: slice 0 checks whether `Network.setExtraHTTPHeaders` on that target reaches
-Azure's, with `connect-src` keeping the page to its hosts. If it does not, `oms` relays the socket as the Studio would.
 
 ## The bridge
 
@@ -251,10 +261,11 @@ on a label outside `t()` today.
 
 Pinned because a mistake there is expensive and silent (CLAUDE.md, "Test the decisions"):
 
-- **Network**: a plugin page's request to a host not allowed is refused, in the Studio and in `oms`, including after
-  a redirect and from a WebSocket.
-- **Keys**: a test plugin that sends its request headers back to itself through a local server never sees the key;
-  the key reaches the allowed host; it is dropped when the last call ends; it is never in a bridge message or an error.
+- **Network**: a plugin page's request to a host not allowed is refused and never reaches that host, in the Studio
+  and in `oms`, for `fetch`, a redirect and a WebSocket the page opens itself.
+- **Keys**: a fake vendor on an allowed host receives the key and one on another host never does, for `fetch` and
+  `host.socket`; a preflight never carries it; it is dropped when the last call ends; it is never in a bridge message
+  or an error.
 - **Disk**: a v0.1 `settings.json` and `keys.json` load with their voices and providers unchanged; nothing is written
   by loading.
 - **Manifests**: every bundled manifest passes; each refusal above has a case.
@@ -266,14 +277,22 @@ Pinned because a mistake there is expensive and silent (CLAUDE.md, "Test the dec
 
 ## Order of work
 
-### Slice 0: checks (about 2 days, a throwaway branch)
+### Slice 0: checks (done, 2026-12-01)
 
-1. Whether `onBeforeSendHeaders` sets a header on a WebSocket handshake from a sandboxed page in Electron 45, and whether
-   `Network.setExtraHTTPHeaders` does in chrome-headless-shell 158. Decides `host.socket`.
-2. The Anthropic SDK 1.7 bundled for the browser, streaming from a sandboxed page with a header added by the session.
-3. A plugin page's memory and first-call time on the three platforms, against a budget of 60 MB and 300 ms.
+Run on Windows 11 in Electron 45.2.3 and chrome-headless-shell 158.0.8127.36, against a fake vendor on loopback (the
+throwaway branch `spike/plugin-checks`, `apps/desktop/spike/`):
 
-What it finds is written into this plan before slice 1 starts.
+| Question | Electron (the Studio) | Chrome (`oms`) |
+| --- | --- | --- |
+| A host not allowed is refused | yes, `fetch` and WebSocket, by `onBeforeRequest`; the other vendor saw nothing | yes for `fetch`, by `Fetch`; a page's WebSocket bypasses `Fetch` and reached the other vendor once the network was open |
+| The key is added outside the page | yes, on `fetch` and on the WebSocket handshake, only to the allowed host | yes for `fetch`, when Node makes the request; `setExtraHTTPHeaders` sent it to **every** WebSocket host |
+| A vendor with no CORS support | fails with the key added alone; works with the response headers rewritten, or proxied | works: `oms` answers the preflight and fulfils the request |
+| The Anthropic SDK streams from a sandboxed page | yes, both ways: five deltas sent 200 ms apart arrived 200 ms apart | not needed: `oms` runs no model |
+| A page's cost | about 140 ms to load; 21 to 30 MB private memory (63 to 86 MB working set, most of it Chromium shared between processes) | not measured: one page, only while `oms voice` runs |
+
+What it decided, written into the sections above: every plugin request is made by its host (HTTP proxied, sockets
+through `host.socket`) in both; `onBeforeRequest` stays as the floor in the Studio; `oms` keeps its network shut. The
+budget holds on Windows; macOS and Linux are measured in slice 1 before its pull request merges.
 
 ### Slice 1: the framework and the voices (about 2 weeks)
 
@@ -306,9 +325,10 @@ After slice 4 this plan is rewritten to describe what was built, and `architectu
 
 ## Risks
 
-- **A page per plugin is too heavy or too slow**: slice 0 measures it; the fallback is one page per kind holding its
-  plugins as separate modules, at the cost of plugins of a kind sharing a network allowlist.
-- **The WebSocket header cannot be set**: `host.socket`, as above, at the cost of one relay per socket.
+- **A page per plugin is too heavy on macOS or Linux**: measured in slice 1; the fallback is one page per kind holding
+  its plugins as separate modules, at the cost of plugins of a kind sharing a network allowlist.
+- **Proxying `https:` behaves differently from `http:`** (slice 0 proxied loopback `http:` only): slice 1's first test
+  is a proxied, streamed request to a real HTTPS host.
 - **A framework with no outside user grows**: the manifest holds only fields a bundled plugin uses; a field with no
   plugin using it is deleted in the change that stops using it.
 - **Two hosts drift**: the Studio's and `oms`'s hosts share `shared/plugin.ts`, the page script and the end-to-end test
