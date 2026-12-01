@@ -72,6 +72,7 @@ A film's sound is a narration when the person asks for one (`oms voice`, below),
 - Before and after share subject, angle, light and framing (within 5 percent); the change shown is the one claimed, and no label covers it.
 - Words on screen are what was said or written: a keyword taken from its line, a translation that says no more than its source, names and terms as given.
 - A number is rounded no further than its source, in its units; "after", not "because", unless the source says why; a reported, estimated or computed figure says which it is.
+- A remake of a reference keeps its timing and moves and shows the person's own product, words, marks and music, never the reference's.
 - A figure on screen carries its scope (who, how many, which task) on the same screen, and is attributed to its source.
 - Results from different experiments are not drawn on one axis without saying so.
 - A calculation is labelled as one; an illustration says it is one.

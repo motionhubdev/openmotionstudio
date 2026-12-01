@@ -1,4 +1,4 @@
-// Types for the parts of @motionhub/cli's library (tools/hub.mjs) the Studio uses. The
+// Types for the parts of @motionhub/cli's library (tools/hub.mjs, tools/check.mjs) the Studio uses. The
 // package ships JavaScript only.
 
 declare module '@motionhub/cli/hub' {
@@ -38,4 +38,9 @@ declare module '@motionhub/cli/hub' {
   export function untar(tar: Buffer): Map<string, Buffer>;
   export function readLock(root?: string): Lock;
   export function writeLock(lock: Lock, root?: string): void;
+}
+
+// The checker (tools/check.mjs): the newest motion spec it checks, which the agent's skill asks for.
+declare module '@motionhub/cli' {
+  export const SPEC: string;
 }
