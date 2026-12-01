@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-11-27
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-11-30
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -183,7 +183,9 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   are the film's length, so `film.seconds` is refused, and so is a film whose default export draws no `<Film>`. The preview core draws the film once, off the page, to learn its structure from what
   `<Film>` reports (`onFilm`), and sends it with the film (`FilmInfo.scenes`, `FilmInfo.layers`). esbuild bundles it into
   `.motion-studio/build/film.js` on every change of a file it imports, leaving React and the runtime to the preview core,
-  which provides them to the bundle as `require`. three.js, which motionhub's spec lets a motion's parts import with
+  which provides them to the bundle as `require`. An import that resolves inside the project's `.motion-studio/`
+  (its history, conversations, build and reference videos) fails the build, in the Studio and in `oms` alike, so no
+  export or web player carries the Studio's state. three.js, which motionhub's spec lets a motion's parts import with
   its subpaths, is the Studio's own copy at the version motionhub's player pins (0.187.0), bundled into a film that
   imports it; a project's `node_modules/three` does not replace it, and a Remotion export pins the same version. In a
   packaged app the main process loads esbuild's API from `app.asar.unpacked` as well as unpacking its binary: the API

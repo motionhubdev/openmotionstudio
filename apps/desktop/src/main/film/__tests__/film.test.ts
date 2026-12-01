@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BuildResult } from '../../../shared/api';
-import { FILM, buildDir, buildFilmOnce, hasFilm, located, startFilm, watchFilm } from '../film';
+import { FILM, STATE_IMPORT_ERROR, buildDir, buildFilmOnce, hasFilm, located, startFilm, watchFilm } from '../film';
 
 vi.mock('electron', () => ({}));
 
@@ -91,6 +91,34 @@ export default function Main() { return null; }
     const [result] = await builds(1);
     expect(result?.ok).toBe(false);
     expect(result?.errors[0]).toContain('lodash');
+  });
+
+  it("refuses the Studio's own files, however the film reaches them", async () => {
+    await mkdir(join(root, '.motion-studio', 'references'), { recursive: true });
+    await writeFile(join(root, '.motion-studio', 'history.json'), '{"secret": true}');
+    await writeFile(join(root, '.motion-studio', 'references', 'ref.mp4'), 'not a video');
+    const tries = [
+      "import history from './.motion-studio/history.json';\nexport default function Main() { return history; }\n",
+      "import clip from './.motion-studio/references/ref.mp4';\nexport default function Main() { return clip; }\n",
+      // a differently cased path names the same folder on macOS and Windows
+      "import clip from './.Motion-Studio/references/ref.mp4';\nexport default function Main() { return clip; }\n",
+    ];
+    for (const film of tries) {
+      await writeFile(join(root, FILM), film);
+      expect(await buildFilmOnce(root, join(root, 'out'))).toMatchObject({ ok: false, errors: [expect.stringContaining(STATE_IMPORT_ERROR)] });
+    }
+    // through a link from the project's own files
+    await symlink(join(root, '.motion-studio', 'history.json'), join(root, 'notes.json')).then(
+      async () => {
+        await writeFile(join(root, FILM), "import notes from './notes.json';\nexport default function Main() { return notes; }\n");
+        expect(await buildFilmOnce(root, join(root, 'out'))).toMatchObject({ ok: false });
+      },
+      () => {}, // creating a link needs a privilege Windows may not grant
+    );
+    // a project's own media is still the film's
+    await writeFile(join(root, 'data.json'), '{"ok": true}');
+    await writeFile(join(root, FILM), "import data from './data.json';\nexport default function Main() { return data; }\n");
+    expect(await buildFilmOnce(root, join(root, 'out'))).toMatchObject({ ok: true });
   });
 
   it('reports an error, and the next build when it is fixed', async () => {

@@ -57,6 +57,29 @@ const studioThree: Plugin = {
   },
 };
 
+/**
+ * The Studio's own state (`.motion-studio/`: history, conversations, the build, reference videos) is never part of a
+ * film: an import that resolves inside it fails the build, so no export or web player can carry it (ADR 0027).
+ */
+export const STATE_IMPORT_ERROR = "A film cannot use the Studio's own files in .motion-studio/. A reference video is for study only: draw the shot instead.";
+function stateGuard(dir: string): Plugin {
+  return {
+    name: 'studio-state',
+    setup(build) {
+      // The project as the file system names it: esbuild hands onLoad real paths (macOS's /var is /private/var).
+      let state = '';
+      build.onStart(async () => {
+        state = join(await realpath(dir).catch(() => resolve(dir)), STATE_DIR).toLowerCase();
+      });
+      build.onLoad({ filter: /.*/ }, (args) => {
+        // lower-cased: macOS and Windows file systems ignore case, so .Motion-Studio is .motion-studio there
+        const path = args.path.toLowerCase();
+        return path === state || path.startsWith(state + sep) ? { errors: [{ text: STATE_IMPORT_ERROR }] } : undefined;
+      });
+    },
+  };
+}
+
 /** The kinds of file a film may import, served beside its bundle. */
 const ASSETS = [
   '.png',
@@ -134,7 +157,7 @@ function filmOptions(dir: string, output: string, plugins: Plugin[] = []): Build
     publicPath: 'build',
     sourcemap: 'inline',
     logLevel: 'silent',
-    plugins: [studioThree, ...plugins],
+    plugins: [stateGuard(dir), studioThree, ...plugins],
   };
 }
 
