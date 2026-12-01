@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BuildResult } from '../../../shared/api';
-import { FILM, STATE_IMPORT_ERROR, buildDir, buildFilmOnce, hasFilm, located, startFilm, watchFilm } from '../film';
+import { FILM, FILM_SKILL, STATE_IMPORT_ERROR, buildDir, buildFilmOnce, hasFilm, located, startFilm, watchFilm } from '../film';
 
 vi.mock('electron', () => ({}));
 
@@ -131,6 +131,13 @@ export default function Main() { return null; }
     expect(results[0]?.ok).toBe(false);
     expect(results[0]?.errors[0]).toContain('film.tsx');
     expect(results[1]).toMatchObject({ ok: true, version: 2 });
+  });
+});
+
+describe("the agent's skill", () => {
+  it('asks for the motion spec the Studio checks a project motion against', async () => {
+    const { SPEC } = await import('@motionhub/cli');
+    expect(FILM_SKILL).toContain(`spec: ${SPEC}`);
   });
 });
 
