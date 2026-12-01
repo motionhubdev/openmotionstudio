@@ -40,25 +40,25 @@ Describe the film, point at what to change on the picture, and export an MP4.
 <table>
   <tr>
     <td align="center" width="33%">
-      <a href="https://motionhub.dev/@iamsuosi/clay-world/"><img src="https://motionhub.dev/m/@iamsuosi/clay-world/poster.jpg" alt="Clay World on MotionHub" /></a>
+      <a href="https://motionhub.dev/@motionhub/clay-world/"><img src="https://motionhub.dev/m/@motionhub/clay-world/poster.jpg" alt="Clay World on MotionHub" /></a>
       <br /><sub><b>Clay World</b> · 3D clay</sub>
     </td>
     <td align="center" width="33%">
-      <a href="https://motionhub.dev/@iamsuosi/pixel-quest/"><img src="https://motionhub.dev/m/@iamsuosi/pixel-quest/poster.jpg" alt="Pixel Quest on MotionHub" /></a>
+      <a href="https://motionhub.dev/@motionhub/pixel-quest/"><img src="https://motionhub.dev/m/@motionhub/pixel-quest/poster.jpg" alt="Pixel Quest on MotionHub" /></a>
       <br /><sub><b>Pixel Quest</b> · pixel</sub>
     </td>
     <td align="center" width="33%">
-      <a href="https://motionhub.dev/@iamsuosi/ink-scroll/"><img src="https://motionhub.dev/m/@iamsuosi/ink-scroll/poster.jpg" alt="Ink Scroll on MotionHub" /></a>
+      <a href="https://motionhub.dev/@motionhub/ink-scroll/"><img src="https://motionhub.dev/m/@motionhub/ink-scroll/poster.jpg" alt="Ink Scroll on MotionHub" /></a>
       <br /><sub><b>Ink Scroll</b> · ink</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="33%">
-      <a href="https://motionhub.dev/@iamsuosi/stage-light/"><img src="https://motionhub.dev/m/@iamsuosi/stage-light/poster.jpg" alt="Stage Light on MotionHub" /></a>
+      <a href="https://motionhub.dev/@motionhub/stage-light/"><img src="https://motionhub.dev/m/@motionhub/stage-light/poster.jpg" alt="Stage Light on MotionHub" /></a>
       <br /><sub><b>Stage Light</b> · product</sub>
     </td>
     <td align="center" width="33%">
-      <a href="https://motionhub.dev/@iamsuosi/riso-pop/"><img src="https://motionhub.dev/m/@iamsuosi/riso-pop/poster.jpg" alt="Riso Pop on MotionHub" /></a>
+      <a href="https://motionhub.dev/@motionhub/riso-pop/"><img src="https://motionhub.dev/m/@motionhub/riso-pop/poster.jpg" alt="Riso Pop on MotionHub" /></a>
       <br /><sub><b>Riso Pop</b> · print</sub>
     </td>
   </tr>
