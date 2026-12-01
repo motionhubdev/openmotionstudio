@@ -57,6 +57,32 @@ const studioThree: Plugin = {
   },
 };
 
+/**
+ * The Studio's own state (`.motion-studio/`: history, conversations, the build, reference videos) is never part of a
+ * film: an import that resolves inside it fails the build, so no export or web player can carry it (ADR 0027).
+ */
+export const STATE_IMPORT_ERROR = "A film cannot use the Studio's own files in .motion-studio/. A reference video is for study only: draw the shot instead.";
+function stateGuard(dir: string): Plugin {
+  return {
+    name: 'studio-state',
+    setup(build) {
+      // The project as the file system names it: esbuild hands onLoad real paths (macOS's /var is /private/var).
+      // macOS's and Windows's file systems ignore case, so .Motion-Studio is .motion-studio there; Linux's do not.
+      const fold = (path: string) => (process.platform === 'win32' || process.platform === 'darwin' ? path.toLowerCase() : path);
+      let state = '';
+      build.onStart(async () => {
+        state = fold(join(await realpath(dir).catch(() => resolve(dir)), STATE_DIR));
+      });
+      build.onLoad({ filter: /.*/ }, async (args) => {
+        // Both sides as the file system names them: on Windows a path may hold a short 8.3 name (RUNNER~1) that
+        // realpath writes out in full, so the module's path is resolved too before they are compared.
+        const path = fold(await realpath(args.path).catch(() => args.path));
+        return path === state || path.startsWith(state + sep) ? { errors: [{ text: STATE_IMPORT_ERROR }] } : undefined;
+      });
+    },
+  };
+}
+
 /** The kinds of file a film may import, served beside its bundle. */
 const ASSETS = [
   '.png',
@@ -134,7 +160,7 @@ function filmOptions(dir: string, output: string, plugins: Plugin[] = []): Build
     publicPath: 'build',
     sourcemap: 'inline',
     logLevel: 'silent',
-    plugins: [studioThree, ...plugins],
+    plugins: [stateGuard(dir), studioThree, ...plugins],
   };
 }
 
