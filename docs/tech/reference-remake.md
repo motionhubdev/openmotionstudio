@@ -41,7 +41,8 @@ path, the film's frame cannot load it, and an export therefore never contains it
    is a menu: each reference by name and length, the one shown ticked, and a remove button beside each; it shows the
    one last chosen, else the last added. With one, the label is plain text. The foot gains the offset: a field in
    seconds (`+12.0 s`) with **Set from here** (the reference's current time becomes the film's current time). A
-   narrow stage stacks the two. Sound plays from the film only; the reference is muted unless its speaker is turned on in its label.
+   narrow stage stacks the two. Sound plays from the film only; the reference is muted unless its speaker is turned
+   on in its label.
 5. **Point and ask.** Marks work on the film's half as now. A mark's sheet gains **Like the reference here**, which
    adds the reference at the matching moment to the message.
 6. **Finish.** Export is unchanged. One reference is removed from the label's menu; the project's title menu gains
