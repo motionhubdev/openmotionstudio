@@ -1,8 +1,8 @@
 // ElevenLabs (ADR 0012): `with-timestamps` gives a line's audio and each character's time, read into words; its voices;
 // and `speech-to-text` for a person's own recording. The key is never here: the host adds it as xi-api-key.
 
-import { fromBase64, type PluginIo, type PluginSetup, type PluginSpeech, type VoicePlugin, type Word } from '../../../src/shared/plugin';
-import { answer, groupWords, round } from '../../../src/shared/words';
+import { fromBase64, type PluginIo, type PluginSetup, type PluginSpeech, type VoicePlugin, type Word } from '../../sdk/plugin';
+import { answer, groupWords, round } from '../../sdk/words';
 
 /** ElevenLabs' character times, read into words. */
 export function elevenLabsWords(alignment: { characters: string[]; character_start_times_seconds: number[]; character_end_times_seconds: number[] }): Word[] {

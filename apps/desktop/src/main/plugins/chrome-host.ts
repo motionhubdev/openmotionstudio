@@ -7,7 +7,7 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { HostMessage, VoiceManifest } from '../../shared/plugin';
+import type { HostMessage, VoiceManifest } from '../../../../../plugins/sdk/plugin';
 import { openChrome, type Pipe } from '../film/chrome';
 import { Bridge, type HostSocket, type PluginHost } from './bridge';
 import { Gate } from './gate';

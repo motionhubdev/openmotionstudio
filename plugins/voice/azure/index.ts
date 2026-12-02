@@ -1,8 +1,8 @@
 // Azure's Speech service (ADR 0012): a line spoken over its WebSocket with each word's boundary, and its voices listed.
 // The key is never here: the host adds it to every request to *.tts.speech.microsoft.com (docs/tech/plugins.md).
 
-import type { PluginIo, PluginSetup, PluginSpeech, VoicePlugin, Word } from '../../../src/shared/plugin';
-import { answer, round } from '../../../src/shared/words';
+import type { PluginIo, PluginSetup, PluginSpeech, VoicePlugin, Word } from '../../sdk/plugin';
+import { answer, round } from '../../sdk/words';
 
 /** How long one line may take to be spoken before the call gives up. */
 const LINE_MS = 90_000;

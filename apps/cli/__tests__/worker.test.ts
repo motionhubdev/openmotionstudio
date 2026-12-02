@@ -5,7 +5,7 @@ import { recordingReport, renderStages, voiceSetup } from '../worker';
 
 // The worker reads its packed plugins (dist/resources/plugins/) when it loads, which a test has none of: the setup's
 // copy, read from source, again.
-loadPlugins(fileURLToPath(new URL('../../desktop/plugins/', import.meta.url)));
+loadPlugins(fileURLToPath(new URL('../../../plugins/', import.meta.url)));
 
 describe('renderStages', () => {
   it('draws with a Chrome a core, as memory allows, and at most eight', () => {

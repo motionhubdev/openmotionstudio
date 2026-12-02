@@ -5,20 +5,20 @@ import { App } from '../../src/renderer/src/app';
 import { PreferencesProvider } from '../../src/renderer/src/preferences';
 import '../../src/renderer/src/styles.css';
 // The voice plugins' own manifests, as the main process reads them (docs/tech/plugins.md).
-import azure from '../../plugins/voice/azure/oms.json';
-import elevenlabs from '../../plugins/voice/elevenlabs/oms.json';
-import minimax from '../../plugins/voice/minimax/oms.json';
-import openai from '../../plugins/voice/openai/oms.json';
+import azure from '../../../../plugins/voice/azure/oms.json';
+import elevenlabs from '../../../../plugins/voice/elevenlabs/oms.json';
+import minimax from '../../../../plugins/voice/minimax/oms.json';
+import openai from '../../../../plugins/voice/openai/oms.json';
 // The model presets, likewise.
-import anthropicPreset from '../../plugins/model/anthropic/oms.json';
-import openrouterPreset from '../../plugins/model/openrouter/oms.json';
-import openaiPreset from '../../plugins/model/openai/oms.json';
-import deepseekPreset from '../../plugins/model/deepseek/oms.json';
-import geminiPreset from '../../plugins/model/gemini/oms.json';
-import minimaxPreset from '../../plugins/model/minimax/oms.json';
-import ollamaPreset from '../../plugins/model/ollama/oms.json';
-import lmstudioPreset from '../../plugins/model/lmstudio/oms.json';
-import customPreset from '../../plugins/model/custom/oms.json';
+import anthropicPreset from '../../../../plugins/model/anthropic/oms.json';
+import openrouterPreset from '../../../../plugins/model/openrouter/oms.json';
+import openaiPreset from '../../../../plugins/model/openai/oms.json';
+import deepseekPreset from '../../../../plugins/model/deepseek/oms.json';
+import geminiPreset from '../../../../plugins/model/gemini/oms.json';
+import minimaxPreset from '../../../../plugins/model/minimax/oms.json';
+import ollamaPreset from '../../../../plugins/model/ollama/oms.json';
+import lmstudioPreset from '../../../../plugins/model/lmstudio/oms.json';
+import customPreset from '../../../../plugins/model/custom/oms.json';
 const presets = [anthropicPreset, openrouterPreset, openaiPreset, deepseekPreset, geminiPreset, minimaxPreset, ollamaPreset, lmstudioPreset, customPreset];
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;

@@ -8,7 +8,7 @@
 //
 // Pure: no Electron, no network, so the Studio, oms and the tests share it.
 
-import type { VoiceManifest } from '../../shared/plugin';
+import type { VoiceManifest } from '../../../../../plugins/sdk/plugin';
 
 /** How many links a plugin may be holding from its hosts' answers at once. */
 const MAX_OFFERED = 64;

@@ -4,7 +4,7 @@
 // an MP3 and its words, each with when it is said.
 
 import type { VoiceChoice } from '../shared/api';
-import type { Word } from '../shared/plugin';
+import type { Word } from '../../../../plugins/sdk/plugin';
 import type { PluginHost } from './plugins/bridge';
 import { checkSettings } from './plugins/manifest';
 import { requireVoice, transcribers } from './plugins/registry';

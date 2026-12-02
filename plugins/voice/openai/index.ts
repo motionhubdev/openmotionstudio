@@ -2,8 +2,8 @@
 // its words' times; its voices, which its API does not list; and a person's own recording transcribed. The key is
 // never here: the host adds it as a Bearer token to api.openai.com.
 
-import type { PluginIo, PluginSetup, PluginSpeech, VoicePlugin, Word } from '../../../src/shared/plugin';
-import { answer, round } from '../../../src/shared/words';
+import type { PluginIo, PluginSetup, PluginSpeech, VoicePlugin, Word } from '../../sdk/plugin';
+import { answer, round } from '../../sdk/words';
 
 /** OpenAI's transcription words, as `verbose_json` with word timestamps gives them. */
 export function openAiWords(transcript: { words?: { word: string; start: number; end: number }[] }): Word[] {

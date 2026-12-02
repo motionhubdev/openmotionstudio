@@ -2,12 +2,12 @@
 // no key anywhere in what they send (the host adds it, docs/tech/plugins.md).
 
 import { describe, expect, it, vi } from 'vitest';
-import type { PluginIo, SocketLike } from '../../../src/shared/plugin';
-import { groupWords } from '../../../src/shared/words';
-import azure, { azureAudio, azureWords } from '../azure/index';
-import elevenlabs from '../elevenlabs/index';
-import minimax, { miniMaxMisread, miniMaxWords } from '../minimax/index';
-import openai, { openAiWords } from '../openai/index';
+import type { PluginIo, SocketLike } from '../../../../../../plugins/sdk/plugin';
+import { groupWords } from '../../../../../../plugins/sdk/words';
+import azure, { azureAudio, azureWords } from '../../../../../../plugins/voice/azure/index';
+import elevenlabs from '../../../../../../plugins/voice/elevenlabs/index';
+import minimax, { miniMaxMisread, miniMaxWords } from '../../../../../../plugins/voice/minimax/index';
+import openai, { openAiWords } from '../../../../../../plugins/voice/openai/index';
 
 /** A fetch that answers each call in turn, and keeps what it was asked. */
 function answers(...replies: (object | ArrayBuffer | string)[]) {

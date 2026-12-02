@@ -2,8 +2,8 @@
 // voices; and `speech_to_text` for a person's own recording. The key is never here: the host adds it as a Bearer token
 // to MiniMax's own hosts, and fetches the links it answered with, keyless (docs/tech/plugins.md).
 
-import type { PluginIo, PluginSetup, PluginSpeech, VoicePlugin, Word } from '../../../src/shared/plugin';
-import { answer, groupWords, round } from '../../../src/shared/words';
+import type { PluginIo, PluginSetup, PluginSpeech, VoicePlugin, Word } from '../../sdk/plugin';
+import { answer, groupWords, round } from '../../sdk/words';
 
 const base = (setup: PluginSetup) => (setup.region === 'china' ? 'https://api.minimaxi.com' : 'https://api.minimax.io');
 

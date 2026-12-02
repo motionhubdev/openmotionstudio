@@ -13,7 +13,7 @@ import type { Reference, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceS
 import type { FilmInfo } from '../../shared/preview';
 import { onSilence } from './preview';
 import { reason } from './reason';
-import { pluginText, type VoiceManifest } from '../../shared/plugin';
+import { pluginText, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
 
 /** What a voice says when heard: the film's own first line, cut short, else a sentence in its language. */
 export function sampleText(lines: { text: string }[], language?: string): string {

@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const source = join(root, 'plugins');
+// The plugins sit at the repository's root (plugins/), apart from the Studio that hosts them.
+const source = join(root, '..', '..', 'plugins');
 const out = join(root, 'resources', 'plugins');
 
 const page = { bundle: true, format: 'esm', platform: 'browser', target: 'chrome130', minify: true, logLevel: 'warning', absWorkingDir: root };

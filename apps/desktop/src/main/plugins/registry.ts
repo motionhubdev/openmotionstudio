@@ -5,7 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
-import type { AnyManifest, ModelManifest, SkillManifest, VoiceManifest } from '../../shared/plugin';
+import type { AnyManifest, ModelManifest, SkillManifest, VoiceManifest } from '../../../../../plugins/sdk/plugin';
 import { readManifest } from './manifest';
 
 export interface Loaded {

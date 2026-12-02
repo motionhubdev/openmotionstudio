@@ -2,7 +2,7 @@
 // and gives the plugin its network: `fetch`, which the host proxies, and sockets the host opens and relays. It reaches
 // its host through Electron's MessagePort (handed over by the preload) or, in oms, a DevTools binding.
 
-import { pack, unpack, type HostMessage, type PageMessage, type PluginIo, type SocketLike } from '../shared/plugin';
+import { pack, unpack, type HostMessage, type PageMessage, type PluginIo, type SocketLike } from '../../../../plugins/sdk/plugin';
 
 declare global {
   interface Window {

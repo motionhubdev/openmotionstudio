@@ -22,11 +22,8 @@
     "src/renderer/src/**/*",
     "src/preview/**/*",
     "src/plugin-page/**/*",
-    "plugins/**/*.ts",
+    "../../plugins/**/*.ts",
     "src/shared/**/*",
     "../cli/player.ts"
-  ],
-  "exclude": [
-    "plugins/**/__tests__/**"
   ]
 }

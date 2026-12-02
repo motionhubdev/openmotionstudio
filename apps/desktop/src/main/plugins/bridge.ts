@@ -2,7 +2,7 @@
 // answers and errors in, every message checked before anything uses it, and the sockets a plugin asks for opened by
 // the host (through the gate) and relayed. The same for Electron's MessagePort and oms's DevTools binding.
 
-import { pack, unpack, type HostMessage, type PageMessage, type VoiceManifest } from '../../shared/plugin';
+import { pack, unpack, type HostMessage, type PageMessage, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
 import type { Gate } from './gate';
 
 /** How a host reaches its page: a message out, and each message in handed to `receive`. */

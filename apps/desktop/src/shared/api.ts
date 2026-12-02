@@ -66,8 +66,8 @@ export interface MotionDetail {
   components: { file: string; name: string; purpose: string; line: string; preview: string | null }[];
 }
 
-/** The wire protocols a provider may speak. */
-export type Protocol = 'anthropic' | 'openai';
+/** The wire protocols a provider may speak (the plugins' SDK holds the type, which a model preset names). */
+export type { Protocol } from '../../../../plugins/sdk/plugin';
 
 /** A model provider as the renderer sees it: never its key. */
 /** Which agent a project talks to: the built-in one on the active provider, or the person's own Codex or Claude Code (ADR 0008). */
@@ -204,7 +204,7 @@ export interface ProviderInput {
   key?: string;
 }
 
-import type { ModelManifest, VoiceManifest } from './plugin';
+import type { ModelManifest, Protocol, VoiceManifest } from '../../../../plugins/sdk/plugin';
 import type { Box, PickedElement, Tweakable } from './preview';
 
 /** A place the person marked on the picture, or a stretch of the timeline, sent with their next message. */

@@ -46,7 +46,7 @@ await cp(join(desktop, 'src/main/film/starter.tsx.txt'), join(dist, 'starter.tsx
 // The film format as the Studio's agent has it, written into the skill, so the skill is whole however it is installed
 // (`oms install`, or `npx skills add`, which copies the folder from the repository); the skill says which oms command
 // stands for each of its tools. A test keeps the committed copy the Studio's (apps/cli/__tests__/skill.test.ts).
-const guide = await readFile(join(desktop, 'plugins/skill/film/SKILL.md'), 'utf8');
+const guide = await readFile(join(desktop, '../../plugins/skill/film/SKILL.md'), 'utf8');
 await writeFile(join(cli, 'skills/oms/film-format.md'), guide.slice(guide.indexOf('# The film'), guide.indexOf('# How you work')));
 await cp(join(desktop, '../../LICENSE'), join(dist, 'LICENSE'));
 await cp(join(desktop, 'src/main/ofl.txt'), join(dist, 'OFL.txt'));

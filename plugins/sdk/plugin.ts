@@ -1,8 +1,10 @@
 // The Studio's plugins (ADR 0028, docs/tech/plugins.md): what a plugin's oms.json says, what a voice plugin's code
 // answers, and the messages between a plugin's page and its host. Manifest version 0 is not a contract: every plugin is
-// in this repository and changes with it. Shared by the main process, oms, the plugin page and the renderer.
+// in this repository and changes with it. The plugins' SDK: shared by the plugins, the main process, oms, the plugin
+// page and the renderer, and depending on none of them.
 
-import type { Protocol } from './api';
+/** The wire protocols a provider may speak: the Studio's own code, not plugins (ADR 0028). */
+export type Protocol = 'anthropic' | 'openai';
 
 /** The only manifest version there is. */
 export const MANIFEST_VERSION = 0;

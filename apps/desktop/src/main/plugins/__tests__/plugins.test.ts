@@ -6,13 +6,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { fromBase64, pack, toBase64, unpack, type HostMessage } from '../../../shared/plugin';
+import { fromBase64, pack, toBase64, unpack, type HostMessage } from '../../../../../../plugins/sdk/plugin';
 import { Bridge, type HostSocket } from '../bridge';
 import { Gate } from '../gate';
 import { checkSettings, readManifest } from '../manifest';
 import { loadPlugins, modelPresets, pluginFile, skill, skillPlugins, voicePlugin, voicePlugins } from '../registry';
 
-const source = fileURLToPath(new URL('../../../../plugins/', import.meta.url));
+const source = fileURLToPath(new URL('../../../../../../plugins/', import.meta.url));
 const minimaxJson = () => JSON.parse(readFileSync(`${source}voice/minimax/oms.json`, 'utf8')) as Record<string, unknown>;
 
 beforeAll(() => {

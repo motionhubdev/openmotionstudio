@@ -7,7 +7,7 @@
 import { BrowserWindow, MessageChannelMain, net, session, type Session } from 'electron';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { HostMessage, VoiceManifest } from '../../shared/plugin';
+import type { HostMessage, VoiceManifest } from '../../../../../plugins/sdk/plugin';
 import { Bridge, type HostSocket, type PluginHost } from './bridge';
 import { Gate } from './gate';
 import { pluginFile } from './registry';

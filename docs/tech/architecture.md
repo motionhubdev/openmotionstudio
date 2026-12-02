@@ -78,12 +78,13 @@ apps/desktop/
   src/preload/         the typed bridge the renderer calls (contextIsolation on, no Node in the renderer), and a
                        plugin page's preload, which hands it its one port
   src/plugin-page/     the Studio's script in a plugin's page: imports the plugin's code and answers the host
-  src/shared/          what both sides agree on: StudioApi, the preview bridge's messages, the plugins' manifest and
-                       bridge (plugin.ts), and the interface's messages in Chinese (i18n.ts, translations.ts)
+  src/shared/          what both sides agree on: StudioApi, the preview bridge's messages, and the interface's
+                       messages in Chinese (i18n.ts, translations.ts)
   src/renderer/        React UI
-  plugins/             the Studio's plugins, by kind (ADR 0028, [plugins](plugins.md)): voice/, an oms.json and code
-                       each; model/, a preset's oms.json each; skill/film/, the agent's skill; built into
-                       resources/plugins/ by scripts/build-plugins.mjs
+plugins/               the Studio's plugins, by kind (ADR 0028, [plugins](plugins.md)), apart from the Studio: voice/, an
+                       oms.json and code each; model/, a preset's oms.json each; skill/film/, the agent's skill; and
+                       sdk/, what they and their hosts share; built into apps/desktop/resources/plugins/ by
+                       scripts/build-plugins.mjs
 apps/cli/
   oms.mjs              the `oms` command (`@motionhub/oms`): install the skill, init, check, still, render, player,
                        preview, sound, motion, font, voice

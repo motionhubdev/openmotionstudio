@@ -29,18 +29,20 @@ files read the same before and after every slice.
   code plugin's script is only ever run in a page.
 - **Host**: what runs a code plugin. In the Studio, a sandboxed Electron page; in `oms`, a target in its headless Chrome.
 - **Bridge**: one `MessagePort` between the main process (or `oms`) and a plugin's page, carrying the messages typed in
-  `src/shared/plugin.ts`.
+  `plugins/sdk/plugin.ts`.
 - **Manifest version 0**: not a contract. Any release may change `oms.json` or the bridge, and changes every plugin
   with it, since every plugin is in this repository.
 
 ## Layout and build
 
-Built in slice 1 (the kinds to come are marked):
+The plugins sit at the repository's root, apart from the Studio that hosts them; what they and their hosts share is
+their SDK, which depends on neither:
 
 ```
-apps/desktop/plugins/
+plugins/
+  sdk/plugin.ts                                  the manifest, a voice's calls, the bridge's messages, bytes as base64
+  sdk/words.ts                                   what the voices share: word grouping, rounding, a provider's JSON answer
   voice/{azure,elevenlabs,minimax,openai}/       oms.json, index.ts
-  voice/__tests__/                               each voice's code against recorded answers, with no key sent
   model/{anthropic,openrouter,…,custom}/         oms.json: a preset, data only
   skill/film/                                    oms.json, SKILL.md: the agent's skill, read at start
 apps/desktop/src/main/plugins/
@@ -50,11 +52,10 @@ apps/desktop/src/main/plugins/
   bridge.ts        calls, errors and relayed sockets over the port; every message checked on arrival; PluginHost
   host.ts          the Studio's host: a code plugin's page, its session, scheme, proxy, floor and lifecycle
   chrome-host.ts   oms's host: the same, as a target in its headless Chrome
+  __tests__/       the framework's tests, and each voice's code against recorded answers with no key sent
 apps/desktop/src/main/voice.ts                   the call into a voice plugin: settings checked, key to the host, answer checked
 apps/desktop/src/preload/plugin.ts               the page's preload: hands the port to the page, nothing else
 apps/desktop/src/plugin-page/host.ts             the Studio's script in the page: imports the plugin, answers calls
-apps/desktop/src/shared/plugin.ts                manifest, voice and bridge types, shared by main, page, renderer and oms
-apps/desktop/src/shared/words.ts                 what the voices share: word grouping, rounding, a provider's JSON answer
 apps/desktop/scripts/build-plugins.mjs           esbuild: each code plugin and the page script into resources/plugins/
 apps/desktop/scripts/test-plugins.mjs            both hosts end to end, in pnpm test:ui
 ```
@@ -66,7 +67,9 @@ bundled into one ES module (`platform: 'browser'`; a Node built-in fails the bui
 
 Plugins are never imported by the main process or `oms`: the registry reads them from `resources/plugins/` at start
 (`index.ts`, `apps/cli/worker.ts`), so the Studio's own plugins take the path a later plugin will. Tests read the
-manifests from `apps/desktop/plugins/` itself.
+plugins from `plugins/` itself (one Vitest setup file). Their tests live with the host's in `apps/desktop`, whose
+packages they run with: `plugins/` holds no package of its own. The plugins' code and SDK are type-checked with the
+renderer's project (browser types), the tests with the main process's.
 
 ## The manifest
 
@@ -216,7 +219,7 @@ page's network (`fetch`, `socket`), through which a test gives recorded answers.
 
 - Each provider's branch of `speak`, `voicesOf` and `recording.ts`'s `transcribe` is its plugin, with its readers
   (`azureWords`, `elevenLabsWords`, `miniMaxWords`, `openAiWords`, `azureAudio`, `azureText`) and their tests.
-  `groupWords`, `round` and `answer` are shared through `src/shared/words.ts`, which each bundle includes.
+  `groupWords`, `round` and `answer` are shared through `plugins/sdk/words.ts`, which each bundle includes.
 - `voice.ts` keeps `Speech` and `speak`, `voicesOf` and `transcribe`: the registry's plugin, its settings checked,
   a call through the host. `narration.ts`, `recording.ts`, `workspace.ts` and `oms` call them as before.
 - `VoiceKind` is a `string` checked against the registry wherever it crosses IPC. `VOICE_KINDS`, `VOICE_NAMES`,
@@ -265,7 +268,7 @@ made without moving code.
 A plugin's `name` is a product name and is not translated. Every other string of a manifest a person reads (a note,
 a setting's or a choice's label, a guide's steps and link, a `missing` message) is English with its Chinese in the
 manifest's `translations.zh`, and `manifest.ts` refuses one without it, so a bundled plugin missing its Chinese fails
-the gate. The renderer shows them through `pluginText` (`src/shared/plugin.ts`); `test-i18n.mjs` draws Settings in
+the gate. The renderer shows them through `pluginText` (`plugins/sdk/plugin.ts`); `test-i18n.mjs` draws Settings in
 Chinese from the manifests themselves. An error the main process throws with a plugin's message is translated as any
 system message is, through `translations.ts`.
 
