@@ -9,7 +9,7 @@ import { Dialog } from './dialog';
 import { AgentLogo } from './agent-logo';
 import { Select } from './select';
 import { ArrowLeft, Check, ExternalLink, Folder, KeyRound, Loader, Plus, RefreshCw, Volume2 } from 'lucide-react';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import type {
   PluginListing,
   AgentModel,
@@ -640,6 +640,17 @@ function PluginsPane({ onChanged }: { onChanged(): void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<PluginListing | null>(null);
+  const [tab, setTab] = useState<PluginListing['kind']>('voice');
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  /** The arrow keys move between the tabs, Home and End to the first and last, as a tab list's do. */
+  function key(event: KeyboardEvent<HTMLButtonElement>, at: number) {
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: PLUGIN_KINDS.length - 1 }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    const next = (to + PLUGIN_KINDS.length) % PLUGIN_KINDS.length;
+    setTab(PLUGIN_KINDS[next]![0]);
+    tabs.current[next]?.focus();
+  }
   useEffect(() => {
     let live = true;
     const read = () => window.studio.plugins().then((found) => live && setPlugins(found), (e) => live && setError(reason(e)));
@@ -674,12 +685,33 @@ function PluginsPane({ onChanged }: { onChanged(): void }) {
       {!plugins ? (
         !error && <p className="note"><Loader size={12} className="spin" /> <Translated text="Loading plugins…" /></p>
       ) : (
-        PLUGIN_KINDS.map(([kind, label]) => {
+        <>
+          <div className="tabs plugin-tabs" role="tablist" aria-label={tr('Plugins')}>
+            {PLUGIN_KINDS.map(([kind, label], at) => (
+              <button
+                key={kind}
+                ref={(node) => {
+                  tabs.current[at] = node;
+                }}
+                type="button"
+                role="tab"
+                id={`plugin-tab-${kind}`}
+                data-kind={kind}
+                aria-selected={tab === kind}
+                aria-controls={`plugin-panel-${kind}`}
+                tabIndex={tab === kind ? 0 : -1}
+                onClick={() => setTab(kind)}
+                onKeyDown={(event) => key(event, at)}
+              >
+                {tr(label)}
+                <span className="count">{plugins.filter((p) => p.kind === kind && p.installed).length}/{plugins.filter((p) => p.kind === kind).length}</span>
+              </button>
+            ))}
+          </div>
+          {PLUGIN_KINDS.filter(([kind]) => kind === tab).map(([kind]) => {
           const ofKind = plugins.filter((p) => p.kind === kind);
-          if (!ofKind.length) return null;
           return (
-            <section key={kind} className="plugin-kind" aria-label={tr(label)}>
-              <h3>{tr(label)}</h3>
+            <section key={kind} className="plugin-kind" role="tabpanel" id={`plugin-panel-${kind}`} aria-labelledby={`plugin-tab-${kind}`}>
               <ul>
                 {ofKind.map((plugin) => {
                   const name = `${plugin.kind}/${plugin.id}`;
@@ -709,7 +741,8 @@ function PluginsPane({ onChanged }: { onChanged(): void }) {
               </ul>
             </section>
           );
-        })
+          })}
+        </>
       )}
       {confirm && (
         <Dialog label={tr('Uninstall {0}?', { 0: confirm.name })} onClose={() => setConfirm(null)}>

@@ -379,10 +379,16 @@ button.status:hover {
 }
 
 /* Settings → Plugins: a list a kind, each plugin a row with its name, note and version, and its action. */
-.plugins-pane .plugin-kind h3 {
-  margin: 18px 0 6px;
-  font-size: 12px;
-  font-weight: 600;
+.plugins-pane .plugin-tabs {
+  display: flex;
+  gap: 2px;
+  margin: 14px 0 8px;
+}
+
+.plugins-pane .plugin-tabs .count {
+  margin-left: 6px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
 
