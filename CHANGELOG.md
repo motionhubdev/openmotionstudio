@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-02 — OpenMotionStudio v0.3.0
+
+- **What:** A release with everything since v0.2.0. A project's agent may be Kimi Code, Antigravity CLI or Gemini CLI as well as Claude Code and Codex, each a plugin installed or uninstalled in Settings → Plugins. A model service is picked from a catalogue (Anthropic, OpenAI, Google Gemini, DeepSeek, Kimi, MiniMax, Qwen, GLM, Volcano Engine, SiliconFlow, OpenRouter, Ollama, LM Studio, or any by its address): its region and billing, then only a key, and only models that read images and call tools. The assistant's agent menu lists the coding agents and the model services side by side, each opening its models, price and effort. Local agents, model providers and voice services in Settings are each a list, every service its own page; Plugins says which are set up and opens each one's page. Every service shows its own mark. Six starter films; reference videos the agent studies; pictures, clips and sounds a film may use commercially; anonymous usage statistics, on unless turned off. A voice sample plays again, and MiniMax's speech reaches its audio. Installers for macOS (Apple silicon and Intel), Windows (x64) and Linux (x64 and ARM64 AppImages) are on GitHub Releases.
+- **Why:** These changes reached `main` after v0.2.0, and the people using a release had none of them; a minor version because they add features, not only fixes.
+- **Breaking:** A saved model service whose model is not known to read images and call tools asks for another model before the agent runs on it (see "A model service is a maker, an account, a key and a model that reads images" below). Nothing else.
+- **Upgrade:** Install v0.3.0 over v0.2.0, or let the app download it and restart. Projects and settings carry over.
+- **Refs:** `apps/desktop/package.json`, the entries below dated after 2026-11-24.
+
 ## 2026-12-02 — MiniMax’s voice asks for its region as model services do, and says a Token Plan key will do
 
 - **What:** MiniMax’s voice settings ask for its Region, Mainland China or International, as a row of buttons (it was a Site picked from a list by domain). Its guide says a pay-as-you-go key or a Token Plan’s Subscription Key will do, speech sharing the plan’s allowance with text, and Open MiniMax’s keys opens the key page of the region chosen (the one it opened had moved). A voice plugin’s choice may now name, for each value, the page where its key is made.
