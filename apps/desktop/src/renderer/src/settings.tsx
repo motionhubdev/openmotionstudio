@@ -812,6 +812,14 @@ function PluginsPane({ catalogue, services, harnesses, voices, onSetUp, onChange
                           </button>
                         </>
                       )}
+                      {plugin.kind === 'skill' && plugin.installed && (
+                        // A skill installed is given to every agent at the start of its session (filmSkill): it has
+                        // nothing to set up, only that it is in use.
+                        <span className="plugin-state">
+                          <span className="state-dot ready" aria-hidden="true" />
+                          {tr('In use')}
+                        </span>
+                      )}
                       {plugin.required ? (
                         <span className="hint">{tr('Part of the Studio')}</span>
                       ) : (

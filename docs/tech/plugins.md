@@ -321,7 +321,8 @@ are what v0.1 had built in, and Claude Code and Codex. A plugin's **digest** is 
   `SettingsTarget`); one with a service says so (or that it has no key yet) with its state's dot, and its Settings opens
   that service's page (`provider`). Within Home, either goes through Home's own `onSettings`. Uninstalling a voice the person set up asks first, then removes its
   settings and key with it (`workspace.ts`). An agent installed says its state as the Local Agents list does (a dot and a word), and a voice installed whether it
-  is set up, each beside Settings, which opens its page (`agent` or `voice` in `SettingsTarget`); an agent one installed or uninstalled changes Settings' local agents at once.
+  is set up, each beside Settings, which opens its page (`agent` or `voice` in `SettingsTarget`); the skill, given to every agent,
+  says it is in use; an agent one installed or uninstalled changes Settings' local agents at once.
   The IPC methods are `plugins()`, `installPlugin()` and `uninstallPlugin()`; the last two broadcast a settings
   change to every window.
 
