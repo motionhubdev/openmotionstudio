@@ -1070,13 +1070,13 @@ export function Settings({
   }
 
   // Home's sidebar chooses the section of Settings within it: a click on it, even on the section shown, opens that
-  // section's list (each click is a new target). Not on mounting, which may be on one service's page.
-  const mounted = useRef(false);
+  // section's list (each click is a new target). The target Settings was opened with is not one: it may be one
+  // service's page. Kept by the target itself, not by whether this ran before, since React runs it twice on mounting
+  // in development.
+  const openedWith = useRef(target);
   useEffect(() => {
-    if (!mounted.current) {
-      mounted.current = true;
-      return;
-    }
+    if (target === openedWith.current) return;
+    openedWith.current = target;
     if (embedded) open(embedded);
   }, [embedded, target]);
 
