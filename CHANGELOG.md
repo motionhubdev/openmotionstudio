@@ -9,7 +9,7 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 - **Why:** The services sat as cards above a form that changed with the one selected, so what was being set up was hard to tell, and the selected card turned solid ink, hiding its state.
 - **Breaking:** None.
 - **Upgrade:** Nothing.
-- **Refs:** , .
+- **Refs:** `docs/design.md`, `apps/desktop/src/renderer/src/settings.tsx`.
 
 ## 2026-12-02 — A model service is a maker, an account, a key and a model that reads images
 
