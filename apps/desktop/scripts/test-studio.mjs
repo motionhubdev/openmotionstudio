@@ -238,10 +238,16 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert(!(await js(home,'window.studio.voicePlugins()')).some(p=>p.id==='azure'),'an uninstalled voice is still spoken through');
   await click(home,'.plugin-tabs [data-kind="skill"]');
   assert(await has(home,'[data-plugin="skill/film"]') && !(await has(home,'[data-plugin="skill/film"] button')),'the required skill offers an action');
-  // A model service's Set up goes to Model Providers, adding a service on that maker.
+  // A maker with no service set up offers Set up, adding one on it; one with a service (DeepSeek, saved in
+  // onboarding) says so and opens that service's own page.
   await click(home,'.plugin-tabs [data-kind="model"]');
+  assert(await has(home,'[data-plugin="model/deepseek"] [data-action="open"]') && !(await has(home,'[data-plugin="model/deepseek"] [data-action="set-up"]')),'a maker set up still offers Set up');
   await click(home,'[data-plugin="model/kimi"] [data-action="set-up"]');
   await until(()=>has(home,'.presets [data-maker="kimi"][aria-pressed="true"]'),'Set up goes to adding Kimi');
+  await button(home,'插件','.home-nav ');
+  await click(home,'.plugin-tabs [data-kind="model"]');
+  await click(home,'[data-plugin="model/deepseek"] [data-action="open"]');
+  await until(async()=>(await js(home,'document.querySelector(".provider-form h2")?.textContent'))==='DeepSeek','Settings goes to the page of DeepSeek');
   await fs.access(path.join(temp,'user-data','plugins','agent','kimi','oms.json'));
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(temp,'user-data','plugins','removed.json'),'utf8')),['voice/azure']);
   pass('Settings installs an agent and uninstalls a voice into userData');

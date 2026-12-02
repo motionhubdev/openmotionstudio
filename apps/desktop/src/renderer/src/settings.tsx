@@ -642,8 +642,17 @@ const PLUGIN_KINDS: [PluginTab, string][] = [
  * downloaded plugin will use. A voice the person set up is uninstalled with its settings and key once they confirm; a
  * required plugin is part of the Studio. `onChanged` hears that the Studio's plugins changed, for what Settings shows.
  */
-function PluginsPane({ catalogue, onSetUp, onChanged }: { catalogue: Maker[]; onSetUp(maker: Maker): void; onChanged(): void }) {
+function PluginsPane({ catalogue, services, onSetUp, onChanged }: {
+  catalogue: Maker[];
+  /** The model services set up, to tell which makers have one. */
+  services: ProviderView[];
+  /** Opens Model Providers: on a service set up (its provider's id), else adding one on a maker. */
+  onSetUp(target: { provider: string } | { maker: string }): void;
+  onChanged(): void;
+}) {
   const { t: tr, chinese } = usePreferences();
+  /** A maker's services set up, by the ways in they were made from. */
+  const setUpOn = (maker: Maker) => services.filter((p) => maker.offerings.some((o) => o.id === p.offering));
   const [plugins, setPlugins] = useState<PluginListing[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -714,29 +723,45 @@ function PluginsPane({ catalogue, onSetUp, onChanged }: { catalogue: Maker[]; on
                 {tr(label)}
                 <span className="count">
                   {kind === 'model'
-                    ? `${catalogue.length}/${catalogue.length}`
+                    ? `${catalogue.filter((m) => setUpOn(m).length > 0).length}/${catalogue.length}`
                     : `${plugins.filter((p) => p.kind === kind && p.installed).length}/${plugins.filter((p) => p.kind === kind).length}`}
                 </span>
               </button>
             ))}
           </div>
           {tab === 'model' && (
-            // The model services come with the Studio, from its catalogue (ADR 0031): nothing to install, each set up in
-            // Model Providers, where its Set up goes.
+            // The model services come with the Studio, from its catalogue (ADR 0031): nothing to install. A maker with a
+            // service set up says so, with that service's state, and opens its page; one without opens adding one on it.
             <section className="plugin-kind" role="tabpanel" id="plugin-panel-model" aria-labelledby="plugin-tab-model">
               <ul>
-                {catalogue.map((maker) => (
-                  <li key={maker.id} className="plugin-row" data-plugin={`model/${maker.id}`}>
-                    <ServiceMark mark={maker.mark} name={maker.name} className="avatar" />
-                    <span className="who">
-                      <strong>{makerName(maker, chinese)}</strong>
-                      <span className="mono">{makerNote(maker, tr)}</span>
-                    </span>
-                    <button type="button" className="button" data-action="set-up" onClick={() => onSetUp(maker)}>
-                      {tr('Set up')}
-                    </button>
-                  </li>
-                ))}
+                {catalogue.map((maker) => {
+                  const set = setUpOn(maker);
+                  const first = set[0];
+                  return (
+                    <li key={maker.id} className="plugin-row" data-plugin={`model/${maker.id}`}>
+                      <ServiceMark mark={maker.mark} name={maker.name} className="avatar" />
+                      <span className="who">
+                        <strong>{makerName(maker, chinese)}</strong>
+                        <span className="mono">{first ? set.map((p) => p.name).join(' · ') : makerNote(maker, tr)}</span>
+                      </span>
+                      {first ? (
+                        <>
+                          <span className="plugin-state">
+                            <span className={`state-dot${first.ready ? ' ready' : first.needsModel ? ' old' : ''}`} aria-hidden="true" />
+                            {first.ready || first.needsModel ? tr('Configured') : tr('No key')}
+                          </span>
+                          <button type="button" className="quiet" data-action="open" onClick={() => onSetUp({ provider: first.id })}>
+                            {tr('Settings')}
+                          </button>
+                        </>
+                      ) : (
+                        <button type="button" className="button" data-action="set-up" onClick={() => onSetUp({ maker: maker.id })}>
+                          {tr('Set up')}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           )}
@@ -1145,11 +1170,13 @@ export function Settings({
           // A preset or a voice installed or uninstalled: the providers' presets and the voices are read again.
           <PluginsPane
             catalogue={providers.catalogue}
-            // A maker's Set up: Model Providers, adding a service on it.
-            onSetUp={(m) => {
-              if (onTarget) return onTarget({ maker: m.id });
+            services={providers.providers}
+            // A maker's Set up or Settings: Model Providers, on its service's page or adding one on it.
+            onSetUp={(to) => {
+              if (onTarget) return onTarget(to);
+              const stored = 'provider' in to ? providers.providers.find((p) => p.id === to.provider) : undefined;
               open('models');
-              select(newForm(m.id));
+              select(stored ? fromView(stored, providers.catalogue) : newForm('maker' in to ? to.maker : undefined));
               setOpened(true);
             }}
             onChanged={() => { setReload((n) => n + 1); void window.studio.providers().then(onChange, () => {}); }} />

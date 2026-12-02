@@ -456,6 +456,20 @@ button.status:hover {
   min-width: 0;
 }
 
+/* A model service set up: its state, a dot and a word, before the way to its page. */
+.plugins-pane .plugin-row .plugin-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.plugins-pane .plugin-row .plugin-state .state-dot {
+  margin-left: 0;
+}
+
 .plugins-pane .plugin-row .who .mono {
   font-size: 11px;
   color: var(--muted);
