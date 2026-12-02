@@ -5685,6 +5685,18 @@ kbd {
   overflow: auto;
 }
 
+/* The section open: a light ground, as Home's sidebar marks its page, never solid ink. */
+.settings-nav .provider-row:hover {
+  background: color-mix(in srgb, var(--s2) 55%, var(--bg));
+}
+
+.settings-nav .provider-row.selected {
+  border-color: transparent;
+  background: var(--s2);
+  color: var(--text);
+  font-weight: 600;
+}
+
 .settings-nav .label {
   display: block;
   padding: 0 8px 16px;
