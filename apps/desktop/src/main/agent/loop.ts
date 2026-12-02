@@ -58,7 +58,7 @@ export function summary(name: string, input: unknown): string {
     case 'check':
       return 'Checking the film';
     case 'still':
-      return `Looking at ${Number(i.time).toFixed(1)} s`;
+      return typeof i.time === 'number' ? `Looking at ${i.time.toFixed(1)} s` : 'Looking at a still';
     case 'search_motions':
       return `Searching motionhub for "${typeof i.words === 'string' ? i.words : ''}"`;
     case 'use_motion':

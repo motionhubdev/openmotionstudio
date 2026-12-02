@@ -124,7 +124,10 @@ export function studioTool(call: ToolCall): string | undefined {
   );
 }
 
-/** Every path a tool call names: its diffs', its locations' and its input's. */
+/**
+ * Every path a tool call names: its diffs', its locations' and its input's; failing those, a file tool's title after
+ * its name, as Kimi Code writes it (`ReadFile: film.tsx`).
+ */
 export function pathsOf(call: ToolCall): string[] {
   const input = (call.rawInput ?? {}) as Record<string, unknown>;
   const named = [input.path, input.Path, input.file_path, input.filePath].filter((p): p is string => typeof p === 'string');
@@ -133,6 +136,8 @@ export function pathsOf(call: ToolCall): string[] {
     ...(call.locations ?? []).flatMap((l) => (typeof l.path === 'string' ? [l.path] : [])),
     ...named,
   ];
+  const titled = /^[\w-]+: (.+)$/.exec(call.title ?? '')?.[1]?.trim();
+  if (!paths.length && titled && ['read', ...EDITS].includes(kindOf(call) ?? '')) paths.push(titled);
   return [...new Set(paths)];
 }
 
@@ -217,18 +222,36 @@ export interface AcpReading {
   /** Whether the agent said or did anything at all this turn. */
   heard: boolean;
   tools: Map<string, string>;
+  /**
+   * Calls not shown yet: begun under a bare tool name, their title still to name what they work on (Kimi Code streams
+   * `ReadFile`, then `ReadFile: film.tsx`). Each is shown when it asks leave or ends, whichever is first.
+   */
+  waiting: Map<string, ToolCall>;
+  /** Where a path is, so a read outside the project says so. */
+  place?: (path: string) => Place;
+}
+
+/** A call's input where only its title gives it, as JSON after its name (Kimi Code's `still: {"time":8}`). */
+function inputInTitle(call: ToolCall): unknown {
+  const after = /^[\w-]+: (\{.*\})$/.exec(call.title ?? '')?.[1];
+  if (!after) return undefined;
+  try {
+    return JSON.parse(after);
+  } catch {
+    return undefined;
+  }
 }
 
 /** A tool call as the panel names it, so it folds and reads as the built-in agent's. */
-function asStudioTool(call: ToolCall): { name: string; summary: string; input: unknown } {
+function asStudioTool(call: ToolCall, place?: (path: string) => Place): { name: string; summary: string; input: unknown } {
   const studio = studioTool(call);
-  const input = call.rawInput ?? {};
+  const input = call.rawInput ?? inputInTitle(call) ?? {};
   if (studio) return { name: studio, summary: summary(studio, input), input };
   const path = pathsOf(call)[0] ?? '';
   const title = call.title ?? call.name ?? 'a tool';
   switch (kindOf(call)) {
     case 'read':
-      return { name: 'read_file', summary: `Reading ${path || 'a file'}`, input };
+      return { name: 'read_file', summary: path && place?.(path) === 'outside' ? `Reading outside the project: ${path}` : `Reading ${path || 'a file'}`, input };
     case 'edit':
       return { name: 'edit_file', summary: `Editing ${path || 'a file'}`, input };
     case 'search':
@@ -238,6 +261,31 @@ function asStudioTool(call: ToolCall): { name: string; summary: string; input: u
     default:
       return { name: call.name ?? title, summary: title, input };
   }
+}
+
+/** A tool call shown in the panel. */
+function shown(id: string, call: ToolCall, reading: AcpReading): AgentEvent[] {
+  const tool = asStudioTool(call, reading.place);
+  reading.tools.set(id, tool.name);
+  const ask = question(tool.name, tool.input);
+  return [
+    { type: 'phase', phase: tool.name === 'check' ? 'checking' : tool.name === 'edit_file' ? 'editing' : 'reviewing' },
+    { type: 'tool', id, name: tool.name, summary: tool.summary, at: moment(tool.name, tool.input), ...(ask ? { ask } : {}) },
+  ];
+}
+
+/** What a later update says of a call, laid over what was known of it. */
+const merged = (call: ToolCall, more: ToolCall): ToolCall => ({
+  ...call,
+  ...Object.fromEntries(Object.entries(more).filter(([key, value]) => value !== undefined && key !== 'status' && key !== 'sessionUpdate')),
+});
+
+/** A call still waiting to be shown, shown now, with what `more` says of it: before it asks leave, or at its end. */
+export function showWaiting(id: string, reading: AcpReading, more: ToolCall = {}): AgentEvent[] {
+  const call = reading.waiting.get(id);
+  if (!call) return [];
+  reading.waiting.delete(id);
+  return shown(id, merged(call, more), reading);
 }
 
 /** What one of an ACP agent's `session/update`s means to the panel. */
@@ -265,25 +313,39 @@ export function translateAcp(update: Params, reading: AcpReading): AgentEvent[] 
     if (!id) return [];
     reading.heard = true;
     reading.thinking = true;
-    const tool = asStudioTool(call);
-    reading.tools.set(id, tool.name);
-    const ask = question(tool.name, tool.input);
-    return [
-      { type: 'phase', phase: tool.name === 'check' ? 'checking' : tool.name === 'edit_file' ? 'editing' : 'reviewing' },
-      { type: 'tool', id, name: tool.name, summary: tool.summary, at: moment(tool.name, tool.input), ...(ask ? { ask } : {}) },
-    ];
+    // A call begun under a bare name, with nothing yet of what it works on, waits to be named: a Studio tool too,
+    // whose line says what it looks at.
+    if (/^[\w-]+$/.test(call.title ?? '') && !pathsOf(call).length && (!studioTool(call) || call.rawInput === undefined)) {
+      reading.waiting.set(id, call);
+      return [];
+    }
+    return shown(id, call, reading);
   }
   if (kind === 'tool_call_update') {
     const call = update as ToolCall;
     const id = String(call.toolCallId ?? '');
-    if (!reading.tools.has(id) || (call.status !== 'completed' && call.status !== 'failed')) return [];
-    reading.tools.delete(id);
-    const text = (call.content ?? [])
-      .flatMap((c) => (c.type === 'content' && c.content?.type === 'text' && c.content.text ? [c.content.text] : c.type === 'diff' && c.path ? [`Changed ${c.path}`] : []))
-      .join('\n');
-    return [{ type: 'tool-result', id, ok: call.status === 'completed', text: text.slice(0, 2000) }];
+    const ended = call.status === 'completed' || call.status === 'failed';
+    const waiting = reading.waiting.get(id);
+    if (waiting) {
+      if (!ended) {
+        reading.waiting.set(id, merged(waiting, call));
+        return [];
+      }
+      return [...showWaiting(id, reading, call), ...resultOf(id, call, reading)];
+    }
+    if (!reading.tools.has(id) || !ended) return [];
+    return resultOf(id, call, reading);
   }
   return [];
+}
+
+/** A call's end, as the panel's tool result. */
+function resultOf(id: string, call: ToolCall, reading: AcpReading): AgentEvent[] {
+  reading.tools.delete(id);
+  const text = (call.content ?? [])
+    .flatMap((c) => (c.type === 'content' && c.content?.type === 'text' && c.content.text ? [c.content.text] : c.type === 'diff' && c.path ? [`Changed ${c.path}`] : []))
+    .join('\n');
+  return [{ type: 'tool-result', id, ok: call.status === 'completed', text: text.slice(0, 2000) }];
 }
 
 /** How a turn ended, from its stop reason: nothing to say when it went well. */
@@ -446,12 +508,15 @@ export class AcpAgent {
     const words = content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n');
     const command = agentCommand(words, this.commands);
     if (command) return { ok: false, notice: { text: `The Studio does not send ${name}'s own commands, such as /${command}. Say what you want in words.`, error: true }, spent };
-    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map() };
+    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), place };
     const listener = (update: Params) => {
       for (const event of translateAcp(update, reading)) emit(event);
     };
     this.updates.add(listener);
     this.ask = async (params) => {
+      // A call still waiting to be named is shown before what it asks: its request names it in full.
+      const call = (params.toolCall ?? {}) as ToolCall;
+      for (const event of showWaiting(String(call.toolCallId ?? ''), reading, call)) emit(event);
       const decided = permissionFor(params, this.plugin, place);
       if (!('ask' in decided)) return decided.answer;
       reading.heard = true;

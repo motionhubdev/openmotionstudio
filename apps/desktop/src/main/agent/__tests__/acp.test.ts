@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent, Approval } from '../../../shared/api';
-import { AcpAgent, type AcpReading, agentCommand, choosingOf, permissionFor, studioTool, translateAcp } from '../acp';
+import { AcpAgent, type AcpReading, agentCommand, choosingOf, permissionFor, showWaiting, studioTool, translateAcp } from '../acp';
 import type { Place } from '../codex';
 import { trustedFolder } from '../harness';
 import { agentPlugin } from '../../plugins/registry';
@@ -90,9 +90,9 @@ describe('an ACP session’s models', () => {
 
 describe('an ACP agent’s updates as the panel’s events', () => {
   it('reads words, thoughts, a Studio tool and its result', () => {
-    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map() };
+    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map() };
     expect(translateAcp({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'hm' } }, reading)).toEqual([{ type: 'phase', phase: 'thinking' }]);
-    expect(translateAcp({ sessionUpdate: 'tool_call', toolCallId: 't', title: 'check', kind: 'other' }, reading)).toEqual([
+    expect(translateAcp({ sessionUpdate: 'tool_call', toolCallId: 't', title: 'check', kind: 'other', rawInput: {} }, reading)).toEqual([
       { type: 'phase', phase: 'checking' },
       { type: 'tool', id: 't', name: 'check', summary: expect.any(String), at: undefined },
     ]);
@@ -101,6 +101,34 @@ describe('an ACP agent’s updates as the panel’s events', () => {
     ).toEqual([{ type: 'tool-result', id: 't', ok: true, text: 'ok' }]);
     expect(translateAcp({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hi' } }, reading)).toEqual([{ type: 'text', text: 'Hi' }]);
     expect(reading.heard).toBe(true);
+  });
+
+  it('shows a call begun under a bare name once its title names its file, and says a read outside the project', () => {
+    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), place: at('/p') };
+    // Kimi Code: `ReadFile`, then its title grows as its input streams in.
+    expect(translateAcp({ sessionUpdate: 'tool_call', toolCallId: 'r', title: 'ReadFile', status: 'in_progress' }, reading)).toEqual([]);
+    expect(translateAcp({ sessionUpdate: 'tool_call_update', toolCallId: 'r', title: 'ReadFile: fil', status: 'in_progress' }, reading)).toEqual([]);
+    expect(translateAcp({ sessionUpdate: 'tool_call_update', toolCallId: 'r', title: 'ReadFile: film.tsx', status: 'in_progress' }, reading)).toEqual([]);
+    expect(translateAcp({ sessionUpdate: 'tool_call_update', toolCallId: 'r', status: 'completed', content: [] }, reading)).toEqual([
+      { type: 'phase', phase: 'reviewing' },
+      { type: 'tool', id: 'r', name: 'read_file', summary: 'Reading film.tsx', at: undefined },
+      { type: 'tool-result', id: 'r', ok: true, text: '' },
+    ]);
+    // A call that asks leave is shown first, named by its request.
+    translateAcp({ sessionUpdate: 'tool_call', toolCallId: 's', title: 'Shell', status: 'in_progress' }, reading);
+    expect(showWaiting('s', reading, { title: 'Shell: echo hi' })).toContainEqual({ type: 'tool', id: 's', name: 'run_command', summary: 'Running Shell: echo hi', at: undefined });
+    expect(showWaiting('s', reading)).toEqual([]);
+    // Kimi Code's Studio tool: its input only in the title its request gives.
+    expect(translateAcp({ sessionUpdate: 'tool_call', toolCallId: 'v', title: 'still', status: 'in_progress' }, reading)).toEqual([]);
+    expect(showWaiting('v', reading, { title: 'still: {"time":8}' })).toContainEqual({ type: 'tool', id: 'v', name: 'still', summary: 'Looking at 8.0 s', at: 8 });
+    // Antigravity reads a still its own tool kept, outside the project.
+    expect(translateAcp({ sessionUpdate: 'tool_call', toolCallId: 'o', title: 'View', kind: 'read', locations: [{ path: '/home/.gemini/still.jpg' }] }, reading)).toContainEqual({
+      type: 'tool',
+      id: 'o',
+      name: 'read_file',
+      summary: 'Reading outside the project: /home/.gemini/still.jpg',
+      at: undefined,
+    });
   });
 
   it('knows the agent’s own commands, which are never sent', () => {

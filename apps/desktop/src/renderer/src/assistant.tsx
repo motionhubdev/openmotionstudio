@@ -826,7 +826,8 @@ export function Assistant({
         </button>
         <h2 className="visually-hidden"><Translated text="Assistant" /></h2>
         <span className="spacer" />
-        {usage && usage.turns > 0 && (
+        {/* An agent that reports no tokens (Kimi Code, Antigravity CLI) leaves nothing to count, not a zero. */}
+        {usage && usage.turns > 0 && allTokens(usage) > 0 && (
           <span
             className="usage-total"
             title={tr("This project, {0} {1}: {2}{3}", {0: usage.turns, 1: usage.turns === 1 ? 'turn' : 'turns', 2: tokenParts(usage, tr), 3: usage.voicedCharacters ? tr(". Voiced {0} characters, {1} s of speech", {0: usage.voicedCharacters, 1: usage.voicedSeconds.toFixed(1)}) : ''})}
@@ -968,8 +969,9 @@ export function Assistant({
                 <div className="turn-line">
                   <strong>{item.outcome === 'done' ? tr("Done") : item.outcome === 'stopped' ? tr("Stopped") : tr("Failed")}</strong>
                   {item.usage && (
-                    <span className="turn-took" title={tokenParts(item.usage, tr)}>
-                      {workedFor(item.usage.seconds, tr)} · {tokenCount(allTokens(item.usage))} {tr("tokens")}
+                    <span className="turn-took" title={allTokens(item.usage) > 0 ? tokenParts(item.usage, tr) : undefined}>
+                      {workedFor(item.usage.seconds, tr)}
+                      {allTokens(item.usage) > 0 && <> · {tokenCount(allTokens(item.usage))} {tr("tokens")}</>}
                     </span>
                   )}
                   {!!item.files && <span>{item.files === 1 ? tr("1 file") : tr("{0} files", {0: item.files})}</span>}
