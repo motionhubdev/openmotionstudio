@@ -21,7 +21,6 @@ import {
   Pause,
   Play,
   Search,
-  Bot,
   Cpu,
   Mic,
   SlidersHorizontal,
@@ -444,25 +443,31 @@ const STARTERS = ['A 15-second launch teaser for ', 'A 30-second explainer on ho
  * message to the assistant picked at the foot (the first ready one unless another is). Without an assistant they wait
  * in the project's composer.
  */
-function Prompt({ field, available, assistants, disabled, onCreate, onImport, onSetUp }: {
+/** One that can take a film from Home: a coding agent, or the built-in agent on one model service (`provider`). */
+type Assistant = { id: string; agent: AgentKind; provider?: string; name: string; mark: ReactNode };
+
+function Prompt({ field, available, assistants, inUse, disabled, onCreate, onImport, onSetUp }: {
   field: RefObject<HTMLTextAreaElement | null>;
   available: boolean;
   /** The assistants ready to take a film, each its name and its mark: picked from at the foot's left once any is. */
-  assistants: { id: AgentKind; name: string; mark: ReactNode }[];
+  assistants: Assistant[];
+  /** The entry in use (a coding agent's kind or a provider's id), chosen until another is picked. */
+  inUse: string | undefined;
   disabled: boolean;
-  /** Creates the project, talking to `agent`; the words stay in the field until it has. */
-  onCreate(brief: string, agent: AgentKind | undefined): Promise<boolean>;
+  /** Creates the project, talking to `assistant`; the words stay in the field until it has. */
+  onCreate(brief: string, assistant: Assistant | undefined): Promise<boolean>;
   /** A film the person already has: a project folder, or a film file an agent packed (.oms). */
   onImport(): void;
   onSetUp(): void;
 }) {
   const { t } = usePreferences();
   const [brief, setBrief] = useState('');
-  const [picked, setPicked] = useState<AgentKind | null>(null);
-  const chosen = assistants.find((assistant) => assistant.id === picked)?.id ?? assistants[0]?.id;
+  const [picked, setPicked] = useState<string | null>(null);
+  const chosenOne = assistants.find((assistant) => assistant.id === (picked ?? inUse)) ?? assistants[0];
+  const chosen = chosenOne?.id;
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if (brief.trim() && !disabled) void onCreate(brief.trim(), chosen).then((created) => created && setBrief(''));
+    if (brief.trim() && !disabled) void onCreate(brief.trim(), chosenOne).then((created) => created && setBrief(''));
   };
   return (
     <form className="home-prompt" onSubmit={submit}>
@@ -631,12 +636,13 @@ export function Home({ providers, workspace, tasks, examples, busy, error, revis
 
   const firstRun = ready && library !== null && !preferences.onboardingComplete && library.length === 0;
   const available = !!providers?.providers.some((p) => p.ready) || !!agents?.harnesses.some((a) => a.state === 'ready');
-  // The built-in agent on the model in use (or the first ready one), then each coding agent of the person's that is ready.
-  const model = providers?.providers.find((p) => p.id === providers.active && p.ready) ?? providers?.providers.find((p) => p.ready);
-  const assistants = [
-    ...(model ? [{ id: 'built-in' as const, name: `${model.model} · ${model.name}`, mark: <Bot size={14} /> }] : []),
-    ...(agents?.harnesses.filter((h) => h.state === 'ready').map((h) => ({ id: h.kind, name: h.name, mark: <ServiceMark mark={h.mark} name={h.name} /> })) ?? []),
+  // As the agent menu lists them: each coding agent of the person's that is ready, then each model service that is, the
+  // built-in agent on it. The one in use is the first chosen.
+  const assistants: Assistant[] = [
+    ...(agents?.harnesses.filter((h) => h.state === 'ready').map((h) => ({ id: h.kind, agent: h.kind, name: h.name, mark: <ServiceMark mark={h.mark} name={h.name} /> })) ?? []),
+    ...(providers?.providers.filter((p) => p.ready).map((p) => ({ id: p.id, agent: 'built-in' as const, provider: p.id, name: `${p.model} · ${p.name}`, mark: <ServiceMark mark={p.mark} name={p.name} /> })) ?? []),
   ];
+  const inUse = agents?.current && agents.current !== 'built-in' ? agents.current : (providers?.active ?? undefined);
   const active = tasks
     .filter((task) => task.status === 'waiting' || task.status === 'running')
     .sort((a, b) => Number(b.status === 'waiting') - Number(a.status === 'waiting'));
@@ -799,7 +805,14 @@ export function Home({ providers, workspace, tasks, examples, busy, error, revis
               available={available}
               assistants={assistants}
               disabled={disabled}
-              onCreate={(brief, agent) => onAction(() => window.studio.createProject(brief, agent))}
+              inUse={inUse}
+              // The built-in agent on another service makes that service the one in use first, as the agent menu does.
+              onCreate={(brief, assistant) =>
+                onAction(async () => {
+                  if (assistant?.provider && assistant.provider !== providers?.active) onProviders(await window.studio.activateProvider(assistant.provider));
+                  return window.studio.createProject(brief, assistant?.agent);
+                })
+              }
               onImport={() => void onAction(window.studio.openProject)}
               onSetUp={() => onSettings({ models: true })}
             />

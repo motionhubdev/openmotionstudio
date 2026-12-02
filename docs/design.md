@@ -195,8 +195,9 @@ shortcuts) and the content.
 - **Home** asks what the person wants to make next, over a prompt: a field for the film in their own words, three
   starts to finish (a launch teaser, an explainer, kinetic type) and **Start creating**; the prompt's foot holds, on its
   left, the note that no assistant is connected while none is, else the mark of each assistant ready to take a film
-  (the built-in agent's robot, named by its model on hover, then Claude Code's and Codex's own), one of them picked
-  (the first unless the person clicks another), and on its right **Import project**: a film the person
+  in the agent menu's order (each coding agent that is ready by its own mark, then each model service that is,
+  named by its model on hover, the built-in agent on it), one of them picked (the one in use unless the person clicks
+  another; a service picked becomes the one in use), and on its right **Import project**: a film the person
   already has, as a project folder or an `.oms` an agent packed (ADR 0019). Enter sends it, Shift+Enter
   is a new line, `/` goes to it. It creates a project named from the words' first line and opens it, and the words
   are the picked assistant's first message, the project's agent from then on, sent as soon as the agent and the film are ready; with no assistant connected,
