@@ -1003,10 +1003,16 @@ export function Settings({
     setVoiceShown(id === 'voices' ? (voicePlugins[0]?.id ?? null) : null);
   }
 
-  // Home's sidebar chooses the section of Settings within it.
+  // Home's sidebar chooses the section of Settings within it: a click on it, even on the section shown, opens that
+  // section's list (each click is a new target). Not on mounting, which may be on one service's page.
+  const mounted = useRef(false);
   useEffect(() => {
-    if (embedded && embedded !== section) open(embedded);
-  }, [embedded]);
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    if (embedded) open(embedded);
+  }, [embedded, target]);
 
   function saveAndContinue(target: HTMLElement) {
     flushSync(() => setPending(null));

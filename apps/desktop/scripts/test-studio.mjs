@@ -169,15 +169,24 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   const settingsPages = ['通用','本地 Agent','模型服务','语音服务'];
   for(const [index,label] of settingsPages.entries()) {
     await button(home,label,'.home-nav ');
-    if(label==='本地 Agent') await until(async()=>(await text(home)).includes('重新检查'),'agent settings loaded');
     assert(await js(home,'document.documentElement.scrollWidth <= innerWidth'),label+' overflow');
     await shot(home,'settings-'+index);
+    // The local agents are a list; one opened is its own page, which fits as well.
+    if(label==='本地 Agent') {
+      await until(()=>has(home,'.settings-services .provider-row'),'agents listed');
+      await click(home,'.settings-services .provider-row');
+      await until(async()=>(await text(home)).includes('重新检查'),'agent settings loaded');
+      assert(await js(home,'document.documentElement.scrollWidth <= innerWidth'),'agent page overflow');
+      await shot(home,'settings-agent');
+    }
   }
   await button(home,'帮助','.home-nav ');
   assert((await text(home)).includes('打开日志文件夹'));
   assert(await js(home,'document.documentElement.scrollWidth <= innerWidth'),'Help overflow');
   await shot(home,'help');
+  // Model Providers is a list: the service saved in onboarding opens on its own page.
   await button(home,'模型服务','.home-nav ');
+  await click(home,'.settings-services .provider-row');
   await input(home,'.provider-form input[type="text"]','Unsaved name');
   await button(home,'通用','.home-nav ');
   assert((await text(home)).includes('有尚未保存的修改。'));
@@ -189,6 +198,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await button(home,'放弃修改');
   assert((await text(home)).includes('开机自动启动'));
   await button(home,'模型服务','.home-nav ');
+  await click(home,'.settings-services .provider-row');
   assert.equal(await js(home,'document.querySelector(".provider-form input[type=text]").value'),'DeepSeek');
   pass('discard navigation restores saved form');
   // A save says so in a toast (toast.tsx): over the window's top centre, not in the page, and gone by itself.
@@ -204,7 +214,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   // Settings → Plugins (ADR 0029): an agent installed, a voice uninstalled, by the install mechanism, in userData.
   // Each service's mark where it is named (plugins/ICONS.md): the makers of a new provider, the voices.
   await button(home,'模型服务','.home-nav ');
-  await click(home,'.provider-row.add');
+  await click(home,'.settings-services .add-service');
   await until(()=>has(home,'.presets .preset-mark.marked'),'preset marks');
   await shot(home,'presets');
   await button(home,'语音服务','.home-nav ');
