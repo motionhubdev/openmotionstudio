@@ -569,7 +569,9 @@ export function Home({ providers, workspace, tasks, examples, busy, error, revis
   const dark = preferences.theme === 'dark' || (preferences.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   const [page, setPage] = useState<Page>('home');
   /** The section of Settings shown as Home's page, and what asked for it (a pane to open on), or null. */
-  const [setting, setSetting] = useState<{ section: SettingsSection; target: SettingsTarget; n: number; back: boolean } | null>(null);
+  /** Settings among Home's pages: its section, what it opened on, and, opened from a page of its own, the way back to it. */
+  type Setting = { section: SettingsSection; target: SettingsTarget; n: number; back: boolean; from?: Omit<Setting, 'n' | 'from'> };
+  const [setting, setSetting] = useState<Setting | null>(null);
   /** Opens Settings from something the person was doing, with the way back to it. */
   function onSettings(target: SettingsTarget = {}) {
     setSetting((was) => ({ section: sectionOf(target), target, n: (was?.n ?? 0) + 1, back: true }));
@@ -986,9 +988,23 @@ export function Home({ providers, workspace, tasks, examples, busy, error, revis
                 embedded={setting.section}
                 back={setting.back}
                 target={setting.target}
-                onTarget={onSettings}
+                // A link from Settings' own pages (Plugins' Set up or Settings): its way back is to that page and tab.
+                onTarget={(target, returnTo) =>
+                  setSetting((was) => ({
+                    section: sectionOf(target),
+                    target,
+                    n: (was?.n ?? 0) + 1,
+                    back: true,
+                    from: was ? { section: sectionOf(returnTo), target: returnTo, back: was.back } : undefined,
+                  }))
+                }
                 onChange={onProviders}
                 onClose={() => {
+                  if (setting.from) {
+                    const from = setting.from;
+                    setSetting((was) => ({ ...from, n: (was?.n ?? 0) + 1 }));
+                    return;
+                  }
                   setSetting(null);
                   onSettingsLeft();
                 }}

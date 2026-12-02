@@ -355,7 +355,7 @@ window, a window hidden, minimised or closed; going to another application does 
   shades under the pointer. A row opens that service's own page, with the way back to the list above its heading
   (leaving with edits asks first, as everywhere in Settings); Model Providers' **Add a provider** opens a page that
   starts from the service tiles. A deep link (the agent menu's Set up, Plugins' Set up or Settings) opens on that page; within Home its one way back is then
-  to where the person came from, and the list's only once they move within Settings. On a model
+  to where the person came from (from Plugins, to Plugins on that tab; in a project's Settings its link says Plugins), and the list's only once they move within Settings. On a model
   service's page the key field says it is sealed in the keychain and never shown again, and **Test connection** makes
   one call as the form stands (the typed key, else the stored one) and says whether the model answered and called a
   tool, and how fast. A coding agent's page (ADR 0008) says what it is and offers the one action that fixes its state

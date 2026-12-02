@@ -642,7 +642,10 @@ const PLUGIN_KINDS: [PluginTab, string][] = [
  * downloaded plugin will use. A voice the person set up is uninstalled with its settings and key once they confirm; a
  * required plugin is part of the Studio. `onChanged` hears that the Studio's plugins changed, for what Settings shows.
  */
-function PluginsPane({ catalogue, services, harnesses, voices, onSetUp, onChanged }: {
+function PluginsPane({ tab, onTab, catalogue, services, harnesses, voices, onSetUp, onChanged }: {
+  /** The tab open, kept by Settings so it is the one shown again on coming back. */
+  tab: PluginTab;
+  onTab(tab: PluginTab): void;
   catalogue: Maker[];
   /** The model services set up, to tell which makers have one. */
   services: ProviderView[];
@@ -664,7 +667,6 @@ function PluginsPane({ catalogue, services, harnesses, voices, onSetUp, onChange
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<PluginListing | null>(null);
-  const [tab, setTab] = useState<PluginTab>('agent');
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   /** The arrow keys move between the tabs, Home and End to the first and last, as a tab list's do. */
   function key(event: KeyboardEvent<HTMLButtonElement>, at: number) {
@@ -672,7 +674,7 @@ function PluginsPane({ catalogue, services, harnesses, voices, onSetUp, onChange
     if (to === undefined) return;
     event.preventDefault();
     const next = (to + PLUGIN_KINDS.length) % PLUGIN_KINDS.length;
-    setTab(PLUGIN_KINDS[next]![0]);
+    onTab(PLUGIN_KINDS[next]![0]);
     tabs.current[next]?.focus();
   }
   useEffect(() => {
@@ -724,7 +726,7 @@ function PluginsPane({ catalogue, services, harnesses, voices, onSetUp, onChange
                 aria-selected={tab === kind}
                 aria-controls={`plugin-panel-${kind}`}
                 tabIndex={tab === kind ? 0 : -1}
-                onClick={() => setTab(kind)}
+                onClick={() => onTab(kind)}
                 onKeyDown={(event) => key(event, at)}
               >
                 {tr(label)}
@@ -871,11 +873,11 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number][0];
  * What Settings opens on: a section, or one coding agent, voice or model service (a provider's id) in it, or a new
  * model service on one maker of the catalogue (its id).
  */
-export type SettingsTarget = { models?: boolean; workspace?: boolean; agent?: OutsideKind; voice?: VoiceKind; provider?: string; maker?: string };
+export type SettingsTarget = { models?: boolean; workspace?: boolean; agent?: OutsideKind; voice?: VoiceKind; provider?: string; maker?: string; plugins?: PluginTab };
 
 /** The section a target opens on. */
 export const sectionOf = (target: SettingsTarget): SettingsSection =>
-  target.agent ? 'agents' : target.voice ? 'voices' : target.models || target.provider || target.maker ? 'models' : 'general';
+  target.agent ? 'agents' : target.voice ? 'voices' : target.models || target.provider || target.maker ? 'models' : target.plugins ? 'plugins' : 'general';
 
 export function Settings({
   providers,
@@ -896,8 +898,11 @@ export function Settings({
   embedded?: SettingsSection;
   /** Within Home, opened from something the person was doing (a setup step, Ctrl/⌘ ,), so it offers the way back. */
   back?: boolean;
-  /** Within Home, opens Settings on another target, Home's sidebar following it; without, Settings goes there itself. */
-  onTarget?(target: SettingsTarget): void;
+  /**
+   * Within Home, opens Settings on another target, Home's sidebar following it, and where its way back leads (the
+   * Plugins tab it was opened from); without, Settings goes there itself.
+   */
+  onTarget?(target: SettingsTarget, returnTo: SettingsTarget): void;
   onChange(p: Providers): void;
   onClose(): void;
 }) {
@@ -972,7 +977,9 @@ export function Settings({
    * Within Home, opened on one service's page from something the person was doing: the one way back from it is to
    * where they came from (the header's arrow), not to its list. Once they move within Settings, its list is.
    */
-  const [cameFrom, setCameFrom] = useState(() => !!embedded && back && opened);
+  const [cameFrom, setCameFrom] = useState<false | 'elsewhere' | 'plugins'>(() => (embedded && back && opened ? 'elsewhere' : false));
+  /** The Plugins tab open, kept here so coming back to Plugins shows it again. */
+  const [pluginTab, setPluginTab] = useState<PluginTab>(target.plugins ?? 'agent');
   const openedOn = useRef({ section, opened });
   useEffect(() => {
     if (section !== openedOn.current.section || opened !== openedOn.current.opened) setCameFrom(false);
@@ -1136,7 +1143,7 @@ export function Settings({
     >
       {/* Within Home each pane's own heading names the page: the head holds only the way back, when there is one. */}
       {/* One way back at a time within Home: on a service's page its list's, unless the person came straight to it. */}
-      {(!embedded || (back && (!opened || cameFrom))) && (
+      {(!embedded || (back && (!opened || cameFrom === 'elsewhere'))) && (
         <header className="settings-header">
           <button type="button" className="icon-button" aria-label={t('Back to previous page')} onClick={onClose}>
             <ArrowLeft size={20} />
@@ -1220,13 +1227,18 @@ export function Settings({
         ) : section === 'plugins' ? (
           // A preset or a voice installed or uninstalled: the providers' presets and the voices are read again.
           <PluginsPane
+            tab={pluginTab}
+            onTab={setPluginTab}
             catalogue={providers.catalogue}
             services={providers.providers}
             harnesses={agents?.harnesses ?? []}
             voices={voices ?? []}
             // A row's Set up or Settings: that coding agent's page, a model service's, or adding one on a maker.
             onSetUp={(to) => {
-              if (onTarget) return onTarget(to);
+              // Its way back is to this tab: Home keeps it; here, the page's link says Plugins.
+              if (onTarget) return onTarget(to, { plugins: pluginTab });
+              openedOn.current = { section: 'agent' in to ? 'agents' : 'voice' in to ? 'voices' : 'models', opened: true };
+              setCameFrom('plugins');
               if ('agent' in to) {
                 open('agents');
                 setShown(to.agent);
@@ -1350,10 +1362,16 @@ export function Settings({
         </div>
         ) : (<>
         <nav className="settings-crumb" aria-label={tr("Back")}>
-          {!cameFrom && (
-            <button type="button" className="quiet" data-action="back-to-list" onClick={() => setOpened(false)}>
-              <ArrowLeft size={14} /> {tr(SETTINGS_SECTIONS.find(([id]) => id === section)?.[1] ?? 'Settings')}
+          {cameFrom === 'plugins' ? (
+            <button type="button" className="quiet" data-action="back-to-plugins" onClick={() => open('plugins')}>
+              <ArrowLeft size={14} /> {tr('Plugins')}
             </button>
+          ) : (
+            !cameFrom && (
+              <button type="button" className="quiet" data-action="back-to-list" onClick={() => setOpened(false)}>
+                <ArrowLeft size={14} /> {tr(SETTINGS_SECTIONS.find(([id]) => id === section)?.[1] ?? 'Settings')}
+              </button>
+            )
           )}
         </nav>
         {voiceShown ? (

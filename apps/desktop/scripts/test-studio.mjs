@@ -253,6 +253,9 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await click(home,'.plugin-tabs [data-kind="model"]');
   await click(home,'[data-plugin="model/deepseek"] [data-action="open"]');
   await until(async()=>(await js(home,'document.querySelector(".provider-form h2")?.textContent'))==='DeepSeek','Settings goes to the page of DeepSeek');
+  // Its way back is to Plugins, on the tab it came from.
+  await click(home,'.settings-header button');
+  await until(async()=>(await js(home,'document.querySelector(".plugin-tabs [aria-selected=true]")?.dataset.kind'))==='model','back to the Model Providers tab of Plugins');
   await fs.access(path.join(temp,'user-data','plugins','agent','kimi','oms.json'));
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(temp,'user-data','plugins','removed.json'),'utf8')),['voice/azure']);
   pass('Settings installs an agent and uninstalls a voice into userData');
