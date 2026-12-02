@@ -5,6 +5,9 @@
   "optional": [
     "model/kimi",
     "model/qwen",
-    "model/glm"
+    "model/glm",
+    "agent/kimi",
+    "agent/antigravity",
+    "agent/gemini"
   ]
 }

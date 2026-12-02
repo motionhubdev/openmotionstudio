@@ -9,11 +9,11 @@ import { app, safeStorage } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
-import type { StudioPreferences, AgentSettings, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceView } from '../shared/api';
+import type { StudioPreferences, AgentChoice, AgentSettings, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceView } from '../shared/api';
 import { checkSettings } from './plugins/manifest';
-import { modelPresets, pluginMark, requireVoice, voicePlugins } from './plugins/registry';
+import { agentPlugin, agentPlugins, modelPresets, pluginMark, requireVoice, voicePlugins } from './plugins/registry';
+import type { AgentManifest } from '../../../../plugins/sdk/plugin';
 import type { VoiceSetup } from './voice';
-import { CLAUDE_EFFORTS } from './agent/harness';
 
 interface StoredProvider {
   id: string;
@@ -29,7 +29,7 @@ interface Settings {
   workspace?: string;
   providers: StoredProvider[];
   active: string | null;
-  agents?: Partial<AgentSettings>;
+  agents?: Record<string, Partial<AgentChoice>>;
   /**
    * The voice providers set up, by their plugin's id: its settings by the plugin's names (`region`, `groupId`, `model`),
    * and the voice the person chose; their keys are in keys.json as `voice:<id>`.
@@ -62,39 +62,41 @@ function storedVoice(kind: string, saved: Record<string, string>): { voiceId?: s
   return { ...(typeof saved.voiceId === 'string' && saved.voiceId ? { voiceId: saved.voiceId } : {}), settings };
 }
 
-const NO_AGENT_SETTINGS: AgentSettings = {
-  claude: { model: '', effort: '', fallbackModel: '', budgetUsd: null },
-  codex: { model: '', effort: '' },
-};
+/** An agent's settings when the person set none: its own default model and effort, and Claude Code's no cap. */
+const noChoice = (plugin: AgentManifest): AgentChoice =>
+  plugin.protocol === 'claude-stream' ? { model: '', effort: '', fallbackModel: '', budgetUsd: null } : { model: '', effort: '' };
 
 /**
  * A model or effort as a CLI argument takes it: empty (the agent's own default) or a name with no space and no
- * leading dash, so it can never read as another flag.
+ * leading dash, so it can never read as another flag. An ACP agent takes its choice as a value in JSON, never on its
+ * command line, so its own model names (`kimi-code/kimi-for-coding,thinking`) pass as they are, without control
+ * characters.
  */
-function cleanName(value: unknown, what: string): string {
+function cleanName(value: unknown, what: string, plugin: AgentManifest): string {
   if (value === undefined || value === null) return '';
   if (typeof value !== 'string') throw new Error(`Not ${what}.`);
   const name = value.trim();
-  if (name && !/^[A-Za-z0-9][\w.:/[\]-]*$/.test(name)) throw new Error(`Not ${what}: ${name}`);
+  const fits = plugin.protocol === 'acp' ? /^[^\u0000-\u001f]{1,200}$/ : /^[A-Za-z0-9][\w.:/[\]-]*$/;
+  if (name && !fits.test(name)) throw new Error(`Not ${what}: ${name}`);
   return name;
 }
 
-/** One coding agent's settings as the form gave them, checked. */
-export function cleanAgentSettings<K extends keyof AgentSettings>(kind: K, input: unknown): AgentSettings[K] {
+/** One coding agent's settings as the form gave them, checked against its plugin. */
+export function cleanAgentSettings(plugin: AgentManifest, input: unknown): AgentChoice {
   if (!input || typeof input !== 'object') throw new Error('Not an agent’s settings.');
   const given = input as Record<string, unknown>;
-  const model = cleanName(given.model, 'a model');
-  const effort = cleanName(given.effort, 'an effort');
-  if (kind === 'codex') return { model, effort } as AgentSettings[K];
-  if (kind !== 'claude') throw new Error('Choose an agent.');
-  if (effort && !CLAUDE_EFFORTS.includes(effort)) throw new Error(`Claude Code takes an effort of ${CLAUDE_EFFORTS.join(', ')}.`);
-  const fallbackModel = cleanName(given.fallbackModel, 'a fallback model');
-  if (fallbackModel && fallbackModel === model) throw new Error('The fallback model has to be another model than the one Claude Code runs on.');
+  const model = cleanName(given.model, 'a model', plugin);
+  const effort = cleanName(given.effort, 'an effort', plugin);
+  const efforts = [...new Set(plugin.models?.flatMap((m) => m.efforts) ?? [])];
+  if (effort && efforts.length && !efforts.includes(effort)) throw new Error(`${plugin.name} takes an effort of ${efforts.join(', ')}.`);
+  if (plugin.protocol !== 'claude-stream') return { model, effort };
+  const fallbackModel = cleanName(given.fallbackModel, 'a fallback model', plugin);
+  if (fallbackModel && fallbackModel === model) throw new Error(`The fallback model has to be another model than the one ${plugin.name} runs on.`);
   const budget = given.budgetUsd;
   if (budget !== null && budget !== undefined && (typeof budget !== 'number' || !Number.isFinite(budget) || budget <= 0)) {
     throw new Error('A cap per turn is an amount above zero, in dollars.');
   }
-  return { model, effort, fallbackModel, budgetUsd: typeof budget === 'number' ? budget : null } as AgentSettings[K];
+  return { model, effort, fallbackModel, budgetUsd: typeof budget === 'number' ? budget : null };
 }
 
 export interface Provider extends StoredProvider {
@@ -310,14 +312,16 @@ export class ProviderStore {
   /** How the person runs their own coding agents; what was never set is the agent's own default. */
   async agentSettings(): Promise<AgentSettings> {
     const saved = (await this.settings()).agents ?? {};
-    return { claude: { ...NO_AGENT_SETTINGS.claude, ...saved.claude }, codex: { ...NO_AGENT_SETTINGS.codex, ...saved.codex } };
+    return Object.fromEntries(agentPlugins().map((plugin) => [plugin.id, { ...noChoice(plugin), ...saved[plugin.id] }]));
   }
 
-  async saveAgentSettings<K extends keyof AgentSettings>(kind: K, input: unknown): Promise<AgentSettings> {
+  async saveAgentSettings(kind: unknown, input: unknown): Promise<AgentSettings> {
+    const plugin = agentPlugin(kind);
+    if (!plugin) throw new Error('Choose an agent.');
     return this.change(async () => {
-      const cleaned = cleanAgentSettings(kind, input);
+      const cleaned = cleanAgentSettings(plugin, input);
       const settings = await this.settings();
-      settings.agents = { ...settings.agents, [kind]: cleaned };
+      settings.agents = { ...settings.agents, [plugin.id]: cleaned };
       await writeJson(this.settingsFile, settings);
       return this.agentSettings();
     });

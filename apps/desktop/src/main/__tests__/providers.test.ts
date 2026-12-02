@@ -124,6 +124,9 @@ describe('the coding agents’ settings', () => {
     expect(await store.agentSettings()).toEqual({
       claude: { model: '', effort: '', fallbackModel: '', budgetUsd: null },
       codex: { model: '', effort: '' },
+      kimi: { model: '', effort: '' },
+      antigravity: { model: '', effort: '' },
+      gemini: { model: '', effort: '' },
     });
     await store.save({ ...WIRE, name: 'A', baseUrl: 'https://a.example', model: 'm', key: KEY });
     await store.saveAgentSettings('claude', { model: ' opus ', effort: 'xhigh', fallbackModel: 'sonnet', budgetUsd: 2 });
@@ -136,7 +139,7 @@ describe('the coding agents’ settings', () => {
     expect(saved.providers).toHaveLength(1);
     // Saving a provider keeps the agents' settings.
     await store.save({ ...WIRE, name: 'B', baseUrl: 'https://b.example', model: 'm', key: KEY });
-    expect((await store.agentSettings()).codex.model).toBe('gpt-6.1-sol');
+    expect((await store.agentSettings()).codex!.model).toBe('gpt-6.1-sol');
   });
 
   it('refuses what could read as another flag, an effort Claude Code does not take, and a cap that is no amount', async () => {
@@ -149,7 +152,11 @@ describe('the coding agents’ settings', () => {
     for (const budgetUsd of [0, -1, Number.NaN, '5']) {
       await expect(store.saveAgentSettings('claude', { ...claude, budgetUsd })).rejects.toThrow('cap');
     }
-    await expect(store.saveAgentSettings('built-in' as never, {})).rejects.toThrow();
+    await expect(store.saveAgentSettings('built-in', {})).rejects.toThrow('Choose an agent');
+    // An ACP agent's own model names reach it as JSON, never on a command line.
+    await store.saveAgentSettings('kimi', { model: 'kimi-code/kimi-for-coding,thinking', effort: '' });
+    expect((await store.agentSettings()).kimi).toEqual({ model: 'kimi-code/kimi-for-coding,thinking', effort: '' });
+    await expect(store.saveAgentSettings('kimi', { model: 'a\nb', effort: '' })).rejects.toThrow('Not a model');
   });
 });
 

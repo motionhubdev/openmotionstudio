@@ -73,7 +73,7 @@ No account, no credits, no server of ours between you and your film.
 |                      |                                                                                                    |
 | -------------------- | -------------------------------------------------------------------------------------------------- |
 | **Directed by**      | You                                                                                                |
-| **Animated by**      | An agent on the model you choose: Anthropic, OpenAI-compatible, a local model, or the Claude Code or Codex you already use |
+| **Animated by**      | An agent on the model you choose: Anthropic, OpenAI-compatible, a local model, or the coding agent you already use (Claude Code, Codex, Kimi Code, Antigravity CLI, Gemini CLI) |
 | **Looks by**         | Designers on [MotionHub](https://motionhub.dev)                                                    |
 | **Footage**          | Yours, including clips you generated elsewhere                                                     |
 | **Voice**            | The voice provider you pick, with captions timed to every line                                     |

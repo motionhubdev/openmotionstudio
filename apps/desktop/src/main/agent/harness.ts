@@ -1,12 +1,14 @@
-// The coding agents a person may already have (ADR 0008): where each one's vendor installs it, whether its version
-// speaks the protocol the Studio speaks, and so the one thing to do next. The Studio looks only where the vendor's
-// installer puts the CLI, never in a project or along PATH, and never reads the person's sign-in itself: Codex says
-// whether it is signed in through its app-server (codex.ts), Claude Code through `claude auth status`.
+// The coding agents a person may already have (ADR 0008, ADR 0030): each an agent plugin saying where its vendor's
+// installer puts it, which version the Studio was tested with and which protocol it speaks. The Studio looks only in
+// those places, never in a project or along PATH, and never reads the person's sign-in itself: Codex says whether it
+// is signed in through its app-server (codex.ts), Claude Code through `claude auth status`, and an ACP agent by
+// answering, or by failing, a turn (acp.ts).
 
 import { execFile } from 'node:child_process';
-import { access } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
+import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
 import type { HarnessState, NoticeNeed } from '../../shared/api';
 
 /** Why an agent cannot take a message, with what the person needs to do about it. */
@@ -19,16 +21,41 @@ export class AgentProblem extends Error {
   }
 }
 
-/** The versions of `codex app-server` the Studio was written and tested against: an older one may lack what it uses. */
-export const CODEX_MIN = '0.167.0';
+/** How an agent is started: its program, and what goes before the protocol's own arguments (a Node script's path). */
+export interface Launch {
+  command: string;
+  prefix: string[];
+}
 
-/** Where OpenAI's installers put `codex`, on this platform. */
-export function codexPlaces(platform: NodeJS.Platform = process.platform, home = homedir(), env = process.env): string[] {
-  if (platform === 'win32') {
-    const local = env.LOCALAPPDATA ?? join(home, 'AppData', 'Local');
-    return [join(local, 'Programs', 'OpenAI', 'Codex', 'bin', 'codex.exe')];
-  }
-  return [join(home, '.local', 'bin', 'codex'), '/opt/homebrew/bin/codex', '/usr/local/bin/codex'];
+/** An environment variable by its name, as Windows reads them: in any case. */
+function variable(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  const key = Object.keys(env).find((k) => k.toLowerCase() === name.toLowerCase());
+  return key ? env[key] || undefined : undefined;
+}
+
+/** A path a place names, with `~/` and `%NAME%` filled in; null when it names a variable that is not set. */
+export function expandPlace(path: string, home: string, env: NodeJS.ProcessEnv): string | null {
+  let missing = false;
+  const filled = path.replace(/^~\//, `${home}/`).replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (_all, name: string) => {
+    const value = variable(env, name);
+    if (!value) missing = true;
+    return value ?? '';
+  });
+  return missing ? null : join(filled);
+}
+
+/** Where an agent's plugin says to look for it on this platform, in order. */
+export function launchesOf(plugin: AgentManifest, platform: NodeJS.Platform = process.platform, home = homedir(), env = process.env): Launch[] {
+  const places = platform === 'win32' || platform === 'darwin' || platform === 'linux' ? plugin.places[platform] : [];
+  return places.flatMap((place): Launch[] => {
+    if (typeof place === 'string') {
+      const command = expandPlace(place, home, env);
+      return command ? [{ command, prefix: [] }] : [];
+    }
+    const node = expandPlace(place.node, home, env);
+    const script = expandPlace(place.script, home, env);
+    return node && script ? [{ command: node, prefix: [script] }] : [];
+  });
 }
 
 /** The parts of a version (`codex-cli 0.167.0` → [0, 167, 0]), or null when there is none. */
@@ -52,40 +79,10 @@ const run = (file: string, args: string[], env: NodeJS.ProcessEnv = process.env,
     ),
   );
 
-/** Codex on this machine: not installed, too old, or found (its sign-in is asked of its app-server). */
-export async function findCodex(): Promise<{ state: Extract<HarnessState, 'missing' | 'old'>; version?: string } | { state: 'found'; bin: string; version: string }> {
-  for (const bin of codexPlaces()) {
-    try {
-      await access(bin);
-    } catch {
-      continue;
-    }
-    const said = await run(bin, ['--version']);
-    const version = versionOf(said);
-    if (!version) throw new Error(`Codex at ${bin} did not say its version.`);
-    return atLeast(version, CODEX_MIN) ? { state: 'found', bin, version: version.join('.') } : { state: 'old', version: version.join('.') };
-  }
-  return { state: 'missing' };
-}
-
-/** Where the person installs or updates Codex: OpenAI's own page, not a command of ours. */
-export const CODEX_INSTALL = 'https://developers.openai.com/codex';
-
-/** The version of Claude Code the Studio was written and tested against (`claude -p` with stream-json in and out). */
-export const CLAUDE_MIN = '2.1.71';
-
 /** Studio tools are on loopback. Keep the person's proxy for remote APIs, bypassing it for the local MCP server. */
 export function agentEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const bypass = [env.NO_PROXY, env.no_proxy, '127.0.0.1', 'localhost', '::1'].filter(Boolean).join(',');
   return { ...env, NO_PROXY: bypass, no_proxy: bypass };
-}
-
-/** The efforts Claude Code takes (`claude --help`, 2.1). */
-export const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-
-/** Where Anthropic's native installer puts `claude`, on every platform. */
-export function claudePlaces(platform: NodeJS.Platform = process.platform, home = homedir()): string[] {
-  return [join(home, '.local', 'bin', platform === 'win32' ? 'claude.exe' : 'claude')];
 }
 
 /**
@@ -96,24 +93,64 @@ export function claudeEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessE
   return agentEnv(Object.fromEntries(Object.entries(env).filter(([key]) => !/^CLAUDE(CODE$|_)/i.test(key))));
 }
 
-/** Claude Code on this machine: not installed, too old, or found with whether it is signed in (`claude auth status`). */
-export async function findClaude(): Promise<
-  { state: Extract<HarnessState, 'missing' | 'old'>; version?: string } | { state: 'found'; bin: string; version: string; signedIn: boolean }
-> {
-  for (const bin of claudePlaces()) {
+/** The environment an agent's child runs with. */
+export const envOf = (plugin: AgentManifest): NodeJS.ProcessEnv => (plugin.protocol === 'claude-stream' ? claudeEnv() : agentEnv());
+
+export type Found = { state: Extract<HarnessState, 'missing' | 'old'>; version?: string } | ({ state: 'found'; version: string } & Launch);
+
+/** An agent on this machine: not installed, too old, or found with how to start it. */
+export async function findAgent(plugin: AgentManifest): Promise<Found> {
+  for (const launch of launchesOf(plugin)) {
     try {
-      await access(bin);
+      await Promise.all([launch.command, ...launch.prefix].map((file) => access(file)));
     } catch {
       continue;
     }
-    const version = versionOf(await run(bin, ['--version'], claudeEnv()));
-    if (!version) throw new Error(`Claude Code at ${bin} did not say its version.`);
-    if (!atLeast(version, CLAUDE_MIN)) return { state: 'old', version: version.join('.') };
-    const status = JSON.parse(await run(bin, ['auth', 'status', '--json'], claudeEnv(), true)) as { loggedIn?: boolean };
-    return { state: 'found', bin, version: version.join('.'), signedIn: status.loggedIn === true };
+    const version = versionOf(await run(launch.command, [...launch.prefix, '--version'], envOf(plugin)));
+    if (!version) throw new Error(`${plugin.name} at ${launch.command} did not say its version.`);
+    return atLeast(version, plugin.minVersion) ? { state: 'found', ...launch, version: version.join('.') } : { state: 'old', version: version.join('.') };
   }
   return { state: 'missing' };
 }
 
-/** Where the person installs or updates Claude Code: Anthropic's own page. */
-export const CLAUDE_INSTALL = 'https://docs.anthropic.com/en/docs/claude-code/setup';
+/** Whether Claude Code is signed in, as `claude auth status` says. */
+export async function claudeSignedIn(launch: Launch): Promise<boolean> {
+  const status = JSON.parse(await run(launch.command, [...launch.prefix, 'auth', 'status', '--json'], claudeEnv(), true)) as { loggedIn?: boolean };
+  return status.loggedIn === true;
+}
+
+/** Whether `dir` is `folder` or inside it, as the file system compares names (in any case on Windows and macOS). */
+function within(dir: string, folder: string): boolean {
+  const fold = (p: string) => (process.platform === 'linux' ? resolve(p) : resolve(p).toLowerCase());
+  const inside = relative(fold(folder), fold(dir));
+  return !inside.startsWith('..') && !isAbsolute(inside);
+}
+
+/**
+ * The folder the agent's own settings trust that holds `dir`, if one does: where it writes without asking (ADR 0030).
+ * A trust file is Gemini's `trustedFolders.json` (folders mapped to TRUST_FOLDER, TRUST_PARENT or DO_NOT_TRUST) or a
+ * settings file's `trustedWorkspaces`. Only these are read, never a sign-in; one that is missing or unreadable trusts
+ * nothing.
+ */
+export async function trustedFolder(plugin: AgentManifest, dir: string, home = homedir(), env = process.env): Promise<string | null> {
+  for (const place of plugin.trust ?? []) {
+    const file = expandPlace(place, home, env);
+    if (!file) continue;
+    let json: unknown;
+    try {
+      json = JSON.parse(await readFile(file, 'utf8'));
+    } catch {
+      continue;
+    }
+    if (!json || typeof json !== 'object') continue;
+    const workspaces = (json as { trustedWorkspaces?: unknown }).trustedWorkspaces;
+    const folders: string[] = Array.isArray(workspaces)
+      ? workspaces.filter((w): w is string => typeof w === 'string')
+      : Object.entries(json as Record<string, unknown>).flatMap(([folder, how]) =>
+          how === 'TRUST_FOLDER' ? [folder] : how === 'TRUST_PARENT' ? [resolve(folder, '..')] : [],
+        );
+    const found = folders.find((folder) => isAbsolute(folder) && within(dir, folder));
+    if (found) return found;
+  }
+  return null;
+}

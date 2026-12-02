@@ -390,10 +390,13 @@ Two protocols, every provider a preset over one of them:
 > Studio's tools, and asks the person for what lies beyond its sandbox (steps 7.1 to 7.3: `harness.ts` for Codex,
 > `codex.ts`, `studio-mcp.ts`, the turn's checkpoint, approval cards, the agent in the composer) and shows where it
 > stands in Models, with Codex's sign-in started from there (7.5). Claude Code answers in the panel the same way,
-> with the Studio's tools and a fixed set of its own (7.4).
+> with the Studio's tools and a fixed set of its own (7.4). Every agent is an agent plugin, and Kimi Code, Antigravity
+> CLI and Gemini CLI are driven through the Agent Client Protocol
+> ([ADR 0030](../adr/0030-a-coding-agent-is-a-plugin-on-a-protocol-the-studio-speaks.md)).
 
-A project's agent is the built-in one (above) or the person's own Claude Code or Codex, each driven through its own
-headless protocol. Everything the person sees of the agent stays the same panel: their message with its marks and
+A project's agent is the built-in one (above) or the person's own coding agent, an agent plugin
+(`plugins/agent/<id>/oms.json`, [plugins](plugins.md)) naming one of the protocols the Studio has built in: Claude
+Code's stream-json, Codex's app-server, or ACP. Everything the person sees of the agent stays the same panel: their message with its marks and
 references, the agent's words, its tool calls folded into lines, the turn's changes and its undo, its questions; what
 changes is who runs the loop.
 
@@ -404,8 +407,12 @@ src/main/agent/
                      Claude Code session the Studio was started from would pass on, which `claude` refuses
   codex.ts           Codex: `codex app-server`, JSON-RPC over stdio, its threads, turns, items and approvals
                      translated into AgentEvent and permission cards
-  harness.ts         finding each CLI where its vendor installs it, its version against the range the Studio speaks,
-                     whether it is signed in, and the one action for each state
+  acp.ts             an ACP agent (`kimi acp`, `agy acp`, `gemini --acp`): its session, the Studio's file service,
+                     its updates translated into AgentEvent and its permission requests into answers or cards
+  rpc.ts             a JSON-RPC child over stdio, one message a line: Codex's app-server and every ACP agent
+  harness.ts         finding each agent where its plugin says its vendor installs it (a program, or an npm install's
+                     script and the node beside it), its version against the plugin's, Claude Code's sign-in, and
+                     the folders an agent's own settings trust
   studio-mcp.ts      the MCP server one session reaches: check, still, search_motions, use_motion, ask_person,
                      over streamable HTTP (JSON answers, no event stream) on 127.0.0.1 at a random port behind a
                      secret path, refusing any request with an Origin, gone when the session ends
@@ -444,6 +451,18 @@ src/main/agent/
   motionhub (`motions/@*/`) are compared with a note taken before it, and whatever changed there is put back and said.
   A motion the Studio's own `use_motion` takes during the turn joins that note as it was taken, so it is kept, and only
   what the agent changed in it afterwards goes back.
+- **ACP** (`acp.ts`): the Studio starts the agent as its plugin says, sends `initialize` declaring `fs/read_text_file`
+  and `fs/write_text_file` and no terminal, then `session/resume` or `session/load` (where the agent offers them) or
+  `session/new`, with the project as `cwd` and the Studio's MCP server as the only one. The skill is an appended
+  `systemPrompt` where the agent offers one, else the first message of a new session. The file service reads inside
+  the project and writes only its writable files. A permission request is answered at once for a Studio tool, a change
+  inside the project's writable files and a read in the project, refused for a change elsewhere, and otherwise put to
+  the person as a card (allow once, deny, and for the session where the plugin says the agent keeps it only for the
+  session). A turn is `session/prompt`; Stop sends `session/cancel` and ends the agent if it has not answered within
+  ten seconds. A turn with no update at all is reported as failed, naming the plugin's sign-in command; a message
+  starting with one of the agent's own commands (`/yolo`) is not sent. Models come from the session's config options
+  or `models` list, kept per agent for Settings. Where the project lies in a folder the agent's own settings trust
+  (the plugin's `trust` files), the first turn says so.
 - **State** in `.motion-studio/agent.json`: which agent the project uses, its session or thread id, and the
   conversation as the panel showed it (the agent keeps its own record in its own form). Switching the agent starts
   the new one's conversation afresh; restoring History starts a new thread. Nothing of the person's sign-in is kept

@@ -22,6 +22,7 @@ import { WebContentsView } from 'electron';
 import { log, logFailure } from './log';
 import { ElectronPluginHost } from './plugins/host';
 import { PluginInstalls, useInstalls } from './plugins/installs';
+import { agentPlugin } from './plugins/registry';
 import { usePluginHost } from './voice';
 import { count, useStatistics } from './statistics';
 
@@ -749,7 +750,7 @@ if (!primary) {
               brief = args[0].trim();
             }
             const agent = args[1] as AgentKind | undefined;
-            if (agent !== undefined && !(['built-in', 'codex', 'claude'] as const).includes(agent)) throw new Error('Choose an agent.');
+            if (agent !== undefined && agent !== 'built-in' && !agentPlugin(agent)) throw new Error('Choose an agent.');
             project = await createInWorkspace((await workspaceSettings()).path, brief ? filmName(brief) : undefined);
             await startFilm(project.path);
             // The agent picked under Home's prompt is the project's from its first message, the brief's.

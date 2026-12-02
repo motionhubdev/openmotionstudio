@@ -18,9 +18,15 @@ const systemTemplates = [
   'Voicing {0} of {1} lines', 'Layer “{0}” extends beyond the frame. This may be intentional.',
   '{0} needs its key.', '{0} is not set up: add it in Models, under Voices.',
   "Type {0}'s key to test it.", '{0} has no key: add one in Settings.',
-  'Not an address: {0}', 'Claude Code takes an effort of {0}.', 'There is already a folder named {0} beside this project.',
+  'Not an address: {0}', '{0} takes an effort of {1}.', 'There is already a folder named {0} beside this project.',
   'Stopped after {0} model calls. Send a message to let it go on.',
   'The files are back as they were. {0} still remembers the turn you undid.',
+  'Install {0}, then check again', 'Update {0} to use it here', 'Run `{0}` in a terminal to sign in',
+  '{0} is too old for the Studio. Update it to go on.', '{0} is not installed on this computer.',
+  '{0} is not signed in. Run `{1}` in a terminal, then send again.',
+  '{0} ended the turn without a word. If its sign-in has lapsed, run `{1}` in a terminal, then send again.',
+  '{0} asks to run a command', '{0} asks to reach the web', '{0} asks to use a tool',
+  "The Studio does not send {0}'s own commands, such as /{1}. Say what you want in words.",
   'The turn stopped at its cap{0}. Raise or remove the cap per turn in Models to go on.',
 ];
 const patterns = systemTemplates.map(template => {

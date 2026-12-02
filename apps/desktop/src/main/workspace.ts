@@ -4,7 +4,7 @@ import { studioTranslator } from './providers';
 import { BrowserWindow, Notification, app, dialog, powerSaveBlocker, shell, type BaseWindow, type IpcMainInvokeEvent, type OpenDialogOptions, type WebContents } from 'electron';
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, sep } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { log } from './log';
 import {
   CHANNELS,
@@ -42,8 +42,11 @@ import {
   startCodex,
 } from './agent/codex';
 import { type StudioMcp, startStudioMcp } from './agent/studio-mcp';
-import { AgentProblem, CLAUDE_INSTALL, CODEX_INSTALL, findClaude, findCodex } from './agent/harness';
-import { CLAUDE_MODELS, ClaudeSession, claudeArgs, newClaudeSession } from './agent/claude';
+import { AgentProblem, type Found, claudeSignedIn, findAgent, trustedFolder } from './agent/harness';
+import { ClaudeSession, claudeArgs, newClaudeSession } from './agent/claude';
+import { AcpAgent, type FileService } from './agent/acp';
+import { Refused } from './agent/rpc';
+import type { AgentManifest } from '../../../../plugins/sdk/plugin';
 import { runTurn, transcript } from './agent/loop';
 import { markedMessage, readMarks } from './agent/marks';
 import { type MessageParam, caller, failure } from './agent/model';
@@ -58,7 +61,7 @@ import ffmpegStatic from 'ffmpeg-static';
 import { filePeaks, soundPeaks } from './film/mix';
 import { voiceFilm } from './narration';
 import { speak, voicesOf } from './voice';
-import { pluginMark, voicePlugins } from './plugins/registry';
+import { agentPlugin, agentPlugins, pluginMark, voicePlugins } from './plugins/registry';
 import { pluginInstalls } from './plugins/installs';
 import { EXAMPLES } from './examples';
 import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
@@ -243,6 +246,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     /** The person's own Claude Code, started for this project on its first message to it, ended by Stop. */
     claude?: ClaudeSession;
     claudeSettings?: string;
+    /** The person's own ACP agent (ADR 0030), started for this project on its first message to it. */
+    acp?: AcpAgent;
     /** The Studio's tools for the outside agent's session (studio-mcp.ts), ended with it. */
     studioMcp?: StudioMcp;
     /**
@@ -285,7 +290,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     try {
       const saved = JSON.parse(await readFile(agentFile(state.project.path), 'utf8')) as Partial<AgentState>;
       state.agent = {
-        kind: saved.kind === 'codex' || saved.kind === 'claude' ? saved.kind : 'built-in',
+        // An agent whose plugin was uninstalled leaves the project on the built-in one.
+        kind: typeof saved.kind === 'string' && agentPlugin(saved.kind) ? saved.kind : 'built-in',
         ...(typeof saved.thread === 'string' ? { thread: saved.thread } : {}),
         items: Array.isArray(saved.items) ? saved.items : [],
       };
@@ -296,61 +302,73 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     return state.agent;
   }
 
-  /** Whether Codex is signed in, as its app-server last said, so Models need not start it on every look. */
   /** When Codex last said it is signed in; a sign-out is asked again every time, so a new sign-in shows at once. */
   let codexSignedInAt = 0;
   /** The models Codex offers, asked once while the app runs: its catalogue changes with Codex, not with the project. */
   let codexListed: AgentModel[] | null = null;
+  /** The models each ACP agent offered in its last session, by its id: an agent lists them only in a session. */
+  const acpListed = new Map<string, AgentModel[]>();
 
-  /** The person's own coding agents and where each stands, with the one thing to do about it. */
-  async function harnesses(): Promise<HarnessView[]> {
-    const found = await findCodex();
-    const codex: HarnessView = { kind: 'codex', name: 'Codex', state: 'missing', hint: 'Install Codex from OpenAI, then check again', link: CODEX_INSTALL };
-    if (found.state !== 'found')
-      return [
-        found.state === 'old'
-          ? { ...codex, state: 'old', version: found.version, hint: 'Update Codex from OpenAI to use it here', link: CODEX_INSTALL }
-          : codex,
-      ];
+  /** An agent plugin's view, before it is checked: its name, protocol and mark. */
+  const viewOf = (plugin: AgentManifest): Omit<HarnessView, 'state'> => ({ kind: plugin.id, name: plugin.name, protocol: plugin.protocol, mark: pluginMark(plugin) });
+
+  /** Codex found, and whether it is signed in, asked of a short-lived app-server in the home folder. */
+  async function codexReady(found: Extract<Found, { state: 'found' }>): Promise<boolean> {
     if (Date.now() - codexSignedInAt > 60_000) {
-      // A short-lived app-server, in the home folder, asked only whether there is a sign-in.
-      const server = open?.codex ?? (await startCodex(found.bin, app.getPath('home'), app.getVersion()));
+      const server = open?.codex ?? (await startCodex(found, app.getPath('home'), app.getVersion()));
       try {
         if (await signedIn(server)) codexSignedInAt = Date.now();
       } finally {
         if (server !== open?.codex) server.close();
       }
     }
-    return [
-      Date.now() - codexSignedInAt <= 60_000
-        ? { kind: 'codex', name: 'Codex', state: 'ready', version: found.version }
-        : { kind: 'codex', name: 'Codex', state: 'signed-out', version: found.version, hint: 'Sign in with your ChatGPT account' },
-    ];
+    return Date.now() - codexSignedInAt <= 60_000;
   }
 
-  /** The person's own Claude Code and where it stands; it signs in only in a terminal, with its own `claude auth login`. */
-  async function claudeHarness(): Promise<HarnessView> {
-    const found = await findClaude();
-    const claude: HarnessView = { kind: 'claude', name: 'Claude Code', state: 'missing', hint: 'Install Claude Code from Anthropic, then check again', link: CLAUDE_INSTALL };
+  /**
+   * One of the person's own coding agents and where it stands, with the one thing to do about it. Claude Code says
+   * whether it is signed in, Codex through its app-server; an ACP agent says so only by answering a turn.
+   */
+  async function harness(plugin: AgentManifest): Promise<HarnessView> {
+    const view = viewOf(plugin);
+    const found = await findAgent(plugin);
     if (found.state !== 'found')
-      return found.state === 'old' ? { ...claude, state: 'old', version: found.version, hint: 'Update Claude Code to use it here' } : claude;
-    return found.signedIn
-      ? { kind: 'claude', name: 'Claude Code', state: 'ready', version: found.version }
-      : { kind: 'claude', name: 'Claude Code', state: 'signed-out', version: found.version, hint: 'Run `claude auth login` in a terminal to sign in' };
+      return found.state === 'old'
+        ? { ...view, state: 'old', version: found.version, hint: `Update ${plugin.name} to use it here`, link: plugin.install }
+        : { ...view, state: 'missing', hint: `Install ${plugin.name}, then check again`, link: plugin.install };
+    const ready =
+      plugin.protocol === 'claude-stream' ? await claudeSignedIn(found) : plugin.protocol === 'codex-app-server' ? await codexReady(found) : true;
+    if (ready) return { ...view, state: 'ready', version: found.version };
+    return {
+      ...view,
+      state: 'signed-out',
+      version: found.version,
+      hint: plugin.protocol === 'codex-app-server' ? 'Sign in with your ChatGPT account' : `Run \`${plugin.signIn}\` in a terminal to sign in`,
+    };
   }
 
   let pendingChecks: Promise<HarnessView[]> | undefined;
-  function unavailable(kind: HarnessView['kind'], name: string, cause: unknown): HarnessView {
-    return { kind, name, state: 'unknown', hint: cause instanceof Error ? cause.message : String(cause) };
-  }
 
   async function agents(): Promise<Agents> {
-    pendingChecks ??= Promise.all([
-      harnesses().catch(e => [unavailable('codex', 'Codex', e)]),
-      claudeHarness().catch(e => unavailable('claude', 'Claude Code', e)),
-    ]).then(([codex, claude]) => [...codex, claude]).finally(() => { pendingChecks = undefined; });
+    pendingChecks ??= Promise.all(
+      agentPlugins().map((plugin) =>
+        harness(plugin).catch((cause): HarnessView => ({ ...viewOf(plugin), state: 'unknown', hint: cause instanceof Error ? cause.message : String(cause) })),
+      ),
+    ).finally(() => {
+      pendingChecks = undefined;
+    });
     const checked = await pendingChecks;
     return { current: open ? (await agentOf(open)).kind : 'built-in', harnesses: checked, settings: await providers().agentSettings() };
+  }
+
+  /** The installed agent `kind`, found ready to start, or what the person needs to do first. */
+  async function readyAgent(kind: AgentKind): Promise<{ plugin: AgentManifest; found: Extract<Found, { state: 'found' }> }> {
+    const plugin = agentPlugin(kind);
+    if (!plugin) throw new AgentProblem('This agent is not installed in the Studio. Install it in Settings, under Plugins.', 'setup');
+    const found = await findAgent(plugin);
+    if (found.state === 'old') throw new AgentProblem(`${plugin.name} is too old for the Studio. Update it to go on.`, 'setup');
+    if (found.state !== 'found') throw new AgentProblem(`${plugin.name} is not installed on this computer.`, 'setup');
+    return { plugin, found };
   }
 
   /** The folder whose film the preview scheme serves, while one is open. */
@@ -393,6 +411,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     working?.abort();
     open?.codex?.close();
     open?.claude?.close();
+    open?.acp?.close();
     open?.studioMcp?.close();
     for (const stage of stages) stage.close();
     if (release) releaseProject();
@@ -507,6 +526,32 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     }
   }
 
+  /**
+   * The file work an ACP agent asks of the Studio (ADR 0030): reading anything in the project, writing only its
+   * writable files, as the built-in agent may. A path elsewhere is refused, and nothing is written there.
+   */
+  function agentFiles(dir: string): FileService {
+    return {
+      async read(path, line, limit) {
+        if (placeIn(dir, path) === 'outside') throw new Refused(`The Studio reads only files in the project, not ${path}.`, -32602);
+        const text = await readFile(resolve(dir, path), 'utf8');
+        if (line === undefined && limit === undefined) return text;
+        const from = Math.max(0, (line ?? 1) - 1);
+        return text
+          .split('\n')
+          .slice(from, limit === undefined ? undefined : from + limit)
+          .join('\n');
+      },
+      async write(path, content) {
+        const where = placeIn(dir, path);
+        if (where !== 'project') throw new Refused(where === 'outside' ? `The Studio writes only files in the project, not ${path}.` : `${path} is one the agent may not change.`, -32602);
+        const full = resolve(dir, path);
+        await mkdir(dirname(full), { recursive: true });
+        await writeFile(full, content);
+      },
+    };
+  }
+
   /** Adds a turn's account to the project's usage log; a log that cannot be written is said, and the turn goes on. */
   async function logTurn(
     dir: string,
@@ -562,7 +607,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     state.lastTurn = undefined;
     let outcome: { ok: boolean; notice?: Notice; spent?: Spent };
     let checkpoint: string | undefined;
-    const name = agent.kind === 'claude' ? 'Claude Code' : 'Codex';
+    const name = agentPlugin(agent.kind)?.name ?? agent.kind;
     // What Codex asks leave to do is a card in the panel; its answer comes back through answerApproval.
     const ask = (asked: Omit<Approval, 'id'>) =>
       new Promise<ApprovalAnswer>((done) => {
@@ -623,12 +668,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const studioUrl = state.studioMcp.url;
       // The agent, started for the project if it is not: its session, and how a turn of it runs.
       let run: (signal: AbortSignal) => Promise<{ ok: boolean; notice?: Notice; spent: Spent }>;
-      if (agent.kind === 'claude') {
-        const found = await findClaude();
-        if (found.state !== 'found')
-          throw new AgentProblem(found.state === 'old' ? 'Claude Code is too old for the Studio. Update it to go on.' : 'Claude Code is not installed on this computer.', 'setup');
-        if (!found.signedIn) throw new AgentProblem('Claude Code is not signed in. Run `claude auth login` in a terminal, then send again.', 'sign-in');
-        const settings = (await providers().agentSettings()).claude;
+      const { plugin, found } = await readyAgent(agent.kind);
+      const settings = (await providers().agentSettings())[plugin.id] ?? { model: '', effort: '' };
+      if (plugin.protocol === 'claude-stream') {
+        if (!(await claudeSignedIn(found))) throw new AgentProblem(`${name} is not signed in. Run \`${plugin.signIn}\` in a terminal, then send again.`, 'sign-in');
         const savedSettings = JSON.stringify(settings);
         if (state.claude && state.claudeSettings !== savedSettings) {
           state.claude.close();
@@ -637,7 +680,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (!state.claude) {
           const resume = !!agent.thread;
           agent.thread ??= newClaudeSession();
-          const session = new ClaudeSession(found.bin, dir, claudeArgs(filmSkill(), studioUrl, { id: agent.thread, resume }, settings));
+          const session = new ClaudeSession(found, dir, claudeArgs(filmSkill(), studioUrl, { id: agent.thread, resume }, settings));
           state.claude = session;
           state.claudeSettings = savedSettings;
           // A session that ends (Stop, or Claude Code's own exit) is started again, resumed, for the next message.
@@ -647,20 +690,37 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         }
         const session = state.claude;
         run = (signal) => session.turn(content, emit, signal);
-      } else {
-        const found = await findCodex();
-        if (found.state !== 'found')
-          throw new AgentProblem(found.state === 'old' ? 'Codex is too old for the Studio. Update it to go on.' : 'Codex is not installed on this computer.', 'setup');
-        state.codex ??= await startCodex(found.bin, dir, app.getVersion());
+      } else if (plugin.protocol === 'codex-app-server') {
+        state.codex ??= await startCodex(found, dir, app.getVersion());
         const thread = (agent.thread = await openThread(state.codex, dir, filmSkill(), studioUrl, agent.thread));
         const codex = state.codex;
-        const [read, models, settings] = await Promise.all([
+        const [read, models] = await Promise.all([
           codex.request<{ config: Parameters<typeof codexChoice>[1] }>('config/read', { cwd: dir }),
           codexListed ?? codexModels(codex).then((listed) => (codexListed = listed)),
-          providers().agentSettings(),
         ]);
-        const choice = codexChoice(settings.codex, read.config, models);
+        const choice = codexChoice(settings, read.config, models);
         run = (signal) => codexTurn(codex, thread, codexInput(content), choice, emit, signal, ask, (path) => placeIn(dir, path));
+      } else {
+        if (!state.acp || state.acp.plugin.id !== plugin.id) {
+          state.acp?.close();
+          const started = await AcpAgent.start(plugin, found, dir, app.getVersion(), agentFiles(dir));
+          state.acp = started;
+          // An agent that ends (its own exit, or a stop it did not answer) is started again for the next message.
+          void started.rpc.ended.then(() => {
+            if (state.acp === started) delete state.acp;
+          });
+          // Its own settings may trust a folder holding the project, where it writes without asking (ADR 0030).
+          const trusted = await trustedFolder(plugin, dir);
+          if (trusted) emit({ type: 'text', text: `*${name} trusts ${trusted} in its own settings, so it may write files there without asking the Studio.*\n\n` });
+        }
+        const acp = state.acp;
+        // The project's session, gone on with; a new one when the conversation was cleared or a checkpoint restored.
+        if (!agent.thread || agent.thread !== acp.session) {
+          agent.thread = await acp.open(dir, filmSkill(), studioUrl, agent.thread);
+          acpListed.set(plugin.id, acp.choosing.models);
+        }
+        await acp.choose(settings);
+        run = (signal) => acp.turn(content, emit, signal, ask, (path) => placeIn(dir, path));
       }
       await saveAgent(dir, agent);
       const before = await noteFiles(dir);
@@ -846,7 +906,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
             ...agent.items.slice(0, turn.start),
             {
               kind: 'notice',
-              text: `The files are back as they were. ${agent.kind === 'claude' ? 'Claude Code' : 'Codex'} still remembers the turn you undid.`,
+              text: `The files are back as they were. ${agentPlugin(agent.kind)?.name ?? agent.kind} still remembers the turn you undid.`,
               error: false,
             },
           ];
@@ -977,11 +1037,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
 
     handle(CHANNELS.agents, () => agents());
     handle(CHANNELS.signInAgent, async (_event, kind: unknown) => {
-      if (kind !== 'codex') throw new Error('Choose an agent to sign in to.');
-      const found = await findCodex();
-      if (found.state !== 'found') throw new Error('Codex is not ready to sign in: Models says what it needs first.');
+      // Codex alone signs in through the Studio; every other agent signs in with its own command, in a terminal.
+      const plugin = agentPlugin(kind);
+      if (plugin?.protocol !== 'codex-app-server') throw new Error('Choose an agent to sign in to.');
+      const found = await findAgent(plugin);
+      if (found.state !== 'found') throw new Error(`${plugin.name} is not ready to sign in: Models says what it needs first.`);
       // Codex's own sign-in, in the person's browser; its server stays up until Codex says it is done.
-      const server = open?.codex ?? (await startCodex(found.bin, app.getPath('home'), app.getVersion()));
+      const server = open?.codex ?? (await startCodex(found, app.getPath('home'), app.getVersion()));
       try {
         await signInCodex(server, (url) => void shell.openExternal(url));
         codexSignedInAt = 0;
@@ -991,12 +1053,15 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       return agents();
     });
     handle(CHANNELS.agentModels, async (_event, kind: unknown) => {
-      if (kind === 'claude') return CLAUDE_MODELS;
-      if (kind !== 'codex') throw new Error('Choose an agent.');
+      const plugin = agentPlugin(kind);
+      if (!plugin) throw new Error('Choose an agent.');
+      if (plugin.models) return plugin.models;
+      // An ACP agent lists its models in a session: the last one's, none before the first.
+      if (plugin.protocol === 'acp') return acpListed.get(plugin.id) ?? [];
       if (codexListed) return codexListed;
-      const found = await findCodex();
-      if (found.state !== 'found') throw new Error('Codex is not ready: Models says what it needs first.');
-      const server = open?.codex ?? (await startCodex(found.bin, app.getPath('home'), app.getVersion()));
+      const found = await findAgent(plugin);
+      if (found.state !== 'found') throw new Error(`${plugin.name} is not ready: Models says what it needs first.`);
+      const server = open?.codex ?? (await startCodex(found, app.getPath('home'), app.getVersion()));
       try {
         return (codexListed = await codexModels(server));
       } finally {
@@ -1004,11 +1069,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
     });
     handle(CHANNELS.saveAgentSettings, async (_event, kind: unknown, settings: unknown) => {
-      if (kind !== 'claude' && kind !== 'codex') throw new Error('Choose an agent.');
       if (working) throw new Error('Finish the current turn before changing how the agent runs.');
       await providers().saveAgentSettings(kind, settings);
       // Claude Code takes its settings when it starts: the next message starts it again, resuming the session.
-      if (kind === 'claude') open?.claude?.close();
+      if (agentPlugin(kind)?.protocol === 'claude-stream') open?.claude?.close();
       return agents();
     });
     handle(CHANNELS.answerApproval, (_event, id: unknown, answer: unknown) => {
@@ -1019,7 +1083,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     });
     handle(CHANNELS.useAgent, async (_event, kind: unknown) => {
       const state = requireOpen();
-      if (kind !== 'built-in' && kind !== 'codex' && kind !== 'claude') throw new Error('Choose an agent.');
+      if (typeof kind !== 'string' || (kind !== 'built-in' && !agentPlugin(kind))) throw new Error('Choose an agent.');
       if (working || exporting) throw new Error('Finish the current task before changing the agent.');
       const outside = kind === 'built-in' ? undefined : (await agents()).harnesses.find((h) => h.kind === kind);
       if (outside && outside.state !== 'ready') throw new Error(`${outside.name} is not ready on this computer. Models says what it needs.`);
@@ -1030,9 +1094,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         state.lastTurn = undefined;
         state.codex?.close();
         state.claude?.close();
+        state.acp?.close();
         state.studioMcp?.close();
         delete state.codex;
         delete state.claude;
+        delete state.acp;
         delete state.studioMcp;
         await saveAgent(state.project.path, state.agent);
       }
@@ -1067,7 +1133,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const state = requireOpen();
       if (typeof text !== 'string' || !text.trim()) throw new Error('Write a message first.');
       const agent = await agentOf(state);
-      if (!working || agent.kind !== 'claude' || !state.claude?.steer([{ type: 'text', text: text.trim() }])) return false;
+      if (!working || agentPlugin(agent.kind)?.protocol !== 'claude-stream' || !state.claude?.steer([{ type: 'text', text: text.trim() }])) return false;
       agent.items = [...agent.items, { kind: 'user', text: text.trim(), marks: [] }];
       return true;
     });
@@ -1126,7 +1192,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (refs.length) content.push({ type: 'text', text: describeReferences(refs, typeof version === 'number' ? version : 0, locate) });
         if (!provider) {
           const outcome = await outsideTurn(state, agent, history, content, text.trim(), marks, refs, controller.signal);
-          const name = agent.kind === 'claude' ? 'Claude Code' : 'Codex';
+          const name = agentPlugin(agent.kind)?.name ?? agent.kind;
           tellWhenAway(outcome.ok ? `${name} finished its turn.` : `${name} stopped. See the conversation.`);
           return outcome;
         }

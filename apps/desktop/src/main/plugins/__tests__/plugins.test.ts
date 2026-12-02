@@ -74,7 +74,7 @@ describe('the manifests', () => {
   });
 
   it.each([
-    ['a kind there is no plugin of', { kind: 'protocol' }, 'kind must be voice, model or skill'],
+    ['a kind there is no plugin of', { kind: 'protocol' }, 'kind must be voice, model, skill or agent'],
     ['an id with capitals', { id: 'MiniMax' }, 'id must be'],
     ['code outside its folder', { main: '../index.js' }, 'main must be'],
     ['a host with a scheme', { hosts: ['https://api.minimax.io'] }, 'is not a host name'],

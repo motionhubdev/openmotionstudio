@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-01 — Kimi Code, Antigravity CLI and Gemini CLI as a project's agent, each a plugin
+
+- **What:** Every coding agent is now an agent plugin naming a protocol the Studio speaks: Claude Code and Codex on their own, and, new, Kimi Code (`kimi acp`), Antigravity CLI (`agy acp`) and Gemini CLI (`gemini --acp`) on the Agent Client Protocol, installed from Settings → Plugins → Local Agents. The Studio does an ACP agent's file work inside the project itself, gives it no terminal, puts each command it wants to run to you as a card, never sends its own commands (such as Kimi's `/yolo`), and says when the agent's own settings trust a folder holding the project, where it writes without asking. Each agent shows its own mark.
+- **Why:** Many people already use one of these agents; each now needs a manifest, not a module of its own (ADR 0030).
+- **Breaking:** None. Claude Code and Codex keep their settings, under the same names in `settings.json`.
+- **Upgrade:** Nothing. To use Kimi Code, Antigravity CLI or Gemini CLI, install its plugin in Settings → Plugins → Local Agents, then pick it at the top of the assistant. Gemini CLI no longer takes a personal Google sign-in: it needs a Gemini API key or a Code Assist Standard or Enterprise account.
+- **Refs:** `docs/adr/0030-a-coding-agent-is-a-plugin-on-a-protocol-the-studio-speaks.md`, `plugins/agent/`, `apps/desktop/src/main/agent/acp.ts`, `apps/desktop/src/main/agent/harness.ts`, `docs/tech/plugins.md`.
+
 ## 2026-12-01 — Messages float over the top of the window
 
 - **What:** "Settings saved." (providers, voices and the general preferences), a setting changed in another window, a preference that could not be saved, an export's result and errors show as one kind of toast over the window's top centre, fading in and out; one that only reports leaves by itself (Settings saved after 2.5 s), one that needs you stays until dismissed.

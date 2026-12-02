@@ -49,7 +49,6 @@ import { assetReference, carriesAsset, droppedAsset } from './assets-panel';
 import { reason } from './reason';
 import { type Pickable, ReferencePicker, matchPicks, mentionAt, pickables, useProjectFiles } from './reference-picker';
 import { ModelEffort, useAgentModels } from './settings';
-import { AgentLogo } from './agent-logo';
 import { ServiceMark } from './provider-logo';
 
 function apply(items: Row[], event: AgentEvent, before: FilmInfo | null): Row[] {
@@ -242,7 +241,7 @@ function AgentChip({
   onSettings,
   openRequest,
 }: Pick<Props, 'active' | 'providers' | 'onUseProvider' | 'agents' | 'onUseAgent' | 'onRefreshAgents' | 'onAgentSettings' | 'onSettings'> & { disabled: boolean; openRequest: number }) {
-  const { t: tr } = usePreferences();
+  const { t: tr, system } = usePreferences();
   const [picking, setPicking] = useState(false);
   useEffect(() => {
     if (!openRequest) return;
@@ -313,10 +312,10 @@ function AgentChip({
                 if (current !== harness.kind) onUseAgent(harness.kind);
               }}
             >
-              <AgentLogo kind={harness.kind} />
+              <ServiceMark mark={harness.mark} name={harness.name} />
               <span className="agent-row-text">
                 <strong>{harness.name}</strong>
-                <span>{harness.state === 'ready' ? tr("Your {0}{1} · its own sign-in", {0: harness.name, 1: harness.version ? ` ${harness.version}` : ''}) : tr(harness.hint ?? '')}</span>
+                <span>{harness.state === 'ready' ? tr("Your {0}{1} · its own sign-in", {0: harness.name, 1: harness.version ? ` ${harness.version}` : ''}) : system(harness.hint ?? '')}</span>
               </span>
             </button>
           ))}
@@ -366,7 +365,7 @@ function AgentChip({
           {own && chosen && (
             <span className="agent-menu-settings">
               {models ? (
-                <ModelEffort kind={own} models={models} value={chosen} onChange={(change) => onAgentSettings(own, { ...chosen, ...change })} />
+                <ModelEffort name={outside!.name} models={models} value={chosen} onChange={(change) => onAgentSettings(own, { ...chosen, ...change })} />
               ) : (
                 <span className="note">
                   <Loader size={12} className="spin" /> {tr("Asking")} {outside!.name} {tr("for its models…")}
@@ -516,6 +515,7 @@ export function Assistant({
   const { t: tr } = usePreferences();
   const [items, setItems] = useState<Row[]>([]);
   const current: AgentKind = agents?.current ?? 'built-in';
+  const currentProtocol = agents?.harnesses.find((h) => h.kind === current)?.protocol;
   /** A message waiting for the turn to end; `steer` stopped the turn for it. */
   const [queued, setQueued] = useState<{ text: string; steer: boolean } | null>(null);
   const [undoing, setUndoing] = useState(false);
@@ -692,7 +692,7 @@ export function Assistant({
       if (!text || marks.length || sending.length || queued) return;
       setDraft('');
       // Claude Code takes words mid-turn: they go in at once, and wait only when its turn has just ended.
-      if (!steer && current === 'claude') {
+      if (!steer && currentProtocol === 'claude-stream') {
         try {
           if (await window.studio.steerAgent(text)) {
             setItems((items) => [...items, { kind: 'user', text, marks: [] }]);
@@ -1040,7 +1040,7 @@ export function Assistant({
                   <small>{answered ?? tr("Not answered: the turn ended")}</small>
                 ) : (
                   <div className="ask-options">
-                    {(['once', 'session', 'deny'] as const).map((choice) => (
+                    {(approval.choices ?? (['once', 'session', 'deny'] as const)).map((choice) => (
                       <button
                         key={choice}
                         type="button"
@@ -1073,7 +1073,7 @@ export function Assistant({
                   <div className="ask-options">
                     {models && (
                       <button type="button" className="button primary" onClick={() => onSettings(current === 'built-in' ? undefined : current)}>
-                        {item.need === 'sign-in' && current === 'codex' ? tr("Sign in") : item.need === 'cap' ? tr("Change the cap") : tr("Open Models")}
+                        {item.need === 'sign-in' && currentProtocol === 'codex-app-server' ? tr("Sign in") : item.need === 'cap' ? tr("Change the cap") : tr("Open Models")}
                       </button>
                     )}
                     {(item.need === 'sign-in' || item.need === 'setup') && (
@@ -1337,7 +1337,7 @@ export function Assistant({
             working
               ? marks.length || sending.length
                 ? tr("Marks and references wait until the turn ends")
-                : current === 'claude'
+                : currentProtocol === 'claude-stream'
                   ? tr("Enter adds to the turn; Ctrl+Enter stops it and sends")
                   : tr("Enter sends when the turn ends; Ctrl+Enter stops it and sends")
               : marks.length

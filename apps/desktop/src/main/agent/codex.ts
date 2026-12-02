@@ -7,118 +7,25 @@
 // (allow once, for the session, or deny), except an edit inside the project's writable files, allowed, and one into
 // a protected path, refused. Nothing of the person's sign-in passes through here but whether there is one.
 
-import { type ChildProcess, spawn } from 'node:child_process';
 import type Anthropic from '@anthropic-ai/sdk';
-import type { AgentEvent, AgentModel, AgentSettings, Approval, ApprovalAnswer } from '../../shared/api';
+import type { AgentChoice, AgentEvent, AgentModel, Approval, ApprovalAnswer } from '../../shared/api';
 import { moment, question, summary } from './loop';
 import { NO_TOKENS, type Spent, addSpent, codexTokens } from '../usage';
-import { agentEnv } from './harness';
+import { type Launch, agentEnv } from './harness';
+import { type Params, Refused, RpcChild } from './rpc';
 import { STUDIO_TOOLS } from './studio-mcp';
 
 /** The name the Studio's MCP server has in a Codex session. */
 export const STUDIO_SERVER = 'open_motion_studio';
 
-type Params = Record<string, unknown>;
 type Notice = { text: string; error: boolean };
 
-/** A JSON-RPC connection to `codex app-server`: requests and their answers, notifications, and its requests of us. */
-export class AppServer {
-  private child: ChildProcess;
-  private next = 0;
-  private pending = new Map<number, { done(result: unknown): void; fail(error: Error): void }>();
-  private listeners = new Set<(method: string, params: Params) => void>();
-  private stderr = '';
-  /** Answers a request Codex makes of the Studio; one that throws is answered as an error. */
-  answer: (method: string, params: Params) => Promise<unknown> = async (method) => {
-    throw new Error(`The Studio does not answer ${method}.`);
-  };
-  readonly ended: Promise<void>;
-
-  constructor(bin: string, dir: string) {
-    this.child = spawn(bin, ['app-server'], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: agentEnv() });
-    let buffer = '';
-    this.child.stdout!.setEncoding('utf8');
-    this.child.stdout!.on('data', (chunk: string) => {
-      buffer += chunk;
-      for (let at = buffer.indexOf('\n'); at >= 0; at = buffer.indexOf('\n')) {
-        const line = buffer.slice(0, at).trim();
-        buffer = buffer.slice(at + 1);
-        if (line) this.receive(line);
-      }
-    });
-    // What Codex says on stderr is kept, short, for an error that needs it.
-    this.child.stderr!.on('data', (chunk: Buffer) => (this.stderr = (this.stderr + String(chunk)).slice(-2000)));
-    this.ended = new Promise((done) =>
-      this.child.on('close', () => {
-        for (const { fail } of this.pending.values()) fail(new Error(`Codex stopped. ${this.lastWords()}`.trim()));
-        this.pending.clear();
-        done();
-      }),
-    );
-    this.child.on('error', (error) => {
-      for (const { fail } of this.pending.values()) fail(error);
-      this.pending.clear();
-    });
-  }
-
-  /** The last line of Codex's own errors, without its colour codes. */
-  lastWords(): string {
-    return (this.stderr.replace(/\x1b\[[0-9;]*m/g, '').trim().split('\n').pop() ?? '').slice(0, 300);
-  }
-
-  private receive(line: string): void {
-    let message: { id?: number | string; method?: string; params?: Params; result?: unknown; error?: { message?: string } };
-    try {
-      message = JSON.parse(line);
-    } catch {
-      return;
-    }
-    if (message.method && message.id !== undefined) {
-      const id = message.id;
-      this.answer(message.method, message.params ?? {}).then(
-        (result) => this.write({ id, result }),
-        (error: unknown) => this.write({ id, error: { code: -32601, message: error instanceof Error ? error.message : String(error) } }),
-      );
-    } else if (message.method) {
-      for (const listener of this.listeners) listener(message.method, message.params ?? {});
-    } else if (typeof message.id === 'number' && this.pending.has(message.id)) {
-      const { done, fail } = this.pending.get(message.id)!;
-      this.pending.delete(message.id);
-      if (message.error) fail(new Error(message.error.message ?? 'Codex refused the request.'));
-      else done(message.result);
-    }
-  }
-
-  private write(message: object): void {
-    this.child.stdin!.write(`${JSON.stringify(message)}\n`);
-  }
-
-  request<T>(method: string, params: Params = {}): Promise<T> {
-    const id = ++this.next;
-    return new Promise<T>((done, fail) => {
-      this.pending.set(id, { done: done as (result: unknown) => void, fail });
-      this.write({ id, method, params });
-    });
-  }
-
-  notify(method: string, params?: Params): void {
-    this.write(params ? { method, params } : { method });
-  }
-
-  /** Listens to Codex's notifications until the returned function is called. */
-  on(listener: (method: string, params: Params) => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-
-  close(): void {
-    this.child.kill();
-  }
-}
+/** A JSON-RPC connection to `codex app-server`. */
+export type AppServer = RpcChild;
 
 /** Starts `codex app-server` in the project folder and introduces the Studio to it. */
-export async function startCodex(bin: string, dir: string, version: string): Promise<AppServer> {
-  const server = new AppServer(bin, dir);
+export async function startCodex(launch: Launch, dir: string, version: string): Promise<AppServer> {
+  const server = new RpcChild(launch.command, [...launch.prefix, 'app-server'], dir, agentEnv(), 'Codex');
   try {
     await Promise.race([
       server.request('initialize', {
@@ -267,7 +174,7 @@ export async function codexModels(server: AppServer): Promise<AgentModel[]> {
  * take falls back to the model's own.
  */
 export function codexChoice(
-  settings: AgentSettings['codex'],
+  settings: AgentChoice,
   config: { model?: unknown; model_reasoning_effort?: unknown },
   models: AgentModel[],
 ): { model: string; effort?: string } {
@@ -438,7 +345,7 @@ export function approvalFor(
       };
     }
     default:
-      throw new Error(`The Studio does not answer ${method}.`);
+      throw new Refused(`The Studio does not answer ${method}.`, -32601);
   }
 }
 

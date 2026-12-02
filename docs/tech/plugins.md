@@ -17,6 +17,7 @@ Built in five slices, each a commit that passes the gate and ships nothing half-
 | 2. Model presets (built) | `PRESETS` in `settings.tsx` | none (data) | none: `Providers.presets` |
 | 3. Model protocols (built, then moved back) | nothing: they are the Studio's own code | none | none |
 | 4. The skill (built) | `film/film.md` | none (data) | none |
+| 5. Coding agents (built, ADR 0030) | `harness.ts`'s places, Claude Code's models, `AgentKind` | none (data) | none: `AgentKind` is a plugin's id |
 
 Nothing a person's machine holds changes: `settings.json`, `keys.json`, a film's `voice="kind:name"` and a project's
 files read the same before and after every slice.
@@ -25,7 +26,7 @@ files read the same before and after every slice.
 
 - **Plugin**: a folder holding `oms.json` and the files it names. Its `id` is unique within its `kind`, and is the value
   people's files already hold (`openai` is a voice and a model preset: two plugins).
-- **Kind**: `voice` (code) or `model`, `skill` (data). A data plugin is read by the main process as data; a
+- **Kind**: `voice` (code) or `model`, `skill`, `agent` (data). A data plugin is read by the main process as data; a
   code plugin's script is only ever run in a page.
 - **Host**: what runs a code plugin. In the Studio, a sandboxed Electron page; in `oms`, a target in its headless Chrome.
 - **Bridge**: one `MessagePort` between the main process (or `oms`) and a plugin's page, carrying the messages typed in
@@ -274,12 +275,42 @@ stays where it is; its `film-format.md` is cut from `SKILL.md` when `oms` is pac
 Choosing among several skills (an explainer, a product demo) is a product decision not taken here: the kind lets it be
 made without moving code.
 
+### Agent (slice 5, built)
+
+A coding agent the person installed and signed in to themselves (ADR 0008, ADR 0030), as data. `agent/claude` and
+`agent/codex` are on their own protocols (`claude-stream`, `codex-app-server`); `agent/kimi`, `agent/antigravity` and
+`agent/gemini` on ACP (`acp`), the Studio's own code in `src/main/agent/`:
+
+```jsonc
+{
+  "manifest": 0, "kind": "agent", "id": "kimi", "version": "1.0.0", "name": "Kimi Code",
+  "icon": { "file": "icon.svg", "background": "#000000" }, "note": "Moonshot AI's coding agent", "order": 30,
+  "protocol": "acp",
+  "places": { "win32": ["~/.local/bin/kimi.exe"], "darwin": ["~/.local/bin/kimi"], "linux": ["~/.local/bin/kimi"] },
+  "args": ["acp"],                     // what starts its ACP server
+  "minVersion": "1.15.0",              // as `<program> --version` says it
+  "install": "https://moonshotai.github.io/kimi-cli/",
+  "signIn": "kimi login",              // the command the person runs in a terminal
+  "sessionApprovals": true,            // its "allow always" lasts only for the session
+  "translations": { "zh": { "Moonshot AI's coding agent": "月之暗面的编程智能体" } }
+}
+```
+
+A place starts at `~/`, an environment variable (`%LOCALAPPDATA%/agy/bin/agy.exe`) or the root, never goes back up a
+folder, and is passed over when its variable is not set; for an npm install it is a script and the node beside it
+(`{ "node": "%NVM_SYMLINK%/node.exe", "script": "%NVM_SYMLINK%/node_modules/@google/gemini-cli/bundle/gemini.js" }`).
+`args` are words (`acp`, `--acp`). `models` lists the models where the protocol does not (Claude Code's aliases and
+their efforts). `trust` names the files in which the agent's own settings trust folders (Antigravity CLI and Gemini CLI:
+`~/.gemini/trustedFolders.json`); a project inside one is said in its first turn. The person's settings for each agent
+are kept under its id in `settings.json`'s `agents`, as Claude Code's and Codex's already were. Claude Code and Codex
+are installed by default; Kimi Code, Antigravity CLI and Gemini CLI are optional.
+
 ## Installing and uninstalling (ADR 0029)
 
 The Studio's own plugins in `resources/plugins/` are its **catalogue**: what can be installed, inside the signed app.
 `plugins/catalogue.json`, copied there by the build, says which are **required** (the film skill) and which are
-**optional**, offered but not installed by default (the Kimi, Qwen and GLM presets); the rest are what v0.1 had built
-in. A plugin's **digest** is the SHA-256 over each of its files' path and SHA-256, in order of path (`digestOf`).
+**optional**, offered but not installed by default (the Kimi, Qwen and GLM presets, and the Kimi Code, Antigravity
+CLI and Gemini CLI agents); the rest are what v0.1 had built in. A plugin's **digest** is the SHA-256 over each of its files' path and SHA-256, in order of path (`digestOf`).
 
 - **Installing** copies a plugin's files into `userData/plugins/<kind>/<id>/`: into `.<id>-<uuid>` beside it, checked
   against the catalogue's digest, then renamed into place. **Uninstalling** removes that folder and adds
@@ -291,7 +322,7 @@ in. A plugin's **digest** is the SHA-256 over each of its files' path and SHA-25
   know is refused, and logged.
 - **What runs is what was checked**: the registry holds each plugin's files in memory and both hosts serve them from
   there (`pluginBytes`), never from disk after the check.
-- **Settings → Plugins** lists the catalogue in a tab a kind (voices, model presets, skills, each with how many of its
+- **Settings → Plugins** lists the catalogue in a tab a kind (voices, model presets, skills, local agents, each with how many of its
   plugins are installed), each plugin installed or not, with Install or Uninstall; a
   required one says it is part of the Studio. Uninstalling a voice the person set up asks first, then removes its
   settings and key with it (`workspace.ts`). A preset installed or uninstalled changes `Providers.presets` at once.

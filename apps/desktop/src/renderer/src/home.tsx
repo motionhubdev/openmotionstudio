@@ -34,7 +34,7 @@ import {
 import { MAX_BRIEF } from '../../shared/api';
 import type { AgentKind, Agents, Example, LibraryProject, Project, ProjectTask, Providers, VoiceKind, WorkspaceSettings } from '../../shared/api';
 import { Logo, Wordmark } from './logo';
-import { AgentLogo } from './agent-logo';
+import { ServiceMark } from './provider-logo';
 import { InstalledVersion } from './updates';
 import { HelpPage } from './help';
 import { SETTINGS_SECTIONS, Settings, type SettingsSection } from './settings';
@@ -45,7 +45,7 @@ import { timecode } from './preview';
 
 type Page = 'home' | 'projects' | 'templates' | 'help';
 /** What asks for Settings: a section to open on, or one of its panes (a coding agent, a voice provider). */
-export type SettingsTarget = { models?: boolean; workspace?: boolean; agent?: 'codex' | 'claude'; voice?: VoiceKind };
+export type SettingsTarget = { models?: boolean; workspace?: boolean; agent?: AgentKind; voice?: VoiceKind };
 
 /** The section of Settings a request opens on. */
 const sectionOf = (target: SettingsTarget): SettingsSection =>
@@ -288,10 +288,10 @@ function Onboarding({ workspace, agents, available, disabled, work, onSettings, 
                 {t('Model Providers')}
                 <ArrowRight size={15} />
               </button>
-              {(['codex', 'claude'] as const).map((kind) => (
-                <button key={kind} className="button" onClick={() => onSettings({ agent: kind })}>
-                  {kind === 'codex' ? 'Codex' : 'Claude Code'}
-                  <span className="badge">{t(agents?.harnesses.find((a) => a.kind === kind)?.state === 'ready' ? 'Ready' : 'Set up')}</span>
+              {agents?.harnesses.map((harness) => (
+                <button key={harness.kind} className="button" onClick={() => onSettings({ agent: harness.kind })}>
+                  {harness.name}
+                  <span className="badge">{t(harness.state === 'ready' ? 'Ready' : 'Set up')}</span>
                 </button>
               ))}
             </div>
@@ -642,7 +642,7 @@ export function Home({ providers, workspace, tasks, examples, busy, error, revis
   const model = providers?.providers.find((p) => p.id === providers.active && p.ready) ?? providers?.providers.find((p) => p.ready);
   const assistants = [
     ...(model ? [{ id: 'built-in' as const, name: `${model.model} · ${model.name}`, mark: <Bot size={14} /> }] : []),
-    ...(agents?.harnesses.filter((h) => h.state === 'ready').map((h) => ({ id: h.kind, name: h.name, mark: <AgentLogo kind={h.kind} /> })) ?? []),
+    ...(agents?.harnesses.filter((h) => h.state === 'ready').map((h) => ({ id: h.kind, name: h.name, mark: <ServiceMark mark={h.mark} name={h.name} /> })) ?? []),
   ];
   const active = tasks
     .filter((task) => task.status === 'waiting' || task.status === 'running')

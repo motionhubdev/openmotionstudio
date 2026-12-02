@@ -1,7 +1,7 @@
 // A plugin's oms.json, read and checked (docs/tech/plugins.md, "The manifest"): what it may say, and the settings a
 // person gives it checked against what it says. Pure: no disk, no Electron, so oms and the tests use it as it is.
 
-import { MANIFEST_VERSION, type AnyManifest, type ModelManifest, type PluginIcon, type PluginSetting, type SkillManifest, type VoiceCapability, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
+import { MANIFEST_VERSION, type AgentManifest, type AgentPlace, type AnyManifest, type ModelManifest, type PluginIcon, type PluginSetting, type SkillManifest, type VoiceCapability, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
 
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** A host a plugin names: a lowercase name with a dot, or `*.` and one. No scheme, path, port or address. */
@@ -32,6 +32,7 @@ export function readManifest(json: unknown, where: string): AnyManifest {
   try {
     if (json && typeof json === 'object' && (json as { kind?: unknown }).kind === 'model') return checkModel(json as Record<string, unknown>);
     if (json && typeof json === 'object' && (json as { kind?: unknown }).kind === 'skill') return checkSkill(json as Record<string, unknown>);
+    if (json && typeof json === 'object' && (json as { kind?: unknown }).kind === 'agent') return checkAgent(json as Record<string, unknown>);
     return check(json);
   } catch (error) {
     if (error instanceof Refusal) throw new Error(`${where}/oms.json: ${error.message}.`);
@@ -43,7 +44,7 @@ function check(json: unknown): VoiceManifest {
   if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Refusal('it is not an object');
   const m = json as Record<string, unknown>;
   if (m.manifest !== MANIFEST_VERSION) throw new Refusal(`manifest must be ${MANIFEST_VERSION}`);
-  if (m.kind !== 'voice') throw new Refusal('kind must be voice, model or skill');
+  if (m.kind !== 'voice') throw new Refusal('kind must be voice, model, skill or agent');
   if (typeof m.id !== 'string' || !ID.test(m.id)) throw new Refusal('id must be lowercase letters, digits and dashes');
   if (typeof m.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(m.version)) throw new Refusal('version must be as 1.0.0');
   const name = text(m.name, 'name', 60);
@@ -139,6 +140,78 @@ function checkModel(m: Record<string, unknown>): ModelManifest {
   if (!Object.hasOwn(zh, note)) throw new Refusal(`note "${note}" has no Chinese in translations.zh`);
   const mark = icon(m.icon);
   return { manifest: MANIFEST_VERSION, kind: 'model', id: m.id, version: m.version, name, ...(mark ? { icon: mark } : {}), note, order: m.order, protocol: m.protocol, baseUrl, model: m.model, images: m.images, translations: { zh: zh as Record<string, string> } };
+}
+
+/** A path a place may name: from the home folder (`~/`), an environment variable (`%NAME%`) or the root, never back up. */
+function placePath(value: unknown, field: string): string {
+  const path = text(value, field, 300);
+  if (!/^(~\/|%[A-Za-z_][A-Za-z0-9_]*%[\\/]|\/)/.test(path) || /(^|[\\/])\.\.([\\/]|$)/.test(path)) throw new Refusal(`${field} must start at ~/, an environment variable or the root`);
+  return path;
+}
+
+/** A coding agent: data only, naming a protocol the Studio speaks and where its vendor installs it. */
+function checkAgent(m: Record<string, unknown>): AgentManifest {
+  if (m.manifest !== MANIFEST_VERSION) throw new Refusal(`manifest must be ${MANIFEST_VERSION}`);
+  if (typeof m.id !== 'string' || !ID.test(m.id)) throw new Refusal('id must be lowercase letters, digits and dashes');
+  if (typeof m.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(m.version)) throw new Refusal('version must be as 1.0.0');
+  const name = text(m.name, 'name', 60);
+  const note = text(m.note, 'note', 80);
+  if (typeof m.order !== 'number' || !Number.isInteger(m.order)) throw new Refusal('order must be a whole number');
+  if (m.protocol !== 'claude-stream' && m.protocol !== 'codex-app-server' && m.protocol !== 'acp') throw new Refusal('protocol must be claude-stream, codex-app-server or acp');
+  const given = m.places as Record<string, unknown> | undefined;
+  if (!given || typeof given !== 'object') throw new Refusal('places must say where it is on win32, darwin and linux');
+  const places = {} as AgentManifest['places'];
+  for (const platform of ['win32', 'darwin', 'linux'] as const) {
+    const list = given[platform];
+    if (!Array.isArray(list)) throw new Refusal(`places.${platform} must list places`);
+    places[platform] = list.map((place, i): AgentPlace => {
+      const field = `places.${platform}[${i}]`;
+      if (typeof place === 'string') return placePath(place, field);
+      const pair = place as Record<string, unknown> | null;
+      if (!pair || typeof pair !== 'object') throw new Refusal(`${field} must be a path, or a node and a script`);
+      return { node: placePath(pair.node, `${field}.node`), script: placePath(pair.script, `${field}.script`) };
+    });
+  }
+  if (!Array.isArray(m.args) || m.args.some((a) => typeof a !== 'string' || !/^[\w-][\w.=-]{0,40}$/.test(a))) throw new Refusal('args must be words, as acp or --acp');
+  if (m.protocol === 'acp' && !m.args.length) throw new Refusal('args must say how it starts its ACP server');
+  if (typeof m.minVersion !== 'string' || !/^\d+\.\d+\.\d+$/.test(m.minVersion)) throw new Refusal('minVersion must be as 1.0.0');
+  const install = text(m.install, 'install', 300);
+  if (!install.startsWith('https://')) throw new Refusal('install must be an https address');
+  const signIn = text(m.signIn, 'signIn', 80);
+  if (m.sessionApprovals !== undefined && typeof m.sessionApprovals !== 'boolean') throw new Refusal('sessionApprovals must be true or false');
+  if (m.trust !== undefined && !Array.isArray(m.trust)) throw new Refusal('trust must list files');
+  const trust = ((m.trust as unknown[] | undefined) ?? []).map((file, i) => placePath(file, `trust[${i}]`));
+  if (m.models !== undefined && !Array.isArray(m.models)) throw new Refusal('models must list models');
+  const models = ((m.models as unknown[] | undefined) ?? []).map((raw, i) => {
+    const model = raw as Record<string, unknown> | null;
+    const efforts = model?.efforts;
+    if (!Array.isArray(efforts) || efforts.some((e) => typeof e !== 'string' || !/^[a-z]{1,20}$/.test(e))) throw new Refusal(`models[${i}].efforts must list efforts`);
+    return { id: text(model?.id, `models[${i}].id`, 80), name: text(model?.name, `models[${i}].name`, 80), efforts: efforts as string[] };
+  });
+  const zh = (m.translations as { zh?: unknown } | undefined)?.zh;
+  if (!zh || typeof zh !== 'object' || Array.isArray(zh) || Object.values(zh).some((v) => typeof v !== 'string')) throw new Refusal('translations.zh must map English to Chinese');
+  if (!Object.hasOwn(zh, note)) throw new Refusal(`note "${note}" has no Chinese in translations.zh`);
+  const mark = icon(m.icon);
+  return {
+    manifest: MANIFEST_VERSION,
+    kind: 'agent',
+    id: m.id,
+    version: m.version,
+    name,
+    ...(mark ? { icon: mark } : {}),
+    note,
+    order: m.order,
+    protocol: m.protocol,
+    places,
+    args: m.args as string[],
+    minVersion: m.minVersion,
+    install,
+    signIn,
+    ...(m.sessionApprovals ? { sessionApprovals: true } : {}),
+    ...(trust.length ? { trust } : {}),
+    ...(models.length ? { models } : {}),
+    translations: { zh: zh as Record<string, string> },
+  };
 }
 
 function setting(raw: unknown, field: string, translated: (value: string, field: string) => string): PluginSetting {

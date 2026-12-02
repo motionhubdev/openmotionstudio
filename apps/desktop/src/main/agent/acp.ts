@@ -1,0 +1,499 @@
+// The person's own coding agent through the Agent Client Protocol (ADR 0030): JSON-RPC 2.0, one message a line, over
+// the stdio of a child started in the project folder, as its plugin says to start it (`kimi acp`, `agy acp`,
+// `gemini --acp`). The Studio declares its file service (fs/read_text_file, fs/write_text_file) and no terminal, opens
+// (or goes on with) the project's session with the Studio's MCP server as its only one and the film's skill as an
+// appended system prompt, or the session's first message where the agent offers none, and runs a turn as the panel's
+// events. What the agent asks leave to do is answered as Codex's is: a Studio tool allowed, a change inside the
+// project allowed, one into a protected path or outside the project refused, anything else a card. Nothing of the
+// person's sign-in passes through here.
+
+import type Anthropic from '@anthropic-ai/sdk';
+import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
+import type { AgentChoice, AgentEvent, AgentModel, Approval, ApprovalAnswer, NoticeNeed } from '../../shared/api';
+import { NO_TOKENS, type Spent } from '../usage';
+import type { Place } from './codex';
+import { AgentProblem, type Launch, agentEnv } from './harness';
+import { moment, question, summary } from './loop';
+import { type Params, Refused, RpcChild, RpcError } from './rpc';
+import { STUDIO_TOOLS } from './studio-mcp';
+
+/** The name the Studio's MCP server has in an ACP session. */
+export const ACP_STUDIO_SERVER = 'open_motion_studio';
+
+/** The version of ACP the Studio speaks. */
+const PROTOCOL_VERSION = 1;
+
+/** How long a stopped turn may take to say it stopped before its agent is ended. */
+const STOP_MS = 10_000;
+
+type Block = Anthropic.Beta.BetaContentBlockParam;
+type Notice = { text: string; error: boolean; need?: NoticeNeed };
+
+/** What the Studio does with the files an agent asks it to read or write: inside the project only (workspace.ts). */
+export interface FileService {
+  read(path: string, line?: number, limit?: number): Promise<string>;
+  write(path: string, content: string): Promise<void>;
+}
+
+/** An ACP config option, as `session/new` lists it: a select whose options may be grouped. */
+interface ConfigOption {
+  id: string;
+  category?: string;
+  type?: string;
+  currentValue?: unknown;
+  options?: ({ value: unknown; name?: string } | { group?: string; name?: string; options?: { value: unknown; name?: string }[] })[];
+}
+
+/** The values of a select option, its groups flattened. */
+function choicesOf(option: ConfigOption | undefined): { value: string; name: string }[] {
+  return (option?.options ?? []).flatMap((entry) =>
+    'options' in entry && Array.isArray(entry.options)
+      ? entry.options.flatMap((o) => (typeof o.value === 'string' ? [{ value: o.value, name: o.name ?? o.value }] : []))
+      : 'value' in entry && typeof entry.value === 'string'
+        ? [{ value: entry.value, name: entry.name ?? entry.value }]
+        : [],
+  );
+}
+
+/**
+ * How a session chooses its model and effort: through config options (ACP's own way, by their category) where the
+ * agent lists them, else through `session/set_model` and the `models` list some agents send instead.
+ */
+export interface Choosing {
+  models: AgentModel[];
+  model?: { configId: string } | { setModel: true };
+  effort?: { configId: string };
+  current: { model?: string; effort?: string };
+}
+
+/** What a session's answer says of its models and efforts. */
+export function choosingOf(opened: Params): Choosing {
+  const config = (Array.isArray(opened.configOptions) ? opened.configOptions : []) as ConfigOption[];
+  const modelOption = config.find((o) => o.category === 'model');
+  const effortOption = config.find((o) => o.category === 'thought_level');
+  const efforts = choicesOf(effortOption).map((c) => c.value);
+  if (modelOption) {
+    return {
+      models: choicesOf(modelOption).map((c) => ({ id: c.value, name: c.name, efforts })),
+      model: { configId: modelOption.id },
+      ...(effortOption ? { effort: { configId: effortOption.id } } : {}),
+      current: {
+        ...(typeof modelOption.currentValue === 'string' ? { model: modelOption.currentValue } : {}),
+        ...(typeof effortOption?.currentValue === 'string' ? { effort: effortOption.currentValue } : {}),
+      },
+    };
+  }
+  const listed = opened.models as { availableModels?: { modelId?: unknown; name?: unknown }[]; currentModelId?: unknown } | undefined;
+  const models = (listed?.availableModels ?? []).flatMap((m) =>
+    typeof m.modelId === 'string' ? [{ id: m.modelId, name: typeof m.name === 'string' ? m.name : m.modelId, efforts }] : [],
+  );
+  return {
+    models,
+    ...(models.length ? { model: { setModel: true as const } } : {}),
+    ...(effortOption ? { effort: { configId: effortOption.id } } : {}),
+    current: {
+      ...(typeof listed?.currentModelId === 'string' ? { model: listed.currentModelId } : {}),
+      ...(typeof effortOption?.currentValue === 'string' ? { effort: effortOption.currentValue } : {}),
+    },
+  };
+}
+
+/** An ACP tool call, as `session/update` and `session/request_permission` carry it. */
+interface ToolCall {
+  toolCallId?: string;
+  title?: string;
+  /** Not in ACP: some agents name the tool itself (Antigravity's `mcp_open_motion_studio_ping`). */
+  name?: string;
+  kind?: string;
+  status?: string;
+  content?: { type?: string; path?: string; oldText?: string | null; newText?: string; content?: { type?: string; text?: string } }[];
+  locations?: { path?: string }[];
+  rawInput?: unknown;
+}
+
+/** The Studio tool a call is, if it is one: by its title or name, bare or as its MCP server prefixes it. */
+export function studioTool(call: ToolCall): string | undefined {
+  const words = [call.title, call.name].filter((w): w is string => typeof w === 'string').map((w) => w.replace(/^Run /, '').trim());
+  return STUDIO_TOOLS.find((tool) =>
+    words.some((w) => w === tool || w.endsWith(`${ACP_STUDIO_SERVER}_${tool}`) || w.endsWith(`${ACP_STUDIO_SERVER}__${tool}`)),
+  );
+}
+
+/** Every path a tool call names: its diffs', its locations' and its input's. */
+export function pathsOf(call: ToolCall): string[] {
+  const input = (call.rawInput ?? {}) as Record<string, unknown>;
+  const named = [input.path, input.Path, input.file_path, input.filePath].filter((p): p is string => typeof p === 'string');
+  const paths = [
+    ...(call.content ?? []).flatMap((c) => (c.type === 'diff' && typeof c.path === 'string' ? [c.path] : [])),
+    ...(call.locations ?? []).flatMap((l) => (typeof l.path === 'string' ? [l.path] : [])),
+    ...named,
+  ];
+  return [...new Set(paths)];
+}
+
+const EDITS = ['edit', 'delete', 'move'];
+
+/** A tool call's kind, or, where the agent leaves it out (Kimi Code), what its title says it is. */
+export function kindOf(call: ToolCall): string | undefined {
+  if (call.kind) return call.kind;
+  const title = call.title ?? call.name ?? '';
+  if (/^(Shell|Bash|run_command)\b/i.test(title)) return 'execute';
+  if (/^(Write|Edit|StrReplace)/i.test(title)) return 'edit';
+  if (/^Read/i.test(title)) return 'read';
+  if (/^(Glob|Grep|Search)/i.test(title)) return 'search';
+  return undefined;
+}
+
+/**
+ * What the Studio answers a permission an agent asks: at once, or by the person's answer on a card. A Studio tool is
+ * allowed; a change whose every path is in the project is allowed, and one touching a protected path or the world
+ * outside is refused, since the Studio writes nothing there either; a read in the project is allowed; anything else
+ * (a command, the web, a path it does not name) is a card.
+ */
+export function permissionFor(
+  params: Params,
+  plugin: Pick<AgentManifest, 'name' | 'sessionApprovals'>,
+  place: (path: string) => Place,
+): { answer: unknown } | { ask: Omit<Approval, 'id'>; answer(choice: ApprovalAnswer | 'cancelled'): unknown } {
+  const options = (Array.isArray(params.options) ? params.options : []) as { optionId?: string; kind?: string }[];
+  const pick = (...kinds: string[]) => {
+    for (const kind of kinds) {
+      const found = options.find((o) => o.kind === kind && typeof o.optionId === 'string');
+      if (found) return { outcome: { outcome: 'selected', optionId: found.optionId } };
+    }
+    return { outcome: { outcome: 'cancelled' } };
+  };
+  const allow = () => pick('allow_once', 'allow_always');
+  const refuse = () => pick('reject_once', 'reject_always');
+  const call = (params.toolCall ?? {}) as ToolCall;
+  if (studioTool(call)) return { answer: allow() };
+  const paths = pathsOf(call);
+  const where = paths.map(place);
+  const kind = kindOf(call);
+  const changes = EDITS.includes(kind ?? '') || (call.content ?? []).some((c) => c.type === 'diff');
+  if (changes && paths.length) {
+    return { answer: where.every((w) => w === 'project') ? allow() : refuse() };
+  }
+  if ((kind === 'read' || kind === 'search') && paths.length && where.every((w) => w !== 'outside')) return { answer: allow() };
+  const forSession = plugin.sessionApprovals === true && options.some((o) => o.kind === 'allow_always');
+  const title =
+    kind === 'execute' ? `${plugin.name} asks to run a command` : kind === 'fetch' ? `${plugin.name} asks to reach the web` : `${plugin.name} asks to use a tool`;
+  const input = call.rawInput === undefined ? '' : JSON.stringify(call.rawInput, null, 1).slice(0, 600);
+  return {
+    ask: {
+      title,
+      detail: [call.title, ...paths].filter(Boolean).join('\n') || input || 'a tool',
+      ...(forSession ? {} : { choices: ['once', 'deny'] as ApprovalAnswer[] }),
+    },
+    answer: (choice) =>
+      choice === 'cancelled'
+        ? { outcome: { outcome: 'cancelled' } }
+        : choice === 'deny'
+          ? refuse()
+          : choice === 'session' && forSession
+            ? pick('allow_always')
+            : allow(),
+  };
+}
+
+/** The person's message as ACP content: their words, and their frames as images where the agent reads them. */
+export function acpPrompt(content: Block[], images: boolean): Params[] {
+  const text = content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n\n');
+  const pictures = content.flatMap((block) =>
+    block.type === 'image' && block.source.type === 'base64' ? [{ type: 'image', mimeType: block.source.media_type, data: block.source.data }] : [],
+  );
+  return [{ type: 'text', text }, ...(images ? pictures : [])];
+}
+
+/** Where a turn's translation is: whether text has been said, whether it is thinking, and each tool call's name. */
+export interface AcpReading {
+  said: boolean;
+  thinking: boolean;
+  /** Whether the agent said or did anything at all this turn. */
+  heard: boolean;
+  tools: Map<string, string>;
+}
+
+/** A tool call as the panel names it, so it folds and reads as the built-in agent's. */
+function asStudioTool(call: ToolCall): { name: string; summary: string; input: unknown } {
+  const studio = studioTool(call);
+  const input = call.rawInput ?? {};
+  if (studio) return { name: studio, summary: summary(studio, input), input };
+  const path = pathsOf(call)[0] ?? '';
+  const title = call.title ?? call.name ?? 'a tool';
+  switch (kindOf(call)) {
+    case 'read':
+      return { name: 'read_file', summary: `Reading ${path || 'a file'}`, input };
+    case 'edit':
+      return { name: 'edit_file', summary: `Editing ${path || 'a file'}`, input };
+    case 'search':
+      return { name: 'list_files', summary: `Searching for ${title}`, input };
+    case 'execute':
+      return { name: 'run_command', summary: `Running ${title}`, input };
+    default:
+      return { name: call.name ?? title, summary: title, input };
+  }
+}
+
+/** What one of an ACP agent's `session/update`s means to the panel. */
+export function translateAcp(update: Params, reading: AcpReading): AgentEvent[] {
+  const kind = update.sessionUpdate;
+  if (kind === 'agent_message_chunk') {
+    const text = (update.content as { type?: string; text?: string } | undefined)?.text;
+    if (!text) return [];
+    reading.heard = true;
+    const wasThinking = reading.thinking;
+    reading.thinking = false;
+    const lead = reading.said && wasThinking ? '\n\n' : '';
+    reading.said = true;
+    return [{ type: 'text', text: lead + text }];
+  }
+  if (kind === 'agent_thought_chunk') {
+    reading.heard = true;
+    if (reading.thinking) return [];
+    reading.thinking = true;
+    return [{ type: 'phase', phase: 'thinking' }];
+  }
+  if (kind === 'tool_call') {
+    const call = update as ToolCall;
+    const id = String(call.toolCallId ?? '');
+    if (!id) return [];
+    reading.heard = true;
+    reading.thinking = true;
+    const tool = asStudioTool(call);
+    reading.tools.set(id, tool.name);
+    const ask = question(tool.name, tool.input);
+    return [
+      { type: 'phase', phase: tool.name === 'check' ? 'checking' : tool.name === 'edit_file' ? 'editing' : 'reviewing' },
+      { type: 'tool', id, name: tool.name, summary: tool.summary, at: moment(tool.name, tool.input), ...(ask ? { ask } : {}) },
+    ];
+  }
+  if (kind === 'tool_call_update') {
+    const call = update as ToolCall;
+    const id = String(call.toolCallId ?? '');
+    if (!reading.tools.has(id) || (call.status !== 'completed' && call.status !== 'failed')) return [];
+    reading.tools.delete(id);
+    const text = (call.content ?? [])
+      .flatMap((c) => (c.type === 'content' && c.content?.type === 'text' && c.content.text ? [c.content.text] : c.type === 'diff' && c.path ? [`Changed ${c.path}`] : []))
+      .join('\n');
+    return [{ type: 'tool-result', id, ok: call.status === 'completed', text: text.slice(0, 2000) }];
+  }
+  return [];
+}
+
+/** How a turn ended, from its stop reason: nothing to say when it went well. */
+export function stopNotice(reason: unknown, name: string): Notice | undefined {
+  if (reason === 'max_tokens') return { text: `${name} stopped: its answer reached its longest.`, error: true };
+  if (reason === 'max_turn_requests') return { text: `${name} stopped after the most steps it takes in a turn. Send a message to let it go on.`, error: false };
+  if (reason === 'refusal') return { text: `${name} refused to go on with this turn.`, error: true };
+  return undefined;
+}
+
+/** The first word of a message, when it is one of the agent's own commands (`/yolo`), which the Studio never sends. */
+export function agentCommand(text: string, commands: Set<string>): string | undefined {
+  const word = /^\s*\/([\w-]+)/.exec(text)?.[1];
+  return word && commands.has(word) ? word : undefined;
+}
+
+/**
+ * A running ACP agent for one project: its connection, what it offers, and the project's session once opened. Its
+ * turns run one at a time.
+ */
+export class AcpAgent {
+  /** The agent's own commands, as it last listed them. */
+  readonly commands = new Set<string>();
+  session?: string;
+  choosing: Choosing = { models: [], current: {} };
+  /** The skill still to go with the session's first message, where the agent takes no system prompt. */
+  private skillToSend?: string;
+  private updates = new Set<(update: Params) => void>();
+
+  private constructor(
+    readonly rpc: RpcChild,
+    readonly plugin: AgentManifest,
+    private readonly caps: Params,
+  ) {
+    rpc.on((method, params) => {
+      if (method !== 'session/update' || (this.session && params.sessionId !== this.session)) return;
+      const update = (params.update ?? {}) as Params;
+      if (update.sessionUpdate === 'available_commands_update' && Array.isArray(update.availableCommands)) {
+        this.commands.clear();
+        for (const command of update.availableCommands as { name?: unknown }[]) if (typeof command.name === 'string') this.commands.add(command.name);
+      }
+      if (update.sessionUpdate === 'config_option_update' && Array.isArray(update.configOptions)) {
+        this.choosing = { ...choosingOf({ configOptions: update.configOptions }), current: this.choosing.current };
+      }
+      for (const listener of this.updates) listener(update);
+    });
+  }
+
+  /** Starts the agent in the project folder and introduces the Studio to it. */
+  static async start(plugin: AgentManifest, launch: Launch, dir: string, version: string, files: FileService): Promise<AcpAgent> {
+    const rpc = new RpcChild(launch.command, [...launch.prefix, ...plugin.args], dir, agentEnv(), plugin.name, true);
+    try {
+      const init = await Promise.race([
+        rpc.request<{ protocolVersion?: unknown; agentCapabilities?: Params }>('initialize', {
+          protocolVersion: PROTOCOL_VERSION,
+          clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false },
+          clientInfo: { name: 'open-motion-studio', title: 'OpenMotionStudio', version },
+        }),
+        rpc.ended.then(() => {
+          throw new Error(`${plugin.name} did not start. ${rpc.lastWords()}`.trim());
+        }),
+      ]);
+      if (init.protocolVersion !== PROTOCOL_VERSION) throw new Error(`${plugin.name} speaks another version of ACP than the Studio.`);
+      const agent = new AcpAgent(rpc, plugin, init.agentCapabilities ?? {});
+      agent.serve(files);
+      return agent;
+    } catch (error) {
+      rpc.close();
+      throw error;
+    }
+  }
+
+  /** The agent's requests of the Studio, but permissions (asked during a turn): its file work, inside the project. */
+  private serve(files: FileService): void {
+    this.rpc.answer = async (method, params) => {
+      if (method === 'fs/read_text_file') {
+        return { content: await files.read(String(params.path), typeof params.line === 'number' ? params.line : undefined, typeof params.limit === 'number' ? params.limit : undefined) };
+      }
+      if (method === 'fs/write_text_file') {
+        if (typeof params.content !== 'string') throw new Refused('No content to write.', -32602);
+        await files.write(String(params.path), params.content);
+        return null;
+      }
+      if (method === 'session/request_permission') return this.ask(params);
+      throw new Refused(`The Studio does not answer ${method}.`, -32601);
+    };
+  }
+
+  /** Answers a permission asked outside a turn: no one is there to answer it, so it is cancelled. */
+  private ask: (params: Params) => Promise<unknown> = async () => ({ outcome: { outcome: 'cancelled' } });
+
+  /** Whether the agent appends a system prompt the Studio gives it. */
+  private get takesSystemPrompt(): boolean {
+    return !!(this.caps.sessionCapabilities as Params | undefined)?.systemPrompt;
+  }
+
+  /**
+   * The project's session: the one it had, gone on with (`session/resume`, else `session/load`), or a new one; either
+   * way with the Studio's MCP server, since it has a new address each run.
+   */
+  async open(dir: string, skill: string, studioUrl: string, thread?: string): Promise<string> {
+    const mcpServers = [{ type: 'http', name: ACP_STUDIO_SERVER, url: studioUrl, headers: [] }];
+    const systemPrompt = this.takesSystemPrompt ? { systemPrompt: { mode: 'append', content: [{ type: 'text', text: skill }] } } : {};
+    const sessions = (this.caps.sessionCapabilities ?? {}) as Params;
+    const how = sessions.resume ? 'session/resume' : this.caps.loadSession ? 'session/load' : null;
+    try {
+      if (thread && how) {
+        // A load replays the session as updates: none of them is this turn's.
+        const opened = await this.rpc.request<Params>(how, { sessionId: thread, cwd: dir, mcpServers, ...systemPrompt });
+        this.session = thread;
+        this.choosing = choosingOf(opened ?? {});
+        return thread;
+      }
+    } catch (error) {
+      if (error instanceof RpcError && error.code === -32000) throw new AgentProblem(`${this.plugin.name} is not signed in. Run \`${this.plugin.signIn}\` in a terminal, then send again.`, 'sign-in');
+      // A session the agent no longer has: a new one, below.
+    }
+    let opened: Params & { sessionId?: unknown };
+    try {
+      opened = await this.rpc.request<Params & { sessionId?: unknown }>('session/new', { cwd: dir, mcpServers, ...systemPrompt });
+    } catch (error) {
+      if (error instanceof RpcError && error.code === -32000)
+        throw new AgentProblem(`${this.plugin.name} cannot start a session: ${error.message} Sign in with \`${this.plugin.signIn}\` in a terminal, then send again.`, 'sign-in');
+      throw error;
+    }
+    if (typeof opened.sessionId !== 'string') throw new Error(`${this.plugin.name} did not open a session.`);
+    this.session = opened.sessionId;
+    this.choosing = choosingOf(opened);
+    if (!this.takesSystemPrompt) this.skillToSend = skill;
+    return opened.sessionId;
+  }
+
+  /** Makes the session run on the person's model and effort, where they chose one and it is not already so. */
+  async choose(choice: AgentChoice): Promise<void> {
+    const sessionId = this.session!;
+    const { model, effort, current } = this.choosing;
+    if (choice.model && choice.model !== current.model && model) {
+      await this.rpc.request('configId' in model ? 'session/set_config_option' : 'session/set_model', 'configId' in model ? { sessionId, configId: model.configId, value: choice.model } : { sessionId, modelId: choice.model });
+      current.model = choice.model;
+    }
+    if (choice.effort && choice.effort !== current.effort && effort) {
+      await this.rpc.request('session/set_config_option', { sessionId, configId: effort.configId, value: choice.effort });
+      current.effort = choice.effort;
+    }
+  }
+
+  /**
+   * Runs one turn: the person's message in, the agent's work out through `emit`, until the prompt's answer. Stopping
+   * cancels the turn. Never throws: a failure ends the turn with a notice.
+   */
+  async turn(
+    content: Block[],
+    emit: (event: AgentEvent) => void,
+    signal: AbortSignal,
+    ask: (approval: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>,
+    place: (path: string) => Place,
+  ): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
+    const name = this.plugin.name;
+    const spent: Spent = { tokens: NO_TOKENS, calls: 0, ...(this.choosing.current.model ? { model: this.choosing.current.model } : {}) };
+    const words = content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n');
+    const command = agentCommand(words, this.commands);
+    if (command) return { ok: false, notice: { text: `The Studio does not send ${name}'s own commands, such as /${command}. Say what you want in words.`, error: true }, spent };
+    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map() };
+    const listener = (update: Params) => {
+      for (const event of translateAcp(update, reading)) emit(event);
+    };
+    this.updates.add(listener);
+    this.ask = async (params) => {
+      const decided = permissionFor(params, this.plugin, place);
+      if (!('ask' in decided)) return decided.answer;
+      reading.heard = true;
+      const choice = await ask(decided.ask);
+      return decided.answer(signal.aborted ? 'cancelled' : choice);
+    };
+    const sessionId = this.session!;
+    let ending: ReturnType<typeof setTimeout> | undefined;
+    const cancel = () => {
+      this.rpc.notify('session/cancel', { sessionId });
+      // An agent that does not say it stopped is ended: the next message starts it again on the same session.
+      ending = setTimeout(() => this.close(), STOP_MS);
+    };
+    signal.addEventListener('abort', cancel);
+    let notice: Notice | undefined;
+    try {
+      emit({ type: 'phase', phase: 'thinking' });
+      const prompt = acpPrompt(content, (this.caps.promptCapabilities as Params | undefined)?.image === true);
+      const skill = this.skillToSend;
+      const result = await Promise.race([
+        this.rpc.request<{ stopReason?: unknown }>('session/prompt', {
+          sessionId,
+          prompt: skill ? [{ type: 'text', text: `Follow these instructions for the whole of this session.\n\n${skill}` }, ...prompt] : prompt,
+        }),
+        this.rpc.ended.then(() => {
+          throw new Error(signal.aborted ? 'Stopped.' : `${name} stopped during the turn. ${this.rpc.lastWords()}`.trim());
+        }),
+      ]);
+      if (skill) this.skillToSend = undefined;
+      notice = stopNotice(result.stopReason, name);
+      // A turn that ends having said and done nothing is one the agent could not run: a lapsed sign-in, most often,
+      // which some agents only write to their own log.
+      if (!notice && !reading.heard && result.stopReason !== 'cancelled' && !signal.aborted)
+        notice = { text: `${name} ended the turn without a word. If its sign-in has lapsed, run \`${this.plugin.signIn}\` in a terminal, then send again.`, error: true, need: 'sign-in' };
+    } catch (error) {
+      notice = signal.aborted ? undefined : { text: error instanceof Error ? error.message : String(error), error: true };
+    } finally {
+      clearTimeout(ending);
+      this.updates.delete(listener);
+      this.ask = async () => ({ outcome: { outcome: 'cancelled' } });
+      signal.removeEventListener('abort', cancel);
+    }
+    if (signal.aborted && !notice) notice = { text: 'Stopped.', error: false };
+    return { ok: !notice?.error && !signal.aborted, notice, spent };
+  }
+
+  close(): void {
+    this.rpc.close();
+  }
+}

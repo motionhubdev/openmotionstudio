@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentModel } from '../../../shared/api';
 import {
@@ -14,7 +15,8 @@ import {
   turnEnd,
   type Reading,
 } from '../codex';
-import { agentEnv, atLeast, codexPlaces, versionOf } from '../harness';
+import { agentEnv, atLeast, launchesOf, versionOf } from '../harness';
+import { agentPlugin } from '../../plugins/registry';
 import { STUDIO_TOOLS } from '../studio-mcp';
 
 vi.mock('electron', () => ({}));
@@ -75,8 +77,11 @@ describe('a turn of Codex, as the panel tells it', () => {
 
 describe('finding Codex', () => {
   it('looks only where OpenAI installs it', () => {
-    expect(codexPlaces('win32', 'C:/Users/me', { LOCALAPPDATA: 'C:/Users/me/AppData/Local' })[0]).toMatch(/OpenAI.Codex.bin.codex\.exe$/);
-    expect(codexPlaces('darwin', '/Users/me', {})).toContain('/opt/homebrew/bin/codex');
+    const codex = agentPlugin('codex')!;
+    expect(launchesOf(codex, 'win32', 'C:/Users/me', { LOCALAPPDATA: 'C:/Users/me/AppData/Local' })[0]!.command).toMatch(/OpenAI.Codex.bin.codex\.exe$/);
+    expect(launchesOf(codex, 'darwin', '/Users/me', {}).map((l) => l.command)).toContain(join('/opt/homebrew/bin/codex'));
+    // A place naming a variable that is not set is passed over.
+    expect(launchesOf(codex, 'win32', 'C:/Users/me', {})).toEqual([]);
   });
 
   it('reads and compares its version', () => {

@@ -111,8 +111,60 @@ export interface SkillManifest {
   file: string;
 }
 
+/** The protocols a coding agent is driven through: the Studio's own code, not plugins (ADR 0030). */
+export type AgentProtocol = 'claude-stream' | 'codex-app-server' | 'acp';
+
+/**
+ * Where an agent's installer puts it: a program, or a Node script and the node beside it (an npm install). `~/` starts
+ * at the home folder and `%NAME%` is an environment variable; a place naming one that is not set is passed over.
+ */
+export type AgentPlace = string | { node: string; script: string };
+
+/** A model an agent takes, named in its plugin where its protocol does not list them (Claude Code's aliases). */
+export interface AgentManifestModel {
+  id: string;
+  name: string;
+  efforts: string[];
+}
+
+/**
+ * A coding agent the person installed and signed in to themselves (ADR 0008, ADR 0030), as data: where its vendor's
+ * installer puts it, the version the Studio was tested with, and the protocol it is driven through.
+ */
+export interface AgentManifest {
+  manifest: typeof MANIFEST_VERSION;
+  kind: 'agent';
+  id: string;
+  version: string;
+  /** A product name: never translated. */
+  name: string;
+  icon?: PluginIcon;
+  note: string;
+  order: number;
+  protocol: AgentProtocol;
+  /** Where it is looked for, on each platform, in order; never along PATH or in a project. */
+  places: Record<'win32' | 'darwin' | 'linux', AgentPlace[]>;
+  /** What starts it speaking an ACP server (`acp`, `--acp`); Claude Code's and Codex's modules give their own. */
+  args: string[];
+  /** The oldest version the Studio was tested with, as `<program> --version` says it. */
+  minVersion: string;
+  /** The vendor's own page for installing or updating it. */
+  install: string;
+  /** The command the person runs in a terminal to sign in. */
+  signIn: string;
+  /** ACP: an "allow always" the agent offers lasts only for the session, so the Studio offers "for this session". */
+  sessionApprovals?: boolean;
+  /**
+   * ACP: files in which the agent's own settings trust folders to be written without asking (Gemini's
+   * `trustedFolders.json`, a map of folders, or a settings file's `trustedWorkspaces`): a project inside one is said.
+   */
+  trust?: string[];
+  models?: AgentManifestModel[];
+  translations: { zh: Record<string, string> };
+}
+
 /** Every plugin the registry reads. */
-export type AnyManifest = VoiceManifest | ModelManifest | SkillManifest;
+export type AnyManifest = VoiceManifest | ModelManifest | SkillManifest | AgentManifest;
 
 /** A plugin's string as the person reads it: its Chinese when the interface is Chinese and the plugin has one. */
 export const pluginText = (plugin: { translations: { zh: Record<string, string> } }, text: string, chinese: boolean): string =>

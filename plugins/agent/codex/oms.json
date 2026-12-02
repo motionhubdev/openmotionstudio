@@ -1,0 +1,28 @@
+{
+  "manifest": 0,
+  "kind": "agent",
+  "id": "codex",
+  "version": "1.0.0",
+  "name": "Codex",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#000000"
+  },
+  "note": "OpenAI's coding agent",
+  "order": 20,
+  "protocol": "codex-app-server",
+  "places": {
+    "win32": ["%LOCALAPPDATA%/Programs/OpenAI/Codex/bin/codex.exe"],
+    "darwin": ["~/.local/bin/codex", "/opt/homebrew/bin/codex", "/usr/local/bin/codex"],
+    "linux": ["~/.local/bin/codex", "/usr/local/bin/codex"]
+  },
+  "args": [],
+  "minVersion": "0.167.0",
+  "install": "https://developers.openai.com/codex",
+  "signIn": "codex login",
+  "translations": {
+    "zh": {
+      "OpenAI's coding agent": "OpenAI 的编程智能体"
+    }
+  }
+}

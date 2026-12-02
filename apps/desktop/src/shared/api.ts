@@ -70,16 +70,26 @@ export interface MotionDetail {
 export type { Protocol } from '../../../../plugins/sdk/plugin';
 
 /** A model provider as the renderer sees it: never its key. */
-/** Which agent a project talks to: the built-in one on the active provider, or the person's own Codex or Claude Code (ADR 0008). */
-export type AgentKind = 'built-in' | 'codex' | 'claude';
+/**
+ * Which agent a project talks to: `built-in`, the Studio's own on the active provider, or the id of an installed agent
+ * plugin, the person's own coding agent (ADR 0008, ADR 0030), as `claude`, `codex` or `kimi`.
+ */
+export type AgentKind = string;
+
+import type { AgentProtocol } from '../../../../plugins/sdk/plugin';
+export type { AgentProtocol };
 
 /** Where a person's own coding agent stands: not installed, too old, installed but not signed in, or ready. */
 export type HarnessState = 'unknown' | 'missing' | 'old' | 'signed-out' | 'ready';
 
 /** A person's own coding agent as the composer and Models show it. */
 export interface HarnessView {
-  kind: Exclude<AgentKind, 'built-in'>;
+  /** Its plugin's id. */
+  kind: AgentKind;
   name: string;
+  /** How the Studio drives it, which decides what the panel offers (Claude Code takes words mid-turn). */
+  protocol: AgentProtocol;
+  mark: PluginMark | null;
   state: HarnessState;
   version?: string;
   /** What to do about a state that is not ready, in a few words. */
@@ -92,17 +102,17 @@ export interface HarnessView {
  * How the person runs their own coding agents, kept in the app's settings.json. An empty string leaves the choice to
  * the agent itself (its own default model or effort).
  */
-export interface AgentSettings {
-  claude: {
-    /** An alias (`opus`, `sonnet`…) or a full model name. */
-    model: string;
-    effort: string;
-    /** The model Claude Code turns to when its own is overloaded. */
-    fallbackModel: string;
-    /** The most a turn may spend, in US dollars (`--max-budget-usd`); null for no cap. */
-    budgetUsd: number | null;
-  };
-  codex: { model: string; effort: string };
+export type AgentSettings = Record<AgentKind, AgentChoice>;
+
+/** How the person runs one coding agent. */
+export interface AgentChoice {
+  /** A model the agent offers, or for Claude Code an alias (`opus`, `sonnet`…) or a full model name. */
+  model: string;
+  effort: string;
+  /** Claude Code: the model it turns to when its own is overloaded. */
+  fallbackModel?: string;
+  /** Claude Code: the most a turn may spend, in US dollars (`--max-budget-usd`); null for no cap. */
+  budgetUsd?: number | null;
 }
 
 /** A voice provider a film's lines can be spoken through (ADR 0012): a voice plugin's id (ADR 0028), as `azure`. */
@@ -110,7 +120,7 @@ export type VoiceKind = string;
 
 /** A plugin as Settings lists it (ADR 0029). */
 export interface PluginListing {
-  kind: 'voice' | 'model' | 'skill';
+  kind: 'voice' | 'model' | 'skill' | 'agent';
   id: string;
   /** A product name, never translated. */
   name: string;
@@ -422,6 +432,8 @@ export interface Approval {
   /** The command, the paths or the permissions, as the agent gave them. */
   detail: string;
   reason?: string;
+  /** The answers offered, where not all three: an agent that keeps no answer for the session is offered once and deny. */
+  choices?: ApprovalAnswer[];
 }
 
 /** The person's answer to an approval: this once, for the rest of the session, or not. */

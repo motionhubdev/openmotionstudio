@@ -6,7 +6,6 @@ import { SystemMessage, Translated, usePreferences } from './preferences';
 import { UpdateSettings } from './updates';
 import { flushSync } from 'react-dom';
 import { Dialog } from './dialog';
-import { AgentLogo } from './agent-logo';
 import { Select } from './select';
 import { ArrowLeft, Check, ExternalLink, Folder, KeyRound, Loader, Plus, RefreshCw, Volume2 } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
@@ -14,6 +13,7 @@ import type {
   Marked,
   PluginListing,
   AgentModel,
+  AgentChoice,
   AgentSettings,
   Agents,
   HarnessState,
@@ -249,59 +249,65 @@ const effortsOf = (models: AgentModel[], model: string) =>
  * (`freeModel`) its model is typed, with the aliases offered.
  */
 export function ModelEffort({
-  kind,
+  name,
   models,
   value,
   onChange,
   freeModel = false,
 }: {
-  kind: OutsideKind;
+  /** The agent's name, as its default is called. */
+  name: string;
   models: AgentModel[];
   value: { model: string; effort: string };
   onChange(change: { model?: string; effort?: string }): void;
   freeModel?: boolean;
 }) {
   const { t, t: tr } = usePreferences();
-  const own = kind === 'claude' ? 'Claude Code' : 'Codex';
   const efforts = effortsOf(models, value.model);
   return (
     <>
       <label>
         {tr("Model")}
-        <Select aria-label={tr("Model")} editable={freeModel} className={freeModel ? 'mono' : ''} value={value.model} placeholder={tr("{0}'s default", {0: own})} onValueChange={model => onChange({ model })} options={[
+        <Select aria-label={tr("Model")} editable={freeModel} className={freeModel ? 'mono' : ''} value={value.model} placeholder={tr("{0}'s default", {0: name})} onValueChange={model => onChange({ model })} options={[
           { value: '', label: t('Default') },
           ...models.map(model => ({ value: model.id, label: model.name })),
           ...(value.model && !models.some(model => model.id === value.model) ? [{ value: value.model, label: value.model }] : []),
         ]} />
       </label>
-      <label>
-        <Translated text="Effort" />
-        <Select aria-label={t('Effort')} value={value.effort} onValueChange={effort => onChange({ effort })} options={[
-          { value: '', label: t('Default') },
-          ...efforts.map(effort => ({ value: effort, label: tr(effort) })),
-          ...(value.effort && !efforts.includes(value.effort) ? [{ value: value.effort, label: value.effort }] : []),
-        ]} />
-      </label>
+      {/* An agent that takes no effort of the Studio's choosing (its models say none) is not offered one. */}
+      {(efforts.length > 0 || value.effort) && (
+        <label>
+          <Translated text="Effort" />
+          <Select aria-label={t('Effort')} value={value.effort} onValueChange={effort => onChange({ effort })} options={[
+            { value: '', label: t('Default') },
+            ...efforts.map(effort => ({ value: effort, label: tr(effort) })),
+            ...(value.effort && !efforts.includes(value.effort) ? [{ value: value.effort, label: value.effort }] : []),
+          ]} />
+        </label>
+      )}
     </>
   );
 }
 
-/** How a ready coding agent runs: its model and effort, and for Claude Code its fallback model and cap per turn. */
-function AgentSettingsFields<K extends OutsideKind>({
-  kind,
+/**
+ * How a ready coding agent runs: its model and effort, and for Claude Code its fallback model and cap per turn. Claude
+ * Code takes a full model name as well as its aliases, so its model is typed, with the aliases offered.
+ */
+function AgentSettingsFields({
+  harness,
   value,
   onChange,
 }: {
-  kind: K;
-  value: AgentSettings[K];
-  onChange(next: AgentSettings[K]): void;
+  harness: HarnessView;
+  value: AgentChoice;
+  onChange(next: AgentChoice): void;
 }) {
   const { t: tr } = usePreferences();
-  const { models, error } = useAgentModels(kind);
-  const claude = kind === 'claude' ? (value as AgentSettings['claude']) : null;
+  const { models, error } = useAgentModels(harness.kind);
+  const claude = harness.protocol === 'claude-stream';
   return (
     <div className="fields">
-      <ModelEffort kind={kind} models={models ?? []} value={value} freeModel={kind === 'claude'} onChange={(change) => onChange({ ...value, ...change })} />
+      <ModelEffort name={harness.name} models={models ?? []} value={value} freeModel={claude} onChange={(change) => onChange({ ...value, ...change })} />
       {claude && (
         <>
           <label>
@@ -310,9 +316,9 @@ function AgentSettingsFields<K extends OutsideKind>({
               type="text"
               className="mono"
               list="claude-models"
-              value={claude.fallbackModel}
+              value={value.fallbackModel ?? ''}
               placeholder={tr("None")}
-              onChange={(e) => onChange({ ...claude, fallbackModel: e.target.value } as AgentSettings[K])}
+              onChange={(e) => onChange({ ...value, fallbackModel: e.target.value })}
             />
             <span className="hint">{tr("When its own model is overloaded.")}</span>
           </label>
@@ -322,13 +328,16 @@ function AgentSettingsFields<K extends OutsideKind>({
               type="number"
               min="0.01"
               step="0.5"
-              value={claude.budgetUsd ?? ''}
+              value={value.budgetUsd ?? ''}
               placeholder={tr("No cap")}
-              onChange={(e) => onChange({ ...claude, budgetUsd: e.target.value === '' ? null : Number(e.target.value) } as AgentSettings[K])}
+              onChange={(e) => onChange({ ...value, budgetUsd: e.target.value === '' ? null : Number(e.target.value) })}
             />
             <span className="hint">{tr("A turn stops when it has spent this much.")}</span>
           </label>
         </>
+      )}
+      {harness.protocol === 'acp' && !models?.length && !error && (
+        <p className="hint wide">{tr("{0} lists its models once a project has talked to it.", { 0: harness.name })}</p>
       )}
       {error && <p className="hint wide"><SystemMessage text={error} error /></p>}
     </div>
@@ -348,12 +357,14 @@ function AgentPane({
   onAgents(agents: Agents): void;
   onClose(): void;
 }) {
-  const { t: tr } = usePreferences();
+  const { t: tr, system } = usePreferences();
   const [busy, setBusy] = useState<'checking' | 'signing-in' | 'saving' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState(settings[harness.kind]);
+  const [draft, setDraft] = useState<AgentChoice>(settings[harness.kind] ?? { model: '', effort: '' });
   const [dismissedStatus, setDismissedStatus] = useState(false);
   const [saved, setSaved] = useState(false);
+  // Codex alone signs in through the Studio; every other agent with its own command, in a terminal.
+  const signsInHere = harness.protocol === 'codex-app-server';
   async function act(kind: 'checking' | 'signing-in' | 'saving') {
     setDismissedStatus(false);
     setBusy(kind);
@@ -392,17 +403,19 @@ function AgentPane({
       ) : (
       <p className="note">
         {harness.state === 'ready'
-          ? tr("Your own {0}, on its own sign-in and plan. Pick it for a project at the top of the assistant; the Studio gives it the film's tools and asks you before it goes beyond its sandbox.", {0: harness.name})
+          ? harness.protocol === 'acp'
+            ? tr("Your own {0}, on its own sign-in and plan. Pick it for a project at the top of the assistant; the Studio gives it the film's tools, does its file work inside the project and asks you before it runs a command.", {0: harness.name})
+            : tr("Your own {0}, on its own sign-in and plan. Pick it for a project at the top of the assistant; the Studio gives it the film's tools and asks you before it goes beyond its sandbox.", {0: harness.name})
           : harness.state === 'signed-out'
-            ? harness.kind === 'codex'
+            ? signsInHere
               ? tr("{0} is installed. Sign in through it: your browser opens its sign-in, and the Studio never sees your account's credentials.", {0: harness.name})
-              : tr("{0} is installed. {1}: it signs in on its own, and the Studio never sees your account's credentials.", {0: harness.name, 1: tr(harness.hint ?? '')})
-            : tr("{0}. The Studio looks for it where its installer puts it, never in a project.", {0: tr(harness.hint ?? '')})}
+              : tr("{0} is installed. {1}: it signs in on its own, and the Studio never sees your account's credentials.", {0: harness.name, 1: system(harness.hint ?? '')})
+            : tr("{0}. The Studio looks for it where its installer puts it, never in a project.", {0: system(harness.hint ?? '')})}
       </p>
       )}
       {harness.state === 'ready' && (
         <AgentSettingsFields
-          kind={harness.kind}
+          harness={harness}
           value={draft}
           onChange={(next) => {
             setDraft(next);
@@ -413,7 +426,9 @@ function AgentPane({
       {busy === 'signing-in' && <p className="note">{tr("Finish signing in in your browser; this waits for it.")}</p>}
       {saved && (
         <p className="test good" role="status">
-          {harness.kind === 'claude' ? tr("Saved. Claude Code starts on it at your next message, in the same conversation.") : tr("Saved. Codex runs on it from your next message.")}
+          {harness.protocol === 'claude-stream'
+            ? tr("Saved. {0} starts on it at your next message, in the same conversation.", {0: harness.name})
+            : tr("Saved. {0} runs on it from your next message.", {0: harness.name})}
         </p>
       )}
       {error && (
@@ -430,7 +445,7 @@ function AgentPane({
             {harness.state === 'old' ? tr("Update") : tr("Install")} {harness.name}
           </a>
         )}
-        {harness.state === 'signed-out' && harness.kind === 'codex' && (
+        {harness.state === 'signed-out' && signsInHere && (
           <button type="button" className="button primary" disabled={busy !== null} onClick={() => void act('signing-in')}>
             {busy === 'signing-in' && <Loader size={14} className="spin" />}
             {tr("Sign in")}
@@ -623,6 +638,7 @@ const PLUGIN_KINDS: [PluginListing['kind'], string][] = [
   ['voice', 'Voice Services'],
   ['model', 'Model presets'],
   ['skill', 'Skills'],
+  ['agent', 'Local Agents'],
 ];
 
 /**
@@ -1140,7 +1156,7 @@ export function Settings({
                       setShown(h.kind);
                     }}
                   >
-                    <AgentLogo kind={h.kind} />
+                    <ServiceMark mark={h.mark} name={h.name} />
                     <span className="who">
                       <strong>{h.name}</strong>
                       <span className="mono">{h.version ? `${tr(STATES[h.state])} · ${h.version}` : tr(STATES[h.state])}</span>

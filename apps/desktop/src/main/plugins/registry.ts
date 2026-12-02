@@ -4,7 +4,7 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AnyManifest, ModelManifest, SkillManifest, VoiceManifest } from '../../../../../plugins/sdk/plugin';
+import type { AgentManifest, AnyManifest, ModelManifest, SkillManifest, VoiceManifest } from '../../../../../plugins/sdk/plugin';
 import type { PluginMark } from '../../shared/api';
 import { readManifest } from './manifest';
 
@@ -124,6 +124,12 @@ export function requireVoice(id: unknown): VoiceManifest {
   if (!found) throw new Error(`Not a voice provider: ${String(id)}. The Studio speaks through ${voicePlugins().map((p) => p.name).join(', ')}.`);
   return found;
 }
+
+/** The coding agents installed, in their order (ADR 0030). */
+export const agentPlugins = (): AgentManifest[] => current().plugins.filter((p): p is AgentManifest => p.kind === 'agent');
+
+/** The installed coding agent `id`, if there is one. */
+export const agentPlugin = (id: unknown): AgentManifest | undefined => agentPlugins().find((p) => p.id === id);
 
 /** The skills, by id. */
 export const skillPlugins = (): SkillManifest[] => current().plugins.filter((p): p is SkillManifest => p.kind === 'skill');
