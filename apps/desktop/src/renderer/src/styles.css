@@ -4882,7 +4882,22 @@ kbd {
   gap: 10px;
 }
 
-/* An agent or service that cannot run: dimmed, why on its second line, and a set-up pill where the chevron would be. */
+/* An agent or service that cannot run: no control itself, on the ground below the menu's sheet, dimmed, why on its
+   second line, and only its set-up pill acts; so what can run stands out. */
+.agent-menu .agent-entry.unusable {
+  display: flex;
+  margin: 2px 0;
+  padding: 8px 10px;
+  border-radius: var(--r-control);
+  background: var(--bg);
+  cursor: default;
+}
+
+.agent-menu .agent-entry.unusable .agent-row-text span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .agent-menu .agent-entry.unusable .provider-logo {
   opacity: 0.45;
 }
@@ -4893,15 +4908,18 @@ kbd {
 
 .agent-menu .entry-setup {
   flex: none;
+  flex-direction: row;
   padding: 3px 10px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  color: var(--text) !important;
-  font-size: 11px !important;
+  background: var(--sheet);
+  color: var(--text);
+  font-size: 11px;
 }
 
-.agent-menu .agent-entry.unusable:hover .entry-setup {
+.agent-menu .entry-setup:hover {
   border-color: var(--text2);
+  background: var(--sheet);
 }
 
 .agent-menu .entry-warning {

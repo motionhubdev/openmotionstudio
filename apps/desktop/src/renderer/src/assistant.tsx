@@ -320,6 +320,45 @@ function AgentChip({
     return '';
   };
 
+  /**
+   * One entry of the menu's first level. One that can run is a row to open its details; one that cannot is no control
+   * at all, dimmed on a darker ground with why on its second line, and only its set-up button acts: so what can run
+   * stands out.
+   */
+  const entry = (e: { id: string; mark: ProviderView['mark']; name: string; usable: boolean; checked: boolean; line: string; warning?: boolean; onOpen(): void; onSetUp(): void }) => {
+    const body = (
+      <>
+        <ServiceMark mark={e.mark} name={e.name} />
+        <span className="agent-row-text">
+          <strong>{e.name}</strong>
+          <span className={e.warning ? 'entry-warning' : ''}>{e.line}</span>
+        </span>
+      </>
+    );
+    return e.usable ? (
+      <button key={e.id} type="button" role="menuitemradio" aria-checked={e.checked} className="agent-entry" data-entry={e.id} onClick={e.onOpen}>
+        {body}
+        {e.checked && <Check size={14} className="entry-check" aria-hidden="true" />}
+        <ChevronRight size={14} className="entry-next" aria-hidden="true" />
+      </button>
+    ) : (
+      <span key={e.id} className="agent-entry unusable" data-entry={e.id} role="none">
+        {body}
+        <button
+          type="button"
+          role="menuitem"
+          className="entry-setup"
+          onClick={() => {
+            open(false);
+            e.onSetUp();
+          }}
+        >
+          {tr("Set up")}
+        </button>
+      </span>
+    );
+  };
+
   return (
     <span className="agent-picker">
       <button
@@ -344,71 +383,36 @@ function AgentChip({
           {!detail ? (
             <>
               {/* The first level: coding agents and model services alike. One that can run opens its details; one that
-                  cannot says why, and its row goes to where it is set up. */}
+                  cannot says why, and only its set-up button acts. */}
               {agents?.harnesses.map((h) => {
-                const usable = h.state === 'ready';
                 const choice = agents.settings[h.kind];
-                return (
-                  <button
-                    key={h.kind}
-                    type="button"
-                    role={usable ? 'menuitemradio' : 'menuitem'}
-                    aria-checked={usable ? current === h.kind : undefined}
-                    className={`agent-entry${usable ? '' : ' unusable'}`}
-                    data-entry={h.kind}
-                    onClick={() => (usable ? setDetail({ agent: h.kind }) : (open(false), onSettings({ agent: h.kind })))}
-                  >
-                    <ServiceMark mark={h.mark} name={h.name} />
-                    <span className="agent-row-text">
-                      <strong>{h.name}</strong>
-                      <span>
-                        {usable
-                          ? [agentModelName(h.kind, choice?.model ?? '') || tr("Default model"), choice?.effort ? tr(choice.effort) : ''].filter(Boolean).join(' · ')
-                          : tr(ENTRY_STATES[h.state])}
-                      </span>
-                    </span>
-                    {usable ? (
-                      <>
-                        {current === h.kind && <Check size={14} className="entry-check" aria-hidden="true" />}
-                        <ChevronRight size={14} className="entry-next" aria-hidden="true" />
-                      </>
-                    ) : (
-                      <span className="entry-setup">{tr("Set up")}</span>
-                    )}
-                  </button>
-                );
+                return entry({
+                  id: h.kind,
+                  mark: h.mark,
+                  name: h.name,
+                  usable: h.state === 'ready',
+                  checked: current === h.kind,
+                  line:
+                    h.state === 'ready'
+                      ? [agentModelName(h.kind, choice?.model ?? '') || tr("Default model"), choice?.effort ? tr(choice.effort) : ''].filter(Boolean).join(' · ')
+                      : tr(ENTRY_STATES[h.state]),
+                  onOpen: () => setDetail({ agent: h.kind }),
+                  onSetUp: () => onSettings({ agent: h.kind }),
+                });
               })}
-              {providers.map((p) => {
-                const usable = p.ready || p.needsModel;
-                const inUse = current === 'built-in' && p.id === active?.id;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    role={usable ? 'menuitemradio' : 'menuitem'}
-                    aria-checked={usable ? inUse : undefined}
-                    className={`agent-entry${usable ? '' : ' unusable'}`}
-                    data-entry={p.id}
-                    onClick={() => (usable ? setDetail({ service: p.id }) : (open(false), onSettings({ provider: p.id })))}
-                  >
-                    <ServiceMark mark={p.mark} name={p.name} />
-                    <span className="agent-row-text">
-                      <strong>{p.name}</strong>
-                      <span className={p.needsModel ? 'entry-warning' : ''}>
-                        {!usable ? tr("No key") : p.needsModel ? tr("Pick a model that reads images") : serviceModelName(p)}
-                      </span>
-                    </span>
-                    {usable ? (
-                      <>
-                        {inUse && <Check size={14} className="entry-check" aria-hidden="true" />}
-                        <ChevronRight size={14} className="entry-next" aria-hidden="true" />
-                      </>
-                    ) : (
-                      <span className="entry-setup">{tr("Set up")}</span>
-                    )}
-                  </button>
-                );
-              })}
+              {providers.map((p) =>
+                entry({
+                  id: p.id,
+                  mark: p.mark,
+                  name: p.name,
+                  usable: p.ready || p.needsModel,
+                  checked: current === 'built-in' && p.id === active?.id,
+                  line: !(p.ready || p.needsModel) ? tr("No key") : p.needsModel ? tr("Pick a model that reads images") : serviceModelName(p),
+                  warning: p.needsModel,
+                  onOpen: () => setDetail({ service: p.id }),
+                  onSetUp: () => onSettings({ provider: p.id }),
+                }),
+              )}
               <button type="button" role="menuitem" className="agent-menu-models" onClick={() => { open(false); onSettings(); }}>
                 <Plus size={14} aria-hidden="true" />
                 <span className="agent-row-text">

@@ -67,8 +67,9 @@ output is text. A plan's prices are zero in models.dev: the form says it is paid
 A service is an account: its key is given once. Its model is a choice made where the agent runs, in the assistant's
 agent menu, in two levels. The first lists the person's own coding agents and the built-in agent's model services side
 by side, each with its mark, its name and the model it runs on, the one in use checked. One that cannot run (an agent
-not installed or signed in, a service with no key) is dimmed, says why, and its row opens Settings on it (`provider`
-or `agent` in `SettingsTarget`) instead of its details. Opening one that can shows its details, headed by its name and
+not installed or signed in, a service with no key) is no control itself: it sits dimmed on a darker ground, says why,
+and only its Set up button acts, opening Settings on it (`provider` or `agent` in `SettingsTarget`), so what can run
+stands out. Opening one that can shows its details, headed by its name and
 what it is (its version, its billing) and a way to its settings:
 its models as a list (`ModelList` in `model-service.tsx`), filtered by what is typed above them when there are more than
 twelve, each with its context, and, on a pay-as-you-go way in only, its price on the right; a coding agent's also has
