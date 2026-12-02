@@ -122,7 +122,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   // It opens on the local agents, first as Settings lists them; then the model services the Studio has, then the voices.
   assert(text().includes('本地 Agent') && text().includes('Kimi Code') && text().includes('安装') && !text().includes('模型预设'), 'Plugins page not localized');
   await action(() => document.querySelector<HTMLButtonElement>('.plugin-tabs [data-kind="model"]')!.click());
-  assert(text().includes('Coding Plan') && text().includes('OpenMotionStudio 内置') && !text().includes('Kimi Code'), 'Model Providers tab not localized');
+  assert(text().includes('Coding Plan') && !!document.querySelector('#plugin-panel-model [data-action="set-up"]')?.textContent?.includes('配置') && !text().includes('Kimi Code'), 'Model Providers tab not localized');
   await action(() => document.querySelector<HTMLButtonElement>('.plugin-tabs [data-kind="voice"]')!.click());
   assert(text().includes('卸载') && text().includes('自然的中文音色'), 'Plugins tab did not change');
   await action(() => document.querySelector<HTMLButtonElement>('.plugin-tabs [data-kind="skill"]')!.click());

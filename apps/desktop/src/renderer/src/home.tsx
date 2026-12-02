@@ -986,6 +986,7 @@ export function Home({ providers, workspace, tasks, examples, busy, error, revis
                 embedded={setting.section}
                 back={setting.back}
                 target={setting.target}
+                onTarget={onSettings}
                 onChange={onProviders}
                 onClose={() => {
                   setSetting(null);

@@ -642,7 +642,7 @@ const PLUGIN_KINDS: [PluginTab, string][] = [
  * downloaded plugin will use. A voice the person set up is uninstalled with its settings and key once they confirm; a
  * required plugin is part of the Studio. `onChanged` hears that the Studio's plugins changed, for what Settings shows.
  */
-function PluginsPane({ catalogue, onChanged }: { catalogue: Maker[]; onChanged(): void }) {
+function PluginsPane({ catalogue, onSetUp, onChanged }: { catalogue: Maker[]; onSetUp(maker: Maker): void; onChanged(): void }) {
   const { t: tr, chinese } = usePreferences();
   const [plugins, setPlugins] = useState<PluginListing[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -721,7 +721,8 @@ function PluginsPane({ catalogue, onChanged }: { catalogue: Maker[]; onChanged()
             ))}
           </div>
           {tab === 'model' && (
-            // The model services come with the Studio, from its catalogue (ADR 0031): each is set up in Model Providers.
+            // The model services come with the Studio, from its catalogue (ADR 0031): nothing to install, each set up in
+            // Model Providers, where its Set up goes.
             <section className="plugin-kind" role="tabpanel" id="plugin-panel-model" aria-labelledby="plugin-tab-model">
               <ul>
                 {catalogue.map((maker) => (
@@ -731,7 +732,9 @@ function PluginsPane({ catalogue, onChanged }: { catalogue: Maker[]; onChanged()
                       <strong>{makerName(maker, chinese)}</strong>
                       <span className="mono">{makerNote(maker, tr)}</span>
                     </span>
-                    <span className="hint">{tr('Part of the Studio')}</span>
+                    <button type="button" className="button" data-action="set-up" onClick={() => onSetUp(maker)}>
+                      {tr('Set up')}
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -798,18 +801,22 @@ export const SETTINGS_SECTIONS = [
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number][0];
 
-/** What Settings opens on: a section, or one coding agent, voice or model service (a provider's id) in it. */
-export type SettingsTarget = { models?: boolean; workspace?: boolean; agent?: OutsideKind; voice?: VoiceKind; provider?: string };
+/**
+ * What Settings opens on: a section, or one coding agent, voice or model service (a provider's id) in it, or a new
+ * model service on one maker of the catalogue (its id).
+ */
+export type SettingsTarget = { models?: boolean; workspace?: boolean; agent?: OutsideKind; voice?: VoiceKind; provider?: string; maker?: string };
 
 /** The section a target opens on. */
 export const sectionOf = (target: SettingsTarget): SettingsSection =>
-  target.agent ? 'agents' : target.voice ? 'voices' : target.models || target.provider ? 'models' : 'general';
+  target.agent ? 'agents' : target.voice ? 'voices' : target.models || target.provider || target.maker ? 'models' : 'general';
 
 export function Settings({
   providers,
   target,
   embedded,
   back = false,
+  onTarget,
   onChange,
   onClose,
 }: {
@@ -823,10 +830,12 @@ export function Settings({
   embedded?: SettingsSection;
   /** Within Home, opened from something the person was doing (a setup step, Ctrl/⌘ ,), so it offers the way back. */
   back?: boolean;
+  /** Within Home, opens Settings on another target, Home's sidebar following it; without, Settings goes there itself. */
+  onTarget?(target: SettingsTarget): void;
   onChange(p: Providers): void;
   onClose(): void;
 }) {
-  const { agent, provider, voice, workspace } = target;
+  const { agent, provider, voice, workspace, maker } = target;
   const { t, t: tr, chinese } = usePreferences();
   const page = useRef<HTMLDivElement>(null);
   const dirty = useRef(false);
@@ -913,12 +922,12 @@ export function Settings({
   const shownVoice = voicePlugins.find((p) => p.id === voiceShown);
   const harness = agents?.harnesses.find((h) => h.kind === shown) ?? (section === 'agents' ? agents?.harnesses[0] : undefined);
   const first = providers.providers.find((p) => p.id === provider) ?? providers.providers.find((p) => p.id === providers.active) ?? providers.providers[0];
-  /** A new provider's form: the catalogue's first maker, on its first way in. */
-  const newForm = (): ProviderInput => {
-    const maker = providers.catalogue[0];
-    return maker?.offerings[0] ? fromWay(maker, maker.offerings[0], chinese) : BY_ADDRESS;
+  /** A new provider's form: on the maker named, else the catalogue's first, on its first way in. */
+  const newForm = (id?: string): ProviderInput => {
+    const chosen = providers.catalogue.find((m) => m.id === id) ?? providers.catalogue[0];
+    return chosen?.offerings[0] ? fromWay(chosen, chosen.offerings[0], chinese) : BY_ADDRESS;
   };
-  const [form, setForm] = useState<ProviderInput>(first ? fromView(first, providers.catalogue) : newForm());
+  const [form, setForm] = useState<ProviderInput>(maker ? newForm(maker) : first ? fromView(first, providers.catalogue) : newForm());
   const [error, setError] = useState<string | null>(null);
   const [test, setTest] = useState<ProviderTest | 'testing' | null>(null);
 
@@ -1120,7 +1129,15 @@ export function Settings({
           </>
         ) : section === 'plugins' ? (
           // A preset or a voice installed or uninstalled: the providers' presets and the voices are read again.
-          <PluginsPane catalogue={providers.catalogue} onChanged={() => { setReload((n) => n + 1); void window.studio.providers().then(onChange, () => {}); }} />
+          <PluginsPane
+            catalogue={providers.catalogue}
+            // A maker's Set up: Model Providers, adding a service on it.
+            onSetUp={(m) => {
+              if (onTarget) return onTarget({ maker: m.id });
+              open('models');
+              select(newForm(m.id));
+            }}
+            onChanged={() => { setReload((n) => n + 1); void window.studio.providers().then(onChange, () => {}); }} />
         ) : <>
         <div className="settings-services">
           {section === 'models' && <>

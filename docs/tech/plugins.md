@@ -316,7 +316,8 @@ are what v0.1 had built in, and Claude Code and Codex. A plugin's **digest** is 
 - **Settings → Plugins** lists the catalogue in a tab a kind, in the order Settings lists them (local agents, model
   providers, voices, skills, each with how many of its plugins are installed), each plugin installed or not, with
   Install or Uninstall; a required one says it is part of the Studio. Model providers are not plugins (ADR 0031): their
-  tab lists the makers of the Studio's catalogue of model services, each part of the Studio. Uninstalling a voice the person set up asks first, then removes its
+  tab lists the makers of the Studio's catalogue of model services, with nothing to install: each one's Set up opens
+  Model Providers adding a service on it (`maker` in `SettingsTarget`; within Home, through Home's own `onSettings`). Uninstalling a voice the person set up asks first, then removes its
   settings and key with it (`workspace.ts`). An agent installed or uninstalled changes Settings' local agents at once.
   The IPC methods are `plugins()`, `installPlugin()` and `uninstallPlugin()`; the last two broadcast a settings
   change to every window.
