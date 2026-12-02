@@ -968,6 +968,15 @@ export function Settings({
    * while there are none, on adding one.
    */
   const [opened, setOpened] = useState(() => !!(agent || voice || provider || maker || (target.models && providers.providers.length === 0)));
+  /**
+   * Within Home, opened on one service's page from something the person was doing: the one way back from it is to
+   * where they came from (the header's arrow), not to its list. Once they move within Settings, its list is.
+   */
+  const [cameFrom, setCameFrom] = useState(() => !!embedded && back && opened);
+  const openedOn = useRef({ section, opened });
+  useEffect(() => {
+    if (section !== openedOn.current.section || opened !== openedOn.current.opened) setCameFrom(false);
+  }, [section, opened]);
   // Asked for the workspace, General opens on it: its pane is the last of General's.
   useEffect(() => {
     if (workspace) page.current?.querySelector('.workspace-pane')?.scrollIntoView({ block: 'start' });
@@ -1126,7 +1135,8 @@ export function Settings({
       }}
     >
       {/* Within Home each pane's own heading names the page: the head holds only the way back, when there is one. */}
-      {(!embedded || back) && (
+      {/* One way back at a time within Home: on a service's page its list's, unless the person came straight to it. */}
+      {(!embedded || (back && (!opened || cameFrom))) && (
         <header className="settings-header">
           <button type="button" className="icon-button" aria-label={t('Back to previous page')} onClick={onClose}>
             <ArrowLeft size={20} />
@@ -1340,9 +1350,11 @@ export function Settings({
         </div>
         ) : (<>
         <nav className="settings-crumb" aria-label={tr("Back")}>
-          <button type="button" className="quiet" data-action="back-to-list" onClick={() => setOpened(false)}>
-            <ArrowLeft size={14} /> {tr(SETTINGS_SECTIONS.find(([id]) => id === section)?.[1] ?? 'Settings')}
-          </button>
+          {!cameFrom && (
+            <button type="button" className="quiet" data-action="back-to-list" onClick={() => setOpened(false)}>
+              <ArrowLeft size={14} /> {tr(SETTINGS_SECTIONS.find(([id]) => id === section)?.[1] ?? 'Settings')}
+            </button>
+          )}
         </nav>
         {voiceShown ? (
           voices && shownVoice ? (
