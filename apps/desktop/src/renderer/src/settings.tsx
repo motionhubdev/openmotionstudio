@@ -642,12 +642,14 @@ const PLUGIN_KINDS: [PluginTab, string][] = [
  * downloaded plugin will use. A voice the person set up is uninstalled with its settings and key once they confirm; a
  * required plugin is part of the Studio. `onChanged` hears that the Studio's plugins changed, for what Settings shows.
  */
-function PluginsPane({ catalogue, services, onSetUp, onChanged }: {
+function PluginsPane({ catalogue, services, harnesses, onSetUp, onChanged }: {
   catalogue: Maker[];
   /** The model services set up, to tell which makers have one. */
   services: ProviderView[];
-  /** Opens Model Providers: on a service set up (its provider's id), else adding one on a maker. */
-  onSetUp(target: { provider: string } | { maker: string }): void;
+  /** The coding agents as Settings found them, for each installed one's state. */
+  harnesses: HarnessView[];
+  /** Opens a service's own page: a coding agent's, a model service set up (its provider's id), or adding one on a maker. */
+  onSetUp(target: { agent: OutsideKind } | { provider: string } | { maker: string }): void;
   onChanged(): void;
 }) {
   const { t: tr, chinese } = usePreferences();
@@ -772,6 +774,8 @@ function PluginsPane({ catalogue, services, onSetUp, onChanged }: {
               <ul>
                 {ofKind.map((plugin) => {
                   const name = `${plugin.kind}/${plugin.id}`;
+                  // An agent installed: its state as the Local Agents list says it, and the way to its page.
+                  const harness = plugin.kind === 'agent' && plugin.installed ? harnesses.find((h) => h.kind === plugin.id) : undefined;
                   return (
                     <li key={name} className="plugin-row" data-plugin={name}>
                       <ServiceMark mark={plugin.mark} name={plugin.name} className="avatar" />
@@ -779,6 +783,17 @@ function PluginsPane({ catalogue, services, onSetUp, onChanged }: {
                         <strong>{plugin.name}</strong>
                         <span className="mono">{plugin.note ? `${text(plugin, plugin.note)} · ` : ''}{plugin.version}</span>
                       </span>
+                      {harness && (
+                        <>
+                          <span className="plugin-state">
+                            <span className={`state-dot ${harness.state}`} aria-hidden="true" />
+                            {tr(STATES[harness.state])}
+                          </span>
+                          <button type="button" className="quiet" data-action="open" onClick={() => onSetUp({ agent: harness.kind })}>
+                            {tr('Settings')}
+                          </button>
+                        </>
+                      )}
                       {plugin.required ? (
                         <span className="hint">{tr('Part of the Studio')}</span>
                       ) : (
@@ -1171,9 +1186,16 @@ export function Settings({
           <PluginsPane
             catalogue={providers.catalogue}
             services={providers.providers}
-            // A maker's Set up or Settings: Model Providers, on its service's page or adding one on it.
+            harnesses={agents?.harnesses ?? []}
+            // A row's Set up or Settings: that coding agent's page, a model service's, or adding one on a maker.
             onSetUp={(to) => {
               if (onTarget) return onTarget(to);
+              if ('agent' in to) {
+                open('agents');
+                setShown(to.agent);
+                setOpened(true);
+                return;
+              }
               const stored = 'provider' in to ? providers.providers.find((p) => p.id === to.provider) : undefined;
               open('models');
               select(stored ? fromView(stored, providers.catalogue) : newForm('maker' in to ? to.maker : undefined));

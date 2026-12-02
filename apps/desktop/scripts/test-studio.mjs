@@ -230,6 +230,9 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await until(()=>has(home,'[data-plugin="agent/kimi"] [data-action="install"]'),'Kimi Code offered');
   await click(home,'[data-plugin="agent/kimi"] [data-action="install"]');
   await until(()=>has(home,'[data-plugin="agent/kimi"] [data-action="uninstall"]'),'Kimi Code installed');
+  // An agent installed says its state, as the Local Agents list does, beside the way to its page.
+  await until(()=>has(home,'[data-plugin="agent/kimi"] .plugin-state .state-dot'),'Kimi Code state');
+  assert(await has(home,'[data-plugin="agent/kimi"] [data-action="open"]'),'an installed agent has no way to its page');
   assert((await js(home,'window.studio.agents()')).harnesses.some(h=>h.kind==='kimi'),'an installed agent is not offered');
   await shot(home,'plugins');
   await click(home,'.plugin-tabs [data-kind="voice"]');
