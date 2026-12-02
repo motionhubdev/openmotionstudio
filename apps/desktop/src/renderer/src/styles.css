@@ -5002,21 +5002,46 @@ kbd {
   font-size: 11px;
 }
 
-/* A coding agent's effort: one row beneath its models, its name and a select. */
+/* A coding agent's effort beneath its models: its name, then every effort side by side on one track, the one taken
+   raised on it. */
 .agent-menu-effort {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
   margin-top: 4px;
-  padding: 8px 8px 4px;
+  padding-bottom: 4px;
   border-top: 1px solid var(--line);
-  font-size: 12px;
-  color: var(--text2);
 }
 
-.agent-menu-effort .studio-select {
-  width: 140px;
+.effort-choice {
+  display: flex;
+  gap: 2px;
+  margin: 0 4px;
+  padding: 2px;
+  border-radius: var(--r-control);
+  background: var(--s2);
+}
+
+.effort-choice button {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 2px;
+  border: none;
+  border-radius: calc(var(--r-control) - 2px);
+  background: none;
+  color: var(--text2);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.effort-choice button:hover {
+  color: var(--text);
+}
+
+.effort-choice button[aria-checked='true'] {
+  background: var(--sheet);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--line);
 }
 
 .model-list {

@@ -73,7 +73,7 @@ stands out. Opening one that can shows its details, headed by its name and
 what it is (its version, its billing) and a way to its settings:
 its models as a list (`ModelList` in `model-service.tsx`), filtered by what is typed above them when there are more than
 twelve, each with its context, and, on a pay-as-you-go way in only, its price on the right; a coding agent's also has
-its effort, as a select beneath its models. Picking a model makes it that agent's (`saveAgentSettings`) and the agent the project's, or that service's
+its effort, every one side by side on a row beneath its models, one click taking it. Picking a model makes it that agent's (`saveAgentSettings`) and the agent the project's, or that service's
 (`saveProvider`), the service the one in use and the built-in agent the project's. A model by address not yet shown a
 picture is shown one as it is picked, and refused, with the reason, if it cannot say its colour. Nothing on disk
 changed for it.

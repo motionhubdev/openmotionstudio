@@ -52,7 +52,6 @@ import { type Pickable, ReferencePicker, matchPicks, mentionAt, pickables, usePr
 import { useAgentModels } from './settings';
 import { ServiceMark } from './provider-logo';
 import { ModelList, useServiceModels } from './model-service';
-import { Select } from './select';
 
 function apply(items: Row[], event: AgentEvent, before: FilmInfo | null): Row[] {
   // The turn rows stay where they are; the transcript's own items take the event as everywhere else.
@@ -470,15 +469,24 @@ function AgentChip({
                     // The efforts the chosen model takes; for the agent's own default, any its models take.
                     const efforts = agentModels?.find((m) => m.id === settings.model)?.efforts ?? [...new Set((agentModels ?? []).flatMap((m) => m.efforts))];
                     return efforts.length > 0 && (
-                      <label className="agent-menu-effort">
-                        <span>{tr("Effort")}</span>
-                        <Select
-                          aria-label={tr("Effort")}
-                          value={settings.effort}
-                          onValueChange={(effort) => onAgentSettings(harness.kind, { ...settings, effort })}
-                          options={[{ value: '', label: tr("Default") }, ...efforts.map((effort) => ({ value: effort, label: tr(effort) }))]}
-                        />
-                      </label>
+                      // Every effort at once, in a row, from the agent's default up: one click takes it.
+                      <span className="agent-menu-effort">
+                        <span className="agent-menu-label">{tr("Effort")}</span>
+                        <span className="effort-choice" role="radiogroup" aria-label={tr("Effort")}>
+                          {['', ...efforts].map((effort) => (
+                            <button
+                              key={effort}
+                              type="button"
+                              role="radio"
+                              aria-checked={settings.effort === effort}
+                              data-effort={effort}
+                              onClick={() => settings.effort !== effort && onAgentSettings(harness.kind, { ...settings, effort })}
+                            >
+                              {effort ? tr(effort) : tr("Default")}
+                            </button>
+                          ))}
+                        </span>
+                      </span>
                     );
                   })()}
                 </>
