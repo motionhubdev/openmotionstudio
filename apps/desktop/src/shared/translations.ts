@@ -1007,4 +1007,9 @@ export const zh: Record<string, string> = {
   "The Studio offers no such service.": "OpenMotionStudio 没有提供这个服务。",
   "Default model": "默认模型",
   "Switch to another of its models at any time at the top of the assistant.": "之后可随时在助手顶部切换到它的其他模型。",
+  "Model service": "模型服务",
+  "Add its key in Models to use it.": "请先在「模型服务」中填写它的密钥。",
+  "Asking it for its models…": "正在读取它的模型列表…",
+  "It lists no model that reads images and calls tools: choose one in Models.": "它没有列出能识别图像并调用工具的模型：请在「模型服务」中填写。",
+  "Find a model": "查找模型",
 };

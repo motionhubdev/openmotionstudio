@@ -85,9 +85,33 @@ function crc32(bytes: Buffer): number {
   return ~crc >>> 0;
 }
 
+/** A model a service lists, with what it says of reading images and calling tools: undefined where it says nothing. */
+interface Listed {
+  id: string;
+  images?: boolean;
+  tools?: boolean;
+}
+
+/** Whether the agent could run on a model a service lists: not one the service says cannot read images or call tools. */
+const usable = (m: Listed) => m.images !== false && m.tools !== false;
+
+/** JSON from a server, or null for one that does not answer it. */
+async function json(url: string, init: RequestInit = {}): Promise<unknown> {
+  try {
+    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(5_000) });
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * The models a service lists itself, for one added by its address or on this machine: `/models` with its key, the
- * Chat Completions way (and Ollama's and LM Studio's), or Anthropic's `/v1/models`. Empty when it lists none.
+ * The models a service lists itself, for one added by its address or on this machine, without those it says cannot
+ * read images or call tools (ADR 0031): `/models` with its key, the Chat Completions way, or Anthropic's `/v1/models`.
+ * What the listing says is read where it says it (OpenRouter's `architecture.input_modalities` and
+ * `supported_parameters`); a server on this machine is asked as its own API answers (Ollama's `/api/show`
+ * capabilities, LM Studio's `/api/v0/models` type and capabilities). A model nothing is said of is kept: the picture
+ * test asks it as it is chosen. Empty when the service lists none.
  */
 export async function serviceModels(provider: Provider): Promise<string[]> {
   const anthropic = provider.protocol === 'anthropic';
@@ -105,6 +129,40 @@ export async function serviceModels(provider: Provider): Promise<string[]> {
   }
   if (response.status === 401) throw new Error(`${provider.name} refused the key. Check it in Settings.`);
   if (!response.ok) return [];
-  const body = (await response.json().catch(() => null)) as { data?: { id?: unknown }[] } | null;
-  return (body?.data ?? []).flatMap((m) => (typeof m.id === 'string' ? [m.id] : [])).sort();
+  const body = (await response.json().catch(() => null)) as { data?: Record<string, unknown>[] } | null;
+  let models: Listed[] = (body?.data ?? []).flatMap((m): Listed[] => {
+    if (typeof m.id !== 'string') return [];
+    const inputs = (m.architecture as { input_modalities?: unknown } | undefined)?.input_modalities;
+    const parameters = m.supported_parameters;
+    return [
+      {
+        id: m.id,
+        ...(Array.isArray(inputs) ? { images: inputs.includes('image') } : {}),
+        ...(Array.isArray(parameters) ? { tools: parameters.includes('tools') } : {}),
+      },
+    ];
+  });
+  const origin = new URL(provider.baseUrl).origin;
+  if (['localhost', '127.0.0.1', '[::1]'].includes(new URL(provider.baseUrl).hostname)) {
+    // LM Studio: each model's type (`vlm` reads images) and, where it says them, its capabilities.
+    const studio = (await json(`${origin}/api/v0/models`)) as { data?: { id?: unknown; type?: unknown; capabilities?: unknown }[] } | null;
+    // Ollama answers this path too (an OpenAI-style list, no type): only a list that types its models is LM Studio's.
+    if (studio?.data?.some((m) => typeof m.type === 'string')) {
+      const said = new Map(studio.data.map((m) => [m.id, m]));
+      models = models.map((m) => {
+        const it = said.get(m.id);
+        if (!it) return m;
+        return { ...m, ...(typeof it.type === 'string' ? { images: it.type === 'vlm' } : {}), ...(Array.isArray(it.capabilities) ? { tools: it.capabilities.includes('tool_use') } : {}) };
+      });
+    } else {
+      // Ollama: each model's capabilities, asked of it.
+      models = await Promise.all(
+        models.map(async (m) => {
+          const shown = (await json(`${origin}/api/show`, { method: 'POST', body: JSON.stringify({ model: m.id }) })) as { capabilities?: unknown } | null;
+          return Array.isArray(shown?.capabilities) ? { ...m, images: shown.capabilities.includes('vision'), tools: shown.capabilities.includes('tools') } : m;
+        }),
+      );
+    }
+  }
+  return models.filter(usable).map((m) => m.id).sort();
 }

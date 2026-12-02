@@ -3,7 +3,7 @@
 // server on this machine with its own models; any other service by its address. Settings (settings.tsx) keeps the
 // form's state, and saves, tests and removes it.
 
-import { KeyRound, ListRestart, Loader } from 'lucide-react';
+import { Check, KeyRound, ListRestart, Loader } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { CatalogueModel, Maker, Offering, ProviderInput, ProviderView } from '../../shared/api';
 import { Translated, usePreferences } from './preferences';
@@ -120,41 +120,56 @@ export function WayChoice({ maker, way, onWay }: { maker: Maker; way: Offering; 
 }
 
 /**
- * The model a service runs on, chosen where the agent is (the assistant's agent menu): its way in's models, or, for
- * one by its address or on this machine, those it lists itself, asked as the menu opens (a model it does not list is
- * typed in Models). A model by address not yet
- * shown a picture is shown one as it is chosen (workspace.ts), and refused if it cannot say its colour.
+ * The models a service offers the agent: its way in's, or, for one by its address or on this machine, those it lists
+ * itself less those it says cannot read images or call tools (main/agent/test-connection.ts), asked as it is shown.
+ * Null while asked.
  */
-export function ServiceModel({ provider, catalogue, onModel }: { provider: ProviderView; catalogue: Maker[]; onModel(model: string): void }) {
-  const { t, t: tr } = usePreferences();
-  const found = wayOf(catalogue, fromView(provider, catalogue));
+export function useServiceModels(provider: ProviderView | undefined, catalogue: Maker[]): { id: string; label: string }[] | null {
+  const found = provider ? wayOf(catalogue, fromView(provider, catalogue)) : null;
   const own = found && !found.maker.local ? found.way : null;
-  const [listed, setListed] = useState<string[] | null>(null);
+  const [listed, setListed] = useState<{ for: string; ids: string[] } | null>(null);
   useEffect(() => {
-    if (own) return;
+    if (!provider || own || !(provider.ready || provider.needsModel)) return;
     let live = true;
     window.studio.serviceModels(fromView(provider, catalogue)).then(
-      (ids) => live && setListed(ids),
-      () => live && setListed([]),
+      (ids) => live && setListed({ for: provider.id, ids }),
+      () => live && setListed({ for: provider.id, ids: [] }),
     );
     return () => {
       live = false;
     };
-  }, [provider.id, own]);
-  const options = own
-    ? own.models.map((m) => ({ value: m.id, label: modelLabel(m, own.billing === 'plan') }))
-    : (listed ?? []).map((id) => ({ value: id, label: id }));
+  }, [provider?.id, own]);
+  if (!provider) return [];
+  if (own) return own.models.map((m) => ({ id: m.id, label: modelLabel(m, own.billing === 'plan') }));
+  if (!(provider.ready || provider.needsModel)) return [];
+  return listed?.for === provider.id ? listed.ids.map((id) => ({ id, label: id })) : null;
+}
+
+/**
+ * A service's models as rows to pick from, the one in use checked (ADR 0031: a service is an account, its model a
+ * choice made where the agent runs). A long list (OpenRouter's) is filtered by what is typed above it.
+ */
+export function ModelList({ models, current, disabled, onPick }: { models: { id: string; label: string }[] | null; current: string | null; disabled: boolean; onPick(model: string): void }) {
+  const { t: tr } = usePreferences();
+  const [filter, setFilter] = useState('');
+  if (!models) return <span className="note"><Loader size={12} className="spin" /> {tr('Asking it for its models…')}</span>;
+  if (!models.length) return <span className="note">{tr('It lists no model that reads images and calls tools: choose one in Models.')}</span>;
+  const words = filter.trim().toLowerCase();
+  const shown = words ? models.filter((m) => `${m.id} ${m.label}`.toLowerCase().includes(words)) : models;
   return (
-    <label>
-      {tr('Model')}
-      <Select
-        aria-label={t('Model')}
-        className={own ? '' : 'mono'}
-        value={provider.model}
-        onValueChange={(next) => next.trim() && next !== provider.model && onModel(next.trim())}
-        options={[...options, ...(provider.model && !options.some((o) => o.value === provider.model) ? [{ value: provider.model, label: provider.model, disabled: !!own }] : [])]}
-      />
-    </label>
+    <span className="model-list" role="group" aria-label={tr('Model')}>
+      {models.length > 12 && (
+        <input type="search" className="model-filter" placeholder={tr('Find a model')} value={filter} onChange={(e) => setFilter(e.target.value)} />
+      )}
+      <span className="model-rows">
+        {shown.map((m) => (
+          <button key={m.id} type="button" role="menuitemradio" aria-checked={m.id === current} disabled={disabled} className={m.id === current ? 'current' : ''} data-model={m.id} onClick={() => onPick(m.id)}>
+            <span>{m.label}</span>
+            {m.id === current && <Check size={13} aria-hidden="true" />}
+          </button>
+        ))}
+      </span>
+    </span>
   );
 }
 

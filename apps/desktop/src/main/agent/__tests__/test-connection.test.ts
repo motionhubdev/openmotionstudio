@@ -92,4 +92,38 @@ describe('the picture test (ADR 0031)', () => {
   it('lists the models a service lists itself', async () => {
     expect(await serviceModels(provider(await says('')))).toEqual(['vision-a', 'vision-b']);
   });
+
+  it('leaves out the models a service says cannot read images or call tools, and keeps those it says nothing of', async () => {
+    server = createServer((request, response) => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      if (request.url?.endsWith('/models')) {
+        return response.end(
+          JSON.stringify({
+            data: [
+              // As OpenRouter says it.
+              { id: 'sees-and-calls', architecture: { input_modalities: ['text', 'image'] }, supported_parameters: ['tools'] },
+              { id: 'text-only', architecture: { input_modalities: ['text'] }, supported_parameters: ['tools'] },
+              { id: 'no-tools', architecture: { input_modalities: ['image'] }, supported_parameters: ['temperature'] },
+              // As Ollama lists them: its capabilities asked of /api/show.
+              { id: 'llava' },
+              { id: 'llama' },
+              { id: 'unknown' },
+            ],
+          }),
+        );
+      }
+      if (request.url === '/api/show') {
+        let body = '';
+        request.on('data', (c) => (body += c));
+        return request.on('end', () => {
+          const model = JSON.parse(body).model;
+          response.end(JSON.stringify(model === 'llava' ? { capabilities: ['completion', 'vision', 'tools'] } : model === 'llama' ? { capabilities: ['completion', 'tools'] } : {}));
+        });
+      }
+      response.writeHead(404).end();
+    });
+    await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done));
+    const at = `http://127.0.0.1:${(server!.address() as AddressInfo).port}/v1`;
+    expect(await serviceModels(provider(at, ''))).toEqual(['llava', 'sees-and-calls', 'unknown']);
+  });
 });

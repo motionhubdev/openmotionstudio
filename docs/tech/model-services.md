@@ -64,12 +64,17 @@ output is text. A plan's prices are zero in models.dev: the form says it is paid
 
 ## Choosing a model where the agent is
 
-A service is an account: its key is given once. Its model is a choice made where the agent runs: the assistant's agent
-menu lists each service once, and beneath the one in use a select of its models (its way in's, or those a service by
-its address or on this machine lists itself) runs it on another at once, for every window (`ServiceModel` in
-`model-service.tsx`, saved as the provider's `model` through `saveProvider`). A model by address not yet shown a
-picture is shown one as it is chosen, and refused, with the reason, if it cannot say its colour. Nothing on disk
-changed for it: the provider's `model` is the one in use.
+A service is an account: its key is given once. Its model is a choice made where the agent runs: under the coding
+agents, the assistant's agent menu has the built-in agent's service as a select and that service's models as rows
+(`useServiceModels` and `ModelList` in `model-service.tsx`), filtered by what is typed above them when there are more
+than twelve. Picking a row saves it as the service's `model` (`saveProvider`), makes the service the one in use and the
+built-in agent the project's, for every window. A model by address not yet shown a picture is shown one as it is
+picked, and refused, with the reason, if it cannot say its colour. Nothing on disk changed for it.
+
+A service by its address or on this machine lists its own models (`serviceModels`), less those it says cannot read
+images or call tools: OpenRouter-style listings by `architecture.input_modalities` and `supported_parameters`, LM
+Studio by its `/api/v0/models` type (`vlm`) and capabilities (`tool_use`), Ollama by `/api/show` capabilities (`vision`,
+`tools`). A model none of them says anything of is listed; the picture test asks it.
 
 ## What reaches the disk
 

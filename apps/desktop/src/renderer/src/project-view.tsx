@@ -542,21 +542,19 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   const [switches, setSwitches] = useState(0);
   /** The composer's words, kept here: a switch of agent draws the assistant again, and must not drop them. */
   const draft = useRef('');
-  /** Runs the built-in agent on another of the services in Models. */
-  async function useProvider(id: string) {
+
+
+  /**
+   * Runs the built-in agent on a service's model: the model made the service's own (one by its address is shown a
+   * picture first, workspace.ts), the service the one in use, and the built-in agent the project's.
+   */
+  async function useModel(id: string, model: string) {
+    const service = providers?.providers.find((p) => p.id === id);
+    if (!service) return;
     try {
+      if (service.model !== model) onProviders(await window.studio.saveProvider({ ...fromView(service, providers?.catalogue ?? []), model }));
       if (providers?.active !== id) onProviders(await window.studio.activateProvider(id));
       if (agents?.current !== 'built-in') await useAgent('built-in');
-    } catch (e) {
-      setToast({ text: reason(e), error: true });
-    }
-  }
-
-  /** Runs the service in use on another of its models; one by its address is shown a picture first (workspace.ts). */
-  async function useModel(model: string) {
-    if (!active) return;
-    try {
-      onProviders(await window.studio.saveProvider({ ...fromView(active, providers?.catalogue ?? []), model }));
     } catch (e) {
       setToast({ text: reason(e), error: true });
     }
@@ -1020,8 +1018,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
               active={active}
               providers={providers?.providers ?? []}
               catalogue={providers?.catalogue ?? []}
-              onUseProvider={(id) => void useProvider(id)}
-              onProviderModel={(model) => void useModel(model)}
+              onPickModel={(id, model) => void useModel(id, model)}
               agents={agents}
               onUseAgent={(kind) => void useAgent(kind)}
               onRefreshAgents={refreshAgents}

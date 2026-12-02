@@ -51,7 +51,8 @@ import { reason } from './reason';
 import { type Pickable, ReferencePicker, matchPicks, mentionAt, pickables, useProjectFiles } from './reference-picker';
 import { ModelEffort, useAgentModels } from './settings';
 import { ServiceMark } from './provider-logo';
-import { ServiceModel } from './model-service';
+import { ModelList, useServiceModels } from './model-service';
+import { Select } from './select';
 
 function apply(items: Row[], event: AgentEvent, before: FilmInfo | null): Row[] {
   // The turn rows stay where they are; the transcript's own items take the event as everywhere else.
@@ -235,8 +236,7 @@ function AgentChip({
   active,
   providers,
   catalogue,
-  onUseProvider,
-  onProviderModel,
+  onPickModel,
   agents,
   disabled,
   onUseAgent,
@@ -244,7 +244,7 @@ function AgentChip({
   onAgentSettings,
   onSettings,
   openRequest,
-}: Pick<Props, 'active' | 'providers' | 'catalogue' | 'onUseProvider' | 'onProviderModel' | 'agents' | 'onUseAgent' | 'onRefreshAgents' | 'onAgentSettings' | 'onSettings'> & { disabled: boolean; openRequest: number }) {
+}: Pick<Props, 'active' | 'providers' | 'catalogue' | 'onPickModel' | 'agents' | 'onUseAgent' | 'onRefreshAgents' | 'onAgentSettings' | 'onSettings'> & { disabled: boolean; openRequest: number }) {
   const { t: tr, system } = usePreferences();
   const [picking, setPicking] = useState(false);
   useEffect(() => {
@@ -271,6 +271,9 @@ function AgentChip({
   const outside = agents?.harnesses.find((h) => h.kind === current);
   const own = outside?.state === 'ready' ? outside.kind : null;
   const { models } = useAgentModels(picking ? own : null);
+  const [browsing, setBrowsing] = useState<string | null>(null);
+  const browsed = providers.find((p) => p.id === browsing) ?? active ?? providers[0];
+  const browsedModels = useServiceModels(picking ? browsed : undefined, catalogue);
   const chosen = own && agents ? agents.settings[own] : null;
   const state: HarnessState = outside ? outside.state : active?.ready ? 'ready' : active ? 'signed-out' : 'missing';
   const label = !agents
@@ -323,34 +326,34 @@ function AgentChip({
               </span>
             </button>
           ))}
-          {/* The built-in agent, once for each service it can run on: choosing one makes it the service in use; its model is
-              chosen beneath (ADR 0031: a service is an account, its model a choice made here). */}
+          {/* The built-in agent: its service picked from a select, that service's models as rows; picking one runs the
+              agent on it (ADR 0031: a service is an account, its model a choice made here). */}
           {providers.length ? (
-            providers.map((provider) => {
-              const inUse = current === 'built-in' && provider.id === active?.id;
-              return (
-                <button
-                  key={provider.id}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={inUse}
-                  disabled={!provider.ready && !provider.needsModel}
-                  onClick={() => {
+            <span className="agent-menu-builtin" role="group" aria-label={tr("Built-in agent")}>
+              <span className="agent-menu-heading">{tr("Built-in agent")}</span>
+              <label className="service-pick">
+                <ServiceMark mark={browsed?.mark} name={browsed?.name ?? ''} />
+                <Select
+                  aria-label={tr("Model service")}
+                  value={browsed?.id ?? ''}
+                  onValueChange={setBrowsing}
+                  options={providers.map((p) => ({ value: p.id, label: p.ready || p.needsModel ? p.name : tr("{0} · no key", { 0: p.name }) }))}
+                />
+              </label>
+              {browsed && !browsed.ready && !browsed.needsModel ? (
+                <span className="note">{tr("Add its key in Models to use it.")}</span>
+              ) : (
+                <ModelList
+                  models={browsedModels}
+                  current={browsed && current === 'built-in' && browsed.id === active?.id ? browsed.model : null}
+                  disabled={false}
+                  onPick={(model) => {
                     setPicking(false);
-                    if (inUse) onSettings();
-                    else onUseProvider(provider.id);
+                    if (browsed) onPickModel(browsed.id, model);
                   }}
-                >
-                  <ServiceMark mark={provider.mark} name={provider.name} />
-                  <span className="agent-row-text">
-                    <strong>{provider.name}</strong>
-                    <span className="mono">
-                      {provider.needsModel ? tr("{0} · needs a model that reads images", {0: provider.model}) : provider.ready ? provider.model : tr("{0} · no key", {0: provider.model})}
-                    </span>
-                  </span>
-                </button>
-              );
-            })
+                />
+              )}
+            </span>
           ) : (
             <button
               type="button"
@@ -368,11 +371,6 @@ function AgentChip({
                 <span>{tr("Built-in agent · set up a model in Models")}</span>
               </span>
             </button>
-          )}
-          {current === 'built-in' && active && (active.ready || active.needsModel) && (
-            <span className="agent-menu-settings">
-              <ServiceModel provider={active} catalogue={catalogue} onModel={onProviderModel} />
-            </span>
           )}
           {own && chosen && (
             <span className="agent-menu-settings">
@@ -412,10 +410,8 @@ interface Props {
   providers: ProviderView[];
   /** The catalogue of model services, for the models of the one in use. */
   catalogue: Maker[];
-  /** Runs the built-in agent on this service. */
-  onUseProvider(id: string): void;
-  /** Runs the service in use on another of its models. */
-  onProviderModel(model: string): void;
+  /** Runs the built-in agent on a service's model: the service made the one in use, and the model its own. */
+  onPickModel(provider: string, model: string): void;
   /** The project's agent and the person's own coding agents (ADR 0008). */
   agents: Agents | null;
   onUseAgent(kind: AgentKind): void;
@@ -492,8 +488,7 @@ export function Assistant({
   active,
   providers,
   catalogue,
-  onUseProvider,
-  onProviderModel,
+  onPickModel,
   agents,
   onUseAgent,
   onRefreshAgents,
@@ -1432,8 +1427,7 @@ export function Assistant({
             active={active}
             providers={providers}
             catalogue={catalogue}
-            onUseProvider={onUseProvider}
-            onProviderModel={onProviderModel}
+            onPickModel={onPickModel}
             agents={agents}
             disabled={working}
             onUseAgent={onUseAgent}
