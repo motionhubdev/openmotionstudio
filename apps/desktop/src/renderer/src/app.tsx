@@ -2,9 +2,10 @@
 // open project. Global settings belongs to both: on Home it is one of Home's pages, its sections in Home's sidebar; over
 // the open project it is a page of its own, which preserves the editor beneath it.
 
+import { Toast } from './toast';
 import { StudioUpdateProvider } from './updates';
 import { Home } from './home';
-import { SystemMessage, Translated, usePreferences } from './preferences';
+import { SystemMessage, usePreferences } from './preferences';
 import { useEffect, useState } from 'react';
 import type { Example, HarnessView, Project, ProjectTask, Providers, VoiceKind, WorkspaceSettings } from '../../shared/api';
 import { ProjectView } from './project-view';
@@ -133,12 +134,9 @@ function WorkspaceApp() {
         />
         </div>
         {error && (
-          <div className="toast bad" role="alert">
+          <Toast tone="error" onClose={() => setError(null)}>
             {error}
-            <button className="quiet" onClick={() => setError(null)}>
-              <Translated text="Dismiss" />
-            </button>
-          </div>
+          </Toast>
         )}
         {settingsPage}
       </>

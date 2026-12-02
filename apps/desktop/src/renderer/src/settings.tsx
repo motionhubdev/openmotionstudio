@@ -30,6 +30,7 @@ import type {
 } from '../../shared/api';
 import { reason } from './reason';
 import { ServiceMark } from './provider-logo';
+import { Toast } from './toast';
 import { pluginText, type ModelManifest, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
 
 /** A provider to add, from a model plugin's preset: copied, and the person's from then on. */
@@ -801,18 +802,19 @@ export function Settings({
   }
   const continuation = useRef<(() => void) | null>(null);
   const [pending, setPending] = useState<HTMLElement | null>(null);
-  const [notice, setNotice] = useState('');
+  /** What Settings says over the page, a new one each time it is said (so a second "Settings saved." shows again). */
+  const [notice, setNotice] = useState<{ text: string; n: number } | null>(null);
   const [reload, setReload] = useState(0);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [confirmReload, setConfirmReload] = useState(false);
   useEffect(() => window.studio.onSettingsChanged(external => {
     if (external) {
-      setNotice("Settings changed in another window. Your input has been kept. Reload to use the latest settings.");
+      setNotice({ text: "Settings changed in another window. Your input has been kept. Reload to use the latest settings.", n: Date.now() });
     }
   }), []);
   function markSaved() {
     setDirty(false);
-    setNotice("Settings saved.");
+    setNotice({ text: "Settings saved.", n: Date.now() });
     continuation.current?.();
     continuation.current = null;
   }
@@ -971,7 +973,7 @@ export function Settings({
   function reloadSettings() {
     setDirty(false);
     setReload((n) => n + 1);
-    setNotice('');
+    setNotice(null);
     const current = providers.providers.find((p) => p.id === form.id);
     if (current) setForm(fromView(current));
   }
@@ -984,7 +986,7 @@ export function Settings({
         if (section === 'general') return;
         continuation.current = null;
         setDirty(true);
-        setNotice('');
+        setNotice(null);
       }}
       onClickCapture={(event) => {
         // Leaving a form with edits asks first: the click is held until the person chooses.
@@ -1040,14 +1042,21 @@ export function Settings({
         </Dialog>
       )}
       {notice && (
-        <div className="settings-notice" role="status">
-          {t(notice)}
-          {notice.startsWith('Settings changed') && (
-            <button className="button" onClick={() => dirty.current ? setConfirmReload(true) : reloadSettings()}>
-              {t('Reload settings (discard edits)')}
-            </button>
-          )}
-        </div>
+        <Toast
+          key={notice.n}
+          // Saved, it says so and goes; changed elsewhere, it waits for the person to reload or dismiss it.
+          duration={notice.text.startsWith('Settings changed') ? undefined : 2500}
+          onClose={() => setNotice(null)}
+          actions={
+            notice.text.startsWith('Settings changed') && (
+              <button className="button" onClick={() => (dirty.current ? setConfirmReload(true) : reloadSettings())}>
+                {t('Reload settings (discard edits)')}
+              </button>
+            )
+          }
+        >
+          {t(notice.text)}
+        </Toast>
       )}
       <div className="settings-layout">
         {!embedded && (

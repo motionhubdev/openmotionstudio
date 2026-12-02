@@ -715,25 +715,86 @@ button.status:hover {
   font-weight: 600;
 }
 
+/* A message over the page's top centre (toast.tsx): it slides a little down as it fades in, and back up as it fades out. */
 .toast {
   position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 20;
+  top: 20px;
+  left: 50%;
+  z-index: 40;
   display: flex;
   align-items: center;
-  gap: 12px;
-  max-width: 560px;
-  padding: 12px 14px;
+  gap: 10px;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 8px 8px 8px 16px;
   border-radius: var(--r-panel);
   background: var(--text);
   color: var(--bg);
   box-shadow: var(--float-shadow);
+  transform: translateX(-50%);
+  animation: toast-in 180ms ease-out both;
 }
 
+.toast.leaving {
+  animation: toast-out 180ms ease-in both;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}
+
+/* Asked for less motion: it only fades. */
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation-name: toast-fade-in;
+  }
+
+  .toast.leaving {
+    animation-name: toast-fade-out;
+  }
+}
+
+@keyframes toast-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes toast-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.toast .toast-close {
+  flex: none;
+  color: inherit;
+}
+
+/* The update notice is no passing message: it stays in its corner, with its actions, until the person answers it. */
 .update-notice {
   top: 52px;
-  bottom: auto;
+  left: auto;
+  right: 16px;
+  transform: none;
+  animation: none;
 }
 
 .update-actions {
@@ -5368,18 +5429,6 @@ kbd {
 
 .settings-services .add {
   width: auto;
-}
-
-.settings-notice {
-  padding: 12px 24px;
-  border-bottom: 1px solid var(--line);
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.settings-notice {
-  flex-wrap: wrap;
 }
 
 .settings-content .provider-form {

@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-01 — Messages float over the top of the window
+
+- **What:** "Settings saved.", a setting changed in another window, an export's result and errors show as one kind of toast over the window's top centre, fading in and out; one that only reports leaves by itself (Settings saved after 2.5 s), one that needs you stays until dismissed.
+- **Why:** Settings' message sat in the page above its title and pushed it down, and the other messages appeared in the bottom corner, each its own way.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/renderer/src/toast.tsx`, `apps/desktop/src/renderer/src/styles.css`, `docs/design.md`.
+
 ## 2026-12-01 — Every service shows its own mark
 
 - **What:** Each voice and model preset plugin carries its service's icon (`icon.svg` and a brand colour in its `oms.json`), and the Studio draws it wherever the service is named: Settings' providers, presets, voices and plugins, the voice view, and the model menu. A saved provider shows the mark of the preset at its address. OpenAI, Azure, ElevenLabs, Kimi, Qwen and GLM have marks for the first time.

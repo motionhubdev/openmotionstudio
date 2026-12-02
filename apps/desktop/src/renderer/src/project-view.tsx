@@ -3,6 +3,7 @@
 // right, the timeline along the bottom. A folder with no film yet is offered one. The keys are
 // SHORTCUTS, shown by ? or the keyboard button.
 
+import { Toast } from './toast';
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { translate } from '../../shared/i18n';
 import {
@@ -26,7 +27,7 @@ import {
   GitCommitVertical,
   Clapperboard,
 } from 'lucide-react';
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type AgentKind,
   type VoiceKind,
@@ -61,7 +62,7 @@ import { Stage, silence, usePlayer } from './preview';
 import { Fold, Timeline } from './timeline';
 import { reason } from './reason';
 
-type Toast = { text: string; error: boolean; file?: string };
+type ToastMessage = { text: string; error: boolean; file?: string };
 
 /** The width of a side panel put away to its rail, in pixels. */
 const RAIL = 40;
@@ -336,7 +337,9 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     assistant.current?.submit();
   }, [applying]);
   const [progress, setProgress] = useState<number | null>(null);
-  const [toast, setToast] = useState<Toast | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  // Each message its own toast, its time from the start: a new one is a new key.
+  const toastKey = useMemo(() => Math.random(), [toast]);
   /** The places marked on the picture, and the stretches on the timeline, for the next message. */
   const [marks, setMarks] = useState<Mark[]>([]);
   /** The mark whose row in the composer is in hand, lit on the picture and the timeline. */
@@ -609,11 +612,6 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     return () => removeEventListener('pointerdown', close);
   }, [menu]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), toast.error ? 12000 : 8000);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1347,17 +1345,21 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
       {shortcuts && <Shortcuts onClose={() => setShortcuts(false)} onSettings={onGlobalSettings} />}
 
       {toast && (
-        <div className={`toast${toast.error ? ' bad' : ''}`} role={toast.error ? 'alert' : 'status'}>
-          <span><SystemMessage text={toast.text} error={toast.error} /></span>
-          {toast.file && (
-            <button type="button" className="button" onClick={() => void window.studio.showExported()}>
-              {tr("Show in folder")}
-            </button>
-          )}
-          <button type="button" className="icon-button" aria-label={t("Dismiss")} onClick={() => setToast(null)} style={{ color: 'inherit' }}>
-            <X size={14} />
-          </button>
-        </div>
+        <Toast
+          key={toastKey}
+          tone={toast.error ? 'error' : 'info'}
+          duration={toast.error ? 12000 : 8000}
+          onClose={() => setToast(null)}
+          actions={
+            toast.file && (
+              <button type="button" className="button" onClick={() => void window.studio.showExported()}>
+                {tr("Show in folder")}
+              </button>
+            )
+          }
+        >
+          <SystemMessage text={toast.text} error={toast.error} />
+        </Toast>
       )}
     </main>
   );

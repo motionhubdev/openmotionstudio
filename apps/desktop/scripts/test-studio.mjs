@@ -190,6 +190,16 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await button(home,'模型服务','.home-nav ');
   assert.equal(await js(home,'document.querySelector(".provider-form input[type=text]").value'),'Ollama');
   pass('discard navigation restores saved form');
+  // A save says so in a toast (toast.tsx): over the window's top centre, not in the page, and gone by itself.
+  await click(home,'.provider-form [data-action="save"]');
+  await until(()=>has(home,'.toast[role="status"]'),'saved toast');
+  const toast = await js(home,'(()=>{const r=document.querySelector(".toast").getBoundingClientRect();return {text:document.querySelector(".toast").innerText,centre:r.left+r.width/2,top:r.top,width:innerWidth,position:getComputedStyle(document.querySelector(".toast")).position}})()');
+  assert(toast.text.includes('设置已保存'),'the toast says what was saved: '+toast.text);
+  assert.equal(toast.position,'fixed');
+  assert(Math.abs(toast.centre-toast.width/2)<2 && toast.top<60,'the toast is not over the top centre: '+JSON.stringify(toast));
+  await shot(home,'saved-toast');
+  await until(async()=>!(await has(home,'.toast')),'the saved toast leaving by itself');
+  pass('a save says so in a toast over the top centre, which leaves by itself');
   // Settings → Plugins (ADR 0029): a preset installed, a voice uninstalled, by the install mechanism, in userData.
   // Each service's mark where it is named (plugins/ICONS.md): the presets of a new provider, the voices.
   await button(home,'模型服务','.home-nav ');
