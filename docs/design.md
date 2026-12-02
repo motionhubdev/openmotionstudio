@@ -308,7 +308,7 @@ window, a window hidden, minimised or closed; going to another application does 
   film is in Versions; this is what was said. The chip leads with the mark of the
   agent or model service in use, a dot on its corner only when it cannot run (`--bad` signed out, too old or no key,
   hollow not installed), or a hollow dot alone when there is none yet; then the built-in agent's model, or the person's
-  own agent with the model chosen for it ("Claude Code · opus"; ADR 0008), the rest on hover. It opens a menu upward,
+  own agent with the model chosen for it by its name in the agent's list ("Claude Code · Opus 5.5" for `opus`; ADR 0008), the rest on hover. It opens a menu upward,
   as @ does, in two levels (`docs/tech/model-services.md`): the local agents and the model services under their own
   names, the one in use with a green check, then an entry's models and effort. Until the project's agent is known it says so, and nothing sends.
 - **Outline** (`outline.tsx`): the scene count and length with Collapse all / Expand all; the film's own layers folded

@@ -11,6 +11,7 @@ import { AlertTriangle, ArrowUp, AtSign, Check, ChevronDown, ChevronLeft, Chevro
 import {
   type AgentEvent,
   type AgentKind,
+  type AgentModel,
   type AgentSettings,
   type Agents,
   type ChatItem,
@@ -286,25 +287,44 @@ function AgentChip({
   const chosen = outside && agents ? agents.settings[outside.kind] : null;
   const chipMark = agents ? (outside ?? active) : undefined;
   const state: HarnessState = outside ? outside.state : active?.ready ? 'ready' : active ? 'signed-out' : 'missing';
-  const label = !agents
-    ? tr("Finding the agent…")
-    : outside
-      ? `${outside.name}${chosen?.model ? ` · ${chosen.model}` : ''}`
-      : (active?.model ?? tr("Set up a model"));
-  const title = outside
-    ? `${outside.name}${outside.version ? ` ${outside.version}` : ''}: ${tr(STATE_WORDS[state])}${chosen ? tr(" · model {0}, effort {1}", {0: chosen.model || tr('default'), 1: tr(chosen.effort || 'default')}) : ''}`
-    : active
-      ? `${active.model} · ${active.name}${active.ready ? '' : tr(': no key')}`
-      : tr("Set up a model in Models");
 
   // The entry whose details are open.
   const harness = detail && 'agent' in detail ? agents?.harnesses.find((h) => h.kind === detail.agent) : undefined;
   const service = detail && 'service' in detail ? providers.find((p) => p.id === detail.service) : undefined;
   const { models: agentModels } = useAgentModels(picking && harness?.state === 'ready' ? harness.kind : null);
+  /**
+   * Each ready coding agent's models, for its chosen model's name (`opus` is Opus 5.5): asked for the one in use, and
+   * for every one with a model chosen when the menu opens. Its list is the plugin's own or what the agent listed once.
+   */
+  const [listed, setListed] = useState<Record<string, AgentModel[]>>({});
+  useEffect(() => {
+    if (!agents) return;
+    let live = true;
+    for (const h of agents.harnesses) {
+      if (h.state !== 'ready' || !agents.settings[h.kind]?.model || listed[h.kind] || !(picking || h.kind === current)) continue;
+      window.studio.agentModels(h.kind).then((models) => live && setListed((was) => ({ ...was, [h.kind]: models })), () => {});
+    }
+    return () => {
+      live = false;
+    };
+  }, [agents, picking, current]);
+  /** A model of a coding agent, by its name in the agent's list where it has one. */
+  const agentModelName = (kind: string, id: string) =>
+    ((kind === harness?.kind ? agentModels : null) ?? listed[kind])?.find((m) => m.id === id)?.name ?? id;
+  const chosenName = outside && chosen?.model ? agentModelName(outside.kind, chosen.model) : '';
+  const label = !agents
+    ? tr("Finding the agent…")
+    : outside
+      ? `${outside.name}${chosenName ? ` · ${chosenName}` : ''}`
+      : (active?.model ?? tr("Set up a model"));
+  const title = outside
+    ? `${outside.name}${outside.version ? ` ${outside.version}` : ''}: ${tr(STATE_WORDS[state])}${chosen ? tr(" · model {0}, effort {1}", {0: chosenName || tr('default'), 1: tr(chosen.effort || 'default')}) : ''}`
+    : active
+      ? `${active.model} · ${active.name}${active.ready ? '' : tr(': no key')}`
+      : tr("Set up a model in Models");
+
   const serviceModels = useServiceModels(picking ? service : undefined, catalogue);
   const settings = harness && agents ? (agents.settings[harness.kind] ?? { model: '', effort: '' }) : null;
-  /** A model of a coding agent, by its name in the agent's list where it has one. */
-  const agentModelName = (kind: string, id: string) => (kind === harness?.kind ? agentModels?.find((m) => m.id === id)?.name : undefined) ?? id;
   /** A service's model by its name in the catalogue, where its way in lists it. */
   const serviceModelName = (p: ProviderView) => {
     for (const maker of catalogue) for (const way of maker.offerings) if (way.id === p.offering) return way.models.find((m) => m.id === p.model)?.name ?? p.model;
