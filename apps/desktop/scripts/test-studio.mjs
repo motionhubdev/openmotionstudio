@@ -236,6 +236,8 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert((await js(home,'window.studio.agents()')).harnesses.some(h=>h.kind==='kimi'),'an installed agent is not offered');
   await shot(home,'plugins');
   await click(home,'.plugin-tabs [data-kind="voice"]');
+  // A voice installed says whether it is set up, beside the way to its page.
+  assert(await has(home,'[data-plugin="voice/azure"] .plugin-state .state-dot') && await has(home,'[data-plugin="voice/azure"] [data-action="open"]'),'an installed voice says nothing of its state');
   await click(home,'[data-plugin="voice/azure"] [data-action="uninstall"]');
   await until(()=>has(home,'[data-plugin="voice/azure"] [data-action="install"]'),'Azure uninstalled');
   assert(!(await js(home,'window.studio.voicePlugins()')).some(p=>p.id==='azure'),'an uninstalled voice is still spoken through');

@@ -642,14 +642,19 @@ const PLUGIN_KINDS: [PluginTab, string][] = [
  * downloaded plugin will use. A voice the person set up is uninstalled with its settings and key once they confirm; a
  * required plugin is part of the Studio. `onChanged` hears that the Studio's plugins changed, for what Settings shows.
  */
-function PluginsPane({ catalogue, services, harnesses, onSetUp, onChanged }: {
+function PluginsPane({ catalogue, services, harnesses, voices, onSetUp, onChanged }: {
   catalogue: Maker[];
   /** The model services set up, to tell which makers have one. */
   services: ProviderView[];
   /** The coding agents as Settings found them, for each installed one's state. */
   harnesses: HarnessView[];
-  /** Opens a service's own page: a coding agent's, a model service set up (its provider's id), or adding one on a maker. */
-  onSetUp(target: { agent: OutsideKind } | { provider: string } | { maker: string }): void;
+  /** The voice providers set up, for each installed voice's state. */
+  voices: VoiceView[];
+  /**
+   * Opens a service's own page: a coding agent's, a voice provider's, a model service set up (its provider's id), or
+   * adding one on a maker.
+   */
+  onSetUp(target: { agent: OutsideKind } | { voice: VoiceKind } | { provider: string } | { maker: string }): void;
   onChanged(): void;
 }) {
   const { t: tr, chinese } = usePreferences();
@@ -776,6 +781,8 @@ function PluginsPane({ catalogue, services, harnesses, onSetUp, onChanged }: {
                   const name = `${plugin.kind}/${plugin.id}`;
                   // An agent installed: its state as the Local Agents list says it, and the way to its page.
                   const harness = plugin.kind === 'agent' && plugin.installed ? harnesses.find((h) => h.kind === plugin.id) : undefined;
+                  // A voice installed: set up (its settings saved) or not, as the Voice Services list says, and the way to its page.
+                  const voice = plugin.kind === 'voice' && plugin.installed ? { set: voices.some((v) => v.kind === plugin.id) } : undefined;
                   return (
                     <li key={name} className="plugin-row" data-plugin={name}>
                       <ServiceMark mark={plugin.mark} name={plugin.name} className="avatar" />
@@ -790,6 +797,17 @@ function PluginsPane({ catalogue, services, harnesses, onSetUp, onChanged }: {
                             {tr(STATES[harness.state])}
                           </span>
                           <button type="button" className="quiet" data-action="open" onClick={() => onSetUp({ agent: harness.kind })}>
+                            {tr('Settings')}
+                          </button>
+                        </>
+                      )}
+                      {voice && (
+                        <>
+                          <span className="plugin-state">
+                            <span className={`state-dot${voice.set ? ' ready' : ''}`} aria-hidden="true" />
+                            {voice.set ? tr('Configured') : tr('Not set up')}
+                          </span>
+                          <button type="button" className="quiet" data-action="open" onClick={() => onSetUp({ voice: plugin.id })}>
                             {tr('Settings')}
                           </button>
                         </>
@@ -1187,12 +1205,19 @@ export function Settings({
             catalogue={providers.catalogue}
             services={providers.providers}
             harnesses={agents?.harnesses ?? []}
+            voices={voices ?? []}
             // A row's Set up or Settings: that coding agent's page, a model service's, or adding one on a maker.
             onSetUp={(to) => {
               if (onTarget) return onTarget(to);
               if ('agent' in to) {
                 open('agents');
                 setShown(to.agent);
+                setOpened(true);
+                return;
+              }
+              if ('voice' in to) {
+                open('voices');
+                setVoiceShown(to.voice);
                 setOpened(true);
                 return;
               }
