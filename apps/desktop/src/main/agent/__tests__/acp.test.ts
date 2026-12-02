@@ -29,6 +29,9 @@ describe('what an ACP agent is answered when it asks leave', () => {
     expect(studioTool({ title: 'check' })).toBe('check');
     expect(studioTool({ title: 'Run mcp_open_motion_studio_still', name: 'mcp_open_motion_studio_still' })).toBe('still');
     expect(studioTool({ title: 'Shell' })).toBeUndefined();
+    // Kimi Code asks leave with the call's input after its name.
+    expect(studioTool({ title: 'still: {"time":8}' })).toBe('still');
+    expect(studioTool({ title: 'Shell: still' })).toBeUndefined();
     expect(permissionFor({ options, toolCall: { title: 'check', kind: 'other' } }, kimi(), place)).toEqual({ answer: { outcome: { outcome: 'selected', optionId: 'yes' } } });
   });
 

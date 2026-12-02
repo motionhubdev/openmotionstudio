@@ -111,9 +111,14 @@ interface ToolCall {
   rawInput?: unknown;
 }
 
-/** The Studio tool a call is, if it is one: by its title or name, bare or as its MCP server prefixes it. */
+/**
+ * The Studio tool a call is, if it is one: by its title or name, bare or as its MCP server prefixes it, and with what
+ * follows a colon left aside (Kimi Code asks leave for `still: {"time":8}`).
+ */
 export function studioTool(call: ToolCall): string | undefined {
-  const words = [call.title, call.name].filter((w): w is string => typeof w === 'string').map((w) => w.replace(/^Run /, '').trim());
+  const words = [call.title, call.name]
+    .filter((w): w is string => typeof w === 'string')
+    .map((w) => w.replace(/^Run /, '').split(':')[0]!.trim());
   return STUDIO_TOOLS.find((tool) =>
     words.some((w) => w === tool || w.endsWith(`${ACP_STUDIO_SERVER}_${tool}`) || w.endsWith(`${ACP_STUDIO_SERVER}__${tool}`)),
   );
