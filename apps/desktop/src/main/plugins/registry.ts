@@ -5,6 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AnyManifest, ModelManifest, SkillManifest, VoiceManifest } from '../../../../../plugins/sdk/plugin';
+import type { PluginMark } from '../../shared/api';
 import { readManifest } from './manifest';
 
 /** A plugin as it is read: its manifest, and every file of its folder by its path there (with `/`). */
@@ -41,8 +42,33 @@ export function readPluginFolder(dir: string, folder: string): Plugin {
   const manifest = readManifest(JSON.parse(json.toString('utf8')), folder);
   if (`${manifest.kind}/${manifest.id}` !== folder) throw new Error(`${folder}/oms.json: its kind and id must be its folder's.`);
   if (manifest.kind === 'skill' && !files.get(manifest.file)?.toString('utf8').trim()) throw new Error(`${folder}/${manifest.file} is missing or empty.`);
+  if (manifest.icon) checkIcon(files.get(manifest.icon.file), `${folder}/${manifest.icon.file}`);
   return { manifest, files };
 }
+
+/** The most an icon may weigh. */
+const MAX_ICON = 32 * 1024;
+
+/**
+ * An icon is an SVG and nothing that acts: no script, foreign content, event handler, entity, or link outside itself.
+ * It is only ever drawn through <img>, where none of these would run; a plugin offering them is refused all the same.
+ */
+function checkIcon(bytes: Buffer | undefined, where: string): void {
+  if (!bytes) throw new Error(`${where} is missing.`);
+  if (bytes.length > MAX_ICON) throw new Error(`${where} is larger than ${MAX_ICON / 1024} KB.`);
+  const svg = bytes.toString('utf8').trim();
+  if (!/^(<\?xml[^>]*>\s*)?<svg[\s>]/i.test(svg)) throw new Error(`${where} is not an SVG.`);
+  if (/<script|<foreignObject|<!ENTITY|<!DOCTYPE|\son[a-z]+\s*=|(?:xlink:)?href\s*=\s*["'](?!#)/i.test(svg)) throw new Error(`${where} holds more than a picture.`);
+}
+
+/** A plugin's mark as the renderer draws it: its SVG as a data URL, on its background; null for one with none. */
+export function markOf(manifest: AnyManifest, files: Map<string, Buffer> | undefined): PluginMark | null {
+  const bytes = manifest.icon && files?.get(manifest.icon.file);
+  return manifest.icon && bytes ? { url: `data:image/svg+xml;base64,${bytes.toString('base64')}`, background: manifest.icon.background } : null;
+}
+
+/** The mark of a plugin the Studio runs with. */
+export const pluginMark = (manifest: AnyManifest): PluginMark | null => markOf(manifest, current().files.get(`${manifest.kind}/${manifest.id}`));
 
 /** Every plugin folder under `dir` (`<kind>/<id>/`), read; a folder that cannot be is refused, saying why. */
 export function readPlugins(dir: string): { plugins: Plugin[]; refused: Loaded['refused'] } {

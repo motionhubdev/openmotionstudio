@@ -4,25 +4,57 @@
   "id": "minimax",
   "version": "1.0.0",
   "name": "MiniMax",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#E73562"
+  },
   "note": "Natural Chinese voices",
   "order": 3,
   "main": "index.js",
-  "hosts": ["api.minimax.io", "api.minimaxi.com"],
-  "credential": { "header": "Authorization", "scheme": "Bearer", "env": "MINIMAX_API_KEY" },
+  "hosts": [
+    "api.minimax.io",
+    "api.minimaxi.com"
+  ],
+  "credential": {
+    "header": "Authorization",
+    "scheme": "Bearer",
+    "env": "MINIMAX_API_KEY"
+  },
   "settings": {
     "region": {
       "label": "Site",
       "enum": [
-        { "value": "global", "label": "minimax.io" },
-        { "value": "china", "label": "minimaxi.com (mainland China)" }
+        {
+          "value": "global",
+          "label": "minimax.io"
+        },
+        {
+          "value": "china",
+          "label": "minimaxi.com (mainland China)"
+        }
       ],
       "default": "global",
       "env": "MINIMAX_REGION"
     },
-    "groupId": { "label": "Group id (optional)", "pattern": "[0-9]{1,40}", "optional": true, "env": "MINIMAX_GROUP_ID" },
-    "model": { "label": "Model", "pattern": "[A-Za-z0-9_.:-]{1,80}", "optional": true, "placeholder": "speech-2.8-hd", "env": "MINIMAX_TTS_MODEL" }
+    "groupId": {
+      "label": "Group id (optional)",
+      "pattern": "[0-9]{1,40}",
+      "optional": true,
+      "env": "MINIMAX_GROUP_ID"
+    },
+    "model": {
+      "label": "Model",
+      "pattern": "[A-Za-z0-9_.:-]{1,80}",
+      "optional": true,
+      "placeholder": "speech-2.8-hd",
+      "env": "MINIMAX_TTS_MODEL"
+    }
   },
-  "capabilities": ["speak", "voices", "transcribe"],
+  "capabilities": [
+    "speak",
+    "voices",
+    "transcribe"
+  ],
   "guide": {
     "steps": [
       "Sign in to MiniMax’s platform: minimax.io, or minimaxi.com in mainland China. Pick the same site below.",

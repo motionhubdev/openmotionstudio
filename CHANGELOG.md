@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-01 — Every service shows its own mark
+
+- **What:** Each voice and model preset plugin carries its service's icon (`icon.svg` and a brand colour in its `oms.json`), and the Studio draws it wherever the service is named: Settings' providers, presets, voices and plugins, the voice view, and the model menu. A saved provider shows the mark of the preset at its address. OpenAI, Azure, ElevenLabs, Kimi, Qwen and GLM have marks for the first time.
+- **Why:** Six services showed only their initials, and the marks lived in the renderer apart from the plugins that name the services.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `plugins/ICONS.md`, `plugins/*/*/icon.svg`, `apps/desktop/src/renderer/src/provider-logo.tsx`, `docs/tech/plugins.md`.
+
 ## 2026-12-01 — Settings installs and uninstalls plugins
 
 - **What:** The Studio's voices (Azure, ElevenLabs, MiniMax, OpenAI), model presets and the film skill are its own plugins (ADR 0028), installed into `userData/plugins/` from the catalogue the Studio carries and checked against its digests at every start (ADR 0029). Settings → Plugins installs and uninstalls them; three presets are offered and not installed by default: Kimi, Qwen and GLM. The model protocols stay the Studio's own code.

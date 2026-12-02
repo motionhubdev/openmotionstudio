@@ -4,6 +4,10 @@
   "id": "openrouter",
   "version": "1.0.0",
   "name": "OpenRouter",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#94A3B8"
+  },
   "note": "Chat Completions",
   "order": 2,
   "protocol": "openai",

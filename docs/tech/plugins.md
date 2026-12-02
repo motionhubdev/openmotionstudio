@@ -81,6 +81,7 @@ renderer's project (browser types), the tests with the main process's.
   "id": "minimax",
   "version": "1.0.0",
   "name": "MiniMax",                         // a product name: never translated
+  "icon": { "file": "icon.svg", "background": "#E73562" },   // optional: its mark, white on its brand colour
   "note": "Natural Chinese voices",
   "order": 3,                                // its place in a list of its kind
   "main": "index.js",
@@ -96,6 +97,15 @@ renderer's project (browser types), the tests with the main process's.
   "translations": { "zh": { "Natural Chinese voices": "自然的中文音色", "Site": "站点", "…": "…" } }
 }
 ```
+
+A plugin's **icon** (any kind, optional) is an SVG in its folder, drawn white on `background`. Where it comes from is
+in `plugins/ICONS.md` (Simple Icons, CC0; LobeHub Icons, MIT, for OpenAI, Azure and Zhipu). The registry refuses an
+icon over 32 KB, one that is not an SVG, and one holding a script, foreign content, an event handler, an entity or a
+link outside itself; it is drawn only through `<img>`, where none of these would run. The main process sends each
+plugin's mark (`PluginMark`: the SVG as a `data:` URL, and its background) with the plugin list, the voices and the
+presets, and gives a saved provider the mark of the preset at its address (`ProviderView.mark`), so the model menu,
+Settings' providers, presets, voices and plugins, and the voice view all draw the same mark (`ServiceMark`), or the
+name's initials where there is none.
 
 A pattern matches the whole value. A setting's `missing` says what to tell the person when one that is not optional
 is left out (Azure's region). The form in Settings is drawn from `settings` (an `enum` a select, a `pattern` a text

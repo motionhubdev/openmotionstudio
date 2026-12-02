@@ -11,6 +11,7 @@ import { Select } from './select';
 import { ArrowLeft, Check, ExternalLink, Folder, KeyRound, Loader, Plus, RefreshCw, Volume2 } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import type {
+  Marked,
   PluginListing,
   AgentModel,
   AgentSettings,
@@ -28,6 +29,7 @@ import type {
   WorkspaceSettings,
 } from '../../shared/api';
 import { reason } from './reason';
+import { ServiceMark } from './provider-logo';
 import { pluginText, type ModelManifest, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
 
 /** A provider to add, from a model plugin's preset: copied, and the person's from then on. */
@@ -37,13 +39,6 @@ const NO_PRESET: ProviderInput = { name: '', protocol: 'openai', baseUrl: 'https
 const fromFirstPreset = (presets: ModelManifest[]): ProviderInput => (presets[0] ? fromPreset(presets[0]) : NO_PRESET);
 const fromView = (p: ProviderView): ProviderInput => ({ id: p.id, name: p.name, protocol: p.protocol, baseUrl: p.baseUrl, model: p.model, images: p.images, key: '' });
 
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .map((word) => word[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
 
 const SAMPLE = { zh: '热量从高处流向低处，除非你推它一把。', en: 'Heat moves downhill, unless you push it.' };
 
@@ -57,7 +52,7 @@ function VoicePane({
   view,
   onVoices,
 }: {
-  plugin: VoiceManifest;
+  plugin: Marked<VoiceManifest>;
   view: VoiceView | undefined;
   onVoices(voices: VoiceView[]): void;
   onClose(): void;
@@ -717,6 +712,7 @@ function PluginsPane({ onChanged }: { onChanged(): void }) {
                   const name = `${plugin.kind}/${plugin.id}`;
                   return (
                     <li key={name} className="plugin-row" data-plugin={name}>
+                      <ServiceMark mark={plugin.mark} name={plugin.name} className="avatar" />
                       <span className="who">
                         <strong>{plugin.name}</strong>
                         <span className="mono">{plugin.note ? `${text(plugin, plugin.note)} · ` : ''}{plugin.version}</span>
@@ -850,7 +846,7 @@ export function Settings({
   const [shown, setShown] = useState<OutsideKind | null>(agent ?? null);
   /** The voice providers set up, and which one is open in the right pane, if any. */
   const [voices, setVoices] = useState<VoiceView[] | null>(null);
-  const [voicePlugins, setVoicePlugins] = useState<VoiceManifest[]>([]);
+  const [voicePlugins, setVoicePlugins] = useState<Marked<VoiceManifest>[]>([]);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [agentError, setAgentError] = useState('');
   const [voiceShown, setVoiceShown] = useState<VoiceKind | null>(voice ?? null);
@@ -1087,9 +1083,7 @@ export function Settings({
             {providers.providers.map((p) => (
               <li key={p.id}>
                 <button type="button" className={`provider-row${p.id === form.id && !shown && !voiceShown ? ' selected' : ''}`} onClick={() => select(fromView(p))}>
-                  <span className="avatar" aria-hidden="true">
-                    {initials(p.name)}
-                  </span>
+                  <ServiceMark mark={p.mark} name={p.name} className="avatar" />
                   <span className="who">
                     <strong>{p.name}</strong>
                     <span className="mono">{p.ready ? p.model : tr("{0} · no key", {0: p.model})}</span>
@@ -1167,9 +1161,7 @@ export function Settings({
                       setVoiceShown(kind);
                     }}
                   >
-                    <span className="avatar" aria-hidden="true">
-                      {initials(plugin.name)}
-                    </span>
+                    <ServiceMark mark={plugin.mark} name={plugin.name} className="avatar" />
                     <span className="who">
                       <strong>{plugin.name}</strong>
                       <span className="mono">{detail ?? tr("Not set up")}</span>
@@ -1226,7 +1218,10 @@ export function Settings({
                     select(fromPreset(p));
                   }}
                 >
-                  <strong>{tr(p.name)}</strong>
+                  <span className="preset-name">
+                    <ServiceMark mark={p.mark} name={p.name} className="preset-mark" />
+                    <strong>{p.name}</strong>
+                  </span>
                   <span>{pluginText(p, p.note, chinese)}</span>
                 </button>
               ))}

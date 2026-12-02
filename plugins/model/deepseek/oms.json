@@ -4,6 +4,10 @@
   "id": "deepseek",
   "version": "1.0.0",
   "name": "DeepSeek",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#5786FE"
+  },
   "note": "Chat Completions",
   "order": 4,
   "protocol": "openai",

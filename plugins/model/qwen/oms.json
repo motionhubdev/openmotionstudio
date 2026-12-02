@@ -4,6 +4,10 @@
   "id": "qwen",
   "version": "1.0.0",
   "name": "Qwen",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#6950EF"
+  },
   "note": "Chat Completions",
   "order": 11,
   "protocol": "openai",

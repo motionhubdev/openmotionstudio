@@ -4,11 +4,20 @@
   "id": "azure",
   "version": "1.0.0",
   "name": "Azure",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#0078D4"
+  },
   "note": "Hundreds of voices in every language; a free tier",
   "order": 1,
   "main": "index.js",
-  "hosts": ["*.tts.speech.microsoft.com"],
-  "credential": { "header": "Ocp-Apim-Subscription-Key", "env": "AZURE_SPEECH_KEY" },
+  "hosts": [
+    "*.tts.speech.microsoft.com"
+  ],
+  "credential": {
+    "header": "Ocp-Apim-Subscription-Key",
+    "env": "AZURE_SPEECH_KEY"
+  },
   "settings": {
     "region": {
       "label": "Region",
@@ -18,7 +27,10 @@
       "env": "AZURE_SPEECH_REGION"
     }
   },
-  "capabilities": ["speak", "voices"],
+  "capabilities": [
+    "speak",
+    "voices"
+  ],
   "guide": {
     "steps": [
       "In the Azure portal, create a Speech resource. Its free tier speaks a monthly allowance at no cost.",

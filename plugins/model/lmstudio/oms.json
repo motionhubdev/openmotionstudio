@@ -4,6 +4,10 @@
   "id": "lmstudio",
   "version": "1.0.0",
   "name": "LM Studio",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#000000"
+  },
   "note": "This computer, no key",
   "order": 8,
   "protocol": "openai",

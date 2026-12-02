@@ -9,10 +9,11 @@
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { ArrowLeft, AtSign, Check, Loader, Mic, Play, Search, Settings, Volume2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Reference, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceSetUp } from '../../shared/api';
+import type { Marked, Reference, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceSetUp } from '../../shared/api';
 import type { FilmInfo } from '../../shared/preview';
 import { onSilence } from './preview';
 import { reason } from './reason';
+import { ServiceMark } from './provider-logo';
 import { pluginText, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
 
 /** What a voice says when heard: the film's own first line, cut short, else a sentence in its language. */
@@ -49,7 +50,7 @@ function VoicePicker({
 }: {
   providers: VoiceSetUp[];
   /** The voice plugins, for their names. */
-  plugins: VoiceManifest[];
+  plugins: Marked<VoiceManifest>[];
   /** The film's voice as it writes it, `provider:voice`, if it has one. */
   current: string | undefined;
   sample: string;
@@ -132,6 +133,7 @@ function VoicePicker({
                 setWords('');
               }}
             >
+              <ServiceMark mark={plugins.find((known) => known.id === p.kind)?.mark} name={plugins.find((known) => known.id === p.kind)?.name ?? p.kind} className="chip-mark" />
               {plugins.find((known) => known.id === p.kind)?.name ?? p.kind}
             </button>
           ))}
@@ -238,7 +240,7 @@ export function VoiceView({
 }) {
   const { t: tr, chinese } = usePreferences();
   const [voices, setVoices] = useState<VoiceSetUp[] | null>(null);
-  const [plugins, setPlugins] = useState<VoiceManifest[]>([]);
+  const [plugins, setPlugins] = useState<Marked<VoiceManifest>[]>([]);
   const [progress, setProgress] = useState<{ done: number; of: number } | null>(null);
   const [voiced, setVoiced] = useState<VoicedFilm | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -312,7 +314,10 @@ export function VoiceView({
           <div className="presets voice-providers">
             {plugins.map((p) => (
               <button key={p.id} type="button" className="preset" onClick={() => onSetUp(p.id)}>
-                <strong>{p.name}</strong>
+                <span className="preset-name">
+                  <ServiceMark mark={p.mark} name={p.name} className="preset-mark" />
+                  <strong>{p.name}</strong>
+                </span>
                 <span>{pluginText(p, p.note, chinese)}</span>
               </button>
             ))}

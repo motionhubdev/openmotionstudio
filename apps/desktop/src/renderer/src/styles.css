@@ -407,6 +407,18 @@ button.status:hover {
   border-bottom: 1px solid var(--line);
 }
 
+.plugins-pane .plugin-row .avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-control);
+  background: var(--s2);
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .plugins-pane .plugin-row .who {
   display: flex;
   flex-direction: column;
@@ -634,11 +646,64 @@ button.status:hover {
   border-radius: var(--r-button);
 }
 
-/* The icons are drawn black on nothing: inverted, they are white on the brand colour. */
-.provider-logo > img {
+/* A plugin's mark: its icon, drawn black on nothing, inverted to white on its brand colour (provider-logo.tsx). */
+.marked > img {
   width: 16px;
   height: 16px;
   filter: invert(1);
+}
+
+.provider-row .avatar.marked,
+.plugin-row .avatar.marked {
+  border: none;
+}
+
+.preset .preset-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: inherit;
+  color: var(--text);
+}
+
+.preset-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+}
+
+.preset-mark.marked > img {
+  width: 12px;
+  height: 12px;
+}
+
+.preset .preset-mark.initials {
+  background: var(--s2);
+  color: var(--text);
+  font-size: 8px;
+  font-weight: 600;
+}
+
+.chip-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  margin-right: 5px;
+  border-radius: 4px;
+  vertical-align: -2px;
+}
+
+.chip-mark.marked > img {
+  width: 10px;
+  height: 10px;
+}
+
+.chip-mark.initials {
+  display: none;
 }
 
 .menu .provider-logo.initials,

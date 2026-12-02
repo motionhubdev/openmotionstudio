@@ -1,7 +1,7 @@
 // A plugin's oms.json, read and checked (docs/tech/plugins.md, "The manifest"): what it may say, and the settings a
 // person gives it checked against what it says. Pure: no disk, no Electron, so oms and the tests use it as it is.
 
-import { MANIFEST_VERSION, type AnyManifest, type ModelManifest, type PluginSetting, type SkillManifest, type VoiceCapability, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
+import { MANIFEST_VERSION, type AnyManifest, type ModelManifest, type PluginIcon, type PluginSetting, type SkillManifest, type VoiceCapability, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
 
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** A host a plugin names: a lowercase name with a dot, or `*.` and one. No scheme, path, port or address. */
@@ -11,6 +11,16 @@ const ENV = /^[A-Z][A-Z0-9_]{0,63}$/;
 const CAPABILITIES: VoiceCapability[] = ['speak', 'voices', 'transcribe'];
 
 class Refusal extends Error {}
+
+/** A manifest's icon, if it names one: an SVG inside the plugin, and a colour to draw it on. */
+function icon(raw: unknown): PluginIcon | undefined {
+  if (raw === undefined) return undefined;
+  const given = raw as Record<string, unknown> | null;
+  if (!given || typeof given !== 'object') throw new Refusal('icon must be an object');
+  if (typeof given.file !== 'string' || !/^[\w.-]+(\/[\w.-]+)*\.svg$/.test(given.file) || given.file.split('/').includes('..')) throw new Refusal('icon.file must be an .svg file inside the plugin');
+  if (typeof given.background !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(given.background)) throw new Refusal('icon.background must be a colour as #RRGGBB');
+  return { file: given.file, background: given.background };
+}
 
 function text(value: unknown, field: string, max = 300): string {
   if (typeof value !== 'string' || !value.trim() || value.length > max) throw new Refusal(`${field} must be text of at most ${max} characters`);
@@ -77,12 +87,14 @@ function check(json: unknown): VoiceManifest {
   if (!link.startsWith('https://')) throw new Refusal('guide.link must be an https address');
   const linkLabel = translated(text(guide.linkLabel, 'guide.linkLabel', 80), 'guide.linkLabel');
 
+  const mark = icon(m.icon);
   return {
     manifest: MANIFEST_VERSION,
     kind: 'voice',
     id: m.id,
     version: m.version,
     name,
+    ...(mark ? { icon: mark } : {}),
     note,
     order: m.order,
     main,
@@ -103,7 +115,8 @@ function checkSkill(m: Record<string, unknown>): SkillManifest {
   const name = text(m.name, 'name', 60);
   const file = text(m.file, 'file');
   if (!/^[\w.-]+(\/[\w.-]+)*\.md$/.test(file) || file.split('/').includes('..')) throw new Refusal('file must be a .md file inside the plugin');
-  return { manifest: MANIFEST_VERSION, kind: 'skill', id: m.id, version: m.version, name, file };
+  const mark = icon(m.icon);
+  return { manifest: MANIFEST_VERSION, kind: 'skill', id: m.id, version: m.version, name, ...(mark ? { icon: mark } : {}), file };
 }
 
 
@@ -124,7 +137,8 @@ function checkModel(m: Record<string, unknown>): ModelManifest {
   const zh = (m.translations as { zh?: unknown } | undefined)?.zh;
   if (!zh || typeof zh !== 'object' || Array.isArray(zh) || Object.values(zh).some((v) => typeof v !== 'string')) throw new Refusal('translations.zh must map English to Chinese');
   if (!Object.hasOwn(zh, note)) throw new Refusal(`note "${note}" has no Chinese in translations.zh`);
-  return { manifest: MANIFEST_VERSION, kind: 'model', id: m.id, version: m.version, name, note, order: m.order, protocol: m.protocol, baseUrl, model: m.model, images: m.images, translations: { zh: zh as Record<string, string> } };
+  const mark = icon(m.icon);
+  return { manifest: MANIFEST_VERSION, kind: 'model', id: m.id, version: m.version, name, ...(mark ? { icon: mark } : {}), note, order: m.order, protocol: m.protocol, baseUrl, model: m.model, images: m.images, translations: { zh: zh as Record<string, string> } };
 }
 
 function setting(raw: unknown, field: string, translated: (value: string, field: string) => string): PluginSetting {

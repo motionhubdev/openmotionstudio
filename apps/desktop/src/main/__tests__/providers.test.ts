@@ -153,6 +153,18 @@ describe('the coding agents’ settings', () => {
   });
 });
 
+describe('a provider’s mark', () => {
+  it('is the mark of the preset at its address, and none where no preset is', async () => {
+    const store = new ProviderStore(dir);
+    await store.save({ ...WIRE, name: 'My DeepSeek', protocol: 'openai', baseUrl: 'https://api.deepseek.com/v1', model: 'm', key: KEY });
+    await store.save({ ...WIRE, name: 'Elsewhere', protocol: 'openai', baseUrl: 'https://llm.example.com/v1', model: 'm', key: KEY });
+    const { providers, presets } = await store.list();
+    expect(providers.find((p) => p.name === 'My DeepSeek')!.mark).toEqual(presets.find((p) => p.id === 'deepseek')!.mark);
+    expect(providers.find((p) => p.name === 'My DeepSeek')!.mark!.background).toBe('#5786FE');
+    expect(providers.find((p) => p.name === 'Elsewhere')!.mark).toBeNull();
+  });
+});
+
 describe('the voice providers', () => {
   it('read a v0.1 settings.json and keys.json as they are, and write voices back the same shape', async () => {
     // As v0.1 kept them: each voice's settings flat beside its chosen voice, its key as voice:<kind>.

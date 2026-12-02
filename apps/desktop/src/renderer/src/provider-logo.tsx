@@ -1,22 +1,7 @@
-// The mark of the service a model is reached through: its own icon on its brand colour, found by its name or its
-// address, or its initials where the Studio has no icon for it.
-import anthropic from './provider-icons/anthropic.svg';
-import deepseek from './provider-icons/deepseek.svg';
-import gemini from './provider-icons/googlegemini.svg';
-import lmstudio from './provider-icons/lmstudio.svg';
-import minimax from './provider-icons/minimax.svg';
-import ollama from './provider-icons/ollama.svg';
-import openrouter from './provider-icons/openrouter.svg';
-
-const MARKS: { match: RegExp; icon: string; colour: string }[] = [
-  { match: /anthropic/i, icon: anthropic, colour: '#191919' },
-  { match: /deepseek/i, icon: deepseek, colour: '#5786FE' },
-  { match: /gemini|generativelanguage\.googleapis/i, icon: gemini, colour: '#8E75B2' },
-  { match: /minimax/i, icon: minimax, colour: '#E73562' },
-  { match: /ollama|:11434/i, icon: ollama, colour: '#000000' },
-  { match: /openrouter/i, icon: openrouter, colour: '#94A3B8' },
-  { match: /lm ?studio|:1234/i, icon: lmstudio, colour: '#000000' },
-];
+// A plugin's mark, wherever a service is named: its icon white on its brand colour, as the main process sends it with
+// the plugin (a provider gets its preset's), or the name's initials where it has none. The icons are the plugins' own
+// (plugins/<kind>/<id>/icon.svg, plugins/ICONS.md); drawn through <img>, an SVG runs nothing.
+import type { PluginMark } from '../../shared/api';
 
 const initials = (name: string) =>
   name
@@ -26,14 +11,14 @@ const initials = (name: string) =>
     .slice(0, 2)
     .toUpperCase();
 
-export function ProviderLogo({ name, baseUrl }: { name: string; baseUrl?: string }) {
-  const mark = MARKS.find((m) => m.match.test(name) || (baseUrl !== undefined && m.match.test(baseUrl)));
+/** `className` sizes it for where it sits: the model menu's logo, a Settings row's avatar, a preset's mark. */
+export function ServiceMark({ mark, name, className = 'provider-logo' }: { mark: PluginMark | null | undefined; name: string; className?: string }) {
   return mark ? (
-    <span className="provider-logo" style={{ background: mark.colour }} aria-hidden="true">
-      <img src={mark.icon} alt="" />
+    <span className={`${className} marked`} style={{ background: mark.background }} aria-hidden="true">
+      <img src={mark.url} alt="" />
     </span>
   ) : (
-    <span className="provider-logo initials" aria-hidden="true">
+    <span className={`${className} initials`} aria-hidden="true">
       {initials(name)}
     </span>
   );

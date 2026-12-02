@@ -4,6 +4,10 @@
   "id": "openai",
   "version": "1.0.0",
   "name": "OpenAI",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#000000"
+  },
   "note": "Chat Completions",
   "order": 3,
   "protocol": "openai",

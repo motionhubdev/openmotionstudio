@@ -4,15 +4,35 @@
   "id": "openai",
   "version": "1.0.0",
   "name": "OpenAI",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#000000"
+  },
   "note": "The OpenAI key you already have",
   "order": 4,
   "main": "index.js",
-  "hosts": ["api.openai.com"],
-  "credential": { "header": "Authorization", "scheme": "Bearer", "env": "OPENAI_API_KEY" },
-  "settings": {
-    "model": { "label": "Model", "pattern": "[A-Za-z0-9_.:-]{1,80}", "optional": true, "placeholder": "gpt-4o-mini-tts", "env": "OPENAI_TTS_MODEL" }
+  "hosts": [
+    "api.openai.com"
+  ],
+  "credential": {
+    "header": "Authorization",
+    "scheme": "Bearer",
+    "env": "OPENAI_API_KEY"
   },
-  "capabilities": ["speak", "voices", "transcribe"],
+  "settings": {
+    "model": {
+      "label": "Model",
+      "pattern": "[A-Za-z0-9_.:-]{1,80}",
+      "optional": true,
+      "placeholder": "gpt-4o-mini-tts",
+      "env": "OPENAI_TTS_MODEL"
+    }
+  },
+  "capabilities": [
+    "speak",
+    "voices",
+    "transcribe"
+  ],
   "guide": {
     "steps": [
       "Already have an OpenAI key? Paste it: it speaks, and one transcription of each line gives its words’ times.",

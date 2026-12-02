@@ -122,6 +122,7 @@ export interface PluginListing {
   required: boolean;
   /** A voice the person set up, whose settings and key go with it. */
   setUp: boolean;
+  mark: PluginMark | null;
   translations: Record<string, string>;
 }
 
@@ -198,7 +199,18 @@ export interface ProviderView {
   hasKey: boolean;
   /** Whether the agent can call it: it has a key, or it is on this machine and needs none. */
   ready: boolean;
+  /** The mark of the preset at its address, if one is installed. */
+  mark: PluginMark | null;
 }
+
+/** A plugin's mark as the renderer draws it: its SVG icon as a data URL, white on its brand colour (ADR 0028). */
+export interface PluginMark {
+  url: string;
+  background: string;
+}
+
+/** A plugin's manifest as the renderer is sent it: with its mark. */
+export type Marked<T> = T & { mark: PluginMark | null };
 
 export interface Providers {
   providers: ProviderView[];
@@ -207,7 +219,7 @@ export interface Providers {
   /** True where this machine has no keychain and keys are sealed with a fixed secret (Linux without a keyring). */
   weakKeyStorage: boolean;
   /** What a provider can be made from: the model plugins' presets, in their order (ADR 0028). */
-  presets: ModelManifest[];
+  presets: Marked<ModelManifest>[];
 }
 
 /** A provider to add (no id) or change. A key, when given, replaces the stored one. */
@@ -745,7 +757,7 @@ export interface StudioApi {
   /** The voice providers set up (ADR 0012), without their keys. */
   voices(): Promise<VoiceView[]>;
   /** The voice providers the Studio speaks through: its voice plugins' manifests, in their order (ADR 0028). */
-  voicePlugins(): Promise<VoiceManifest[]>;
+  voicePlugins(): Promise<Marked<VoiceManifest>[]>;
   /** The plugins the Studio offers, and which are installed (ADR 0029). */
   plugins(): Promise<PluginListing[]>;
   /** Installs a plugin the Studio offers: its files copied and checked; then every window hears of it. */

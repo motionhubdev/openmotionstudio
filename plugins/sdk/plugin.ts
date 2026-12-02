@@ -3,6 +3,16 @@
 // in this repository and changes with it. The plugins' SDK: shared by the plugins, the main process, oms, the plugin
 // page and the renderer, and depending on none of them.
 
+/**
+ * A plugin's mark: an SVG in its folder, drawn white on `background` wherever the plugin is shown (Settings' lists, the
+ * model menu). An SVG with a script, an event handler, an outside link or an entity is refused (registry.ts).
+ */
+export interface PluginIcon {
+  file: string;
+  /** Its brand colour, as #RRGGBB. */
+  background: string;
+}
+
 /** The wire protocols a provider may speak: the Studio's own code, not plugins (ADR 0028). */
 export type Protocol = 'anthropic' | 'openai';
 
@@ -45,6 +55,7 @@ export interface VoiceManifest {
   version: string;
   /** A product name: never translated. */
   name: string;
+  icon?: PluginIcon;
   note: string;
   /** Where it sits among its kind's plugins in a list. */
   order: number;
@@ -72,6 +83,7 @@ export interface ModelManifest {
   version: string;
   /** The service's name, given to the provider made from it: never translated. */
   name: string;
+  icon?: PluginIcon;
   /** What the preset's button says beneath its name. */
   note: string;
   order: number;
@@ -94,6 +106,7 @@ export interface SkillManifest {
   id: string;
   version: string;
   name: string;
+  icon?: PluginIcon;
   /** Its text, a Markdown file inside its folder. */
   file: string;
 }

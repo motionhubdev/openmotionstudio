@@ -4,6 +4,10 @@
   "id": "minimax",
   "version": "1.0.0",
   "name": "MiniMax",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#E73562"
+  },
   "note": "Messages",
   "order": 6,
   "protocol": "anthropic",

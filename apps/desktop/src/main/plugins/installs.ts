@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { dirname, join } from 'node:path';
 import type { AnyManifest } from '../../../../../plugins/sdk/plugin';
 import type { PluginListing } from '../../shared/api';
-import { readPlugins, readPluginFolder, usePlugins, type Plugin } from './registry';
+import { markOf, readPlugins, readPluginFolder, usePlugins, type Plugin } from './registry';
 
 /** A plugin the catalogue offers: as it is carried, its files' digest, and whether the Studio needs it. */
 export interface Offer extends Plugin {
@@ -86,7 +86,7 @@ export class PluginInstalls {
   /** What the catalogue offers, and whether each is installed and running. */
   listing(): Listing[] {
     const running = new Set(this.running.map(key));
-    return this.offers.map(({ manifest, required }) => ({
+    return this.offers.map(({ manifest, required, files }) => ({
       kind: manifest.kind,
       id: manifest.id,
       name: manifest.name,
@@ -95,6 +95,8 @@ export class PluginInstalls {
       installed: running.has(key(manifest)),
       required,
       translations: 'translations' in manifest ? manifest.translations.zh : {},
+      // Drawn from the catalogue's copy: a plugin not installed shows its mark too.
+      mark: markOf(manifest, files),
     }));
   }
 

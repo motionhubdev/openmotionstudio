@@ -50,7 +50,7 @@ import { reason } from './reason';
 import { type Pickable, ReferencePicker, matchPicks, mentionAt, pickables, useProjectFiles } from './reference-picker';
 import { ModelEffort, useAgentModels } from './settings';
 import { AgentLogo } from './agent-logo';
-import { ProviderLogo } from './provider-logo';
+import { ServiceMark } from './provider-logo';
 
 function apply(items: Row[], event: AgentEvent, before: FilmInfo | null): Row[] {
   // The turn rows stay where they are; the transcript's own items take the event as everywhere else.
@@ -337,7 +337,7 @@ function AgentChip({
                     else onUseProvider(provider.id);
                   }}
                 >
-                  <ProviderLogo name={provider.name} baseUrl={provider.baseUrl} />
+                  <ServiceMark mark={provider.mark} name={provider.name} />
                   <span className="agent-row-text">
                     <strong>{provider.model || provider.name}</strong>
                     <span>{provider.ready ? tr("Built-in agent · {0}", {0: provider.name}) : tr("Built-in agent · {0} · add its key in Models", {0: provider.name})}</span>

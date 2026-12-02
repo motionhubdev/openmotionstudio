@@ -4,6 +4,10 @@
   "id": "glm",
   "version": "1.0.0",
   "name": "GLM",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#3859FF"
+  },
   "note": "Chat Completions",
   "order": 12,
   "protocol": "openai",

@@ -4,6 +4,10 @@
   "id": "anthropic",
   "version": "1.0.0",
   "name": "Anthropic",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#191919"
+  },
   "note": "Messages",
   "order": 1,
   "protocol": "anthropic",

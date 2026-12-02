@@ -11,7 +11,7 @@ import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import type { StudioPreferences, AgentSettings, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceView } from '../shared/api';
 import { checkSettings } from './plugins/manifest';
-import { modelPresets, requireVoice, voicePlugins } from './plugins/registry';
+import { modelPresets, pluginMark, requireVoice, voicePlugins } from './plugins/registry';
 import type { VoiceSetup } from './voice';
 import { CLAUDE_EFFORTS } from './agent/harness';
 
@@ -243,12 +243,22 @@ export class ProviderStore {
 
   async list(): Promise<Providers> {
     const [settings, keys] = await Promise.all([this.settings(), this.keys()]);
+    const presets = modelPresets().map((p) => ({ ...p, mark: pluginMark(p) }));
+    // A provider is the person's own copy of a preset: it shows the mark of the preset at its address, if installed.
+    const origin = (address: string) => {
+      try {
+        return new URL(address).origin;
+      } catch {
+        return null;
+      }
+    };
     const providers: ProviderView[] = settings.providers.map((p) => ({
       ...p,
       hasKey: p.id in keys,
       ready: p.id in keys || isLocal(p.baseUrl),
+      mark: presets.find((preset) => origin(preset.baseUrl) !== null && origin(preset.baseUrl) === origin(p.baseUrl))?.mark ?? null,
     }));
-    return { providers, active: settings.active, weakKeyStorage: weakKeyStorage(), presets: modelPresets() };
+    return { providers, active: settings.active, weakKeyStorage: weakKeyStorage(), presets };
   }
 
   /** Adds a provider (no id) or changes one; a key, when given, replaces the stored one. */

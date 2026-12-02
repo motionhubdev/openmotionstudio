@@ -10,9 +10,10 @@ import { fromBase64, pack, toBase64, unpack, type HostMessage } from '../../../.
 import { Bridge, type HostSocket } from '../bridge';
 import { Gate } from '../gate';
 import { checkSettings, readManifest } from '../manifest';
-import { loadPlugins, modelPresets, pluginBytes, skill, skillPlugins, voicePlugin, voicePlugins } from '../registry';
+import { loadPlugins, modelPresets, pluginBytes, pluginMark, skill, skillPlugins, voicePlugin, voicePlugins } from '../registry';
 
 const source = fileURLToPath(new URL('../../../../../../plugins/', import.meta.url));
+const presetJson = () => JSON.parse(readFileSync(`${source}model/deepseek/oms.json`, 'utf8')) as Record<string, unknown>;
 const minimaxJson = () => JSON.parse(readFileSync(`${source}voice/minimax/oms.json`, 'utf8')) as Record<string, unknown>;
 
 beforeAll(() => {
@@ -62,7 +63,6 @@ describe('the manifests', () => {
     }
   });
 
-  const presetJson = () => JSON.parse(readFileSync(`${source}model/deepseek/oms.json`, 'utf8')) as Record<string, unknown>;
   it.each([
     ['a protocol there is none of', { protocol: 'gemini' }, 'protocol must be'],
     ['plain http beyond this machine', { baseUrl: 'http://api.deepseek.com' }, 'baseUrl must be'],
@@ -86,6 +86,9 @@ describe('the manifests', () => {
     ['a voice that does not speak', { capabilities: ['voices'] }, 'speaks and lists'],
     ['a setting that is neither a choice nor a pattern', { settings: { region: { label: 'Site' } } }, 'an enum or a pattern'],
     ['a setting named as the key', { settings: { key: { label: 'Site', pattern: 'x' } } }, "is not a setting's name"],
+    ['an icon outside its folder', { icon: { file: '../azure/icon.svg', background: '#000000' } }, 'icon.file must be'],
+    ['an icon that is not an SVG', { icon: { file: 'icon.png', background: '#000000' } }, 'icon.file must be'],
+    ['an icon on no colour', { icon: { file: 'icon.svg', background: 'red' } }, 'icon.background must be'],
   ])('refuses %s', (_what, change, said) => {
     expect(() => readManifest({ ...minimaxJson(), ...change }, 'voice/minimax')).toThrow(said);
   });
@@ -97,6 +100,54 @@ describe('the manifests', () => {
     expect(() => checkSettings(minimax, { groupId: 'abc' })).toThrow('as its group id');
     expect(() => checkSettings(voicePlugin('azure')!, {})).toThrow('Azure needs its region');
     expect(() => checkSettings(voicePlugin('azure')!, { region: 'east.evil.example' })).toThrow('as its region');
+  });
+});
+
+describe('a plugin’s icon', () => {
+  it('is read for every plugin that has one, as a data URL on its colour', () => {
+    const marked = [...voicePlugins(), ...modelPresets()].filter((p) => p.icon);
+    expect(marked.map((p) => `${p.kind}/${p.id}`)).toHaveLength(15);
+    for (const plugin of marked) {
+      const mark = pluginMark(plugin)!;
+      expect(mark.background).toMatch(/^#[0-9A-F]{6}$/i);
+      expect(Buffer.from(mark.url.replace('data:image/svg+xml;base64,', ''), 'base64').toString('utf8')).toMatch(/^<svg/);
+    }
+    expect(pluginMark(modelPresets().find((p) => p.id === 'custom')!)).toBeNull();
+  });
+
+  it.each([
+    ['a script', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', 'more than a picture'],
+    ['an event handler', '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>', 'more than a picture'],
+    ['an outside link', '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://evil.example/x.png"/></svg>', 'more than a picture'],
+    ['an entity', '<svg xmlns="http://www.w3.org/2000/svg"><!ENTITY x "y"></svg>', 'more than a picture'],
+    ['a document type before it', '<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY x "y">]><svg></svg>', 'is not an SVG'],
+    ['foreign content', '<svg><foreignObject><div/></foreignObject></svg>', 'more than a picture'],
+    ['no SVG at all', '<html></html>', 'is not an SVG'],
+    ['too much of one', `<svg>${'<path d="M0 0"/>'.repeat(3000)}</svg>`, 'larger than 32 KB'],
+  ])('refuses one holding %s', (_what, svg, said) => {
+    const dir = mkdtempSync(join(tmpdir(), 'oms-icon-'));
+    try {
+      mkdirSync(join(dir, 'model', 'deepseek'), { recursive: true });
+      writeFileSync(join(dir, 'model', 'deepseek', 'oms.json'), JSON.stringify(presetJson()));
+      writeFileSync(join(dir, 'model', 'deepseek', 'icon.svg'), svg);
+      expect(loadPlugins(dir).refused[0]!.reason).toContain(said);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      loadPlugins(source);
+    }
+  });
+
+  it('allows a link within itself, as a gradient’s', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'oms-icon-'));
+    try {
+      mkdirSync(join(dir, 'model', 'deepseek'), { recursive: true });
+      writeFileSync(join(dir, 'model', 'deepseek', 'oms.json'), JSON.stringify(presetJson()));
+      writeFileSync(join(dir, 'model', 'deepseek', 'icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g"/></defs><use href="#g"/></svg>');
+      expect(loadPlugins(dir).refused).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      loadPlugins(source);
+    }
   });
 });
 

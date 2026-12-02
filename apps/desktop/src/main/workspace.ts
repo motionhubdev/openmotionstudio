@@ -58,7 +58,7 @@ import ffmpegStatic from 'ffmpeg-static';
 import { filePeaks, soundPeaks } from './film/mix';
 import { voiceFilm } from './narration';
 import { speak, voicesOf } from './voice';
-import { voicePlugins } from './plugins/registry';
+import { pluginMark, voicePlugins } from './plugins/registry';
 import { pluginInstalls } from './plugins/installs';
 import { EXAMPLES } from './examples';
 import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
@@ -893,7 +893,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       return run;
     });
     handle(CHANNELS.voices, () => providers().voices());
-    handle(CHANNELS.voicePlugins, () => voicePlugins());
+    handle(CHANNELS.voicePlugins, () => voicePlugins().map((p) => ({ ...p, mark: pluginMark(p) })));
     // The plugins (ADR 0029): what the Studio offers, installed or not; a voice set up says so, for the person to confirm.
     const listing = async (): Promise<PluginListing[]> => {
       const setUp = new Set((await providers().voices()).map((v) => v.kind));

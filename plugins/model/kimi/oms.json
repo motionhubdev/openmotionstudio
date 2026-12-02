@@ -4,6 +4,10 @@
   "id": "kimi",
   "version": "1.0.0",
   "name": "Kimi",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#000000"
+  },
   "note": "Chat Completions",
   "order": 10,
   "protocol": "openai",

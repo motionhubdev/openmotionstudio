@@ -191,6 +191,14 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert.equal(await js(home,'document.querySelector(".provider-form input[type=text]").value'),'Ollama');
   pass('discard navigation restores saved form');
   // Settings → Plugins (ADR 0029): a preset installed, a voice uninstalled, by the install mechanism, in userData.
+  // Each service's mark where it is named (plugins/ICONS.md): the presets of a new provider, the voices.
+  await button(home,'模型服务','.home-nav ');
+  await click(home,'.provider-row.add');
+  await until(()=>has(home,'.presets .preset-mark.marked'),'preset marks');
+  await shot(home,'presets');
+  await button(home,'语音服务','.home-nav ');
+  await until(()=>has(home,'.provider-row .avatar.marked'),'voice marks');
+  await shot(home,'voices');
   await button(home,'插件','.home-nav ');
   await until(()=>has(home,'.plugin-tabs [data-kind="model"]'),'plugin tabs');
   await click(home,'.plugin-tabs [data-kind="model"]');

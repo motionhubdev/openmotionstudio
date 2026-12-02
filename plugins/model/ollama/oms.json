@@ -4,6 +4,10 @@
   "id": "ollama",
   "version": "1.0.0",
   "name": "Ollama",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#000000"
+  },
   "note": "This computer, no key",
   "order": 7,
   "protocol": "openai",
