@@ -7,7 +7,7 @@ import { UpdateSettings } from './updates';
 import { flushSync } from 'react-dom';
 import { Dialog } from './dialog';
 import { Select } from './select';
-import { ArrowLeft, Check, ExternalLink, Folder, KeyRound, Loader, Plus, RefreshCw, Volume2 } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, ExternalLink, Folder, KeyRound, Loader, Plus, RefreshCw, Volume2 } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import type {
   Maker,
@@ -896,6 +896,11 @@ export function Settings({
   const [agentError, setAgentError] = useState('');
   const [voiceShown, setVoiceShown] = useState<VoiceKind | null>(voice ?? null);
   const [section, setSection] = useState<SettingsSection>(() => embedded ?? sectionOf(target));
+  /**
+   * A section of services is a list, and one opened from it is its own page (its details, or a new one being added),
+   * with the way back to the list at its top. Opened on one, Settings starts on its page.
+   */
+  const [opened, setOpened] = useState(() => !!(agent || voice || provider || maker));
   // Asked for the workspace, General opens on it: its pane is the last of General's.
   useEffect(() => {
     if (workspace) page.current?.querySelector('.workspace-pane')?.scrollIntoView({ block: 'start' });
@@ -971,6 +976,7 @@ export function Settings({
     if (next) {
       const other = next.providers.find((p) => p.id === next.active) ?? next.providers[0];
       select(other ? fromView(other, providers.catalogue) : newForm());
+      setOpened(false);
     }
   }
 
@@ -991,6 +997,7 @@ export function Settings({
 
   function open(id: SettingsSection) {
     setSection(id);
+    setOpened(false);
     setShown(id === 'agents' ? (agents?.harnesses[0]?.kind ?? null) : null);
     setVoiceShown(id === 'voices' ? (voicePlugins[0]?.id ?? null) : null);
   }
@@ -1037,7 +1044,7 @@ export function Settings({
       }}
       onClickCapture={(event) => {
         // Leaving a form with edits asks first: the click is held until the person chooses.
-        const target = (event.target as HTMLElement).closest<HTMLElement>('.settings-nav button, .settings-services button, .settings-header button, .presets button[aria-pressed="false"]');
+        const target = (event.target as HTMLElement).closest<HTMLElement>('.settings-nav button, .settings-services button, .settings-header button, .settings-crumb button, .presets button[aria-pressed="false"]');
         if (target && dirty.current) {
           event.preventDefault();
           event.stopPropagation();
@@ -1136,9 +1143,11 @@ export function Settings({
               if (onTarget) return onTarget({ maker: m.id });
               open('models');
               select(newForm(m.id));
+              setOpened(true);
             }}
             onChanged={() => { setReload((n) => n + 1); void window.studio.providers().then(onChange, () => {}); }} />
         ) : <>
+        {!opened ? (
         <div className="settings-services">
           {section === 'models' && <>
           <h2><Translated text="Model Providers" /></h2>
@@ -1146,22 +1155,20 @@ export function Settings({
           <ul>
             {providers.providers.map((p) => (
               <li key={p.id}>
-                <button type="button" className={`provider-row${p.id === form.id && !shown && !voiceShown ? ' selected' : ''}`} onClick={() => select(fromView(p, providers.catalogue))}>
+                <button type="button" className="provider-row" data-provider={p.id} onClick={() => { select(fromView(p, providers.catalogue)); setOpened(true); }}>
                   <ServiceMark mark={p.mark} name={p.name} className="avatar" />
                   <span className="who">
                     <strong>{p.name}</strong>
                     <span className="mono">{p.needsModel ? tr("{0} · needs a model that reads images", {0: p.model}) : p.ready ? p.model : tr("{0} · no key", {0: p.model})}</span>
                   </span>
                   {p.id === providers.active && <span className="badge"><Translated text="Active" /></span>}
+                  <span className={`state-dot${p.ready ? ' ready' : p.needsModel ? ' old' : ''}`} aria-hidden="true" />
+                  <ChevronRight size={16} className="row-next" aria-hidden="true" />
                 </button>
               </li>
             ))}
           </ul>
-          <button
-            type="button"
-            className={`provider-row add${form.id || shown || voiceShown ? '' : ' selected'}`}
-            onClick={() => select(newForm())}
-          >
+          <button type="button" className="button add-service" onClick={() => { select(newForm()); setOpened(true); }}>
             <Plus size={14} /> <Translated text="Add a provider" />
           </button>
           </>}
@@ -1179,17 +1186,20 @@ export function Settings({
               {tr('Loading local agent status…')}
             </div>
           )
+          ) : agents.harnesses.length === 0 ? (
+            <p className="note">{tr("No coding agents available.")}</p>
           ) : (
             <ul>
               {agents.harnesses.map((h) => (
                 <li key={h.kind}>
                   <button
                     type="button"
-                    className={`provider-row${harness?.kind === h.kind ? ' selected' : ''}`}
-                    aria-pressed={harness?.kind === h.kind}
+                    className="provider-row"
+                    data-agent={h.kind}
                     onClick={() => {
                       setVoiceShown(null);
                       setShown(h.kind);
+                      setOpened(true);
                     }}
                   >
                     <ServiceMark mark={h.mark} name={h.name} />
@@ -1198,6 +1208,7 @@ export function Settings({
                       <span className="mono">{h.version ? `${tr(STATES[h.state])} · ${h.version}` : tr(STATES[h.state])}</span>
                     </span>
                     <span className={`state-dot ${h.state}`} aria-hidden="true" />
+                    <ChevronRight size={16} className="row-next" aria-hidden="true" />
                   </button>
                 </li>
               ))}
@@ -1216,10 +1227,12 @@ export function Settings({
                 <li key={kind}>
                   <button
                     type="button"
-                    className={`provider-row${voiceShown === kind ? ' selected' : ''}`}
+                    className="provider-row"
+                    data-voice={kind}
                     onClick={() => {
                       setShown(null);
                       setVoiceShown(kind);
+                      setOpened(true);
                     }}
                   >
                     <ServiceMark mark={plugin.mark} name={plugin.name} className="avatar" />
@@ -1228,6 +1241,7 @@ export function Settings({
                       <span className="mono">{detail ?? tr("Not set up")}</span>
                     </span>
                     <span className={`state-dot${set ? ' ready' : ''}`} aria-hidden="true" />
+                    <ChevronRight size={16} className="row-next" aria-hidden="true" />
                   </button>
                 </li>
               );
@@ -1235,7 +1249,12 @@ export function Settings({
           </ul>
           </>}
         </div>
-
+        ) : (<>
+        <nav className="settings-crumb" aria-label={tr("Back")}>
+          <button type="button" className="quiet" data-action="back-to-list" onClick={() => setOpened(false)}>
+            <ArrowLeft size={14} /> {tr(SETTINGS_SECTIONS.find(([id]) => id === section)?.[1] ?? 'Settings')}
+          </button>
+        </nav>
         {voiceShown ? (
           voices && shownVoice ? (
             <VoicePane key={`${voiceShown}-${reload}`} plugin={shownVoice} view={voices.find((v) => v.kind === voiceShown)} onVoices={next => { setVoices(next); markSaved(); }} onClose={onClose} />
@@ -1252,7 +1271,9 @@ export function Settings({
               )}
             </div>
           )
-        ) : section === 'agents' && !harness ? (agents && <p className="note">{tr("No coding agents available.")}</p>) : harness ? (
+        ) : section === 'agents' && !harness ? (
+          <p className="note"><Loader size={12} className="spin" /> {tr('Loading local agent status…')}</p>
+        ) : harness ? (
           <AgentPane key={`${harness.kind}-${reload}`} harness={harness} settings={agents!.settings} onAgents={next => { setAgents(next); }} onSaved={markSaved} onClose={onClose} />
         ) : (
         <form className="provider-form" onSubmit={save}>
@@ -1332,6 +1353,7 @@ export function Settings({
           </div>
         </form>
         )}
+        </>)}
         </>}
         </main>
       </div>

@@ -108,15 +108,20 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await action(() => button('稍后提醒').click());
   assert(!document.querySelector('.update-notice') && text().includes('下载更新'), 'Dismissal hid Settings download');
   await nav('模型服务');
-  assert(text().includes('测试连接') && text().includes('English provider name') && text().includes('读取模型列表'), 'Provider labels or user name changed');
+  // Each section of services is a list; a row opens its own page, with the way back to the list at its top.
+  assert(text().includes('English provider name') && text().includes('添加模型服务') && !text().includes('测试连接'), 'Model Providers is not a list');
+  await action(() => document.querySelector<HTMLButtonElement>('.settings-services .provider-row')!.click());
+  assert(!!document.querySelector('.settings-crumb')?.textContent?.includes('模型服务') && text().includes('测试连接') && text().includes('English provider name') && text().includes('读取模型列表'), 'Provider labels or user name changed');
   // A new service: the makers as tiles, a maker's region and billing, its plan's key hint, a model from its list.
-  await action(() => document.querySelector<HTMLButtonElement>('.provider-row.add')!.click());
+  await action(() => document.querySelector<HTMLButtonElement>('[data-action="back-to-list"]')!.click());
+  await action(() => document.querySelector<HTMLButtonElement>('.settings-services .add-service')!.click());
   assert(text().includes('其他服务') && text().includes('按量付费或 Coding Plan'), 'Service tiles not localized');
   assert(text().includes('区域') && text().includes('中国大陆') && text().includes('计费'), 'Region and billing not localized');
   await action(() => document.querySelector<HTMLButtonElement>('.way-choice [data-value="plan"]')!.click());
   assert(text().includes('请使用 Coding Plan 订阅生成的密钥') && text().includes('由订阅支付'), 'A plan says to use its own key');
   assert(!text().includes('模型支持图像'), 'The images setting is still asked');
   await nav('语音服务');
+  await action(() => document.querySelector<HTMLButtonElement>('.settings-services [data-voice="azure"]')!.click());
   assert(text().includes('在 Azure 门户创建语音资源') && text().includes('获取音色列表'), 'Voice help not localized');
   await nav('插件');
   // It opens on the local agents, first as Settings lists them; then the model services the Studio has, then the voices.
@@ -131,7 +136,9 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   const logo = document.querySelector<HTMLImageElement>('.provider-row .provider-logo.marked img');
   assert(logo, "Missing the agent plugin's mark");
   await logo!.decode();
-  assert(text().includes('未登录') && text().includes('浏览器中完成登录'), 'Agent help not localized');
+  assert(text().includes('未登录'), 'Agent states not localized');
+  await action(() => document.querySelector<HTMLButtonElement>('.settings-services .provider-row')!.click());
+  assert(text().includes('浏览器中完成登录'), 'Agent help not localized');
   const originalHarness = agents.harnesses[0]!;
   agents.harnesses[0] = { ...originalHarness, state: 'unknown', hint: 'Status command timed out' };
   await action(() => button('重新检查').click());

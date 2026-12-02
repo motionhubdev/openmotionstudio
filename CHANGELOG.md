@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-02 — Local agents, model providers and voice services are each a list, and each service its own page
+
+- **What:** In Settings, Local Agents, Model Providers and Voice Services list their services in one sheet, each row with its state (a word and a dot) and a chevron. A row opens that service's own page, with the way back to the list above its heading; Add a provider opens a page that starts from the service tiles. The agent menu's and Plugins' Set up open on that page. Nothing in a list is shown selected.
+- **Why:** The services sat as cards above a form that changed with the one selected, so what was being set up was hard to tell, and the selected card turned solid ink, hiding its state.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** , .
+
 ## 2026-12-02 — A model service is a maker, an account, a key and a model that reads images
 
 - **What:** Models → Add shows the model services as tiles: Anthropic, OpenAI, Google Gemini, DeepSeek, Kimi, MiniMax, Qwen, GLM, Volcano Engine, SiliconFlow, OpenRouter, Ollama and LM Studio. A maker with more than one way in asks for its region (Mainland China or International) and billing (pay as you go, or its Coding Plan or Token Plan); then the key, and a default model from a list that shows its context and price. A service is set up once: the assistant's agent menu lists the coding agents and the model services, each under its own name (one that cannot run is greyed out, says why, and only its Set up button opens its settings), and opens each to pick its model from a list (with its price on the right where it is paid by the token) and, for a coding agent, its effort from a row of all of them; a service by its address lists only the models it does not say cannot read images or call tools. Name, protocol and address are filled in and folded away. Any other service is added by its address, its models listed on asking. The list comes from a snapshot of models.dev the Studio ships (`pnpm models` takes a new one), and holds only models that read images and call tools; a model added by its address, or on this computer, is shown a picture and must say its colour. The built-in agent always sees its stills and your marks as pictures. Model presets are no longer plugins: Settings → Plugins' Model Providers tab lists the services the Studio has, with nothing to install, each with a Set up that goes to adding it, and its tabs follow the order Settings lists them, local agents first. A stored key is sent only to the address it was saved for: a provider whose address changes asks for its key again.

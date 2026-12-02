@@ -349,15 +349,17 @@ window, a window hidden, minimised or closed; going to another application does 
   opened shows large; one the video does not use can be renamed there (its extension kept beside the field) or moved
   to the system's trash, and one it uses says why it cannot be. The list is read again when the window comes back
   into focus or the film is rebuilt; there is no refresh button.
-- **Model Providers** (Settings): two panes. The providers down the left, an initial for each, the active one badged; the
-  selected one, or a new one, as a form on the right. A new one starts from a service card (each with its protocol);
-  the address and model are in mono, the key field says it is sealed in the keychain and never shown again. **Test
-  connection** makes one call as the form stands (the typed key, else the stored one) and says whether the model
-  answered and called a tool, and how fast. Under the providers, **Your coding agents** lists the person's own (ADR
-  0008), each with its state in words and a dot (green ready, `--bad` not signed in or too old, hollow not installed);
-  one opened says what it is and offers the one action that fixes its state (Install or Update, a link to the
-  vendor's page; Sign in, through the agent itself) beside Check again. Under them, **Voices** lists the four voice
-  providers (ADR 0012), a filled dot for one set up; one opened gives its steps to a key and a link to the page, the
+- **Local Agents, Model Providers, Voice Services** (Settings): each a list, then a page for one. The list is one sheet
+  of rows, each with its mark, its name, what it runs on or why it cannot, a dot (green ready, `--bad` not signed in,
+  too old or needing a model, hollow not installed or not set up) and a chevron; nothing in it is selected, a row only
+  shades under the pointer. A row opens that service's own page, with the way back to the list above its heading
+  (leaving with edits asks first, as everywhere in Settings); Model Providers' **Add a provider** opens a page that
+  starts from the service tiles. A deep link (the agent menu's Set up, Plugins' Set up) opens on that page. On a model
+  service's page the key field says it is sealed in the keychain and never shown again, and **Test connection** makes
+  one call as the form stands (the typed key, else the stored one) and says whether the model answered and called a
+  tool, and how fast. A coding agent's page (ADR 0008) says what it is and offers the one action that fixes its state
+  (Install or Update, a link to the vendor's page; Sign in, through the agent itself) beside Check again. A voice
+  provider's page (ADR 0012) gives its steps to a key and a link to the page, the
   key and its settings (Azure's region, MiniMax's site and optional group id, a model), its voices to search once listed,
   and Hear it, which speaks a sentence in the voice chosen. Save keeps that voice id with the provider and closes
   Settings; the Voice panel, which stays open under it, reads the providers again and shows the saved choice.
