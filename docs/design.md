@@ -361,7 +361,7 @@ window, a window hidden, minimised or closed; going to another application does 
   tool, and how fast. A coding agent's page (ADR 0008) says what it is and offers the one action that fixes its state
   (Install or Update, a link to the vendor's page; Sign in, through the agent itself) beside Check again. A voice
   provider's page (ADR 0012) gives its steps to a key and a link to the page, the
-  key and its settings (Azure's region, MiniMax's site and optional group id, a model), its voices to search once listed,
+  key and its settings (Azure's region, MiniMax's region as Mainland China or International buttons, its key page following it, and optional group id, a model), its voices to search once listed,
   and Hear it, which speaks a sentence in the voice chosen. Save keeps that voice id with the provider and closes
   Settings; the Voice panel, which stays open under it, reads the providers again and shows the saved choice.
   When Voice is opened for a film with no voice selected but a provider set up, the panel offers **Voice settings**

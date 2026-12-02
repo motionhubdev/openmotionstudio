@@ -76,8 +76,9 @@ describe('the manifests', () => {
     ['a credential header that is not one', { credential: { header: 'x key', env: 'K' } }, 'credential.header'],
     ['a note with no Chinese', { note: 'Something new' }, 'has no Chinese'],
     ['a voice that does not speak', { capabilities: ['voices'] }, 'speaks and lists'],
-    ['a setting that is neither a choice nor a pattern', { settings: { region: { label: 'Site' } } }, 'an enum or a pattern'],
-    ['a setting named as the key', { settings: { key: { label: 'Site', pattern: 'x' } } }, "is not a setting's name"],
+    ['a setting that is neither a choice nor a pattern', { settings: { region: { label: 'Region' } } }, 'an enum or a pattern'],
+    ['a setting named as the key', { settings: { key: { label: 'Region', pattern: 'x' } } }, "is not a setting's name"],
+    ['a choice whose key page is not https', { settings: { region: { label: 'Region', enum: [{ value: 'china', label: 'Mainland China', link: 'http://platform.minimax.cn/console/keys' }] } } }, 'enum[0].link must be an https address'],
     ['an icon outside its folder', { icon: { file: '../azure/icon.svg', background: '#000000' } }, 'icon.file must be'],
     ['an icon that is not an SVG', { icon: { file: 'icon.png', background: '#000000' } }, 'icon.file must be'],
     ['an icon on no colour', { icon: { file: 'icon.svg', background: 'red' } }, 'icon.background must be'],
@@ -88,7 +89,7 @@ describe('the manifests', () => {
   it('checks a person’s settings against the plugin’s: defaults, optional ones, and nothing it does not name', () => {
     const minimax = voicePlugin('minimax')!;
     expect(checkSettings(minimax, { groupId: ' 123 ', other: 'x' })).toEqual({ region: 'global', groupId: '123' });
-    expect(() => checkSettings(minimax, { region: 'moon' })).toThrow('does not take “moon” as its site');
+    expect(() => checkSettings(minimax, { region: 'moon' })).toThrow('does not take “moon” as its region');
     expect(() => checkSettings(minimax, { groupId: 'abc' })).toThrow('as its group id');
     expect(() => checkSettings(voicePlugin('azure')!, {})).toThrow('Azure needs its region');
     expect(() => checkSettings(voicePlugin('azure')!, { region: 'east.evil.example' })).toThrow('as its region');

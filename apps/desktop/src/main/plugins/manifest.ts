@@ -200,7 +200,12 @@ function setting(raw: unknown, field: string, translated: (value: string, field:
     if (!Array.isArray(s.enum) || !s.enum.length) throw new Refusal(`${field}.enum must list values`);
     out.enum = s.enum.map((e, i) => {
       const entry = e as Record<string, unknown>;
-      return { value: text(entry?.value, `${field}.enum[${i}].value`, 80), label: translated(text(entry?.label, `${field}.enum[${i}].label`, 80), `${field}.enum[${i}].label`) };
+      const value = text(entry?.value, `${field}.enum[${i}].value`, 80);
+      const label = translated(text(entry?.label, `${field}.enum[${i}].label`, 80), `${field}.enum[${i}].label`);
+      if (entry?.link === undefined) return { value, label };
+      const link = text(entry.link, `${field}.enum[${i}].link`, 500);
+      if (!link.startsWith('https://')) throw new Refusal(`${field}.enum[${i}].link must be an https address`);
+      return { value, label, link };
     });
   }
   if (s.pattern !== undefined) {

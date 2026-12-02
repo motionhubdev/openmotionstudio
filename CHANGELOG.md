@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-02 — MiniMax’s voice asks for its region as model services do, and says a Token Plan key will do
+
+- **What:** MiniMax’s voice settings ask for its Region, Mainland China or International, as a row of buttons (it was a Site picked from a list by domain). Its guide says a pay-as-you-go key or a Token Plan’s Subscription Key will do, speech sharing the plan’s allowance with text, and Open MiniMax’s keys opens the key page of the region chosen (the one it opened had moved). A voice plugin’s choice may now name, for each value, the page where its key is made.
+- **Why:** A model service’s region and plan are chosen as buttons; a voice should read the same. For speech a plan and pay as you go differ only in the key, at the same address, so there is no billing to choose.
+- **Breaking:** None: the region is stored as before (`china` or `global`).
+- **Upgrade:** Nothing.
+- **Refs:** `plugins/voice/minimax/oms.json`, `plugins/sdk/plugin.ts`, `docs/tech/plugins.md`.
+
 ## 2026-12-02 — Local agents, model providers and voice services are each a list, and each service its own page
 
 - **What:** In Settings, Local Agents, Model Providers and Voice Services list their services in one sheet, each row with its state (a word and a dot) and a chevron. A row opens that service's own page, with the way back to the list above its heading; Add a provider opens a page that starts from the service tiles. The agent menu's and Plugins' Set up open on that page. Nothing in a list is shown selected.

@@ -2,7 +2,7 @@
   "manifest": 0,
   "kind": "voice",
   "id": "minimax",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "MiniMax",
   "icon": {
     "file": "icon.svg",
@@ -22,15 +22,17 @@
   },
   "settings": {
     "region": {
-      "label": "Site",
+      "label": "Region",
       "enum": [
         {
-          "value": "global",
-          "label": "minimax.io"
+          "value": "china",
+          "label": "Mainland China",
+          "link": "https://platform.minimax.cn/console/keys"
         },
         {
-          "value": "china",
-          "label": "minimaxi.com (mainland China)"
+          "value": "global",
+          "label": "International",
+          "link": "https://platform.minimax.io/console/keys"
         }
       ],
       "default": "global",
@@ -57,23 +59,23 @@
   ],
   "guide": {
     "steps": [
-      "Sign in to MiniMax’s platform: minimax.io, or minimaxi.com in mainland China. Pick the same site below.",
-      "Create a key under API Keys. Group id is optional; leave it empty unless your account needs it."
+      "Sign in to MiniMax’s platform for your region: platform.minimax.cn in mainland China, or platform.minimax.io elsewhere. Pick the same region below.",
+      "Use a pay-as-you-go key from API Keys, or your Token Plan’s Subscription Key, whose allowance speech shares with text. Group id is optional; leave it empty unless your account needs it."
     ],
-    "link": "https://www.minimax.io/platform/user-center/basic-information/interface-key",
+    "link": "https://platform.minimax.io/console/keys",
     "linkLabel": "Open MiniMax’s keys"
   },
   "translations": {
     "zh": {
       "Natural Chinese voices": "自然的中文音色",
-      "Site": "站点",
-      "minimax.io": "minimax.io",
-      "minimaxi.com (mainland China)": "minimaxi.com（中国大陆）",
       "Group id (optional)": "群组 ID（选填）",
       "Model": "模型",
-      "Sign in to MiniMax’s platform: minimax.io, or minimaxi.com in mainland China. Pick the same site below.": "登录 MiniMax 平台：国际站 minimax.io 或中国大陆站 minimaxi.com。在下方选择对应站点。",
-      "Create a key under API Keys. Group id is optional; leave it empty unless your account needs it.": "在 API Keys 下创建密钥。群组 ID 为选填项，仅在账号要求时填写。",
-      "Open MiniMax’s keys": "打开 MiniMax 密钥页面"
+      "Open MiniMax’s keys": "打开 MiniMax 密钥页面",
+      "Region": "区域",
+      "Mainland China": "中国大陆",
+      "International": "国际",
+      "Sign in to MiniMax’s platform for your region: platform.minimax.cn in mainland China, or platform.minimax.io elsewhere. Pick the same region below.": "登录对应区域的 MiniMax 平台：中国大陆为 platform.minimax.cn，其他地区为 platform.minimax.io。在下方选择相同的区域。",
+      "Use a pay-as-you-go key from API Keys, or your Token Plan’s Subscription Key, whose allowance speech shares with text. Group id is optional; leave it empty unless your account needs it.": "使用 API Keys 下的按量付费密钥，或 Token Plan 的订阅密钥（语音与文本共用套餐额度）。群组 ID 为选填项，仅在账号要求时填写。"
     }
   }
 }

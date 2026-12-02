@@ -2368,6 +2368,20 @@ button.status:hover {
   min-width: 64px;
 }
 
+/* A plugin's choice in its form (a voice's region): its name over its values, laid out as a field's label is. */
+.fields .field-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text2);
+}
+
+.fields .field-choice .way-choice button {
+  font-weight: 500;
+}
+
 .way-choice button {
   padding: 5px 12px;
   border: 1px solid var(--line);

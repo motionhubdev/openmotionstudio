@@ -81,6 +81,11 @@ function VoicePane({
     }
   }
   const chosen = choices?.find((c) => c.id === voice);
+  /** Where the key is made: the chosen value's own page where a choice names one (a site per region), else the guide's. */
+  const keyPage =
+    Object.entries(plugin.settings)
+      .map(([name, s]) => s.enum?.find((e) => e.value === draft.settings[name])?.link)
+      .find(Boolean) ?? plugin.guide.link;
   const sampleText = (chosen?.language ?? voice).toLowerCase().startsWith('zh') ? SAMPLE.zh : SAMPLE.en;
   return (
     <div data-update-draft={voiceDirty} className="provider-form agent-pane voice-pane">
@@ -95,21 +100,29 @@ function VoicePane({
         ))}
       </ol>
       <div className="fields">
-        {Object.entries(plugin.settings).map(([name, s]) => (
-          <label key={name}>
-            {pt(s.label)}
-            {s.enum ? (
-              <Select
-                aria-label={pt(s.label)}
-                value={draft.settings[name] ?? ''}
-                onValueChange={(value) => setSetting(name, value)}
-                options={s.enum.map((e) => ({ value: e.value, label: pt(e.label) }))}
-              />
-            ) : (
+        {Object.entries(plugin.settings).map(([name, s]) =>
+          s.enum ? (
+            // A choice among a few values as a row of buttons, as a model service's region and billing are.
+            <div key={name} className="field-choice">
+              <span>{pt(s.label)}</span>
+              <span className="way-choice" role="radiogroup" aria-label={pt(s.label)}>
+                {s.enum.map((e) => {
+                  const on = (draft.settings[name] ?? '') === e.value;
+                  return (
+                    <button key={e.value} type="button" role="radio" aria-checked={on} className={on ? 'selected' : ''} data-value={e.value} onClick={() => !on && setSetting(name, e.value)}>
+                      {pt(e.label)}
+                    </button>
+                  );
+                })}
+              </span>
+            </div>
+          ) : (
+            <label key={name}>
+              {pt(s.label)}
               <input type="text" className="mono" value={draft.settings[name] ?? ''} placeholder={s.placeholder} onChange={(e) => setSetting(name, e.target.value)} />
-            )}
-          </label>
-        ))}
+            </label>
+          ),
+        )}
         <label className="wide">
           <Translated text="Key" />
           <input
@@ -185,7 +198,7 @@ function VoicePane({
             <Translated text="Remove" />
           </button>
         )}
-        <a className="button" href={plugin.guide.link} target="_blank" rel="noreferrer">
+        <a className="button" href={keyPage} target="_blank" rel="noreferrer">
           <ExternalLink size={14} />
           {pt(plugin.guide.linkLabel)}
         </a>

@@ -89,15 +89,19 @@ renderer's project (browser types), the tests with the main process's.
   "hosts": ["api.minimax.io", "api.minimaxi.com"],
   "credential": { "header": "Authorization", "scheme": "Bearer", "env": "MINIMAX_API_KEY" },
   "settings": {
-    "region":  { "label": "Site", "enum": [{ "value": "global", "label": "minimax.io" }, { "value": "china", "label": "minimaxi.com (mainland China)" }], "default": "global", "env": "MINIMAX_REGION" },
+    "region":  { "label": "Region", "enum": [{ "value": "china", "label": "Mainland China", "link": "https://platform.minimax.cn/console/keys" }, { "value": "global", "label": "International", "link": "https://platform.minimax.io/console/keys" }], "default": "global", "env": "MINIMAX_REGION" },
     "groupId": { "label": "Group id (optional)", "pattern": "[0-9]{1,40}", "optional": true, "env": "MINIMAX_GROUP_ID" },
     "model":   { "label": "Model", "pattern": "[A-Za-z0-9_.:-]{1,80}", "optional": true, "placeholder": "speech-2.8-hd", "env": "MINIMAX_TTS_MODEL" }
   },
   "capabilities": ["speak", "voices", "transcribe"],
-  "guide": { "steps": ["Sign in to MiniMax’s platform: …", "Create a key under API Keys. …"], "link": "https://www.minimax.io/…", "linkLabel": "Open MiniMax’s keys" },
-  "translations": { "zh": { "Natural Chinese voices": "自然的中文音色", "Site": "站点", "…": "…" } }
+  "guide": { "steps": ["Sign in to MiniMax’s platform for your region: …", "Use a pay-as-you-go key from API Keys, or your Token Plan’s Subscription Key, …"], "link": "https://platform.minimax.io/console/keys", "linkLabel": "Open MiniMax’s keys" },
+  "translations": { "zh": { "Natural Chinese voices": "自然的中文音色", "Region": "区域", "…": "…" } }
 }
 ```
+
+A setting is a choice (`enum`) or text matching a `pattern`. Settings shows a choice as a row of buttons, as a model
+service's region is; a choice's value may name the page where its key is made (`link`, https), which the guide's
+button opens while that value is chosen, else the guide's own `link`.
 
 A plugin's **icon** (any kind, optional) is an SVG in its folder, drawn white on `background`. Where it comes from is
 in `plugins/ICONS.md` (Simple Icons, CC0; LobeHub Icons, MIT, for OpenAI, Azure and Zhipu). The registry refuses an

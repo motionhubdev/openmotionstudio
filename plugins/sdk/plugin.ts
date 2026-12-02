@@ -22,8 +22,11 @@ export type VoiceCapability = 'speak' | 'voices' | 'transcribe';
 /** One setting a person gives a plugin beside its key: a choice among values, or text matching a pattern. */
 export interface PluginSetting {
   label: string;
-  /** The values it may take, each with what the form shows. */
-  enum?: { value: string; label: string }[];
+  /**
+   * The values it may take, each with what the form shows and, where the key is made on a page of its own for that
+   * value (a site per region), that page: the guide's link while it is chosen.
+   */
+  enum?: { value: string; label: string; link?: string }[];
   /** What text it must match, whole (a RegExp source). */
   pattern?: string;
   optional?: boolean;

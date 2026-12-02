@@ -272,7 +272,7 @@ describe('the voice providers', () => {
     await expect(store.saveVoice({ kind: 'azure', key: KEY })).rejects.toThrow('region');
     await expect(store.saveVoice({ kind: 'azure', key: KEY, settings: { region: 'east.evil.example' } })).rejects.toThrow('as its region');
     await expect(store.saveVoice({ kind: 'minimax', key: KEY, settings: { groupId: 'invalid', region: 'global' } })).rejects.toThrow('group id');
-    await expect(store.saveVoice({ kind: 'minimax', key: KEY, settings: { groupId: '123', region: 'moon' } })).rejects.toThrow('as its site');
+    await expect(store.saveVoice({ kind: 'minimax', key: KEY, settings: { groupId: '123', region: 'moon' } })).rejects.toThrow('as its region');
     await expect(store.saveVoice({ kind: 'edge', key: KEY })).rejects.toThrow('Not a voice provider');
     expect(await store.saveVoice({ kind: 'minimax', key: KEY, settings: { groupId: '123', region: 'china', model: 'speech-2.8-hd', other: 'x' } })).toEqual([
       { kind: 'minimax', settings: { groupId: '123', region: 'china', model: 'speech-2.8-hd' }, hasKey: true },
