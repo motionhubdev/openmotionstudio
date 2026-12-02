@@ -35,6 +35,8 @@
   --overlay: rgb(20 18 16 / 0.72);
   --float-shadow: 0 30px 80px rgb(42 38 34 / 0.25);
   --lift-shadow: 0 10px 28px rgb(42 38 34 / 0.12);
+  /* The edge inside a plugin's mark: none in light; in dark, so a black mark keeps its shape. */
+  --mark-ring: transparent;
 
   --font-ui: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
@@ -73,6 +75,7 @@
     --lift: 0 1px 1px rgb(0 0 0 / 0.5), 0 2px 6px -2px rgb(0 0 0 / 0.7);
     --float-shadow: 0 30px 80px rgb(0 0 0 / 0.5);
     --lift-shadow: 0 10px 28px rgb(0 0 0 / 0.35);
+    --mark-ring: rgb(255 255 255 / 0.18);
     color-scheme: dark;
 }
 
@@ -664,7 +667,12 @@ button.status:hover {
   border-radius: var(--r-button);
 }
 
-/* A plugin's mark: its icon, drawn black on nothing, inverted to white on its brand colour (provider-logo.tsx). */
+/* A plugin's mark: its icon, drawn black on nothing, inverted to white on its brand colour (provider-logo.tsx); its
+   edge drawn inside it, which in dark keeps a black mark from melting into the sheet. */
+.marked {
+  box-shadow: inset 0 0 0 1px var(--mark-ring);
+}
+
 .marked > img {
   width: 16px;
   height: 16px;
