@@ -67,13 +67,32 @@ export class Gate {
   answered(address: string, body: string): void {
     const url = parse(address);
     if (!url || !this.own(url)) return;
-    for (const found of body.replaceAll('\\/', '/').matchAll(/https:\/\/[^\s"'<>\\]+/g)) {
-      const link = parse(found[0]);
+    for (const found of linksIn(body)) {
+      const link = parse(found);
       if (!link || link.port || link.username || link.password) continue;
       if (this.offered.size >= MAX_OFFERED) this.offered.delete(this.offered.values().next().value!);
       this.offered.add(link.href);
     }
   }
+}
+
+/**
+ * The https links in an answer as the page will read them: a JSON answer's strings with every escape undone (MiniMax
+ * writes a signed link's & as &, which the page's JSON.parse turns back into &), any other answer as its text.
+ */
+function linksIn(body: string): string[] {
+  const texts: string[] = [];
+  const collect = (value: unknown): void => {
+    if (typeof value === 'string') texts.push(value);
+    else if (Array.isArray(value)) value.forEach(collect);
+    else if (value && typeof value === 'object') Object.values(value).forEach(collect);
+  };
+  try {
+    collect(JSON.parse(body));
+  } catch {
+    texts.push(body.replaceAll('\\/', '/'));
+  }
+  return texts.flatMap((text) => [...text.matchAll(/https:\/\/[^\s"'<>\\]+/g)].map((found) => found[0]));
 }
 
 function parse(address: string): URL | null {

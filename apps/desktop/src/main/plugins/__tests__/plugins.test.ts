@@ -202,6 +202,18 @@ describe('the gate', () => {
     expect(gate.decide('GET', 'https://cdn.example/a.mp3?sig=1')).toEqual({ allow: false });
   });
 
+  it('reads a link in a JSON answer as the page does, every escape undone', () => {
+    // MiniMax's signed audio link, its & written as &: the page fetches it with &, so that is the link let through.
+    const gate = new Gate(minimax());
+    gate.hold('sk-1');
+    gate.answered(
+      'https://api.minimaxi.com/v1/t2a_v2',
+      '{"data":{"audio":"https://tts.oss-cn-wulanchabu.aliyuncs.com/audio%2Fa.mp3?Expires=1796\\u0026OSSAccessKeyId=k\\u0026Signature=s%3D"}}',
+    );
+    expect(gate.permits('GET', 'https://tts.oss-cn-wulanchabu.aliyuncs.com/audio%2Fa.mp3?Expires=1796&OSSAccessKeyId=k&Signature=s%3D')).toBe(true);
+    expect(gate.permits('GET', 'https://tts.oss-cn-wulanchabu.aliyuncs.com/audio%2Fa.mp3?Expires=1796')).toBe(false);
+  });
+
   it('forgets the links when the last call lets go', () => {
     const gate = new Gate(minimax());
     const release = gate.hold('sk-1');
