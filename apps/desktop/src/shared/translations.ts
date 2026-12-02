@@ -1014,4 +1014,6 @@ export const zh: Record<string, string> = {
   "Find a model": "查找模型",
   "US$ per million tokens in and out": "每百万输入/输出词元的美元价格",
   "ultra": "超高",
+  "Pick a model that reads images": "请选择能识别图像的模型",
+  "Add a model service": "添加模型服务",
 };

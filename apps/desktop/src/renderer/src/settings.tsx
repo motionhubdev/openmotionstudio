@@ -777,6 +777,7 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number][0];
 export function Settings({
   providers,
   agent,
+  provider,
   voice,
   workspace,
   models,
@@ -788,6 +789,8 @@ export function Settings({
   providers: Providers;
   /** The coding agent to open Models on, rather than the providers. */
   agent?: OutsideKind;
+  /** The model service (a provider's id) to open Models on. */
+  provider?: string;
   /** The voice provider to open Models on. */
   voice?: VoiceKind;
   workspace?: boolean;
@@ -862,7 +865,7 @@ export function Settings({
   const [agentError, setAgentError] = useState('');
   const [voiceShown, setVoiceShown] = useState<VoiceKind | null>(voice ?? null);
   const [section, setSection] = useState<SettingsSection>(
-    embedded ?? (agent ? 'agents' : voice ? 'voices' : models ? 'models' : 'general'),
+    embedded ?? (agent ? 'agents' : voice ? 'voices' : models || provider ? 'models' : 'general'),
   );
   // Asked for the workspace, General opens on it: its pane is the last of General's.
   useEffect(() => {
@@ -889,7 +892,7 @@ export function Settings({
   }, [reload]);
   const shownVoice = voicePlugins.find((p) => p.id === voiceShown);
   const harness = agents?.harnesses.find((h) => h.kind === shown) ?? (section === 'agents' ? agents?.harnesses[0] : undefined);
-  const first = providers.providers.find((p) => p.id === providers.active) ?? providers.providers[0];
+  const first = providers.providers.find((p) => p.id === provider) ?? providers.providers.find((p) => p.id === providers.active) ?? providers.providers[0];
   /** A new provider's form: the catalogue's first maker, on its first way in. */
   const newForm = (): ProviderInput => {
     const maker = providers.catalogue[0];

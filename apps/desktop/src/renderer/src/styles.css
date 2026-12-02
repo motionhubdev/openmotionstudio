@@ -4867,32 +4867,96 @@ kbd {
 }
 
 .agent-menu .agent-menu-models {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
   margin-top: 4px;
   border-top: 1px solid var(--line);
+  color: var(--text2);
 }
 
-/* The second level: back to the list, the entry's mark and name, then its effort and models. */
+/* Every entry of the first level a row, whether it can run (menuitemradio) or not (menuitem). */
+.agent-menu .agent-entry {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+/* An agent or service that cannot run: dimmed, why on its second line, and a set-up pill where the chevron would be. */
+.agent-menu .agent-entry.unusable .provider-logo {
+  opacity: 0.45;
+}
+
+.agent-menu .agent-entry.unusable strong {
+  color: var(--text2);
+}
+
+.agent-menu .entry-setup {
+  flex: none;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text) !important;
+  font-size: 11px !important;
+}
+
+.agent-menu .agent-entry.unusable:hover .entry-setup {
+  border-color: var(--text2);
+}
+
+.agent-menu .entry-warning {
+  color: var(--bad) !important;
+}
+
+/* The second level's head: back, mark, name, what it is (its version, its billing), and its settings. */
 .agent-menu-back {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 6px 8px;
+  padding: 2px 2px 8px;
   border-bottom: 1px solid var(--line);
 }
 
+.agent-menu-back .provider-logo {
+  width: 22px;
+  height: 22px;
+}
+
 .agent-menu-back strong {
+  overflow: hidden;
   font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.agent-menu-detail {
+.agent-menu-back .agent-menu-what {
+  flex: 1;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.agent-menu-label {
+  padding: 10px 8px 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* A coding agent's effort: one row beneath its models, its name and a select. */
+.agent-menu-effort {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 8px 6px 4px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+  padding: 8px 8px 4px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--text2);
 }
 
-.agent-menu-detail > .button {
-  align-self: flex-start;
+.agent-menu-effort .studio-select {
+  width: 140px;
 }
 
 .model-list {

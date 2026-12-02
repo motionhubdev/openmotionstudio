@@ -45,11 +45,12 @@ import { timecode } from './preview';
 
 type Page = 'home' | 'projects' | 'templates' | 'help';
 /** What asks for Settings: a section to open on, or one of its panes (a coding agent, a voice provider). */
-export type SettingsTarget = { models?: boolean; workspace?: boolean; agent?: AgentKind; voice?: VoiceKind };
+/** What Settings opens on: a section, or one coding agent, voice or model service (a provider's id) in it. */
+export type SettingsTarget = { models?: boolean; workspace?: boolean; agent?: AgentKind; voice?: VoiceKind; provider?: string };
 
 /** The section of Settings a request opens on. */
 const sectionOf = (target: SettingsTarget): SettingsSection =>
-  target.agent ? 'agents' : target.voice ? 'voices' : target.models ? 'models' : 'general';
+  target.agent ? 'agents' : target.voice ? 'voices' : target.models || target.provider ? 'models' : 'general';
 
 /** Each section's icon in Home's sidebar. */
 const SECTION_ICONS = { general: SlidersHorizontal, models: Cpu, agents: TerminalSquare, voices: Mic, plugins: Puzzle } as const;
@@ -980,6 +981,7 @@ export function Home({ providers, workspace, tasks, examples, busy, error, revis
                 embedded={setting.section}
                 back={setting.back}
                 agent={setting.target.agent}
+                provider={setting.target.provider}
                 voice={setting.target.voice}
                 workspace={setting.target.workspace}
                 onChange={onProviders}

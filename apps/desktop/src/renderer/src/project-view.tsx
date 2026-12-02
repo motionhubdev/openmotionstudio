@@ -312,7 +312,8 @@ interface Props {
   /** Opens Models, on one of the person's own coding agents when one is named. */
   settingsOpen?: boolean;
   onGlobalSettings(): void;
-  onSettings(agent?: Exclude<AgentKind, 'built-in'>): void;
+  /** Opens Models: on a coding agent (its plugin's id) or a model service (its provider's id), when one is named. */
+  onSettings(target?: { agent?: string; provider?: string }): void;
   /** Opens Models on a voice provider. */
   onVoiceSettings(kind: VoiceKind): void;
   /** Changes each time Models closes, which may have changed how the agents run. */
