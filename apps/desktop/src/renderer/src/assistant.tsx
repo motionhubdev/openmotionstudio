@@ -285,6 +285,7 @@ function AgentChip({
   const current: AgentKind = agents?.current ?? 'built-in';
   const outside = agents?.harnesses.find((h) => h.kind === current);
   const chosen = outside && agents ? agents.settings[outside.kind] : null;
+  const chipMark = agents ? (outside ?? active) : undefined;
   const state: HarnessState = outside ? outside.state : active?.ready ? 'ready' : active ? 'signed-out' : 'missing';
   const label = !agents
     ? tr("Finding the agent…")
@@ -374,7 +375,15 @@ function AgentChip({
           open(!picking);
         }}
       >
-        <span className={`state-dot ${state}`} aria-hidden="true" />
+        {/* The coding agent or model service in use by its mark, a dot on it when it cannot run; none yet, the dot alone. */}
+        {chipMark ? (
+          <span className="agent-chip-mark">
+            <ServiceMark mark={chipMark.mark} name={chipMark.name} className="provider-logo agent-chip-logo" />
+            {state !== 'ready' && <span className={`state-dot ${state}`} aria-hidden="true" />}
+          </span>
+        ) : (
+          <span className={`state-dot ${state}`} aria-hidden="true" />
+        )}
         <span className="agent-chip-name">{label}</span>
         <ChevronDown size={12} />
       </button>

@@ -4835,6 +4835,30 @@ kbd {
 .agent-chip .state-dot {
   margin-left: 0;
 }
+/* The chip's agent or service by its own mark; a dot on its corner only when it cannot run. */
+.agent-chip-mark {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+}
+.agent-chip .agent-chip-logo {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  font-size: 8px;
+}
+.agent-chip .agent-chip-logo.marked > img {
+  width: 11px;
+  height: 11px;
+}
+.agent-chip-mark .state-dot {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 1.5px var(--sheet);
+}
 .agent-chip-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4856,9 +4880,10 @@ kbd {
   flex: 1;
 }
 
+/* The one in use: a green check, in both levels. */
 .agent-menu .entry-check {
   flex: none;
-  color: var(--text);
+  color: var(--good);
 }
 
 .agent-menu .entry-next {
@@ -5025,7 +5050,7 @@ kbd {
   flex: none;
   place-items: center;
   width: 14px;
-  color: var(--text);
+  color: var(--good);
 }
 
 .agent-menu .model-rows .model-name {

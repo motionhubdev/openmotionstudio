@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-12-01
+> **Status:** Current · **Updated:** 2026-12-02
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -304,12 +304,12 @@ window, a window hidden, minimised or closed; going to another application does 
   tokens, Past conversations and New conversation as icons. New conversation keeps the one before; Past conversations
   (`past-conversations.tsx`) shows, in the log's place, those kept, newest first, by when and their first message, and
   one opened read-only as it was: the person's words, the agent's replies and each tool's line. What was done to the
-  film is in Versions; this is what was said. The chip has a dot (green
-  ready, `--bad` signed out or too old, hollow not installed or no model) and the built-in agent's model, or the
-  person's own agent with the model chosen for it ("Claude Code · opus"; ADR 0008), the rest on hover. It opens a menu
-  upward, as wide as the composer, as @ does: the built-in agent on its provider, Codex and Claude Code with their versions or what they need
-  (installing, updating, signing in), for the person's own agent its Model and Effort as two selects that take at
-  once, and Models. Until the project's agent is known it says so, and nothing sends.
+  film is in Versions; this is what was said. The chip leads with the mark of the
+  agent or model service in use, a dot on its corner only when it cannot run (`--bad` signed out, too old or no key,
+  hollow not installed), or a hollow dot alone when there is none yet; then the built-in agent's model, or the person's
+  own agent with the model chosen for it ("Claude Code · opus"; ADR 0008), the rest on hover. It opens a menu upward,
+  as @ does, in two levels (`docs/tech/model-services.md`): the local agents and the model services under their own
+  names, the one in use with a green check, then an entry's models and effort. Until the project's agent is known it says so, and nothing sends.
 - **Outline** (`outline.tsx`): the scene count and length with Collapse all / Expand all; the film's own layers folded
   in a dashed group; then each scene as one row on the playhead's rail (a frame from the timeline's stills, its first
   line, its number, start and length; a fold at its end), its layers under it topmost first by name, and the rest of
