@@ -5,7 +5,7 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 
 ## 2026-12-01 — Messages float over the top of the window
 
-- **What:** "Settings saved.", a setting changed in another window, an export's result and errors show as one kind of toast over the window's top centre, fading in and out; one that only reports leaves by itself (Settings saved after 2.5 s), one that needs you stays until dismissed.
+- **What:** "Settings saved." (providers, voices and the general preferences), a setting changed in another window, a preference that could not be saved, an export's result and errors show as one kind of toast over the window's top centre, fading in and out; one that only reports leaves by itself (Settings saved after 2.5 s), one that needs you stays until dismissed.
 - **Why:** Settings' message sat in the page above its title and pushed it down, and the other messages appeared in the bottom corner, each its own way.
 - **Breaking:** None
 - **Upgrade:** Nothing

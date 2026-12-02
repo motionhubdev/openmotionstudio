@@ -41,7 +41,6 @@ export const zh: Record<string, string> = {
   "Interface language. Film content and model responses are not changed.": "选择界面语言，不修改视频内容和模型回复。",
   "Automatically start OpenMotionStudio when you sign in to your computer.": "登录电脑后自动启动 OpenMotionStudio。",
   "Available in installed Windows and macOS builds.": "仅 Windows 和 macOS 安装版支持此功能。",
-  "Saving…": "正在保存…",
   "Settings saved.": "设置已保存。",
   "Unable to load preferences": "无法读取偏好设置",
   "Retry": "重试",

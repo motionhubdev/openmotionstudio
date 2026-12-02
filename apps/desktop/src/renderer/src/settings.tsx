@@ -498,7 +498,8 @@ function GeneralPane() {
   const [startup, setStartup] = useState<{ supported: boolean; enabled: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [saved, setSaved] = useState(false);
+  /** When it last saved: each save a toast of its own. */
+  const [saved, setSaved] = useState<number | null>(null);
   useEffect(() => {
     let live = true;
     const refresh = () =>
@@ -518,10 +519,10 @@ function GeneralPane() {
   async function update(work: () => Promise<unknown>) {
     setBusy(true);
     setError('');
-    setSaved(false);
+    setSaved(null);
     try {
       await work();
-      setSaved(true);
+      setSaved(Date.now());
     } catch (e) {
       setError(reason(e));
     } finally {
@@ -603,16 +604,15 @@ function GeneralPane() {
           }}
         />
       </label>
-      {busy && <p role="status">{t('Saving…')}</p>}
-      {saved && (
-        <p role="status" className="test good">
+      {saved !== null && (
+        <Toast key={saved} duration={2500} onClose={() => setSaved(null)}>
           {t('Settings saved.')}
-        </p>
+        </Toast>
       )}
       {error && (
-        <p role="alert" className="error">
+        <Toast tone="error" onClose={() => setError('')}>
           <SystemMessage text={error} error />
-        </p>
+        </Toast>
       )}
     </section>
   );
