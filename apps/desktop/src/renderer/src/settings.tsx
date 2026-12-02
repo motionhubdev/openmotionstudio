@@ -898,9 +898,10 @@ export function Settings({
   const [section, setSection] = useState<SettingsSection>(() => embedded ?? sectionOf(target));
   /**
    * A section of services is a list, and one opened from it is its own page (its details, or a new one being added),
-   * with the way back to the list at its top. Opened on one, Settings starts on its page.
+   * with the way back to the list at its top. Opened on one, Settings starts on its page; asked for the model services
+   * while there are none, on adding one.
    */
-  const [opened, setOpened] = useState(() => !!(agent || voice || provider || maker));
+  const [opened, setOpened] = useState(() => !!(agent || voice || provider || maker || (target.models && providers.providers.length === 0)));
   // Asked for the workspace, General opens on it: its pane is the last of General's.
   useEffect(() => {
     if (workspace) page.current?.querySelector('.workspace-pane')?.scrollIntoView({ block: 'start' });
