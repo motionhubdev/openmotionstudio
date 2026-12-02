@@ -383,7 +383,8 @@ function AgentChip({
           {!detail ? (
             <>
               {/* The first level: coding agents and model services alike. One that can run opens its details; one that
-                  cannot says why, and only its set-up button acts. */}
+                  cannot says why, and only its set-up button acts. Each kind under its own name, a rule between them. */}
+              {!!agents?.harnesses.length && <span className="agent-menu-group" role="presentation">{tr("Local Agents")}</span>}
               {agents?.harnesses.map((h) => {
                 const choice = agents.settings[h.kind];
                 return entry({
@@ -400,6 +401,7 @@ function AgentChip({
                   onSetUp: () => onSettings({ agent: h.kind }),
                 });
               })}
+              {providers.length > 0 && <span className="agent-menu-group services" role="presentation">{tr("Model Providers")}</span>}
               {providers.map((p) =>
                 entry({
                   id: p.id,

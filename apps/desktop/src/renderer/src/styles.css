@@ -4882,14 +4882,29 @@ kbd {
   gap: 10px;
 }
 
-/* An agent or service that cannot run: no control itself, on the ground below the menu's sheet, dimmed, why on its
-   second line, and only its set-up pill acts; so what can run stands out. */
+/* Each kind of entry under its own small name; a fine rule between the coding agents and the model services. */
+.agent-menu .agent-menu-group {
+  padding: 8px 10px 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.agent-menu .agent-menu-group.services {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+/* The one in use is told by its check alone, so a ground under a row means only the pointer is on it. */
+.agent-menu .agent-entry[aria-checked='true']:not(:hover) {
+  background: none;
+}
+
+/* An agent or service that cannot run: no control itself and no ground, its mark grey and its words faint, so it
+   recedes from what can run; only its set-up pill acts. */
 .agent-menu .agent-entry.unusable {
   display: flex;
-  margin: 2px 0;
   padding: 8px 10px;
-  border-radius: var(--r-control);
-  background: var(--bg);
   cursor: default;
 }
 
@@ -4899,11 +4914,13 @@ kbd {
 }
 
 .agent-menu .agent-entry.unusable .provider-logo {
-  opacity: 0.45;
+  filter: grayscale(1);
+  opacity: 0.4;
 }
 
 .agent-menu .agent-entry.unusable strong {
-  color: var(--text2);
+  color: var(--muted);
+  font-weight: 500;
 }
 
 .agent-menu .entry-setup {
