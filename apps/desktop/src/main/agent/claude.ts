@@ -9,8 +9,8 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import type Anthropic from '@anthropic-ai/sdk';
-import type { AgentEvent, AgentModel, AgentSettings, NoticeNeed } from '../../shared/api';
-import { CLAUDE_EFFORTS, claudeEnv } from './harness';
+import type { AgentChoice, AgentEvent, NoticeNeed } from '../../shared/api';
+import { type Launch, claudeEnv } from './harness';
 import { moment, question, summary } from './loop';
 import { NO_TOKENS, type Spent, addSpent, claudeResult } from '../usage';
 
@@ -29,26 +29,16 @@ type Notice = { text: string; error: boolean; need?: NoticeNeed };
 type Event = { type: string; subtype?: string; [key: string]: unknown };
 
 /**
- * Claude Code's aliases for the latest model of each family; a full model name works as well. Each is named with the
- * version it runs today: an alias moves to its family's newest model, so the names change when a new one ships.
- */
-export const CLAUDE_MODELS: AgentModel[] = [
-  { id: 'fable', name: 'Fable 5.2', efforts: CLAUDE_EFFORTS },
-  { id: 'opus', name: 'Opus 5.5', efforts: CLAUDE_EFFORTS },
-  { id: 'sonnet', name: 'Sonnet 5.5', efforts: CLAUDE_EFFORTS },
-  { id: 'haiku', name: 'Haiku 5.5', efforts: CLAUDE_EFFORTS },
-];
-
-/**
  * The arguments a session starts with: the Studio's settings alone, how the person chose to run it (each left out
- * when it is the CLI's own default), and a new session or the one to go on with.
+ * when it is the CLI's own default), and a new session or the one to go on with. Its models are its plugin's
+ * (`plugins/agent/claude/oms.json`): Claude Code's aliases, and any full model name.
  */
-export function claudeArgs(skill: string, studioUrl: string, session: { id: string; resume: boolean }, settings: AgentSettings['claude']): string[] {
+export function claudeArgs(skill: string, studioUrl: string, session: { id: string; resume: boolean }, settings: AgentChoice): string[] {
   return [
     ...(settings.model ? ['--model', settings.model] : []),
     ...(settings.effort ? ['--effort', settings.effort] : []),
     ...(settings.fallbackModel ? ['--fallback-model', settings.fallbackModel] : []),
-    ...(settings.budgetUsd !== null ? ['--max-budget-usd', String(settings.budgetUsd)] : []),
+    ...(typeof settings.budgetUsd === 'number' ? ['--max-budget-usd', String(settings.budgetUsd)] : []),
     '-p',
     '--input-format',
     'stream-json',
@@ -91,11 +81,11 @@ export class ClaudeSession {
   private takenIn = 0;
   readonly ended: Promise<void>;
 
-  constructor(bin: string, dir: string, args: string[]) {
+  constructor(launch: Launch, dir: string, args: string[]) {
     // A Studio tool can take minutes (voice_lines speaks every line of a film): give its calls longer than Claude Code's
     // default, so a narration is not cut off part way and asked for again.
     const env = { ...claudeEnv(), MCP_TOOL_TIMEOUT: String(TOOL_MS) };
-    this.child = spawn(bin, args, { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env });
+    this.child = spawn(launch.command, [...launch.prefix, ...args], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env });
     let buffer = '';
     this.child.stdout!.setEncoding('utf8');
     this.child.stdout!.on('data', (chunk: string) => {

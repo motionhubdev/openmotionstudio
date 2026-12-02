@@ -35,6 +35,8 @@
   --overlay: rgb(20 18 16 / 0.72);
   --float-shadow: 0 30px 80px rgb(42 38 34 / 0.25);
   --lift-shadow: 0 10px 28px rgb(42 38 34 / 0.12);
+  /* The edge inside a plugin's mark: none in light; in dark, so a black mark keeps its shape. */
+  --mark-ring: transparent;
 
   --font-ui: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
@@ -73,6 +75,7 @@
     --lift: 0 1px 1px rgb(0 0 0 / 0.5), 0 2px 6px -2px rgb(0 0 0 / 0.7);
     --float-shadow: 0 30px 80px rgb(0 0 0 / 0.5);
     --lift-shadow: 0 10px 28px rgb(0 0 0 / 0.35);
+    --mark-ring: rgb(255 255 255 / 0.18);
     color-scheme: dark;
 }
 
@@ -378,6 +381,103 @@ button.status:hover {
   margin-top: 8px;
 }
 
+/* Settings → Plugins: a list a kind, each plugin a row with its name, note and version, and its action. */
+/* The kinds as tabs on a rule: the one open underlined in ink, each with how many of its kind are installed in a pill. */
+.plugins-pane .plugin-tabs {
+  display: flex;
+  gap: 20px;
+  margin: 18px 0 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.plugins-pane .plugin-tabs [role='tab'] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  margin-bottom: -1px;
+  padding: 0 2px;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  font-weight: 500;
+}
+
+.plugins-pane .plugin-tabs [role='tab'][aria-selected='true'] {
+  border-bottom-color: var(--text);
+  background: none;
+  font-weight: 600;
+}
+
+.plugins-pane .plugin-tabs .count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--s2);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.plugins-pane .plugin-tabs [aria-selected='true'] .count {
+  color: var(--text);
+}
+
+.plugins-pane .plugin-kind ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.plugins-pane .plugin-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.plugins-pane .plugin-row .avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-control);
+  background: var(--s2);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.plugins-pane .plugin-row .who {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+/* A model service set up: its state, a dot and a word, before the way to its page. */
+.plugins-pane .plugin-row .plugin-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.plugins-pane .plugin-row .plugin-state .state-dot {
+  margin-left: 0;
+}
+
+.plugins-pane .plugin-row .who .mono {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The workspace: panels on the ground, the film on ink. */
 
 .project {
@@ -572,15 +672,6 @@ button.status:hover {
   min-width: 0;
 }
 
-.agent-menu .agent-logo {
-  width: 26px;
-  height: 26px;
-}
-
-.agent-menu .agent-logo.codex {
-  padding: 4px;
-}
-
 .provider-logo {
   display: grid;
   flex: none;
@@ -590,11 +681,69 @@ button.status:hover {
   border-radius: var(--r-button);
 }
 
-/* The icons are drawn black on nothing: inverted, they are white on the brand colour. */
-.provider-logo > img {
+/* A plugin's mark: its icon, drawn black on nothing, inverted to white on its brand colour (provider-logo.tsx); its
+   edge drawn inside it, which in dark keeps a black mark from melting into the sheet. */
+.marked {
+  box-shadow: inset 0 0 0 1px var(--mark-ring);
+}
+
+.marked > img {
   width: 16px;
   height: 16px;
   filter: invert(1);
+}
+
+.provider-row .avatar.marked,
+.plugin-row .avatar.marked {
+  border: none;
+}
+
+.preset .preset-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: inherit;
+  color: var(--text);
+}
+
+.preset-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+}
+
+.preset-mark.marked > img {
+  width: 12px;
+  height: 12px;
+}
+
+.preset .preset-mark.initials {
+  background: var(--s2);
+  color: var(--text);
+  font-size: 8px;
+  font-weight: 600;
+}
+
+.chip-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  margin-right: 5px;
+  border-radius: 4px;
+  vertical-align: -2px;
+}
+
+.chip-mark.marked > img {
+  width: 10px;
+  height: 10px;
+}
+
+.chip-mark.initials {
+  display: none;
 }
 
 .menu .provider-logo.initials,
@@ -606,25 +755,86 @@ button.status:hover {
   font-weight: 600;
 }
 
+/* A message over the page's top centre (toast.tsx): it slides a little down as it fades in, and back up as it fades out. */
 .toast {
   position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 20;
+  top: 20px;
+  left: 50%;
+  z-index: 40;
   display: flex;
   align-items: center;
-  gap: 12px;
-  max-width: 560px;
-  padding: 12px 14px;
+  gap: 10px;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 8px 8px 8px 16px;
   border-radius: var(--r-panel);
   background: var(--text);
   color: var(--bg);
   box-shadow: var(--float-shadow);
+  transform: translateX(-50%);
+  animation: toast-in 180ms ease-out both;
 }
 
+.toast.leaving {
+  animation: toast-out 180ms ease-in both;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}
+
+/* Asked for less motion: it only fades. */
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation-name: toast-fade-in;
+  }
+
+  .toast.leaving {
+    animation-name: toast-fade-out;
+  }
+}
+
+@keyframes toast-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes toast-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.toast .toast-close {
+  flex: none;
+  color: inherit;
+}
+
+/* The update notice is no passing message: it stays in its corner, with its actions, until the person answers it. */
 .update-notice {
   top: 52px;
-  bottom: auto;
+  left: auto;
+  right: 16px;
+  transform: none;
+  animation: none;
 }
 
 .update-actions {
@@ -2138,6 +2348,81 @@ button.status:hover {
 
 .fields .wide {
   grid-column: 1 / -1;
+}
+
+/* A maker's region and billing (model-service.tsx): two rows of choices, the chosen one filled. */
+.way-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.way-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.way-choice .label {
+  min-width: 64px;
+}
+
+/* A plugin's choice in its form (a voice's region): its name over its values, laid out as a field's label is. */
+.fields .field-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text2);
+}
+
+.fields .field-choice .way-choice button {
+  font-weight: 500;
+}
+
+.way-choice button {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-button);
+  background: var(--sheet);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.way-choice button:hover {
+  border-color: var(--text2);
+}
+
+/* The region or billing chosen: outlined in ink on a light ground, as the service tile chosen above it is. */
+.way-choice button.selected {
+  background: var(--s2);
+  border-color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--text);
+  font-weight: 600;
+}
+
+/* A model by its id, beside the button that asks the service for its list. */
+.model-row {
+  display: flex;
+  gap: 8px;
+}
+
+.model-row .studio-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.fields .advanced summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text2);
+}
+
+.fields .advanced[open] summary {
+  margin-bottom: 12px;
 }
 
 .fields label {
@@ -4615,6 +4900,30 @@ kbd {
 .agent-chip .state-dot {
   margin-left: 0;
 }
+/* The chip's agent or service by its own mark; a dot on its corner only when it cannot run. */
+.agent-chip-mark {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+}
+.agent-chip .agent-chip-logo {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  font-size: 8px;
+}
+.agent-chip .agent-chip-logo.marked > img {
+  width: 11px;
+  height: 11px;
+}
+.agent-chip-mark .state-dot {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 1.5px var(--sheet);
+}
 .agent-chip-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4628,31 +4937,237 @@ kbd {
 .agent-menu {
   right: auto;
   left: 0;
-  min-width: 300px;
+  width: 340px;
 }
 
-/* The model and effort of the person's own agent, changed from the menu. */
-.agent-menu-settings {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin: 4px 0;
-  padding: 8px 10px;
-  border-block: 1px solid var(--line);
+/* The first level: each coding agent and model service a row, the one in use checked, each opening its details. */
+.agent-menu .agent-entry .agent-row-text {
+  flex: 1;
 }
-.agent-menu-settings label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 11px;
+
+/* The one in use: a green check, in both levels. */
+.agent-menu .entry-check {
+  flex: none;
+  color: var(--good);
+}
+
+.agent-menu .entry-next {
+  flex: none;
   color: var(--muted);
 }
-.agent-menu-settings .studio-select {
-  width: 100%;
+
+.agent-menu .agent-menu-models {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  color: var(--text2);
 }
-.agent-menu-settings .note {
-  grid-column: 1 / -1;
-  margin: 0;
+
+/* Every entry of the first level a row, whether it can run (menuitemradio) or not (menuitem). */
+.agent-menu .agent-entry {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Each kind of entry under its own small name; a fine rule between the coding agents and the model services. */
+.agent-menu .agent-menu-group {
+  padding: 8px 10px 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.agent-menu .agent-menu-group.services {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+/* The one in use is told by its check alone, so a ground under a row means only the pointer is on it. */
+.agent-menu .agent-entry[aria-checked='true']:not(:hover) {
+  background: none;
+}
+
+/* An agent or service that cannot run: no control itself and no ground, its mark grey and its words faint, so it
+   recedes from what can run; only its set-up pill acts. */
+.agent-menu .agent-entry.unusable {
+  display: flex;
+  padding: 8px 10px;
+  cursor: default;
+}
+
+.agent-menu .agent-entry.unusable .agent-row-text span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.agent-menu .agent-entry.unusable .provider-logo {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+
+.agent-menu .agent-entry.unusable strong {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.agent-menu .entry-setup {
+  flex: none;
+  flex-direction: row;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--sheet);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.agent-menu .entry-setup:hover {
+  border-color: var(--text2);
+  background: var(--sheet);
+}
+
+.agent-menu .entry-warning {
+  color: var(--bad) !important;
+}
+
+/* The second level's head: back, mark, name, what it is (its version, its billing), and its settings. */
+.agent-menu-back {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.agent-menu-back .provider-logo {
+  width: 22px;
+  height: 22px;
+}
+
+.agent-menu-back strong {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-menu-back .agent-menu-what {
+  flex: 1;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.agent-menu-label {
+  padding: 10px 8px 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* A coding agent's effort beneath its models: its name, then every effort side by side on one track, the one taken
+   raised on it. */
+.agent-menu-effort {
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+  padding-bottom: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.effort-choice {
+  display: flex;
+  gap: 2px;
+  margin: 0 4px;
+  padding: 2px;
+  border-radius: var(--r-control);
+  background: var(--s2);
+}
+
+.effort-choice button {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 2px;
+  border: none;
+  border-radius: calc(var(--r-control) - 2px);
+  background: none;
+  color: var(--text2);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.effort-choice button:hover {
+  color: var(--text);
+}
+
+.effort-choice button[aria-checked='true'] {
+  background: var(--sheet);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.model-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.model-filter {
+  font-size: 12px;
+}
+
+.model-rows {
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+/* A model: a check where it is the one in use, its name and context, and its price, pay-as-you-go only, on the right. */
+.agent-menu .model-rows [role='menuitemradio'] {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+}
+
+.agent-menu .model-rows .model-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  color: var(--good);
+}
+
+.agent-menu .model-rows .model-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-menu .model-rows .model-context {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.agent-menu .model-rows .model-price {
+  flex: none;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.agent-menu .model-rows [aria-checked='true'] .model-name {
+  font-weight: 600;
 }
 
 /* What an outside agent asks leave to do (ADR 0008), answered in the panel. */
@@ -4742,23 +5257,11 @@ kbd {
   line-height: 1.6;
 }
 
-.agent-logo {
-  width: 34px;
-  height: 34px;
-  flex: none;
-  object-fit: contain;
-}
 .local-agent-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-.agent-logo.codex {
-  padding: 5px;
-  border-radius: var(--r-button);
-  background: #242424;
-  border: 1px solid rgb(255 255 255 / 0.3);
 }
 .agent-discovery {
   display: flex;
@@ -4967,16 +5470,20 @@ kbd {
   color: var(--muted);
 }
 .provider-row.selected,
-.preset.selected,
 .start-grid .start.selected {
   background: var(--text);
   border-color: var(--text);
   color: var(--bg);
 }
 .provider-row.selected .who .mono,
-.preset.selected span,
 .start-grid .start.selected span {
   color: inherit;
+}
+/* The service chosen among the tiles: outlined in ink on a light ground, its mark and words as they are. */
+.preset.selected {
+  background: var(--s2);
+  border-color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--text);
 }
 .provider-row.selected .avatar,
 .provider-row.selected .badge {
@@ -5220,6 +5727,18 @@ kbd {
   overflow: auto;
 }
 
+/* The section open: a light ground, as Home's sidebar marks its page, never solid ink. */
+.settings-nav .provider-row:hover {
+  background: color-mix(in srgb, var(--s2) 55%, var(--bg));
+}
+
+.settings-nav .provider-row.selected {
+  border-color: transparent;
+  background: var(--s2);
+  color: var(--text);
+  font-weight: 600;
+}
+
 .settings-nav .label {
   display: block;
   padding: 0 8px 16px;
@@ -5241,36 +5760,68 @@ kbd {
   overflow: visible;
 }
 
+/* A section of services: one list on a sheet, each service a row with its state, opening its own page. */
 .settings-services ul {
   list-style: none;
+  margin: 16px 0 0;
   padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.settings-services li {
-  flex: 1 1 240px;
-}
-
-.settings-services .provider-row:not(.selected) {
   border: 1px solid var(--line);
+  border-radius: var(--r-button);
+  background: var(--sheet);
+  overflow: hidden;
 }
 
-.settings-services .add {
-  width: auto;
+.settings-services li + li {
+  border-top: 1px solid var(--line);
 }
 
-.settings-notice {
-  padding: 12px 24px;
-  border-bottom: 1px solid var(--line);
-  display: flex;
-  align-items: center;
+.settings-services .provider-row {
   gap: 12px;
+  min-height: 56px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 0;
 }
 
-.settings-notice {
-  flex-wrap: wrap;
+.settings-services .provider-row .state-dot {
+  margin-left: 0;
+}
+
+.settings-services .row-next {
+  flex: none;
+  color: var(--muted);
+}
+
+.settings-services .add-service {
+  margin-top: 12px;
+}
+
+/* A service's own page: the way back to its section's list above its heading. */
+.settings-crumb {
+  margin-bottom: 4px;
+}
+
+.settings-crumb button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.settings-crumb button:hover {
+  color: var(--text);
+}
+
+.studio-settings.embedded .settings-content > .settings-crumb + * :is(.panel-head, .local-agent-heading) h2 {
+  font-size: 28px;
+  letter-spacing: -0.6px;
+  margin: 4px 0;
+}
+
+.settings-content > .settings-crumb + .provider-form {
+  padding-top: 0;
 }
 
 .settings-content .provider-form {
@@ -6395,13 +6946,9 @@ input.switch:disabled {
   opacity: 1;
 }
 
-.home-assistant .agent-logo {
+.home-assistant .provider-logo {
   width: 22px;
   height: 22px;
-}
-
-.home-assistant .agent-logo.codex {
-  padding: 3px;
 }
 
 /* A film the person already has, at the prompt's foot on the right: a project folder or a film file. */

@@ -32,8 +32,11 @@ export type ChatMessage =
     }
   | { role: 'tool'; tool_call_id: string; content: string };
 
-/** The conversation as chat messages. A tool's picture follows the tool messages as the person's, where the model reads images. */
-export function toChat(system: string, messages: MessageParam[], images: boolean): ChatMessage[] {
+/**
+ * The conversation as chat messages. A tool's picture follows the tool messages as the person's, and the person's own
+ * pictures (each marked frame) go with their words: the model reads images (ADR 0031).
+ */
+export function toChat(system: string, messages: MessageParam[]): ChatMessage[] {
   const out: ChatMessage[] = [{ role: 'system', content: system }];
   for (const message of messages) {
     const blocks = typeof message.content === 'string' ? [{ type: 'text' as const, text: message.content }] : (message.content ?? []);
@@ -51,15 +54,15 @@ export function toChat(system: string, messages: MessageParam[], images: boolean
     const pictures: ChatPart[] = [];
     for (const block of blocks) {
       if (block.type === 'text') parts.push({ type: 'text', text: block.text });
-      else if (block.type === 'tool_result') {
+      else if (block.type === 'image' && block.source.type === 'base64') {
+        parts.push({ type: 'image_url', image_url: { url: `data:${block.source.media_type};base64,${block.source.data}` } });
+      } else if (block.type === 'tool_result') {
         const content = typeof block.content === 'string' ? [{ type: 'text' as const, text: block.content }] : (block.content ?? []);
         const words = content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n');
         out.push({ role: 'tool', tool_call_id: block.tool_use_id, content: (block.is_error ? 'Error: ' : '') + (words || '(no text)') });
-        if (images) {
-          for (const c of content) {
-            if (c.type === 'image' && c.source.type === 'base64') {
-              pictures.push({ type: 'image_url', image_url: { url: `data:${c.source.media_type};base64,${c.source.data}` } });
-            }
+        for (const c of content) {
+          if (c.type === 'image' && c.source.type === 'base64') {
+            pictures.push({ type: 'image_url', image_url: { url: `data:${c.source.media_type};base64,${c.source.data}` } });
           }
         }
       }
@@ -170,7 +173,7 @@ export function chatCaller(provider: Provider, system: string, tools: Tool[]): C
       },
       body: JSON.stringify({
         model: provider.model,
-        messages: toChat(system, messages, provider.images),
+        messages: toChat(system, messages),
         tools: functions,
         stream: true,
         stream_options: { include_usage: true },

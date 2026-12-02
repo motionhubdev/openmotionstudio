@@ -7,14 +7,16 @@
 
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { type FormEvent, type KeyboardEvent, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { AlertTriangle, ArrowUp, AtSign, Check, ChevronDown, Clock, Copy, History, Loader, PanelLeftClose, Plus, RotateCcw, Square, SquarePen, X } from 'lucide-react';
+import { AlertTriangle, ArrowUp, AtSign, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Settings2, Copy, History, Loader, PanelLeftClose, Plus, RotateCcw, Square, SquarePen, X } from 'lucide-react';
 import {
   type AgentEvent,
   type AgentKind,
+  type AgentModel,
   type AgentSettings,
   type Agents,
   type ChatItem,
   type HarnessState,
+  type Maker,
   MARK_NOTE,
   type Mark,
   type Reference,
@@ -48,9 +50,9 @@ import { elementName, timecode } from './preview';
 import { assetReference, carriesAsset, droppedAsset } from './assets-panel';
 import { reason } from './reason';
 import { type Pickable, ReferencePicker, matchPicks, mentionAt, pickables, useProjectFiles } from './reference-picker';
-import { ModelEffort, useAgentModels } from './settings';
-import { AgentLogo } from './agent-logo';
-import { ProviderLogo } from './provider-logo';
+import { useAgentModels } from './settings';
+import { ServiceMark } from './provider-logo';
+import { ModelList, useServiceModels } from './model-service';
 
 function apply(items: Row[], event: AgentEvent, before: FilmInfo | null): Row[] {
   // The turn rows stay where they are; the transcript's own items take the event as everywhere else.
@@ -226,14 +228,20 @@ const STARTS: { title: string; line: string; draft?: string; panel?: 'motions' }
   { title: 'Write a brief', line: 'What, for whom, how long, what shape' },
 ];
 
+/** Which entry of the agent menu is open: a coding agent's or a model service's details, or none (the list). */
+type MenuDetail = { agent: string } | { service: string } | null;
+
 /**
  * The project's agent at the top of the assistant: its name and model, a dot for whether it can take a message, and a
- * menu to change the agent and, for the person's own, its model and effort.
+ * menu in two levels. The first lists the person's own coding agents and the model services the built-in agent runs on
+ * side by side; opening one shows its details: its models as a list, and for a coding agent its effort. Picking a model
+ * makes that agent, or that service and the built-in agent, the project's (ADR 0030, ADR 0031).
  */
 function AgentChip({
   active,
   providers,
-  onUseProvider,
+  catalogue,
+  onPickModel,
   agents,
   disabled,
   onUseAgent,
@@ -241,21 +249,31 @@ function AgentChip({
   onAgentSettings,
   onSettings,
   openRequest,
-}: Pick<Props, 'active' | 'providers' | 'onUseProvider' | 'agents' | 'onUseAgent' | 'onRefreshAgents' | 'onAgentSettings' | 'onSettings'> & { disabled: boolean; openRequest: number }) {
-  const { t: tr } = usePreferences();
+}: Pick<Props, 'active' | 'providers' | 'catalogue' | 'onPickModel' | 'agents' | 'onUseAgent' | 'onRefreshAgents' | 'onAgentSettings' | 'onSettings'> & { disabled: boolean; openRequest: number }) {
+  const { t: tr, system } = usePreferences();
   const [picking, setPicking] = useState(false);
+  const [detail, setDetail] = useState<MenuDetail>(null);
+  const open = (next: boolean) => {
+    setPicking(next);
+    setDetail(null);
+  };
   useEffect(() => {
     if (!openRequest) return;
     onRefreshAgents();
-    setPicking(true);
+    open(true);
   }, [openRequest]);
   useEffect(() => {
     if (!picking) return;
     const close = (event: PointerEvent) => {
-      if (!(event.target instanceof Element && event.target.closest('.agent-picker'))) setPicking(false);
+      if (!(event.target instanceof Element && event.target.closest('.agent-picker'))) open(false);
     };
     const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') setPicking(false);
+      if (event.key !== 'Escape') return;
+      // Escape steps back from an entry's details to the list, then closes.
+      setDetail((shown) => {
+        if (!shown) setPicking(false);
+        return null;
+      });
     };
     addEventListener('pointerdown', close);
     addEventListener('keydown', escape);
@@ -266,20 +284,101 @@ function AgentChip({
   }, [picking]);
   const current: AgentKind = agents?.current ?? 'built-in';
   const outside = agents?.harnesses.find((h) => h.kind === current);
-  const own = outside?.state === 'ready' ? outside.kind : null;
-  const { models } = useAgentModels(picking ? own : null);
-  const chosen = own && agents ? agents.settings[own] : null;
+  const chosen = outside && agents ? agents.settings[outside.kind] : null;
+  const chipMark = agents ? (outside ?? active) : undefined;
   const state: HarnessState = outside ? outside.state : active?.ready ? 'ready' : active ? 'signed-out' : 'missing';
+
+  // The entry whose details are open.
+  const harness = detail && 'agent' in detail ? agents?.harnesses.find((h) => h.kind === detail.agent) : undefined;
+  const service = detail && 'service' in detail ? providers.find((p) => p.id === detail.service) : undefined;
+  const { models: agentModels } = useAgentModels(picking && harness?.state === 'ready' ? harness.kind : null);
+  /**
+   * Each ready coding agent's models, for its chosen model's name (`opus` is Opus 5.5): asked for the one in use, and
+   * for every one with a model chosen when the menu opens. Its list is the plugin's own or what the agent listed once.
+   */
+  const [listed, setListed] = useState<Record<string, AgentModel[]>>({});
+  useEffect(() => {
+    if (!agents) return;
+    let live = true;
+    for (const h of agents.harnesses) {
+      if (h.state !== 'ready' || !agents.settings[h.kind]?.model || listed[h.kind] || !(picking || h.kind === current)) continue;
+      window.studio.agentModels(h.kind).then((models) => live && setListed((was) => ({ ...was, [h.kind]: models })), () => {});
+    }
+    return () => {
+      live = false;
+    };
+  }, [agents, picking, current]);
+  /** A model of a coding agent, by its name in the agent's list where it has one. */
+  const agentModelName = (kind: string, id: string) =>
+    ((kind === harness?.kind ? agentModels : null) ?? listed[kind])?.find((m) => m.id === id)?.name ?? id;
+  const chosenName = outside && chosen?.model ? agentModelName(outside.kind, chosen.model) : '';
   const label = !agents
     ? tr("Finding the agent…")
     : outside
-      ? `${outside.name}${chosen?.model ? ` · ${chosen.model}` : ''}`
+      ? `${outside.name}${chosenName ? ` · ${chosenName}` : ''}`
       : (active?.model ?? tr("Set up a model"));
   const title = outside
-    ? `${outside.name}${outside.version ? ` ${outside.version}` : ''}: ${tr(STATE_WORDS[state])}${chosen ? tr(" · model {0}, effort {1}", {0: chosen.model || tr('default'), 1: tr(chosen.effort || 'default')}) : ''}`
+    ? `${outside.name}${outside.version ? ` ${outside.version}` : ''}: ${tr(STATE_WORDS[state])}${chosen ? tr(" · model {0}, effort {1}", {0: chosenName || tr('default'), 1: tr(chosen.effort || 'default')}) : ''}`
     : active
       ? `${active.model} · ${active.name}${active.ready ? '' : tr(': no key')}`
       : tr("Set up a model in Models");
+
+  const serviceModels = useServiceModels(picking ? service : undefined, catalogue);
+  const settings = harness && agents ? (agents.settings[harness.kind] ?? { model: '', effort: '' }) : null;
+  /** A service's model by its name in the catalogue, where its way in lists it. */
+  const serviceModelName = (p: ProviderView) => {
+    for (const maker of catalogue) for (const way of maker.offerings) if (way.id === p.offering) return way.models.find((m) => m.id === p.model)?.name ?? p.model;
+    return p.model;
+  };
+
+  /** A service as its way in names it: its billing (the plan's name, or pay as you go), else nothing. */
+  const serviceKind = (p: ProviderView) => {
+    for (const maker of catalogue) {
+      const way = maker.offerings.find((o) => o.id === p.offering);
+      if (way) return way.billing === 'plan' ? (maker.plan ?? tr('Plan')) : maker.local ? tr('On this computer') : tr('Pay as you go');
+    }
+    return '';
+  };
+
+  /**
+   * One entry of the menu's first level. One that can run is a row to open its details; one that cannot is no control
+   * at all, dimmed on a darker ground with why on its second line, and only its set-up button acts: so what can run
+   * stands out.
+   */
+  const entry = (e: { id: string; mark: ProviderView['mark']; name: string; usable: boolean; checked: boolean; line: string; warning?: boolean; onOpen(): void; onSetUp(): void }) => {
+    const body = (
+      <>
+        <ServiceMark mark={e.mark} name={e.name} />
+        <span className="agent-row-text">
+          <strong>{e.name}</strong>
+          <span className={e.warning ? 'entry-warning' : ''}>{e.line}</span>
+        </span>
+      </>
+    );
+    return e.usable ? (
+      <button key={e.id} type="button" role="menuitemradio" aria-checked={e.checked} className="agent-entry" data-entry={e.id} onClick={e.onOpen}>
+        {body}
+        {e.checked && <Check size={14} className="entry-check" aria-hidden="true" />}
+        <ChevronRight size={14} className="entry-next" aria-hidden="true" />
+      </button>
+    ) : (
+      <span key={e.id} className="agent-entry unusable" data-entry={e.id} role="none">
+        {body}
+        <button
+          type="button"
+          role="menuitem"
+          className="entry-setup"
+          onClick={() => {
+            open(false);
+            e.onSetUp();
+          }}
+        >
+          {tr("Set up")}
+        </button>
+      </span>
+    );
+  };
+
   return (
     <span className="agent-picker">
       <button
@@ -292,104 +391,145 @@ function AgentChip({
         disabled={disabled || !agents}
         onClick={() => {
           if (!picking) onRefreshAgents();
-          setPicking(!picking);
+          open(!picking);
         }}
       >
-        <span className={`state-dot ${state}`} aria-hidden="true" />
+        {/* The coding agent or model service in use by its mark, a dot on it when it cannot run; none yet, the dot alone. */}
+        {chipMark ? (
+          <span className="agent-chip-mark">
+            <ServiceMark mark={chipMark.mark} name={chipMark.name} className="provider-logo agent-chip-logo" />
+            {state !== 'ready' && <span className={`state-dot ${state}`} aria-hidden="true" />}
+          </span>
+        ) : (
+          <span className={`state-dot ${state}`} aria-hidden="true" />
+        )}
         <span className="agent-chip-name">{label}</span>
         <ChevronDown size={12} />
       </button>
       {picking && (
-        <span className="menu agent-menu" role="menu">
-          {agents?.harnesses.map((harness) => (
-            <button
-              key={harness.kind}
-              type="button"
-              role="menuitemradio"
-              aria-checked={current === harness.kind}
-              disabled={harness.state !== 'ready'}
-              onClick={() => {
-                setPicking(false);
-                if (current !== harness.kind) onUseAgent(harness.kind);
-              }}
-            >
-              <AgentLogo kind={harness.kind} />
-              <span className="agent-row-text">
-                <strong>{harness.name}</strong>
-                <span>{harness.state === 'ready' ? tr("Your {0}{1} · its own sign-in", {0: harness.name, 1: harness.version ? ` ${harness.version}` : ''}) : tr(harness.hint ?? '')}</span>
-              </span>
-            </button>
-          ))}
-          {/* The built-in agent, once for each service it can run on: choosing one makes it the service in use. */}
-          {providers.length ? (
-            providers.map((provider) => {
-              const inUse = current === 'built-in' && provider.id === active?.id;
-              return (
+        <span className={`menu agent-menu${detail ? ' details' : ''}`} role="menu">
+          {!detail ? (
+            <>
+              {/* The first level: coding agents and model services alike. One that can run opens its details; one that
+                  cannot says why, and only its set-up button acts. Each kind under its own name, a rule between them. */}
+              {!!agents?.harnesses.length && <span className="agent-menu-group" role="presentation">{tr("Local Agents")}</span>}
+              {agents?.harnesses.map((h) => {
+                const choice = agents.settings[h.kind];
+                return entry({
+                  id: h.kind,
+                  mark: h.mark,
+                  name: h.name,
+                  usable: h.state === 'ready',
+                  checked: current === h.kind,
+                  line:
+                    h.state === 'ready'
+                      ? [agentModelName(h.kind, choice?.model ?? '') || tr("Default model"), choice?.effort ? tr(choice.effort) : ''].filter(Boolean).join(' · ')
+                      : tr(ENTRY_STATES[h.state]),
+                  onOpen: () => setDetail({ agent: h.kind }),
+                  onSetUp: () => onSettings({ agent: h.kind }),
+                });
+              })}
+              {providers.length > 0 && <span className="agent-menu-group services" role="presentation">{tr("Model Providers")}</span>}
+              {providers.map((p) =>
+                entry({
+                  id: p.id,
+                  mark: p.mark,
+                  name: p.name,
+                  usable: p.ready || p.needsModel,
+                  checked: current === 'built-in' && p.id === active?.id,
+                  line: !(p.ready || p.needsModel) ? tr("No key") : p.needsModel ? tr("Pick a model that reads images") : serviceModelName(p),
+                  warning: p.needsModel,
+                  onOpen: () => setDetail({ service: p.id }),
+                  onSetUp: () => onSettings({ provider: p.id }),
+                }),
+              )}
+              <button type="button" role="menuitem" className="agent-menu-models" onClick={() => { open(false); onSettings(); }}>
+                <Plus size={14} aria-hidden="true" />
+                <span className="agent-row-text">
+                  <strong>{providers.length ? tr("Add a model service") : tr("Set up a model")}</strong>
+                </span>
+              </button>
+            </>
+          ) : (
+            <>
+              {/* The second level: back, the entry's mark, name and what it is, its models, and a coding agent's effort. */}
+              <span className="agent-menu-back">
+                <button type="button" className="icon-button" aria-label={tr("Back")} onClick={() => setDetail(null)}>
+                  <ChevronLeft size={15} />
+                </button>
+                <ServiceMark mark={harness?.mark ?? service?.mark} name={harness?.name ?? service?.name ?? ''} />
+                <strong>{harness?.name ?? service?.name}</strong>
+                <span className="agent-menu-what">{harness ? (harness.version ? `v${harness.version}` : '') : service ? serviceKind(service) : ''}</span>
                 <button
-                  key={provider.id}
                   type="button"
-                  role="menuitemradio"
-                  aria-checked={inUse}
-                  disabled={!provider.ready}
+                  className="icon-button"
+                  aria-label={tr("Open Models")}
+                  title={tr("Open Models")}
                   onClick={() => {
-                    setPicking(false);
-                    if (inUse) onSettings();
-                    else onUseProvider(provider.id);
+                    open(false);
+                    onSettings(harness ? { agent: harness.kind } : service ? { provider: service.id } : undefined);
                   }}
                 >
-                  <ProviderLogo name={provider.name} baseUrl={provider.baseUrl} />
-                  <span className="agent-row-text">
-                    <strong>{provider.model || provider.name}</strong>
-                    <span>{provider.ready ? tr("Built-in agent · {0}", {0: provider.name}) : tr("Built-in agent · {0} · add its key in Models", {0: provider.name})}</span>
-                  </span>
+                  <Settings2 size={14} />
                 </button>
-              );
-            })
-          ) : (
-            <button
-              type="button"
-              role="menuitemradio"
-              aria-checked={current === 'built-in'}
-              onClick={() => {
-                setPicking(false);
-                onSettings();
-              }}
-            >
-              {/* A mark, the same in every language. */}
-              <span className="provider-logo initials" aria-hidden="true">{'AI'}</span>
-              <span className="agent-row-text">
-                <strong>{tr("Built-in agent")}</strong>
-                <span>{tr("Built-in agent · set up a model in Models")}</span>
               </span>
-            </button>
+              <span className="agent-menu-label">{tr("Model")}</span>
+              {harness && settings ? (
+                <>
+                  <ModelList
+                    models={agentModels ? [{ id: '', name: tr("{0}'s default", { 0: harness.name }) }, ...agentModels.map((m) => ({ id: m.id, name: m.name }))] : null}
+                    current={current === harness.kind ? settings.model : null}
+                    onPick={(model) => {
+                      open(false);
+                      if (model !== settings.model) onAgentSettings(harness.kind, { ...settings, model });
+                      if (current !== harness.kind) onUseAgent(harness.kind);
+                    }}
+                  />
+                  {(() => {
+                    // The efforts the chosen model takes; for the agent's own default, any its models take.
+                    const efforts = agentModels?.find((m) => m.id === settings.model)?.efforts ?? [...new Set((agentModels ?? []).flatMap((m) => m.efforts))];
+                    return efforts.length > 0 && (
+                      // Every effort at once, in a row, from the agent's default up: one click takes it.
+                      <span className="agent-menu-effort">
+                        <span className="agent-menu-label">{tr("Effort")}</span>
+                        <span className="effort-choice" role="radiogroup" aria-label={tr("Effort")}>
+                          {['', ...efforts].map((effort) => (
+                            <button
+                              key={effort}
+                              type="button"
+                              role="radio"
+                              aria-checked={settings.effort === effort}
+                              data-effort={effort}
+                              onClick={() => settings.effort !== effort && onAgentSettings(harness.kind, { ...settings, effort })}
+                            >
+                              {effort ? tr(effort) : tr("Default")}
+                            </button>
+                          ))}
+                        </span>
+                      </span>
+                    );
+                  })()}
+                </>
+              ) : service ? (
+                <ModelList
+                  models={serviceModels}
+                  current={current === 'built-in' && service.id === active?.id ? service.model : null}
+                  onPick={(model) => {
+                    open(false);
+                    onPickModel(service.id, model);
+                  }}
+                />
+              ) : null}
+            </>
           )}
-          {own && chosen && (
-            <span className="agent-menu-settings">
-              {models ? (
-                <ModelEffort kind={own} models={models} value={chosen} onChange={(change) => onAgentSettings(own, { ...chosen, ...change })} />
-              ) : (
-                <span className="note">
-                  <Loader size={12} className="spin" /> {tr("Asking")} {outside!.name} {tr("for its models…")}
-                </span>
-              )}
-            </span>
-          )}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setPicking(false);
-              onSettings(own ?? undefined);
-            }}
-          >
-            <strong>{tr("Models…")}</strong>
-            <span>{own ? tr("Everything about how {0} runs", {0: outside!.name}) : tr("Providers and keys for the built-in agent")}</span>
-          </button>
         </span>
       )}
     </span>
   );
 }
+
+/** Why a coding agent cannot run, in the menu's first level. */
+const ENTRY_STATES: Record<HarnessState, string> = { unknown: 'Status unavailable', missing: 'Not installed', old: 'Needs an update', 'signed-out': 'Not signed in', ready: 'Ready' };
 
 /** What the dot beside the agent says. */
 const STATE_WORDS: Record<HarnessState, string> = { unknown: 'Status unavailable', ready: 'ready', 'signed-out': 'not signed in', old: 'needs an update', missing: 'not installed' };
@@ -399,8 +539,10 @@ interface Props {
   active: ProviderView | undefined;
   /** Every service the built-in agent can run on, in the order Models keeps them. */
   providers: ProviderView[];
-  /** Runs the built-in agent on this service. */
-  onUseProvider(id: string): void;
+  /** The catalogue of model services, for the models of the one in use. */
+  catalogue: Maker[];
+  /** Runs the built-in agent on a service's model: the service made the one in use, and the model its own. */
+  onPickModel(provider: string, model: string): void;
   /** The project's agent and the person's own coding agents (ADR 0008). */
   agents: Agents | null;
   onUseAgent(kind: AgentKind): void;
@@ -410,8 +552,8 @@ interface Props {
   onAgentSettings<K extends keyof AgentSettings>(kind: K, settings: AgentSettings[K]): void;
   ready: boolean;
   disabled: boolean;
-  /** Opens Models, on one of the person's own agents when one is named. */
-  onSettings(agent?: Exclude<AgentKind, 'built-in'>): void;
+  /** Opens Models: on a coding agent (its plugin's id) or a model service (its provider's id), when one is named. */
+  onSettings(target?: { agent?: string; provider?: string }): void;
   marks: Mark[];
   refs: Reference[];
   version: number;
@@ -476,7 +618,8 @@ export function Assistant({
   ref,
   active,
   providers,
-  onUseProvider,
+  catalogue,
+  onPickModel,
   agents,
   onUseAgent,
   onRefreshAgents,
@@ -516,6 +659,7 @@ export function Assistant({
   const { t: tr } = usePreferences();
   const [items, setItems] = useState<Row[]>([]);
   const current: AgentKind = agents?.current ?? 'built-in';
+  const currentProtocol = agents?.harnesses.find((h) => h.kind === current)?.protocol;
   /** A message waiting for the turn to end; `steer` stopped the turn for it. */
   const [queued, setQueued] = useState<{ text: string; steer: boolean } | null>(null);
   const [undoing, setUndoing] = useState(false);
@@ -692,7 +836,7 @@ export function Assistant({
       if (!text || marks.length || sending.length || queued) return;
       setDraft('');
       // Claude Code takes words mid-turn: they go in at once, and wait only when its turn has just ended.
-      if (!steer && current === 'claude') {
+      if (!steer && currentProtocol === 'claude-stream') {
         try {
           if (await window.studio.steerAgent(text)) {
             setItems((items) => [...items, { kind: 'user', text, marks: [] }]);
@@ -826,7 +970,8 @@ export function Assistant({
         </button>
         <h2 className="visually-hidden"><Translated text="Assistant" /></h2>
         <span className="spacer" />
-        {usage && usage.turns > 0 && (
+        {/* An agent that reports no tokens (Kimi Code, Antigravity CLI) leaves nothing to count, not a zero. */}
+        {usage && usage.turns > 0 && allTokens(usage) > 0 && (
           <span
             className="usage-total"
             title={tr("This project, {0} {1}: {2}{3}", {0: usage.turns, 1: usage.turns === 1 ? 'turn' : 'turns', 2: tokenParts(usage, tr), 3: usage.voicedCharacters ? tr(". Voiced {0} characters, {1} s of speech", {0: usage.voicedCharacters, 1: usage.voicedSeconds.toFixed(1)}) : ''})}
@@ -968,8 +1113,9 @@ export function Assistant({
                 <div className="turn-line">
                   <strong>{item.outcome === 'done' ? tr("Done") : item.outcome === 'stopped' ? tr("Stopped") : tr("Failed")}</strong>
                   {item.usage && (
-                    <span className="turn-took" title={tokenParts(item.usage, tr)}>
-                      {workedFor(item.usage.seconds, tr)} · {tokenCount(allTokens(item.usage))} {tr("tokens")}
+                    <span className="turn-took" title={allTokens(item.usage) > 0 ? tokenParts(item.usage, tr) : undefined}>
+                      {workedFor(item.usage.seconds, tr)}
+                      {allTokens(item.usage) > 0 && <> · {tokenCount(allTokens(item.usage))} {tr("tokens")}</>}
                     </span>
                   )}
                   {!!item.files && <span>{item.files === 1 ? tr("1 file") : tr("{0} files", {0: item.files})}</span>}
@@ -1040,7 +1186,7 @@ export function Assistant({
                   <small>{answered ?? tr("Not answered: the turn ended")}</small>
                 ) : (
                   <div className="ask-options">
-                    {(['once', 'session', 'deny'] as const).map((choice) => (
+                    {(approval.choices ?? (['once', 'session', 'deny'] as const)).map((choice) => (
                       <button
                         key={choice}
                         type="button"
@@ -1072,8 +1218,8 @@ export function Assistant({
                 {last && (
                   <div className="ask-options">
                     {models && (
-                      <button type="button" className="button primary" onClick={() => onSettings(current === 'built-in' ? undefined : current)}>
-                        {item.need === 'sign-in' && current === 'codex' ? tr("Sign in") : item.need === 'cap' ? tr("Change the cap") : tr("Open Models")}
+                      <button type="button" className="button primary" onClick={() => onSettings(current === 'built-in' ? (active ? { provider: active.id } : undefined) : { agent: current })}>
+                        {item.need === 'sign-in' && currentProtocol === 'codex-app-server' ? tr("Sign in") : item.need === 'cap' ? tr("Change the cap") : tr("Open Models")}
                       </button>
                     )}
                     {(item.need === 'sign-in' || item.need === 'setup') && (
@@ -1337,7 +1483,7 @@ export function Assistant({
             working
               ? marks.length || sending.length
                 ? tr("Marks and references wait until the turn ends")
-                : current === 'claude'
+                : currentProtocol === 'claude-stream'
                   ? tr("Enter adds to the turn; Ctrl+Enter stops it and sends")
                   : tr("Enter sends when the turn ends; Ctrl+Enter stops it and sends")
               : marks.length
@@ -1411,7 +1557,8 @@ export function Assistant({
           <AgentChip
             active={active}
             providers={providers}
-            onUseProvider={onUseProvider}
+            catalogue={catalogue}
+            onPickModel={onPickModel}
             agents={agents}
             disabled={working}
             onUseAgent={onUseAgent}

@@ -66,20 +66,30 @@ export interface MotionDetail {
   components: { file: string; name: string; purpose: string; line: string; preview: string | null }[];
 }
 
-/** The wire protocols a provider may speak. */
+/** The wire protocols a model service may speak: Anthropic Messages, or OpenAI Chat Completions. */
 export type Protocol = 'anthropic' | 'openai';
 
 /** A model provider as the renderer sees it: never its key. */
-/** Which agent a project talks to: the built-in one on the active provider, or the person's own Codex or Claude Code (ADR 0008). */
-export type AgentKind = 'built-in' | 'codex' | 'claude';
+/**
+ * Which agent a project talks to: `built-in`, the Studio's own on the active provider, or the id of an installed agent
+ * plugin, the person's own coding agent (ADR 0008, ADR 0030), as `claude`, `codex` or `kimi`.
+ */
+export type AgentKind = string;
+
+import type { AgentProtocol } from '../../../../plugins/sdk/plugin';
+export type { AgentProtocol };
 
 /** Where a person's own coding agent stands: not installed, too old, installed but not signed in, or ready. */
 export type HarnessState = 'unknown' | 'missing' | 'old' | 'signed-out' | 'ready';
 
 /** A person's own coding agent as the composer and Models show it. */
 export interface HarnessView {
-  kind: Exclude<AgentKind, 'built-in'>;
+  /** Its plugin's id. */
+  kind: AgentKind;
   name: string;
+  /** How the Studio drives it, which decides what the panel offers (Claude Code takes words mid-turn). */
+  protocol: AgentProtocol;
+  mark: PluginMark | null;
   state: HarnessState;
   version?: string;
   /** What to do about a state that is not ready, in a few words. */
@@ -92,21 +102,39 @@ export interface HarnessView {
  * How the person runs their own coding agents, kept in the app's settings.json. An empty string leaves the choice to
  * the agent itself (its own default model or effort).
  */
-export interface AgentSettings {
-  claude: {
-    /** An alias (`opus`, `sonnet`…) or a full model name. */
-    model: string;
-    effort: string;
-    /** The model Claude Code turns to when its own is overloaded. */
-    fallbackModel: string;
-    /** The most a turn may spend, in US dollars (`--max-budget-usd`); null for no cap. */
-    budgetUsd: number | null;
-  };
-  codex: { model: string; effort: string };
+export type AgentSettings = Record<AgentKind, AgentChoice>;
+
+/** How the person runs one coding agent. */
+export interface AgentChoice {
+  /** A model the agent offers, or for Claude Code an alias (`opus`, `sonnet`…) or a full model name. */
+  model: string;
+  effort: string;
+  /** Claude Code: the model it turns to when its own is overloaded. */
+  fallbackModel?: string;
+  /** Claude Code: the most a turn may spend, in US dollars (`--max-budget-usd`); null for no cap. */
+  budgetUsd?: number | null;
 }
 
-/** The voice providers a film's lines can be spoken through (ADR 0012). */
-export type VoiceKind = 'azure' | 'elevenlabs' | 'minimax' | 'openai';
+/** A voice provider a film's lines can be spoken through (ADR 0012): a voice plugin's id (ADR 0028), as `azure`. */
+export type VoiceKind = string;
+
+/** A plugin as Settings lists it (ADR 0029). */
+export interface PluginListing {
+  kind: 'voice' | 'skill' | 'agent';
+  id: string;
+  /** A product name, never translated. */
+  name: string;
+  /** What it is for, in English; the manifest's Chinese is the renderer's to show (pluginText). */
+  note: string | null;
+  version: string;
+  installed: boolean;
+  /** The Studio needs it: it cannot be uninstalled. */
+  required: boolean;
+  /** A voice the person set up, whose settings and key go with it. */
+  setUp: boolean;
+  mark: PluginMark | null;
+  translations: Record<string, string>;
+}
 
 /** A voice provider as Models shows it: what is set, never its key, only whether one is. */
 export interface VoiceView {
@@ -114,12 +142,8 @@ export interface VoiceView {
   /** The voice explicitly selected by the person, used when giving a film its first voice. */
   voiceId?: string;
   hasKey: boolean;
-  /** Azure: its region; MiniMax: `global` or `china`. */
-  region?: string;
-  /** MiniMax: the account's optional group id. */
-  groupId?: string;
-  /** The provider's model, where it has several. */
-  model?: string;
+  /** Its plugin's settings as the person gave them (Azure's region, MiniMax's site), by the plugin's names. */
+  settings: Record<string, string>;
 }
 
 /** A voice provider as the form gives it; a key, when given, replaces the stored one. */
@@ -127,9 +151,7 @@ export interface VoiceInput {
   kind: VoiceKind;
   voiceId?: string;
   key?: string;
-  region?: string;
-  groupId?: string;
-  model?: string;
+  settings?: Record<string, string>;
 }
 
 /** A voice a provider offers. */
@@ -182,11 +204,64 @@ export interface ProviderView {
   /** Where it is reached: for Chat Completions, the address before /chat/completions. */
   baseUrl: string;
   model: string;
-  /** Whether the model reads images, so the agent's stills are sent to it as pictures. */
-  images: boolean;
+  /** The catalogue's way in it was made from (a models.dev provider id); none for one added by its address. */
+  offering?: string;
   hasKey: boolean;
-  /** Whether the agent can call it: it has a key, or it is on this machine and needs none. */
+  /** Whether the agent can call it: it has a key (or it is on this machine and needs none), and its model will do. */
   ready: boolean;
+  /**
+   * Its model is not known to read images and call tools (ADR 0031): one its way in does not offer, or, added by its
+   * address, one that has not answered the picture test. The agent does not run on it until another is chosen.
+   */
+  needsModel: boolean;
+  /** The mark of its maker in the catalogue, if it has one. */
+  mark: PluginMark | null;
+}
+
+/** A plugin's mark as the renderer draws it: its SVG icon as a data URL, white on its brand colour (ADR 0028). */
+export interface PluginMark {
+  url: string;
+  background: string;
+}
+
+/** A plugin's manifest as the renderer is sent it: with its mark. */
+export type Marked<T> = T & { mark: PluginMark | null };
+
+/** A model a way in offers, as models.dev describes it: one that reads images and calls tools. */
+export interface CatalogueModel {
+  id: string;
+  name: string;
+  /** Its context window, in tokens. */
+  context?: number;
+  /** US dollars per million tokens; zero on a plan, whose calls the subscription pays for. */
+  cost?: { input: number; output: number };
+  released?: string;
+}
+
+/** One way into a maker's service: an account's region and how it is paid for, each its own address and models. */
+export interface Offering {
+  /** Its models.dev provider id, as `moonshotai-cn` or `kimi-code-plan-cn`. */
+  id: string;
+  region: 'cn' | 'global';
+  billing: 'metered' | 'plan';
+  protocol: Protocol;
+  baseUrl: string;
+  /** Its models, its default first; empty for a server on this machine, whose own list is asked of it. */
+  models: CatalogueModel[];
+}
+
+/** A maker in the catalogue of model services (ADR 0031): one tile, with its ways in. */
+export interface Maker {
+  id: string;
+  /** Its name in English and in Chinese: a product's name, as each language writes it. */
+  name: string;
+  zh: string;
+  /** Its subscription's name (`Coding Plan`, `Token Plan`), where it has one. */
+  plan?: string;
+  /** A server on this machine: no key, its models asked of it, each checked with a picture. */
+  local?: boolean;
+  mark: PluginMark | null;
+  offerings: Offering[];
 }
 
 export interface Providers {
@@ -195,19 +270,25 @@ export interface Providers {
   active: string | null;
   /** True where this machine has no keychain and keys are sealed with a fixed secret (Linux without a keyring). */
   weakKeyStorage: boolean;
+  /** What a provider can be made from: the catalogue's makers, in its order (ADR 0031). */
+  catalogue: Maker[];
 }
 
-/** A provider to add (no id) or change. A key, when given, replaces the stored one. */
+/**
+ * A provider to add (no id) or change. A key, when given, replaces the stored one. One from the catalogue names its way
+ * in (`offering`), whose protocol and address it takes; one added by its address gives them.
+ */
 export interface ProviderInput {
   id?: string;
   name: string;
+  offering?: string;
   protocol: Protocol;
   baseUrl: string;
   model: string;
-  images: boolean;
   key?: string;
 }
 
+import type { VoiceManifest } from '../../../../plugins/sdk/plugin';
 import type { Box, PickedElement, Tweakable } from './preview';
 
 /** A place the person marked on the picture, or a stretch of the timeline, sent with their next message. */
@@ -278,7 +359,11 @@ export const ofPicture = (ref: Reference): boolean => ref.kind === 'scene' || re
 export const MAX_MARKS = 5;
 
 /** What a connection test found. */
-export type ProviderTest = { ok: true; ms: number; calledTool: boolean } | { ok: false; error: string };
+/**
+ * What a connection test found. `sawPicture` is the picture test's verdict, asked of a model added by its address, whose
+ * reading of images nothing else says (ADR 0031).
+ */
+export type ProviderTest = { ok: true; ms: number; calledTool: boolean; sawPicture?: boolean } | { ok: false; error: string };
 
 /**
  * What the person needs to do about a failed turn, when the agent can tell: sign in to their own agent, set it (or the
@@ -396,6 +481,8 @@ export interface Approval {
   /** The command, the paths or the permissions, as the agent gave them. */
   detail: string;
   reason?: string;
+  /** The answers offered, where not all three: an agent that keeps no answer for the session is offered once and deny. */
+  choices?: ApprovalAnswer[];
 }
 
 /** The person's answer to an approval: this once, for the rest of the session, or not. */
@@ -697,6 +784,8 @@ export interface StudioApi {
   activateProvider(id: string): Promise<Providers>;
   /** Calls the model as the form describes it, once, asking it to call a tool. Uses the stored key when none is typed. */
   testProvider(input: ProviderInput): Promise<ProviderTest>;
+  /** The models a service lists itself (`/models`), for one added by its address or on this machine; empty when it lists none. */
+  serviceModels(input: ProviderInput): Promise<string[]>;
 
   /** The open project's conversation with the agent. */
   conversation(): Promise<ChatItem[]>;
@@ -730,6 +819,14 @@ export interface StudioApi {
 
   /** The voice providers set up (ADR 0012), without their keys. */
   voices(): Promise<VoiceView[]>;
+  /** The voice providers the Studio speaks through: its voice plugins' manifests, in their order (ADR 0028). */
+  voicePlugins(): Promise<Marked<VoiceManifest>[]>;
+  /** The plugins the Studio offers, and which are installed (ADR 0029). */
+  plugins(): Promise<PluginListing[]>;
+  /** Installs a plugin the Studio offers: its files copied and checked; then every window hears of it. */
+  installPlugin(kind: PluginListing['kind'], id: string): Promise<PluginListing[]>;
+  /** Uninstalls a plugin, a voice with its settings and key; a required one is refused. */
+  uninstallPlugin(kind: PluginListing['kind'], id: string): Promise<PluginListing[]>;
   /** Sets a voice provider up or changes it; a key, when given, replaces the stored one. */
   saveVoice(input: VoiceInput): Promise<VoiceView[]>;
   removeVoice(kind: VoiceKind): Promise<VoiceView[]>;
@@ -807,6 +904,10 @@ export const CHANNELS = {
   sceneStills: 'film:scene-stills',
   soundPeaks: 'film:sound-peaks',
   voices: 'voices:list',
+  voicePlugins: 'voices:plugins',
+  plugins: 'plugins:list',
+  installPlugin: 'plugins:install',
+  uninstallPlugin: 'plugins:uninstall',
   saveVoice: 'voices:save',
   removeVoice: 'voices:remove',
   voiceChoices: 'voices:choices',
@@ -829,6 +930,7 @@ export const CHANNELS = {
   removeProvider: 'providers:remove',
   activateProvider: 'providers:activate',
   testProvider: 'providers:test',
+  serviceModels: 'providers:models',
   conversation: 'agent:conversation',
   sendMessage: 'agent:send',
   stopAgent: 'agent:stop',

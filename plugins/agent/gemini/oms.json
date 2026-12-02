@@ -1,0 +1,38 @@
+{
+  "manifest": 0,
+  "kind": "agent",
+  "id": "gemini",
+  "version": "1.0.0",
+  "name": "Gemini CLI",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#8E75B2"
+  },
+  "note": "Google's open-source coding agent",
+  "order": 50,
+  "protocol": "acp",
+  "places": {
+    "win32": [
+      { "node": "%NVM_SYMLINK%/node.exe", "script": "%NVM_SYMLINK%/node_modules/@google/gemini-cli/bundle/gemini.js" },
+      { "node": "%ProgramFiles%/nodejs/node.exe", "script": "%APPDATA%/npm/node_modules/@google/gemini-cli/bundle/gemini.js" }
+    ],
+    "darwin": [
+      { "node": "/opt/homebrew/bin/node", "script": "/opt/homebrew/lib/node_modules/@google/gemini-cli/bundle/gemini.js" },
+      { "node": "/usr/local/bin/node", "script": "/usr/local/lib/node_modules/@google/gemini-cli/bundle/gemini.js" }
+    ],
+    "linux": [
+      { "node": "/usr/local/bin/node", "script": "/usr/local/lib/node_modules/@google/gemini-cli/bundle/gemini.js" },
+      { "node": "/usr/bin/node", "script": "/usr/lib/node_modules/@google/gemini-cli/bundle/gemini.js" }
+    ]
+  },
+  "args": ["--acp"],
+  "minVersion": "0.71.1",
+  "install": "https://github.com/google-gemini/gemini-cli",
+  "signIn": "gemini",
+  "trust": ["~/.gemini/trustedFolders.json"],
+  "translations": {
+    "zh": {
+      "Google's open-source coding agent": "Google 的开源编程智能体"
+    }
+  }
+}

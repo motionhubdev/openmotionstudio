@@ -3,6 +3,7 @@ import { CheckCircle2, CircleAlert, Download, ExternalLink, Loader, RefreshCw, R
 import type { StudioUpdate } from '../../shared/api';
 import { Logo } from './logo';
 import { usePreferences } from './preferences';
+import { Toast } from './toast';
 
 const UpdateContext = createContext<StudioUpdate | null>(null);
 
@@ -140,8 +141,6 @@ export function UpdateSettings() {
       <span>
         <strong>{t('Automatically check for updates')}</strong>
         <span className="note">{t('Get notified when a new version is available.')}</span>
-        {saving && <span className="note" role="status">{t('Saving…')}</span>}
-        {saveFailed && <span className="note error" role="alert">{t('Could not complete this action. Please try again.')}</span>}
       </span>
       <input type="checkbox" role="switch" className="switch" aria-label={t('Automatically check for updates')}
         checked={preferences.checkUpdatesAutomatically !== false} disabled={!ready || saving}
@@ -154,5 +153,6 @@ export function UpdateSettings() {
           finally { setSaving(false); }
         }} />
     </label>
+    {saveFailed && <Toast tone="error" onClose={() => setSaveFailed(false)}>{t('Could not complete this action. Please try again.')}</Toast>}
   </section>;
 }

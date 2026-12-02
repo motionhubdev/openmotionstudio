@@ -1,7 +1,8 @@
 // The places a person marked on the picture, and the stretches of time they marked on the
 // timeline, as the agent reads them: a description of each (its moment, its box, the element
-// picked there, where film.tsx writes it, what the person says should change there) and, for a
-// model that reads images, the frame at that moment with the box outlined in red. They go with
+// picked there, where film.tsx writes it, what the person says should change there) and the
+// frame at that moment with the box outlined in red: every model the agent runs on reads images
+// (ADR 0031). They go with
 // the person's words as one message; the assistant panel shows the words, and each mark by its
 // moment, its note and the frame the model saw.
 
@@ -76,7 +77,7 @@ const percent = (value: number) => `${Math.round(value * 100)}%`;
 const ASKED = ' The person asks: ';
 
 /** What the agent reads of the marks. */
-export function describeMarks(marks: Mark[], pictures: boolean, locate: Locate = () => null): string {
+export function describeMarks(marks: Mark[], locate: Locate = () => null): string {
   const lines = marks.map((mark, i) => {
     const asked = mark.note ? `${ASKED}${JSON.stringify(mark.note)}` : '';
     if (mark.end !== undefined) return `${i + 1}. From ${mark.t.toFixed(2)} s to ${mark.end.toFixed(2)} s, this stretch of the film.${asked}`;
@@ -99,7 +100,7 @@ export function describeMarks(marks: Mark[], pictures: boolean, locate: Locate =
     'The person marked these places on the film. Their message may refer to them by number.',
     ...lines,
     'Change what is asked at these places; keep the rest of the film, its timing included, as it is unless asked.',
-    pictures ? 'The frame at each moment follows, the marked place outlined in red.' : '',
+    'The frame at each moment follows, the marked place outlined in red.',
     '</marks>',
   ]
     .filter(Boolean)
@@ -133,15 +134,13 @@ export function transcriptMarks(blocks: readonly { type: string; text?: string; 
 export async function markedMessage(
   text: string,
   marks: Mark[],
-  pictures: boolean,
   stage: () => Promise<Stage>,
   locate?: Locate,
 ): Promise<Block[]> {
   const blocks: Block[] = [];
   if (text) blocks.push({ type: 'text', text });
   if (!marks.length) return blocks;
-  blocks.push({ type: 'text', text: describeMarks(marks, pictures, locate) });
-  if (!pictures) return blocks;
+  blocks.push({ type: 'text', text: describeMarks(marks, locate) });
   const open = await stage();
   try {
     const last = open.film.seconds - 1 / open.film.fps;

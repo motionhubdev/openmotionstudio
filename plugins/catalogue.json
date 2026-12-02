@@ -1,0 +1,10 @@
+{
+  "required": [
+    "skill/film"
+  ],
+  "optional": [
+    "agent/kimi",
+    "agent/antigravity",
+    "agent/gemini"
+  ]
+}

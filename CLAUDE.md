@@ -57,6 +57,7 @@ pnpm typecheck        # the gate, in CI's order: typecheck → test → build
 pnpm test
 pnpm test:ui          # a build, then Home, Settings, the select and both languages driven in hidden Electron windows
 pnpm templates        # a build, then each template exported again into src/renderer/src/templates/ (after changing one)
+pnpm models           # a new snapshot of models.dev for the catalogue of model services (src/main/models/, ADR 0031)
 pnpm build            # the preview core into resources/preview/, then main, preload and renderer into out/
 pnpm package          # an installer for this platform into apps/desktop/dist/ (unsigned without signing secrets)
 ```
@@ -93,9 +94,11 @@ The shape is [`docs/tech/architecture.md`](docs/tech/architecture.md). What ever
   project.
 - **The Studio runs no program the person installed but the coding agent they connect**: it bundles, plays and exports
   a film itself (`src/main/film/`, with the ffmpeg it ships), and starts no npm, Node or project CLI. The one exception
-  is the person's own `claude` or `codex`, found where its vendor installs it (never in a project), driven through its
-  own headless protocol, with nothing fetched or bundled for it and never with their credentials in the Studio's hands
-  ([ADR 0008](docs/adr/0008-the-persons-own-coding-agent.md), planned).
+  is a coding agent of the person's that the Studio's plugin catalogue lists and they chose (`claude`, `codex`, or an
+  agent speaking the Agent Client Protocol, as `kimi` or `agy`), found where its vendor installs it (never along PATH
+  or in a project), driven through a protocol the Studio has built in, with nothing fetched or bundled for it and never
+  with their credentials in the Studio's hands ([ADR 0008](docs/adr/0008-the-persons-own-coding-agent.md),
+  [ADR 0030](docs/adr/0030-a-coding-agent-is-a-plugin-on-a-protocol-the-studio-speaks.md)).
 - **The motion format is motionhub's**, specified in `github.com/motionhubdev/motionhub`; a change to it lands there
   first. A project keeps its motions as `@motionhub/cli` does (`motions/@<scope>/<slug>/` and `motions.lock.json`), and
   the Studio never changes a copy taken from the hub.

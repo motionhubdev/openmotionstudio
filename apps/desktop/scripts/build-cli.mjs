@@ -13,6 +13,7 @@ const expected = require('../package.json').devDependencies['@motionhub/runtime'
 if (require('@motionhub/runtime/package.json').version !== expected)
   throw new Error(`Install the locked MotionHub runtime ${expected} before packing the CLI.`);
 await import('./build-preview.mjs');
+await import('./build-plugins.mjs');
 // A pack holds this build alone: nothing left from an earlier one is published.
 await rm(dist, { recursive: true, force: true });
 await mkdir(dist, { recursive: true });
@@ -39,11 +40,13 @@ await build({
 await build({ entryPoints: [join(cli, 'player.ts')], outfile: join(dist, 'player.js'), platform: 'browser', format: 'iife', bundle: true, minify: true, target: 'es2020' });
 await cp(join(desktop, 'resources/preview/core.js'), join(dist, 'resources/preview/core.js'));
 await cp(join(desktop, 'resources/preview/pick.js'), join(dist, 'resources/preview/pick.js'));
+// The voices oms speaks through, run in its headless Chrome as the Studio runs them (docs/tech/plugins.md).
+await cp(join(desktop, 'resources/plugins'), join(dist, 'resources/plugins'), { recursive: true });
 await cp(join(desktop, 'src/main/film/starter.tsx.txt'), join(dist, 'starter.tsx'));
 // The film format as the Studio's agent has it, written into the skill, so the skill is whole however it is installed
 // (`oms install`, or `npx skills add`, which copies the folder from the repository); the skill says which oms command
 // stands for each of its tools. A test keeps the committed copy the Studio's (apps/cli/__tests__/skill.test.ts).
-const guide = await readFile(join(desktop, 'src/main/film/film.md'), 'utf8');
+const guide = await readFile(join(desktop, '../../plugins/skill/film/SKILL.md'), 'utf8');
 await writeFile(join(cli, 'skills/oms/film-format.md'), guide.slice(guide.indexOf('# The film'), guide.indexOf('# How you work')));
 await cp(join(desktop, '../../LICENSE'), join(dist, 'LICENSE'));
 await cp(join(desktop, 'src/main/ofl.txt'), join(dist, 'OFL.txt'));

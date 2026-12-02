@@ -1,0 +1,53 @@
+{
+  "manifest": 0,
+  "kind": "voice",
+  "id": "openai",
+  "version": "1.0.0",
+  "name": "OpenAI",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#000000"
+  },
+  "note": "The OpenAI key you already have",
+  "order": 4,
+  "main": "index.js",
+  "hosts": [
+    "api.openai.com"
+  ],
+  "credential": {
+    "header": "Authorization",
+    "scheme": "Bearer",
+    "env": "OPENAI_API_KEY"
+  },
+  "settings": {
+    "model": {
+      "label": "Model",
+      "pattern": "[A-Za-z0-9_.:-]{1,80}",
+      "optional": true,
+      "placeholder": "gpt-4o-mini-tts",
+      "env": "OPENAI_TTS_MODEL"
+    }
+  },
+  "capabilities": [
+    "speak",
+    "voices",
+    "transcribe"
+  ],
+  "guide": {
+    "steps": [
+      "Already have an OpenAI key? Paste it: it speaks, and one transcription of each line gives its words’ times.",
+      "Otherwise create one under API keys."
+    ],
+    "link": "https://platform.openai.com/api-keys",
+    "linkLabel": "Open API keys"
+  },
+  "translations": {
+    "zh": {
+      "The OpenAI key you already have": "使用已有的 OpenAI 密钥",
+      "Model": "模型",
+      "Already have an OpenAI key? Paste it: it speaks, and one transcription of each line gives its words’ times.": "已有 OpenAI 密钥可直接粘贴。系统会生成语音，并通过逐句转写获取逐词时间。",
+      "Otherwise create one under API keys.": "也可以先在 API keys 页面创建密钥。",
+      "Open API keys": "打开 API 密钥页面"
+    }
+  }
+}

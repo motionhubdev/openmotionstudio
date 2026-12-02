@@ -1,0 +1,34 @@
+{
+  "manifest": 0,
+  "kind": "agent",
+  "id": "claude",
+  "version": "1.0.0",
+  "name": "Claude Code",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#D97757"
+  },
+  "note": "Anthropic's coding agent",
+  "order": 10,
+  "protocol": "claude-stream",
+  "places": {
+    "win32": ["~/.local/bin/claude.exe"],
+    "darwin": ["~/.local/bin/claude"],
+    "linux": ["~/.local/bin/claude"]
+  },
+  "args": [],
+  "minVersion": "2.1.71",
+  "install": "https://docs.anthropic.com/en/docs/claude-code/setup",
+  "signIn": "claude auth login",
+  "models": [
+    { "id": "fable", "name": "Fable 5.2", "efforts": ["low", "medium", "high", "xhigh", "max"] },
+    { "id": "opus", "name": "Opus 5.5", "efforts": ["low", "medium", "high", "xhigh", "max"] },
+    { "id": "sonnet", "name": "Sonnet 5.5", "efforts": ["low", "medium", "high", "xhigh", "max"] },
+    { "id": "haiku", "name": "Haiku 5.5", "efforts": ["low", "medium", "high", "xhigh", "max"] }
+  ],
+  "translations": {
+    "zh": {
+      "Anthropic's coding agent": "Anthropic 的编程智能体"
+    }
+  }
+}

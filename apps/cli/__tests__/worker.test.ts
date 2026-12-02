@@ -1,5 +1,11 @@
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { loadPlugins } from '../../desktop/src/main/plugins/registry';
 import { recordingReport, renderStages, voiceSetup } from '../worker';
+
+// The worker reads its packed plugins (dist/resources/plugins/) when it loads, which a test has none of: the setup's
+// copy, read from source, again.
+loadPlugins(fileURLToPath(new URL('../../../plugins/', import.meta.url)));
 
 describe('renderStages', () => {
   it('draws with a Chrome a core, as memory allows, and at most eight', () => {
@@ -16,9 +22,9 @@ describe('renderStages', () => {
 
 describe('voiceSetup', () => {
   it("reads a provider's key and settings from the environment only", () => {
-    expect(voiceSetup('minimax', { MINIMAX_API_KEY: ' k ' })).toEqual({ kind: 'minimax', key: 'k', groupId: undefined, region: 'global', model: undefined });
-    expect(voiceSetup('minimax', { MINIMAX_API_KEY: 'k', MINIMAX_REGION: 'china', MINIMAX_GROUP_ID: 'g', MINIMAX_TTS_MODEL: 'speech-02-hd' }))
-      .toEqual({ kind: 'minimax', key: 'k', groupId: 'g', region: 'china', model: 'speech-02-hd' });
+    expect(voiceSetup('minimax', { MINIMAX_API_KEY: ' k ' })).toEqual({ kind: 'minimax', key: 'k', region: 'global' });
+    expect(voiceSetup('minimax', { MINIMAX_API_KEY: 'k', MINIMAX_REGION: 'china', MINIMAX_GROUP_ID: '12', MINIMAX_TTS_MODEL: 'speech-02-hd' }))
+      .toEqual({ kind: 'minimax', key: 'k', groupId: '12', region: 'china', model: 'speech-02-hd' });
     // VisoTalk's variable: an account on minimaxi.com is China's site.
     expect(voiceSetup('minimax', { MINIMAX_API_KEY: 'k', MINIMAX_BASE_URL: 'https://api.minimaxi.com' }).region).toBe('china');
     expect(voiceSetup('minimax', { MINIMAX_API_KEY: 'k', MINIMAX_BASE_URL: 'https://api.minimax.io' }).region).toBe('global');

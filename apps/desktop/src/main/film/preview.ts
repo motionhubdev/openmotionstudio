@@ -14,6 +14,7 @@ import { catalogueResource } from '../motions';
 import { buildDir } from './film';
 import { filmFile, filmPolicy } from './serve';
 import { referenceResponse } from '../references';
+import { PLUGIN_SCHEME } from '../plugins/host';
 
 export const SCHEME = 'oms-preview';
 export const PREVIEW_URL = `${SCHEME}://film/`;
@@ -46,8 +47,10 @@ export function keepFilmsInPlace(contents: WebContents): void {
 /** Must run before the app is ready. */
 export function registerPreviewScheme(): void {
   // CORS-enabled: a font or a fetched file is a CORS request, and a sandboxed frame's origin is null.
+  // Registered once for both: a second call would replace the first. oms-plugin: is a plugin's page (plugins/host.ts).
   protocol.registerSchemesAsPrivileged([
     { scheme: SCHEME, privileges: { standard: true, secure: true, corsEnabled: true, supportFetchAPI: true } },
+    { scheme: PLUGIN_SCHEME, privileges: { standard: true, secure: true, corsEnabled: true, supportFetchAPI: true } },
   ]);
 }
 

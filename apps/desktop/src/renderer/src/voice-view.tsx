@@ -9,17 +9,12 @@
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { ArrowLeft, AtSign, Check, Loader, Mic, Play, Search, Settings, Volume2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Reference, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceSetUp } from '../../shared/api';
+import type { Marked, Reference, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceSetUp } from '../../shared/api';
 import type { FilmInfo } from '../../shared/preview';
 import { onSilence } from './preview';
 import { reason } from './reason';
-
-const PROVIDERS: { kind: VoiceKind; name: string; note: string }[] = [
-  { kind: 'azure', name: 'Azure', note: 'Hundreds of voices in every language; a free tier' },
-  { kind: 'elevenlabs', name: 'ElevenLabs', note: 'The most expressive voices; a free plan' },
-  { kind: 'minimax', name: 'MiniMax', note: 'Natural Chinese voices' },
-  { kind: 'openai', name: 'OpenAI', note: 'The OpenAI key you already have' },
-];
+import { ServiceMark } from './provider-logo';
+import { pluginText, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
 
 /** What a voice says when heard: the film's own first line, cut short, else a sentence in its language. */
 export function sampleText(lines: { text: string }[], language?: string): string {
@@ -45,6 +40,7 @@ export function voicesFound(choices: VoiceChoice[], words: string): VoiceChoice[
  * voice and speaks its lines again. Keys and new providers stay in Settings.
  */
 function VoicePicker({
+  plugins,
   providers,
   current,
   sample,
@@ -53,6 +49,8 @@ function VoicePicker({
   onSetUp,
 }: {
   providers: VoiceSetUp[];
+  /** The voice plugins, for their names. */
+  plugins: Marked<VoiceManifest>[];
   /** The film's voice as it writes it, `provider:voice`, if it has one. */
   current: string | undefined;
   sample: string;
@@ -71,7 +69,7 @@ function VoicePicker({
   const [error, setError] = useState<string | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   const setup = providers.find((p) => p.kind === kind)!;
-  const input = { kind, region: setup.region, groupId: setup.groupId, model: setup.model };
+  const input = { kind, settings: setup.settings };
   useEffect(() => {
     if (choices[kind]) return;
     setChoices((c) => ({ ...c, [kind]: 'loading' }));
@@ -135,7 +133,8 @@ function VoicePicker({
                 setWords('');
               }}
             >
-              {PROVIDERS.find((known) => known.kind === p.kind)?.name ?? p.kind}
+              <ServiceMark mark={plugins.find((known) => known.id === p.kind)?.mark} name={plugins.find((known) => known.id === p.kind)?.name ?? p.kind} className="chip-mark" />
+              {plugins.find((known) => known.id === p.kind)?.name ?? p.kind}
             </button>
           ))}
         </div>
@@ -239,8 +238,9 @@ export function VoiceView({
   /** Back to the picture. */
   onClose(): void;
 }) {
-  const { t: tr } = usePreferences();
+  const { t: tr, chinese } = usePreferences();
   const [voices, setVoices] = useState<VoiceSetUp[] | null>(null);
+  const [plugins, setPlugins] = useState<Marked<VoiceManifest>[]>([]);
   const [progress, setProgress] = useState<{ done: number; of: number } | null>(null);
   const [voiced, setVoiced] = useState<VoicedFilm | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -248,8 +248,12 @@ export function VoiceView({
   useEffect(() => {
     let live = true;
     const read = () =>
-      window.studio.voices().then(
-        (found) => live && setVoices(found),
+      Promise.all([window.studio.voices(), window.studio.voicePlugins()]).then(
+        ([found, known]) => {
+          if (!live) return;
+          setPlugins(known);
+          setVoices(found);
+        },
         (e) => live && setError(reason(e)),
       );
     void read();
@@ -276,7 +280,7 @@ export function VoiceView({
   // A recording of the person's own is no provider's: nothing here speaks over it (oms voice --recording cuts it).
   const recording = recordingOf(film.voice) !== null;
   const kind = film.voice?.split(':')[0] as VoiceKind | undefined;
-  const provider = PROVIDERS.find((p) => p.kind === kind);
+  const provider = plugins.find((p) => p.id === kind);
   const ready = voices?.some((v) => v.kind === kind);
   const selected = voices?.find((v) => v.hasKey && v.voiceId);
   const selectedVoice = selected ? `${selected.kind}:${selected.voiceId}` : undefined;
@@ -308,10 +312,13 @@ export function VoiceView({
         <>
           <p className="note">{tr("Choose a provider to speak the film’s lines. Models shows how to get its key; it stays in this computer’s keychain.")}</p>
           <div className="presets voice-providers">
-            {PROVIDERS.map((p) => (
-              <button key={p.kind} type="button" className="preset" onClick={() => onSetUp(p.kind)}>
-                <strong>{p.name}</strong>
-                <span>{tr(p.note)}</span>
+            {plugins.map((p) => (
+              <button key={p.id} type="button" className="preset" onClick={() => onSetUp(p.id)}>
+                <span className="preset-name">
+                  <ServiceMark mark={p.mark} name={p.name} className="preset-mark" />
+                  <strong>{p.name}</strong>
+                </span>
+                <span>{pluginText(p, p.note, chinese)}</span>
               </button>
             ))}
           </div>
@@ -341,7 +348,7 @@ export function VoiceView({
       return (
         <p className="error">
           {tr("The film’s voice,")} <code className="mono">{film.voice}</code>
-          {tr(", is not one the Studio speaks through: ask the agent to choose an Azure, ElevenLabs, MiniMax or OpenAI voice.")}
+          {tr(", is not one the Studio speaks through: ask the agent to choose a voice from {0}.", { 0: plugins.map((p) => p.name).join(', ') })}
         </p>
       );
     }
@@ -353,7 +360,7 @@ export function VoiceView({
             {tr("; set")} {provider.name} {tr("up to voice it.")}
           </p>
           <div className="voice-actions">
-            <button type="button" className="button primary" onClick={() => onSetUp(provider.kind)}>
+            <button type="button" className="button primary" onClick={() => onSetUp(provider.id)}>
               {tr("Set up")} {provider.name}
             </button>
           </div>
@@ -367,6 +374,7 @@ export function VoiceView({
   const keyed = useMemo(() => (voices ?? []).filter((v) => v.hasKey), [voices]);
   const picker = keyed.length > 0 && (
     <VoicePicker
+      plugins={plugins}
       providers={keyed}
       current={film.voice ?? undefined}
       sample={sampleText(lines, film.voice?.split(':')[1])}

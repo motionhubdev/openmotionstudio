@@ -3,6 +3,70 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-02 — OpenMotionStudio v0.3.0
+
+- **What:** A release with everything since v0.2.0. A project's agent may be Kimi Code, Antigravity CLI or Gemini CLI as well as Claude Code and Codex, each a plugin installed or uninstalled in Settings → Plugins. A model service is picked from a catalogue (Anthropic, OpenAI, Google Gemini, DeepSeek, Kimi, MiniMax, Qwen, GLM, Volcano Engine, SiliconFlow, OpenRouter, Ollama, LM Studio, or any by its address): its region and billing, then only a key, and only models that read images and call tools. The assistant's agent menu lists the coding agents and the model services side by side, each opening its models, price and effort. Local agents, model providers and voice services in Settings are each a list, every service its own page; Plugins says which are set up and opens each one's page. Every service shows its own mark. Six starter films; reference videos the agent studies; pictures, clips and sounds a film may use commercially; anonymous usage statistics, on unless turned off. A voice sample plays again, and MiniMax's speech reaches its audio. Installers for macOS (Apple silicon and Intel), Windows (x64) and Linux (x64 and ARM64 AppImages) are on GitHub Releases.
+- **Why:** These changes reached `main` after v0.2.0, and the people using a release had none of them; a minor version because they add features, not only fixes.
+- **Breaking:** A saved model service whose model is not known to read images and call tools asks for another model before the agent runs on it (see "A model service is a maker, an account, a key and a model that reads images" below). Nothing else.
+- **Upgrade:** Install v0.3.0 over v0.2.0, or let the app download it and restart. Projects and settings carry over.
+- **Refs:** `apps/desktop/package.json`, the entries below dated after 2026-11-24.
+
+## 2026-12-02 — MiniMax’s voice asks for its region as model services do, and says a Token Plan key will do
+
+- **What:** MiniMax’s voice settings ask for its Region, Mainland China or International, as a row of buttons (it was a Site picked from a list by domain). Its guide says a pay-as-you-go key or a Token Plan’s Subscription Key will do, speech sharing the plan’s allowance with text, and Open MiniMax’s keys opens the key page of the region chosen (the one it opened had moved). A voice plugin’s choice may now name, for each value, the page where its key is made.
+- **Why:** A model service’s region and plan are chosen as buttons; a voice should read the same. For speech a plan and pay as you go differ only in the key, at the same address, so there is no billing to choose.
+- **Breaking:** None: the region is stored as before (`china` or `global`).
+- **Upgrade:** Nothing.
+- **Refs:** `plugins/voice/minimax/oms.json`, `plugins/sdk/plugin.ts`, `docs/tech/plugins.md`.
+
+## 2026-12-02 — Local agents, model providers and voice services are each a list, and each service its own page
+
+- **What:** In Settings, Local Agents, Model Providers and Voice Services list their services in one sheet, each row with its state (a word and a dot) and a chevron. A row opens that service's own page, with the way back to the list above its heading; Add a provider opens a page that starts from the service tiles. The agent menu's and Plugins' Set up open on that page. Nothing in a list is shown selected.
+- **Why:** The services sat as cards above a form that changed with the one selected, so what was being set up was hard to tell, and the selected card turned solid ink, hiding its state.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/design.md`, `apps/desktop/src/renderer/src/settings.tsx`.
+
+## 2026-12-02 — A model service is a maker, an account, a key and a model that reads images
+
+- **What:** Models → Add shows the model services as tiles: Anthropic, OpenAI, Google Gemini, DeepSeek, Kimi, MiniMax, Qwen, GLM, Volcano Engine, SiliconFlow, OpenRouter, Ollama and LM Studio. A maker with more than one way in asks for its region (Mainland China or International) and billing (pay as you go, or its Coding Plan or Token Plan); then the key, and a default model from a list that shows its context and price. A service is set up once: the assistant's agent menu lists the coding agents and the model services, each under its own name (one that cannot run is greyed out, says why, and only its Set up button opens its settings), and opens each to pick its model from a list (with its price on the right where it is paid by the token) and, for a coding agent, its effort from a row of all of them; a service by its address lists only the models it does not say cannot read images or call tools. Name, protocol and address are filled in and folded away. Any other service is added by its address, its models listed on asking. The list comes from a snapshot of models.dev the Studio ships (`pnpm models` takes a new one), and holds only models that read images and call tools; a model added by its address, or on this computer, is shown a picture and must say its colour. The built-in agent always sees its stills and your marks as pictures. Model presets are no longer plugins: Settings → Plugins' Model Providers tab lists the services the Studio has, with nothing to install, each with a Set up that goes to adding it, or, for one already set up, its state and a way to its page, and its tabs follow the order Settings lists them, local agents first. A stored key is sent only to the address it was saved for: a provider whose address changes asks for its key again.
+- **Why:** Connecting a service took three places and six fields, most of them known before anything was typed, and none of them helped choose the model; a maker's mainland, international and plan accounts each need their own address (ADR 0031).
+- **Breaking:** A saved provider whose model is not known to read images and call tools (one its service does not list, or one added by its address before this) is shown as needing a model, and the agent does not run on it until another is picked, or until it answers the picture test. The "model reads images" setting is gone.
+- **Upgrade:** Nothing for a provider on a model that reads images. Otherwise open Models, pick a model from the list (or save a provider added by its address again so its model is shown the picture), and use it as before. The copies of model presets an earlier version installed in userData/plugins/model/ are removed at start.
+- **Refs:** `docs/adr/0031-a-model-service-is-picked-from-a-catalogue-built-on-models-dev.md`, `docs/tech/model-services.md`, `apps/desktop/src/main/models/`, `apps/desktop/scripts/models.mjs`, `apps/desktop/src/renderer/src/model-service.tsx`.
+
+## 2026-12-01 — Kimi Code, Antigravity CLI and Gemini CLI as a project's agent, each a plugin
+
+- **What:** Every coding agent is now an agent plugin naming a protocol the Studio speaks: Claude Code and Codex on their own, and, new, Kimi Code (`kimi acp`), Antigravity CLI (`agy acp`) and Gemini CLI (`gemini --acp`) on the Agent Client Protocol, installed from Settings → Plugins → Local Agents. The Studio does an ACP agent's file work inside the project itself, gives it no terminal, puts each command it wants to run to you as a card, never sends its own commands (such as Kimi's `/yolo`), and says when the agent's own settings trust a folder holding the project, where it writes without asking. Each agent shows its own mark.
+- **Why:** Many people already use one of these agents; each now needs a manifest, not a module of its own (ADR 0030).
+- **Breaking:** None. Claude Code and Codex keep their settings, under the same names in `settings.json`.
+- **Upgrade:** Nothing. To use Kimi Code, Antigravity CLI or Gemini CLI, install its plugin in Settings → Plugins → Local Agents, then pick it at the top of the assistant. Gemini CLI no longer takes a personal Google sign-in: it needs a Gemini API key or a Code Assist Standard or Enterprise account.
+- **Refs:** `docs/adr/0030-a-coding-agent-is-a-plugin-on-a-protocol-the-studio-speaks.md`, `plugins/agent/`, `apps/desktop/src/main/agent/acp.ts`, `apps/desktop/src/main/agent/harness.ts`, `docs/tech/plugins.md`.
+
+## 2026-12-01 — Messages float over the top of the window
+
+- **What:** "Settings saved." (providers, voices and the general preferences), a setting changed in another window, a preference that could not be saved, an export's result and errors show as one kind of toast over the window's top centre, fading in and out; one that only reports leaves by itself (Settings saved after 2.5 s), one that needs you stays until dismissed.
+- **Why:** Settings' message sat in the page above its title and pushed it down, and the other messages appeared in the bottom corner, each its own way.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/renderer/src/toast.tsx`, `apps/desktop/src/renderer/src/styles.css`, `docs/design.md`.
+
+## 2026-12-01 — Every service shows its own mark
+
+- **What:** Each voice and model preset plugin carries its service's icon (`icon.svg` and a brand colour in its `oms.json`), and the Studio draws it wherever the service is named: Settings' providers, presets, voices and plugins, the voice view, and the model menu. A saved provider shows the mark of the preset at its address. OpenAI, Azure, ElevenLabs, Kimi, Qwen and GLM have marks for the first time.
+- **Why:** Six services showed only their initials, and the marks lived in the renderer apart from the plugins that name the services.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `plugins/ICONS.md`, `plugins/*/*/icon.svg`, `apps/desktop/src/renderer/src/provider-logo.tsx`, `docs/tech/plugins.md`.
+
+## 2026-12-01 — Settings installs and uninstalls plugins
+
+- **What:** The Studio's voices (Azure, ElevenLabs, MiniMax, OpenAI), model presets and the film skill are its own plugins (ADR 0028), installed into `userData/plugins/` from the catalogue the Studio carries and checked against its digests at every start (ADR 0029). Settings → Plugins installs and uninstalls them; three presets are offered and not installed by default: Kimi, Qwen and GLM. The model protocols stay the Studio's own code.
+- **Why:** So a voice or a provider can be added or removed without a new feature in the Studio, by the mechanism a plugin downloaded later will use.
+- **Breaking:** None: the first start installs every plugin v0.1 had built in, and `settings.json` and `keys.json` keep their shape. Uninstalling a voice that was set up removes its settings and key, after asking.
+- **Upgrade:** Nothing. Deleting `userData/plugins/` puts the Studio's own plugins back on the next start.
+- **Refs:** `plugins/`, `apps/desktop/src/main/plugins/`, `docs/adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md`, `docs/adr/0029-a-plugin-is-installed-from-a-catalogue-the-studio-trusts.md`, `docs/tech/plugins.md`.
+
 ## 2026-12-01 — Everything clickable shows the hand
 
 - **What:** Checkboxes, the labels that toggle them and switch rows show the hand cursor, as buttons, disclosures, switches and sliders do, from one rule; a disabled control shows none.

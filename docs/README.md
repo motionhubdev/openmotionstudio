@@ -15,6 +15,9 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [Remaking a reference](tech/reference-remake.md) — a reference video studied by the agent, its look as a project motion and its shots in `shots.md`, compared beside the film; three slices.
 - [The assistant panel](tech/assistant-panel.md) — how it was rebuilt in five slices: turns' tokens and time, turns as blocks, the coding agents' settings, the composer, questions and errors.
 
+- [Plugins](tech/plugins.md) — the voices, coding agents and the film skill as the Studio's own plugins, installed from its catalogue into userData and checked: voices in sandboxed pages (and oms's Chrome) that reach only their own hosts, keys added outside the page; the model protocols stay its own code.
+- [Model services](tech/model-services.md) — the built-in agent's services picked from a catalogue built on models.dev (`pnpm models`), a maker's regions and plans as choices, only models that read images and call tools.
+
 - [Desktop updates](tech/desktop-updates.md) — proposed update delivery, restart behavior and packaged upgrade tests.
 
 ## Operations
@@ -51,3 +54,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [0025 The Studio counts anonymous usage unless turned off](adr/0025-the-studio-counts-anonymous-usage-unless-turned-off.md) — a fixed list of events to PostHog under a random id, one switch in Settings.
 - [0026 A motion decides the look, not what a film may claim](adr/0026-a-motion-decides-the-look-not-what-a-film-may-claim.md) — a motion replaces the skill's durations, easings and layouts, never its rules on claims, legibility, flashing and the story's shape.
 - [0027 A reference video is studied, never shown](adr/0027-a-reference-video-is-studied-never-shown.md) — a picked reference kept in `.motion-studio/references/`, studied by `study_reference`, broken down into a project motion and `shots.md`, compared beside the film, unreachable from it.
+- [0028 The Studio's providers and skills are plugins of its own](adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md) — voices as code in sandboxed pages, presets and the skill as data, keys added by the host; the model protocols stay the Studio's own; no outside contract until it settles.
+- [0029 A plugin is installed from a catalogue the Studio trusts](adr/0029-a-plugin-is-installed-from-a-catalogue-the-studio-trusts.md) — copied into userData/plugins/ and checked against the catalogue's digests at every start; the film skill required; Settings installs and uninstalls.
+- [0030 A coding agent is a plugin on a protocol the Studio speaks](adr/0030-a-coding-agent-is-a-plugin-on-a-protocol-the-studio-speaks.md) — each agent a data plugin naming a built-in protocol, the Agent Client Protocol the third; Kimi Code, Antigravity CLI and Gemini CLI beside Claude Code and Codex.
+- [0031 A model service is picked from a catalogue built on models.dev](adr/0031-a-model-service-is-picked-from-a-catalogue-built-on-models-dev.md) — no more model preset plugins; a maker, its region and billing, a key and a model that reads images.

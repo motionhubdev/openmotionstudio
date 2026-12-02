@@ -1,6 +1,6 @@
 # Positioning
 
-> **Status:** Plan · **Updated:** 2026-11-22
+> **Status:** Plan · **Updated:** 2026-12-01
 
 What OpenMotionStudio is, who it is for, what it is instead of, what it will not do, and the smallest version worth shipping.
 
@@ -53,7 +53,9 @@ The same film is made in either, and opened in the other as it is:
 - **No NLE work**: no colour grading, masks or multi-track audio editing. Export and finish elsewhere.
 - **No other engine.** A Remotion or HyperFrames project is not opened or converted; the Studio's films are its own
   (ADR 0005).
-- **No plugin marketplace.** Motions come from motionhub.
+- **No plugin marketplace yet.** Motions come from motionhub. The Studio's own voices, providers and skill are its own
+  plugins ([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)),
+  loaded only from its resources; opening them to plugins from others is a later decision.
 - **No new motion format.** The Studio reads and writes the motionhub format as it is specified in `motionhubdev/motionhub`;
   a change to the format is made there first.
 - **No agent vendor lock-in**, and no proxy of ours between a person and their model.
@@ -65,8 +67,8 @@ One path, end to end, on macOS, Windows and Linux:
 1. Install the desktop app, and start a film or a template copy in the default workspace, or open an existing folder.
 2. Search motionhub, watch a motion's reel, and use it in the project.
 3. Add a provider and a key (any server that speaks the Anthropic Messages or the OpenAI Chat Completions protocol),
-   or, later, connect the Claude Code or Codex the person already uses
-   ([ADR 0008](../adr/0008-the-persons-own-coding-agent.md)).
+   or connect a coding agent the person already uses: Claude Code, Codex, or one speaking the Agent Client Protocol
+   ([ADR 0008](../adr/0008-the-persons-own-coding-agent.md), [ADR 0030](../adr/0030-a-coding-agent-is-a-plugin-on-a-protocol-the-studio-speaks.md)).
 4. Ask the agent for a video. It writes the composition with the motion's components, looks at stills of its own work,
    and fixes what it sees.
 5. Watch it play; mark a region or an element on the picture and ask for a change.

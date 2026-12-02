@@ -20,6 +20,10 @@ import { addReferences, findReference, referenceList } from './references';
 import { usageFile } from './usage';
 import { WebContentsView } from 'electron';
 import { log, logFailure } from './log';
+import { ElectronPluginHost } from './plugins/host';
+import { PluginInstalls, useInstalls } from './plugins/installs';
+import { agentPlugin } from './plugins/registry';
+import { usePluginHost } from './voice';
 import { count, useStatistics } from './statistics';
 
 // Chromium's graphics backend is selected before app readiness and applies to
@@ -182,6 +186,7 @@ function broadcast(event: typeof EVENTS.preferences | typeof EVENTS.settings, fr
 }
 const SETTINGS_CHANNELS: string[] = [
   CHANNELS.saveProvider, CHANNELS.removeProvider, CHANNELS.activateProvider, CHANNELS.saveAgentSettings, CHANNELS.saveVoice, CHANNELS.removeVoice,
+  CHANNELS.installPlugin, CHANNELS.uninstallPlugin,
 ];
 
 function showHome(): void {
@@ -424,6 +429,7 @@ async function shutdown(exit: () => void): Promise<void> {
       entry.view.webContents.close();
     }
     tray?.destroy();
+    pluginHost.closeAll();
   } catch (error) {
     logFailure('app.shutdown', error);
   }
@@ -557,6 +563,11 @@ async function startControl(): Promise<void> {
 }
 
 registerPreviewScheme();
+// The Studio's plugins (ADR 0028, 0029): its catalogue in its resources, installed into userData when the app is ready,
+// each code plugin run in its own sandboxed page when first called (plugins/host.ts).
+const pluginDir = join(app.getAppPath(), 'resources', 'plugins');
+const pluginHost = new ElectronPluginHost(pluginDir, (line) => log('plugins.page', { line }));
+usePluginHost(pluginHost);
 allowSoftwareWebGL();
 const primary = app.requestSingleInstanceLock();
 if (!primary) {
@@ -580,6 +591,10 @@ if (!primary) {
     if (!quitting && !installingUpdate) void shutdown(() => app.quit());
   });
   void app.whenReady().then(async () => {
+    // The plugins, before anything asks for one: the Studio's own made current, the installed ones checked and run with.
+    const installs = new PluginInstalls(pluginDir, join(app.getPath('userData'), 'plugins'), log);
+    installs.start();
+    useInstalls(installs);
     // Anonymous usage statistics (ADR 0025): a packaged build alone, and only while the person shares them.
     useStatistics({
       enabled: async () => app.isPackaged && (await providers().preferences()).shareUsageStatistics !== false,
@@ -735,7 +750,7 @@ if (!primary) {
               brief = args[0].trim();
             }
             const agent = args[1] as AgentKind | undefined;
-            if (agent !== undefined && !(['built-in', 'codex', 'claude'] as const).includes(agent)) throw new Error('Choose an agent.');
+            if (agent !== undefined && agent !== 'built-in' && !agentPlugin(agent)) throw new Error('Choose an agent.');
             project = await createInWorkspace((await workspaceSettings()).path, brief ? filmName(brief) : undefined);
             await startFilm(project.path);
             // The agent picked under Home's prompt is the project's from its first message, the brief's.

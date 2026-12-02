@@ -133,7 +133,8 @@ for (const [k, at] of [[1, 2.4], [2, 7.4], [3, 12.5]]) ff('-ss', String(at), '-i
 copyFileSync(resolve(here, '../../../resources/icon.svg'), join(media, 'oms.svg'));
 // The agents' own marks, as the Studio shows them.
 for (const icon of ['claude-code.png', 'codex.png']) copyFileSync(join(here, '../../../src/renderer/src/agent-icons', icon), join(media, icon));
-for (const [icon, as] of [['googlegemini.svg', 'gemini.svg'], ['deepseek.svg', 'deepseek.svg']]) copyFileSync(join(here, '../../../src/renderer/src/provider-icons', icon), join(media, as));
+// The services' marks, from their plugins (plugins/model/<id>/icon.svg).
+for (const id of ['gemini', 'deepseek']) copyFileSync(join(here, '../../../../../plugins/model', id, 'icon.svg'), join(media, `${id}.svg`));
 
 // Cut each chapter's seconds into one clip, and map take time to clip time. A segment is [from, to, speed or {len},
 // camera rectangle, how]: `how` may name another file to take it from (`src`, its picture cropped to `crop` and filled

@@ -2,9 +2,11 @@
 // open project. Global settings belongs to both: on Home it is one of Home's pages, its sections in Home's sidebar; over
 // the open project it is a page of its own, which preserves the editor beneath it.
 
+import { Toast } from './toast';
 import { StudioUpdateProvider } from './updates';
 import { Home } from './home';
-import { SystemMessage, Translated, usePreferences } from './preferences';
+import { type SettingsTarget } from './settings';
+import { SystemMessage, usePreferences } from './preferences';
 import { useEffect, useState } from 'react';
 import type { Example, HarnessView, Project, ProjectTask, Providers, VoiceKind, WorkspaceSettings } from '../../shared/api';
 import { ProjectView } from './project-view';
@@ -22,7 +24,7 @@ function WorkspaceApp() {
   const [providers, setProviders] = useState<Providers | null>(null);
   const [examples, setExamples] = useState<Example[]>([]);
   /** Models, when open: on the providers, or on one of the person's own coding agents. */
-  const [settings, setSettings] = useState<false | { agent?: HarnessView['kind']; voice?: VoiceKind; workspace?: boolean; models?: boolean }>(false);
+  const [settings, setSettings] = useState<false | SettingsTarget>(false);
   const [workspace, setWorkspace] = useState<WorkspaceSettings | null>(null);
   /** Counts the times Models closed, so the open project asks again how its agent runs. */
   const [modelsClosed, setModelsClosed] = useState(0);
@@ -97,10 +99,7 @@ function WorkspaceApp() {
   const settingsPage = settings && providers && (
     <Settings
       providers={providers}
-      agent={settings.agent}
-      voice={settings.voice}
-      workspace={settings.workspace}
-      models={settings.models}
+      target={settings}
       onChange={setProviders}
       onClose={() => {
         setSettings(false);
@@ -119,7 +118,8 @@ function WorkspaceApp() {
           project={project}
           providers={providers}
           onProviders={setProviders}
-          onSettings={(agent) => setSettings(agent ? { agent } : { models: true })}
+          // A coding agent (its plugin's id) or a model service (its provider's id), else Models.
+          onSettings={(target) => setSettings(target?.agent || target?.provider ? target : { models: true })}
           onGlobalSettings={() => setSettings({})}
           onVoiceSettings={(voice) => setSettings({ voice })}
           modelsClosed={modelsClosed}
@@ -133,12 +133,9 @@ function WorkspaceApp() {
         />
         </div>
         {error && (
-          <div className="toast bad" role="alert">
+          <Toast tone="error" onClose={() => setError(null)}>
             {error}
-            <button className="quiet" onClick={() => setError(null)}>
-              <Translated text="Dismiss" />
-            </button>
-          </div>
+          </Toast>
         )}
         {settingsPage}
       </>

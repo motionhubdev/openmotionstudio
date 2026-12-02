@@ -144,7 +144,7 @@ the build rather than letting a copy through.
   tiled left to right and top to bottom (`tile`, no `drawtext`, so no face ships for it); with text giving each
   frame's time and the cuts.
 - **References in a message**: `readReferences` takes `kind: 'reference'` only with a 16-hex id.
-- **The skill** (`film.md`, every agent's): *How you work* sends a first message with a reference to "Remaking a
+- **The skill** (the film skill, `plugins/skill/film/SKILL.md`, every agent's): *How you work* sends a first message with a reference to "Remaking a
   reference video": study cut by cut, write the motion and `shots.md`, ask before `film.tsx`, keep timing, moves and
   the look and replace every picture, word, mark, person and piece of music, compare each shot's still with the middle
   of its reference span. Driven on Claude Code: with the section placed only after the steps, the agent skipped it;

@@ -1,0 +1,29 @@
+{
+  "manifest": 0,
+  "kind": "agent",
+  "id": "antigravity",
+  "version": "1.0.0",
+  "name": "Antigravity CLI",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#3186FF"
+  },
+  "note": "Google's coding agent",
+  "order": 40,
+  "protocol": "acp",
+  "places": {
+    "win32": ["%LOCALAPPDATA%/agy/bin/agy.exe"],
+    "darwin": ["~/.local/bin/agy"],
+    "linux": ["~/.local/bin/agy"]
+  },
+  "args": ["acp"],
+  "minVersion": "1.5.21",
+  "install": "https://antigravity.google/cli",
+  "signIn": "agy",
+  "trust": ["~/.gemini/trustedFolders.json", "~/.gemini/antigravity-cli/settings.json"],
+  "translations": {
+    "zh": {
+      "Google's coding agent": "Google 的编程智能体"
+    }
+  }
+}

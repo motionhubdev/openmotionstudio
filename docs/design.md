@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-11-30
+> **Status:** Current · **Updated:** 2026-12-02
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -172,7 +172,11 @@ A top bar over a grid of panels (`project-view.tsx`):
 - A control's tip is its `data-tip`, with its key in `data-key`: one layer over everything (`tooltip.tsx`) shows it
   after a short rest, below the control or above where there is no room. Native `title` is kept for text that is cut
   short (a path, a mark's moment).
-- An export's result is a toast, with Show in folder.
+- A passing message is a toast (`toast.tsx`): one at a time, over the window's top centre, never in the page's flow. It
+  slides a little down as it fades in (180 ms) and back up as it fades out, only fading where less motion is asked for.
+  One that only reports ("Settings saved.", 2.5 s; an export's result, 8 s, with Show in folder) leaves by itself,
+  paused while the pointer or focus is on it; one that needs the person (an error, settings changed in another window
+  with Reload) stays until dismissed. The update notice is not one: it keeps its corner until answered.
 
 ## Home
 
@@ -191,8 +195,9 @@ shortcuts) and the content.
 - **Home** asks what the person wants to make next, over a prompt: a field for the film in their own words, three
   starts to finish (a launch teaser, an explainer, kinetic type) and **Start creating**; the prompt's foot holds, on its
   left, the note that no assistant is connected while none is, else the mark of each assistant ready to take a film
-  (the built-in agent's robot, named by its model on hover, then Claude Code's and Codex's own), one of them picked
-  (the first unless the person clicks another), and on its right **Import project**: a film the person
+  in the agent menu's order (each coding agent that is ready by its own mark, then each model service that is,
+  named by its model on hover, the built-in agent on it), one of them picked (the one in use unless the person clicks
+  another; a service picked becomes the one in use), and on its right **Import project**: a film the person
   already has, as a project folder or an `.oms` an agent packed (ADR 0019). Enter sends it, Shift+Enter
   is a new line, `/` goes to it. It creates a project named from the words' first line and opens it, and the words
   are the picked assistant's first message, the project's agent from then on, sent as soon as the agent and the film are ready; with no assistant connected,
@@ -300,12 +305,12 @@ window, a window hidden, minimised or closed; going to another application does 
   tokens, Past conversations and New conversation as icons. New conversation keeps the one before; Past conversations
   (`past-conversations.tsx`) shows, in the log's place, those kept, newest first, by when and their first message, and
   one opened read-only as it was: the person's words, the agent's replies and each tool's line. What was done to the
-  film is in Versions; this is what was said. The chip has a dot (green
-  ready, `--bad` signed out or too old, hollow not installed or no model) and the built-in agent's model, or the
-  person's own agent with the model chosen for it ("Claude Code · opus"; ADR 0008), the rest on hover. It opens a menu
-  upward, as wide as the composer, as @ does: the built-in agent on its provider, Codex and Claude Code with their versions or what they need
-  (installing, updating, signing in), for the person's own agent its Model and Effort as two selects that take at
-  once, and Models. Until the project's agent is known it says so, and nothing sends.
+  film is in Versions; this is what was said. The chip leads with the mark of the
+  agent or model service in use, a dot on its corner only when it cannot run (`--bad` signed out, too old or no key,
+  hollow not installed), or a hollow dot alone when there is none yet; then the built-in agent's model, or the person's
+  own agent with the model chosen for it by its name in the agent's list ("Claude Code · Opus 5.5" for `opus`; ADR 0008), the rest on hover. It opens a menu upward,
+  as @ does, in two levels (`docs/tech/model-services.md`): the local agents and the model services under their own
+  names, the one in use with a green check, then an entry's models and effort. Until the project's agent is known it says so, and nothing sends.
 - **Outline** (`outline.tsx`): the scene count and length with Collapse all / Expand all; the film's own layers folded
   in a dashed group; then each scene as one row on the playhead's rail (a frame from the timeline's stills, its first
   line, its number, start and length; a fold at its end), its layers under it topmost first by name, and the rest of
@@ -344,16 +349,19 @@ window, a window hidden, minimised or closed; going to another application does 
   opened shows large; one the video does not use can be renamed there (its extension kept beside the field) or moved
   to the system's trash, and one it uses says why it cannot be. The list is read again when the window comes back
   into focus or the film is rebuilt; there is no refresh button.
-- **Model Providers** (Settings): two panes. The providers down the left, an initial for each, the active one badged; the
-  selected one, or a new one, as a form on the right. A new one starts from a service card (each with its protocol);
-  the address and model are in mono, the key field says it is sealed in the keychain and never shown again. **Test
-  connection** makes one call as the form stands (the typed key, else the stored one) and says whether the model
-  answered and called a tool, and how fast. Under the providers, **Your coding agents** lists the person's own (ADR
-  0008), each with its state in words and a dot (green ready, `--bad` not signed in or too old, hollow not installed);
-  one opened says what it is and offers the one action that fixes its state (Install or Update, a link to the
-  vendor's page; Sign in, through the agent itself) beside Check again. Under them, **Voices** lists the four voice
-  providers (ADR 0012), a filled dot for one set up; one opened gives its steps to a key and a link to the page, the
-  key and its settings (Azure's region, MiniMax's site and optional group id, a model), its voices to search once listed,
+- **Local Agents, Model Providers, Voice Services** (Settings): each a list, then a page for one. The list is one sheet
+  of rows, each with its mark, its name, what it runs on or why it cannot, a dot (green ready, `--bad` not signed in,
+  too old or needing a model, hollow not installed or not set up) and a chevron; nothing in it is selected, a row only
+  shades under the pointer. A row opens that service's own page, with the way back to the list above its heading
+  (leaving with edits asks first, as everywhere in Settings); Model Providers' **Add a provider** opens a page that
+  starts from the service tiles. A deep link (the agent menu's Set up, Plugins' Set up or Settings) opens on that page; within Home its one way back is then
+  to where the person came from (from Plugins, to Plugins on that tab; in a project's Settings its link says Plugins), and the list's only once they move within Settings. On a model
+  service's page the key field says it is sealed in the keychain and never shown again, and **Test connection** makes
+  one call as the form stands (the typed key, else the stored one) and says whether the model answered and called a
+  tool, and how fast. A coding agent's page (ADR 0008) says what it is and offers the one action that fixes its state
+  (Install or Update, a link to the vendor's page; Sign in, through the agent itself) beside Check again. A voice
+  provider's page (ADR 0012) gives its steps to a key and a link to the page, the
+  key and its settings (Azure's region, MiniMax's region as Mainland China or International buttons, its key page following it, and optional group id, a model), its voices to search once listed,
   and Hear it, which speaks a sentence in the voice chosen. Save keeps that voice id with the provider and closes
   Settings; the Voice panel, which stays open under it, reads the providers again and shows the saved choice.
   When Voice is opened for a film with no voice selected but a provider set up, the panel offers **Voice settings**

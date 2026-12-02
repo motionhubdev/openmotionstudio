@@ -2,7 +2,8 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '../../../shared/api';
 import { CLAUDE_TOOLS, ClaudeSession, claudeArgs, resultNotice, translateClaude, type ClaudeReading } from '../claude';
-import { claudeEnv, claudePlaces } from '../harness';
+import { claudeEnv, launchesOf } from '../harness';
+import { agentPlugin } from '../../plugins/registry';
 
 vi.mock('electron', () => ({}));
 
@@ -44,7 +45,7 @@ describe('a Claude Code session', () => {
       NO_PROXY: '127.0.0.1,localhost,::1',
       no_proxy: '127.0.0.1,localhost,::1',
     });
-    expect(claudePlaces('win32', 'C:/Users/me')[0]).toMatch(/\.local.bin.claude\.exe$/);
+    expect(launchesOf(agentPlugin('claude')!, 'win32', 'C:/Users/me', {})[0]!.command).toMatch(/\.local.bin.claude\.exe$/);
   });
 
   it('reads its stream as the panel events, a Studio tool as the built-in agent would show it', () => {
@@ -112,7 +113,7 @@ describe('a Claude Code session', () => {
 
   it('runs turns one after another on one process, and Stop ends it', async () => {
     const script = join(__dirname, 'fixtures', 'fake-claude.mjs');
-    const session = new ClaudeSession(process.execPath, __dirname, [script]);
+    const session = new ClaudeSession({ command: process.execPath, prefix: [] }, __dirname, [script]);
     const events: AgentEvent[] = [];
     const first = await session.turn([{ type: 'text', text: 'hello' }], (e) => events.push(e), new AbortController().signal);
     // What the turn took, from its result.
@@ -133,7 +134,7 @@ describe('a Claude Code session', () => {
 
   it('takes a message sent mid-turn into the turn, whether Claude Code takes it in before its result or after', async () => {
     const script = join(__dirname, 'fixtures', 'fake-claude.mjs');
-    const session = new ClaudeSession(process.execPath, __dirname, [script]);
+    const session = new ClaudeSession({ command: process.execPath, prefix: [] }, __dirname, [script]);
     const signal = new AbortController().signal;
     const until = async (seen: () => boolean) => {
       for (let i = 0; i < 200 && !seen(); i++) await new Promise((done) => setTimeout(done, 10));

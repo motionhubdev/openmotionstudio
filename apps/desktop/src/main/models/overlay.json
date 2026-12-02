@@ -1,0 +1,90 @@
+{
+  "comment": "The Studio's own over models.dev (ADR 0031): which makers it offers and in what order, each maker's ways in (a models.dev provider id, its region and billing), the protocol and address where the Studio's differ from models.dev's, each way in's default model, the Chinese of each name, and each maker's mark (marks/). `pnpm models` checks every way in and default against models.dev before it writes snapshot.json.",
+  "makers": [
+    {
+      "id": "anthropic", "name": "Anthropic", "zh": "Anthropic",
+      "mark": { "file": "anthropic.svg", "background": "#191919" },
+      "offerings": [{ "id": "anthropic", "region": "global", "billing": "metered", "baseUrl": "https://api.anthropic.com", "default": "claude-sonnet-5-5" }]
+    },
+    {
+      "id": "openai", "name": "OpenAI", "zh": "OpenAI",
+      "mark": { "file": "openai.svg", "background": "#000000" },
+      "offerings": [{ "id": "openai", "region": "global", "billing": "metered", "baseUrl": "https://api.openai.com/v1", "protocol": "openai", "default": "gpt-6.2-sol" }]
+    },
+    {
+      "id": "gemini", "name": "Google Gemini", "zh": "Google Gemini",
+      "mark": { "file": "gemini.svg", "background": "#8E75B2" },
+      "offerings": [{ "id": "google", "region": "global", "billing": "metered", "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai", "protocol": "openai", "default": "gemini-4-hydrogen" }]
+    },
+    {
+      "id": "deepseek", "name": "DeepSeek", "zh": "DeepSeek",
+      "mark": { "file": "deepseek.svg", "background": "#5786FE" },
+      "offerings": [{ "id": "deepseek", "region": "cn", "billing": "metered", "default": "deepseek-flash" }]
+    },
+    {
+      "id": "kimi", "name": "Kimi", "zh": "Kimi", "plan": "Coding Plan",
+      "mark": { "file": "kimi.svg", "background": "#000000" },
+      "offerings": [
+        { "id": "moonshotai-cn", "region": "cn", "billing": "metered", "default": "kimi-k3.1-pro" },
+        { "id": "moonshotai", "region": "global", "billing": "metered", "default": "kimi-k3.1-pro" },
+        { "id": "kimi-code-plan-cn", "region": "cn", "billing": "plan", "default": "kimi-for-coding" },
+        { "id": "kimi-code-plan-global", "region": "global", "billing": "plan", "default": "kimi-for-coding" }
+      ]
+    },
+    {
+      "id": "minimax", "name": "MiniMax", "zh": "MiniMax", "plan": "Token Plan",
+      "mark": { "file": "minimax.svg", "background": "#E73562" },
+      "offerings": [
+        { "id": "minimax-cn", "region": "cn", "billing": "metered", "default": "MiniMax-M3" },
+        { "id": "minimax", "region": "global", "billing": "metered", "default": "MiniMax-M3" },
+        { "id": "minimax-cn-coding-plan", "region": "cn", "billing": "plan", "default": "MiniMax-M3.1-Flash" },
+        { "id": "minimax-coding-plan", "region": "global", "billing": "plan", "default": "MiniMax-M3.1-Flash" }
+      ]
+    },
+    {
+      "id": "qwen", "name": "Qwen", "zh": "通义千问", "plan": "Coding Plan",
+      "mark": { "file": "qwen.svg", "background": "#6950EF" },
+      "offerings": [
+        { "id": "alibaba-cn", "region": "cn", "billing": "metered", "default": "qwen4-max" },
+        { "id": "alibaba", "region": "global", "billing": "metered", "default": "qwen4-max" },
+        { "id": "alibaba-coding-plan-cn", "region": "cn", "billing": "plan", "default": "qwen3.7-plus" },
+        { "id": "alibaba-coding-plan", "region": "global", "billing": "plan", "default": "qwen3.7-plus" }
+      ]
+    },
+    {
+      "id": "glm", "name": "GLM", "zh": "智谱 GLM", "plan": "Coding Plan",
+      "mark": { "file": "glm.svg", "background": "#3859FF" },
+      "offerings": [
+        { "id": "zhipuai", "region": "cn", "billing": "metered", "default": "glm-5.4" },
+        { "id": "zai", "region": "global", "billing": "metered", "default": "glm-5.4" },
+        { "id": "zhipuai-coding-plan", "region": "cn", "billing": "plan", "default": "glm-5.4" },
+        { "id": "zai-coding-plan", "region": "global", "billing": "plan", "default": "glm-5.4" }
+      ]
+    },
+    {
+      "id": "volcengine", "name": "Volcano Engine", "zh": "火山引擎",
+      "mark": { "file": "volcengine.svg", "background": "#1664FF" },
+      "offerings": [{ "id": "volcengine", "region": "cn", "billing": "metered", "default": "doubao-seed-2-1-pro-260915" }]
+    },
+    {
+      "id": "siliconflow", "name": "SiliconFlow", "zh": "硅基流动",
+      "mark": { "file": "siliconflow.svg", "background": "#7C3AED" },
+      "offerings": [{ "id": "siliconflow-cn", "region": "cn", "billing": "metered", "default": "Qwen/Qwen3.8-27B" }]
+    },
+    {
+      "id": "openrouter", "name": "OpenRouter", "zh": "OpenRouter",
+      "mark": { "file": "openrouter.svg", "background": "#94A3B8" },
+      "offerings": [{ "id": "openrouter", "region": "global", "billing": "metered", "default": "anthropic/claude-sonnet-5.5" }]
+    },
+    {
+      "id": "ollama", "name": "Ollama", "zh": "Ollama", "local": true,
+      "mark": { "file": "ollama.svg", "background": "#000000" },
+      "offerings": [{ "id": "ollama", "region": "global", "billing": "metered", "baseUrl": "http://localhost:11434/v1", "protocol": "openai" }]
+    },
+    {
+      "id": "lmstudio", "name": "LM Studio", "zh": "LM Studio", "local": true,
+      "mark": { "file": "lmstudio.svg", "background": "#000000" },
+      "offerings": [{ "id": "lmstudio", "region": "global", "billing": "metered", "baseUrl": "http://localhost:1234/v1", "protocol": "openai" }]
+    }
+  ]
+}

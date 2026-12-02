@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FilmInfo } from '../../shared/preview';
-import { alignLines, captionWords, languageOf, transcribe, voiceRecording } from '../recording';
-import type { VoiceIo, Word } from '../voice';
+import type { PluginHost } from '../plugins/bridge';
+import { alignLines, captionWords, languageOf, voiceRecording } from '../recording';
+import type { Word } from '../voice';
+
 
 const ffmpeg = ffmpegStatic as unknown as string;
 let dir: string;
@@ -100,40 +102,20 @@ describe('alignLines', () => {
   });
 });
 
-/** Answers each request as `answer` gives, and keeps what was asked. */
-function io(answer: (url: string, body: FormData) => unknown) {
-  const asked: { url: string; headers: Record<string, string>; body: FormData }[] = [];
-  return {
-    asked,
-    io: {
-      fetch: async (url: string, init: { headers: Record<string, string>; body: FormData }) => {
-        asked.push({ url, headers: init.headers, body: init.body });
-        return new Response(JSON.stringify(answer(url, init.body)));
-      },
-      WebSocket: class {} as never,
-    } as unknown as VoiceIo,
+/**
+ * A host whose transcriber hears what `answer` gives, as MiniMax's segments, and keeps what it was asked. The plugins'
+ * own reading of each provider's answer is tested beside them (plugins/voice/__tests__/).
+ */
+function io(answer: () => { segments: Word[] }) {
+  const asked: { method: string; key: string }[] = [];
+  const via: PluginHost = {
+    call: async (_plugin, method, _args, key) => {
+      asked.push({ method, key });
+      return answer().segments.filter((w) => w.text.trim());
+    },
   };
+  return { asked, io: via };
 }
-
-describe('transcribe', () => {
-  it("asks each provider for each word's time and reads its answer into one shape", async () => {
-    const mini = io(() => ({ segments: [{ text: '潮', start: 0.1, end: 0.3 }, { text: ' ', start: 0.3, end: 0.3 }], base_resp: { status_code: 0 } }));
-    expect(await transcribe({ kind: 'minimax', key: 'k', region: 'china' }, Buffer.from('flac'), 'zh', mini.io)).toEqual([{ text: '潮', start: 0.1, end: 0.3 }]);
-    expect(mini.asked[0]!.url).toBe('https://api.minimaxi.com/v1/speech_to_text?language=zh');
-    expect(mini.asked[0]!.headers).toEqual({ Authorization: 'Bearer k' });
-    expect([mini.asked[0]!.body.get('model'), mini.asked[0]!.body.get('timestamp_level')]).toEqual(['asr-1.0', 'word']);
-
-    const open = io(() => ({ words: [{ word: ' Tides', start: 0, end: 0.4 }] }));
-    expect(await transcribe({ kind: 'openai', key: 'k' }, Buffer.from('flac'), 'en', open.io)).toEqual([{ text: 'Tides', start: 0, end: 0.4 }]);
-    expect(open.asked[0]!.body.getAll('timestamp_granularities[]')).toEqual(['word']);
-
-    const eleven = io(() => ({ words: [{ text: 'Tides', start: 0, end: 0.4, type: 'word' }, { text: ' ', start: 0.4, end: 0.5, type: 'spacing' }] }));
-    expect(await transcribe({ kind: 'elevenlabs', key: 'k' }, Buffer.from('flac'), 'en', eleven.io)).toEqual([{ text: 'Tides', start: 0, end: 0.4 }]);
-    expect(eleven.asked[0]!.headers).toEqual({ 'xi-api-key': 'k' });
-
-    await expect(transcribe({ kind: 'azure', key: 'k', region: 'x' }, Buffer.from(''), 'en')).rejects.toThrow('does not transcribe');
-  });
-});
 
 describe('voiceRecording', () => {
   /** A take of `seconds` of tone, as a WAV the transcriber is said to have heard. */
@@ -166,7 +148,7 @@ describe('voiceRecording', () => {
 
   it('cuts one clip a line into voice/, its words the script’s own, and asks the provider once for the same take', async () => {
     const file = await take(6);
-    const heard = { segments: [...heardAt('潮汐是怎么来的', 0.5), ...heardAt('答案在月球', 3)], base_resp: { status_code: 0 } };
+    const heard = { segments: [...heardAt('潮汐是怎么来的', 0.5), ...heardAt('答案在月球', 3)] };
     const minimax = io(() => heard);
     const cache = join(dir, 'cache');
     const project = join(dir, 'project');
@@ -188,7 +170,7 @@ describe('voiceRecording', () => {
 
   it('cuts a take with a word changed and a word said between lines, and says both', async () => {
     const file = await take(6);
-    const heard = io(() => ({ segments: [...heardAt('潮汐是怎样来的', 0.5), ...heardAt('嗯', 2.4), ...heardAt('答案在月球', 3)], base_resp: { status_code: 0 } }));
+    const heard = io(() => ({ segments: [...heardAt('潮汐是怎样来的', 0.5), ...heardAt('嗯', 2.4), ...heardAt('答案在月球', 3)] }));
     const project = join(dir, 'project');
     const done = await voiceRecording(project, film('recording:take'), file, { kind: 'minimax', key: 'k' }, ffmpeg, join(dir, 'cache'), () => {}, heard.io);
     expect(done).toMatchObject({ lines: 2, changed: [{ id: 'a', changes: [{ written: '么', heard: '样' }] }], asides: [{ text: '嗯', at: 2.4 }] });
@@ -200,7 +182,7 @@ describe('voiceRecording', () => {
 
   it('writes nothing for a take that reads a line otherwise, and says what was heard', async () => {
     const file = await take(6);
-    const heard = io(() => ({ segments: [...heardAt('潮汐是怎么来的', 0.5), ...heardAt('今天天气很好', 3)], base_resp: { status_code: 0 } }));
+    const heard = io(() => ({ segments: [...heardAt('潮汐是怎么来的', 0.5), ...heardAt('今天天气很好', 3)] }));
     const project = join(dir, 'project');
     await expect(voiceRecording(project, film('recording:take'), file, { kind: 'minimax', key: 'k' }, ffmpeg, join(dir, 'cache'), () => {}, heard.io)).rejects.toThrow(
       /does not read this line as written, so nothing was cut:\n- b: written "答案在月球。", heard "今天天气很好" \(0% as written\)/,

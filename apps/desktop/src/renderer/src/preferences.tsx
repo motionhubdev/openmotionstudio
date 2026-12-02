@@ -2,6 +2,7 @@
 // Studio's own words with. Project content, model replies and identifiers are never passed through `t`. A change made
 // in one window reaches the others through the main process.
 
+import { Toast } from './toast';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { StudioPreferences } from '../../shared/api';
 import { translate, translateSystem, type MessageValues } from '../../shared/i18n';
@@ -88,12 +89,17 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     <PreferencesContext.Provider value={{ chinese, preferences, ready, t, system: (text) => translateSystem(text, chinese), save }}>
       {children}
       {error && (
-        <div className="toast bad" role="alert">
+        <Toast
+          tone="error"
+          onClose={() => setError('')}
+          actions={
+            <button className="button" onClick={() => void load()}>
+              {t('Retry')}
+            </button>
+          }
+        >
           {t('Unable to load preferences')}: {error}
-          <button className="quiet" onClick={() => void load()}>
-            {t('Retry')}
-          </button>
-        </div>
+        </Toast>
       )}
     </PreferencesContext.Provider>
   );

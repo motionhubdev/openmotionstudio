@@ -3,6 +3,8 @@
 // right, the timeline along the bottom. A folder with no film yet is offered one. The keys are
 // SHORTCUTS, shown by ? or the keyboard button.
 
+import { fromView } from './model-service';
+import { Toast } from './toast';
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { translate } from '../../shared/i18n';
 import {
@@ -26,7 +28,7 @@ import {
   GitCommitVertical,
   Clapperboard,
 } from 'lucide-react';
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type AgentKind,
   type VoiceKind,
@@ -61,7 +63,7 @@ import { Stage, silence, usePlayer } from './preview';
 import { Fold, Timeline } from './timeline';
 import { reason } from './reason';
 
-type Toast = { text: string; error: boolean; file?: string };
+type ToastMessage = { text: string; error: boolean; file?: string };
 
 /** The width of a side panel put away to its rail, in pixels. */
 const RAIL = 40;
@@ -310,7 +312,8 @@ interface Props {
   /** Opens Models, on one of the person's own coding agents when one is named. */
   settingsOpen?: boolean;
   onGlobalSettings(): void;
-  onSettings(agent?: Exclude<AgentKind, 'built-in'>): void;
+  /** Opens Models: on a coding agent (its plugin's id) or a model service (its provider's id), when one is named. */
+  onSettings(target?: { agent?: string; provider?: string }): void;
   /** Opens Models on a voice provider. */
   onVoiceSettings(kind: VoiceKind): void;
   /** Changes each time Models closes, which may have changed how the agents run. */
@@ -336,7 +339,9 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     assistant.current?.submit();
   }, [applying]);
   const [progress, setProgress] = useState<number | null>(null);
-  const [toast, setToast] = useState<Toast | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  // Each message its own toast, its time from the start: a new one is a new key.
+  const toastKey = useMemo(() => Math.random(), [toast]);
   /** The places marked on the picture, and the stretches on the timeline, for the next message. */
   const [marks, setMarks] = useState<Mark[]>([]);
   /** The mark whose row in the composer is in hand, lit on the picture and the timeline. */
@@ -538,9 +543,17 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   const [switches, setSwitches] = useState(0);
   /** The composer's words, kept here: a switch of agent draws the assistant again, and must not drop them. */
   const draft = useRef('');
-  /** Runs the built-in agent on another of the services in Models. */
-  async function useProvider(id: string) {
+
+
+  /**
+   * Runs the built-in agent on a service's model: the model made the service's own (one by its address is shown a
+   * picture first, workspace.ts), the service the one in use, and the built-in agent the project's.
+   */
+  async function useModel(id: string, model: string) {
+    const service = providers?.providers.find((p) => p.id === id);
+    if (!service) return;
     try {
+      if (service.model !== model) onProviders(await window.studio.saveProvider({ ...fromView(service, providers?.catalogue ?? []), model }));
       if (providers?.active !== id) onProviders(await window.studio.activateProvider(id));
       if (agents?.current !== 'built-in') await useAgent('built-in');
     } catch (e) {
@@ -609,11 +622,6 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     return () => removeEventListener('pointerdown', close);
   }, [menu]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), toast.error ? 12000 : 8000);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1010,7 +1018,8 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
               key={`${project.path}:${historyRevision}:${switches}`}
               active={active}
               providers={providers?.providers ?? []}
-              onUseProvider={(id) => void useProvider(id)}
+              catalogue={providers?.catalogue ?? []}
+              onPickModel={(id, model) => void useModel(id, model)}
               agents={agents}
               onUseAgent={(kind) => void useAgent(kind)}
               onRefreshAgents={refreshAgents}
@@ -1347,17 +1356,21 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
       {shortcuts && <Shortcuts onClose={() => setShortcuts(false)} onSettings={onGlobalSettings} />}
 
       {toast && (
-        <div className={`toast${toast.error ? ' bad' : ''}`} role={toast.error ? 'alert' : 'status'}>
-          <span><SystemMessage text={toast.text} error={toast.error} /></span>
-          {toast.file && (
-            <button type="button" className="button" onClick={() => void window.studio.showExported()}>
-              {tr("Show in folder")}
-            </button>
-          )}
-          <button type="button" className="icon-button" aria-label={t("Dismiss")} onClick={() => setToast(null)} style={{ color: 'inherit' }}>
-            <X size={14} />
-          </button>
-        </div>
+        <Toast
+          key={toastKey}
+          tone={toast.error ? 'error' : 'info'}
+          duration={toast.error ? 12000 : 8000}
+          onClose={() => setToast(null)}
+          actions={
+            toast.file && (
+              <button type="button" className="button" onClick={() => void window.studio.showExported()}>
+                {tr("Show in folder")}
+              </button>
+            )
+          }
+        >
+          <SystemMessage text={toast.text} error={toast.error} />
+        </Toast>
       )}
     </main>
   );

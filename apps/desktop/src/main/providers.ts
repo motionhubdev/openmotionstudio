@@ -9,17 +9,27 @@ import { app, safeStorage } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
-import type { StudioPreferences, AgentSettings, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceKind, VoiceView } from '../shared/api';
-import { VOICE_KINDS, VOICE_NAMES, type VoiceSetup } from './voice';
-import { CLAUDE_EFFORTS } from './agent/harness';
+import type { StudioPreferences, AgentChoice, AgentSettings, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceView } from '../shared/api';
+import { checkSettings } from './plugins/manifest';
+import { agentPlugin, agentPlugins, requireVoice, voicePlugins } from './plugins/registry';
+import type { AgentManifest } from '../../../../plugins/sdk/plugin';
+import type { VoiceSetup } from './voice';
+import { catalogue, offering as wayIn, wayAt } from './models/catalogue';
 
+/**
+ * A provider as settings.json keeps it. One saved before ADR 0031 has `images` too, ignored, and no `offering`: it is
+ * read as the way in at its address, if the catalogue has one there.
+ */
 interface StoredProvider {
   id: string;
   name: string;
   protocol: Protocol;
   baseUrl: string;
   model: string;
-  images: boolean;
+  /** The catalogue's way in it was made from (a models.dev id). */
+  offering?: string;
+  /** Added by its address (or on this machine): its model answered the picture test with this model and address. */
+  pictureChecked?: boolean;
 }
 
 interface Settings {
@@ -27,67 +37,74 @@ interface Settings {
   workspace?: string;
   providers: StoredProvider[];
   active: string | null;
-  agents?: Partial<AgentSettings>;
-  /** The voice providers set up, by kind; their keys are in keys.json as `voice:<kind>`. */
-  voices?: Partial<Record<VoiceKind, Omit<VoiceInput, 'kind' | 'key'>>>;
+  agents?: Record<string, Partial<AgentChoice>>;
+  /**
+   * The voice providers set up, by their plugin's id: its settings by the plugin's names (`region`, `groupId`, `model`),
+   * and the voice the person chose; their keys are in keys.json as `voice:<id>`.
+   */
+  voices?: Record<string, Record<string, string>>;
   /** The install's random id for usage statistics (ADR 0025), tied to nothing else. */
   statisticsId?: string;
 }
 
 
-/** A voice provider as the form gave it, checked: what each kind needs beside its key, and nothing a URL could carry. */
-function cleanVoice(input: unknown): VoiceInput {
+/** A voice provider as the form gave it, checked: its plugin's settings as the plugin takes them, and nothing else. */
+function cleanVoice(input: unknown): Required<Pick<VoiceInput, 'kind' | 'settings'>> & Pick<VoiceInput, 'key' | 'voiceId'> {
   if (!input || typeof input !== 'object') throw new Error('Not a voice provider.');
   const given = input as Record<string, unknown>;
-  const kind = given.kind as VoiceKind;
-  if (!VOICE_KINDS.includes(kind)) throw new Error('Not a voice provider.');
-  const text = (value: unknown, pattern: RegExp, what: string) => {
-    if (value === undefined || value === null || value === '') return undefined;
-    if (typeof value !== 'string' || !pattern.test(value.trim())) throw new Error(`Not ${what}.`);
-    return value.trim();
-  };
+  const plugin = requireVoice(given.kind);
+  const settings = checkSettings(plugin, given.settings && typeof given.settings === 'object' ? (given.settings as Record<string, unknown>) : {});
   const key = typeof given.key === 'string' && given.key.trim() ? given.key.trim() : undefined;
-  const region = text(given.region, kind === 'minimax' ? /^(global|china)$/ : /^[a-z0-9]{2,40}$/, kind === 'minimax' ? 'MiniMax’s site (global or china)' : 'an Azure region, as eastasia');
-  const groupId = text(given.groupId, /^\d{1,40}$/, 'a MiniMax group id');
-  const model = text(given.model, /^[\w.:-]{1,80}$/, 'a model');
-  const voiceId = text(given.voiceId, /^[^\s\x00-\x1f]{1,200}$/, 'a voice id');
-  if (kind === 'azure' && !region) throw new Error('Azure needs its region, as eastasia: the resource’s Keys and Endpoint page shows it.');
-  return { kind, ...(key ? { key } : {}), ...(region ? { region } : {}), ...(groupId ? { groupId } : {}), ...(model ? { model } : {}), ...(voiceId ? { voiceId } : {}) };
+  let voiceId: string | undefined;
+  if (given.voiceId !== undefined && given.voiceId !== null && given.voiceId !== '') {
+    if (typeof given.voiceId !== 'string' || !/^[^\s\x00-\x1f]{1,200}$/.test(given.voiceId.trim())) throw new Error('Not a voice id.');
+    voiceId = given.voiceId.trim();
+  }
+  return { kind: plugin.id, settings, ...(key ? { key } : {}), ...(voiceId ? { voiceId } : {}) };
 }
 
-const NO_AGENT_SETTINGS: AgentSettings = {
-  claude: { model: '', effort: '', fallbackModel: '', budgetUsd: null },
-  codex: { model: '', effort: '' },
-};
+/** A voice as settings.json keeps it, read back: the voice chosen, and the plugin's own settings only. */
+function storedVoice(kind: string, saved: Record<string, string>): { voiceId?: string; settings: Record<string, string> } {
+  const names = Object.keys(requireVoice(kind).settings);
+  const settings = Object.fromEntries(Object.entries(saved).filter(([name, value]) => names.includes(name) && typeof value === 'string'));
+  return { ...(typeof saved.voiceId === 'string' && saved.voiceId ? { voiceId: saved.voiceId } : {}), settings };
+}
+
+/** An agent's settings when the person set none: its own default model and effort, and Claude Code's no cap. */
+const noChoice = (plugin: AgentManifest): AgentChoice =>
+  plugin.protocol === 'claude-stream' ? { model: '', effort: '', fallbackModel: '', budgetUsd: null } : { model: '', effort: '' };
 
 /**
  * A model or effort as a CLI argument takes it: empty (the agent's own default) or a name with no space and no
- * leading dash, so it can never read as another flag.
+ * leading dash, so it can never read as another flag. An ACP agent takes its choice as a value in JSON, never on its
+ * command line, so its own model names (`kimi-code/kimi-for-coding,thinking`) pass as they are, without control
+ * characters.
  */
-function cleanName(value: unknown, what: string): string {
+function cleanName(value: unknown, what: string, plugin: AgentManifest): string {
   if (value === undefined || value === null) return '';
   if (typeof value !== 'string') throw new Error(`Not ${what}.`);
   const name = value.trim();
-  if (name && !/^[A-Za-z0-9][\w.:/[\]-]*$/.test(name)) throw new Error(`Not ${what}: ${name}`);
+  const fits = plugin.protocol === 'acp' ? /^[^\u0000-\u001f]{1,200}$/ : /^[A-Za-z0-9][\w.:/[\]-]*$/;
+  if (name && !fits.test(name)) throw new Error(`Not ${what}: ${name}`);
   return name;
 }
 
-/** One coding agent's settings as the form gave them, checked. */
-export function cleanAgentSettings<K extends keyof AgentSettings>(kind: K, input: unknown): AgentSettings[K] {
+/** One coding agent's settings as the form gave them, checked against its plugin. */
+export function cleanAgentSettings(plugin: AgentManifest, input: unknown): AgentChoice {
   if (!input || typeof input !== 'object') throw new Error('Not an agent’s settings.');
   const given = input as Record<string, unknown>;
-  const model = cleanName(given.model, 'a model');
-  const effort = cleanName(given.effort, 'an effort');
-  if (kind === 'codex') return { model, effort } as AgentSettings[K];
-  if (kind !== 'claude') throw new Error('Choose an agent.');
-  if (effort && !CLAUDE_EFFORTS.includes(effort)) throw new Error(`Claude Code takes an effort of ${CLAUDE_EFFORTS.join(', ')}.`);
-  const fallbackModel = cleanName(given.fallbackModel, 'a fallback model');
-  if (fallbackModel && fallbackModel === model) throw new Error('The fallback model has to be another model than the one Claude Code runs on.');
+  const model = cleanName(given.model, 'a model', plugin);
+  const effort = cleanName(given.effort, 'an effort', plugin);
+  const efforts = [...new Set(plugin.models?.flatMap((m) => m.efforts) ?? [])];
+  if (effort && efforts.length && !efforts.includes(effort)) throw new Error(`${plugin.name} takes an effort of ${efforts.join(', ')}.`);
+  if (plugin.protocol !== 'claude-stream') return { model, effort };
+  const fallbackModel = cleanName(given.fallbackModel, 'a fallback model', plugin);
+  if (fallbackModel && fallbackModel === model) throw new Error(`The fallback model has to be another model than the one ${plugin.name} runs on.`);
   const budget = given.budgetUsd;
   if (budget !== null && budget !== undefined && (typeof budget !== 'number' || !Number.isFinite(budget) || budget <= 0)) {
     throw new Error('A cap per turn is an amount above zero, in dollars.');
   }
-  return { model, effort, fallbackModel, budgetUsd: typeof budget === 'number' ? budget : null } as AgentSettings[K];
+  return { model, effort, fallbackModel, budgetUsd: typeof budget === 'number' ? budget : null };
 }
 
 export interface Provider extends StoredProvider {
@@ -141,17 +158,43 @@ function cleanText(value: unknown, what: string): string {
   return value.trim();
 }
 
-/** A provider as the form gave it, checked; a new one is given an id. */
+/**
+ * A provider as the form gave it, checked; a new one is given an id. One from the catalogue takes its way in's protocol
+ * and address (a server on this machine keeps the address given, which may be another port), and a model the way in
+ * offers; one added by its address gives its own.
+ */
 function cleanProvider(input: ProviderInput): StoredProvider {
+  const id = typeof input.id === 'string' && input.id ? input.id : randomUUID();
+  const name = cleanText(input.name, 'a name');
+  const model = cleanText(input.model, 'a model');
+  if (input.offering !== undefined && input.offering !== null && input.offering !== '') {
+    const found = wayIn(input.offering);
+    if (!found) throw new Error('The Studio offers no such service.');
+    const { maker, offering } = found;
+    if (!maker.local && !offering.models.some((m) => m.id === model)) throw new Error(`${maker.name} offers no model by that name that reads images and calls tools.`);
+    return { id, name, protocol: offering.protocol, baseUrl: maker.local ? cleanUrl(input.baseUrl) : offering.baseUrl, model, offering: offering.id };
+  }
   if (input.protocol !== 'anthropic' && input.protocol !== 'openai') throw new Error('A provider speaks Messages or Chat Completions.');
-  return {
-    id: typeof input.id === 'string' && input.id ? input.id : randomUUID(),
-    name: cleanText(input.name, 'a name'),
-    protocol: input.protocol,
-    baseUrl: cleanUrl(input.baseUrl),
-    model: cleanText(input.model, 'a model'),
-    images: input.images !== false,
-  };
+  return { id, name, protocol: input.protocol, baseUrl: cleanUrl(input.baseUrl), model };
+}
+
+/** Whether the catalogue vouches for a provider's model (a way in off this machine), so no picture test is asked. */
+export function vouched(p: { offering?: string }): boolean {
+  const found = p.offering ? wayIn(p.offering) : undefined;
+  return !!found && !found.maker.local;
+}
+
+/** The way in a stored provider is on: the one it names, else the one at its address. */
+const wayOf = (p: StoredProvider) => (p.offering ? wayIn(p.offering) : wayAt(p.baseUrl));
+
+/**
+ * Whether a provider's model is not known to read images and call tools (ADR 0031): a catalogue way in decides by its
+ * list; a server on this machine or one added by its address, by the picture test it answered.
+ */
+function needsModel(p: StoredProvider): boolean {
+  const found = wayOf(p);
+  if (found && !found.maker.local) return !found.offering.models.some((m) => m.id === p.model);
+  return p.pictureChecked !== true;
 }
 
 /** The providers as the renderer may see them: no key, only whether one is set. */
@@ -236,21 +279,37 @@ export class ProviderStore {
 
   async list(): Promise<Providers> {
     const [settings, keys] = await Promise.all([this.settings(), this.keys()]);
-    const providers: ProviderView[] = settings.providers.map((p) => ({
-      ...p,
-      hasKey: p.id in keys,
-      ready: p.id in keys || isLocal(p.baseUrl),
-    }));
-    return { providers, active: settings.active, weakKeyStorage: weakKeyStorage() };
+    const providers: ProviderView[] = settings.providers.map((p) => {
+      const needs = needsModel(p);
+      return {
+        id: p.id,
+        name: p.name,
+        protocol: p.protocol,
+        baseUrl: p.baseUrl,
+        model: p.model,
+        ...(p.offering ? { offering: p.offering } : {}),
+        hasKey: p.id in keys,
+        ready: (p.id in keys || isLocal(p.baseUrl)) && !needs,
+        needsModel: needs,
+        mark: wayOf(p)?.maker.mark ?? null,
+      };
+    });
+    return { providers, active: settings.active, weakKeyStorage: weakKeyStorage(), catalogue: catalogue() };
   }
 
-  /** Adds a provider (no id) or changes one; a key, when given, replaces the stored one. */
-  async save(input: ProviderInput): Promise<Providers> {
+  /**
+   * Adds a provider (no id) or changes one; a key, when given, replaces the stored one. `pictureChecked` is whether its
+   * model answered the picture test now (workspace.ts asks it for one off the catalogue); a change that keeps its model
+   * and address keeps the verdict it had.
+   */
+  async save(input: ProviderInput, pictureChecked = false): Promise<Providers> {
     return this.change(async () => {
       const settings = await this.settings();
       const provider = cleanProvider(input);
       const at = settings.providers.findIndex((p) => p.id === provider.id);
       if (input.id && at < 0) throw new Error('That provider no longer exists.');
+      const before = at >= 0 ? settings.providers[at] : undefined;
+      if (pictureChecked || (before?.pictureChecked && before.model === provider.model && before.baseUrl === provider.baseUrl)) provider.pictureChecked = true;
       if (at >= 0) settings.providers[at] = provider;
       else settings.providers.push(provider);
       settings.active ??= provider.id;
@@ -293,14 +352,16 @@ export class ProviderStore {
   /** How the person runs their own coding agents; what was never set is the agent's own default. */
   async agentSettings(): Promise<AgentSettings> {
     const saved = (await this.settings()).agents ?? {};
-    return { claude: { ...NO_AGENT_SETTINGS.claude, ...saved.claude }, codex: { ...NO_AGENT_SETTINGS.codex, ...saved.codex } };
+    return Object.fromEntries(agentPlugins().map((plugin) => [plugin.id, { ...noChoice(plugin), ...saved[plugin.id] }]));
   }
 
-  async saveAgentSettings<K extends keyof AgentSettings>(kind: K, input: unknown): Promise<AgentSettings> {
+  async saveAgentSettings(kind: unknown, input: unknown): Promise<AgentSettings> {
+    const plugin = agentPlugin(kind);
+    if (!plugin) throw new Error('Choose an agent.');
     return this.change(async () => {
-      const cleaned = cleanAgentSettings(kind, input);
+      const cleaned = cleanAgentSettings(plugin, input);
       const settings = await this.settings();
-      settings.agents = { ...settings.agents, [kind]: cleaned };
+      settings.agents = { ...settings.agents, [plugin.id]: cleaned };
       await writeJson(this.settingsFile, settings);
       return this.agentSettings();
     });
@@ -309,27 +370,26 @@ export class ProviderStore {
   /** The voice providers set up (ADR 0012), without their keys: only whether one is stored. */
   async voices(): Promise<VoiceView[]> {
     const [settings, keys] = await Promise.all([this.settings(), this.keys()]);
-    return VOICE_KINDS.flatMap((kind) => {
-      const saved = settings.voices?.[kind];
-      return saved ? [{ kind, ...saved, hasKey: `voice:${kind}` in keys }] : [];
+    return voicePlugins().flatMap(({ id }) => {
+      const saved = settings.voices?.[id];
+      return saved ? [{ kind: id, ...storedVoice(id, saved), hasKey: `voice:${id}` in keys }] : [];
     });
   }
 
   /** Sets a voice provider up, or changes it; a key, when given, replaces the stored one, sealed as a model provider's is. */
   async saveVoice(input: unknown): Promise<VoiceView[]> {
     return this.change(async () => {
-      const voice = cleanVoice(input);
+      const { kind, key, voiceId, settings: chosen } = cleanVoice(input);
       const settings = await this.settings();
-      const { kind, key, ...kept } = voice;
       const keys = await this.keys();
       if (key) {
         if (!safeStorage.isEncryptionAvailable()) throw new Error('This system has no keychain to keep a key in.');
         keys[`voice:${kind}`] = safeStorage.encryptString(key).toString('base64');
         await writeJson(this.keysFile, keys);
       } else if (!(`voice:${kind}` in keys)) {
-        throw new Error(`${VOICE_NAMES[kind]} needs its key.`);
+        throw new Error(`${requireVoice(kind).name} needs its key.`);
       }
-      settings.voices = { ...settings.voices, [kind]: kept };
+      settings.voices = { ...settings.voices, [kind]: { ...chosen, ...(voiceId ? { voiceId } : {}) } };
       await writeJson(this.settingsFile, settings);
       return this.voices();
     });
@@ -337,13 +397,13 @@ export class ProviderStore {
 
   async removeVoice(kind: unknown): Promise<VoiceView[]> {
     return this.change(async () => {
-      if (!VOICE_KINDS.includes(kind as VoiceKind)) throw new Error('Not a voice provider.');
+      const { id } = requireVoice(kind);
       const settings = await this.settings();
-      if (settings.voices) delete settings.voices[kind as VoiceKind];
+      if (settings.voices) delete settings.voices[id];
       await writeJson(this.settingsFile, settings);
       const keys = await this.keys();
-      if (`voice:${kind}` in keys) {
-        delete keys[`voice:${kind}`];
+      if (`voice:${id}` in keys) {
+        delete keys[`voice:${id}`];
         await writeJson(this.keysFile, keys);
       }
       return this.voices();
@@ -353,15 +413,12 @@ export class ProviderStore {
   /** A voice provider with its key opened, for one call; the form's own, not saved, when given (a sample before saving). */
   async voiceSetup(kind: unknown, draft?: unknown): Promise<VoiceSetup> {
     const voice = draft !== undefined ? cleanVoice(draft) : undefined;
-    if (voice) {
-      if (voice.key) return { ...voice, key: voice.key };
-      kind = voice.kind;
-    }
-    if (!VOICE_KINDS.includes(kind as VoiceKind)) throw new Error('Not a voice provider.');
-    const saved = (await this.settings()).voices?.[kind as VoiceKind];
-    const sealed = (await this.keys())[`voice:${kind}`];
-    if (!saved || !sealed) throw new Error(`${VOICE_NAMES[kind as VoiceKind]} is not set up: add it in Models, under Voices.`);
-    return { kind: kind as VoiceKind, ...(voice ?? saved), key: safeStorage.decryptString(Buffer.from(sealed, 'base64')) };
+    if (voice?.key) return { kind: voice.kind, ...voice.settings, key: voice.key };
+    const plugin = requireVoice(voice?.kind ?? kind);
+    const saved = (await this.settings()).voices?.[plugin.id];
+    const sealed = (await this.keys())[`voice:${plugin.id}`];
+    if (!saved || !sealed) throw new Error(`${plugin.name} is not set up: add it in Models, under Voices.`);
+    return { kind: plugin.id, ...(voice?.settings ?? storedVoice(plugin.id, saved).settings), key: safeStorage.decryptString(Buffer.from(sealed, 'base64')) };
   }
 
   /** The active provider with its key opened, for one call. */
@@ -369,6 +426,7 @@ export class ProviderStore {
     const settings = await this.settings();
     const provider = settings.providers.find((p) => p.id === settings.active);
     if (!provider) throw new Error('No model is set up: add a provider in Settings.');
+    if (needsModel(provider)) throw new Error(`${provider.name} needs a model that reads images and calls tools: choose one in Models.`);
     return this.opened(provider, undefined);
   }
 
@@ -380,6 +438,9 @@ export class ProviderStore {
     const provider = cleanProvider(input);
     const typed = typeof input.key === 'string' && input.key.trim() ? input.key.trim() : undefined;
     if (!typed && !isLocal(provider.baseUrl) && !(await this.keys())[provider.id]) throw new Error(`Type ${provider.name}'s key to test it.`);
+    // A stored key goes only where it was saved for: at a new address, it is typed again.
+    const saved = (await this.settings()).providers.find((p) => p.id === provider.id);
+    if (!typed && saved && saved.baseUrl !== provider.baseUrl && !isLocal(provider.baseUrl)) throw new Error(`Type ${provider.name}'s key again for its new address.`);
     return this.opened(provider, typed);
   }
 

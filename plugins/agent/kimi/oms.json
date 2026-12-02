@@ -1,0 +1,29 @@
+{
+  "manifest": 0,
+  "kind": "agent",
+  "id": "kimi",
+  "version": "1.0.0",
+  "name": "Kimi Code",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#000000"
+  },
+  "note": "Moonshot AI's coding agent",
+  "order": 30,
+  "protocol": "acp",
+  "places": {
+    "win32": ["~/.local/bin/kimi.exe"],
+    "darwin": ["~/.local/bin/kimi"],
+    "linux": ["~/.local/bin/kimi"]
+  },
+  "args": ["acp"],
+  "minVersion": "1.15.0",
+  "install": "https://moonshotai.github.io/kimi-cli/",
+  "signIn": "kimi login",
+  "sessionApprovals": true,
+  "translations": {
+    "zh": {
+      "Moonshot AI's coding agent": "月之暗面的编程智能体"
+    }
+  }
+}

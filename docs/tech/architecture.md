@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-11-30
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-02
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -40,7 +40,8 @@ apps/desktop/
     assets.ts          images, fonts and sounds the person picks, copied into the project's media/ without
                        overwriting, and the list of what media/ holds
     film/
-      film.ts          film.tsx: start one, bundle it with esbuild on every change; film.md is the agent's skill
+      film.ts          film.tsx: start one, bundle it with esbuild on every change; the agent's skill, read from
+                       the film skill plugin (plugins/skill/film/SKILL.md)
       preview.ts       the oms-preview: scheme the film's page, the Studio's preview scripts, the film's bundle and
                        the project's own files are served on
       serve.ts         those files and their policy, without Electron, for the scheme and for the stills' Chrome
@@ -51,8 +52,12 @@ apps/desktop/
       mix.ts           a film's sounds for the export: each <Sound>'s file found in the project, decoded by ffmpeg
                        and mixed in blocks (ADR 0010, 0017); and each file's waveform for the timeline
       remotion-export.ts  the film written as a Remotion project
-    voice.ts           a line spoken through Azure, ElevenLabs, MiniMax or OpenAI, with its words' times, and the
-                       voices each offers (ADR 0012)
+    voice.ts           a line spoken, the voices offered and a recording transcribed through a voice plugin (ADR 0012,
+                       0028): the settings checked, the key handed to the plugin host, the answer checked
+    plugins/           the Studio's plugins ([plugins](plugins.md)): manifests read and checked, installs into
+                       userData/plugins/ checked against the catalogue (ADR 0029), the gate on what a plugin may
+                       reach, the bridge to its page, and the two hosts that run its code: host.ts (a sandboxed page
+                       each) and chrome-host.ts (oms's headless Chrome)
     narration.ts       a film's lines voiced into the project's voice/, each clip once per voice, model and words
       review.ts        the sampled check before an export: build errors, a size MP4 refuses, layers past the frame,
                        and a draw of the start, each scene's middle, 85 % through each line and the end, in which
@@ -71,10 +76,16 @@ apps/desktop/
   src/preview/         the Studio's preview scripts: core.tsx (React, @motionhub/runtime and the film's player),
                        sound.ts (its sounds through Web Audio), footage.tsx (its recorded clips, <Video>) and
                        pick.ts (pointing at the picture)
-  src/preload/         the typed bridge the renderer calls (contextIsolation on, no Node in the renderer)
+  src/preload/         the typed bridge the renderer calls (contextIsolation on, no Node in the renderer), and a
+                       plugin page's preload, which hands it its one port
+  src/plugin-page/     the Studio's script in a plugin's page: imports the plugin's code and answers the host
   src/shared/          what both sides agree on: StudioApi, the preview bridge's messages, and the interface's
                        messages in Chinese (i18n.ts, translations.ts)
   src/renderer/        React UI
+plugins/               the Studio's plugins, by kind (ADR 0028, [plugins](plugins.md)), apart from the Studio: voice/, an
+                       oms.json and code each; agent/, a coding agent's oms.json each; skill/film/, the agent's skill; and
+                       sdk/, what they and their hosts share; built into apps/desktop/resources/plugins/ by
+                       scripts/build-plugins.mjs
 apps/cli/
   oms.mjs              the `oms` command (`@motionhub/oms`): install the skill, init, check, still, render, player,
                        preview, sound, motion, font, voice
@@ -311,7 +322,7 @@ Two ways out, both from the top bar's Export: an MP4 (above), and, from the menu
 A loop of our own ([ADR 0003](../adr/0003-a-built-in-agent-on-the-persons-own-model.md)): the model is called with the
 conversation and the tools, tool calls are executed in `main`, their results appended, until the model ends its turn.
 
-- **Context** (built): the skill (`film/film.md`: the film's format, how to draw in a motion, how to work) as the system
+- **Context** (built): the skill (the film skill plugin, `plugins/skill/film/SKILL.md`: the film's format, how to draw in a motion, how to work) as the system
   prompt. The agent finds the project's files and
   motions with its tools.
 - **Marks** (built): the person picks an element on the picture, drags out a region, or drags along the timeline's
@@ -319,8 +330,8 @@ conversation and the tools, tool calls are executed in `main`, their results app
   that asks what should change there; a pick can step out to the element around it and back in (`oms:pick`'s `depth`,
   answered with how many `levels` there are). Each mark is the moment (and a stretch's end), the box in fractions of
   the frame, the element picked, if any, and the person's note; they go with the next message (`agent/marks.ts`) as a
-  `<marks>` text describing each by number, with where film.tsx writes its layer or scene, and, for a model that reads
-  images, the frame at each moment photographed with its box outlined in red (`window.__omsMark` draws it on the
+  `<marks>` text describing each by number, with where film.tsx writes its layer or scene, and the frame at each
+  moment photographed with its box outlined in red, since every model the agent runs on reads images (ADR 0031) (`window.__omsMark` draws it on the
   render page; a stretch is shown by its middle). The conversation keeps them in the person's message; the assistant
   panel shows the person's words and each mark with its moment, its note and the frame the model saw.
 - **References** (built): a scene, layer, line, asset, motion or check issue sent with a message
@@ -331,8 +342,7 @@ conversation and the tools, tool calls are executed in `main`, their results app
   the middle of each scene and its end, reporting any error, or each scene with its span, its layers' boxes and its
   lines); `still(time)` (the frame as a picture); `search_motions`, `use_motion`; `ask_person` (one question with up
   to four answers, which ends the turn: the person's answer is their next message). A tool's
-  mistake goes back to the model as a failed result, never as a thrown error. Planned: `shell`, which asks first, and
-  `still` as measured layout in text for a model that does not read images.
+  mistake goes back to the model as a failed result, never as a thrown error. Planned: `shell`, which asks first.
 - **Permissions**: the agent reads anything in the project and writes anything but `.motion-studio/`, `motions/@*/`,
   `node_modules/` and `.git/`, without asking; nothing it has now reaches outside the project.
 - **The conversation** is kept in `.motion-studio/session.json` as the protocol's own messages (thinking blocks
@@ -346,14 +356,16 @@ conversation and the tools, tool calls are executed in `main`, their results app
 
 ## Providers
 
-Two protocols, every provider a preset over one of them:
+Two protocols; every service is reached over one of them, picked from the catalogue of model services or added by its
+address ([model services](model-services.md), [ADR 0031](../adr/0031-a-model-service-is-picked-from-a-catalogue-built-on-models-dev.md)):
 
-| Protocol | Presets |
+| Protocol | Ways in |
 | --- | --- |
-| Anthropic Messages | Anthropic, MiniMax, any compatible server |
-| OpenAI Chat Completions | OpenAI, OpenRouter, DeepSeek, Gemini (its OpenAI-compatible endpoint), Ollama and LM Studio (local), any compatible server |
+| Anthropic Messages | Anthropic, MiniMax (each region and plan), any compatible server |
+| OpenAI Chat Completions | OpenAI, Google Gemini (its OpenAI-compatible endpoint), DeepSeek, Kimi, Qwen and GLM (each region and plan), Volcano Engine, SiliconFlow, OpenRouter, Ollama and LM Studio (local), any compatible server |
 
-- **Both protocols are built.** The conversation is kept in the Messages shape whatever the provider speaks. A Messages
+- **Both protocols are built**, the Studio's own code rather than plugins (ADR 0028). The conversation is kept in the
+  Messages shape whatever the provider speaks. A Messages
   server is called through the official SDK pointed at the provider's address; Anthropic's own API also gets
   server-side refusal fallbacks, `effort: high` and automatic caching of the conversation, and every Messages server
   gets its system prompt marked for caching. A Chat Completions server is called with `fetch` at
@@ -362,10 +374,10 @@ Two protocols, every provider a preset over one of them:
   the answer's text and tool-call fragments are assembled back into a message, `finish_reason` mapped to a stop reason
   (tool calls win over a server that says `stop`), and arguments that are not JSON reach the tool, which refuses them.
   No `max_tokens` is sent, since servers' ceilings differ; a reply cut off at the server's is reported.
-- A provider is `{id, name, protocol, baseUrl, model, images}` in `settings.json` in the app's userData, with the active
-  one. `images` says whether the model reads pictures: without it, a still reaches the model as its caption only. The
-  presets are Anthropic, OpenRouter, OpenAI, DeepSeek, Gemini (its compatible endpoint), MiniMax, Ollama and LM Studio;
-  where a service renames its models often, the model is left for the person to name.
+- A provider is `{id, name, protocol, baseUrl, model, offering?, pictureChecked?}` in `settings.json` in the app's
+  userData, with the active one: `offering` the catalogue's way in it was made from, `pictureChecked` that a model added
+  by its address (or on this machine) answered the picture test. The agent runs only on a model that reads images and
+  calls tools: one its way in lists, or one that named a picture's colour; any other is shown as needing a model.
 - A key is sealed with Electron's `safeStorage` (the OS keychain's secret) and kept as ciphertext in `keys.json` beside
   the settings, opened only for a call, and never sent to the renderer. On Linux without a keyring Electron seals with a
   fixed secret, and Models says so.
@@ -377,10 +389,13 @@ Two protocols, every provider a preset over one of them:
 > Studio's tools, and asks the person for what lies beyond its sandbox (steps 7.1 to 7.3: `harness.ts` for Codex,
 > `codex.ts`, `studio-mcp.ts`, the turn's checkpoint, approval cards, the agent in the composer) and shows where it
 > stands in Models, with Codex's sign-in started from there (7.5). Claude Code answers in the panel the same way,
-> with the Studio's tools and a fixed set of its own (7.4).
+> with the Studio's tools and a fixed set of its own (7.4). Every agent is an agent plugin, and Kimi Code, Antigravity
+> CLI and Gemini CLI are driven through the Agent Client Protocol
+> ([ADR 0030](../adr/0030-a-coding-agent-is-a-plugin-on-a-protocol-the-studio-speaks.md)).
 
-A project's agent is the built-in one (above) or the person's own Claude Code or Codex, each driven through its own
-headless protocol. Everything the person sees of the agent stays the same panel: their message with its marks and
+A project's agent is the built-in one (above) or the person's own coding agent, an agent plugin
+(`plugins/agent/<id>/oms.json`, [plugins](plugins.md)) naming one of the protocols the Studio has built in: Claude
+Code's stream-json, Codex's app-server, or ACP. Everything the person sees of the agent stays the same panel: their message with its marks and
 references, the agent's words, its tool calls folded into lines, the turn's changes and its undo, its questions; what
 changes is who runs the loop.
 
@@ -391,8 +406,12 @@ src/main/agent/
                      Claude Code session the Studio was started from would pass on, which `claude` refuses
   codex.ts           Codex: `codex app-server`, JSON-RPC over stdio, its threads, turns, items and approvals
                      translated into AgentEvent and permission cards
-  harness.ts         finding each CLI where its vendor installs it, its version against the range the Studio speaks,
-                     whether it is signed in, and the one action for each state
+  acp.ts             an ACP agent (`kimi acp`, `agy acp`, `gemini --acp`): its session, the Studio's file service,
+                     its updates translated into AgentEvent and its permission requests into answers or cards
+  rpc.ts             a JSON-RPC child over stdio, one message a line: Codex's app-server and every ACP agent
+  harness.ts         finding each agent where its plugin says its vendor installs it (a program, or an npm install's
+                     script and the node beside it), its version against the plugin's, Claude Code's sign-in, and
+                     the folders an agent's own settings trust
   studio-mcp.ts      the MCP server one session reaches: check, still, search_motions, use_motion, ask_person,
                      over streamable HTTP (JSON answers, no event stream) on 127.0.0.1 at a random port behind a
                      secret path, refusing any request with an Origin, gone when the session ends
@@ -431,6 +450,18 @@ src/main/agent/
   motionhub (`motions/@*/`) are compared with a note taken before it, and whatever changed there is put back and said.
   A motion the Studio's own `use_motion` takes during the turn joins that note as it was taken, so it is kept, and only
   what the agent changed in it afterwards goes back.
+- **ACP** (`acp.ts`): the Studio starts the agent as its plugin says, sends `initialize` declaring `fs/read_text_file`
+  and `fs/write_text_file` and no terminal, then `session/resume` or `session/load` (where the agent offers them) or
+  `session/new`, with the project as `cwd` and the Studio's MCP server as the only one. The skill is an appended
+  `systemPrompt` where the agent offers one, else the first message of a new session. The file service reads inside
+  the project and writes only its writable files. A permission request is answered at once for a Studio tool, a change
+  inside the project's writable files and a read in the project, refused for a change elsewhere, and otherwise put to
+  the person as a card (allow once, deny, and for the session where the plugin says the agent keeps it only for the
+  session). A turn is `session/prompt`; Stop sends `session/cancel` and ends the agent if it has not answered within
+  ten seconds. A turn with no update at all is reported as failed, naming the plugin's sign-in command; a message
+  starting with one of the agent's own commands (`/yolo`) is not sent. Models come from the session's config options
+  or `models` list, kept per agent for Settings. Where the project lies in a folder the agent's own settings trust
+  (the plugin's `trust` files), the first turn says so.
 - **State** in `.motion-studio/agent.json`: which agent the project uses, its session or thread id, and the
   conversation as the panel showed it (the agent keeps its own record in its own form). Switching the agent starts
   the new one's conversation afresh; restoring History starts a new thread. Nothing of the person's sign-in is kept
@@ -464,8 +495,13 @@ panels, built and planned, each a projection of the project:
 - **What usage statistics send** (ADR 0025): people trust the list of events not to grow into their work.
 - **What a motion may replace in the skill** (ADR 0026): its look and timing, never what a film may claim, what must
   be readable or the flash limit; motion authors write their rules on that line.
+- **Where plugin code runs** (ADR 0028): a sandboxed page with only its manifest's hosts and no key, never the main
+  process, for the Studio's own plugins as for any later one. The manifest and the bridge's messages are not a
+  contract yet and may change in any release; [plugins](plugins.md) is how it is built.
+- **Where installed plugins are** (ADR 0029): `userData/plugins/<kind>/<id>/` and `removed.json`, which people's
+  machines hold; and that a plugin runs only if its files match the catalogue the Studio carries.
 
-Cheap to change at any time: every panel, the layout, the skills' wording (within ADR 0026), the presets.
+Cheap to change at any time: every panel, the layout, the skills' wording (within ADR 0026), the catalogue of model services.
 
 ## Order of work
 
@@ -483,7 +519,7 @@ Each step is a vertical slice that runs end to end before the next begins.
    a motion taken from a local copy of the catalogue and its reel played as a film, a turn of the agent against a
    scripted Messages server (write, check, still, reply), a 6 s film exported in about 13 s; a motion's own faces drawn
    in the preview. Not yet: a turn on a real model.
-3. **Every provider**: the Chat Completions protocol, the presets, the keychain, the model picker; the same brief made on
+3. **Every provider**: the Chat Completions protocol, the catalogue of model services, the keychain, the model picker; the same brief made on
    a Claude model, a DeepSeek model and a local model. *Built*, and a turn driven end to end in the app against a
    scripted Chat Completions server (write, check and a still sent back as a picture). Not yet: the same brief on real
    models, which needs their keys and a local model.

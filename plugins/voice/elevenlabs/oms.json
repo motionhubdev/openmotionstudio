@@ -1,0 +1,52 @@
+{
+  "manifest": 0,
+  "kind": "voice",
+  "id": "elevenlabs",
+  "version": "1.0.0",
+  "name": "ElevenLabs",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#000000"
+  },
+  "note": "The most expressive voices; a free plan",
+  "order": 2,
+  "main": "index.js",
+  "hosts": [
+    "api.elevenlabs.io"
+  ],
+  "credential": {
+    "header": "xi-api-key",
+    "env": "ELEVENLABS_API_KEY"
+  },
+  "settings": {
+    "model": {
+      "label": "Model",
+      "pattern": "[A-Za-z0-9_.:-]{1,80}",
+      "optional": true,
+      "placeholder": "eleven_multilingual_v2",
+      "env": "ELEVENLABS_MODEL"
+    }
+  },
+  "capabilities": [
+    "speak",
+    "voices",
+    "transcribe"
+  ],
+  "guide": {
+    "steps": [
+      "Sign in to ElevenLabs; its free plan speaks a monthly allowance.",
+      "Under API Keys, create a key with Text to Speech and Voices allowed."
+    ],
+    "link": "https://elevenlabs.io/app/settings/api-keys",
+    "linkLabel": "Open API Keys"
+  },
+  "translations": {
+    "zh": {
+      "The most expressive voices; a free plan": "表现力丰富的音色，提供免费计划",
+      "Model": "模型",
+      "Sign in to ElevenLabs; its free plan speaks a monthly allowance.": "登录 ElevenLabs，免费计划每月提供一定的语音额度。",
+      "Under API Keys, create a key with Text to Speech and Voices allowed.": "在 API Keys 中创建密钥，并授予 Text to Speech 和 Voices 权限。",
+      "Open API Keys": "打开 API 密钥页面"
+    }
+  }
+}
