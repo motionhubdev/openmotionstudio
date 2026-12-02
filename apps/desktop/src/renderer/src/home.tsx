@@ -32,26 +32,18 @@ import {
   Puzzle,
 } from 'lucide-react';
 import { MAX_BRIEF } from '../../shared/api';
-import type { AgentKind, Agents, Example, LibraryProject, Project, ProjectTask, Providers, VoiceKind, WorkspaceSettings } from '../../shared/api';
+import type { AgentKind, Agents, Example, LibraryProject, Project, ProjectTask, Providers, WorkspaceSettings } from '../../shared/api';
 import { Logo, Wordmark } from './logo';
 import { ServiceMark } from './provider-logo';
 import { InstalledVersion } from './updates';
 import { HelpPage } from './help';
-import { SETTINGS_SECTIONS, Settings, type SettingsSection } from './settings';
+import { SETTINGS_SECTIONS, Settings, type SettingsSection, type SettingsTarget, sectionOf } from './settings';
 import { Select } from './select';
 import { SystemMessage, usePreferences } from './preferences';
 import { reason } from './reason';
 import { timecode } from './preview';
 
 type Page = 'home' | 'projects' | 'templates' | 'help';
-/** What asks for Settings: a section to open on, or one of its panes (a coding agent, a voice provider). */
-/** What Settings opens on: a section, or one coding agent, voice or model service (a provider's id) in it. */
-export type SettingsTarget = { models?: boolean; workspace?: boolean; agent?: AgentKind; voice?: VoiceKind; provider?: string };
-
-/** The section of Settings a request opens on. */
-const sectionOf = (target: SettingsTarget): SettingsSection =>
-  target.agent ? 'agents' : target.voice ? 'voices' : target.models || target.provider ? 'models' : 'general';
-
 /** Each section's icon in Home's sidebar. */
 const SECTION_ICONS = { general: SlidersHorizontal, models: Cpu, agents: TerminalSquare, voices: Mic, plugins: Puzzle } as const;
 
@@ -980,10 +972,7 @@ export function Home({ providers, workspace, tasks, examples, busy, error, revis
                 providers={providers}
                 embedded={setting.section}
                 back={setting.back}
-                agent={setting.target.agent}
-                provider={setting.target.provider}
-                voice={setting.target.voice}
-                workspace={setting.target.workspace}
+                target={setting.target}
                 onChange={onProviders}
                 onClose={() => {
                   setSetting(null);

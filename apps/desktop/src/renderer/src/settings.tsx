@@ -774,27 +774,24 @@ export const SETTINGS_SECTIONS = [
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number][0];
 
+/** What Settings opens on: a section, or one coding agent, voice or model service (a provider's id) in it. */
+export type SettingsTarget = { models?: boolean; workspace?: boolean; agent?: OutsideKind; voice?: VoiceKind; provider?: string };
+
+/** The section a target opens on. */
+export const sectionOf = (target: SettingsTarget): SettingsSection =>
+  target.agent ? 'agents' : target.voice ? 'voices' : target.models || target.provider ? 'models' : 'general';
+
 export function Settings({
   providers,
-  agent,
-  provider,
-  voice,
-  workspace,
-  models,
+  target,
   embedded,
   back = false,
   onChange,
   onClose,
 }: {
   providers: Providers;
-  /** The coding agent to open Models on, rather than the providers. */
-  agent?: OutsideKind;
-  /** The model service (a provider's id) to open Models on. */
-  provider?: string;
-  /** The voice provider to open Models on. */
-  voice?: VoiceKind;
-  workspace?: boolean;
-  models?: boolean;
+  /** What it opens on. */
+  target: SettingsTarget;
   /**
    * The section shown when Settings is one of Home's pages: no header or sidebar of its own, Home's sidebar choosing
    * the section, and leaving by that sidebar asking first about unsaved edits, as leaving by its own would.
@@ -805,6 +802,7 @@ export function Settings({
   onChange(p: Providers): void;
   onClose(): void;
 }) {
+  const { agent, provider, voice, workspace } = target;
   const { t, t: tr, chinese } = usePreferences();
   const page = useRef<HTMLDivElement>(null);
   const dirty = useRef(false);
@@ -864,9 +862,7 @@ export function Settings({
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [agentError, setAgentError] = useState('');
   const [voiceShown, setVoiceShown] = useState<VoiceKind | null>(voice ?? null);
-  const [section, setSection] = useState<SettingsSection>(
-    embedded ?? (agent ? 'agents' : voice ? 'voices' : models || provider ? 'models' : 'general'),
-  );
+  const [section, setSection] = useState<SettingsSection>(() => embedded ?? sectionOf(target));
   // Asked for the workspace, General opens on it: its pane is the last of General's.
   useEffect(() => {
     if (workspace) page.current?.querySelector('.workspace-pane')?.scrollIntoView({ block: 'start' });

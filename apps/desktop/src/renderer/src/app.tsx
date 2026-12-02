@@ -4,7 +4,8 @@
 
 import { Toast } from './toast';
 import { StudioUpdateProvider } from './updates';
-import { Home, type SettingsTarget } from './home';
+import { Home } from './home';
+import { type SettingsTarget } from './settings';
 import { SystemMessage, usePreferences } from './preferences';
 import { useEffect, useState } from 'react';
 import type { Example, HarnessView, Project, ProjectTask, Providers, VoiceKind, WorkspaceSettings } from '../../shared/api';
@@ -98,11 +99,7 @@ function WorkspaceApp() {
   const settingsPage = settings && providers && (
     <Settings
       providers={providers}
-      agent={settings.agent}
-      provider={settings.provider}
-      voice={settings.voice}
-      workspace={settings.workspace}
-      models={settings.models}
+      target={settings}
       onChange={setProviders}
       onClose={() => {
         setSettings(false);
