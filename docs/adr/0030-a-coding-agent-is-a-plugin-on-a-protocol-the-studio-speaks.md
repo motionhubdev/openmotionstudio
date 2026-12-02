@@ -49,11 +49,26 @@ later. Breadth without a driver is not what this decision wants.
   new module. Claude Code and Codex become the first two agent plugins, on their own protocols; their plugin ids are
   `claude` and `codex`, the keys their settings already have on people's machines, so nothing is migrated.
   `AgentKind` becomes `'built-in'` or an installed agent plugin's id.
-- **What an ACP agent gets is the Studio's choice**, as for the other two: the project as `cwd`, the Studio's MCP server
-  as its only one, the film skill as an appended system prompt, the Studio's file service (`fs/*`, inside the project,
-  the protected paths refused as ADR 0008 lists them), no terminal, and each permission it asks a card in the assistant.
-  Answers that would outlive the session (allow always, reject always) are not offered until the Studio can show and
-  revoke them.
+- **What an ACP agent gets is the Studio's choice**, as for the other two:
+  - the project as `cwd`, and the Studio's MCP server (HTTP on 127.0.0.1) as its only one;
+  - the film skill as an appended `systemPrompt` where the agent offers one, and otherwise as the first message of
+    each session, ahead of the person's;
+  - the Studio's file service (`fs/read_text_file`, `fs/write_text_file`): inside the project only, the protected
+    paths ADR 0008 lists refused before anything is written, and each write the Studio makes noted for the turn's
+    checkpoint as it happens;
+  - no terminal.
+- **What it asks is answered as the other two's are.** A call to the Studio's own tools is allowed without a card; any
+  other permission (a command the agent runs itself, a file it means to write) is a card in the assistant with allow
+  once, deny, and allow for this session where the plugin says the agent keeps that answer only for the session; an
+  answer that would outlive the session is never given. A cancelled turn answers what is still asked as cancelled.
+- **The person's words reach it as words.** A message the person sends that begins with one of the agent's own
+  commands (`available_commands_update`, such as Kimi's `/yolo`, which approves everything) is not sent; the first
+  version offers none of an agent's commands.
+- **A turn that says nothing failed.** A turn that ends with no update at all is reported as a failure, with the
+  plugin's sign-in command, since an agent may fail on a lapsed sign-in without saying so. Models come from
+  `session/new` (`configOptions` of category `model`, or the `models` list some agents send) and are chosen
+  through the protocol; usage is shown only when the agent sends `usage_update`. Going on with a session is
+  `session/resume` or `session/load`; the Studio keeps the conversation it draws, since a load need not replay it.
 - **An agent enters the catalogue only once it is shown to keep those rules**: in a real session it writes only through
   the Studio or inside the project, runs no command without asking, stops on cancel, reaches the Studio's tools and
   takes the skill. An agent that cannot be held to them is not offered, however popular.
@@ -64,19 +79,27 @@ later. Breadth without a driver is not what this decision wants.
 - This amends ADR 0008 and the rule in `CLAUDE.md`: the Studio runs no program the person installed but a coding agent
   its catalogue lists and the person chose.
 
-## To settle before this is accepted
+## What the spike found
 
-A spike drives Kimi Code CLI (`kimi acp`, installed on the development machine) through ACP outside the Studio and
-answers:
+A script drove Kimi Code CLI 1.15.0 (`kimi acp`, Windows) as the Studio would: a project folder with one file, a
+one-tool MCP server over HTTP on 127.0.0.1, the client's `fs/*` declared and no terminal, then four turns and a
+second process going on with the session. The decision above already holds what it found:
 
-1. Do `initialize`, `session/new` with an MCP server, `session/prompt`, `session/cancel` and `session/load` or
-   `session/resume` behave as the spec says?
-2. Does it use the client's `fs/*` when offered, or write with its own tools; does it run a command without the
-   terminal capability, and does it ask first?
-3. Which MCP transports does it take (the Studio serves HTTP on 127.0.0.1), and does it offer `systemPrompt`?
-4. How does it say it is not signed in, and how are its models listed and chosen?
-
-The answers rewrite the decision above where they differ, and this record is accepted, or withdrawn.
+- **The protocol is as specified**: JSON-RPC as one JSON object a line over stdio; `initialize` at version 1;
+  `session/new` with the HTTP MCP server (`mcpCapabilities.http`); text, thoughts and tool calls streamed;
+  `session/cancel` answered `cancelled` within 10 ms; `session/load` (`loadSession`) went on with the session and
+  the agent remembered it, but replayed none of it, which the spec requires.
+- **Files went through the Studio.** Reading and writing used `fs/read_text_file` and `fs/write_text_file`, each
+  write after a permission request carrying the diff; a write outside the project was asked for, then refused by the
+  client, and nothing was written.
+- **It has a shell of its own** without the terminal capability, and asked before running it; rejected, nothing ran.
+  It asked before calling the MCP tool too. Its options: approve once, approve for this session, reject.
+- **No `systemPrompt`**, so the skill needs the first-message route; **models** came as a non-standard `models` list
+  (not `configOptions`); **no `usage_update`**; tool calls carried a title but no `kind`, `locations` or
+  `rawInput`.
+- **A lapsed sign-in was silent**: a turn ended `end_turn` with no update while the agent's own log held a 401; the
+  same session worked once its token was refreshed. `authMethods` names `kimi login` as a terminal sign-in.
+- It advertises its own commands, among them `/yolo`, which approves every action from then on.
 
 ## Reason
 
@@ -91,6 +114,8 @@ without a driver.
   one whose agents differ in how much of it they implement.
 - Each agent in the catalogue is a promise to the people who connect it, and its vendor changes it without asking; the
   Studio checks versions as it does for the other two.
+- Agents differ where the spec leaves room (the skill's route, models, replay, usage), so each plugin may need a
+  line saying which way its agent goes, and each change of an agent's version can move it.
 - The Studio's file service is new main-process code that writes into a project on an agent's behalf, and must keep the
   rules the agent's own tools keep under Claude Code and Codex.
 - Settings and the IPC surface move from two named agents to a list.
