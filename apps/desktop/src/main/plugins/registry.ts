@@ -1,56 +1,85 @@
-// The plugins the Studio (or oms) carries, read once at start from their folder: resources/plugins/<kind>/<id>/oms.json,
-// built by scripts/build-plugins.mjs. Nothing here imports a plugin's code: it runs only in a page (host.ts, chrome-host.ts).
-// A plugin whose manifest is refused is left out and said why; the others load.
+// The plugins the Studio (or oms) runs with, each a manifest and its files, held in memory: what was read (and, in the
+// Studio, checked against the catalogue: installs.ts, ADR 0029) is what is served to a page, whatever happens on disk
+// after. Nothing here imports a plugin's code: it runs only in a page (host.ts, chrome-host.ts).
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { realpath } from 'node:fs/promises';
-import { isAbsolute, join, relative } from 'node:path';
+import { join } from 'node:path';
 import type { AnyManifest, ModelManifest, SkillManifest, VoiceManifest } from '../../../../../plugins/sdk/plugin';
 import { readManifest } from './manifest';
 
+/** A plugin as it is read: its manifest, and every file of its folder by its path there (with `/`). */
+export interface Plugin {
+  manifest: AnyManifest;
+  files: Map<string, Buffer>;
+}
+
 export interface Loaded {
-  dir: string;
   plugins: AnyManifest[];
   /** The folders left out, and why. */
   refused: { folder: string; reason: string }[];
-  /** Each skill's text, read with its manifest. */
-  skills: Map<string, string>;
 }
 
-let loaded: Loaded | null = null;
+let loaded: (Loaded & { files: Map<string, Map<string, Buffer>> }) | null = null;
 
-/** Reads every plugin under `dir`, replacing what was read before. */
-export function loadPlugins(dir: string): Loaded {
-  const plugins: AnyManifest[] = [];
+/** Every file under `dir`, by its path there with `/`. A link is refused: a plugin is its own files. */
+export function readFolder(dir: string, prefix = ''): Map<string, Buffer> {
+  const files = new Map<string, Buffer>();
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = prefix + entry.name;
+    if (entry.isSymbolicLink()) throw new Error(`${path} is a link.`);
+    if (entry.isDirectory()) for (const [inner, bytes] of readFolder(join(dir, entry.name), `${path}/`)) files.set(inner, bytes);
+    else if (entry.isFile()) files.set(path, readFileSync(join(dir, entry.name)));
+  }
+  return files;
+}
+
+/** The plugin in `dir`, which must be the folder `<kind>/<id>` names; throws saying what is wrong with it. */
+export function readPluginFolder(dir: string, folder: string): Plugin {
+  const files = readFolder(dir);
+  const json = files.get('oms.json');
+  if (!json) throw new Error(`${folder} has no oms.json.`);
+  const manifest = readManifest(JSON.parse(json.toString('utf8')), folder);
+  if (`${manifest.kind}/${manifest.id}` !== folder) throw new Error(`${folder}/oms.json: its kind and id must be its folder's.`);
+  if (manifest.kind === 'skill' && !files.get(manifest.file)?.toString('utf8').trim()) throw new Error(`${folder}/${manifest.file} is missing or empty.`);
+  return { manifest, files };
+}
+
+/** Every plugin folder under `dir` (`<kind>/<id>/`), read; a folder that cannot be is refused, saying why. */
+export function readPlugins(dir: string): { plugins: Plugin[]; refused: Loaded['refused'] } {
+  const plugins: Plugin[] = [];
   const refused: Loaded['refused'] = [];
-  const skills = new Map<string, string>();
-  for (const kind of existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()) : []) {
-    // A kind's tests sit beside its plugins in the source (plugins/voice/__tests__), never in a build.
-    for (const entry of readdirSync(join(dir, kind.name), { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== '__tests__')) {
+  // The plugins' SDK sits beside them in the source; it is no kind.
+  for (const kind of existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== 'sdk') : []) {
+    // A copy being made (installs.ts) starts with a dot; tests are no plugin.
+    for (const entry of readdirSync(join(dir, kind.name), { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.') && d.name !== '__tests__')) {
       const folder = `${kind.name}/${entry.name}`;
       try {
-        const manifest = readManifest(JSON.parse(readFileSync(join(dir, folder, 'oms.json'), 'utf8')), folder);
-        if (manifest.kind !== kind.name || manifest.id !== entry.name) throw new Error(`${folder}/oms.json: its kind and id must be its folder's.`);
-        if (manifest.kind === 'skill') {
-          const text = readFileSync(join(dir, folder, manifest.file), 'utf8');
-          if (!text.trim()) throw new Error(`${folder}/${manifest.file} is empty.`);
-          skills.set(manifest.id, text);
-        }
-        plugins.push(manifest);
+        plugins.push(readPluginFolder(join(dir, folder), folder));
       } catch (error) {
         refused.push({ folder, reason: error instanceof Error ? error.message : String(error) });
       }
     }
   }
+  return { plugins, refused };
+}
+
+/** The plugins to run with, replacing any before. */
+export function usePlugins(plugins: Plugin[], refused: Loaded['refused'] = []): Loaded {
   // A skill has no place in a list: it is read by its id.
   const order = (p: AnyManifest) => ('order' in p ? p.order : 0);
-  plugins.sort((a, b) => order(a) - order(b) || a.id.localeCompare(b.id));
-  loaded = { dir, plugins, refused, skills };
+  const sorted = [...plugins].sort((a, b) => order(a.manifest) - order(b.manifest) || a.manifest.id.localeCompare(b.manifest.id));
+  loaded = { plugins: sorted.map((p) => p.manifest), refused, files: new Map(sorted.map((p) => [`${p.manifest.kind}/${p.manifest.id}`, p.files])) };
   return loaded;
 }
 
-function current(): Loaded {
-  if (!loaded) throw new Error('The plugins have not been read: loadPlugins runs at start.');
+/** Reads every plugin under `dir` and runs with them: oms's packed plugins, and the tests' from source. */
+export function loadPlugins(dir: string): Loaded {
+  const { plugins, refused } = readPlugins(dir);
+  return usePlugins(plugins, refused);
+}
+
+function current() {
+  if (!loaded) throw new Error('The plugins have not been read: they are read at start.');
   return loaded;
 }
 
@@ -70,32 +99,22 @@ export function requireVoice(id: unknown): VoiceManifest {
   return found;
 }
 
+/** The skills, by id. */
+export const skillPlugins = (): SkillManifest[] => current().plugins.filter((p): p is SkillManifest => p.kind === 'skill');
+
 /** The skill `id`'s text, as its plugin holds it. */
 export function skill(id: string): string {
-  const text = current().skills.get(id);
+  const found = skillPlugins().find((p) => p.id === id);
+  const text = found && pluginBytes(found, found.file)?.toString('utf8');
   if (text === undefined) throw new Error(`The Studio has no skill ${id}: its plugin is missing or was refused (main.log says why).`);
   return text;
 }
 
-/** The skills, by id. */
-export const skillPlugins = (): SkillManifest[] => current().plugins.filter((p): p is SkillManifest => p.kind === 'skill');
-
-
 /** The voices that transcribe a person's own recording, in their order. */
 export const transcribers = (): VoiceManifest[] => voicePlugins().filter((p) => p.capabilities.includes('transcribe'));
 
-/** The folder a plugin's files are in. */
-export const pluginFolder = (plugin: Pick<AnyManifest, 'kind' | 'id'>): string => join(current().dir, plugin.kind, plugin.id);
-
-/** `name` in the plugin's folder, as its real path, or null if it is not there or leads out of the folder. */
-export async function pluginFile(plugin: VoiceManifest, name: string): Promise<string | null> {
-  try {
-    const root = await realpath(pluginFolder(plugin));
-    const file = await realpath(join(root, name));
-    const rel = relative(root, file);
-    return rel && !rel.startsWith('..') && !isAbsolute(rel) ? file : null;
-  } catch {
-    return null;
-  }
+/** The file `name` of a plugin, as it was read, or null if the plugin has none by that name. */
+export function pluginBytes(plugin: Pick<AnyManifest, 'kind' | 'id'>, name: string): Buffer | null {
+  if (name.split('/').some((part) => !part || part === '.' || part === '..')) return null;
+  return current().files.get(`${plugin.kind}/${plugin.id}`)?.get(name) ?? null;
 }
-

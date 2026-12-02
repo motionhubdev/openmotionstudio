@@ -1,0 +1,18 @@
+{
+  "manifest": 0,
+  "kind": "model",
+  "id": "qwen",
+  "version": "1.0.0",
+  "name": "Qwen",
+  "note": "Chat Completions",
+  "order": 11,
+  "protocol": "openai",
+  "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+  "model": "",
+  "images": false,
+  "translations": {
+    "zh": {
+      "Chat Completions": "Chat Completions"
+    }
+  }
+}

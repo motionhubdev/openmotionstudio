@@ -10,7 +10,7 @@ import { fromBase64, pack, toBase64, unpack, type HostMessage } from '../../../.
 import { Bridge, type HostSocket } from '../bridge';
 import { Gate } from '../gate';
 import { checkSettings, readManifest } from '../manifest';
-import { loadPlugins, modelPresets, pluginFile, skill, skillPlugins, voicePlugin, voicePlugins } from '../registry';
+import { loadPlugins, modelPresets, pluginBytes, skill, skillPlugins, voicePlugin, voicePlugins } from '../registry';
 
 const source = fileURLToPath(new URL('../../../../../../plugins/', import.meta.url));
 const minimaxJson = () => JSON.parse(readFileSync(`${source}voice/minimax/oms.json`, 'utf8')) as Record<string, unknown>;
@@ -35,6 +35,10 @@ describe('the manifests', () => {
       ['MiniMax', 'anthropic', 'https://api.minimax.io/anthropic'],
       ['Ollama', 'openai', 'http://localhost:11434/v1'],
       ['LM Studio', 'openai', 'http://localhost:1234/v1'],
+      // Offered, not installed by default (catalogue.json).
+      ['Kimi', 'openai', 'https://api.moonshot.cn/v1'],
+      ['Qwen', 'openai', 'https://dashscope.aliyuncs.com/compatible-mode/v1'],
+      ['GLM', 'openai', 'https://open.bigmodel.cn/api/paas/v4'],
       ['Custom', 'openai', 'https://'],
     ]);
   });
@@ -97,10 +101,10 @@ describe('the manifests', () => {
 });
 
 describe('a plugin’s files', () => {
-  it('are served from its own folder only', async () => {
+  it('are served from what was read of its own folder only', () => {
     const minimax = voicePlugin('minimax')!;
-    expect((await pluginFile(minimax, 'oms.json'))?.replaceAll('\\', '/')).toMatch(/\/voice\/minimax\/oms\.json$/);
-    for (const name of ['../azure/oms.json', '../../voice/azure/oms.json', '', 'missing.js']) expect(await pluginFile(minimax, name)).toBeNull();
+    expect(JSON.parse(pluginBytes(minimax, 'oms.json')!.toString('utf8')).id).toBe('minimax');
+    for (const name of ['../azure/oms.json', '../../voice/azure/oms.json', '', 'a//b', './oms.json', 'missing.js']) expect(pluginBytes(minimax, name)).toBeNull();
   });
 });
 

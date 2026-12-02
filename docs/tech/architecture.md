@@ -54,9 +54,10 @@ apps/desktop/
       remotion-export.ts  the film written as a Remotion project
     voice.ts           a line spoken, the voices offered and a recording transcribed through a voice plugin (ADR 0012,
                        0028): the settings checked, the key handed to the plugin host, the answer checked
-    plugins/           the Studio's plugins ([plugins](plugins.md)): manifests read and checked, the gate on what a
-                       plugin may reach, the bridge to its page, and the two hosts that run its code: host.ts (a
-                       sandboxed page each) and chrome-host.ts (oms's headless Chrome)
+    plugins/           the Studio's plugins ([plugins](plugins.md)): manifests read and checked, installs into
+                       userData/plugins/ checked against the catalogue (ADR 0029), the gate on what a plugin may
+                       reach, the bridge to its page, and the two hosts that run its code: host.ts (a sandboxed page
+                       each) and chrome-host.ts (oms's headless Chrome)
     narration.ts       a film's lines voiced into the project's voice/, each clip once per voice, model and words
       review.ts        the sampled check before an export: build errors, a size MP4 refuses, layers past the frame,
                        and a draw of the start, each scene's middle, 85 % through each line and the end, in which
@@ -479,6 +480,8 @@ panels, built and planned, each a projection of the project:
 - **Where plugin code runs** (ADR 0028): a sandboxed page with only its manifest's hosts and no key, never the main
   process, for the Studio's own plugins as for any later one. The manifest and the bridge's messages are not a
   contract yet and may change in any release; [plugins](plugins.md) is how it is built.
+- **Where installed plugins are** (ADR 0029): `userData/plugins/<kind>/<id>/` and `removed.json`, which people's
+  machines hold; and that a plugin runs only if its files match the catalogue the Studio carries.
 
 Cheap to change at any time: every panel, the layout, the skills' wording (within ADR 0026), the presets.
 

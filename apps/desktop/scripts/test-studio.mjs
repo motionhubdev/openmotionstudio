@@ -37,6 +37,7 @@ app.on('browser-window-created', (_, win) => { win.show = () => {}; win.focus = 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(fn, label) { for (let i=0;i<160;i++) { const value = await fn(); if(value) return value; await sleep(100); } throw Error('Timed out: '+label); }
 const js = (wc, source) => wc.executeJavaScript(source, true);
+const has = (wc, selector) => js(wc, '!!document.querySelector('+JSON.stringify(selector)+')');
 const click = async (wc, selector) => { await js(wc, 'document.querySelector('+JSON.stringify(selector)+')?.click()'); await sleep(120); };
 const text = wc => js(wc, 'document.body.innerText');
 // The first run's headline sets its second phrase on a line of its own, so it is read as one line of text.
@@ -67,7 +68,10 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
     assert((await text(home)).includes('继续创作'),'library missing after restart');
     assert.equal(await js(home,'document.documentElement.dataset.theme'),'dark');
     assert((await js(home,'window.studio.providers()')).providers.some(p=>p.model==='qa-local-model'));
-    pass('restart preserves completed onboarding, library, preferences and providers'); app.exit(0); return;
+    pass('restart preserves completed onboarding, library, preferences and providers');
+    assert((await js(home,'window.studio.providers()')).presets.some(p=>p.id==='kimi'),'an installed preset was not kept');
+    assert(!(await js(home,'window.studio.voicePlugins()')).some(p=>p.id==='azure'),'an uninstalled voice came back');
+    pass('restart keeps the plugins installed and uninstalled'); app.exit(0); return;
   }
   assert.equal((await firstRun(home)).replace(/ /g,''),'准备好，开始第一个视频。');
   assert((await text(home)).includes('界面偏好')); pass('first-run onboarding');
@@ -186,6 +190,20 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await button(home,'模型服务','.home-nav ');
   assert.equal(await js(home,'document.querySelector(".provider-form input[type=text]").value'),'Ollama');
   pass('discard navigation restores saved form');
+  // Settings → Plugins (ADR 0029): a preset installed, a voice uninstalled, by the install mechanism, in userData.
+  await button(home,'插件','.home-nav ');
+  await until(()=>has(home,'[data-plugin="model/kimi"] [data-action="install"]'),'Kimi offered');
+  await click(home,'[data-plugin="model/kimi"] [data-action="install"]');
+  await until(()=>has(home,'[data-plugin="model/kimi"] [data-action="uninstall"]'),'Kimi installed');
+  assert((await js(home,'window.studio.providers()')).presets.some(p=>p.id==='kimi'),'an installed preset is not offered for a provider');
+  await click(home,'[data-plugin="voice/azure"] [data-action="uninstall"]');
+  await until(()=>has(home,'[data-plugin="voice/azure"] [data-action="install"]'),'Azure uninstalled');
+  assert(!(await js(home,'window.studio.voicePlugins()')).some(p=>p.id==='azure'),'an uninstalled voice is still spoken through');
+  assert(!(await has(home,'[data-plugin="skill/film"] button')),'the required skill offers an action');
+  await fs.access(path.join(temp,'user-data','plugins','model','kimi','oms.json'));
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(temp,'user-data','plugins','removed.json'),'utf8')),['voice/azure']);
+  await shot(home,'plugins');
+  pass('Settings installs a preset and uninstalls a voice into userData');
   pass('all settings pages at minimum window size');
   win.setSize(1440,900); await button(home,'首页','.home-nav ');
   assert(await js(home,'!!document.querySelector(".home-project.featured") && !document.querySelector(".home-projects.list")'),'library layout leaked into home');

@@ -23,6 +23,7 @@ import {
   type ProjectTask,
   type TurnUsage,
   type VoicedFilm,
+  type PluginListing,
   applyEvent,
   ofPicture,
   REFERENCE_EXTENSIONS,
@@ -58,6 +59,7 @@ import { filePeaks, soundPeaks } from './film/mix';
 import { voiceFilm } from './narration';
 import { speak, voicesOf } from './voice';
 import { voicePlugins } from './plugins/registry';
+import { pluginInstalls } from './plugins/installs';
 import { EXAMPLES } from './examples';
 import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
@@ -892,6 +894,22 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     });
     handle(CHANNELS.voices, () => providers().voices());
     handle(CHANNELS.voicePlugins, () => voicePlugins());
+    // The plugins (ADR 0029): what the Studio offers, installed or not; a voice set up says so, for the person to confirm.
+    const listing = async (): Promise<PluginListing[]> => {
+      const setUp = new Set((await providers().voices()).map((v) => v.kind));
+      return pluginInstalls().listing().map((p) => ({ ...p, setUp: p.kind === 'voice' && setUp.has(p.id) }));
+    };
+    handle(CHANNELS.plugins, () => listing());
+    handle(CHANNELS.installPlugin, async (_event, kind: unknown, id: unknown) => {
+      pluginInstalls().install(kind, id);
+      return listing();
+    });
+    handle(CHANNELS.uninstallPlugin, async (_event, kind: unknown, id: unknown) => {
+      // A voice leaves with its settings and its key: none is left behind for a voice the Studio no longer has.
+      if (kind === 'voice' && (await providers().voices()).some((v) => v.kind === id)) await providers().removeVoice(id);
+      pluginInstalls().uninstall(kind, id);
+      return listing();
+    });
     handle(CHANNELS.saveVoice, (_event, input: unknown) => providers().saveVoice(input));
     handle(CHANNELS.removeVoice, (_event, kind: unknown) => providers().removeVoice(kind));
     handle(CHANNELS.voiceChoices, async (_event, input: unknown) => {

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "name": "Custom",
   "note": "Any compatible server",
-  "order": 9,
+  "order": 99,
   "protocol": "openai",
   "baseUrl": "https://",
   "model": "",

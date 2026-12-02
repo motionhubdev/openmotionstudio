@@ -11,7 +11,7 @@ import type { HostMessage, VoiceManifest } from '../../../../../plugins/sdk/plug
 import { openChrome, type Pipe } from '../film/chrome';
 import { Bridge, type HostSocket, type PluginHost } from './bridge';
 import { Gate } from './gate';
-import { pluginFile } from './registry';
+import { pluginBytes } from './registry';
 
 /** How long Chrome is kept after the last call: oms runs one command, and waits for nothing it left open. */
 const IDLE_MS = 5_000;
@@ -142,9 +142,11 @@ export class ChromePluginHost implements PluginHost {
       if (url.origin === origin) {
         const policy = { name: 'content-security-policy', value: `default-src 'none'; script-src ${origin}; connect-src https:; base-uri 'none'; form-action 'none'` };
         if (url.pathname === '/') return void (await fulfil(200, [{ name: 'content-type', value: 'text/html' }, policy], '<!doctype html><meta charset="utf-8"><title>Plugin</title><script type="module" src="host.js"></script>'));
-        const file = url.pathname === '/host.js' ? join(this.scripts, 'host.js') : await pluginFile(plugin, decodeURIComponent(url.pathname.slice(1)));
-        if (!file || !/\.(js|json)$/.test(file)) return void (await fulfil(404, [], 'Not found'));
-        return void (await fulfil(200, [{ name: 'content-type', value: file.endsWith('.js') ? 'text/javascript' : 'application/json' }, policy], await readFile(file)));
+        // oms's own script from its package; the plugin's files as they were read, from memory.
+        const name = decodeURIComponent(url.pathname.slice(1));
+        const bytes = name === 'host.js' ? await readFile(join(this.scripts, 'host.js')).catch(() => null) : pluginBytes(plugin, name);
+        if (!bytes || !/\.(js|json)$/.test(name)) return void (await fulfil(404, [], 'Not found'));
+        return void (await fulfil(200, [{ name: 'content-type', value: name.endsWith('.js') ? 'text/javascript' : 'application/json' }, policy], bytes));
       }
       if (request.method === 'OPTIONS') return void (await fulfil(204, [], ''));
       const decision = gate.decide(request.method, request.url);

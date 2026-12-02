@@ -11,6 +11,7 @@ import { Select } from './select';
 import { ArrowLeft, Check, ExternalLink, Folder, KeyRound, Loader, Plus, RefreshCw, Volume2 } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import type {
+  PluginListing,
   AgentModel,
   AgentSettings,
   Agents,
@@ -621,12 +622,116 @@ function GeneralPane() {
   );
 }
 
+/** What each kind of plugin is called in the list. */
+const PLUGIN_KINDS: [PluginListing['kind'], string][] = [
+  ['voice', 'Voice Services'],
+  ['model', 'Model presets'],
+  ['skill', 'Skills'],
+];
+
+/**
+ * The plugins the Studio offers (ADR 0029): installed ones and the rest, each installed or uninstalled by the mechanism a
+ * downloaded plugin will use. A voice the person set up is uninstalled with its settings and key once they confirm; a
+ * required plugin is part of the Studio. `onChanged` hears that the Studio's plugins changed, for what Settings shows.
+ */
+function PluginsPane({ onChanged }: { onChanged(): void }) {
+  const { t: tr, chinese } = usePreferences();
+  const [plugins, setPlugins] = useState<PluginListing[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<PluginListing | null>(null);
+  useEffect(() => {
+    let live = true;
+    const read = () => window.studio.plugins().then((found) => live && setPlugins(found), (e) => live && setError(reason(e)));
+    void read();
+    const stop = window.studio.onSettingsChanged(() => void read());
+    return () => {
+      live = false;
+      stop();
+    };
+  }, []);
+  async function act(plugin: PluginListing, install: boolean) {
+    setConfirm(null);
+    setBusy(`${plugin.kind}/${plugin.id}`);
+    setError(null);
+    try {
+      setPlugins(await (install ? window.studio.installPlugin(plugin.kind, plugin.id) : window.studio.uninstallPlugin(plugin.kind, plugin.id)));
+      onChanged();
+    } catch (e) {
+      setError(reason(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+  const text = (plugin: PluginListing, words: string) => (chinese && plugin.translations[words]) || words;
+  return (
+    <div className="provider-form agent-pane plugins-pane">
+      <div className="panel-head">
+        <h2><Translated text="Plugins" /></h2>
+      </div>
+      <p className="note"><Translated text="Install what the Studio offers, or uninstall what you do not use. A plugin's code runs apart from your projects and reaches only its own service." /></p>
+      {error && <p className="error" role="alert"><SystemMessage text={error} error /></p>}
+      {!plugins ? (
+        !error && <p className="note"><Loader size={12} className="spin" /> <Translated text="Loading plugins…" /></p>
+      ) : (
+        PLUGIN_KINDS.map(([kind, label]) => {
+          const ofKind = plugins.filter((p) => p.kind === kind);
+          if (!ofKind.length) return null;
+          return (
+            <section key={kind} className="plugin-kind" aria-label={tr(label)}>
+              <h3>{tr(label)}</h3>
+              <ul>
+                {ofKind.map((plugin) => {
+                  const name = `${plugin.kind}/${plugin.id}`;
+                  return (
+                    <li key={name} className="plugin-row" data-plugin={name}>
+                      <span className="who">
+                        <strong>{plugin.name}</strong>
+                        <span className="mono">{plugin.note ? `${text(plugin, plugin.note)} · ` : ''}{plugin.version}</span>
+                      </span>
+                      {plugin.required ? (
+                        <span className="hint">{tr('Part of the Studio')}</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className={plugin.installed ? 'quiet' : 'button'}
+                          disabled={busy !== null}
+                          data-action={plugin.installed ? 'uninstall' : 'install'}
+                          onClick={() => (plugin.installed && plugin.setUp ? setConfirm(plugin) : void act(plugin, !plugin.installed))}
+                        >
+                          {busy === name && <Loader size={14} className="spin" />}
+                          {plugin.installed ? tr('Uninstall') : tr('Install')}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })
+      )}
+      {confirm && (
+        <Dialog label={tr('Uninstall {0}?', { 0: confirm.name })} onClose={() => setConfirm(null)}>
+          <h2>{tr('Uninstall {0}?', { 0: confirm.name })}</h2>
+          <p>{tr('Its settings and its key are removed with it. A film that speaks in one of its voices keeps the speech it has, and cannot be voiced again until you choose another voice or install {0} again.', { 0: confirm.name })}</p>
+          <div className="actions">
+            <button type="button" className="quiet" onClick={() => setConfirm(null)}>{tr('Cancel')}</button>
+            <button type="button" className="button primary" data-action="confirm-uninstall" onClick={() => void act(confirm, false)}>{tr('Uninstall')}</button>
+          </div>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
 /** Settings' sections, in the order a sidebar lists them. */
 export const SETTINGS_SECTIONS = [
   ['general', 'General'],
   ['agents', 'Local Agents'],
   ['models', 'Model Providers'],
   ['voices', 'Voice Services'],
+  ['plugins', 'Plugins'],
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number][0];
 
@@ -937,6 +1042,9 @@ export function Settings({
             <UpdateSettings />
             <WorkspacePane key={reload} />
           </>
+        ) : section === 'plugins' ? (
+          // A preset or a voice installed or uninstalled: the providers' presets and the voices are read again.
+          <PluginsPane onChanged={() => { setReload((n) => n + 1); void window.studio.providers().then(onChange, () => {}); }} />
         ) : <>
         <div className="settings-services">
           {section === 'models' && <>

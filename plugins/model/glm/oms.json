@@ -1,0 +1,18 @@
+{
+  "manifest": 0,
+  "kind": "model",
+  "id": "glm",
+  "version": "1.0.0",
+  "name": "GLM",
+  "note": "Chat Completions",
+  "order": 12,
+  "protocol": "openai",
+  "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
+  "model": "",
+  "images": false,
+  "translations": {
+    "zh": {
+      "Chat Completions": "Chat Completions"
+    }
+  }
+}

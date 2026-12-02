@@ -57,7 +57,13 @@ const api = {
   libraryAction: async (path: string, action: string) => { if (action === 'remove') library = library.filter(project => project.path !== path); },
   currentProject: async () => editor ? {name: 'English project name', path: '/test', film: true, display: '/test'} : null,
   providers: async () => providers, workspace: async () => ({path: '/English/workspace'}),
-  agents: async () => structuredClone(agents), voices: async () => [], voicePlugins: async () => [azure, elevenlabs, minimax, openai], systemStartup: async () => ({supported: false, enabled: false}),
+  agents: async () => structuredClone(agents), voices: async () => [], voicePlugins: async () => [azure, elevenlabs, minimax, openai],
+  // The plugins as the main process lists them (ADR 0029): the voices installed, a preset offered, the skill required.
+  plugins: async () => [
+    ...[azure, elevenlabs, minimax, openai].map((p) => ({ kind: 'voice', id: p.id, name: p.name, note: p.note, version: p.version, installed: true, required: false, setUp: false, translations: p.translations.zh })),
+    { kind: 'model', id: 'kimi', name: 'Kimi', note: 'Chat Completions', version: '1.0.0', installed: false, required: false, setUp: false, translations: {} },
+    { kind: 'skill', id: 'film', name: 'Film', note: null, version: '1.0.0', installed: true, required: true, setUp: false, translations: {} },
+  ], systemStartup: async () => ({supported: false, enabled: false}),
   tasks: async () => [],
   examples: async () => [{id:'data', name:'A story in numbers', title:'SMALL STEPS. BIG CHANGE.', line:'Turn a change into a clear visual.', seconds:7}],
   lastBuild: async () => null, projectUsage: async () => null,
@@ -104,6 +110,8 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   assert(text().includes('测试连接') && text().includes('English provider name') && text().includes('模型支持图像'), 'Provider labels or user name changed');
   await nav('语音服务');
   assert(text().includes('在 Azure 门户创建语音资源') && text().includes('获取音色列表'), 'Voice help not localized');
+  await nav('插件');
+  assert(text().includes('模型预设') && text().includes('OpenMotionStudio 内置') && text().includes('安装') && text().includes('卸载') && text().includes('自然的中文音色'), 'Plugins page not localized');
   await nav('本地 Agent');
   const logo = document.querySelector<HTMLImageElement>('.provider-row img.agent-logo');
   assert(logo, 'Missing bundled agent artwork');

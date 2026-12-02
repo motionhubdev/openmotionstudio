@@ -378,6 +378,44 @@ button.status:hover {
   margin-top: 8px;
 }
 
+/* Settings → Plugins: a list a kind, each plugin a row with its name, note and version, and its action. */
+.plugins-pane .plugin-kind h3 {
+  margin: 18px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.plugins-pane .plugin-kind ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.plugins-pane .plugin-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.plugins-pane .plugin-row .who {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.plugins-pane .plugin-row .who .mono {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The workspace: panels on the ground, the film on ink. */
 
 .project {

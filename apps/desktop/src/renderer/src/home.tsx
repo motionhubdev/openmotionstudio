@@ -29,6 +29,7 @@ import {
   Sun,
   Volume2,
   VolumeX,
+  Puzzle,
 } from 'lucide-react';
 import { MAX_BRIEF } from '../../shared/api';
 import type { AgentKind, Agents, Example, LibraryProject, Project, ProjectTask, Providers, VoiceKind, WorkspaceSettings } from '../../shared/api';
@@ -51,7 +52,7 @@ const sectionOf = (target: SettingsTarget): SettingsSection =>
   target.agent ? 'agents' : target.voice ? 'voices' : target.models ? 'models' : 'general';
 
 /** Each section's icon in Home's sidebar. */
-const SECTION_ICONS = { general: SlidersHorizontal, models: Cpu, agents: TerminalSquare, voices: Mic } as const;
+const SECTION_ICONS = { general: SlidersHorizontal, models: Cpu, agents: TerminalSquare, voices: Mic, plugins: Puzzle } as const;
 
 /**
  * Each template's film as the Studio's own export drew it, and its poster frame (scripts/render-templates.mjs, run by

@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import type { HostMessage, VoiceManifest } from '../../../../../plugins/sdk/plugin';
 import { Bridge, type HostSocket, type PluginHost } from './bridge';
 import { Gate } from './gate';
-import { pluginFile } from './registry';
+import { pluginBytes } from './registry';
 
 export const PLUGIN_SCHEME = 'oms-plugin';
 
@@ -180,13 +180,11 @@ export class ElectronPluginHost implements PluginHost {
       if (`${url.protocol}//${url.host}` !== origin) return new Response('Not found', { status: 404 });
       const policy = `default-src 'none'; script-src ${origin}; connect-src https:; base-uri 'none'; form-action 'none'`;
       if (url.pathname === '/') return new Response(PAGE, { headers: { 'content-type': 'text/html', 'content-security-policy': policy } });
-      const file = url.pathname === '/host.js' ? join(this.scripts, 'host.js') : await pluginFile(plugin, decodeURIComponent(url.pathname.slice(1)));
-      if (!file || !/\.(js|json)$/.test(file)) return new Response('Not found', { status: 404 });
-      try {
-        return new Response(await readFile(file), { headers: { 'content-type': file.endsWith('.js') ? 'text/javascript' : 'application/json', 'content-security-policy': policy } });
-      } catch {
-        return new Response('Not found', { status: 404 });
-      }
+      // The Studio's own script from its resources; the plugin's files as they were read and checked, from memory.
+      const name = decodeURIComponent(url.pathname.slice(1));
+      const bytes = name === 'host.js' ? await readFile(join(this.scripts, 'host.js')).catch(() => null) : pluginBytes(plugin, name);
+      if (!bytes || !/\.(js|json)$/.test(name)) return new Response('Not found', { status: 404 });
+      return new Response(bytes, { headers: { 'content-type': name.endsWith('.js') ? 'text/javascript' : 'application/json', 'content-security-policy': policy } });
     });
     ses.protocol.handle('https', async (request) => {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });

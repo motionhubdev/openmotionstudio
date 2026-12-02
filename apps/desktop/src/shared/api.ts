@@ -108,6 +108,23 @@ export interface AgentSettings {
 /** A voice provider a film's lines can be spoken through (ADR 0012): a voice plugin's id (ADR 0028), as `azure`. */
 export type VoiceKind = string;
 
+/** A plugin as Settings lists it (ADR 0029). */
+export interface PluginListing {
+  kind: 'voice' | 'model' | 'skill';
+  id: string;
+  /** A product name, never translated. */
+  name: string;
+  /** What it is for, in English; the manifest's Chinese is the renderer's to show (pluginText). */
+  note: string | null;
+  version: string;
+  installed: boolean;
+  /** The Studio needs it: it cannot be uninstalled. */
+  required: boolean;
+  /** A voice the person set up, whose settings and key go with it. */
+  setUp: boolean;
+  translations: Record<string, string>;
+}
+
 /** A voice provider as Models shows it: what is set, never its key, only whether one is. */
 export interface VoiceView {
   kind: VoiceKind;
@@ -729,6 +746,12 @@ export interface StudioApi {
   voices(): Promise<VoiceView[]>;
   /** The voice providers the Studio speaks through: its voice plugins' manifests, in their order (ADR 0028). */
   voicePlugins(): Promise<VoiceManifest[]>;
+  /** The plugins the Studio offers, and which are installed (ADR 0029). */
+  plugins(): Promise<PluginListing[]>;
+  /** Installs a plugin the Studio offers: its files copied and checked; then every window hears of it. */
+  installPlugin(kind: PluginListing['kind'], id: string): Promise<PluginListing[]>;
+  /** Uninstalls a plugin, a voice with its settings and key; a required one is refused. */
+  uninstallPlugin(kind: PluginListing['kind'], id: string): Promise<PluginListing[]>;
   /** Sets a voice provider up or changes it; a key, when given, replaces the stored one. */
   saveVoice(input: VoiceInput): Promise<VoiceView[]>;
   removeVoice(kind: VoiceKind): Promise<VoiceView[]>;
@@ -807,6 +830,9 @@ export const CHANNELS = {
   soundPeaks: 'film:sound-peaks',
   voices: 'voices:list',
   voicePlugins: 'voices:plugins',
+  plugins: 'plugins:list',
+  installPlugin: 'plugins:install',
+  uninstallPlugin: 'plugins:uninstall',
   saveVoice: 'voices:save',
   removeVoice: 'voices:remove',
   voiceChoices: 'voices:choices',

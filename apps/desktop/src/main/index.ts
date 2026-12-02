@@ -21,7 +21,7 @@ import { usageFile } from './usage';
 import { WebContentsView } from 'electron';
 import { log, logFailure } from './log';
 import { ElectronPluginHost } from './plugins/host';
-import { loadPlugins } from './plugins/registry';
+import { PluginInstalls, useInstalls } from './plugins/installs';
 import { usePluginHost } from './voice';
 import { count, useStatistics } from './statistics';
 
@@ -185,6 +185,7 @@ function broadcast(event: typeof EVENTS.preferences | typeof EVENTS.settings, fr
 }
 const SETTINGS_CHANNELS: string[] = [
   CHANNELS.saveProvider, CHANNELS.removeProvider, CHANNELS.activateProvider, CHANNELS.saveAgentSettings, CHANNELS.saveVoice, CHANNELS.removeVoice,
+  CHANNELS.installPlugin, CHANNELS.uninstallPlugin,
 ];
 
 function showHome(): void {
@@ -561,10 +562,9 @@ async function startControl(): Promise<void> {
 }
 
 registerPreviewScheme();
-// The Studio's plugins (ADR 0028): read once, each run in its own sandboxed page when first called (plugins/host.ts).
+// The Studio's plugins (ADR 0028, 0029): its catalogue in its resources, installed into userData when the app is ready,
+// each code plugin run in its own sandboxed page when first called (plugins/host.ts).
 const pluginDir = join(app.getAppPath(), 'resources', 'plugins');
-const plugins = loadPlugins(pluginDir);
-for (const { folder, reason } of plugins.refused) log('plugins.refused', { folder, reason });
 const pluginHost = new ElectronPluginHost(pluginDir, (line) => log('plugins.page', { line }));
 usePluginHost(pluginHost);
 allowSoftwareWebGL();
@@ -590,6 +590,10 @@ if (!primary) {
     if (!quitting && !installingUpdate) void shutdown(() => app.quit());
   });
   void app.whenReady().then(async () => {
+    // The plugins, before anything asks for one: the Studio's own made current, the installed ones checked and run with.
+    const installs = new PluginInstalls(pluginDir, join(app.getPath('userData'), 'plugins'), log);
+    installs.start();
+    useInstalls(installs);
     // Anonymous usage statistics (ADR 0025): a packaged build alone, and only while the person shares them.
     useStatistics({
       enabled: async () => app.isPackaged && (await providers().preferences()).shareUsageStatistics !== false,

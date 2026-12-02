@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-01 — Settings installs and uninstalls plugins
+
+- **What:** The Studio's voices (Azure, ElevenLabs, MiniMax, OpenAI), model presets and the film skill are its own plugins (ADR 0028), installed into `userData/plugins/` from the catalogue the Studio carries and checked against its digests at every start (ADR 0029). Settings → Plugins installs and uninstalls them; three presets are offered and not installed by default: Kimi, Qwen and GLM. The model protocols stay the Studio's own code.
+- **Why:** So a voice or a provider can be added or removed without a new feature in the Studio, by the mechanism a plugin downloaded later will use.
+- **Breaking:** None: the first start installs every plugin v0.1 had built in, and `settings.json` and `keys.json` keep their shape. Uninstalling a voice that was set up removes its settings and key, after asking.
+- **Upgrade:** Nothing. Deleting `userData/plugins/` puts the Studio's own plugins back on the next start.
+- **Refs:** `plugins/`, `apps/desktop/src/main/plugins/`, `docs/adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md`, `docs/adr/0029-a-plugin-is-installed-from-a-catalogue-the-studio-trusts.md`, `docs/tech/plugins.md`.
+
 ## 2026-12-01 — Everything clickable shows the hand
 
 - **What:** Checkboxes, the labels that toggle them and switch rows show the hand cursor, as buttons, disclosures, switches and sliders do, from one rule; a disabled control shows none.

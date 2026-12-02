@@ -961,4 +961,13 @@ export const zh: Record<string, string> = {
   "Every line is voiced": "所有台词都已配音",
   "Export MP4": "导出 MP4",
   "Discarding will restore the last saved settings.": "放弃修改后，将恢复上次保存的设置。",
+  "Plugins": "插件",
+  "Model presets": "模型预设",
+  "Skills": "技能",
+  "Install what the Studio offers, or uninstall what you do not use. A plugin's code runs apart from your projects and reaches only its own service.": "安装 OpenMotionStudio 提供的插件，或卸载不用的插件。插件的代码与项目隔离运行，只能访问它自己的服务。",
+  "Loading plugins…": "正在读取插件…",
+  "Part of the Studio": "OpenMotionStudio 内置",
+  "Uninstall": "卸载",
+  "Uninstall {0}?": "卸载 {0}？",
+  "Its settings and its key are removed with it. A film that speaks in one of its voices keeps the speech it has, and cannot be voiced again until you choose another voice or install {0} again.": "它的设置和密钥会一并移除。使用它的音色的影片会保留已生成的语音，但在你换用其他音色或重新安装 {0} 之前，无法再次配音。",
 };

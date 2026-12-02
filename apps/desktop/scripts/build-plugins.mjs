@@ -25,6 +25,8 @@ const noNode = {
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 await build({ ...page, entryPoints: ['src/plugin-page/host.ts'], outfile: join(out, 'host.js'), plugins: [noNode] });
+// What the catalogue says of its plugins: which are required, which wait to be installed (ADR 0029).
+await cp(join(source, 'catalogue.json'), join(out, 'catalogue.json'));
 for (const kind of await readdir(source, { withFileTypes: true })) {
   if (!kind.isDirectory()) continue;
   for (const plugin of await readdir(join(source, kind.name), { withFileTypes: true })) {

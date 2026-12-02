@@ -1,0 +1,10 @@
+{
+  "required": [
+    "skill/film"
+  ],
+  "optional": [
+    "model/kimi",
+    "model/qwen",
+    "model/glm"
+  ]
+}

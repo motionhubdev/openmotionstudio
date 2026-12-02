@@ -47,7 +47,8 @@ plugins/
   skill/film/                                    oms.json, SKILL.md: the agent's skill, read at start
 apps/desktop/src/main/plugins/
   manifest.ts      reads and checks one oms.json, and a person's settings against it; pure
-  registry.ts      every plugin under a folder, by kind and id, read once at start; a plugin's files, kept to its folder
+  registry.ts      the plugins run with, each a manifest and its files held in memory, as they were read and checked
+  installs.ts      the catalogue, installing and uninstalling into userData/plugins/, and the start's checks (ADR 0029)
   gate.ts          what a plugin may reach and with what key (below); pure, shared by both hosts
   bridge.ts        calls, errors and relayed sockets over the port; every message checked on arrival; PluginHost
   host.ts          the Studio's host: a code plugin's page, its session, scheme, proxy, floor and lifecycle
@@ -65,8 +66,8 @@ bundled into one ES module (`platform: 'browser'`; a Node built-in fails the bui
 `resources/**` is already in the installer, and `resources/plugins/` is ignored by git. `oms`'s build
 (`scripts/build-cli.mjs`) copies the same `resources/plugins/` into `dist/`.
 
-Plugins are never imported by the main process or `oms`: the registry reads them from `resources/plugins/` at start
-(`index.ts`, `apps/cli/worker.ts`), so the Studio's own plugins take the path a later plugin will. Tests read the
+Plugins are never imported by the main process or `oms`. The Studio runs the plugins installed in
+`userData/plugins/` (below); `oms` reads its packed `resources/plugins/` as they are (`apps/cli/worker.ts`). Tests read the
 plugins from `plugins/` itself (one Vitest setup file). Their tests live with the host's in `apps/desktop`, whose
 packages they run with: `plugins/` holds no package of its own. The plugins' code and SDK are type-checked with the
 renderer's project (browser types), the tests with the main process's.
@@ -263,6 +264,29 @@ stays where it is; its `film-format.md` is cut from `SKILL.md` when `oms` is pac
 Choosing among several skills (an explainer, a product demo) is a product decision not taken here: the kind lets it be
 made without moving code.
 
+## Installing and uninstalling (ADR 0029)
+
+The Studio's own plugins in `resources/plugins/` are its **catalogue**: what can be installed, inside the signed app.
+`plugins/catalogue.json`, copied there by the build, says which are **required** (the film skill) and which are
+**optional**, offered but not installed by default (the Kimi, Qwen and GLM presets); the rest are what v0.1 had built
+in. A plugin's **digest** is the SHA-256 over each of its files' path and SHA-256, in order of path (`digestOf`).
+
+- **Installing** copies a plugin's files into `userData/plugins/<kind>/<id>/`: into `.<id>-<uuid>` beside it, checked
+  against the catalogue's digest, then renamed into place. **Uninstalling** removes that folder and adds
+  `<kind>/<id>` to `userData/plugins/removed.json`; installing again takes it off.
+- **At start** (`PluginInstalls.start`, when the app is ready): a copy a stopped install left is removed; each plugin
+  the catalogue offers is installed if it is required, or by default and not in `removed.json`; an installed copy whose
+  files are not the catalogue's (an update of the Studio, or a change on disk) is installed again, and logged. Then
+  every installed folder is read, and run with only if its digest is the catalogue's; a folder the catalogue does not
+  know is refused, and logged.
+- **What runs is what was checked**: the registry holds each plugin's files in memory and both hosts serve them from
+  there (`pluginBytes`), never from disk after the check.
+- **Settings → Plugins** lists the catalogue by kind, each plugin installed or not, with Install or Uninstall; a
+  required one says it is part of the Studio. Uninstalling a voice the person set up asks first, then removes its
+  settings and key with it (`workspace.ts`). A preset installed or uninstalled changes `Providers.presets` at once.
+  The IPC methods are `plugins()`, `installPlugin()` and `uninstallPlugin()`; the last two broadcast a settings
+  change to every window.
+
 ## Translations
 
 A plugin's `name` is a product name and is not translated. Every other string of a manifest a person reads (a note,
@@ -292,7 +316,13 @@ system message is, through `translations.ts`.
   (`providers.test.ts`).
 - **Each voice**: its recorded answers (moved from `voice.test.ts` and `recording.test.ts`), with no key in anything
   it sends.
-- **Translations**: `test-i18n.mjs` draws Settings in Chinese from the manifests' own.
+- **Translations**: `test-i18n.mjs` draws Settings in Chinese from the manifests' own, the Plugins page with them.
+- **Installs** (`installs.test.ts`): a first start installs the default and required plugins and offers the rest; a
+  person's install and uninstall are kept across starts; the skill cannot be uninstalled, nor a plugin outside the
+  catalogue named; a copy whose files were changed is put back from the catalogue; what is served is what was
+  checked, whatever is written after; a folder the catalogue does not know is refused; a new version in the
+  catalogue is installed; a half-made copy is removed; a broken `removed.json` is read as none. `test-studio.mjs`
+  installs a preset and uninstalls a voice through Settings in the real app, and checks both after a restart.
 
 ## How it was built
 
@@ -348,6 +378,6 @@ Built as above; `pnpm test:control` sends real agent turns with the skill read f
 
 ## Not built
 
-Installing a plugin from outside, a catalogue (motionhub's index is the likely one), signatures checked on load, a
-reviewed build from source, revocation, MCP servers, and choosing among skills. Opening the framework is the decision
+Installing a plugin from outside the Studio's own catalogue: a remote catalogue (motionhub's index is the likely one)
+with a signature of its own, a reviewed build from source, revocation; and MCP servers, and choosing among skills. Opening the framework is the decision
 ADR 0028 leaves for later.
