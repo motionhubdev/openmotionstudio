@@ -1012,4 +1012,6 @@ export const zh: Record<string, string> = {
   "Asking it for its models…": "正在读取它的模型列表…",
   "It lists no model that reads images and calls tools: choose one in Models.": "它没有列出能识别图像并调用工具的模型：请在「模型服务」中填写。",
   "Find a model": "查找模型",
+  "US$ per million tokens in and out": "每百万输入/输出词元的美元价格",
+  "ultra": "超高",
 };

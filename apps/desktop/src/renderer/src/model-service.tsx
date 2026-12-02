@@ -119,12 +119,26 @@ export function WayChoice({ maker, way, onWay }: { maker: Maker; way: Offering; 
   );
 }
 
+/** A model as the agent menu lists it: its name, its context, and its price where the service is paid by the token. */
+export interface ModelRow {
+  id: string;
+  name: string;
+  /** Its context window, as `1M` or `256K`. */
+  context?: string;
+  /** US$ per million tokens in and out, on a metered way in only. */
+  price?: string;
+}
+
+/** A context window as the lists write it. */
+const contextOf = (tokens: number | undefined): string | undefined =>
+  tokens ? (tokens >= 1_000_000 ? `${Math.round(tokens / 100_000) / 10}M` : `${Math.round(tokens / 1000)}K`) : undefined;
+
 /**
  * The models a service offers the agent: its way in's, or, for one by its address or on this machine, those it lists
  * itself less those it says cannot read images or call tools (main/agent/test-connection.ts), asked as it is shown.
  * Null while asked.
  */
-export function useServiceModels(provider: ProviderView | undefined, catalogue: Maker[]): { id: string; label: string }[] | null {
+export function useServiceModels(provider: ProviderView | undefined, catalogue: Maker[]): ModelRow[] | null {
   const found = provider ? wayOf(catalogue, fromView(provider, catalogue)) : null;
   const own = found && !found.maker.local ? found.way : null;
   const [listed, setListed] = useState<{ for: string; ids: string[] } | null>(null);
@@ -140,32 +154,48 @@ export function useServiceModels(provider: ProviderView | undefined, catalogue: 
     };
   }, [provider?.id, own]);
   if (!provider) return [];
-  if (own) return own.models.map((m) => ({ id: m.id, label: modelLabel(m, own.billing === 'plan') }));
+  if (own) {
+    const metered = own.billing === 'metered';
+    return own.models.map((m) => ({
+      id: m.id,
+      name: m.name,
+      ...(contextOf(m.context) ? { context: contextOf(m.context) } : {}),
+      ...(metered && m.cost ? { price: `$${m.cost.input}/$${m.cost.output}` } : {}),
+    }));
+  }
   if (!(provider.ready || provider.needsModel)) return [];
-  return listed?.for === provider.id ? listed.ids.map((id) => ({ id, label: id })) : null;
+  return listed?.for === provider.id ? listed.ids.map((id) => ({ id, name: id })) : null;
 }
 
 /**
- * A service's models as rows to pick from, the one in use checked (ADR 0031: a service is an account, its model a
- * choice made where the agent runs). A long list (OpenRouter's) is filtered by what is typed above it.
+ * Models as rows to pick from, the one in use checked: its name and context on the left, its price on the right where
+ * there is one. A long list (OpenRouter's) is filtered by what is typed above it.
  */
-export function ModelList({ models, current, disabled, onPick }: { models: { id: string; label: string }[] | null; current: string | null; disabled: boolean; onPick(model: string): void }) {
+export function ModelList({ models, current, onPick }: { models: ModelRow[] | null; current: string | null; onPick(model: string): void }) {
   const { t: tr } = usePreferences();
   const [filter, setFilter] = useState('');
   if (!models) return <span className="note"><Loader size={12} className="spin" /> {tr('Asking it for its models…')}</span>;
   if (!models.length) return <span className="note">{tr('It lists no model that reads images and calls tools: choose one in Models.')}</span>;
   const words = filter.trim().toLowerCase();
-  const shown = words ? models.filter((m) => `${m.id} ${m.label}`.toLowerCase().includes(words)) : models;
+  const shown = words ? models.filter((m) => `${m.id} ${m.name}`.toLowerCase().includes(words)) : models;
   return (
     <span className="model-list" role="group" aria-label={tr('Model')}>
       {models.length > 12 && (
-        <input type="search" className="model-filter" placeholder={tr('Find a model')} value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <input type="search" className="model-filter" placeholder={tr('Find a model')} value={filter} onChange={(e) => setFilter(e.target.value)} autoFocus />
       )}
       <span className="model-rows">
         {shown.map((m) => (
-          <button key={m.id} type="button" role="menuitemradio" aria-checked={m.id === current} disabled={disabled} className={m.id === current ? 'current' : ''} data-model={m.id} onClick={() => onPick(m.id)}>
-            <span>{m.label}</span>
-            {m.id === current && <Check size={13} aria-hidden="true" />}
+          <button key={m.id} type="button" role="menuitemradio" aria-checked={m.id === current} className={m.id === current ? 'current' : ''} data-model={m.id} onClick={() => onPick(m.id)}>
+            <span className="model-check" aria-hidden="true">{m.id === current && <Check size={13} />}</span>
+            <span className="model-name">
+              {m.name}
+              {m.context && <span className="model-context">{m.context}</span>}
+            </span>
+            {m.price && (
+              <span className="model-price" title={tr('US$ per million tokens in and out')}>
+                {m.price}
+              </span>
+            )}
           </button>
         ))}
       </span>

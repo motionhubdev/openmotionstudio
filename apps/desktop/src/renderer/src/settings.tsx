@@ -242,7 +242,7 @@ const effortsOf = (models: AgentModel[], model: string) =>
  * A coding agent's model and effort. Claude Code takes a full model name as well as its aliases, so in Models
  * (`freeModel`) its model is typed, with the aliases offered.
  */
-export function ModelEffort({
+function ModelEffort({
   name,
   models,
   value,
