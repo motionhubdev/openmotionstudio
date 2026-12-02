@@ -5432,16 +5432,20 @@ kbd {
   color: var(--muted);
 }
 .provider-row.selected,
-.preset.selected,
 .start-grid .start.selected {
   background: var(--text);
   border-color: var(--text);
   color: var(--bg);
 }
 .provider-row.selected .who .mono,
-.preset.selected span,
 .start-grid .start.selected span {
   color: inherit;
+}
+/* The service chosen among the tiles: outlined in ink on a light ground, its mark and words as they are. */
+.preset.selected {
+  background: var(--s2);
+  border-color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--text);
 }
 .provider-row.selected .avatar,
 .provider-row.selected .badge {
