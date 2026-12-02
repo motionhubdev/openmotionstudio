@@ -119,8 +119,47 @@ export function WayChoice({ maker, way, onWay }: { maker: Maker; way: Offering; 
   );
 }
 
+/**
+ * The model a service runs on, chosen where the agent is (the assistant's agent menu): its way in's models, or, for
+ * one by its address or on this machine, those it lists itself, asked as the menu opens (a model it does not list is
+ * typed in Models). A model by address not yet
+ * shown a picture is shown one as it is chosen (workspace.ts), and refused if it cannot say its colour.
+ */
+export function ServiceModel({ provider, catalogue, onModel }: { provider: ProviderView; catalogue: Maker[]; onModel(model: string): void }) {
+  const { t, t: tr } = usePreferences();
+  const found = wayOf(catalogue, fromView(provider, catalogue));
+  const own = found && !found.maker.local ? found.way : null;
+  const [listed, setListed] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (own) return;
+    let live = true;
+    window.studio.serviceModels(fromView(provider, catalogue)).then(
+      (ids) => live && setListed(ids),
+      () => live && setListed([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [provider.id, own]);
+  const options = own
+    ? own.models.map((m) => ({ value: m.id, label: modelLabel(m, own.billing === 'plan') }))
+    : (listed ?? []).map((id) => ({ value: id, label: id }));
+  return (
+    <label>
+      {tr('Model')}
+      <Select
+        aria-label={t('Model')}
+        className={own ? '' : 'mono'}
+        value={provider.model}
+        onValueChange={(next) => next.trim() && next !== provider.model && onModel(next.trim())}
+        options={[...options, ...(provider.model && !options.some((o) => o.value === provider.model) ? [{ value: provider.model, label: provider.model, disabled: !!own }] : [])]}
+      />
+    </label>
+  );
+}
+
 /** A model as the list shows it: its name, its context, and, paid by the token, its price. */
-function modelLabel(model: CatalogueModel, plan: boolean): string {
+export function modelLabel(model: CatalogueModel, plan: boolean): string {
   const context = model.context ? ` · ${model.context >= 1_000_000 ? `${Math.round(model.context / 100_000) / 10}M` : `${Math.round(model.context / 1000)}K`}` : '';
   const price = !plan && model.cost ? ` · $${model.cost.input}/$${model.cost.output}` : '';
   return `${model.name}${context}${price}`;
@@ -185,7 +224,7 @@ export function ServiceFields({
   const plan = way?.billing === 'plan';
   const model = way && !local ? (
     <label className="wide">
-      <Translated text="Model" />
+      <Translated text="Default model" />
       <Select
         aria-label={t('Model')}
         value={form.model}
@@ -195,11 +234,14 @@ export function ServiceFields({
           ...(form.model && !way.models.some((m) => m.id === form.model) ? [{ value: form.model, label: form.model, disabled: true }] : []),
         ]}
       />
-      <span className="hint">{plan ? tr('Paid by the subscription. Each reads images and calls tools.') : tr('Price in US$ per million tokens in and out. Each reads images and calls tools.')}</span>
+      <span className="hint">
+        {plan ? tr('Paid by the subscription. Each reads images and calls tools.') : tr('Price in US$ per million tokens in and out. Each reads images and calls tools.')}{' '}
+        {tr('Switch to another of its models at any time at the top of the assistant.')}
+      </span>
     </label>
   ) : (
     <label className="wide">
-      <Translated text="Model" />
+      <Translated text="Default model" />
       <span className="model-row">
         <Select
           aria-label={t('Model')}

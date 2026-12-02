@@ -15,6 +15,7 @@ import {
   type Agents,
   type ChatItem,
   type HarnessState,
+  type Maker,
   MARK_NOTE,
   type Mark,
   type Reference,
@@ -50,6 +51,7 @@ import { reason } from './reason';
 import { type Pickable, ReferencePicker, matchPicks, mentionAt, pickables, useProjectFiles } from './reference-picker';
 import { ModelEffort, useAgentModels } from './settings';
 import { ServiceMark } from './provider-logo';
+import { ServiceModel } from './model-service';
 
 function apply(items: Row[], event: AgentEvent, before: FilmInfo | null): Row[] {
   // The turn rows stay where they are; the transcript's own items take the event as everywhere else.
@@ -232,7 +234,9 @@ const STARTS: { title: string; line: string; draft?: string; panel?: 'motions' }
 function AgentChip({
   active,
   providers,
+  catalogue,
   onUseProvider,
+  onProviderModel,
   agents,
   disabled,
   onUseAgent,
@@ -240,7 +244,7 @@ function AgentChip({
   onAgentSettings,
   onSettings,
   openRequest,
-}: Pick<Props, 'active' | 'providers' | 'onUseProvider' | 'agents' | 'onUseAgent' | 'onRefreshAgents' | 'onAgentSettings' | 'onSettings'> & { disabled: boolean; openRequest: number }) {
+}: Pick<Props, 'active' | 'providers' | 'catalogue' | 'onUseProvider' | 'onProviderModel' | 'agents' | 'onUseAgent' | 'onRefreshAgents' | 'onAgentSettings' | 'onSettings'> & { disabled: boolean; openRequest: number }) {
   const { t: tr, system } = usePreferences();
   const [picking, setPicking] = useState(false);
   useEffect(() => {
@@ -319,7 +323,8 @@ function AgentChip({
               </span>
             </button>
           ))}
-          {/* The built-in agent, once for each service it can run on: choosing one makes it the service in use. */}
+          {/* The built-in agent, once for each service it can run on: choosing one makes it the service in use; its model is
+              chosen beneath (ADR 0031: a service is an account, its model a choice made here). */}
           {providers.length ? (
             providers.map((provider) => {
               const inUse = current === 'built-in' && provider.id === active?.id;
@@ -329,7 +334,7 @@ function AgentChip({
                   type="button"
                   role="menuitemradio"
                   aria-checked={inUse}
-                  disabled={!provider.ready}
+                  disabled={!provider.ready && !provider.needsModel}
                   onClick={() => {
                     setPicking(false);
                     if (inUse) onSettings();
@@ -338,8 +343,10 @@ function AgentChip({
                 >
                   <ServiceMark mark={provider.mark} name={provider.name} />
                   <span className="agent-row-text">
-                    <strong>{provider.model || provider.name}</strong>
-                    <span>{provider.ready ? tr("Built-in agent · {0}", {0: provider.name}) : tr("Built-in agent · {0} · add its key in Models", {0: provider.name})}</span>
+                    <strong>{provider.name}</strong>
+                    <span className="mono">
+                      {provider.needsModel ? tr("{0} · needs a model that reads images", {0: provider.model}) : provider.ready ? provider.model : tr("{0} · no key", {0: provider.model})}
+                    </span>
                   </span>
                 </button>
               );
@@ -361,6 +368,11 @@ function AgentChip({
                 <span>{tr("Built-in agent · set up a model in Models")}</span>
               </span>
             </button>
+          )}
+          {current === 'built-in' && active && (active.ready || active.needsModel) && (
+            <span className="agent-menu-settings">
+              <ServiceModel provider={active} catalogue={catalogue} onModel={onProviderModel} />
+            </span>
           )}
           {own && chosen && (
             <span className="agent-menu-settings">
@@ -398,8 +410,12 @@ interface Props {
   active: ProviderView | undefined;
   /** Every service the built-in agent can run on, in the order Models keeps them. */
   providers: ProviderView[];
+  /** The catalogue of model services, for the models of the one in use. */
+  catalogue: Maker[];
   /** Runs the built-in agent on this service. */
   onUseProvider(id: string): void;
+  /** Runs the service in use on another of its models. */
+  onProviderModel(model: string): void;
   /** The project's agent and the person's own coding agents (ADR 0008). */
   agents: Agents | null;
   onUseAgent(kind: AgentKind): void;
@@ -475,7 +491,9 @@ export function Assistant({
   ref,
   active,
   providers,
+  catalogue,
   onUseProvider,
+  onProviderModel,
   agents,
   onUseAgent,
   onRefreshAgents,
@@ -1413,7 +1431,9 @@ export function Assistant({
           <AgentChip
             active={active}
             providers={providers}
+            catalogue={catalogue}
             onUseProvider={onUseProvider}
+            onProviderModel={onProviderModel}
             agents={agents}
             disabled={working}
             onUseAgent={onUseAgent}

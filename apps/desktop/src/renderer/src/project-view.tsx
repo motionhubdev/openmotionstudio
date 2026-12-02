@@ -3,6 +3,7 @@
 // right, the timeline along the bottom. A folder with no film yet is offered one. The keys are
 // SHORTCUTS, shown by ? or the keyboard button.
 
+import { fromView } from './model-service';
 import { Toast } from './toast';
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { translate } from '../../shared/i18n';
@@ -551,6 +552,16 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     }
   }
 
+  /** Runs the service in use on another of its models; one by its address is shown a picture first (workspace.ts). */
+  async function useModel(model: string) {
+    if (!active) return;
+    try {
+      onProviders(await window.studio.saveProvider({ ...fromView(active, providers?.catalogue ?? []), model }));
+    } catch (e) {
+      setToast({ text: reason(e), error: true });
+    }
+  }
+
   async function useAgent(kind: AgentKind) {
     try {
       setAgents(await window.studio.useAgent(kind));
@@ -1008,7 +1019,9 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
               key={`${project.path}:${historyRevision}:${switches}`}
               active={active}
               providers={providers?.providers ?? []}
+              catalogue={providers?.catalogue ?? []}
               onUseProvider={(id) => void useProvider(id)}
+              onProviderModel={(model) => void useModel(model)}
               agents={agents}
               onUseAgent={(kind) => void useAgent(kind)}
               onRefreshAgents={refreshAgents}

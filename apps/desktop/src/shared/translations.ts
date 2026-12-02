@@ -1005,4 +1005,6 @@ export const zh: Record<string, string> = {
   "{0} needs a model that reads images and calls tools: choose one in Models.": "{0} 需要一个能识别图像并调用工具的模型：请在「模型服务」中选择。",
   "{0} could not say what colour a picture is. The Studio needs a model that reads images.": "{0} 说不出图片的颜色。OpenMotionStudio 只使用能识别图像的模型。",
   "The Studio offers no such service.": "OpenMotionStudio 没有提供这个服务。",
+  "Default model": "默认模型",
+  "Switch to another of its models at any time at the top of the assistant.": "之后可随时在助手顶部切换到它的其他模型。",
 };

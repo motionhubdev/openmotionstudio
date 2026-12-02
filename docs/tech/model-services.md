@@ -54,13 +54,22 @@ output is text. A plan's prices are zero in models.dev: the form says it is paid
 - **Add** shows the makers as tiles (mark and name). Picking one shows, when it has more than one way in, **Region**
   (Mainland China · International) and **Billing** (Pay as you go · its plan's name), only the pairs it has; a plan says
   to use the key its subscription made.
-- **Key**, then **Model**: a select of the way in's models, its default chosen, each with its context and, metered, its
+- **Key**, then **Default model**: a select of the way in's models, its default chosen, each with its context and, metered, its
   price per million tokens. Save calls the service once with the key (`test-connection.ts`) and shows its answer.
 - **Advanced** (folded): the name (the maker's and way in's by default; renamed for a second account of the same way
   in), and, read-only for a catalogue way in, the protocol and address.
 - **By address**: protocol, address, key (none for this machine), and a model from the service's `/models` where it
   answers, else typed. Saving sends a 64×64 picture of one colour and asks its colour in one word; a model that does not
   name it is refused, saying the Studio needs a model that reads images.
+
+## Choosing a model where the agent is
+
+A service is an account: its key is given once. Its model is a choice made where the agent runs: the assistant's agent
+menu lists each service once, and beneath the one in use a select of its models (its way in's, or those a service by
+its address or on this machine lists itself) runs it on another at once, for every window (`ServiceModel` in
+`model-service.tsx`, saved as the provider's `model` through `saveProvider`). A model by address not yet shown a
+picture is shown one as it is chosen, and refused, with the reason, if it cannot say its colour. Nothing on disk
+changed for it: the provider's `model` is the one in use.
 
 ## What reaches the disk
 
