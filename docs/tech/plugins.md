@@ -2,7 +2,7 @@
 
 > **Status:** Current · **Updated:** 2026-12-01
 
-How the Studio's voices, model presets, model protocols and skill run as its own plugins
+How the Studio's voices, model presets and skill run as its own plugins, and why its model protocols do not
 ([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)): the design, each kind, what the
 tests pin, and how it was built, before any of it is offered to others.
 
@@ -15,7 +15,7 @@ Built in five slices, each a commit that passes the gate and ships nothing half-
 | 0. Checks (done) | nothing; answered in a throwaway branch, results below | — | — |
 | 1. Framework and voices (built) | `voice.ts`, `recording.ts`'s transcription, `cleanVoice`, the voice form's fields, `oms voice` | 4 voices | `voicePlugins()` |
 | 2. Model presets (built) | `PRESETS` in `settings.tsx` | none (data) | none: `Providers.presets` |
-| 3. Model protocols (built) | `agent/model.ts`, `agent/openai.ts`, `test-connection.ts` | 2 protocols | none |
+| 3. Model protocols (built, then moved back) | nothing: they are the Studio's own code | none | none |
 | 4. The skill (built) | `film/film.md` | none (data) | none |
 
 Nothing a person's machine holds changes: `settings.json`, `keys.json`, a film's `voice="kind:name"` and a project's
@@ -24,8 +24,8 @@ files read the same before and after every slice.
 ## Terms
 
 - **Plugin**: a folder holding `oms.json` and the files it names. Its `id` is unique within its `kind`, and is the value
-  people's files already hold (`openai` is a voice, a protocol and a model preset: three plugins).
-- **Kind**: `voice`, `protocol` (code) or `model`, `skill` (data). A data plugin is read by the main process as data; a
+  people's files already hold (`openai` is a voice and a model preset: two plugins).
+- **Kind**: `voice` (code) or `model`, `skill` (data). A data plugin is read by the main process as data; a
   code plugin's script is only ever run in a page.
 - **Host**: what runs a code plugin. In the Studio, a sandboxed Electron page; in `oms`, a target in its headless Chrome.
 - **Bridge**: one `MessagePort` between the main process (or `oms`) and a plugin's page, carrying the messages typed in
@@ -41,8 +41,6 @@ Built in slice 1 (the kinds to come are marked):
 apps/desktop/plugins/
   voice/{azure,elevenlabs,minimax,openai}/       oms.json, index.ts
   voice/__tests__/                               each voice's code against recorded answers, with no key sent
-  protocol/{anthropic,openai}/                   oms.json, index.ts: Messages through the SDK, Chat Completions
-  protocol/__tests__/                            the Chat Completions translation, stream and call
   model/{anthropic,openrouter,…,custom}/         oms.json: a preset, data only
   skill/film/                                    oms.json, SKILL.md: the agent's skill, read at start
 apps/desktop/src/main/plugins/
@@ -140,8 +138,7 @@ manifest is checked by `plugins.test.ts`, so a refused bundled plugin fails the 
 The decision the slices exist to pin: **a plugin reaches only its hosts and never holds a key.** Slice 0 chose the
 mechanism: **every request a plugin makes is made by its host**, in the Studio and in `oms` alike.
 
-- **Allowed hosts.** A voice's are its manifest's `hosts`. A protocol's come from the provider it is called for: the
-  host of the `baseUrl` the person set (`api.deepseek.com`, `localhost:11434`), added for the call and dropped after.
+- **Allowed hosts.** A voice's are its manifest's `hosts`, over HTTPS.
 - **HTTP is proxied.** The plugin's partition handles `http:` and `https:` itself (`session.protocol.handle`). The
   handler refuses a host not allowed, answers a CORS preflight itself, makes the request from the main process
   (`net.fetch`, bypassing the handler) with the key's header set as the manifest says, replacing any the page set, and
@@ -154,8 +151,8 @@ mechanism: **every request a plugin makes is made by its host**, in the Studio a
   and the main process opens it with Node's `WebSocket` and its `headers` option (as `voice.ts` does today), the key
   added, and relays frames over the port. The same call works in `oms`, where a page's own WebSocket cannot be
   governed (below).
-- **Keys.** When a call starts, the main process opens the key from `keys.json` (the voice's `voice:<id>`, the
-  provider's id, as today) and keeps it for that call's hosts; when the plugin's last call ends, the key is dropped.
+- **Keys.** When a call starts, the main process opens the key from `keys.json` (`voice:<id>`, as
+  before plugins) and keeps it for that call's hosts; when the plugin's last call ends, the key is dropped.
 - **Links a host answered with.** MiniMax answers a line with links to its audio and subtitles on a CDN no manifest
   could name. Every `https` link in a JSON or text answer from one of the plugin's own hosts may be fetched once,
   with GET and without the key, while the call that got it lasts; nothing else is offered. A redirect is never
@@ -190,25 +187,19 @@ the `Fetch` domain. A plugin runs the same way, and the network stays shut:
 
 ```ts
 // host → page
-{ t: 'call', id, method, args }          { t: 'cancel', id }
+{ t: 'call', id, method, args }
 { t: 'socket', sid, event: 'open' | 'message' | 'error' | 'close', … }    // a relayed socket's events
 // page → host
-{ t: 'ready' }                           { t: 'event', id, event }        // a model's text as it streams
-{ t: 'result', id, value }               { t: 'error', id, message, status? }
-{ t: 'socket-open', sid, url }           { t: 'socket-send', sid, data }  { t: 'socket-close', sid }
+{ t: 'ready' }   { t: 'result', id, value }   { t: 'error', id, message }
+{ t: 'socket-open', sid, url }   { t: 'socket-send', sid, data }   { t: 'socket-close', sid }
 ```
 
 Every message is JSON, bytes packed as base64 (`pack`, `unpack`), so the same messages cross Electron's MessagePort and
 `oms`'s DevTools binding. `bridge.ts` checks each one on arrival; one the page does not send breaks the bridge and
-fails every call waiting on it. A call has a deadline, and a stop (`AbortSignal`) ends it at once and tells the page.
-An error comes back as a `PluginError`: the plugin's own words, named, and the provider's status where there was one.
-What a kind answers is checked by its caller before anything uses it: `voice.ts` a clip (bytes, at most 50 MB) and
-words with finite times, `agent/model.ts` a message whose parts are text or tool calls naming a tool. The page never
-had a key to leak into an error.
-
-A call says what it may reach with (`Access`): its key, and for a protocol the provider it is for. The host this
-process runs plugins in is set once at start (`usePluginHost`: the Studio's `ElectronPluginHost`, `oms`'s
-`ChromePluginHost`); tests use an in-process one (`src/main/plugins/__tests__/direct-host.ts`) or a fake.
+fails every call waiting on it. A call has a deadline. What a voice answers is checked by `voice.ts` before anything
+uses it: a clip (bytes, at most 50 MB) and words with finite times. Errors reach the person as the plugin wrote them,
+prefixed with its name; the page never had a key to leak into one. The host a process runs plugins in is set once at
+start (`usePluginHost` in `voice.ts`: the Studio's `ElectronPluginHost`, `oms`'s `ChromePluginHost`).
 
 ## The kinds
 
@@ -248,36 +239,16 @@ The nine presets that were `PRESETS` in `settings.tsx` are nine folders in `plug
 words; a data plugin is its manifest alone, copied by the build. They reach the renderer on `Providers.presets`, the
 reply Settings already has, so no IPC method was added and the form has them as it opens. A preset is copied into
 `settings.json` when the person saves a provider from it, so a preset changed in a later release changes nothing set
-up. `manifest.ts` refuses a preset whose protocol is not `anthropic` or `openai` (slice 3 reads them from the
-registry), whose address is neither `https` nor plain `http` on this machine (or carries a query), whose model has
+up. `manifest.ts` refuses a preset whose protocol is not one the Studio speaks (`anthropic` or `openai`), whose address is neither `https` nor plain `http` on this machine (or carries a query), whose model has
 a blank, or whose note has no Chinese.
 
-### Protocol (slice 3, built)
+### Model protocols: the Studio's own
 
-```ts
-call(request: ProtocolRequest, io: PluginIo, context: CallContext): Promise<Message>   // text sent as events
-// ProtocolRequest: { baseUrl, model, images, system, tools, messages }; the conversation in the Messages shape
-// CallContext: { emit(text), signal }: what a page gives a call after its network
-```
-
-- **One page a provider.** A protocol names no hosts. A call names its provider (`Access.provider`: its id and
-  origin) and runs in that provider's own page, session and gate, which reach that origin alone: HTTPS anywhere, plain
-  HTTP only on this machine (`providerOrigin`). Two providers on one address with different keys never share a page,
-  so neither's key can reach the other's requests.
-- `anthropic` is the Messages call with the official SDK bundled for the page (about 370 KB), `dangerouslyAllowBrowser`
-  on and a placeholder key: the page has no key to guard. Anthropic's own extras (fallbacks, effort, caching) stay
-  inside it, keyed on the address as before. The host drops whatever the page sent in the credential's header, and the
-  SDK's browser marker, and sets the key.
-- `openai` is `openai.ts` moved whole: `toChat`, `readStream` and the call over the page's `fetch`, with `chatTokens`
-  brought from `usage.ts`.
-- The bridge carries `event` (the text as it comes) and `cancel`; a stop ends the call at once and tells the page.
-  An error keeps the provider's `status`, and `failure()` words it for the person as before (`PluginError`).
-- `agent/model.ts` keeps `caller(provider, system, tools): Call` and checks the answer is a message before the loop
-  reads it. The loop, the tools, approvals, checkpoints and `usage.jsonl` stay in the main process.
-- `Protocol` in `shared/api.ts` is a `string` checked against the registry; stored providers say `anthropic` or
-  `openai` already. A preset over a protocol the Studio lacks is refused at load.
-- The protocols are type-checked with Node's types (`tsconfig.node.json`): the SDK's types bring Node's globals, which
-  clash with the preview's in the browser project. The build still refuses a Node import in them.
+Anthropic's Messages and OpenAI's Chat Completions are not plugins: `agent/model.ts` and `agent/openai.ts` call them
+from the main process, as before plugins (ADR 0028). A provider names one of them as its `protocol`, as does a model
+preset. They were built as plugins in slice 3 and moved back: that needed the SDK in a page, a page for each provider
+so two keys on one address could not meet, and a bridge that streams and cancels, to isolate code that is the Studio's
+own. A new protocol is a release of the Studio.
 
 ### Skill (slice 4, built)
 
@@ -305,16 +276,10 @@ system message is, through `translations.ts`.
   of the network. MiniMax reaches its own host with the key and its two links without it; OpenAI's upload carries a
   take byte for byte; the rogue plugin's `fetch` elsewhere, plain HTTP, a link never offered, its own WebSocket, a
   relayed socket elsewhere and an image elsewhere are all refused, and the fake vendor sees none of them.
-  The protocols, in the Studio's pages: Messages through Anthropic's SDK streams with the provider's key in place of
-  its placeholder and nothing of the page's; two providers on one address at once each send their own key; a server
-  on this machine gets plain HTTP and no key; an unreachable provider fails as the network would; a stop ends a
-  streaming call at once. `OMS_TEST_NETWORK=1` adds real requests through the Studio's proxy with a key that is not
-  one: an Azure voice list and a Messages call to Anthropic, each refused 401 by the service.
-- **A call to the model** (`model.test.ts`, the plugins' code in this process through a real gate): each provider's
-  own key, streamed text, a stop, failures worded for the person, an answer that is not a message refused.
-  `pnpm test:control` sends real agent turns through the Chat Completions plugin to a mock model.
+  `OMS_TEST_NETWORK=1` adds a real request through the Studio's proxy: an Azure voice list with a key that is not one,
+  refused 401 by Azure.
 - **The gate** (`plugins.test.ts`): its own hosts over HTTPS only, no port, user or look-alike host; a wildcard only
-  below its name; a protocol's page its one provider's origin, plain HTTP only on this machine; the key only while a call holds it and on no other host; a link offered only by its own hosts,
+  below its name; the key only while a call holds it and on no other host; a link offered only by its own hosts,
   once, with GET, and forgotten when the last call ends.
 - **The bridge**: results and errors named, a message the page does not send breaks it, a deadline fails a call, a
   socket opened only to the plugin's hosts with the key in its handshake, bytes packed and unpacked whole, the key in
@@ -358,11 +323,11 @@ plugin, which `main.log` covers.
 the manifests. Every suite now reads the plugins from source in one Vitest setup file
 (`src/main/plugins/__tests__/setup.ts`).
 
-### Slice 3: model protocols (built, 2026-12-01)
+### Slice 3: model protocols (built, then moved back, 2026-12-01)
 
-Built as above. Beyond the plan: one page a provider (the plan had one a protocol, which would have shared a key
-between two providers on one address), the host owning the credential header, and an in-process host for tests
-(`src/main/plugins/__tests__/direct-host.ts`). `test-connection.ts` needed no change.
+Built as plugins, each provider in its own page, then moved back into the Studio's own code at the developer's call
+(above, and ADR 0028). Kept from it: the host owns the credential's header, and an unreachable service fails the
+page's fetch as the network would.
 
 ### Slice 4: the skill (built, 2026-12-01)
 
@@ -371,16 +336,12 @@ Built as above; `pnpm test:control` sends real agent turns with the skill read f
 ## Risks
 
 - **A page's cost on macOS and Linux is not measured** (Windows: about 140 ms and 21 to 30 MB private memory a page).
-  Pages start on their first call and close after a minute idle, and a protocol's is one a provider in use. If it is
-  too heavy there, the fallback is one page a kind, at the cost of its plugins sharing a gate.
-- **Streaming over real HTTPS through the proxy** is checked against Anthropic only with a refused key
-  (`OMS_TEST_NETWORK`); a real streamed answer is checked by hand before a release.
+  Pages start on their first call and close after a minute idle. If it is too heavy there, the fallback is one page a
+  kind, at the cost of its plugins sharing a gate.
 - **A framework with no outside user grows**: the manifest holds only fields a bundled plugin uses; a field with no
   plugin using it is deleted in the change that stops using it.
 - **Two hosts drift**: the Studio's and `oms`'s hosts share the gate, the bridge, the page script and the end-to-end
   test; a plugin is never written for one of them.
-- **The protocols are type-checked with Node's types**, so a Node global (`Buffer`) in them would pass the type-check;
-  the end-to-end test runs them in a real page, where it would fail.
 
 ## Not built
 

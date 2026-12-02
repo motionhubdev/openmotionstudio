@@ -15,7 +15,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [Remaking a reference](tech/reference-remake.md) — a reference video studied by the agent, its look as a project motion and its shots in `shots.md`, compared beside the film; three slices.
 - [The assistant panel](tech/assistant-panel.md) — how it was rebuilt in five slices: turns' tokens and time, turns as blocks, the coding agents' settings, the composer, questions and errors.
 
-- [Plugins](tech/plugins.md) — the voices, model protocols, presets and the film skill as the Studio's own plugins: code in sandboxed pages (and oms's Chrome) that reach only their own hosts, keys added outside the page.
+- [Plugins](tech/plugins.md) — the voices, model presets and the film skill as the Studio's own plugins: voices in sandboxed pages (and oms's Chrome) that reach only their own hosts, keys added outside the page; the model protocols stay its own code.
 
 - [Desktop updates](tech/desktop-updates.md) — proposed update delivery, restart behavior and packaged upgrade tests.
 
@@ -53,4 +53,4 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [0025 The Studio counts anonymous usage unless turned off](adr/0025-the-studio-counts-anonymous-usage-unless-turned-off.md) — a fixed list of events to PostHog under a random id, one switch in Settings.
 - [0026 A motion decides the look, not what a film may claim](adr/0026-a-motion-decides-the-look-not-what-a-film-may-claim.md) — a motion replaces the skill's durations, easings and layouts, never its rules on claims, legibility, flashing and the story's shape.
 - [0027 A reference video is studied, never shown](adr/0027-a-reference-video-is-studied-never-shown.md) — a picked reference kept in `.motion-studio/references/`, studied by `study_reference`, broken down into a project motion and `shots.md`, compared beside the film, unreachable from it.
-- [0028 The Studio's providers and skills are plugins of its own](adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md) — one framework for voices, presets, protocols and skills; code only in sandboxed pages, keys added by the main process; no outside contract until it settles.
+- [0028 The Studio's providers and skills are plugins of its own](adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md) — voices as code in sandboxed pages, presets and the skill as data, keys added by the host; the model protocols stay the Studio's own; no outside contract until it settles.

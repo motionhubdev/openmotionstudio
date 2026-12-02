@@ -1,44 +1,26 @@
 // What a plugin's page may reach, and with what (docs/tech/plugins.md, "Network and keys"). Every request a plugin
 // makes is made by its host, the Studio's main process or oms, which asks this first:
 //
-//   - its own hosts: a voice's, the HTTPS hosts (and sockets) its manifest names; a protocol's, the one address of the
-//     provider its page serves. Allowed, with the key's header while a call holds the key;
+//   - HTTPS (and its sockets) to a host the manifest names: allowed, with the key's header while a call holds the key;
 //   - a GET of a link one of those hosts answered with (MiniMax's audio and subtitles on its CDN): allowed once,
 //     without the key;
 //   - anything else: refused.
 //
 // Pure: no Electron, no network, so the Studio, oms and the tests share it.
 
-import type { CodeManifest } from '../../shared/plugin';
+import type { VoiceManifest } from '../../shared/plugin';
 
 /** How many links a plugin may be holding from its hosts' answers at once. */
 const MAX_OFFERED = 64;
 
-/** This machine's names: the only ones a provider may be reached on over plain HTTP. */
-const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
-
 export type Decision = { allow: false } | { allow: true; headers: Record<string, string> };
-
-/** A provider's origin as a protocol's page may reach it: HTTPS anywhere, plain HTTP on this machine only. */
-export function providerOrigin(baseUrl: string): string {
-  const url = parse(baseUrl);
-  if (!url || url.username || url.password || !(url.protocol === 'https:' || (url.protocol === 'http:' && LOCAL.has(url.hostname))))
-    throw new Error('A provider is reached over https, or over http on this computer.');
-  return url.origin;
-}
 
 export class Gate {
   private key: string | null = null;
   private holders = 0;
   private readonly offered = new Set<string>();
 
-  /** `provider`: for a protocol, the origin of the provider its page serves (`providerOrigin`), and nothing else. */
-  constructor(
-    readonly plugin: CodeManifest,
-    private readonly provider?: string,
-  ) {
-    if (provider !== undefined && providerOrigin(provider) !== provider) throw new Error('Not a provider’s origin.');
-  }
+  constructor(readonly plugin: VoiceManifest) {}
 
   /** Whether `host` (a name, no port) is one the manifest names. */
   named(host: string): boolean {
@@ -47,9 +29,7 @@ export class Gate {
   }
 
   private own(url: URL): boolean {
-    if (url.username || url.password) return false;
-    if (this.provider !== undefined) return url.origin === this.provider;
-    return (url.protocol === 'https:' || url.protocol === 'wss:') && !url.port && this.named(url.hostname);
+    return (url.protocol === 'https:' || url.protocol === 'wss:') && !url.port && !url.username && !url.password && this.named(url.hostname);
   }
 
   /** Whether a request may go, without using up an offered link: for a check that comes before the one that sends it. */
@@ -63,18 +43,12 @@ export class Gate {
   decide(method: string, address: string): Decision {
     const url = parse(address);
     if (!url) return { allow: false };
-    if (this.own(url)) {
-      const { header, scheme } = this.plugin.credential;
-      return { allow: true, headers: this.key ? { [header]: scheme ? `${scheme} ${this.key}` : this.key } : {} };
-    }
+    if (this.own(url)) return { allow: true, headers: this.key === null ? {} : { [this.plugin.credential.header]: this.plugin.credential.scheme ? `${this.plugin.credential.scheme} ${this.key}` : this.key } };
     if (method === 'GET' && this.offered.delete(url.href)) return { allow: true, headers: {} };
     return { allow: false };
   }
 
-  /**
-   * The key, held while a call runs; nested calls share it, and it is dropped when the last one lets go. An empty key
-   * (a server on this machine) sends none.
-   */
+  /** The key, held while a call runs; nested calls share it, and it is dropped when the last one lets go. */
   hold(key: string): () => void {
     this.key = key;
     this.holders++;

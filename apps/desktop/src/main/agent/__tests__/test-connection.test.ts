@@ -1,12 +1,7 @@
 import { type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { usePluginHost } from '../../plugins/bridge';
-import { directHost } from '../../plugins/__tests__/direct-host';
 import { testProvider } from '../test-connection';
-
-// The protocol plugins' code run in this process, its network through a real gate.
-usePluginHost(directHost());
 
 let server: Server | undefined;
 afterEach(() => server?.close());

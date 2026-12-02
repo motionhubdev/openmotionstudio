@@ -2,13 +2,10 @@
 // answers, and the messages between a plugin's page and its host. Manifest version 0 is not a contract: every plugin is
 // in this repository and changes with it. Shared by the main process, oms, the plugin page and the renderer.
 
-/** The only manifest version there is. */
-export const MANIFEST_VERSION = 0;
-
 import type { Protocol } from './api';
 
-/** The kinds built so far: a kind exists only with the plugins it already has (ADR 0028). */
-export type PluginKind = 'voice' | 'model' | 'protocol' | 'skill';
+/** The only manifest version there is. */
+export const MANIFEST_VERSION = 0;
 
 /** What a voice plugin's code can do: every one speaks and lists voices; some transcribe a recording. */
 export type VoiceCapability = 'speak' | 'voices' | 'transcribe';
@@ -35,22 +32,11 @@ export interface PluginSetting {
 export interface PluginCredential {
   header: string;
   scheme?: 'Bearer';
-  /** The environment variable oms reads the key from (a voice's: oms runs no model). */
-  env?: string;
+  /** The environment variable oms reads the key from. */
+  env: string;
 }
 
-/** What a plugin whose code runs in a page says, which its host needs: its code, its hosts, how its key is sent. */
-export interface CodeManifest {
-  kind: 'voice' | 'protocol';
-  id: string;
-  name: string;
-  main: string;
-  /** The hosts it may reach and its key is sent to; a protocol names none, and reaches its provider's alone. */
-  hosts: string[];
-  credential: PluginCredential;
-}
-
-export interface VoiceManifest extends CodeManifest {
+export interface VoiceManifest {
   manifest: typeof MANIFEST_VERSION;
   kind: 'voice';
   id: string;
@@ -62,7 +48,9 @@ export interface VoiceManifest extends CodeManifest {
   order: number;
   /** Its code, a path inside its folder. */
   main: string;
-  credential: PluginCredential & { env: string };
+  /** The hosts it may reach, and the only ones its key is sent to: names, or `*.` and a name. */
+  hosts: string[];
+  credential: PluginCredential;
   settings: Record<string, PluginSetting>;
   capabilities: VoiceCapability[];
   /** How a person gets its key: steps, and a link to the page where they do. */
@@ -95,39 +83,6 @@ export interface ModelManifest {
 }
 
 /**
- * A model protocol (docs/tech/plugins.md, slice 3): the code that speaks Anthropic's Messages or OpenAI's Chat
- * Completions to a provider. It reaches only the address of the provider it is called for, its key added by the host.
- */
-export interface ProtocolManifest extends CodeManifest {
-  manifest: typeof MANIFEST_VERSION;
-  kind: 'protocol';
-  version: string;
-  note: string;
-  order: number;
-  hosts: [];
-  translations: { zh: Record<string, string> };
-}
-
-/** One call to a model through a protocol plugin: the conversation in the Messages shape, whatever it speaks. */
-export interface ProtocolRequest {
-  baseUrl: string;
-  model: string;
-  /** Whether the model reads pictures. */
-  images: boolean;
-  system: string;
-  /** Anthropic's tool definitions: name, description, input_schema. */
-  tools: { name: string; description?: string; input_schema: unknown }[];
-  /** The conversation, as Anthropic's MessageParam. */
-  messages: unknown[];
-}
-
-/** What a call to a page is given beside its arguments: a way to send text as it comes, and its cancelling. */
-export interface CallContext {
-  emit(event: unknown): void;
-  signal: AbortSignal;
-}
-
-/**
  * A skill (docs/tech/plugins.md, slice 4): Markdown an agent is given, under ADR 0026's split between what may change
  * a film's look and what holds in every film. Data: read by the main process when the plugins are read.
  */
@@ -142,7 +97,7 @@ export interface SkillManifest {
 }
 
 /** Every plugin the registry reads. */
-export type AnyManifest = VoiceManifest | ModelManifest | ProtocolManifest | SkillManifest;
+export type AnyManifest = VoiceManifest | ModelManifest | SkillManifest;
 
 /** A plugin's string as the person reads it: its Chinese when the interface is Chinese and the plugin has one. */
 export const pluginText = (plugin: { translations: { zh: Record<string, string> } }, text: string, chinese: boolean): string =>
@@ -194,7 +149,6 @@ export interface VoicePlugin {
 
 export type HostMessage =
   | { t: 'call'; id: number; method: string; args: unknown[] }
-  | { t: 'cancel'; id: number }
   | { t: 'socket'; sid: number; event: 'open' }
   | { t: 'socket'; sid: number; event: 'message'; data: unknown }
   | { t: 'socket'; sid: number; event: 'error' }
@@ -202,10 +156,8 @@ export type HostMessage =
 
 export type PageMessage =
   | { t: 'ready' }
-  | { t: 'event'; id: number; event: unknown }
   | { t: 'result'; id: number; value: unknown }
-  /** A failure; `status`, where the provider answered with one (401, 429). */
-  | { t: 'error'; id: number; message: string; status?: number }
+  | { t: 'error'; id: number; message: string }
   | { t: 'socket-open'; sid: number; url: string }
   | { t: 'socket-send'; sid: number; data: string }
   | { t: 'socket-close'; sid: number };

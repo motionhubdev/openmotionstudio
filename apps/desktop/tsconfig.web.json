@@ -27,7 +27,6 @@
     "../cli/player.ts"
   ],
   "exclude": [
-    "plugins/**/__tests__/**",
-    "plugins/protocol/**"
+    "plugins/**/__tests__/**"
   ]
 }

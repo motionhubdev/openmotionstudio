@@ -109,7 +109,7 @@ describe('alignLines', () => {
 function io(answer: () => { segments: Word[] }) {
   const asked: { method: string; key: string }[] = [];
   const via: PluginHost = {
-    call: async (_plugin, method, _args, { key }) => {
+    call: async (_plugin, method, _args, key) => {
       asked.push({ method, key });
       return answer().segments.filter((w) => w.text.trim());
     },

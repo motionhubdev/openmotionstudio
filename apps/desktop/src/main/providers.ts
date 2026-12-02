@@ -11,7 +11,7 @@ import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import type { StudioPreferences, AgentSettings, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceView } from '../shared/api';
 import { checkSettings } from './plugins/manifest';
-import { modelPresets, requireProtocol, requireVoice, voicePlugins } from './plugins/registry';
+import { modelPresets, requireVoice, voicePlugins } from './plugins/registry';
 import type { VoiceSetup } from './voice';
 import { CLAUDE_EFFORTS } from './agent/harness';
 
@@ -150,7 +150,7 @@ function cleanText(value: unknown, what: string): string {
 
 /** A provider as the form gave it, checked; a new one is given an id. */
 function cleanProvider(input: ProviderInput): StoredProvider {
-  requireProtocol(input.protocol);
+  if (input.protocol !== 'anthropic' && input.protocol !== 'openai') throw new Error('A provider speaks Messages or Chat Completions.');
   return {
     id: typeof input.id === 'string' && input.id ? input.id : randomUUID(),
     name: cleanText(input.name, 'a name'),

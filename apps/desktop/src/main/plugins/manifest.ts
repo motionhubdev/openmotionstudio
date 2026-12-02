@@ -1,7 +1,7 @@
 // A plugin's oms.json, read and checked (docs/tech/plugins.md, "The manifest"): what it may say, and the settings a
 // person gives it checked against what it says. Pure: no disk, no Electron, so oms and the tests use it as it is.
 
-import { MANIFEST_VERSION, type AnyManifest, type ModelManifest, type PluginSetting, type ProtocolManifest, type SkillManifest, type VoiceCapability, type VoiceManifest } from '../../shared/plugin';
+import { MANIFEST_VERSION, type AnyManifest, type ModelManifest, type PluginSetting, type SkillManifest, type VoiceCapability, type VoiceManifest } from '../../shared/plugin';
 
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** A host a plugin names: a lowercase name with a dot, or `*.` and one. No scheme, path, port or address. */
@@ -21,7 +21,6 @@ function text(value: unknown, field: string, max = 300): string {
 export function readManifest(json: unknown, where: string): AnyManifest {
   try {
     if (json && typeof json === 'object' && (json as { kind?: unknown }).kind === 'model') return checkModel(json as Record<string, unknown>);
-    if (json && typeof json === 'object' && (json as { kind?: unknown }).kind === 'protocol') return checkProtocol(json as Record<string, unknown>);
     if (json && typeof json === 'object' && (json as { kind?: unknown }).kind === 'skill') return checkSkill(json as Record<string, unknown>);
     return check(json);
   } catch (error) {
@@ -34,7 +33,7 @@ function check(json: unknown): VoiceManifest {
   if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Refusal('it is not an object');
   const m = json as Record<string, unknown>;
   if (m.manifest !== MANIFEST_VERSION) throw new Refusal(`manifest must be ${MANIFEST_VERSION}`);
-  if (m.kind !== 'voice') throw new Refusal('kind must be voice, model, protocol or skill');
+  if (m.kind !== 'voice') throw new Refusal('kind must be voice, model or skill');
   if (typeof m.id !== 'string' || !ID.test(m.id)) throw new Refusal('id must be lowercase letters, digits and dashes');
   if (typeof m.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(m.version)) throw new Refusal('version must be as 1.0.0');
   const name = text(m.name, 'name', 60);
@@ -107,41 +106,6 @@ function checkSkill(m: Record<string, unknown>): SkillManifest {
   return { manifest: MANIFEST_VERSION, kind: 'skill', id: m.id, version: m.version, name, file };
 }
 
-/**
- * A model protocol: code that reaches only the provider it is called for, so it names no hosts; its key is sent as
- * its credential says.
- */
-function checkProtocol(m: Record<string, unknown>): ProtocolManifest {
-  if (m.manifest !== MANIFEST_VERSION) throw new Refusal(`manifest must be ${MANIFEST_VERSION}`);
-  if (typeof m.id !== 'string' || !ID.test(m.id)) throw new Refusal('id must be lowercase letters, digits and dashes');
-  if (typeof m.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(m.version)) throw new Refusal('version must be as 1.0.0');
-  const name = text(m.name, 'name', 60);
-  const note = text(m.note, 'note', 80);
-  if (typeof m.order !== 'number' || !Number.isInteger(m.order)) throw new Refusal('order must be a whole number');
-  const main = text(m.main, 'main');
-  if (!/^[\w.-]+(\/[\w.-]+)*\.js$/.test(main) || main.split('/').includes('..')) throw new Refusal('main must be a .js file inside the plugin');
-  if (m.hosts !== undefined) throw new Refusal('a protocol names no hosts: it reaches the provider it is called for');
-  const credential = m.credential as Record<string, unknown> | undefined;
-  if (!credential || typeof credential !== 'object') throw new Refusal('credential is missing');
-  if (typeof credential.header !== 'string' || !HEADER.test(credential.header)) throw new Refusal('credential.header must be a header name');
-  if (credential.scheme !== undefined && credential.scheme !== 'Bearer') throw new Refusal('credential.scheme must be Bearer or left out');
-  const zh = (m.translations as { zh?: unknown } | undefined)?.zh;
-  if (!zh || typeof zh !== 'object' || Array.isArray(zh) || Object.values(zh).some((v) => typeof v !== 'string')) throw new Refusal('translations.zh must map English to Chinese');
-  if (!Object.hasOwn(zh, note)) throw new Refusal(`note "${note}" has no Chinese in translations.zh`);
-  return {
-    manifest: MANIFEST_VERSION,
-    kind: 'protocol',
-    id: m.id,
-    version: m.version,
-    name,
-    note,
-    order: m.order,
-    main,
-    hosts: [],
-    credential: { header: credential.header, ...(credential.scheme ? { scheme: 'Bearer' as const } : {}) },
-    translations: { zh: zh as Record<string, string> },
-  };
-}
 
 /** A model preset: data only, its address one a provider can be (https, or plain http on this machine). */
 function checkModel(m: Record<string, unknown>): ModelManifest {
@@ -151,7 +115,7 @@ function checkModel(m: Record<string, unknown>): ModelManifest {
   const name = text(m.name, 'name', 60);
   const note = text(m.note, 'note', 80);
   if (typeof m.order !== 'number' || !Number.isInteger(m.order)) throw new Refusal('order must be a whole number');
-  if (typeof m.protocol !== 'string' || !ID.test(m.protocol)) throw new Refusal('protocol must name a protocol plugin');
+  if (m.protocol !== 'anthropic' && m.protocol !== 'openai') throw new Refusal('protocol must be anthropic or openai');
   const baseUrl = text(m.baseUrl, 'baseUrl', 300);
   if (!/^https:\/\/([a-z0-9.-]+(\/[\w./-]*)?)?$/.test(baseUrl) && !/^http:\/\/(localhost|127\.0\.0\.1):\d{1,5}(\/[\w./-]*)?$/.test(baseUrl))
     throw new Refusal('baseUrl must be an https address, or http on this machine');
@@ -160,7 +124,7 @@ function checkModel(m: Record<string, unknown>): ModelManifest {
   const zh = (m.translations as { zh?: unknown } | undefined)?.zh;
   if (!zh || typeof zh !== 'object' || Array.isArray(zh) || Object.values(zh).some((v) => typeof v !== 'string')) throw new Refusal('translations.zh must map English to Chinese');
   if (!Object.hasOwn(zh, note)) throw new Refusal(`note "${note}" has no Chinese in translations.zh`);
-  return { manifest: MANIFEST_VERSION, kind: 'model', id: m.id, version: m.version, name, note, order: m.order, protocol: m.protocol as ModelManifest['protocol'], baseUrl, model: m.model, images: m.images, translations: { zh: zh as Record<string, string> } };
+  return { manifest: MANIFEST_VERSION, kind: 'model', id: m.id, version: m.version, name, note, order: m.order, protocol: m.protocol, baseUrl, model: m.model, images: m.images, translations: { zh: zh as Record<string, string> } };
 }
 
 function setting(raw: unknown, field: string, translated: (value: string, field: string) => string): PluginSetting {

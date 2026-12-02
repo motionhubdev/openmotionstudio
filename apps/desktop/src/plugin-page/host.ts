@@ -2,7 +2,7 @@
 // and gives the plugin its network: `fetch`, which the host proxies, and sockets the host opens and relays. It reaches
 // its host through Electron's MessagePort (handed over by the preload) or, in oms, a DevTools binding.
 
-import { pack, unpack, type CallContext, type HostMessage, type PageMessage, type PluginIo, type SocketLike } from '../shared/plugin';
+import { pack, unpack, type HostMessage, type PageMessage, type PluginIo, type SocketLike } from '../shared/plugin';
 
 declare global {
   interface Window {
@@ -61,28 +61,17 @@ async function start(send: Send, listen: (handle: (message: HostMessage) => void
   if (code.origin !== location.origin) throw new Error('The plugin’s code must be its own.');
   const plugin = ((await import(code.href)) as { default: Record<string, unknown> }).default;
   const io: PluginIo = { fetch: (input, init) => fetch(input, init), socket: (url) => relaySocket(send, url) };
-  const running = new Map<number, AbortController>();
   listen((message) => {
     if (message.t === 'socket') return onSocket(message);
-    if (message.t === 'cancel') return running.get(message.id)?.abort();
     if (message.t !== 'call') return;
-    const { id } = message;
     const method = plugin[message.method];
-    const stop = new AbortController();
-    running.set(id, stop);
-    // Each call is given, after the network, a way to send events as they come and to hear it was stopped.
-    const context: CallContext = { emit: (event) => !stop.signal.aborted && send({ t: 'event', id, event: pack(event) }), signal: stop.signal };
     void (async () => {
       try {
         if (typeof method !== 'function') throw new Error(`it has no ${message.method}`);
-        const value = await (method as (...args: unknown[]) => Promise<unknown>)(...(unpack(message.args) as unknown[]), io, context);
-        send({ t: 'result', id, value: pack(value) });
+        const value = await (method as (...args: unknown[]) => Promise<unknown>)(...(unpack(message.args) as unknown[]), io);
+        send({ t: 'result', id: message.id, value: pack(value) });
       } catch (error) {
-        // A provider's refusal keeps its status (401, 429), which the Studio words for the person.
-        const status = (error as { status?: unknown } | null)?.status;
-        send({ t: 'error', id, message: error instanceof Error ? error.message : String(error), ...(Number.isInteger(status) ? { status: status as number } : {}) });
-      } finally {
-        running.delete(id);
+        send({ t: 'error', id: message.id, message: error instanceof Error ? error.message : String(error) });
       }
     })();
   });

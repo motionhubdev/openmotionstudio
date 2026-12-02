@@ -63,9 +63,8 @@ apps/desktop/
                        text past the frame's edge and faces never loaded are found
     agent/
       loop.ts          one turn: call the model, run the tools it asks for, until it ends its turn
-      model.ts         a call to the model through its protocol plugin (plugins/protocol/: Messages through the
-                       official SDK, or Chat Completions translated), in that provider's own page; and its failure
-                       worded for the person
+      model.ts         a call to the model: a Messages server through the official SDK, or Chat Completions
+      openai.ts        the Chat Completions translation, to and from the Messages shape
       tools.ts         what the agent may do to the project
       marks.ts         the places a person marked on the picture, as the agent receives them
       references.ts    the scenes, layers, lines, assets, motions and issues a message refers to, checked and sent as a
@@ -82,8 +81,8 @@ apps/desktop/
   src/shared/          what both sides agree on: StudioApi, the preview bridge's messages, the plugins' manifest and
                        bridge (plugin.ts), and the interface's messages in Chinese (i18n.ts, translations.ts)
   src/renderer/        React UI
-  plugins/             the Studio's plugins, by kind (ADR 0028, [plugins](plugins.md)): voice/ and protocol/, an oms.json
-                       and code each; model/, a preset's oms.json each; skill/film/, the agent's skill; built into
+  plugins/             the Studio's plugins, by kind (ADR 0028, [plugins](plugins.md)): voice/, an oms.json and code
+                       each; model/, a preset's oms.json each; skill/film/, the agent's skill; built into
                        resources/plugins/ by scripts/build-plugins.mjs
 apps/cli/
   oms.mjs              the `oms` command (`@motionhub/oms`): install the skill, init, check, still, render, player,
@@ -363,13 +362,12 @@ Two protocols, every provider a preset over one of them:
 | Anthropic Messages | Anthropic, MiniMax, any compatible server |
 | OpenAI Chat Completions | OpenAI, OpenRouter, DeepSeek, Gemini (its OpenAI-compatible endpoint), Ollama and LM Studio (local), any compatible server |
 
-- **Both protocols are built**, each a protocol plugin whose code runs in the provider's own sandboxed page and
-  reaches that provider alone, its key added by the main process ([plugins](plugins.md)). The conversation is kept in
-  the Messages shape whatever the provider speaks. A Messages
+- **Both protocols are built**, the Studio's own code rather than plugins (ADR 0028). The conversation is kept in the
+  Messages shape whatever the provider speaks. A Messages
   server is called through the official SDK pointed at the provider's address; Anthropic's own API also gets
   server-side refusal fallbacks, `effort: high` and automatic caching of the conversation, and every Messages server
   gets its system prompt marked for caching. A Chat Completions server is called with `fetch` at
-  `<address>/chat/completions`, streamed (`plugins/protocol/openai/`): each tool use becomes a tool call, each tool result a
+  `<address>/chat/completions`, streamed (`agent/openai.ts`): each tool use becomes a tool call, each tool result a
   `tool` message, and a still's picture follows those as a user message of its own (a `tool` message carries text only);
   the answer's text and tool-call fragments are assembled back into a message, `finish_reason` mapped to a stop reason
   (tool calls win over a server that says `stop`), and arguments that are not JSON reach the tool, which refuses them.

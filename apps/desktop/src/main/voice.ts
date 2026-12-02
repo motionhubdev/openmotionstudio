@@ -5,7 +5,7 @@
 
 import type { VoiceChoice } from '../shared/api';
 import type { Word } from '../shared/plugin';
-import { pluginHost, type PluginHost } from './plugins/bridge';
+import type { PluginHost } from './plugins/bridge';
 import { checkSettings } from './plugins/manifest';
 import { requireVoice, transcribers } from './plugins/registry';
 
@@ -34,6 +34,18 @@ const TRANSCRIBE_MS = 10 * 60_000;
 /** The largest clip a plugin may answer with. */
 const MAX_AUDIO = 50 * 1024 * 1024;
 
+let host: PluginHost | null = null;
+
+/** The host this process runs plugins in: the Studio's or oms's, set at start. */
+export function usePluginHost(next: PluginHost): void {
+  host = next;
+}
+
+function current(): PluginHost {
+  if (!host) throw new Error('No plugin host is running: the voices start with the Studio.');
+  return host;
+}
+
 /** The plugin, its settings as it takes them (never the key), and the key. */
 function split(setup: VoiceSetup) {
   const plugin = requireVoice(setup.kind);
@@ -53,10 +65,10 @@ function words(value: unknown, who: string): Word[] {
 }
 
 /** Speaks `text` in `voice` (the provider's own name for it) at `speed` (1 is its own pace) through the provider set up. */
-export async function speak(setup: VoiceSetup, voice: string, text: string, speed = 1, via: PluginHost = pluginHost()): Promise<Speech> {
+export async function speak(setup: VoiceSetup, voice: string, text: string, speed = 1, via: PluginHost = current()): Promise<Speech> {
   if (!text.trim()) throw new Error('A line with no words has nothing to say.');
   const { plugin, settings, key } = split(setup);
-  const value = (await via.call(plugin, 'speak', [settings, voice, text, speed], { key }, LINE_MS)) as Record<string, unknown> | null;
+  const value = (await via.call(plugin, 'speak', [settings, voice, text, speed], key, LINE_MS)) as Record<string, unknown> | null;
   const audio = value?.audio;
   if (!(audio instanceof Uint8Array) || !audio.length || audio.length > MAX_AUDIO) throw new Error(`${plugin.name} answered with no speech it could keep.`);
   const misread = Array.isArray(value?.misread)
@@ -66,9 +78,9 @@ export async function speak(setup: VoiceSetup, voice: string, text: string, spee
 }
 
 /** The voices a provider offers the person, for Models' picker. */
-export async function voicesOf(setup: VoiceSetup, via: PluginHost = pluginHost()): Promise<VoiceChoice[]> {
+export async function voicesOf(setup: VoiceSetup, via: PluginHost = current()): Promise<VoiceChoice[]> {
   const { plugin, settings, key } = split(setup);
-  const list = await via.call(plugin, 'voices', [settings], { key }, LIST_MS);
+  const list = await via.call(plugin, 'voices', [settings], key, LIST_MS);
   if (!Array.isArray(list)) throw new Error(`${plugin.name} answered without its voices.`);
   return list.flatMap((v) => {
     const choice = v as Partial<VoiceChoice>;
@@ -78,8 +90,8 @@ export async function voicesOf(setup: VoiceSetup, via: PluginHost = pluginHost()
 }
 
 /** A stretch of a recording, as FLAC at 16 kHz mono, transcribed with each word's time (seconds into the stretch). */
-export async function transcribe(setup: VoiceSetup, flac: Buffer, language: string, via: PluginHost = pluginHost()): Promise<Word[]> {
+export async function transcribe(setup: VoiceSetup, flac: Buffer, language: string, via: PluginHost = current()): Promise<Word[]> {
   const { plugin, settings, key } = split(setup);
   if (!plugin.capabilities.includes('transcribe')) throw new Error(`${plugin.name} does not transcribe a recording here: use ${transcribers().map((p) => p.name).join(', ')}.`);
-  return words(await via.call(plugin, 'transcribe', [settings, new Uint8Array(flac), language], { key }, TRANSCRIBE_MS), plugin.name);
+  return words(await via.call(plugin, 'transcribe', [settings, new Uint8Array(flac), language], key, TRANSCRIBE_MS), plugin.name);
 }

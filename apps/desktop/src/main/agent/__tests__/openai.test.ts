@@ -1,13 +1,10 @@
-// The Chat Completions protocol plugin's code (moved from src/main/agent/openai.ts): the translation to and from the
-// Messages shape, the streamed answer, its usage, and a call as its page runs it, through the fetch the host gives,
-// with no key in anything it sends (the host adds it, docs/tech/plugins.md).
+import { type Server, createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { MessageParam } from '../model';
+import { ProviderError, chatCaller, readStream, toChat } from '../openai';
 
-import type Anthropic from '@anthropic-ai/sdk';
-import { describe, expect, it, vi } from 'vitest';
-import type { PluginIo } from '../../../src/shared/plugin';
-import { ProviderError, call, chatTokens, readStream, toChat } from '../openai/index';
-
-type MessageParam = Anthropic.Beta.BetaMessageParam;
+vi.mock('electron', () => ({}));
 
 const conversation: MessageParam[] = [
   { role: 'user', content: 'A title card' },
@@ -136,46 +133,55 @@ describe('readStream', () => {
   });
 });
 
-describe('chatTokens', () => {
-  it('takes the cached part out of a Chat Completions prompt', () => {
-    expect(
-      chatTokens({ prompt_tokens: 1200, completion_tokens: 300, prompt_tokens_details: { cached_tokens: 1000 }, completion_tokens_details: { reasoning_tokens: 120 } }),
-    ).toEqual({ input: 200, cacheRead: 1000, cacheWrite: 0, output: 300, reasoning: 120 });
-  });
-});
+describe('chatCaller', () => {
+  let server: Server | undefined;
+  afterEach(() => server?.close());
 
-describe('a call', () => {
-  /** A fetch that answers as `answer` does, and keeps what it was sent. */
-  function io(answer: () => Response) {
-    const sent: { url: string; init: RequestInit }[] = [];
-    const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-      sent.push({ url: String(url), init: init ?? {} });
-      return answer();
-    }) as unknown as typeof globalThis.fetch;
-    const net: PluginIo = { fetch, socket: () => { throw new Error('none'); } };
-    return { net, sent };
+  async function serve(handler: Parameters<typeof createServer>[1]): Promise<string> {
+    server = createServer(handler);
+    await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done));
+    return `http://127.0.0.1:${(server!.address() as AddressInfo).port}/v1`;
   }
-  const request = { baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', images: false, system: 'System.', tools: [{ name: 'check', description: 'Checks.', input_schema: { type: 'object', properties: {} } }], messages: [{ role: 'user', content: 'Hi' }] };
 
-  it('posts the chat with the tools as functions, streams its text, and sends no key of its own', async () => {
-    const { net, sent } = io(() => new Response('data: {"choices":[{"delta":{"content":"Done."},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } }));
-    const heard: unknown[] = [];
-    const message = await call(request, net, { emit: (e) => heard.push(e), signal: new AbortController().signal });
+  const provider = (baseUrl: string, key: string) =>
+    ({ id: 'p', name: 'P', protocol: 'openai', baseUrl, model: 'deepseek-chat', images: false, key }) as const;
+
+  it('posts the chat with the tools as functions and the key as a bearer, and reads the answer', async () => {
+    let seen: { url?: string; auth?: string; body?: Record<string, unknown> } = {};
+    const base = await serve((request, response) => {
+      let body = '';
+      request.on('data', (d) => (body += d));
+      request.on('end', () => {
+        seen = { url: request.url, auth: request.headers.authorization, body: JSON.parse(body) };
+        response.writeHead(200, { 'content-type': 'text/event-stream' });
+        response.end('data: {"choices":[{"delta":{"content":"Done."},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+      });
+    });
+    const call = chatCaller(provider(base, 'sk-x'), 'System.', [
+      { name: 'check', description: 'Checks.', input_schema: { type: 'object', properties: {} } },
+    ]);
+    const message = await call([{ role: 'user', content: 'Hi' }], () => {}, new AbortController().signal);
     expect(message.content).toEqual([{ type: 'text', text: 'Done.', citations: null }]);
-    expect(heard).toEqual(['Done.']);
-    expect(sent[0]!.url).toBe('https://api.deepseek.com/v1/chat/completions');
-    expect(new Headers(sent[0]!.init.headers).get('authorization')).toBeNull();
-    expect(JSON.parse(String(sent[0]!.init.body))).toMatchObject({
+    expect(seen.url).toBe('/v1/chat/completions');
+    expect(seen.auth).toBe('Bearer sk-x');
+    expect(seen.body).toMatchObject({
       model: 'deepseek-chat',
       stream: true,
       tools: [{ type: 'function', function: { name: 'check', description: 'Checks.', parameters: { type: 'object', properties: {} } } }],
     });
   });
 
-  it('reports a refusal with its status', async () => {
-    const { net } = io(() => new Response(JSON.stringify({ error: { message: 'Invalid API key' } }), { status: 401, headers: { 'content-type': 'application/json' } }));
-    const failure = call(request, net, { emit: () => {}, signal: new AbortController().signal });
+  it('sends no authorization to a server that needs no key, and reports a refusal with its status', async () => {
+    let auth: string | undefined = 'unset';
+    const base = await serve((request, response) => {
+      auth = request.headers.authorization;
+      response.writeHead(401, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ error: { message: 'Invalid API key' } }));
+    });
+    const call = chatCaller(provider(base, ''), 'S', []);
+    const failure = call([{ role: 'user', content: 'Hi' }], () => {}, new AbortController().signal);
     await expect(failure).rejects.toBeInstanceOf(ProviderError);
     await expect(failure).rejects.toMatchObject({ status: 401, message: 'Invalid API key' });
+    expect(auth).toBeUndefined();
   });
 });

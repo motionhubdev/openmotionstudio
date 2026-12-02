@@ -67,8 +67,7 @@ export interface MotionDetail {
 }
 
 /** The wire protocols a provider may speak. */
-/** A provider's protocol: a protocol plugin's id (ADR 0028), as `anthropic` (Messages) or `openai` (Chat Completions). */
-export type Protocol = string;
+export type Protocol = 'anthropic' | 'openai';
 
 /** A model provider as the renderer sees it: never its key. */
 /** Which agent a project talks to: the built-in one on the active provider, or the person's own Codex or Claude Code (ADR 0008). */

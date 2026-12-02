@@ -22,7 +22,7 @@ import { WebContentsView } from 'electron';
 import { log, logFailure } from './log';
 import { ElectronPluginHost } from './plugins/host';
 import { loadPlugins } from './plugins/registry';
-import { usePluginHost } from './plugins/bridge';
+import { usePluginHost } from './voice';
 import { count, useStatistics } from './statistics';
 
 // Chromium's graphics backend is selected before app readiness and applies to
