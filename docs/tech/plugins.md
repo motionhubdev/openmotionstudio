@@ -1,8 +1,8 @@
 # Plugins
 
-> **Status:** Current · **Updated:** 2026-12-01
+> **Status:** Current · **Updated:** 2026-12-02
 
-How the Studio's voices, model presets and skill run as its own plugins, and why its model protocols do not
+How the Studio's voices, coding agents and skill run as its own plugins, and why its model protocols do not
 ([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)): the design, each kind, what the
 tests pin, and how it was built, before any of it is offered to others.
 
@@ -14,7 +14,7 @@ Built in five slices, each a commit that passes the gate and ships nothing half-
 | --- | --- | --- | --- |
 | 0. Checks (done) | nothing; answered in a throwaway branch, results below | — | — |
 | 1. Framework and voices (built) | `voice.ts`, `recording.ts`'s transcription, `cleanVoice`, the voice form's fields, `oms voice` | 4 voices | `voicePlugins()` |
-| 2. Model presets (built) | `PRESETS` in `settings.tsx` | none (data) | none: `Providers.presets` |
+| 2. Model presets (built, then taken out by ADR 0031) | `PRESETS` in `settings.tsx`, now the catalogue of model services | none (data) | none |
 | 3. Model protocols (built, then moved back) | nothing: they are the Studio's own code | none | none |
 | 4. The skill (built) | `film/film.md` | none (data) | none |
 | 5. Coding agents (built, ADR 0030) | `harness.ts`'s places, Claude Code's models, `AgentKind` | none (data) | none: `AgentKind` is a plugin's id |
@@ -25,8 +25,9 @@ files read the same before and after every slice.
 ## Terms
 
 - **Plugin**: a folder holding `oms.json` and the files it names. Its `id` is unique within its `kind`, and is the value
-  people's files already hold (`openai` is a voice and a model preset: two plugins).
-- **Kind**: `voice` (code) or `model`, `skill`, `agent` (data). A data plugin is read by the main process as data; a
+  people's files already hold (`kimi` is a coding agent, and a maker in the catalogue of model services, which is no plugin).
+- **Kind**: `voice` (code) or `skill`, `agent` (data). Model services were the `model` kind until ADR 0031; they are the
+  catalogue of model services now ([model services](model-services.md)). A data plugin is read by the main process as data; a
   code plugin's script is only ever run in a page.
 - **Host**: what runs a code plugin. In the Studio, a sandboxed Electron page; in `oms`, a target in its headless Chrome.
 - **Bridge**: one `MessagePort` between the main process (or `oms`) and a plugin's page, carrying the messages typed in
@@ -44,7 +45,6 @@ plugins/
   sdk/plugin.ts                                  the manifest, a voice's calls, the bridge's messages, bytes as base64
   sdk/words.ts                                   what the voices share: word grouping, rounding, a provider's JSON answer
   voice/{azure,elevenlabs,minimax,openai}/       oms.json, index.ts
-  model/{anthropic,openrouter,…,custom}/         oms.json: a preset, data only
   skill/film/                                    oms.json, SKILL.md: the agent's skill, read at start
 apps/desktop/src/main/plugins/
   manifest.ts      reads and checks one oms.json, and a person's settings against it; pure
@@ -104,8 +104,8 @@ in `plugins/ICONS.md` (Simple Icons, CC0; LobeHub Icons, MIT, for OpenAI, Azure 
 icon over 32 KB, one that is not an SVG, and one holding a script, foreign content, an event handler, an entity or a
 link outside itself; it is drawn only through `<img>`, where none of these would run. The main process sends each
 plugin's mark (`PluginMark`: the SVG as a `data:` URL, and its background) with the plugin list, the voices and the
-presets, and gives a saved provider the mark of the preset at its address (`ProviderView.mark`), so the model menu,
-Settings' providers, presets, voices and plugins, and the voice view all draw the same mark (`ServiceMark`), or the
+agents; a model service's mark is its maker's in the catalogue (`ProviderView.mark`), so the model menu, Settings'
+providers, makers, voices, agents and plugins, and the voice view all draw the same mark (`ServiceMark`), or the
 name's initials where there is none.
 
 A pattern matches the whole value. A setting's `missing` says what to tell the person when one that is not optional
@@ -242,26 +242,17 @@ page's network (`fetch`, `socket`), through which a test gives recorded answers.
 - `settings.json`'s `voices` (each voice's settings flat beside its chosen voice) and `keys.json`'s `voice:<id>` keep
   their shape; a v0.1 file is a test fixture.
 
-### Model preset (slice 2, built)
+### Model services: no plugins since ADR 0031
 
-```jsonc
-{ "manifest": 0, "kind": "model", "id": "deepseek", "version": "1.0.0", "name": "DeepSeek", "note": "Chat Completions",
-  "order": 4, "protocol": "openai", "baseUrl": "https://api.deepseek.com", "model": "deepseek-chat", "images": false,
-  "translations": { "zh": { "Chat Completions": "Chat Completions" } } }
-```
-
-The nine presets that were `PRESETS` in `settings.tsx` are nine folders in `plugins/model/`, in the same order and
-words; a data plugin is its manifest alone, copied by the build. They reach the renderer on `Providers.presets`, the
-reply Settings already has, so no IPC method was added and the form has them as it opens. A preset is copied into
-`settings.json` when the person saves a provider from it, so a preset changed in a later release changes nothing set
-up. `manifest.ts` refuses a preset whose protocol is not one the Studio speaks (`anthropic` or `openai`), whose address is neither `https` nor plain `http` on this machine (or carries a query), whose model has
-a blank, or whose note has no Chinese.
+The nine presets that were `PRESETS` in `settings.tsx` were the `model` kind from slice 2 until ADR 0031, which made
+model services a catalogue the Studio ships, built on models.dev ([model services](model-services.md)). A Studio
+from before it left their copies in `userData/plugins/model/`; `PluginInstalls.start` removes them.
 
 ### Model protocols: the Studio's own
 
 Anthropic's Messages and OpenAI's Chat Completions are not plugins: `agent/model.ts` and `agent/openai.ts` call them
-from the main process, as before plugins (ADR 0028). A provider names one of them as its `protocol`, as does a model
-preset. They were built as plugins in slice 3 and moved back: that needed the SDK in a page, a page for each provider
+from the main process, as before plugins (ADR 0028). A provider names one of them as its `protocol`, as does each way
+in of the catalogue of model services. They were built as plugins in slice 3 and moved back: that needed the SDK in a page, a page for each provider
 so two keys on one address could not meet, and a bridge that streams and cancels, to isolate code that is the Studio's
 own. A new protocol is a release of the Studio.
 
@@ -309,8 +300,8 @@ are installed by default; Kimi Code, Antigravity CLI and Gemini CLI are optional
 
 The Studio's own plugins in `resources/plugins/` are its **catalogue**: what can be installed, inside the signed app.
 `plugins/catalogue.json`, copied there by the build, says which are **required** (the film skill) and which are
-**optional**, offered but not installed by default (the Kimi, Qwen and GLM presets, and the Kimi Code, Antigravity
-CLI and Gemini CLI agents); the rest are what v0.1 had built in. A plugin's **digest** is the SHA-256 over each of its files' path and SHA-256, in order of path (`digestOf`).
+**optional**, offered but not installed by default (the Kimi Code, Antigravity CLI and Gemini CLI agents); the rest
+are what v0.1 had built in, and Claude Code and Codex. A plugin's **digest** is the SHA-256 over each of its files' path and SHA-256, in order of path (`digestOf`).
 
 - **Installing** copies a plugin's files into `userData/plugins/<kind>/<id>/`: into `.<id>-<uuid>` beside it, checked
   against the catalogue's digest, then renamed into place. **Uninstalling** removes that folder and adds
@@ -322,10 +313,10 @@ CLI and Gemini CLI agents); the rest are what v0.1 had built in. A plugin's **di
   know is refused, and logged.
 - **What runs is what was checked**: the registry holds each plugin's files in memory and both hosts serve them from
   there (`pluginBytes`), never from disk after the check.
-- **Settings → Plugins** lists the catalogue in a tab a kind (voices, model presets, skills, local agents, each with how many of its
+- **Settings → Plugins** lists the catalogue in a tab a kind (voices, skills, local agents, each with how many of its
   plugins are installed), each plugin installed or not, with Install or Uninstall; a
   required one says it is part of the Studio. Uninstalling a voice the person set up asks first, then removes its
-  settings and key with it (`workspace.ts`). A preset installed or uninstalled changes `Providers.presets` at once.
+  settings and key with it (`workspace.ts`). An agent installed or uninstalled changes Settings' local agents at once.
   The IPC methods are `plugins()`, `installPlugin()` and `uninstallPlugin()`; the last two broadcast a settings
   change to every window.
 
@@ -364,7 +355,8 @@ system message is, through `translations.ts`.
   catalogue named; a copy whose files were changed is put back from the catalogue; what is served is what was
   checked, whatever is written after; a folder the catalogue does not know is refused; a new version in the
   catalogue is installed; a half-made copy is removed; a broken `removed.json` is read as none. `test-studio.mjs`
-  installs a preset and uninstalls a voice through Settings in the real app, and checks both after a restart.
+  installs an agent and uninstalls a voice through Settings in the real app, and checks both after a restart; a copy
+  of a model preset a Studio before ADR 0031 installed is removed at start.
 
 ## How it was built
 
@@ -392,7 +384,7 @@ Built as above. Beyond the plan: the links a host answered with (MiniMax's CDN),
 (slice 0 measured Windows only), which waits for those machines; and a page's own Diagnostics entry for a refused
 plugin, which `main.log` covers.
 
-### Slice 2: model presets (built, 2026-12-01)
+### Slice 2: model presets (built 2026-12-01, taken out by ADR 0031 on 2026-12-02)
 
 `model/*/oms.json`, `Providers.presets`, the model form reading it, `PRESETS` deleted, the notes' Chinese moved into
 the manifests. Every suite now reads the plugins from source in one Vitest setup file

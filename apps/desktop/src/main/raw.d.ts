@@ -12,3 +12,8 @@ declare module '*.txt?raw' {
 interface ImportMeta {
   readonly env: { readonly OMS_DEV_CONTROL: boolean };
 }
+
+declare module '*.svg?raw' {
+  const text: string;
+  export default text;
+}

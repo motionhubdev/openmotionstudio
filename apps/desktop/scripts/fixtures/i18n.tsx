@@ -9,17 +9,18 @@ import azure from '../../../../plugins/voice/azure/oms.json';
 import elevenlabs from '../../../../plugins/voice/elevenlabs/oms.json';
 import minimax from '../../../../plugins/voice/minimax/oms.json';
 import openai from '../../../../plugins/voice/openai/oms.json';
-// The model presets, likewise.
-import anthropicPreset from '../../../../plugins/model/anthropic/oms.json';
-import openrouterPreset from '../../../../plugins/model/openrouter/oms.json';
-import openaiPreset from '../../../../plugins/model/openai/oms.json';
-import deepseekPreset from '../../../../plugins/model/deepseek/oms.json';
-import geminiPreset from '../../../../plugins/model/gemini/oms.json';
-import minimaxPreset from '../../../../plugins/model/minimax/oms.json';
-import ollamaPreset from '../../../../plugins/model/ollama/oms.json';
-import lmstudioPreset from '../../../../plugins/model/lmstudio/oms.json';
-import customPreset from '../../../../plugins/model/custom/oms.json';
-const presets = [anthropicPreset, openrouterPreset, openaiPreset, deepseekPreset, geminiPreset, minimaxPreset, ollamaPreset, lmstudioPreset, customPreset];
+// Two makers of the catalogue of model services (ADR 0031): one with its regions and plan, one on this machine.
+const catalogue = [
+  {
+    id: 'kimi', name: 'Kimi', zh: 'Kimi', plan: 'Coding Plan', mark: null,
+    offerings: [
+      { id: 'moonshotai-cn', region: 'cn', billing: 'metered', protocol: 'openai', baseUrl: 'https://api.moonshot.cn/v1', models: [{ id: 'kimi-k3', name: 'Kimi K3', context: 256000, cost: { input: 3, output: 15 } }] },
+      { id: 'moonshotai', region: 'global', billing: 'metered', protocol: 'openai', baseUrl: 'https://api.moonshot.ai/v1', models: [{ id: 'kimi-k3', name: 'Kimi K3' }] },
+      { id: 'kimi-code-plan-cn', region: 'cn', billing: 'plan', protocol: 'openai', baseUrl: 'https://api.kimi.com/coding/v1', models: [{ id: 'kimi-for-coding', name: 'Kimi for Coding', cost: { input: 0, output: 0 } }] },
+    ],
+  },
+  { id: 'ollama', name: 'Ollama', zh: 'Ollama', local: true, mark: null, offerings: [{ id: 'ollama', region: 'global', billing: 'metered', protocol: 'openai', baseUrl: 'http://localhost:11434/v1', models: [] }] },
+];
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 let language = 'zh-CN';
@@ -28,7 +29,7 @@ let complete = true;
 let library: any[] = [];
 let created = 0;
 const listeners = new Set<() => void>();
-const providers = { active: 'test', weakKeyStorage: false, presets, providers: [{id: 'test', name: 'English provider name', model: 'model-English', protocol: 'openai', baseUrl: 'https://example.com', images: true, hasKey: true, ready: true}] };
+const providers = { active: 'test', weakKeyStorage: false, catalogue, providers: [{id: 'test', name: 'English provider name', model: 'model-English', protocol: 'openai', baseUrl: 'https://example.com', hasKey: true, ready: true, needsModel: false, mark: null}] };
 const agents = {current: 'built-in', settings: {claude: {model: '', effort: '', fallbackModel: '', budgetUsd: null}, codex: {model: '', effort: ''}}, harnesses: [{kind: 'codex', name: 'Codex', protocol: 'codex-app-server', mark: {url: 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>'), background: '#000000'}, state: 'signed-out', version: '1.0', hint: 'Sign in with your ChatGPT account'}]};
 let update: StudioUpdate = { installed: '0.1.0', available: null, dismissed: null, status: 'idle' };
 let automaticUpdates = true;
@@ -58,10 +59,10 @@ const api = {
   currentProject: async () => editor ? {name: 'English project name', path: '/test', film: true, display: '/test'} : null,
   providers: async () => providers, workspace: async () => ({path: '/English/workspace'}),
   agents: async () => structuredClone(agents), voices: async () => [], voicePlugins: async () => [azure, elevenlabs, minimax, openai],
-  // The plugins as the main process lists them (ADR 0029): the voices installed, a preset offered, the skill required.
+  // The plugins as the main process lists them (ADR 0029): the voices installed, an agent offered, the skill required.
   plugins: async () => [
     ...[azure, elevenlabs, minimax, openai].map((p) => ({ kind: 'voice', id: p.id, name: p.name, note: p.note, version: p.version, installed: true, required: false, setUp: false, translations: p.translations.zh })),
-    { kind: 'model', id: 'kimi', name: 'Kimi', note: 'Chat Completions', version: '1.0.0', installed: false, required: false, setUp: false, translations: {} },
+    { kind: 'agent', id: 'kimi', name: 'Kimi Code', note: "Moonshot AI's coding agent", version: '1.0.0', installed: false, required: false, setUp: false, translations: { "Moonshot AI's coding agent": '月之暗面的编程智能体' } },
     { kind: 'skill', id: 'film', name: 'Film', note: null, version: '1.0.0', installed: true, required: true, setUp: false, translations: {} },
   ], systemStartup: async () => ({supported: false, enabled: false}),
   tasks: async () => [],
@@ -107,13 +108,20 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await action(() => button('稍后提醒').click());
   assert(!document.querySelector('.update-notice') && text().includes('下载更新'), 'Dismissal hid Settings download');
   await nav('模型服务');
-  assert(text().includes('测试连接') && text().includes('English provider name') && text().includes('模型支持图像'), 'Provider labels or user name changed');
+  assert(text().includes('测试连接') && text().includes('English provider name') && text().includes('读取模型列表'), 'Provider labels or user name changed');
+  // A new service: the makers as tiles, a maker's region and billing, its plan's key hint, a model from its list.
+  await action(() => document.querySelector<HTMLButtonElement>('.provider-row.add')!.click());
+  assert(text().includes('其他服务') && text().includes('按量付费或 Coding Plan'), 'Service tiles not localized');
+  assert(text().includes('区域') && text().includes('中国大陆') && text().includes('计费'), 'Region and billing not localized');
+  await action(() => document.querySelector<HTMLButtonElement>('.way-choice [data-value="plan"]')!.click());
+  assert(text().includes('请使用 Coding Plan 订阅生成的密钥') && text().includes('由订阅支付'), 'A plan says to use its own key');
+  assert(!text().includes('模型支持图像'), 'The images setting is still asked');
   await nav('语音服务');
   assert(text().includes('在 Azure 门户创建语音资源') && text().includes('获取音色列表'), 'Voice help not localized');
   await nav('插件');
-  assert(text().includes('模型预设') && text().includes('卸载') && text().includes('自然的中文音色'), 'Plugins page not localized');
-  await action(() => document.querySelector<HTMLButtonElement>('.plugin-tabs [data-kind="model"]')!.click());
-  assert(text().includes('Kimi') && text().includes('安装') && !text().includes('自然的中文音色'), 'Plugins tab did not change');
+  assert(text().includes('本地 Agent') && text().includes('卸载') && text().includes('自然的中文音色') && !text().includes('模型预设'), 'Plugins page not localized');
+  await action(() => document.querySelector<HTMLButtonElement>('.plugin-tabs [data-kind="agent"]')!.click());
+  assert(text().includes('Kimi Code') && text().includes('安装') && !text().includes('自然的中文音色'), 'Plugins tab did not change');
   await action(() => document.querySelector<HTMLButtonElement>('.plugin-tabs [data-kind="skill"]')!.click());
   assert(text().includes('OpenMotionStudio 内置'), 'Skills tab not localized');
   await nav('本地 Agent');

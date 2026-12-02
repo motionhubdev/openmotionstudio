@@ -66,8 +66,8 @@ export interface MotionDetail {
   components: { file: string; name: string; purpose: string; line: string; preview: string | null }[];
 }
 
-/** The wire protocols a provider may speak (the plugins' SDK holds the type, which a model preset names). */
-export type { Protocol } from '../../../../plugins/sdk/plugin';
+/** The wire protocols a model service may speak: Anthropic Messages, or OpenAI Chat Completions. */
+export type Protocol = 'anthropic' | 'openai';
 
 /** A model provider as the renderer sees it: never its key. */
 /**
@@ -120,7 +120,7 @@ export type VoiceKind = string;
 
 /** A plugin as Settings lists it (ADR 0029). */
 export interface PluginListing {
-  kind: 'voice' | 'model' | 'skill' | 'agent';
+  kind: 'voice' | 'skill' | 'agent';
   id: string;
   /** A product name, never translated. */
   name: string;
@@ -204,12 +204,17 @@ export interface ProviderView {
   /** Where it is reached: for Chat Completions, the address before /chat/completions. */
   baseUrl: string;
   model: string;
-  /** Whether the model reads images, so the agent's stills are sent to it as pictures. */
-  images: boolean;
+  /** The catalogue's way in it was made from (a models.dev provider id); none for one added by its address. */
+  offering?: string;
   hasKey: boolean;
-  /** Whether the agent can call it: it has a key, or it is on this machine and needs none. */
+  /** Whether the agent can call it: it has a key (or it is on this machine and needs none), and its model will do. */
   ready: boolean;
-  /** The mark of the preset at its address, if one is installed. */
+  /**
+   * Its model is not known to read images and call tools (ADR 0031): one its way in does not offer, or, added by its
+   * address, one that has not answered the picture test. The agent does not run on it until another is chosen.
+   */
+  needsModel: boolean;
+  /** The mark of its maker in the catalogue, if it has one. */
   mark: PluginMark | null;
 }
 
@@ -222,28 +227,68 @@ export interface PluginMark {
 /** A plugin's manifest as the renderer is sent it: with its mark. */
 export type Marked<T> = T & { mark: PluginMark | null };
 
+/** A model a way in offers, as models.dev describes it: one that reads images and calls tools. */
+export interface CatalogueModel {
+  id: string;
+  name: string;
+  /** Its context window, in tokens. */
+  context?: number;
+  /** US dollars per million tokens; zero on a plan, whose calls the subscription pays for. */
+  cost?: { input: number; output: number };
+  released?: string;
+}
+
+/** One way into a maker's service: an account's region and how it is paid for, each its own address and models. */
+export interface Offering {
+  /** Its models.dev provider id, as `moonshotai-cn` or `kimi-code-plan-cn`. */
+  id: string;
+  region: 'cn' | 'global';
+  billing: 'metered' | 'plan';
+  protocol: Protocol;
+  baseUrl: string;
+  /** Its models, its default first; empty for a server on this machine, whose own list is asked of it. */
+  models: CatalogueModel[];
+}
+
+/** A maker in the catalogue of model services (ADR 0031): one tile, with its ways in. */
+export interface Maker {
+  id: string;
+  /** Its name in English and in Chinese: a product's name, as each language writes it. */
+  name: string;
+  zh: string;
+  /** Its subscription's name (`Coding Plan`, `Token Plan`), where it has one. */
+  plan?: string;
+  /** A server on this machine: no key, its models asked of it, each checked with a picture. */
+  local?: boolean;
+  mark: PluginMark | null;
+  offerings: Offering[];
+}
+
 export interface Providers {
   providers: ProviderView[];
   /** The provider the agent runs on, or null. */
   active: string | null;
   /** True where this machine has no keychain and keys are sealed with a fixed secret (Linux without a keyring). */
   weakKeyStorage: boolean;
-  /** What a provider can be made from: the model plugins' presets, in their order (ADR 0028). */
-  presets: Marked<ModelManifest>[];
+  /** What a provider can be made from: the catalogue's makers, in its order (ADR 0031). */
+  catalogue: Maker[];
 }
 
-/** A provider to add (no id) or change. A key, when given, replaces the stored one. */
+/**
+ * A provider to add (no id) or change. A key, when given, replaces the stored one. One from the catalogue names its way
+ * in (`offering`), whose protocol and address it takes; one added by its address gives them.
+ */
 export interface ProviderInput {
   id?: string;
   name: string;
+  offering?: string;
   protocol: Protocol;
   baseUrl: string;
   model: string;
-  images: boolean;
   key?: string;
 }
 
-import type { ModelManifest, Protocol, VoiceManifest } from '../../../../plugins/sdk/plugin';
+import type { VoiceManifest } from '../../../../plugins/sdk/plugin';
 import type { Box, PickedElement, Tweakable } from './preview';
 
 /** A place the person marked on the picture, or a stretch of the timeline, sent with their next message. */
@@ -314,7 +359,11 @@ export const ofPicture = (ref: Reference): boolean => ref.kind === 'scene' || re
 export const MAX_MARKS = 5;
 
 /** What a connection test found. */
-export type ProviderTest = { ok: true; ms: number; calledTool: boolean } | { ok: false; error: string };
+/**
+ * What a connection test found. `sawPicture` is the picture test's verdict, asked of a model added by its address, whose
+ * reading of images nothing else says (ADR 0031).
+ */
+export type ProviderTest = { ok: true; ms: number; calledTool: boolean; sawPicture?: boolean } | { ok: false; error: string };
 
 /**
  * What the person needs to do about a failed turn, when the agent can tell: sign in to their own agent, set it (or the
@@ -735,6 +784,8 @@ export interface StudioApi {
   activateProvider(id: string): Promise<Providers>;
   /** Calls the model as the form describes it, once, asking it to call a tool. Uses the stored key when none is typed. */
   testProvider(input: ProviderInput): Promise<ProviderTest>;
+  /** The models a service lists itself (`/models`), for one added by its address or on this machine; empty when it lists none. */
+  serviceModels(input: ProviderInput): Promise<string[]>;
 
   /** The open project's conversation with the agent. */
   conversation(): Promise<ChatItem[]>;
@@ -879,6 +930,7 @@ export const CHANNELS = {
   removeProvider: 'providers:remove',
   activateProvider: 'providers:activate',
   testProvider: 'providers:test',
+  serviceModels: 'providers:models',
   conversation: 'agent:conversation',
   sendMessage: 'agent:send',
   stopAgent: 'agent:stop',

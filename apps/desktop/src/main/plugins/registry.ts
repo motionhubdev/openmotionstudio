@@ -4,7 +4,7 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AgentManifest, AnyManifest, ModelManifest, SkillManifest, VoiceManifest } from '../../../../../plugins/sdk/plugin';
+import type { AgentManifest, AnyManifest, SkillManifest, VoiceManifest } from '../../../../../plugins/sdk/plugin';
 import type { PluginMark } from '../../shared/api';
 import { readManifest } from './manifest';
 
@@ -111,9 +111,6 @@ function current() {
 
 /** The voice plugins, in their order. */
 export const voicePlugins = (): VoiceManifest[] => current().plugins.filter((p): p is VoiceManifest => p.kind === 'voice');
-
-/** The model presets, in their order: what a provider can be made from. */
-export const modelPresets = (): ModelManifest[] => current().plugins.filter((p): p is ModelManifest => p.kind === 'model');
 
 /** The voice plugin `id`, if the Studio has one by that id. */
 export const voicePlugin = (id: unknown): VoiceManifest | undefined => voicePlugins().find((p) => p.id === id);

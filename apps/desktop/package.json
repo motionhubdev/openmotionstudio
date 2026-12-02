@@ -14,6 +14,7 @@
     "test:ui": "pnpm build && node scripts/test-plugins.mjs && node scripts/test-select.mjs && node scripts/test-i18n.mjs && node scripts/test-studio.mjs",
     "test:control": "node scripts/test-dev-control.mjs",
     "templates": "pnpm build && node scripts/render-templates.mjs",
+    "models": "node scripts/models.mjs",
     "build": "node scripts/build-preview.mjs && node scripts/build-plugins.mjs && electron-vite build",
     "package": "install-electron && pnpm build && node scripts/fetch-chrome.mjs && electron-builder --publish never"
   },

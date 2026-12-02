@@ -31,14 +31,8 @@ import type {
 import { reason } from './reason';
 import { ServiceMark } from './provider-logo';
 import { Toast } from './toast';
-import { pluginText, type ModelManifest, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
-
-/** A provider to add, from a model plugin's preset: copied, and the person's from then on. */
-const fromPreset = (preset: ModelManifest): ProviderInput => ({ name: preset.name, protocol: preset.protocol, baseUrl: preset.baseUrl, model: preset.model, images: preset.images, key: '' });
-/** A form for a server of the person's own, before any preset is read (none is missing in a build). */
-const NO_PRESET: ProviderInput = { name: '', protocol: 'openai', baseUrl: 'https://', model: '', images: true, key: '' };
-const fromFirstPreset = (presets: ModelManifest[]): ProviderInput => (presets[0] ? fromPreset(presets[0]) : NO_PRESET);
-const fromView = (p: ProviderView): ProviderInput => ({ id: p.id, name: p.name, protocol: p.protocol, baseUrl: p.baseUrl, model: p.model, images: p.images, key: '' });
+import { pluginText, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
+import { BY_ADDRESS, ServiceFields, ServiceTiles, WayChoice, fromView, fromWay, wayOf } from './model-service';
 
 
 const SAMPLE = { zh: '热量从高处流向低处，除非你推它一把。', en: 'Heat moves downhill, unless you push it.' };
@@ -636,7 +630,6 @@ function GeneralPane() {
 /** What each kind of plugin is called in the list. */
 const PLUGIN_KINDS: [PluginListing['kind'], string][] = [
   ['voice', 'Voice Services'],
-  ['model', 'Model presets'],
   ['skill', 'Skills'],
   ['agent', 'Local Agents'],
 ];
@@ -897,8 +890,12 @@ export function Settings({
   const shownVoice = voicePlugins.find((p) => p.id === voiceShown);
   const harness = agents?.harnesses.find((h) => h.kind === shown) ?? (section === 'agents' ? agents?.harnesses[0] : undefined);
   const first = providers.providers.find((p) => p.id === providers.active) ?? providers.providers[0];
-  const [form, setForm] = useState<ProviderInput>(first ? fromView(first) : fromFirstPreset(providers.presets));
-  const [preset, setPreset] = useState(0);
+  /** A new provider's form: the catalogue's first maker, on its first way in. */
+  const newForm = (): ProviderInput => {
+    const maker = providers.catalogue[0];
+    return maker?.offerings[0] ? fromWay(maker, maker.offerings[0], chinese) : BY_ADDRESS;
+  };
+  const [form, setForm] = useState<ProviderInput>(first ? fromView(first, providers.catalogue) : newForm());
   const [error, setError] = useState<string | null>(null);
   const [test, setTest] = useState<ProviderTest | 'testing' | null>(null);
 
@@ -934,14 +931,14 @@ export function Settings({
     const next = await run(() => window.studio.saveProvider(form));
     // a new provider is the one id that was not there before; keep it selected, its key now stored
     const saved = next?.providers.find((p) => (form.id ? p.id === form.id : !before.has(p.id)));
-    if (saved) { setForm(fromView(saved)); markSaved(); }
+    if (saved) { setForm(fromView(saved, providers.catalogue)); markSaved(); }
   }
 
   async function remove(id: string) {
     const next = await run(() => window.studio.removeProvider(id));
     if (next) {
       const other = next.providers.find((p) => p.id === next.active) ?? next.providers[0];
-      select(other ? fromView(other) : fromFirstPreset(providers.presets));
+      select(other ? fromView(other, providers.catalogue) : newForm());
     }
   }
 
@@ -956,6 +953,8 @@ export function Settings({
   }
 
   const stored = providers.providers.find((p) => p.id === form.id);
+  /** The maker and way in the form is on; none for a service by its address. */
+  const current = wayOf(providers.catalogue, form);
   const sections = SETTINGS_SECTIONS;
 
   function open(id: SettingsSection) {
@@ -981,7 +980,7 @@ export function Settings({
 
   function discardAndContinue(target: HTMLElement) {
     const saved = providers.providers.find((p) => p.id === form.id);
-    setForm(saved ? fromView(saved) : fromFirstPreset(providers.presets));
+    setForm(saved ? fromView(saved, providers.catalogue) : newForm());
     setReload((n) => n + 1);
     continueNavigation(target);
   }
@@ -991,7 +990,7 @@ export function Settings({
     setReload((n) => n + 1);
     setNotice(null);
     const current = providers.providers.find((p) => p.id === form.id);
-    if (current) setForm(fromView(current));
+    if (current) setForm(fromView(current, providers.catalogue));
   }
 
   return (
@@ -1107,11 +1106,11 @@ export function Settings({
           <ul>
             {providers.providers.map((p) => (
               <li key={p.id}>
-                <button type="button" className={`provider-row${p.id === form.id && !shown && !voiceShown ? ' selected' : ''}`} onClick={() => select(fromView(p))}>
+                <button type="button" className={`provider-row${p.id === form.id && !shown && !voiceShown ? ' selected' : ''}`} onClick={() => select(fromView(p, providers.catalogue))}>
                   <ServiceMark mark={p.mark} name={p.name} className="avatar" />
                   <span className="who">
                     <strong>{p.name}</strong>
-                    <span className="mono">{p.ready ? p.model : tr("{0} · no key", {0: p.model})}</span>
+                    <span className="mono">{p.needsModel ? tr("{0} · needs a model that reads images", {0: p.model}) : p.ready ? p.model : tr("{0} · no key", {0: p.model})}</span>
                   </span>
                   {p.id === providers.active && <span className="badge"><Translated text="Active" /></span>}
                 </button>
@@ -1121,10 +1120,7 @@ export function Settings({
           <button
             type="button"
             className={`provider-row add${form.id || shown || voiceShown ? '' : ' selected'}`}
-            onClick={() => {
-              setPreset(0);
-              select(fromFirstPreset(providers.presets));
-            }}
+            onClick={() => select(newForm())}
           >
             <Plus size={14} /> <Translated text="Add a provider" />
           </button>
@@ -1229,78 +1225,22 @@ export function Settings({
           )}
 
           {!form.id && (
-            <fieldset className="presets">
-              <legend className="label"><Translated text="Service" /></legend>
-              {providers.presets.map((p, i) => (
-                <button
-                  key={p.name}
-                  type="button"
-                  className={`preset${i === preset ? ' selected' : ''}`}
-                  aria-pressed={i === preset}
-                  onClick={() => {
-                    if (i === preset) return;
-                    setPreset(i);
-                    select(fromPreset(p));
-                  }}
-                >
-                  <span className="preset-name">
-                    <ServiceMark mark={p.mark} name={p.name} className="preset-mark" />
-                    <strong>{p.name}</strong>
-                  </span>
-                  <span>{pluginText(p, p.note, chinese)}</span>
-                </button>
-              ))}
-            </fieldset>
+            <ServiceTiles
+              catalogue={providers.catalogue}
+              chosen={wayOf(providers.catalogue, form)?.maker.id ?? 'address'}
+              onChoose={(maker) => select(maker?.offerings[0] ? fromWay(maker, maker.offerings[0], chinese) : BY_ADDRESS)}
+            />
           )}
-
-          <div className="fields">
-            <label>
-              <Translated text="Name" />
-              <input type="text" value={form.name} onChange={(e) => edit({ name: e.target.value })} />
-            </label>
-            <label>
-              <Translated text="Protocol" />
-              <Select
-                aria-label={t('Protocol')}
-                value={form.protocol}
-                onValueChange={(protocol) => edit({ protocol: protocol as ProviderInput['protocol'] })}
-                options={[
-                  { value: 'anthropic', label: 'Anthropic Messages' },
-                  { value: 'openai', label: 'OpenAI Chat Completions' },
-                ]}
-              />
-            </label>
-            <label className="wide">
-              {tr("Address")}{form.protocol === 'openai' ? tr(" (before /chat/completions)") : ''}
-              <input type="text" className="mono" value={form.baseUrl} onChange={(e) => edit({ baseUrl: e.target.value })} />
-            </label>
-            <label className="wide">
-              <Translated text="Model" />
-              <input type="text" className="mono" value={form.model} placeholder={tr("The model's id at this service")} onChange={(e) => edit({ model: e.target.value })} />
-            </label>
-            <label className="wide">
-              <Translated text="Key" />
-              <input
-                type="password"
-                value={form.key}
-                autoComplete="off"
-                placeholder={stored?.hasKey ? tr("Stored: leave empty to keep it") : tr("None for a server on this computer")}
-                onChange={(e) => edit({ key: e.target.value })}
-              />
-              <span className="hint">
-                <KeyRound size={12} /> {tr('Sealed with this computer’s keychain. The Studio never shows it again.')}
-              </span>
-            </label>
-            <label className="check wide">
-              <input type="checkbox" checked={form.images} onChange={(e) => edit({ images: e.target.checked })} />
-              <Translated text="The model reads images: the agent sees its stills and your marks as pictures" />
-            </label>
-          </div>
+          {!form.id && current && <WayChoice maker={current.maker} way={current.way} onWay={(way) => select({ ...fromWay(current.maker, way, chinese), key: form.key })} />}
+          <ServiceFields key={form.id ?? form.offering ?? 'address'} form={form} edit={edit} stored={stored} maker={current?.maker ?? null} way={current?.way ?? null} />
 
           {test && test !== 'testing' && (
             <p className={test.ok ? 'test good' : 'test bad'} role="status">
               {test.ok
-                ? tr("Connected: {0} answered{1} in {2} s.", {0: form.model, 1: test.calledTool ? tr(" and called a tool") : tr(", but did not call a tool, which the agent needs"), 2: (test.ms / 1000).toFixed(1)})
+                ? <>
+                    {tr("Connected: {0} answered{1} in {2} s.", {0: form.model, 1: test.calledTool ? tr(" and called a tool") : tr(", but did not call a tool, which the agent needs"), 2: (test.ms / 1000).toFixed(1)})}
+                    {test.sawPicture !== undefined && ' ' + (test.sawPicture ? tr("It named the colour of a picture.") : tr("It could not say what colour a picture is: the Studio needs a model that reads images."))}
+                  </>
                 : <SystemMessage text={test.error} error />}
             </p>
           )}

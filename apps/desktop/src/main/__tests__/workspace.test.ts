@@ -29,6 +29,11 @@ vi.mock('../agent/loop', async (original) => ({
     context.signal.addEventListener('abort', () => { if (!mocks.delayAbort) done({ ok: false }); }, { once: true });
   })),
 }));
+// The local model these tests save is no server: it answers the picture test (ADR 0031) as one that reads images would.
+vi.mock('../agent/test-connection', async (original) => ({
+  ...await original<typeof import('../agent/test-connection')>(),
+  seesPicture: vi.fn(async () => true),
+}));
 
 function windowStub() {
   return {
@@ -95,7 +100,7 @@ it('focuses a project already open elsewhere, and releases it when that window c
 it('runs two agent turns together and stops only the requesting window’s turn', async () => {
   const first = workspace(); const second = workspace();
   await Promise.all([first.state.open(projectAt(a)), second.state.open(projectAt(b))]);
-  await call(first.state, CHANNELS.saveProvider, { name: 'Local', protocol: 'openai', baseUrl: 'http://localhost:1234/v1', model: 'qa', images: false });
+  await call(first.state, CHANNELS.saveProvider, { name: 'Local', protocol: 'openai', baseUrl: 'http://localhost:1234/v1', model: 'qa' });
   first.window.webContents.send.mockClear(); second.window.webContents.send.mockClear();
   const one = call(first.state, CHANNELS.sendMessage, 'First film', [], [], 1);
   const two = call(second.state, CHANNELS.sendMessage, 'Second film', [], [], 1);
@@ -116,7 +121,7 @@ it('runs two agent turns together and stops only the requesting window’s turn'
 it('waits for a stopped session’s turn to settle before releasing its project to another writer', async () => {
   const first = workspace(); const second = workspace();
   await first.state.open(projectAt(a));
-  await call(first.state, CHANNELS.saveProvider, { name: 'Local', protocol: 'openai', baseUrl: 'http://localhost:1234/v1', model: 'qa', images: false });
+  await call(first.state, CHANNELS.saveProvider, { name: 'Local', protocol: 'openai', baseUrl: 'http://localhost:1234/v1', model: 'qa' });
   mocks.delayAbort = true;
   const turn = call(first.state, CHANNELS.sendMessage, 'Finish my film', [], [], 1);
   await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
@@ -133,7 +138,7 @@ it('waits for a stopped session’s turn to settle before releasing its project 
 it('keeps a hidden editor’s task running and reports progress without replacing it on a rejected second send', async () => {
   const editor = workspace();
   await editor.state.open(projectAt(a));
-  await call(editor.state, CHANNELS.saveProvider, { name: 'Local', protocol: 'openai', baseUrl: 'http://localhost:1234/v1', model: 'qa', images: false });
+  await call(editor.state, CHANNELS.saveProvider, { name: 'Local', protocol: 'openai', baseUrl: 'http://localhost:1234/v1', model: 'qa' });
   const pending = call(editor.state, CHANNELS.sendMessage, 'Keep creating', [], [], 1);
   await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
   editor.window.isVisible.mockReturnValue(false);

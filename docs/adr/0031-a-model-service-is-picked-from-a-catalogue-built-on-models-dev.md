@@ -1,6 +1,6 @@
 # 31. A model service is picked from a catalogue built on models.dev
 
-> **Status:** Draft · **Date:** 2026-12-02
+> **Status:** Accepted · **Date:** 2026-12-02
 
 How a person connects the built-in agent to a model service: by picking a maker, the account they hold there and a
 model from a catalogue the Studio ships, built on models.dev, with only models that read images and call tools.

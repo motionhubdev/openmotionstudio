@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PluginInstalls, digestOf } from '../installs';
-import { loadPlugins, modelPresets, pluginBytes, skill, voicePlugin, voicePlugins } from '../registry';
+import { loadPlugins, agentPlugins, pluginBytes, skill, voicePlugin, voicePlugins } from '../registry';
 
 const source = fileURLToPath(new URL('../../../../../../plugins/', import.meta.url));
 let dir: string;
@@ -21,7 +21,7 @@ beforeEach(() => {
   bundle = join(dir, 'bundle');
   user = join(dir, 'user', 'plugins');
   // The catalogue as a build carries it: the plugins, and what catalogue.json says of them.
-  for (const kind of ['voice', 'model', 'skill']) cpSync(join(source, kind), join(bundle, kind), { recursive: true });
+  for (const kind of ['voice', 'skill', 'agent']) cpSync(join(source, kind), join(bundle, kind), { recursive: true });
   cpSync(join(source, 'catalogue.json'), join(bundle, 'catalogue.json'));
   logged = [];
 });
@@ -41,23 +41,33 @@ const installed = (installs: PluginInstalls) => installs.listing().filter((p) =>
 describe('a first start', () => {
   it('installs what v0.1 had built in and the required skill, and leaves the rest offered', () => {
     const installs = started();
-    expect(installed(installs)).toEqual(expect.arrayContaining(['voice/azure', 'voice/minimax', 'model/deepseek', 'model/custom', 'skill/film']));
-    expect(installed(installs)).not.toContain('model/kimi');
-    expect(installs.listing().find((p) => p.id === 'kimi')).toMatchObject({ kind: 'model', installed: false, required: false, note: 'Chat Completions' });
+    expect(installed(installs)).toEqual(expect.arrayContaining(['voice/azure', 'voice/minimax', 'agent/claude', 'agent/codex', 'skill/film']));
+    expect(installed(installs)).not.toContain('agent/kimi');
+    expect(installs.listing().find((p) => p.id === 'kimi')).toMatchObject({ kind: 'agent', installed: false, required: false, note: "Moonshot AI's coding agent" });
     expect(installs.listing().find((p) => p.id === 'film')).toMatchObject({ required: true, installed: true });
-    // Each kind in its own order, as Settings shows the presets.
-    expect(installs.listing().filter((p) => p.kind === 'model').map((p) => p.id)).toEqual(['anthropic', 'openrouter', 'openai', 'deepseek', 'gemini', 'minimax', 'ollama', 'lmstudio', 'kimi', 'qwen', 'glm', 'custom']);
+    // Each kind in its own order, as Settings shows it.
+    expect(installs.listing().filter((p) => p.kind === 'agent').map((p) => p.id)).toEqual(['claude', 'codex', 'kimi', 'antigravity', 'gemini']);
     expect(existsSync(join(user, 'voice', 'azure', 'index.ts'))).toBe(true);
     expect(voicePlugins().map((p) => p.id)).toEqual(['azure', 'elevenlabs', 'minimax', 'openai']);
     expect(skill('film')).toContain('# The film');
   });
 });
 
+describe('a start after model presets stopped being plugins (ADR 0031)', () => {
+  it('removes the copies an earlier Studio installed, and refuses nothing for them', () => {
+    mkdirSync(join(user, 'model', 'kimi'), { recursive: true });
+    writeFileSync(join(user, 'model', 'kimi', 'oms.json'), '{}');
+    started();
+    expect(existsSync(join(user, 'model'))).toBe(false);
+    expect(logged.filter((l) => l.event === 'plugins.refused')).toEqual([]);
+  });
+});
+
 describe('a person', () => {
   it('installs an offered plugin, and uninstalls it for good, until they install it again', () => {
     const installs = started();
-    installs.install('model', 'kimi');
-    expect(modelPresets().map((p) => p.id)).toContain('kimi');
+    installs.install('agent', 'kimi');
+    expect(agentPlugins().map((p) => p.id)).toContain('kimi');
     installs.uninstall('voice', 'azure');
     expect(voicePlugin('azure')).toBeUndefined();
     expect(existsSync(join(user, 'voice', 'azure'))).toBe(false);
@@ -65,7 +75,7 @@ describe('a person', () => {
     // The next start keeps their choice, and what they installed.
     const again = started();
     expect(installed(again)).not.toContain('voice/azure');
-    expect(installed(again)).toContain('model/kimi');
+    expect(installed(again)).toContain('agent/kimi');
     again.install('voice', 'azure');
     expect(voicePlugin('azure')).toBeDefined();
     expect(JSON.parse(readFileSync(join(user, 'removed.json'), 'utf8'))).toEqual([]);

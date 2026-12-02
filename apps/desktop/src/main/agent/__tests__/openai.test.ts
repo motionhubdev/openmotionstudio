@@ -36,7 +36,7 @@ const conversation: MessageParam[] = [
 
 describe('toChat', () => {
   it('turns the conversation into chat messages, a tool call per tool use and a tool message per result', () => {
-    const chat = toChat('Be brief.', conversation, true);
+    const chat = toChat('Be brief.', conversation);
     expect(chat).toEqual([
       { role: 'system', content: 'Be brief.' },
       { role: 'user', content: 'A title card' },
@@ -61,11 +61,6 @@ describe('toChat', () => {
     ]);
   });
 
-  it('sends no picture to a model that does not read images', () => {
-    const chat = toChat('', conversation, false);
-    expect(JSON.stringify(chat)).not.toContain('image_url');
-    expect(chat.filter((m) => m.role === 'tool')).toHaveLength(3);
-  });
 });
 
 /** A stream of server-sent events, split at awkward places as a network would. */

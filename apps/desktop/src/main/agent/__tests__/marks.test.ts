@@ -62,7 +62,7 @@ describe('readMarks', () => {
 
 describe('describeMarks', () => {
   it('names each mark’s moment, place, element, source and note, by number, and keeps the rest of the film', () => {
-    const text = describeMarks([title, region, stretch], true, ({ scene, layer }) => (scene === 'intro' && layer === 'title' ? 'film.tsx:12-18' : null));
+    const text = describeMarks([title, region, stretch], ({ scene, layer }) => (scene === 'intro' && layer === 'title' ? 'film.tsx:12-18' : null));
     expect(text.startsWith(MARKS_TAG)).toBe(true);
     expect(text).toContain(
       '1. At 2.40 s, the element `div#root > h1#title` in layer `title` of scene `intro` (written at film.tsx:12-18) (data-start="0") showing "A new film", drawn at left 25%, top 40%, 50% wide, 10% high, styled font-size: 130px; color: rgb(255, 255, 255). The person asks: "Make it \\"bigger\\""',
@@ -71,12 +71,11 @@ describe('describeMarks', () => {
     expect(text).toContain('3. From 1.00 s to 2.50 s, this stretch of the film. The person asks: "Tighten this part"');
     expect(text).toContain('keep the rest of the film');
     expect(text).toContain('outlined in red');
-    expect(describeMarks([region], false)).not.toContain('outlined in red');
   });
 
   it('asks for exactly the changes tried on the picture, at their source, before the person’s note', () => {
     const changed: Mark = { ...title, changes: [{ property: 'color', from: 'rgb(255, 255, 255)', to: '#ffcc00' }, { property: 'text', from: 'A new film', to: 'An old film' }] };
-    expect(describeMarks([changed], false)).toContain(
+    expect(describeMarks([changed])).toContain(
       'The person changed it on the picture and asks for exactly this in the film, at the source of the element\'s look and words, keeping its motion: color "rgb(255, 255, 255)" → "#ffcc00"; text "A new film" → "An old film". The person asks: "Make it \\"bigger\\""',
     );
   });
@@ -88,23 +87,21 @@ describe('markedMessage', () => {
 
   it('sends each marked frame, outlined, and a stretch by its middle, to a model that reads images', async () => {
     const opened = stage();
-    const blocks = await markedMessage('Make 1 bigger', [title, region, stretch], true, async () => opened);
+    const blocks = await markedMessage('Make 1 bigger', [title, region, stretch], async () => opened);
     expect(blocks.map((b) => b.type)).toEqual(['text', 'text', 'text', 'image', 'text', 'image', 'text', 'image']);
     expect(opened.frame).toHaveBeenNthCalledWith(1, 2.4, title.box);
     expect(opened.frame).toHaveBeenNthCalledWith(3, 1.75);
     expect(opened.close).toHaveBeenCalled();
   });
 
-  it('sends the marks described alone, and opens nothing, otherwise', async () => {
+  it('opens nothing for a message with no marks', async () => {
     const open = vi.fn();
-    const blocks = await markedMessage('Make 1 bigger', [title], false, open);
-    expect(blocks.map((b) => b.type)).toEqual(['text', 'text']);
+    expect(await markedMessage('Hello', [], open)).toEqual([{ type: 'text', text: 'Hello' }]);
     expect(open).not.toHaveBeenCalled();
-    expect(await markedMessage('Hello', [], true, open)).toEqual([{ type: 'text', text: 'Hello' }]);
   });
 
   it('shows the person’s words and each mark with its note and frame, never what was added for the agent', async () => {
-    const content = await markedMessage('Make 1 bigger', [title, region, stretch], true, async () => stage());
+    const content = await markedMessage('Make 1 bigger', [title, region, stretch], async () => stage());
     expect(transcript([{ role: 'user', content }])).toEqual([
       {
         kind: 'user',
@@ -118,8 +115,4 @@ describe('markedMessage', () => {
     ]);
   });
 
-  it('reads the marks back without frames from a model that does not read images', async () => {
-    const content = await markedMessage('', [stretch], false, vi.fn());
-    expect(transcriptMarks(content as never)).toEqual([{ t: 1, end: 2.5, note: 'Tighten this part' }]);
-  });
 });

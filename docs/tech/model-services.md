@@ -1,13 +1,13 @@
 # Model services
 
-> **Status:** Plan · **Updated:** 2026-12-02
+> **Status:** Current · **Updated:** 2026-12-02
 
 How the built-in agent's model services are offered, connected and kept: the catalogue built on models.dev, the
-Models form, what reaches the disk, and the order the work lands in ([ADR 0031](../adr/0031-a-model-service-is-picked-from-a-catalogue-built-on-models-dev.md)).
+Models form, what reaches the disk, and the order the work landed in ([ADR 0031](../adr/0031-a-model-service-is-picked-from-a-catalogue-built-on-models-dev.md)).
 
 ## Conclusion
 
-Four steps, each passing the gate on its own:
+Built in four steps (2026-12-02), each passing the gate on its own:
 
 | Step | What lands | What goes |
 | --- | --- | --- |
@@ -68,7 +68,9 @@ output is text. A plan's prices are zero in models.dev: the form says it is paid
 catalogue way in; lose `images` (dropped when written, ignored when read). `keys.json` is unchanged. A provider whose
 model its way in does not offer, or one by address saved before the picture test, reads `needsModel: true` in
 `ProviderView`, shows "Pick a model that reads images" and is not run until it is changed; it is never rewritten
-without the person.
+without the person. A provider saved before ADR 0031 names no way in: it is read as the way in at its address, if the
+catalogue has one there (so a Kimi saved on `api.moonshot.cn` on a model that reads images goes on as it was), and
+takes that way in when it is next saved.
 
 ## IPC
 

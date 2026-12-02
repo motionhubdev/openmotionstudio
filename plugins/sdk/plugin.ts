@@ -13,9 +13,6 @@ export interface PluginIcon {
   background: string;
 }
 
-/** The wire protocols a provider may speak: the Studio's own code, not plugins (ADR 0028). */
-export type Protocol = 'anthropic' | 'openai';
-
 /** The only manifest version there is. */
 export const MANIFEST_VERSION = 0;
 
@@ -69,30 +66,6 @@ export interface VoiceManifest {
   /** How a person gets its key: steps, and a link to the page where they do. */
   guide: { steps: string[]; link: string; linkLabel: string };
   /** The Chinese of every English string above a person reads, keyed by the English. */
-  translations: { zh: Record<string, string> };
-}
-
-/**
- * A model preset (docs/tech/plugins.md, slice 2): where a service is reached and over which protocol, as data. It is
- * copied into settings.json when the person adds a provider from it, and is theirs from then on.
- */
-export interface ModelManifest {
-  manifest: typeof MANIFEST_VERSION;
-  kind: 'model';
-  id: string;
-  version: string;
-  /** The service's name, given to the provider made from it: never translated. */
-  name: string;
-  icon?: PluginIcon;
-  /** What the preset's button says beneath its name. */
-  note: string;
-  order: number;
-  protocol: Protocol;
-  baseUrl: string;
-  /** The model it starts with; empty where the service renames its models often, for the person to name. */
-  model: string;
-  /** Whether its models read pictures. */
-  images: boolean;
   translations: { zh: Record<string, string> };
 }
 
@@ -164,7 +137,7 @@ export interface AgentManifest {
 }
 
 /** Every plugin the registry reads. */
-export type AnyManifest = VoiceManifest | ModelManifest | SkillManifest | AgentManifest;
+export type AnyManifest = VoiceManifest | SkillManifest | AgentManifest;
 
 /** A plugin's string as the person reads it: its Chinese when the interface is Chinese and the plugin has one. */
 export const pluginText = (plugin: { translations: { zh: Record<string, string> } }, text: string, chinese: boolean): string =>

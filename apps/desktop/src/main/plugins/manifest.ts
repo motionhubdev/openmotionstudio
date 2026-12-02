@@ -1,7 +1,7 @@
 // A plugin's oms.json, read and checked (docs/tech/plugins.md, "The manifest"): what it may say, and the settings a
 // person gives it checked against what it says. Pure: no disk, no Electron, so oms and the tests use it as it is.
 
-import { MANIFEST_VERSION, type AgentManifest, type AgentPlace, type AnyManifest, type ModelManifest, type PluginIcon, type PluginSetting, type SkillManifest, type VoiceCapability, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
+import { MANIFEST_VERSION, type AgentManifest, type AgentPlace, type AnyManifest, type PluginIcon, type PluginSetting, type SkillManifest, type VoiceCapability, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
 
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** A host a plugin names: a lowercase name with a dot, or `*.` and one. No scheme, path, port or address. */
@@ -30,7 +30,6 @@ function text(value: unknown, field: string, max = 300): string {
 /** The manifest in `json`, from the folder `where`; throws saying which field is wrong. */
 export function readManifest(json: unknown, where: string): AnyManifest {
   try {
-    if (json && typeof json === 'object' && (json as { kind?: unknown }).kind === 'model') return checkModel(json as Record<string, unknown>);
     if (json && typeof json === 'object' && (json as { kind?: unknown }).kind === 'skill') return checkSkill(json as Record<string, unknown>);
     if (json && typeof json === 'object' && (json as { kind?: unknown }).kind === 'agent') return checkAgent(json as Record<string, unknown>);
     return check(json);
@@ -44,7 +43,7 @@ function check(json: unknown): VoiceManifest {
   if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Refusal('it is not an object');
   const m = json as Record<string, unknown>;
   if (m.manifest !== MANIFEST_VERSION) throw new Refusal(`manifest must be ${MANIFEST_VERSION}`);
-  if (m.kind !== 'voice') throw new Refusal('kind must be voice, model, skill or agent');
+  if (m.kind !== 'voice') throw new Refusal('kind must be voice, skill or agent');
   if (typeof m.id !== 'string' || !ID.test(m.id)) throw new Refusal('id must be lowercase letters, digits and dashes');
   if (typeof m.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(m.version)) throw new Refusal('version must be as 1.0.0');
   const name = text(m.name, 'name', 60);
@@ -120,27 +119,6 @@ function checkSkill(m: Record<string, unknown>): SkillManifest {
   return { manifest: MANIFEST_VERSION, kind: 'skill', id: m.id, version: m.version, name, ...(mark ? { icon: mark } : {}), file };
 }
 
-
-/** A model preset: data only, its address one a provider can be (https, or plain http on this machine). */
-function checkModel(m: Record<string, unknown>): ModelManifest {
-  if (m.manifest !== MANIFEST_VERSION) throw new Refusal(`manifest must be ${MANIFEST_VERSION}`);
-  if (typeof m.id !== 'string' || !ID.test(m.id)) throw new Refusal('id must be lowercase letters, digits and dashes');
-  if (typeof m.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(m.version)) throw new Refusal('version must be as 1.0.0');
-  const name = text(m.name, 'name', 60);
-  const note = text(m.note, 'note', 80);
-  if (typeof m.order !== 'number' || !Number.isInteger(m.order)) throw new Refusal('order must be a whole number');
-  if (m.protocol !== 'anthropic' && m.protocol !== 'openai') throw new Refusal('protocol must be anthropic or openai');
-  const baseUrl = text(m.baseUrl, 'baseUrl', 300);
-  if (!/^https:\/\/([a-z0-9.-]+(\/[\w./-]*)?)?$/.test(baseUrl) && !/^http:\/\/(localhost|127\.0\.0\.1):\d{1,5}(\/[\w./-]*)?$/.test(baseUrl))
-    throw new Refusal('baseUrl must be an https address, or http on this machine');
-  if (typeof m.model !== 'string' || m.model.length > 120 || /\s/.test(m.model)) throw new Refusal('model must be a model name, or empty');
-  if (typeof m.images !== 'boolean') throw new Refusal('images must be true or false');
-  const zh = (m.translations as { zh?: unknown } | undefined)?.zh;
-  if (!zh || typeof zh !== 'object' || Array.isArray(zh) || Object.values(zh).some((v) => typeof v !== 'string')) throw new Refusal('translations.zh must map English to Chinese');
-  if (!Object.hasOwn(zh, note)) throw new Refusal(`note "${note}" has no Chinese in translations.zh`);
-  const mark = icon(m.icon);
-  return { manifest: MANIFEST_VERSION, kind: 'model', id: m.id, version: m.version, name, ...(mark ? { icon: mark } : {}), note, order: m.order, protocol: m.protocol, baseUrl, model: m.model, images: m.images, translations: { zh: zh as Record<string, string> } };
-}
 
 /** A path a place may name: from the home folder (`~/`), an environment variable (`%NAME%`) or the root, never back up. */
 function placePath(value: unknown, field: string): string {

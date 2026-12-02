@@ -42,7 +42,7 @@ const temp = await mkdtemp(join(tmpdir(), 'oms-dev-control-'));
 const userData = join(temp, 'user-data');
 await mkdir(userData);
 await writeFile(join(userData, 'settings.json'), JSON.stringify({
-  providers: [{ id: 'mock', name: 'Mock', protocol: 'openai', baseUrl: `http://127.0.0.1:${model.address().port}/v1`, model: 'mock-model', images: false }],
+  providers: [{ id: 'mock', name: 'Mock', protocol: 'openai', baseUrl: `http://127.0.0.1:${model.address().port}/v1`, model: 'mock-model', pictureChecked: true }],
   active: 'mock',
   workspace: join(temp, 'projects'),
   preferences: { onboardingComplete: true, checkUpdatesAutomatically: false, backgroundNoticeSeen: true },

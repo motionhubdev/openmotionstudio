@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-01
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-02
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -83,7 +83,7 @@ apps/desktop/
                        messages in Chinese (i18n.ts, translations.ts)
   src/renderer/        React UI
 plugins/               the Studio's plugins, by kind (ADR 0028, [plugins](plugins.md)), apart from the Studio: voice/, an
-                       oms.json and code each; model/, a preset's oms.json each; skill/film/, the agent's skill; and
+                       oms.json and code each; agent/, a coding agent's oms.json each; skill/film/, the agent's skill; and
                        sdk/, what they and their hosts share; built into apps/desktop/resources/plugins/ by
                        scripts/build-plugins.mjs
 apps/cli/
@@ -330,8 +330,8 @@ conversation and the tools, tool calls are executed in `main`, their results app
   that asks what should change there; a pick can step out to the element around it and back in (`oms:pick`'s `depth`,
   answered with how many `levels` there are). Each mark is the moment (and a stretch's end), the box in fractions of
   the frame, the element picked, if any, and the person's note; they go with the next message (`agent/marks.ts`) as a
-  `<marks>` text describing each by number, with where film.tsx writes its layer or scene, and, for a model that reads
-  images, the frame at each moment photographed with its box outlined in red (`window.__omsMark` draws it on the
+  `<marks>` text describing each by number, with where film.tsx writes its layer or scene, and the frame at each
+  moment photographed with its box outlined in red, since every model the agent runs on reads images (ADR 0031) (`window.__omsMark` draws it on the
   render page; a stretch is shown by its middle). The conversation keeps them in the person's message; the assistant
   panel shows the person's words and each mark with its moment, its note and the frame the model saw.
 - **References** (built): a scene, layer, line, asset, motion or check issue sent with a message
@@ -342,8 +342,7 @@ conversation and the tools, tool calls are executed in `main`, their results app
   the middle of each scene and its end, reporting any error, or each scene with its span, its layers' boxes and its
   lines); `still(time)` (the frame as a picture); `search_motions`, `use_motion`; `ask_person` (one question with up
   to four answers, which ends the turn: the person's answer is their next message). A tool's
-  mistake goes back to the model as a failed result, never as a thrown error. Planned: `shell`, which asks first, and
-  `still` as measured layout in text for a model that does not read images.
+  mistake goes back to the model as a failed result, never as a thrown error. Planned: `shell`, which asks first.
 - **Permissions**: the agent reads anything in the project and writes anything but `.motion-studio/`, `motions/@*/`,
   `node_modules/` and `.git/`, without asking; nothing it has now reaches outside the project.
 - **The conversation** is kept in `.motion-studio/session.json` as the protocol's own messages (thinking blocks
@@ -357,12 +356,13 @@ conversation and the tools, tool calls are executed in `main`, their results app
 
 ## Providers
 
-Two protocols, every provider a preset over one of them:
+Two protocols; every service is reached over one of them, picked from the catalogue of model services or added by its
+address ([model services](model-services.md), [ADR 0031](../adr/0031-a-model-service-is-picked-from-a-catalogue-built-on-models-dev.md)):
 
-| Protocol | Presets |
+| Protocol | Ways in |
 | --- | --- |
-| Anthropic Messages | Anthropic, MiniMax, any compatible server |
-| OpenAI Chat Completions | OpenAI, OpenRouter, DeepSeek, Gemini (its OpenAI-compatible endpoint), Ollama and LM Studio (local), any compatible server |
+| Anthropic Messages | Anthropic, MiniMax (each region and plan), any compatible server |
+| OpenAI Chat Completions | OpenAI, Google Gemini (its OpenAI-compatible endpoint), DeepSeek, Kimi, Qwen and GLM (each region and plan), Volcano Engine, SiliconFlow, OpenRouter, Ollama and LM Studio (local), any compatible server |
 
 - **Both protocols are built**, the Studio's own code rather than plugins (ADR 0028). The conversation is kept in the
   Messages shape whatever the provider speaks. A Messages
@@ -374,11 +374,10 @@ Two protocols, every provider a preset over one of them:
   the answer's text and tool-call fragments are assembled back into a message, `finish_reason` mapped to a stop reason
   (tool calls win over a server that says `stop`), and arguments that are not JSON reach the tool, which refuses them.
   No `max_tokens` is sent, since servers' ceilings differ; a reply cut off at the server's is reported.
-- A provider is `{id, name, protocol, baseUrl, model, images}` in `settings.json` in the app's userData, with the active
-  one. `images` says whether the model reads pictures: without it, a still reaches the model as its caption only. The
-  presets are Anthropic, OpenRouter, OpenAI, DeepSeek, Gemini (its compatible endpoint), MiniMax, Ollama and LM Studio,
-  each a model plugin in `plugins/model/` ([plugins](plugins.md)) that Settings receives on `Providers.presets`;
-  where a service renames its models often, the model is left for the person to name.
+- A provider is `{id, name, protocol, baseUrl, model, offering?, pictureChecked?}` in `settings.json` in the app's
+  userData, with the active one: `offering` the catalogue's way in it was made from, `pictureChecked` that a model added
+  by its address (or on this machine) answered the picture test. The agent runs only on a model that reads images and
+  calls tools: one its way in lists, or one that named a picture's colour; any other is shown as needing a model.
 - A key is sealed with Electron's `safeStorage` (the OS keychain's secret) and kept as ciphertext in `keys.json` beside
   the settings, opened only for a call, and never sent to the renderer. On Linux without a keyring Electron seals with a
   fixed secret, and Models says so.
@@ -502,7 +501,7 @@ panels, built and planned, each a projection of the project:
 - **Where installed plugins are** (ADR 0029): `userData/plugins/<kind>/<id>/` and `removed.json`, which people's
   machines hold; and that a plugin runs only if its files match the catalogue the Studio carries.
 
-Cheap to change at any time: every panel, the layout, the skills' wording (within ADR 0026), the presets.
+Cheap to change at any time: every panel, the layout, the skills' wording (within ADR 0026), the catalogue of model services.
 
 ## Order of work
 
@@ -520,7 +519,7 @@ Each step is a vertical slice that runs end to end before the next begins.
    a motion taken from a local copy of the catalogue and its reel played as a film, a turn of the agent against a
    scripted Messages server (write, check, still, reply), a 6 s film exported in about 13 s; a motion's own faces drawn
    in the preview. Not yet: a turn on a real model.
-3. **Every provider**: the Chat Completions protocol, the presets, the keychain, the model picker; the same brief made on
+3. **Every provider**: the Chat Completions protocol, the catalogue of model services, the keychain, the model picker; the same brief made on
    a Claude model, a DeepSeek model and a local model. *Built*, and a turn driven end to end in the app against a
    scripted Chat Completions server (write, check and a still sent back as a picture). Not yet: the same brief on real
    models, which needs their keys and a local model.

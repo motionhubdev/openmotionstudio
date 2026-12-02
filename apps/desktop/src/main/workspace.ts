@@ -50,7 +50,7 @@ import type { AgentManifest } from '../../../../plugins/sdk/plugin';
 import { runTurn, transcript } from './agent/loop';
 import { markedMessage, readMarks } from './agent/marks';
 import { type MessageParam, caller, failure } from './agent/model';
-import { testProvider } from './agent/test-connection';
+import { seesPicture, serviceModels, testProvider } from './agent/test-connection';
 import { TOOLS, type ToolContext, projectPath } from './agent/tools';
 import type { BuildContext } from 'esbuild';
 import { exportFrames, renderStages, sceneStills, type Stage } from './film/capture';
@@ -80,7 +80,7 @@ import { NO_TOKENS, type Spent, readUsage, recordUsage, totals } from './usage';
 import { count } from './statistics';
 import { randomUUID } from 'node:crypto';
 import { isAbsolute, relative, resolve } from 'node:path';
-import { ProviderStore, providers } from './providers';
+import { ProviderStore, providers, vouched } from './providers';
 import { packProject } from './oms-file';
 import { takeFont } from './font';
 import { CREDITS, searchMedia, takeMedia } from './media';
@@ -1024,15 +1024,33 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.motionDetail, (_event, id: unknown) => motionDetail(requireOpen().project.path, id));
 
     handle(CHANNELS.providers, () => providers().list());
-    handle(CHANNELS.saveProvider, (_event, input: unknown) => {
+    handle(CHANNELS.saveProvider, async (_event, input: unknown) => {
       if (!input || typeof input !== 'object') throw new Error('Not a provider.');
-      return providers().save(input as Parameters<ProviderStore['save']>[0]);
+      const given = input as Parameters<ProviderStore['save']>[0];
+      if (vouched(given)) return providers().save(given);
+      // A model nothing vouches for is shown a picture first (ADR 0031), unless it answered one already as it is.
+      const draft = await providers().draft(given);
+      const stored = (await providers().list()).providers.find((p) => p.id === draft.id);
+      if (stored && !stored.needsModel && stored.model === draft.model && stored.baseUrl === draft.baseUrl) return providers().save(given);
+      let sees: boolean;
+      try {
+        sees = await seesPicture(draft);
+      } catch (error) {
+        throw new Error(failure(error, draft.name));
+      }
+      if (!sees) throw new Error(`${draft.model} could not say what colour a picture is. The Studio needs a model that reads images.`);
+      return providers().save(given, true);
     });
     handle(CHANNELS.removeProvider, (_event, id: unknown) => providers().remove(id));
     handle(CHANNELS.activateProvider, (_event, id: unknown) => providers().activate(id));
     handle(CHANNELS.testProvider, async (_event, input: unknown) => {
       if (!input || typeof input !== 'object') throw new Error('Not a provider.');
-      return testProvider(await providers().draft(input as Parameters<ProviderStore['draft']>[0]));
+      const given = input as Parameters<ProviderStore['draft']>[0];
+      return testProvider(await providers().draft(given), !vouched(given));
+    });
+    handle(CHANNELS.serviceModels, async (_event, input: unknown) => {
+      if (!input || typeof input !== 'object') throw new Error('Not a provider.');
+      return serviceModels(await providers().draft({ ...(input as Parameters<ProviderStore['draft']>[0]), model: 'any' }));
     });
 
     handle(CHANNELS.agents, () => agents());
@@ -1178,11 +1196,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         };
         // Where film.tsx writes each marked or referenced scene, layer and line, for the agent to read first.
         const locate = filmSpans(await readFile(join(dir, FILM), 'utf8'));
-        // A model that reads images sees each marked moment; any other reads the marks described.
+        // Every model the agent runs on reads images (ADR 0031): it sees each marked moment.
         const content = await markedMessage(
           text.trim(),
           marks,
-          provider ? provider.images !== false : true,
           async () => {
             if (!state.build?.ok || state.build.version !== version) throw new Error('The preview changed. Select your references again.');
             return openStage(state.build.version);

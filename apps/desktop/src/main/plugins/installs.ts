@@ -68,6 +68,8 @@ export class PluginInstalls {
     const { offers, refused } = readCatalogue(this.bundle);
     for (const { folder, reason } of refused) this.log('plugins.refused', { folder, reason, where: 'catalogue' });
     this.offers = offers;
+    // Model presets are no plugins since ADR 0031: the copies a Studio before it installed are its own, and go.
+    rmSync(join(this.dir, 'model'), { recursive: true, force: true });
     // A copy a Studio that stopped mid-install left half made.
     for (const kind of existsSync(this.dir) ? readdirSync(this.dir, { withFileTypes: true }).filter((d) => d.isDirectory()) : []) {
       for (const stale of readdirSync(join(this.dir, kind.name)).filter((name) => name.startsWith('.'))) rmSync(join(this.dir, kind.name, stale), { recursive: true, force: true });

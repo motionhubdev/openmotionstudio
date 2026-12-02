@@ -92,6 +92,7 @@ const api: StudioApi = {
   removeProvider: (id) => ipcRenderer.invoke(CHANNELS.removeProvider, id),
   activateProvider: (id) => ipcRenderer.invoke(CHANNELS.activateProvider, id),
   testProvider: (input) => ipcRenderer.invoke(CHANNELS.testProvider, input),
+  serviceModels: (input) => ipcRenderer.invoke(CHANNELS.serviceModels, input),
   conversation: () => ipcRenderer.invoke(CHANNELS.conversation),
   sendMessage: (text, marks, refs, version) => ipcRenderer.invoke(CHANNELS.sendMessage, text, marks, refs, version),
   stopAgent: () => ipcRenderer.invoke(CHANNELS.stopAgent),

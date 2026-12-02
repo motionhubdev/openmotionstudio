@@ -10,10 +10,10 @@ import { fromBase64, pack, toBase64, unpack, type HostMessage } from '../../../.
 import { Bridge, type HostSocket } from '../bridge';
 import { Gate } from '../gate';
 import { checkSettings, readManifest } from '../manifest';
-import { loadPlugins, modelPresets, pluginBytes, pluginMark, skill, skillPlugins, voicePlugin, voicePlugins } from '../registry';
+import { loadPlugins, agentPlugins, pluginBytes, pluginMark, skill, skillPlugins, voicePlugin, voicePlugins } from '../registry';
 
 const source = fileURLToPath(new URL('../../../../../../plugins/', import.meta.url));
-const presetJson = () => JSON.parse(readFileSync(`${source}model/deepseek/oms.json`, 'utf8')) as Record<string, unknown>;
+const agentJson = () => JSON.parse(readFileSync(`${source}agent/kimi/oms.json`, 'utf8')) as Record<string, unknown>;
 const minimaxJson = () => JSON.parse(readFileSync(`${source}voice/minimax/oms.json`, 'utf8')) as Record<string, unknown>;
 
 beforeAll(() => {
@@ -26,21 +26,13 @@ describe('the manifests', () => {
     expect(loaded.refused).toEqual([]);
     expect(voicePlugins().map((p) => p.id)).toEqual(['azure', 'elevenlabs', 'minimax', 'openai']);
     for (const plugin of voicePlugins()) expect(plugin.capabilities).toEqual(expect.arrayContaining(['speak', 'voices']));
-    // The presets settings.tsx held before slice 2, in the same order.
-    expect(modelPresets().map((p) => [p.name, p.protocol, p.baseUrl])).toEqual([
-      ['Anthropic', 'anthropic', 'https://api.anthropic.com'],
-      ['OpenRouter', 'openai', 'https://openrouter.ai/api/v1'],
-      ['OpenAI', 'openai', 'https://api.openai.com/v1'],
-      ['DeepSeek', 'openai', 'https://api.deepseek.com'],
-      ['Gemini', 'openai', 'https://generativelanguage.googleapis.com/v1beta/openai'],
-      ['MiniMax', 'anthropic', 'https://api.minimax.io/anthropic'],
-      ['Ollama', 'openai', 'http://localhost:11434/v1'],
-      ['LM Studio', 'openai', 'http://localhost:1234/v1'],
-      // Offered, not installed by default (catalogue.json).
-      ['Kimi', 'openai', 'https://api.moonshot.cn/v1'],
-      ['Qwen', 'openai', 'https://dashscope.aliyuncs.com/compatible-mode/v1'],
-      ['GLM', 'openai', 'https://open.bigmodel.cn/api/paas/v4'],
-      ['Custom', 'openai', 'https://'],
+    // The coding agents, in their order, each on a protocol the Studio speaks (ADR 0030).
+    expect(agentPlugins().map((p) => [p.id, p.protocol])).toEqual([
+      ['claude', 'claude-stream'],
+      ['codex', 'codex-app-server'],
+      ['kimi', 'acp'],
+      ['antigravity', 'acp'],
+      ['gemini', 'acp'],
     ]);
   });
 
@@ -64,17 +56,17 @@ describe('the manifests', () => {
   });
 
   it.each([
-    ['a protocol there is none of', { protocol: 'gemini' }, 'protocol must be'],
-    ['plain http beyond this machine', { baseUrl: 'http://api.deepseek.com' }, 'baseUrl must be'],
-    ['an address with a query', { baseUrl: 'https://api.deepseek.com/?k=1' }, 'baseUrl must be'],
-    ['a model name with a blank', { model: 'deep seek' }, 'model must be'],
+    ['a protocol there is none of', { protocol: 'grpc' }, 'protocol must be'],
+    ['a place along PATH', { places: { win32: ['kimi.exe'], darwin: [], linux: [] } }, 'must start at'],
+    ['arguments with a blank', { args: ['acp now'] }, 'args must be'],
+    ['an install page over http', { install: 'http://kimi.example' }, 'install must be'],
     ['a note with no Chinese', { note: 'Something new' }, 'has no Chinese'],
-  ])('refuses a preset with %s', (_what, change, said) => {
-    expect(() => readManifest({ ...presetJson(), ...change }, 'model/deepseek')).toThrow(said);
+  ])('refuses an agent with %s', (_what, change, said) => {
+    expect(() => readManifest({ ...agentJson(), ...change }, 'agent/kimi')).toThrow(said);
   });
 
   it.each([
-    ['a kind there is no plugin of', { kind: 'protocol' }, 'kind must be voice, model, skill or agent'],
+    ['a kind there is no plugin of', { kind: 'protocol' }, 'kind must be voice, skill or agent'],
     ['an id with capitals', { id: 'MiniMax' }, 'id must be'],
     ['code outside its folder', { main: '../index.js' }, 'main must be'],
     ['a host with a scheme', { hosts: ['https://api.minimax.io'] }, 'is not a host name'],
@@ -105,14 +97,14 @@ describe('the manifests', () => {
 
 describe('a plugin’s icon', () => {
   it('is read for every plugin that has one, as a data URL on its colour', () => {
-    const marked = [...voicePlugins(), ...modelPresets()].filter((p) => p.icon);
-    expect(marked.map((p) => `${p.kind}/${p.id}`)).toHaveLength(15);
+    const marked = [...voicePlugins(), ...agentPlugins()].filter((p) => p.icon);
+    expect(marked.map((p) => `${p.kind}/${p.id}`)).toHaveLength(9);
     for (const plugin of marked) {
       const mark = pluginMark(plugin)!;
       expect(mark.background).toMatch(/^#[0-9A-F]{6}$/i);
       expect(Buffer.from(mark.url.replace('data:image/svg+xml;base64,', ''), 'base64').toString('utf8')).toMatch(/^<svg/);
     }
-    expect(pluginMark(modelPresets().find((p) => p.id === 'custom')!)).toBeNull();
+    expect(pluginMark(skillPlugins().find((p) => p.id === 'film')!)).toBeNull();
   });
 
   it.each([
@@ -127,9 +119,9 @@ describe('a plugin’s icon', () => {
   ])('refuses one holding %s', (_what, svg, said) => {
     const dir = mkdtempSync(join(tmpdir(), 'oms-icon-'));
     try {
-      mkdirSync(join(dir, 'model', 'deepseek'), { recursive: true });
-      writeFileSync(join(dir, 'model', 'deepseek', 'oms.json'), JSON.stringify(presetJson()));
-      writeFileSync(join(dir, 'model', 'deepseek', 'icon.svg'), svg);
+      mkdirSync(join(dir, 'agent', 'kimi'), { recursive: true });
+      writeFileSync(join(dir, 'agent', 'kimi', 'oms.json'), JSON.stringify(agentJson()));
+      writeFileSync(join(dir, 'agent', 'kimi', 'icon.svg'), svg);
       expect(loadPlugins(dir).refused[0]!.reason).toContain(said);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -140,9 +132,9 @@ describe('a plugin’s icon', () => {
   it('allows a link within itself, as a gradient’s', () => {
     const dir = mkdtempSync(join(tmpdir(), 'oms-icon-'));
     try {
-      mkdirSync(join(dir, 'model', 'deepseek'), { recursive: true });
-      writeFileSync(join(dir, 'model', 'deepseek', 'oms.json'), JSON.stringify(presetJson()));
-      writeFileSync(join(dir, 'model', 'deepseek', 'icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g"/></defs><use href="#g"/></svg>');
+      mkdirSync(join(dir, 'agent', 'kimi'), { recursive: true });
+      writeFileSync(join(dir, 'agent', 'kimi', 'oms.json'), JSON.stringify(agentJson()));
+      writeFileSync(join(dir, 'agent', 'kimi', 'icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g"/></defs><use href="#g"/></svg>');
       expect(loadPlugins(dir).refused).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });

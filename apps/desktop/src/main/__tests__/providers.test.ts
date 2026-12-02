@@ -16,7 +16,7 @@ vi.mock('electron', () => ({
 const { ProviderStore } = await import('../providers');
 
 const KEY = 'sk-ant-secret-0123456789';
-const WIRE = { protocol: 'anthropic' as const, images: true };
+const WIRE = { protocol: 'anthropic' as const };
 let dir: string;
 
 beforeEach(async () => {
@@ -73,7 +73,8 @@ describe('ProviderStore', () => {
   it('keeps the stored key when a change gives none', async () => {
     const store = new ProviderStore(dir);
     const { providers } = await store.save({ ...WIRE, name: 'A', baseUrl: 'https://a.example', model: 'm', key: KEY });
-    await store.save({ ...WIRE, id: providers[0]!.id, name: 'A', baseUrl: 'https://a.example', model: 'm2' });
+    // Its new model answered the picture test (it is one added by its address).
+    await store.save({ ...WIRE, id: providers[0]!.id, name: 'A', baseUrl: 'https://a.example', model: 'm2' }, true);
     expect(await store.active()).toMatchObject({ model: 'm2', key: KEY });
   });
 
@@ -86,10 +87,11 @@ describe('ProviderStore', () => {
 
   it('calls a server on this machine without a key, and no other', async () => {
     const store = new ProviderStore(dir);
-    const local = await store.save({ protocol: 'openai', images: false, name: 'Ollama', baseUrl: 'http://localhost:11434/v1', model: 'qwen' });
-    expect(local.providers[0]).toMatchObject({ protocol: 'openai', images: false, hasKey: false, ready: true });
+    // Its model answered the picture test (workspace.ts asks it before saving one by its address).
+    const local = await store.save({ protocol: 'openai', name: 'Ollama', baseUrl: 'http://localhost:11434/v1', model: 'qwen' }, true);
+    expect(local.providers[0]).toMatchObject({ protocol: 'openai', hasKey: false, ready: true, needsModel: false });
     expect(await store.active()).toMatchObject({ key: '', baseUrl: 'http://localhost:11434/v1' });
-    const remote = await store.save({ protocol: 'openai', images: true, name: 'R', baseUrl: 'https://r.example/v1', model: 'm' });
+    const remote = await store.save({ protocol: 'openai', name: 'R', baseUrl: 'https://r.example/v1', model: 'm' }, true);
     await store.activate(remote.providers[1]!.id);
     await expect(store.active()).rejects.toThrow('has no key');
     await expect(store.save({ ...WIRE, protocol: 'grpc' as never, name: 'X', baseUrl: 'https://x.example', model: 'm' })).rejects.toThrow();
@@ -101,8 +103,11 @@ describe('ProviderStore', () => {
     const id = providers[0]!.id;
     expect(await store.draft({ ...WIRE, id, name: 'A', baseUrl: 'https://a.example', model: 'm2' })).toMatchObject({ id, model: 'm2', key: KEY });
     expect(await store.draft({ ...WIRE, id, name: 'A', baseUrl: 'https://a.example', model: 'm', key: ' sk-new ' })).toMatchObject({ key: 'sk-new' });
-    expect(await store.draft({ protocol: 'openai', images: false, name: 'L', baseUrl: 'http://127.0.0.1:1234/v1', model: 'q' })).toMatchObject({ key: '' });
+    expect(await store.draft({ protocol: 'openai', name: 'L', baseUrl: 'http://127.0.0.1:1234/v1', model: 'q' })).toMatchObject({ key: '' });
     await expect(store.draft({ ...WIRE, name: 'B', baseUrl: 'https://b.example', model: 'm' })).rejects.toThrow("Type B's key");
+    // A stored key is never sent to an address it was not saved for.
+    await expect(store.draft({ ...WIRE, id, name: 'A', baseUrl: 'https://elsewhere.example', model: 'm' })).rejects.toThrow('again for its new address');
+    expect(await store.draft({ ...WIRE, id, name: 'A', baseUrl: 'https://elsewhere.example', model: 'm', key: 'sk-other' })).toMatchObject({ key: 'sk-other' });
     await expect(store.draft({ ...WIRE, name: 'B', baseUrl: 'http://b.example', model: 'm', key: KEY })).rejects.toThrow();
     expect((await store.list()).providers).toHaveLength(1);
     expect((await store.list()).providers[0]!.model).toBe('m');
@@ -161,14 +166,62 @@ describe('the coding agents’ settings', () => {
 });
 
 describe('a provider’s mark', () => {
-  it('is the mark of the preset at its address, and none where no preset is', async () => {
+  it('is its maker’s in the catalogue, by its way in or its address, and none elsewhere', async () => {
     const store = new ProviderStore(dir);
-    await store.save({ ...WIRE, name: 'My DeepSeek', protocol: 'openai', baseUrl: 'https://api.deepseek.com/v1', model: 'm', key: KEY });
+    await store.save({ ...WIRE, name: 'My DeepSeek', protocol: 'openai', baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', key: KEY });
     await store.save({ ...WIRE, name: 'Elsewhere', protocol: 'openai', baseUrl: 'https://llm.example.com/v1', model: 'm', key: KEY });
-    const { providers, presets } = await store.list();
-    expect(providers.find((p) => p.name === 'My DeepSeek')!.mark).toEqual(presets.find((p) => p.id === 'deepseek')!.mark);
+    const { providers, catalogue } = await store.list();
+    expect(providers.find((p) => p.name === 'My DeepSeek')!.mark).toEqual(catalogue.find((m) => m.id === 'deepseek')!.mark);
     expect(providers.find((p) => p.name === 'My DeepSeek')!.mark!.background).toBe('#5786FE');
     expect(providers.find((p) => p.name === 'Elsewhere')!.mark).toBeNull();
+  });
+});
+
+describe('a provider from the catalogue (ADR 0031)', () => {
+  it('takes its way in’s protocol and address, and a model that way in offers', async () => {
+    const store = new ProviderStore(dir);
+    const { providers } = await store.save({ name: 'Kimi Coding Plan', offering: 'kimi-code-plan-cn', protocol: 'anthropic', baseUrl: 'https://wrong.example', model: 'kimi-for-coding', key: KEY });
+    expect(providers[0]).toMatchObject({ offering: 'kimi-code-plan-cn', protocol: 'openai', baseUrl: 'https://api.kimi.com/coding/v1', needsModel: false, ready: true });
+    await expect(store.save({ name: 'K', offering: 'kimi-code-plan-cn', protocol: 'openai', baseUrl: '', model: 'kimi-k1-text', key: KEY })).rejects.toThrow('offers no model');
+    await expect(store.save({ name: 'K', offering: 'no-such-way', protocol: 'openai', baseUrl: '', model: 'm', key: KEY })).rejects.toThrow('no such service');
+    // A server on this machine keeps the address given (another port), and is asked a picture like one by address.
+    const local = await store.save({ name: 'Ollama', offering: 'ollama', protocol: 'openai', baseUrl: 'http://localhost:11500/v1', model: 'gemma4' });
+    expect(local.providers[1]).toMatchObject({ baseUrl: 'http://localhost:11500/v1', needsModel: true, ready: false });
+    const settings = JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'));
+    expect(settings.providers[0]).toEqual({ id: expect.any(String), name: 'Kimi Coding Plan', protocol: 'openai', baseUrl: 'https://api.kimi.com/coding/v1', model: 'kimi-for-coding', offering: 'kimi-code-plan-cn' });
+  });
+
+  it('reads a provider saved before it by the way in at its address, its images flag ignored', async () => {
+    await writeFile(
+      join(dir, 'settings.json'),
+      JSON.stringify({
+        providers: [
+          { id: 'a', name: 'Kimi', protocol: 'openai', baseUrl: 'https://api.moonshot.cn/v1', model: 'kimi-k3.1-pro', images: false },
+          { id: 'b', name: 'Old Kimi', protocol: 'openai', baseUrl: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k', images: true },
+          { id: 'c', name: 'Mine', protocol: 'openai', baseUrl: 'https://llm.example.com/v1', model: 'm', images: true },
+        ],
+        active: 'b',
+      }),
+    );
+    await writeFile(join(dir, 'keys.json'), JSON.stringify({ a: 'x', b: 'x', c: 'x' }));
+    const store = new ProviderStore(dir);
+    const { providers } = await store.list();
+    expect(providers.map((p) => [p.id, p.needsModel, p.ready])).toEqual([
+      ['a', false, true],
+      ['b', true, false],
+      ['c', true, false],
+    ]);
+    expect(providers[0]).not.toHaveProperty('images');
+    await expect(store.active()).rejects.toThrow('needs a model that reads images');
+  });
+
+  it('keeps a picture test’s verdict while its model and address stay, and drops it when either changes', async () => {
+    const store = new ProviderStore(dir);
+    const input = { protocol: 'openai' as const, name: 'Mine', baseUrl: 'https://llm.example.com/v1', model: 'vision-1', key: KEY };
+    expect((await store.save(input)).providers[0]!.needsModel).toBe(true);
+    const id = (await store.save({ ...input, id: (await store.list()).providers[0]!.id }, true)).providers[0]!.id;
+    expect((await store.save({ ...input, id, name: 'Renamed' })).providers[0]).toMatchObject({ name: 'Renamed', needsModel: false });
+    expect((await store.save({ ...input, id, model: 'vision-2' })).providers[0]!.needsModel).toBe(true);
   });
 });
 

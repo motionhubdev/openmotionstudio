@@ -2301,6 +2301,65 @@ button.status:hover {
   grid-column: 1 / -1;
 }
 
+/* A maker's region and billing (model-service.tsx): two rows of choices, the chosen one filled. */
+.way-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.way-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.way-choice .label {
+  min-width: 64px;
+}
+
+.way-choice button {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-button);
+  background: var(--sheet);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.way-choice button:hover {
+  border-color: var(--text2);
+}
+
+.way-choice button.selected {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+
+/* A model by its id, beside the button that asks the service for its list. */
+.model-row {
+  display: flex;
+  gap: 8px;
+}
+
+.model-row .studio-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.fields .advanced summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text2);
+}
+
+.fields .advanced[open] summary {
+  margin-bottom: 12px;
+}
+
 .fields label {
   display: flex;
   flex-direction: column;
