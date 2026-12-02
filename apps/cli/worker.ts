@@ -233,8 +233,8 @@ const TRANSCRIPTS = join(homedir(), '.cache', 'oms', 'transcripts');
 
 /**
  * The film's narration from the person's own recording `file`, one take of its lines in order, in its <Film
- * voice="recording:…">: transcribed by `kind` (else the first of MiniMax, OpenAI and ElevenLabs whose key the
- * environment holds), matched to the lines and cut into voice/.
+ * voice="recording:…">: transcribed by `kind` (else the first voice plugin, in the plugins' order, that transcribes
+ * and whose key the environment holds), matched to the lines and cut into voice/.
  */
 export async function record(dir: string, scratch: string, file: string, kind: VoiceKind | undefined, onStep: (text: string) => void): Promise<RecordedFilm> {
   const able = transcribers();

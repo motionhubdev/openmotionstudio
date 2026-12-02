@@ -59,7 +59,9 @@ try {
   oms('init', voiced);
   await writeFile(join(voiced, 'film.tsx'), (await readFile(join(voiced, 'film.tsx'), 'utf8')).replace('<Film>', '<Film voice="minimax:male-qn-jingying">'));
   assert.throws(() => oms('voice', voiced), /MiniMax speaks with the key in MINIMAX_API_KEY/);
-  assert.throws(() => oms('voice', voiced, '--recording', join(voiced, 'film.tsx')), /A recording is transcribed by MiniMax, OpenAI or ElevenLabs/);
+  // With no key, it names every voice plugin that transcribes, and the variable each one's key is read from.
+  assert.throws(() => oms('voice', voiced, '--recording', join(voiced, 'film.tsx')), (e) =>
+    ['A recording is transcribed by', 'MiniMax', 'OpenAI', 'ElevenLabs', 'MINIMAX_API_KEY', 'OPENAI_API_KEY', 'ELEVENLABS_API_KEY'].every((said) => String(e.stderr ?? e.message).includes(said)));
   assert.match(JSON.parse(oms('check', voiced, '--json')).issues.find((issue) => issue.id === 'unvoiced').text, /^Not yet spoken in minimax:male-qn-jingying: .* oms voice speaks them\.$/);
   // A film file for the Studio's Import: the project's own files, and not the render beside them.
   await writeFile(join(voiced, 'Voiced.mp4'), 'render');
