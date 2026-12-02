@@ -313,9 +313,10 @@ are what v0.1 had built in, and Claude Code and Codex. A plugin's **digest** is 
   know is refused, and logged.
 - **What runs is what was checked**: the registry holds each plugin's files in memory and both hosts serve them from
   there (`pluginBytes`), never from disk after the check.
-- **Settings → Plugins** lists the catalogue in a tab a kind (voices, skills, local agents, each with how many of its
-  plugins are installed), each plugin installed or not, with Install or Uninstall; a
-  required one says it is part of the Studio. Uninstalling a voice the person set up asks first, then removes its
+- **Settings → Plugins** lists the catalogue in a tab a kind, in the order Settings lists them (local agents, model
+  providers, voices, skills, each with how many of its plugins are installed), each plugin installed or not, with
+  Install or Uninstall; a required one says it is part of the Studio. Model providers are not plugins (ADR 0031): their
+  tab lists the makers of the Studio's catalogue of model services, each part of the Studio. Uninstalling a voice the person set up asks first, then removes its
   settings and key with it (`workspace.ts`). An agent installed or uninstalled changes Settings' local agents at once.
   The IPC methods are `plugins()`, `installPlugin()` and `uninstallPlugin()`; the last two broadcast a settings
   change to every window.

@@ -16,6 +16,10 @@ export const BY_ADDRESS: ProviderInput = { name: '', protocol: 'openai', baseUrl
 
 export const makerName = (maker: Maker, chinese: boolean): string => (chinese ? maker.zh : maker.name);
 
+/** How a maker is paid for, or that it runs on this computer: its tile's and its plugin row's second line. */
+export const makerNote = (maker: Maker, tr: (text: string, values?: Record<string, string>) => string): string =>
+  maker.local ? tr('On this computer') : maker.plan ? tr('Pay as you go or {0}', { 0: maker.plan }) : tr('Pay as you go');
+
 /** A new provider's name: its maker's, with its plan and its region where the maker has more than one. */
 export function wayName(maker: Maker, way: Offering, chinese: boolean): string {
   const regions = new Set(maker.offerings.map((o) => o.region)).size > 1;
@@ -76,7 +80,7 @@ export function ServiceTiles({ catalogue, chosen, onChoose }: { catalogue: Maker
             <ServiceMark mark={maker.mark} name={maker.name} className="preset-mark" />
             <strong>{makerName(maker, chinese)}</strong>
           </span>
-          <span>{maker.local ? tr('On this computer') : maker.plan ? tr('Pay as you go or {0}', { 0: maker.plan }) : tr('Pay as you go')}</span>
+          <span>{makerNote(maker, tr)}</span>
         </button>
       ))}
       <button type="button" className={`preset${chosen === 'address' ? ' selected' : ''}`} aria-pressed={chosen === 'address'} data-maker="address" onClick={() => chosen !== 'address' && onChoose(null)}>

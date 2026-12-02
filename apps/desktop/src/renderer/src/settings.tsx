@@ -10,6 +10,7 @@ import { Select } from './select';
 import { ArrowLeft, Check, ExternalLink, Folder, KeyRound, Loader, Plus, RefreshCw, Volume2 } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import type {
+  Maker,
   Marked,
   PluginListing,
   AgentModel,
@@ -32,7 +33,7 @@ import { reason } from './reason';
 import { ServiceMark } from './provider-logo';
 import { Toast } from './toast';
 import { pluginText, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
-import { BY_ADDRESS, ServiceFields, ServiceTiles, WayChoice, fromView, fromWay, wayOf } from './model-service';
+import { BY_ADDRESS, ServiceFields, ServiceTiles, WayChoice, fromView, fromWay, makerName, makerNote, wayOf } from './model-service';
 
 
 const SAMPLE = { zh: '热量从高处流向低处，除非你推它一把。', en: 'Heat moves downhill, unless you push it.' };
@@ -627,11 +628,13 @@ function GeneralPane() {
   );
 }
 
-/** What each kind of plugin is called in the list. */
-const PLUGIN_KINDS: [PluginListing['kind'], string][] = [
+/** The Plugins page's tabs, in the order Settings lists them: each kind of plugin, and the model services the Studio has. */
+type PluginTab = PluginListing['kind'] | 'model';
+const PLUGIN_KINDS: [PluginTab, string][] = [
+  ['agent', 'Local Agents'],
+  ['model', 'Model Providers'],
   ['voice', 'Voice Services'],
   ['skill', 'Skills'],
-  ['agent', 'Local Agents'],
 ];
 
 /**
@@ -639,13 +642,13 @@ const PLUGIN_KINDS: [PluginListing['kind'], string][] = [
  * downloaded plugin will use. A voice the person set up is uninstalled with its settings and key once they confirm; a
  * required plugin is part of the Studio. `onChanged` hears that the Studio's plugins changed, for what Settings shows.
  */
-function PluginsPane({ onChanged }: { onChanged(): void }) {
+function PluginsPane({ catalogue, onChanged }: { catalogue: Maker[]; onChanged(): void }) {
   const { t: tr, chinese } = usePreferences();
   const [plugins, setPlugins] = useState<PluginListing[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<PluginListing | null>(null);
-  const [tab, setTab] = useState<PluginListing['kind']>('voice');
+  const [tab, setTab] = useState<PluginTab>('agent');
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   /** The arrow keys move between the tabs, Home and End to the first and last, as a tab list's do. */
   function key(event: KeyboardEvent<HTMLButtonElement>, at: number) {
@@ -709,11 +712,32 @@ function PluginsPane({ onChanged }: { onChanged(): void }) {
                 onKeyDown={(event) => key(event, at)}
               >
                 {tr(label)}
-                <span className="count">{plugins.filter((p) => p.kind === kind && p.installed).length}/{plugins.filter((p) => p.kind === kind).length}</span>
+                <span className="count">
+                  {kind === 'model'
+                    ? `${catalogue.length}/${catalogue.length}`
+                    : `${plugins.filter((p) => p.kind === kind && p.installed).length}/${plugins.filter((p) => p.kind === kind).length}`}
+                </span>
               </button>
             ))}
           </div>
-          {PLUGIN_KINDS.filter(([kind]) => kind === tab).map(([kind]) => {
+          {tab === 'model' && (
+            // The model services come with the Studio, from its catalogue (ADR 0031): each is set up in Model Providers.
+            <section className="plugin-kind" role="tabpanel" id="plugin-panel-model" aria-labelledby="plugin-tab-model">
+              <ul>
+                {catalogue.map((maker) => (
+                  <li key={maker.id} className="plugin-row" data-plugin={`model/${maker.id}`}>
+                    <ServiceMark mark={maker.mark} name={maker.name} className="avatar" />
+                    <span className="who">
+                      <strong>{makerName(maker, chinese)}</strong>
+                      <span className="mono">{makerNote(maker, tr)}</span>
+                    </span>
+                    <span className="hint">{tr('Part of the Studio')}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {PLUGIN_KINDS.filter(([kind]) => kind === tab && kind !== 'model').map(([kind]) => {
           const ofKind = plugins.filter((p) => p.kind === kind);
           return (
             <section key={kind} className="plugin-kind" role="tabpanel" id={`plugin-panel-${kind}`} aria-labelledby={`plugin-tab-${kind}`}>
@@ -1096,7 +1120,7 @@ export function Settings({
           </>
         ) : section === 'plugins' ? (
           // A preset or a voice installed or uninstalled: the providers' presets and the voices are read again.
-          <PluginsPane onChanged={() => { setReload((n) => n + 1); void window.studio.providers().then(onChange, () => {}); }} />
+          <PluginsPane catalogue={providers.catalogue} onChanged={() => { setReload((n) => n + 1); void window.studio.providers().then(onChange, () => {}); }} />
         ) : <>
         <div className="settings-services">
           {section === 'models' && <>

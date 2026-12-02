@@ -13,7 +13,7 @@ Built in four steps (2026-12-02), each passing the gate on its own:
 | --- | --- | --- |
 | 1. The catalogue | `pnpm models`, the snapshot and overlay, `catalogue.ts` in the main process, `Providers.catalogue` | nothing yet |
 | 2. The form | Models → Add as tiles, ways in, key, model list; by address with the picture test | the form's name, protocol, address and images fields up front |
-| 3. Presets out | marks from the catalogue | `plugins/model/`, the `model` kind, Settings → Plugins' tab for it |
+| 3. Presets out | marks from the catalogue | `plugins/model/`, the `model` kind (Settings → Plugins' Model Providers tab lists the catalogue's makers instead) |
 | 4. Images only | the agent always sends pictures | `images`, `toChat`'s and `markedMessage`'s words-only paths |
 
 ## The catalogue

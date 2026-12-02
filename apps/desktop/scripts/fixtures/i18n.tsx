@@ -119,9 +119,12 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await nav('语音服务');
   assert(text().includes('在 Azure 门户创建语音资源') && text().includes('获取音色列表'), 'Voice help not localized');
   await nav('插件');
-  assert(text().includes('本地 Agent') && text().includes('卸载') && text().includes('自然的中文音色') && !text().includes('模型预设'), 'Plugins page not localized');
-  await action(() => document.querySelector<HTMLButtonElement>('.plugin-tabs [data-kind="agent"]')!.click());
-  assert(text().includes('Kimi Code') && text().includes('安装') && !text().includes('自然的中文音色'), 'Plugins tab did not change');
+  // It opens on the local agents, first as Settings lists them; then the model services the Studio has, then the voices.
+  assert(text().includes('本地 Agent') && text().includes('Kimi Code') && text().includes('安装') && !text().includes('模型预设'), 'Plugins page not localized');
+  await action(() => document.querySelector<HTMLButtonElement>('.plugin-tabs [data-kind="model"]')!.click());
+  assert(text().includes('Coding Plan') && text().includes('OpenMotionStudio 内置') && !text().includes('Kimi Code'), 'Model Providers tab not localized');
+  await action(() => document.querySelector<HTMLButtonElement>('.plugin-tabs [data-kind="voice"]')!.click());
+  assert(text().includes('卸载') && text().includes('自然的中文音色'), 'Plugins tab did not change');
   await action(() => document.querySelector<HTMLButtonElement>('.plugin-tabs [data-kind="skill"]')!.click());
   assert(text().includes('OpenMotionStudio 内置'), 'Skills tab not localized');
   await nav('本地 Agent');

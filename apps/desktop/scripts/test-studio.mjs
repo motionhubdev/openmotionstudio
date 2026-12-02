@@ -212,7 +212,10 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await shot(home,'voices');
   await button(home,'插件','.home-nav ');
   await until(()=>has(home,'.plugin-tabs [data-kind="agent"]'),'plugin tabs');
-  assert(!(await has(home,'.plugin-tabs [data-kind="model"]')),'model presets are still a kind of plugin');
+  // Model services are the Studio's own catalogue, not plugins: their tab lists its makers with nothing to install.
+  await click(home,'.plugin-tabs [data-kind="model"]');
+  await until(()=>has(home,'[data-plugin="model/kimi"]'),'the catalogue in Plugins');
+  assert(!(await has(home,'#plugin-panel-model button')),'a model service offers to be installed');
   await click(home,'.plugin-tabs [data-kind="agent"]');
   await until(()=>has(home,'[data-plugin="agent/kimi"] [data-action="install"]'),'Kimi Code offered');
   await click(home,'[data-plugin="agent/kimi"] [data-action="install"]');
