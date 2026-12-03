@@ -1,6 +1,65 @@
+import { inflateSync } from 'node:zlib';
 import type { BuildResult, FilmReview } from '../../shared/api';
 import { located } from './film';
 import type { PhotoStage } from './stage';
+
+/** The side of the squares two draws of a frame are compared in, in pixels. */
+const SQUARE = 16;
+/**
+ * How far, of 255, one square's mean colour may move between two draws of a frame. Chrome rasterises text a little
+ * differently depending on what it drew before: on the bundled examples the edges of a headline moved a square's mean
+ * by up to 21; a box placed by Math.random, a canvas never cleared and a CSS animation moved one by 130 or more.
+ */
+const STEADY = 48;
+
+/** The mean colour of each SQUARE-pixel square of a PNG as Chrome writes one: 8 bits, RGB or RGBA, not interlaced. */
+function squares(png: Buffer): { width: number; height: number; means: Float64Array } {
+  const width = png.readUInt32BE(16);
+  const height = png.readUInt32BE(20);
+  const [depth, colour, , , interlace] = png.subarray(24, 29);
+  if (depth !== 8 || (colour !== 2 && colour !== 6) || interlace !== 0) throw new Error(`Not a PNG Chrome writes (depth ${depth}, colour ${colour}, interlace ${interlace}).`);
+  const channels = colour === 6 ? 4 : 3;
+  const data: Buffer[] = [];
+  for (let at = 8; at < png.length; ) {
+    const length = png.readUInt32BE(at);
+    if (png.toString('latin1', at + 4, at + 8) === 'IDAT') data.push(png.subarray(at + 8, at + 8 + length));
+    at += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(data));
+  const stride = width * channels;
+  const columns = Math.ceil(width / SQUARE);
+  const sums = new Float64Array(columns * Math.ceil(height / SQUARE) * 3);
+  const counts = new Float64Array(sums.length / 3);
+  let previous = Buffer.alloc(stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    const row = Buffer.from(raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)));
+    for (let i = 0; i < stride; i++) {
+      const left = i >= channels ? row[i - channels]! : 0;
+      const up = previous[i]!;
+      const corner = i >= channels ? previous[i - channels]! : 0;
+      const p = left + up - corner;
+      const nearest = Math.abs(p - left) <= Math.abs(p - up) && Math.abs(p - left) <= Math.abs(p - corner) ? left : Math.abs(p - up) <= Math.abs(p - corner) ? up : corner;
+      const predicted = filter === 1 ? left : filter === 2 ? up : filter === 3 ? (left + up) >> 1 : filter === 4 ? nearest : 0;
+      row[i] = (row[i]! + predicted) & 0xff;
+    }
+    for (let x = 0; x < width; x++) {
+      const square = Math.floor(y / SQUARE) * columns + Math.floor(x / SQUARE);
+      for (let c = 0; c < 3; c++) sums[square * 3 + c]! += row[x * channels + c]!;
+      counts[square]!++;
+    }
+    previous = row;
+  }
+  return { width, height, means: sums.map((sum, i) => sum / counts[Math.floor(i / 3)]!) };
+}
+
+/** Whether two draws of one frame differ where a viewer would see it, not only in how text's edges were rasterised. */
+function differs(a: Buffer, b: Buffer): boolean {
+  if (a.equals(b)) return false;
+  const [one, two] = [squares(a), squares(b)];
+  if (one.width !== two.width || one.height !== two.height) return true;
+  return one.means.some((mean, i) => Math.abs(mean - two.means[i]!) > STEADY);
+}
 
 /**
  * Checks a fixed bundle. Sampling catches rendering failures, not every possible visual defect. With `bundle`, the
@@ -84,10 +143,18 @@ export async function reviewBuild(
     const said = new Set<string>();
     // Each face text falls to, gathered over every frame drawn: by layer, the characters it draws ('' for whole texts).
     const faces = new Map<string, { family: string; layers: Map<string, Set<string>>; time: number }>();
+    // A frame is a function of its time alone (the film skill): the export draws frames in any order, several stages at
+    // once. Up to three scenes' middles, spread over the film, are drawn again after the rest, latest first, and must
+    // come out the same, byte for byte.
+    const middles = film.scenes.map((s) => s.start + s.duration / 2).filter((time) => times.includes(time));
+    const again = [...new Set([middles[0], middles[Math.floor((middles.length - 1) / 2)], middles.at(-1)])].filter((time) => time !== undefined);
+    const first = new Map<number, Buffer>();
+    let drawn = true;
     for (const time of times) {
       signal?.throwIfAborted();
       try {
-        await stage.png(time);
+        const png = await stage.png(time);
+        if (again.includes(time)) first.set(time, png);
         review.checkedFrames++;
         const seen = await stage.inspect();
         // A scene enters from the film's ground over about half a second (the film skill); one that still shows none of its own
@@ -137,8 +204,22 @@ export async function reviewBuild(
           time,
           scene: film.scenes.find((s) => time >= s.start && time < s.start + s.duration)?.id,
         });
+        drawn = false;
         break;
       }
+    }
+    for (const time of drawn ? [...again].reverse() : []) {
+      signal?.throwIfAborted();
+      if (!differs(first.get(time)!, await stage.png(time))) continue;
+      const scene = sceneAt(time);
+      review.issues.push({
+        id: `unsteady-${scene}`,
+        kind: 'runtime',
+        severity: 'warning',
+        text: `Scene “${scene}” drew a visibly different picture at ${time.toFixed(2)} s when drawn again after later frames. A frame must come from its time alone: no Math.random (use seededRandom), clock, timer, requestAnimationFrame, CSS animation or transition, and nothing kept from an earlier frame, such as a canvas drawn on without being cleared. The export draws frames in any order, several at once, so the film would flicker or jump.`,
+        time,
+        scene,
+      });
     }
     // One warning a face, at the first frame it was seen in, naming every layer and every character that falls to it.
     for (const [key, { family, layers, time }] of faces) {

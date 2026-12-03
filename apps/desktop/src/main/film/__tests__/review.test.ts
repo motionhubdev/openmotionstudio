@@ -1,3 +1,4 @@
+import { crc32, deflateSync } from 'node:zlib';
 import { expect, it, vi } from 'vitest';
 import { reviewBuild } from '../review';
 import type { Stage } from '../capture';
@@ -126,4 +127,81 @@ it("says a scene that still shows none of its layers half a second in, not one w
     time: 3.5,
     scene: 'end',
   }]);
+});
+
+/** A 64 × 32 PNG as Chrome writes one: dark, with a light 16 px box at `x`, and `speckle` pixels of it a shade off. */
+function picture(x: number, speckle = 0): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const out = Buffer.alloc(12 + data.length);
+    out.writeUInt32BE(data.length, 0);
+    out.write(type, 4, 'latin1');
+    data.copy(out, 8);
+    out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(64, 0);
+  header.writeUInt32BE(32, 4);
+  header.set([8, 6, 0, 0, 0], 8);
+  const rows = Array.from({ length: 32 }, (_, y) => {
+    const row = Buffer.alloc(1 + 64 * 4);
+    row[0] = y % 2 ? 2 : 1; // the Up and Sub filters, as a real encoder mixes them
+    const pixels = Array.from({ length: 64 }, (_, px) => {
+      const inBox = px >= x && px < x + 16 && y >= 8 && y < 24;
+      const shade = inBox ? 230 - (y * 64 + px < speckle ? 90 : 0) : 20;
+      return [shade, shade, shade, 255];
+    });
+    for (let px = 0; px < 64; px++)
+      for (let c = 0; c < 4; c++) {
+        const here = pixels[px]![c]!;
+        const before = row[0] === 1 ? (px ? pixels[px - 1]![c]! : 0) : 0;
+        row[1 + px * 4 + c] = (here - before) & 0xff;
+      }
+    return { row, pixels };
+  });
+  // Up filtered rows hold the difference from the row above.
+  for (let y = 1; y < 32; y += 2) for (let i = 0; i < 64 * 4; i++) rows[y]!.row[1 + i] = (rows[y]!.pixels[i >> 2]![i & 3]! - rows[y - 1]!.pixels[i >> 2]![i & 3]!) & 0xff;
+  const pixels = deflateSync(Buffer.concat(rows.map((r) => r.row)));
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', pixels), chunk('IEND', Buffer.alloc(0))]);
+}
+
+it('draws scenes again after the rest, latest first, and says one whose picture depends on what was drawn before', async () => {
+  const s = stage();
+  s.film = { ...film, seconds: 9, scenes: [...film.scenes, { id: 'outro', start: 6, duration: 3, layers: [], lines: [] }] };
+  const order: number[] = [];
+  let last = -1;
+  // The end scene draws on what the last frame left, as a canvas never cleared would; the others from their time alone.
+  vi.mocked(s.png).mockImplementation(async (t: number) => {
+    order.push(t);
+    const png = picture(t >= 3 && t < 6 ? Math.round(last * 4) : 8);
+    last = t;
+    return png;
+  });
+  const result = await reviewBuild({ ok: true, version: 1, errors: [] }, async () => s);
+  expect(order.slice(-3)).toEqual([7.5, 4.5, 1.5]); // each scene's middle again, once all were drawn
+  expect(result.checkedFrames).toBe(8); // the moments sampled, each counted once
+  expect(result.issues).toEqual([{
+    id: 'unsteady-end',
+    kind: 'runtime',
+    severity: 'warning',
+    text: 'Scene “end” drew a visibly different picture at 4.50 s when drawn again after later frames. A frame must come from its time alone: no Math.random (use seededRandom), clock, timer, requestAnimationFrame, CSS animation or transition, and nothing kept from an earlier frame, such as a canvas drawn on without being cleared. The export draws frames in any order, several at once, so the film would flicker or jump.',
+    time: 4.5,
+    scene: 'end',
+  }]);
+});
+
+it('does not draw again after a frame failed to draw', async () => {
+  const s = stage();
+  vi.mocked(s.png).mockResolvedValueOnce(Buffer.from('')).mockRejectedValue(new Error('Missing picture'));
+  const result = await reviewBuild({ ok: true, version: 1, errors: [] }, async () => s);
+  expect(s.png).toHaveBeenCalledTimes(2);
+  expect(result.issues.map((issue) => issue.id)).toEqual(['drawing']);
+});
+
+it('lets two draws of a frame differ in a few pixels at an edge, as Chrome rasterises text differently', async () => {
+  const s = stage();
+  let drawn = 0;
+  vi.mocked(s.png).mockImplementation(async () => picture(8, drawn++ % 2 ? 40 : 0));
+  const result = await reviewBuild({ ok: true, version: 1, errors: [] }, async () => s);
+  expect(result.issues).toEqual([]);
 });

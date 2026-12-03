@@ -147,7 +147,12 @@ Checkpoint storage and rationale are in [ADR 0007](../adr/0007-local-checkpoints
 
 Checks use an immutable numbered JavaScript bundle: the first frame, each scene's midpoint and the last frame are
 sampled. Runtime errors and missing image decoding are reported; out-of-frame declared scene layers are warnings
-because overflow can be intentional. Even whole-pixel dimensions are required for the H.264 output. These checks do
+because overflow can be intentional. Even whole-pixel dimensions are required for the H.264 output. Once the rest
+are drawn, up to three scenes' midpoints (the first, middle and last scene) are drawn again, latest first, and a scene
+whose picture then differs is a warning: its frame does not come from its time alone (a random number, a clock, a CSS
+animation, a canvas never cleared), so an export, which draws frames out of order on several stages, would flicker.
+The two draws are compared as the mean colour of 16-pixel squares, a square allowed to move 48 of 255, since Chrome
+rasterises text's edges a little differently by what it drew before (up to 21 on the bundled examples). These checks do
 not prove text legibility, pixel visibility, every-frame correctness, or complete media support. Findings can be
 located and attached to a repair request, including build failures with no playable preview.
 
