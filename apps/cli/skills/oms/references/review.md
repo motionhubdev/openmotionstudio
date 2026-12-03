@@ -23,6 +23,7 @@ Every picture you read stays in your conversation and is sent again with every l
 6. Is every word, figure, price, name and date on screen one the person or a source gave, and does anything generated say so (craft.md, "Honest pictures")?
 7. Is each text still while it is read, clear of faces, a product's label and anything moving, and does the last picture hold still?
 8. Does the story read with the sound off?
+9. With the captions covered, does the picture still say what the lines say, or is each scene a title card over moving decoration?
 
 ## Rounds
 
