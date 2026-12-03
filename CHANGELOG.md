@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-02 — `check` warns of a scene whose picture is not drawn from its time alone
+
+- **What:** After its frames, `check` (in the Studio and `oms check`) draws the middle of the first, the middle and the last scene again, latest first, and warns of a scene whose picture comes out visibly different: one drawn with `Math.random`, a clock, a CSS animation or a canvas never cleared. It is a warning ("Worth a look") and does not stop an export. The film skill says so.
+- **Why:** The export draws frames out of order on several pages at once, so such a film flickers or jumps in the MP4 while its preview looks right; nothing caught it before the person watched the export.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/film/review.ts`, `plugins/skill/film/SKILL.md`, `docs/tech/creator-workflow.md`.
+
 ## 2026-12-02 — The agent writes a film's intent in `film.md`, and plans by what changes, not by line
 
 - **What:** Before it writes a new film, or takes one in a new direction, the agent (the Studio's and `oms`'s) writes `film.md` at the project's root: who the film is for, a benchmark and what to take from it and what not, three ways to tell it and the one taken, the takeaway, the hook, the signature moment, the look, the tempo when the person gives music, and what to avoid. It reads the file again on every turn; the person may change it. When no look was given and two would make different films, the agent offers three directions that differ in kind. It plans each scene by what the viewer sees change and what carries over from the scene before, not a title card a sentence, and asks of its stills whether the picture still says what the lines say with the captions covered. The film skill's import example names `media/`, where a project's files are, not `assets/`.
