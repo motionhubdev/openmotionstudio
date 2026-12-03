@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-02 — The agent writes a film's intent in `film.md`, and plans by what changes, not by line
+
+- **What:** Before it writes a new film, or takes one in a new direction, the agent (the Studio's and `oms`'s) writes `film.md` at the project's root: who the film is for, a benchmark and what to take from it and what not, three ways to tell it and the one taken, the takeaway, the hook, the signature moment, the look, the tempo when the person gives music, and what to avoid. It reads the file again on every turn; the person may change it. When no look was given and two would make different films, the agent offers three directions that differ in kind. It plans each scene by what the viewer sees change and what carries over from the scene before, not a title card a sentence, and asks of its stills whether the picture still says what the lines say with the captions covered. The film skill's import example names `media/`, where a project's files are, not `assets/`.
+- **Why:** Without a written intent an agent, a weaker model most of all, falls back on its most worn idea, and an explainer drawn line by line becomes slides with moving decoration; both are what people who make films with agents report as the common failure.
+- **Breaking:** None. A person's own `film.md` at a project's root is read by the agent as the film's intent.
+- **Upgrade:** Nothing for the Studio, which takes the new skill with its next version; nothing for a skill installed by `npx skills add`; an `oms install` skill takes it from the next oms release.
+- **Refs:** `plugins/skill/film/SKILL.md`, `apps/cli/skills/oms/SKILL.md`, `apps/cli/skills/oms/references/craft.md`, `apps/cli/skills/oms/references/review.md`, `docs/tech/creator-workflow.md`.
+
 ## 2026-12-02 — The film skill suggests how to draw each layer, and leaves the choice to the agent
 
 - **What:** The film skill (the Studio's and `oms`'s) says how to choose a way to draw each layer: weighed from what the person asked for, the motion the film draws in, what the picture needs and what it costs to make and export. Its usual starting points are HTML and CSS for words and interface, SVG for icons, lines and charts, a 2D canvas redrawn whole each frame for particles, pixel art and patterns, a fragment shader for surface (grain, a CRT's curve), three.js for real depth, and found media for real places and people. The agent may take another way, or a library whose licence allows it, when that serves the film better, and says why in its plan. `oms`'s drawing guide adds what each choice costs in the Studio (words drawn as pixels go unchecked and cannot be picked; WebGL exports slowly without a GPU) and recipes for a canvas, a shader over or through the picture, and a hand-drawn line that boils.

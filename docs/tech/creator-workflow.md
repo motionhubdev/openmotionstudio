@@ -1,6 +1,6 @@
 # The creator's workflow
 
-> **Status:** Current · **Updated:** 2026-11-30
+> **Status:** Current · **Updated:** 2026-12-02
 
 How a creator explores a film, points at a change, checks the result and returns to earlier source.
 
@@ -28,6 +28,13 @@ nothing; once that desktop file is installed, `xdg-mime install --novendor resou
 beside the program (the AppImage's mount, or the tarball's folder) teaches the desktop what `*.oms` is.
 No provider is needed to play, inspect, check or export a starting point. The assistant's brief prepares a message with the subject, audience,
 length and aspect ratio; it never sends a message or edits the film by itself.
+
+Before it writes a new film, or takes one in a new direction, the agent writes `film.md` at the project's root: the
+film's intent in a few lines (who it is for, a benchmark and what to take from it, three ways to tell it and the one
+taken, the takeaway, the hook, the signature moment, the look, the tempo when the person gives music, what to avoid).
+The film skill gives the file its meaning, as it gives `shots.md` a remake's; the Studio does not read it. It is the
+person's to read and change, the agent reads it again on every turn, and it travels in a `.oms` with the film. A
+person's own `film.md` would be read as one.
 
 The Outline lists global layers, scenes, their layers and script lines. Picking one pauses and locates the preview;
 its message action attaches an explicit reference and focuses the composer. A layer's dashed box is its declared
