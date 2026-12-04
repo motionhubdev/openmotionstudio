@@ -2,11 +2,20 @@ import { Client } from '@modelcontextprotocol/client';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { childEnv, findRuntime, runtimeArgs, stdioTransport } from '../mcp-stdio';
 
+// The machine running the tests is not the one the tests describe: a runner's own Node in /usr/local/bin would be
+// found. Only what a test puts in its own folder exists for findRuntime.
+const machine = vi.hoisted(() => ({ dir: '' }));
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof import('node:fs/promises')>();
+  const { resolve } = await import('node:path');
+  return { ...fs, access: (path: string, mode?: number) => (resolve(path).startsWith(resolve(machine.dir)) ? fs.access(path, mode) : Promise.reject(Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' }))) };
+});
+
 let dir: string;
-beforeEach(async () => (dir = await mkdtemp(join(tmpdir(), 'oms-stdio-'))));
+beforeEach(async () => (dir = machine.dir = await mkdtemp(join(tmpdir(), 'oms-stdio-'))));
 afterEach(() => rm(dir, { recursive: true, force: true }));
 
 const touch = async (...parts: string[]) => {
