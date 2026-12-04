@@ -21,6 +21,7 @@
   "install": "https://moonshotai.github.io/kimi-cli/",
   "signIn": "kimi login",
   "sessionApprovals": true,
+  "mcpTimeout": 60,
   "translations": {
     "zh": {
       "Moonshot AI's coding agent": "月之暗面的编程智能体"

@@ -1,0 +1,33 @@
+{
+  "manifest": 0,
+  "kind": "mcp",
+  "id": "runway",
+  "version": "1.0.0",
+  "name": "Runway",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#000000"
+  },
+  "note": "Gen-4 video and images from your Runway account",
+  "order": 14,
+  "category": "media",
+  "url": "https://mcp.runwayml.com/mcp",
+  "oauth": true,
+  "costs": true,
+  "guide": {
+    "steps": [
+      "Sign in with your Runway account in the browser: the Studio keeps the sign-in in this computer’s keychain, never a password.",
+      "Generations spend the credits of your Runway developer account."
+    ],
+    "link": "https://dev.runwayml.com/",
+    "linkLabel": "Open Runway’s developer portal"
+  },
+  "translations": {
+    "zh": {
+      "Gen-4 video and images from your Runway account": "使用你的 Runway 账户生成 Gen-4 视频与图片",
+      "Sign in with your Runway account in the browser: the Studio keeps the sign-in in this computer’s keychain, never a password.": "在浏览器中用你的 Runway 账户登录：OpenMotionStudio 只把登录凭据保存在本机钥匙串中，从不保存密码。",
+      "Generations spend the credits of your Runway developer account.": "生成内容会消耗你的 Runway 开发者账户额度。",
+      "Open Runway’s developer portal": "打开 Runway 开发者平台"
+    }
+  }
+}

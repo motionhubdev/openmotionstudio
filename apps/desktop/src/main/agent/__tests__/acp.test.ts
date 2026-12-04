@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent, Approval } from '../../../shared/api';
-import { AcpAgent, type AcpReading, agentCommand, choosingOf, permissionFor, showWaiting, studioTool, translateAcp } from '../acp';
+import { AcpAgent, type AcpReading, agentCommand, choosingOf, permissionFor, relayedTool, showWaiting, studioTool, translateAcp } from '../acp';
 import type { Place } from '../codex';
 import { trustedFolder } from '../harness';
 import { agentPlugin } from '../../plugins/registry';
@@ -33,6 +33,23 @@ describe('what an ACP agent is answered when it asks leave', () => {
     expect(studioTool({ title: 'still: {"time":8}' })).toBe('still');
     expect(studioTool({ title: 'Shell: still' })).toBeUndefined();
     expect(permissionFor({ options, toolCall: { title: 'check', kind: 'other' } }, kimi(), place)).toEqual({ answer: { outcome: { outcome: 'selected', optionId: 'yes' } } });
+  });
+
+  it('allows a relayed server’s tool, which the Studio asks about as it runs, but never a command or an edit by that name', () => {
+    const relayed = [{ server: 'exa', tool: 'web_search' }];
+    const yes = { answer: { outcome: { outcome: 'selected', optionId: 'yes' } } };
+    expect(relayedTool({ title: 'web_search: {"q":"cats"}' }, relayed)).toEqual(relayed[0]);
+    expect(relayedTool({ title: 'Run mcp__exa__web_search', name: 'mcp__exa__web_search' }, relayed)).toEqual(relayed[0]);
+    expect(relayedTool({ title: 'exa_web_search' }, relayed)).toEqual(relayed[0]);
+    expect(relayedTool({ title: 'fetch' }, relayed)).toBeUndefined();
+    expect(relayedTool({ title: 'web_search', kind: 'execute' }, relayed)).toBeUndefined();
+    // Kimi Code says a relayed tool reads; the panel names it by its server and tool, not as a file read.
+    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), relayed };
+    expect(translateAcp({ sessionUpdate: 'tool_call', toolCallId: 't1', title: 'web_search: {"q":"cats"}', kind: 'read' }, reading)).toContainEqual(
+      expect.objectContaining({ type: 'tool', name: 'exa__web_search', summary: 'exa: web_search' }),
+    );
+    expect(permissionFor({ options, toolCall: { title: 'web_search', kind: 'other' } }, kimi(), place, relayed)).toEqual(yes);
+    expect(permissionFor({ options, toolCall: { title: 'web_search', kind: 'other' } }, kimi(), place)).not.toEqual(yes);
   });
 
   it('allows a change inside the project, and refuses one into a protected path or outside, without a card', () => {

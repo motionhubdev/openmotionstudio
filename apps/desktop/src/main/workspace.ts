@@ -42,6 +42,9 @@ import {
   startCodex,
 } from './agent/codex';
 import { type StudioMcp, startStudioMcp } from './agent/studio-mcp';
+import { type McpUser, mcpOutcome, mcpServers, modelTools, saveLink, useMcpTool } from './mcp';
+import { findRuntime } from './mcp-stdio';
+import { signIn, signInPage } from './mcp-oauth';
 import { AgentProblem, type Found, claudeSignedIn, findAgent, trustedFolder } from './agent/harness';
 import { ClaudeSession, claudeArgs, newClaudeSession } from './agent/claude';
 import { AcpAgent, type FileService } from './agent/acp';
@@ -61,7 +64,7 @@ import ffmpegStatic from 'ffmpeg-static';
 import { filePeaks, soundPeaks } from './film/mix';
 import { voiceFilm } from './narration';
 import { speak, voicesOf } from './voice';
-import { agentPlugin, agentPlugins, pluginMark, voicePlugins } from './plugins/registry';
+import { agentPlugin, agentPlugins, mcpPlugin, pluginMark, voicePlugins } from './plugins/registry';
 import { pluginInstalls } from './plugins/installs';
 import { EXAMPLES } from './examples';
 import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
@@ -250,6 +253,14 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     acp?: AcpAgent;
     /** The Studio's tools for the outside agent's session (studio-mcp.ts), ended with it. */
     studioMcp?: StudioMcp;
+    /** How the running turn puts a card to the person, while one runs: a relayed MCP call asks through it. */
+    ask?: (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>;
+    /** The running outside turn's panel, while one runs: a relayed MCP call shows its progress there. */
+    emit?: (event: AgentEvent) => void;
+    /** The MCP tools the person allowed for this session (`server/tool`), asked no more until the agent changes. */
+    mcpAllowed: Set<string>;
+    /** The links the person's MCP servers answered with while the project is open, which save_media may fetch. */
+    mcpLinks: Set<string>;
     /**
      * While an outside agent's turn runs, the project's motions as they stand published: as they were when the turn
      * began, and each motion the Studio takes for the agent during it as it was taken. What differs at the turn's end
@@ -442,7 +453,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       await closeOpen(false);
       if (host.isDestroyed()) throw new Error('The window was closed.');
       await rememberProject(libraryFile(), project);
-      const state: NonNullable<typeof open> = { project, watcher: null, build: null, messages: null };
+      const state: NonNullable<typeof open> = { project, watcher: null, build: null, messages: null, mcpAllowed: new Set(), mcpLinks: new Set() };
       open = state;
       host.setTitle(`${project.name} — OpenMotionStudio`);
       if (project.film) {
@@ -510,8 +521,33 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     return open;
   }
 
-  /** What an outside agent is waiting for the person to answer, by approval id. */
+  /** What a project's outside agent brings to a call to one of the person's MCP servers, as the session stands now. */
+  function mcpUser(state: NonNullable<typeof open>, dir: string, agent: string): McpUser {
+    return { dir, agent, allowed: state.mcpAllowed, links: state.mcpLinks, ask: state.ask, emit: state.emit };
+  }
+
+  /** What an agent is waiting for the person to answer, by approval id. */
   const approvals = new Map<string, (answer: ApprovalAnswer) => void>();
+
+  /** Puts a card to the person in the panel; Stop answers what is still asked with deny. */
+  function asker(emit: (event: AgentEvent) => void, signal: AbortSignal) {
+    return (asked: Omit<Approval, 'id'>) =>
+      new Promise<ApprovalAnswer>((done) => {
+        const id = randomUUID();
+        const answer = (choice: ApprovalAnswer) => {
+          if (!approvals.has(id)) return;
+          approvals.delete(id);
+          signal.removeEventListener('abort', deny);
+          emit({ type: 'approval-done', id, answer: choice });
+          done(choice);
+        };
+        const deny = () => answer('deny');
+        approvals.set(id, answer);
+        signal.addEventListener('abort', deny);
+        emit({ type: 'approval', approval: { id, ...asked } });
+        if (signal.aborted) deny();
+      });
+  }
 
   /** Where a path Codex names is to the Studio: in the project's writable files, a protected part of it, or outside. */
   function placeIn(dir: string, path: string): Place {
@@ -608,24 +644,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     let outcome: { ok: boolean; notice?: Notice; spent?: Spent };
     let checkpoint: string | undefined;
     const name = agentPlugin(agent.kind)?.name ?? agent.kind;
-    // What Codex asks leave to do is a card in the panel; its answer comes back through answerApproval.
-    const ask = (asked: Omit<Approval, 'id'>) =>
-      new Promise<ApprovalAnswer>((done) => {
-        const id = randomUUID();
-        const answer = (choice: ApprovalAnswer) => {
-          if (!approvals.has(id)) return;
-          approvals.delete(id);
-          signal.removeEventListener('abort', deny);
-          emit({ type: 'approval-done', id, answer: choice });
-          done(choice);
-        };
-        const deny = () => answer('deny');
-        approvals.set(id, answer);
-        signal.addEventListener('abort', deny);
-        emit({ type: 'approval', approval: { id, ...asked } });
-        if (signal.aborted) deny();
-      });
+    // What the agent asks leave to do is a card in the panel; its answer comes back through answerApproval.
+    const ask = asker(emit, signal);
     try {
+      // The person's MCP servers turned on, relayed beside the Studio's own server (ADR 0032).
+      const relayedTools = await mcpServers().tools();
+      const relayed = [...new Set(relayedTools.map((t) => t.server))];
       state.studioMcp ??= await startStudioMcp(
         {
           dir,
@@ -662,8 +686,15 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           voiceChoices: async (kind) => voicesOf(await providers().voiceSetup(kind)),
           voiceFilm: () => voiceOpenFilm(state),
           ffmpeg: ffmpegPath,
+          saveMedia: (url, file) => saveLink({ dir, links: state.mcpLinks }, url, file),
         },
         app.getVersion(),
+        // A relayed call asks the person through the turn running when it comes; with none running, it is not let run.
+        {
+          tools: () => mcpServers().tools(),
+          call: (tool, args, callSignal, onProgress) => useMcpTool(mcpServers(), mcpUser(state, dir, name), tool, args, callSignal, onProgress),
+          ...(agentPlugin(agent.kind)?.mcpTimeout ? { limit: agentPlugin(agent.kind)!.mcpTimeout! * 1000 } : {}),
+        },
       );
       const studioUrl = state.studioMcp.url;
       // The agent, started for the project if it is not: its session, and how a turn of it runs.
@@ -672,7 +703,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const settings = (await providers().agentSettings())[plugin.id] ?? { model: '', effort: '' };
       if (plugin.protocol === 'claude-stream') {
         if (!(await claudeSignedIn(found))) throw new AgentProblem(`${name} is not signed in. Run \`${plugin.signIn}\` in a terminal, then send again.`, 'sign-in');
-        const savedSettings = JSON.stringify(settings);
+        // The servers it is given are fixed when it starts, as its settings are: either changing starts it again.
+        const savedSettings = JSON.stringify({ settings, relayed });
         if (state.claude && state.claudeSettings !== savedSettings) {
           state.claude.close();
           delete state.claude;
@@ -680,7 +712,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (!state.claude) {
           const resume = !!agent.thread;
           agent.thread ??= newClaudeSession();
-          const session = new ClaudeSession(found, dir, claudeArgs(filmSkill(), studioUrl, { id: agent.thread, resume }, settings));
+          const session = new ClaudeSession(found, dir, claudeArgs(filmSkill(), studioUrl, { id: agent.thread, resume }, settings, relayed));
           state.claude = session;
           state.claudeSettings = savedSettings;
           // A session that ends (Stop, or Claude Code's own exit) is started again, resumed, for the next message.
@@ -692,14 +724,14 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         run = (signal) => session.turn(content, emit, signal);
       } else if (plugin.protocol === 'codex-app-server') {
         state.codex ??= await startCodex(found, dir, app.getVersion());
-        const thread = (agent.thread = await openThread(state.codex, dir, filmSkill(), studioUrl, agent.thread));
+        const thread = (agent.thread = await openThread(state.codex, dir, filmSkill(), studioUrl, agent.thread, relayed));
         const codex = state.codex;
         const [read, models] = await Promise.all([
           codex.request<{ config: Parameters<typeof codexChoice>[1] }>('config/read', { cwd: dir }),
           codexListed ?? codexModels(codex).then((listed) => (codexListed = listed)),
         ]);
         const choice = codexChoice(settings, read.config, models);
-        run = (signal) => codexTurn(codex, thread, codexInput(content), choice, emit, signal, ask, (path) => placeIn(dir, path));
+        run = (signal) => codexTurn(codex, thread, codexInput(content), choice, emit, signal, ask, (path) => placeIn(dir, path), relayed);
       } else {
         if (!state.acp || state.acp.plugin.id !== plugin.id) {
           state.acp?.close();
@@ -716,19 +748,25 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const acp = state.acp;
         // The project's session, gone on with; a new one when the conversation was cleared or a checkpoint restored.
         if (!agent.thread || agent.thread !== acp.session) {
-          agent.thread = await acp.open(dir, filmSkill(), studioUrl, agent.thread);
+          // The servers it is given are fixed for the session: one turned on later is given to the next.
+          agent.thread = await acp.open(dir, filmSkill(), studioUrl, agent.thread, relayed);
           acpListed.set(plugin.id, acp.choosing.models);
         }
         await acp.choose(settings);
-        run = (signal) => acp.turn(content, emit, signal, ask, (path) => placeIn(dir, path));
+        const tools = relayedTools.map((t) => ({ server: t.server, tool: t.tool.name }));
+        run = (signal) => acp.turn(content, emit, signal, ask, (path) => placeIn(dir, path), tools);
       }
       await saveAgent(dir, agent);
       const before = await noteFiles(dir);
       const published = (state.published = await noteFiles(dir, true));
+      state.ask = ask;
+      state.emit = emit;
       try {
         outcome = await run(signal);
       } finally {
         delete state.published;
+        delete state.ask;
+        delete state.emit;
       }
       checkpoint = await history.record(changesBetween(before, await noteFiles(dir)));
       // A motion from motionhub is never changed in a project: whatever the agent changed there goes back, and is said.
@@ -967,7 +1005,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.uninstallPlugin, async (_event, kind: unknown, id: unknown) => {
       // A voice leaves with its settings and its key: none is left behind for a voice the Studio no longer has.
       if (kind === 'voice' && (await providers().voices()).some((v) => v.kind === id)) await providers().removeVoice(id);
+      // So does a recommended MCP server, with its key; its connection ends.
+      if (kind === 'mcp' && mcpPlugin(id)) await providers().removeMcpServer(id);
       pluginInstalls().uninstall(kind, id);
+      if (kind === 'mcp') mcpServers().close();
       return listing();
     });
     handle(CHANNELS.saveVoice, (_event, input: unknown) => providers().saveVoice(input));
@@ -1093,6 +1134,35 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (agentPlugin(kind)?.protocol === 'claude-stream') open?.claude?.close();
       return agents();
     });
+    handle(CHANNELS.mcpServers, () => providers().mcpServers());
+    // A server changed or removed is connected again with what was saved on its next use.
+    handle(CHANNELS.saveMcpServer, async (_event, input: unknown) => {
+      const saved = await providers().saveMcpServer(input);
+      mcpServers().close();
+      return saved;
+    });
+    handle(CHANNELS.removeMcpServer, async (_event, id: unknown) => {
+      const saved = await providers().removeMcpServer(id);
+      mcpServers().close();
+      return saved;
+    });
+    handle(CHANNELS.testMcpServer, (_event, id: unknown) => {
+      if (typeof id !== 'string') throw new Error('That MCP server no longer exists.');
+      return mcpServers().test(id);
+    });
+    // Signing in happens in the person's browser; the Studio only listens for it to come back (ADR 0034).
+    handle(CHANNELS.signInMcpServer, async (_event, id: unknown) => {
+      const server = (await providers().mcpServers()).find((s) => s.id === id && s.transport === 'http');
+      if (!server || typeof id !== 'string') throw new Error('That MCP server no longer exists.');
+      const tr = await studioTranslator();
+      await signIn(server.url, providers().signInStore(id), (page) => shell.openExternal(page.href), (error) => signInPage(server.name, tr, error));
+      mcpServers().close();
+      return providers().mcpServers();
+    });
+    handle(CHANNELS.mcpRuntimes, async () => {
+      const [npx, uvx] = await Promise.all([findRuntime('npx'), findRuntime('uvx')]);
+      return { npx: !!npx, uvx: !!uvx };
+    });
     handle(CHANNELS.answerApproval, (_event, id: unknown, answer: unknown) => {
       if (typeof id !== 'string' || (answer !== 'once' && answer !== 'session' && answer !== 'deny')) throw new Error('Not an answer.');
       const waiting = approvals.get(id);
@@ -1118,6 +1188,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         delete state.claude;
         delete state.acp;
         delete state.studioMcp;
+        state.mcpAllowed.clear();
         await saveAgent(state.project.path, state.agent);
       }
       return agents();
@@ -1194,6 +1265,27 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           voiceFilm: () => voiceOpenFilm(state),
           ffmpeg: ffmpegPath,
         };
+        // The person's MCP servers' tools (ADR 0032), offered beside the Studio's and each call put to the person first.
+        const relayed = provider ? modelTools(await mcpServers().tools()) : undefined;
+        if (relayed?.offered.length) {
+          const show = (event: AgentEvent) => {
+            if (open === state) send(EVENTS.agent, event);
+          };
+          const user: McpUser = { dir, allowed: state.mcpAllowed, links: state.mcpLinks, ask: asker(show, controller.signal), emit: show };
+          tools.saveMedia = (url, file) => saveLink(user, url, file);
+          tools.relay = (name, input) => {
+            const tool = relayed.named.get(name);
+            if (!tool) return undefined;
+            return (async () => {
+              try {
+                return mcpOutcome(await useMcpTool(mcpServers(), user, tool, input, controller.signal));
+              } catch (error) {
+                const said = `${tool.serverName} failed: ${error instanceof Error ? error.message : String(error)}`;
+                return { ok: false, content: said, text: said };
+              }
+            })();
+          };
+        }
         // Where film.tsx writes each marked or referenced scene, layer and line, for the agent to read first.
         const locate = filmSpans(await readFile(join(dir, FILM), 'utf8'));
         // Every model the agent runs on reads images (ADR 0031): it sees each marked moment.
@@ -1222,7 +1314,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           {
             messages,
             content,
-            call: caller(provider, filmSkill(), TOOLS),
+            // save_media keeps what an MCP server linked to, so it is offered only beside their tools.
+            call: caller(provider, filmSkill(), [...TOOLS.filter((t) => t.name !== 'save_media' || tools.saveMedia), ...(relayed?.offered ?? [])]),
             tools,
             emit: (event: AgentEvent) => {
               if (event.type === 'tool') toolCalls++;

@@ -1,0 +1,33 @@
+{
+  "manifest": 0,
+  "kind": "mcp",
+  "id": "replicate",
+  "version": "1.0.0",
+  "name": "Replicate",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#000000"
+  },
+  "note": "Video, image and audio models on your Replicate account",
+  "order": 12,
+  "category": "media",
+  "url": "https://mcp.replicate.com/mcp",
+  "oauth": true,
+  "costs": true,
+  "guide": {
+    "steps": [
+      "Sign in with your Replicate account in the browser: the Studio keeps the sign-in in this computer’s keychain, never a password.",
+      "Models run on your Replicate account and are billed by Replicate."
+    ],
+    "link": "https://replicate.com/account",
+    "linkLabel": "Open your Replicate account"
+  },
+  "translations": {
+    "zh": {
+      "Video, image and audio models on your Replicate account": "你的 Replicate 账户上的视频、图像与音频模型",
+      "Sign in with your Replicate account in the browser: the Studio keeps the sign-in in this computer’s keychain, never a password.": "在浏览器中用你的 Replicate 账户登录：OpenMotionStudio 只把登录凭据保存在本机钥匙串中，从不保存密码。",
+      "Models run on your Replicate account and are billed by Replicate.": "模型在你的 Replicate 账户上运行，由 Replicate 计费。",
+      "Open your Replicate account": "打开你的 Replicate 账户"
+    }
+  }
+}

@@ -9,10 +9,13 @@ import { app, safeStorage } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
-import type { StudioPreferences, AgentChoice, AgentSettings, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceView } from '../shared/api';
+import type { StudioPreferences, AgentChoice, AgentSettings, McpChoice, McpRuntime, McpServerView, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceView } from '../shared/api';
 import { checkSettings } from './plugins/manifest';
-import { agentPlugin, agentPlugins, requireVoice, voicePlugins } from './plugins/registry';
-import type { AgentManifest } from '../../../../plugins/sdk/plugin';
+import { agentPlugin, agentPlugins, mcpPlugin, mcpPlugins, pluginMark, requireVoice, voicePlugins } from './plugins/registry';
+import { mcpOfferIds } from './plugins/installs';
+import { findRuntime } from './mcp-stdio';
+import { type McpSignIn, type SignInStore, hasSignIn } from './mcp-oauth';
+import type { AgentManifest, McpManifest } from '../../../../plugins/sdk/plugin';
 import type { VoiceSetup } from './voice';
 import { catalogue, offering as wayIn, wayAt } from './models/catalogue';
 
@@ -45,6 +48,141 @@ interface Settings {
   voices?: Record<string, Record<string, string>>;
   /** The install's random id for usage statistics (ADR 0025), tied to nothing else. */
   statisticsId?: string;
+  /**
+   * The person's MCP servers (ADR 0032, 0033), by id: a remote server's address and the names of the headers sent to
+   * it, a local one's runtime, arguments and variables' names, or a recommended one's id and settings; and the person's
+   * choice for each tool they set. Each header's or variable's value is in keys.json as `mcp:<id>:<name>`, and a
+   * sign-in made in the browser as `mcp:<id>:@oauth` (ADR 0034).
+   */
+  mcp?: Record<string, StoredMcp>;
+}
+
+type StoredMcp = CustomMcp | CatalogueMcp;
+
+/** A recommended server installed from the catalogue (its plugin, by the same id): how it is reached is the plugin's. */
+interface CatalogueMcp {
+  catalogue: true;
+  enabled: boolean;
+  /** Its plugin's settings, as the person gave them. */
+  settings?: Record<string, string>;
+  tools?: Record<string, McpChoice>;
+}
+
+/** A server the person added: by its address, or as a program started through npx or uvx (ADR 0033). */
+type CustomMcp = {
+  catalogue?: undefined;
+  name: string;
+  enabled: boolean;
+  tools?: Record<string, McpChoice>;
+} & ({ transport: 'http'; url: string; headers: string[] } | { transport: 'stdio'; command: McpRuntime; args: string[]; env: string[] });
+
+/** The names whose values a custom server is given, sealed: a remote one's headers, a local one's variables. */
+const fieldsOf = (s: CustomMcp): string[] => (s.transport === 'stdio' ? s.env : s.headers);
+
+/** What a custom server is: its address, or the program and arguments it is started with. A value follows only it. */
+const whereOf = (s: CustomMcp): string => (s.transport === 'stdio' ? JSON.stringify([s.command, ...s.args]) : s.url);
+
+/** An MCP server with its values opened, for connecting to it now. */
+export type McpConnection = {
+  id: string;
+  name: string;
+  /** The person's choice for each tool they set. */
+  tools: Record<string, McpChoice>;
+  /** A recommended server's choice for a tool the person set none for (MiniMax's speech, off). */
+  defaults: Record<string, McpChoice>;
+  /** Its tools that change something spend the person's credit (a recommended server's `costs`). */
+  costs: boolean;
+  /** The values it is given that are secret: masked in what it writes to main.log. */
+  secrets: string[];
+} & ({ transport: 'http'; url: string; headers: Record<string, string>; signIn?: SignInStore } | { transport: 'stdio'; command: McpRuntime; args: string[]; env: Record<string, string> });
+
+/** The name a server's sign-in is sealed under (`mcp:<id>:@oauth`): no header's or variable's name has an `@`. */
+const SIGN_IN = '@oauth';
+
+/** The name a recommended server's key is sealed under (`mcp:<id>:<name>`): its header, or its variable. */
+const credentialField = (c: NonNullable<McpManifest['credential']>): string => ('header' in c ? c.header : c.env);
+
+/** The most tools a server's choices are kept for. */
+const MAX_TOOL_CHOICES = 500;
+
+/** Headers the transport sets itself, or that would make the request another one. */
+const OWN_HEADERS = ['accept', 'connection', 'content-length', 'content-type', 'host', 'mcp-protocol-version', 'mcp-session-id', 'origin', 'transfer-encoding'];
+
+/** Each tool's choice as a form gave it, checked; none given is undefined. */
+function cleanToolChoices(given: unknown): Record<string, McpChoice> | undefined {
+  if (given === undefined) return undefined;
+  if (!given || typeof given !== 'object' || Array.isArray(given)) throw new Error('Not a choice for each tool.');
+  const entries = Object.entries(given as Record<string, unknown>);
+  if (entries.length > MAX_TOOL_CHOICES) throw new Error(`An MCP server keeps choices for up to ${MAX_TOOL_CHOICES} tools.`);
+  const tools: Record<string, McpChoice> = {};
+  for (const [tool, choice] of entries) {
+    // MCP names a tool with up to 128 letters, digits, _ - . and /.
+    if (!/^[A-Za-z0-9_./-]{1,128}$/.test(tool) || (choice !== 'allow' && choice !== 'ask' && choice !== 'off')) throw new Error(`Not a choice for ${tool}.`);
+    tools[tool] = choice;
+  }
+  return tools;
+}
+
+/** Named values as a form gave them (headers, variables), checked: each name once, in any case. */
+function namedValues(list: unknown, max: number, what: string, nameOk: (name: string) => boolean, own: (name: string) => boolean, valueOk: (value: string) => boolean): Record<string, string> {
+  const given = Array.isArray(list) ? list : [];
+  if (given.length > max) throw new Error(`An MCP server takes up to ${max} ${what}.`);
+  const values: Record<string, string> = {};
+  for (const entry of given) {
+    const e = (entry ?? {}) as Record<string, unknown>;
+    const field = typeof e.name === 'string' ? e.name.trim() : '';
+    if (!nameOk(field)) throw new Error(`Not a ${what === 'headers' ? 'header' : 'variable'} name: ${field}`);
+    if (own(field)) throw new Error(`The Studio sets ${field} itself.`);
+    if (Object.keys(values).some((n) => n.toLowerCase() === field.toLowerCase())) throw new Error(`${field} is given twice.`);
+    const value = typeof e.value === 'string' ? e.value.trim() : '';
+    if (!valueOk(value) || value.length > 4096) throw new Error(`Not a value for ${field}.`);
+    values[field] = value;
+  }
+  return values;
+}
+
+/** An MCP server as the form gave it, checked; `taken` is the ids in use, from which a new one's id is kept apart. */
+export function cleanMcpServer(input: unknown, taken: string[], reserved: string[] = []): CustomMcp & { id: string; values: Record<string, string> } {
+  if (!input || typeof input !== 'object') throw new Error('Not an MCP server.');
+  const given = input as Record<string, unknown>;
+  const name = typeof given.name === 'string' ? given.name.trim() : '';
+  if (!/^[^\u0000-\u001f]{1,60}$/.test(name)) throw new Error('An MCP server needs a name of up to 60 characters.');
+  let values: Record<string, string>;
+  let reached: { transport: 'http'; url: string; headers: string[] } | { transport: 'stdio'; command: McpRuntime; args: string[]; env: string[] };
+  if (given.transport === 'stdio') {
+    if (given.command !== 'npx' && given.command !== 'uvx') throw new Error('A local MCP server is started through npx or uvx.');
+    const args = Array.isArray(given.args) ? given.args : [];
+    if (!args.length || args.length > 40 || args.some((a) => typeof a !== 'string' || !a.trim() || a.length > 1000 || /[\u0000-\u001f]/.test(a))) {
+      throw new Error('A local MCP server needs its arguments: up to 40, each one line.');
+    }
+    values = namedValues(given.env, 20, 'variables', (n) => /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(n), (n) => n.toUpperCase() === 'PATH', (v) => !v.includes('\u0000'));
+    reached = { transport: 'stdio', command: given.command, args: (args as string[]).map((a) => a.trim()), env: Object.keys(values) };
+  } else {
+    let url: URL;
+    try {
+      url = new URL(String(given.url ?? '').trim());
+    } catch {
+      throw new Error(`Not an address: ${String(given.url ?? '')}`);
+    }
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && LOCAL.includes(url.hostname))) {
+      throw new Error('An MCP server is reached over https (http only on this machine).');
+    }
+    if (url.username || url.password) throw new Error('Put a sign-in in a header, not in the address.');
+    values = namedValues(given.headers, 8, 'headers', (n) => /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/.test(n), (n) => OWN_HEADERS.includes(n.toLowerCase()), (v) => !/[\r\n\u0000]/.test(v));
+    reached = { transport: 'http', url: url.href, headers: Object.keys(values) };
+  }
+  const tools = cleanToolChoices(given.tools);
+  let id = typeof given.id === 'string' ? given.id : '';
+  if (id) {
+    if (!taken.includes(id)) throw new Error('That MCP server no longer exists.');
+  } else {
+    // A new server's id is its name, as agents will see it before its tools' names (`mcp__<id>__<tool>`), and never a
+    // recommended server's, installed or not.
+    const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'server';
+    id = base;
+    for (let n = 2; taken.includes(id) || reserved.includes(id); n++) id = `${base}-${n}`;
+  }
+  return { id, name, enabled: given.enabled !== false, ...reached, ...(tools ? { tools } : {}), values };
 }
 
 
@@ -408,6 +546,212 @@ export class ProviderStore {
       }
       return this.voices();
     });
+  }
+
+  /**
+   * The person's MCP servers (ADR 0032, 0033), without their values: each recommended server installed, whether it was
+   * saved yet or not, then those they added.
+   */
+  async mcpServers(): Promise<McpServerView[]> {
+    const [settings, keys, npx, uvx] = await Promise.all([this.settings(), this.keys(), findRuntime('npx'), findRuntime('uvx')]);
+    const found: Record<McpRuntime, boolean> = { npx: !!npx, uvx: !!uvx };
+    const saved = settings.mcp ?? {};
+    const stored = (id: string, field: string) => `mcp:${id}:${field}` in keys;
+    const signed = (id: string, url: string) => hasSignIn(this.openSignIn(keys, id), url);
+    const recommended = mcpPlugins().map((plugin): McpServerView => {
+      const s = saved[plugin.id];
+      const c = plugin.credential;
+      const own = !!c && stored(plugin.id, credentialField(c));
+      const keyed = !c || own || c.optional === true || (!!c && 'shares' in c && !!c.shares && c.shares in keys);
+      const reached = plugin.stdio
+        ? { transport: 'stdio' as const, url: '', headers: [], command: plugin.stdio.runtime, args: [plugin.stdio.package, ...(plugin.stdio.args ?? [])], env: c && 'env' in c ? [c.env] : [] }
+        : { transport: 'http' as const, url: plugin.url!, headers: c && 'header' in c ? [c.header] : [] };
+      return {
+        id: plugin.id,
+        name: plugin.name,
+        enabled: s?.catalogue ? s.enabled : false,
+        ...reached,
+        ...(plugin.settings ? { settings: (s?.catalogue && s.settings) || {} } : {}),
+        tools: (s?.catalogue && s.tools) || {},
+        catalogue: true,
+        needs: !keyed ? 'key' : plugin.oauth && !signed(plugin.id, plugin.url!) ? 'sign-in' : plugin.stdio && !found[plugin.stdio.runtime] ? plugin.stdio.runtime : null,
+        signedIn: !!plugin.url && signed(plugin.id, plugin.url),
+        keyStored: own,
+        mark: pluginMark(plugin),
+      };
+    });
+    const custom = Object.entries(saved).flatMap(([id, s]): McpServerView[] => {
+      if (s.catalogue) return [];
+      const needs = !fieldsOf(s).every((field) => stored(id, field)) ? 'key' : s.transport === 'stdio' && !found[s.command] ? s.command : null;
+      const reached = s.transport === 'stdio' ? { transport: s.transport, url: '', headers: [], command: s.command, args: s.args, env: s.env } : { transport: s.transport, url: s.url, headers: s.headers };
+      const signedIn = s.transport === 'http' && signed(id, s.url);
+      return [{ id, name: s.name, enabled: s.enabled, ...reached, tools: s.tools ?? {}, catalogue: false, needs, signedIn, keyStored: false, mark: null }];
+    });
+    return [...recommended, ...custom];
+  }
+
+  /**
+   * Adds an MCP server or changes one. Each header's or variable's value is sealed as a key is; one left empty keeps
+   * the value stored for it, which a new one, or a server at a new address or started with new arguments, does not
+   * have. A recommended server takes only its switch, its settings, its key and its tools' choices: the rest is its
+   * plugin's.
+   */
+  async saveMcpServer(input: unknown): Promise<McpServerView[]> {
+    if ((input as { catalogue?: unknown } | null)?.catalogue === true) return this.saveRecommendedMcp(input as Record<string, unknown>);
+    return this.change(async () => {
+      const settings = await this.settings();
+      const saved = settings.mcp ?? {};
+      const custom = Object.keys(saved).filter((id) => !saved[id]!.catalogue);
+      const { id, values, ...server } = cleanMcpServer(input, custom, [...mcpOfferIds(), ...Object.keys(saved)]);
+      const keys = await this.keys();
+      const was = saved[id];
+      const before = was && !was.catalogue ? was : undefined;
+      const same = !!before && whereOf(before) === whereOf(server);
+      for (const [field, value] of Object.entries(values)) {
+        if (value) continue;
+        if (!before || !fieldsOf(before).includes(field) || !(`mcp:${id}:${field}` in keys)) throw new Error(`Give ${field} a value.`);
+        if (!same) throw new Error(server.transport === 'stdio' ? `Give ${field} its value again for the new arguments.` : `Give ${field} its value again for the new address.`);
+      }
+      if (Object.values(values).some(Boolean) && !safeStorage.isEncryptionAvailable()) throw new Error('This system has no keychain to keep a key in.');
+      // A value no longer named goes, and a sign-in goes with the address it was made for.
+      for (const key of Object.keys(keys)) {
+        const field = key.slice(`mcp:${id}:`.length);
+        if (key.startsWith(`mcp:${id}:`) && !fieldsOf(server).includes(field) && !(field === SIGN_IN && same)) delete keys[key];
+      }
+      for (const [field, value] of Object.entries(values)) if (value) keys[`mcp:${id}:${field}`] = safeStorage.encryptString(value).toString('base64');
+      await writeJson(this.keysFile, keys);
+      // Choices not given are kept; a server at a new address, or started otherwise, may offer other tools, so its choices start again.
+      const tools = server.tools ?? (same ? before!.tools : undefined);
+      settings.mcp = { ...saved, [id]: { ...server, ...(tools ? { tools } : {}) } };
+      await writeJson(this.settingsFile, settings);
+      return this.mcpServers();
+    });
+  }
+
+  private async saveRecommendedMcp(given: Record<string, unknown>): Promise<McpServerView[]> {
+    return this.change(async () => {
+      const plugin = mcpPlugin(given.id);
+      if (!plugin) throw new Error('That MCP server is not installed.');
+      const settings = await this.settings();
+      const saved = settings.mcp ?? {};
+      const before = saved[plugin.id];
+      if (before && !before.catalogue) throw new Error('That MCP server no longer exists.');
+      const enabled = given.enabled !== false;
+      const tools = cleanToolChoices(given.tools) ?? before?.tools;
+      const chosen = given.settings && typeof given.settings === 'object' ? (given.settings as Record<string, unknown>) : before?.settings;
+      const values = plugin.settings ? checkSettings(plugin, chosen ?? {}) : undefined;
+      const keys = await this.keys();
+      const c = plugin.credential;
+      const field = c && credentialField(c);
+      // A key pasted with its scheme is the key all the same.
+      const key = typeof given.key === 'string' ? given.key.trim().replace(/^(Bearer|Key)\s+/i, '') : '';
+      if (key) {
+        if (!field) throw new Error(`${plugin.name} takes no key.`);
+        if (/[\s\u0000-\u001f]/.test(key) || key.length > 4096) throw new Error(`Not a key for ${plugin.name}.`);
+        if (!safeStorage.isEncryptionAvailable()) throw new Error('This system has no keychain to keep a key in.');
+        keys[`mcp:${plugin.id}:${field}`] = safeStorage.encryptString(key).toString('base64');
+        await writeJson(this.keysFile, keys);
+      } else if (c && field && enabled && !c.optional && !(`mcp:${plugin.id}:${field}` in keys) && !('shares' in c && c.shares && c.shares in keys)) {
+        throw new Error(`Give ${plugin.name} its key.`);
+      }
+      settings.mcp = { ...saved, [plugin.id]: { catalogue: true, enabled, ...(values ? { settings: values } : {}), ...(tools ? { tools } : {}) } };
+      await writeJson(this.settingsFile, settings);
+      return this.mcpServers();
+    });
+  }
+
+  /**
+   * Removes an MCP server, and its values with it. A recommended one installed is left as if never saved (its plugin
+   * is uninstalled after: workspace.ts).
+   */
+  async removeMcpServer(id: unknown): Promise<McpServerView[]> {
+    return this.change(async () => {
+      const settings = await this.settings();
+      if (typeof id !== 'string' || (!settings.mcp?.[id] && !mcpPlugin(id))) throw new Error('That MCP server no longer exists.');
+      if (settings.mcp?.[id]) {
+        delete settings.mcp[id];
+        await writeJson(this.settingsFile, settings);
+      }
+      const keys = await this.keys();
+      for (const key of Object.keys(keys)) if (key.startsWith(`mcp:${id}:`)) delete keys[key];
+      await writeJson(this.keysFile, keys);
+      return this.mcpServers();
+    });
+  }
+
+  /**
+   * MCP servers with their values opened, for connecting now: those turned on, or the one named. A recommended server
+   * is connected only while its plugin is installed, and not before its key is given (unless it works without one, or
+   * shares a key the person gave another of the Studio's services).
+   */
+  async mcpConnections(only?: string): Promise<McpConnection[]> {
+    const [settings, keys] = await Promise.all([this.settings(), this.keys()]);
+    const opened = (name: string) => {
+      const sealed = keys[name];
+      return sealed ? safeStorage.decryptString(Buffer.from(sealed, 'base64')) : undefined;
+    };
+    return Object.entries(settings.mcp ?? {})
+      .filter(([id, s]) => (only === undefined ? s.enabled : id === only))
+      .flatMap(([id, s]): McpConnection[] => {
+        if (!s.catalogue) {
+          const values = Object.fromEntries(fieldsOf(s).flatMap((field) => {
+            const value = opened(`mcp:${id}:${field}`);
+            return value ? [[field, value]] : [];
+          }));
+          const common = { id, name: s.name, tools: s.tools ?? {}, defaults: {}, costs: false, secrets: Object.values(values) };
+          if (s.transport === 'stdio') return [{ ...common, transport: 'stdio', command: s.command, args: s.args, env: values }];
+          return [{ ...common, transport: 'http', url: s.url, headers: values, ...(hasSignIn(this.openSignIn(keys, id), s.url) ? { signIn: this.signInStore(id) } : {}) }];
+        }
+        const plugin = mcpPlugin(id);
+        if (!plugin) return [];
+        const c = plugin.credential;
+        const key = c && (opened(`mcp:${id}:${credentialField(c)}`) ?? ('shares' in c && c.shares ? opened(c.shares) : undefined));
+        if (c && !key && !c.optional) return [];
+        // One signed in to in the browser waits for the person's sign-in, as one with a key waits for its key.
+        if (plugin.oauth && !hasSignIn(this.openSignIn(keys, id), plugin.url!)) return [];
+        const common = { id, name: plugin.name, tools: s.tools ?? {}, defaults: plugin.tools ?? {}, costs: plugin.costs === true, secrets: key ? [key] : [] };
+        if (!plugin.stdio) {
+          const headers: Record<string, string> = c && 'header' in c && key ? { [c.header]: c.scheme ? `${c.scheme} ${key}` : key } : {};
+          return [{ ...common, transport: 'http', url: plugin.url!, headers, ...(plugin.oauth ? { signIn: this.signInStore(id) } : {}) }];
+        }
+        let values: Record<string, string>;
+        try {
+          values = checkSettings(plugin, s.settings ?? {});
+        } catch {
+          return [];
+        }
+        // A setting reaches the server as its variable, or in its arguments as {settings.<name>}.
+        const env = Object.fromEntries(Object.entries(plugin.settings ?? {}).flatMap(([name, setting]) => (setting.env && values[name] ? [[setting.env, values[name]!]] : [])));
+        const args = (plugin.stdio.args ?? []).map((arg) => arg.replace(/\{settings\.([A-Za-z0-9]+)\}/g, (_all, name: string) => values[name] ?? ''));
+        return [{ ...common, transport: 'stdio', command: plugin.stdio.runtime, args: [plugin.stdio.package, ...args], env: { ...plugin.stdio.env, ...env, ...(c && 'env' in c && key ? { [c.env]: key } : {}) } }];
+      });
+  }
+
+  /** A server's sign-in as keys.json holds it, opened; one that cannot be read counts as none. */
+  private openSignIn(keys: Record<string, string>, id: string): McpSignIn | undefined {
+    const sealed = keys[`mcp:${id}:${SIGN_IN}`];
+    if (!sealed) return undefined;
+    try {
+      return JSON.parse(safeStorage.decryptString(Buffer.from(sealed, 'base64'))) as McpSignIn;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Where a server's sign-in in the browser is kept (ADR 0034): sealed, as a key is, and written one change at a time. */
+  signInStore(id: string): SignInStore {
+    return {
+      read: async () => this.openSignIn(await this.keys(), id),
+      write: (signIn) =>
+        this.change(async () => {
+          const keys = await this.keys();
+          if (signIn) {
+            if (!safeStorage.isEncryptionAvailable()) throw new Error('This system has no keychain to keep a key in.');
+            keys[`mcp:${id}:${SIGN_IN}`] = safeStorage.encryptString(JSON.stringify(signIn)).toString('base64');
+          } else delete keys[`mcp:${id}:${SIGN_IN}`];
+          await writeJson(this.keysFile, keys);
+        }),
+    };
   }
 
   /** A voice provider with its key opened, for one call; the form's own, not saved, when given (a sample before saving). */

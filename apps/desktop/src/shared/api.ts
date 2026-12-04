@@ -76,7 +76,7 @@ export type Protocol = 'anthropic' | 'openai';
  */
 export type AgentKind = string;
 
-import type { AgentProtocol } from '../../../../plugins/sdk/plugin';
+import type { AgentProtocol, PluginSetting } from '../../../../plugins/sdk/plugin';
 export type { AgentProtocol };
 
 /** Where a person's own coding agent stands: not installed, too old, installed but not signed in, or ready. */
@@ -120,7 +120,7 @@ export type VoiceKind = string;
 
 /** A plugin as Settings lists it (ADR 0029). */
 export interface PluginListing {
-  kind: 'voice' | 'skill' | 'agent';
+  kind: 'voice' | 'skill' | 'agent' | 'mcp';
   id: string;
   /** A product name, never translated. */
   name: string;
@@ -134,6 +134,20 @@ export interface PluginListing {
   setUp: boolean;
   mark: PluginMark | null;
   translations: Record<string, string>;
+  /** A recommended MCP server's: what it is for, whether its tools spend credit, and how to get its key. */
+  mcp?: {
+    category: 'media' | 'research' | 'data';
+    costs: boolean;
+    /** What it takes: a key (required or optional), none, or a sign-in in the browser (ADR 0034). */
+    key: 'required' | 'optional' | 'none' | 'sign-in';
+    /** A local server's runtime: it runs on this computer (ADR 0033). */
+    local?: McpRuntime;
+    /** What the person gives it beside its key, as its form asks. */
+    settings?: Record<string, PluginSetting>;
+    steps: string[];
+    link: string;
+    linkLabel: string;
+  };
 }
 
 /** A voice provider as Models shows it: what is set, never its key, only whether one is. */
@@ -152,6 +166,89 @@ export interface VoiceInput {
   voiceId?: string;
   key?: string;
   settings?: Record<string, string>;
+}
+
+/** What the person lets a tool of an MCP server do: run without asking, ask each time, or not be offered at all. */
+export type McpChoice = 'allow' | 'ask' | 'off';
+
+/** What a local MCP server is started through: Node's npx or uv's uvx, as the person installed it (ADR 0033). */
+export type McpRuntime = 'npx' | 'uvx';
+
+/**
+ * One of the person's MCP servers (docs/tech/mcp-servers.md, ADR 0032, 0033) as Settings shows it: what settings.json
+ * keeps, and the names of the headers sent to it or the variables it is started with. Their values are sealed in
+ * keys.json and never leave the main process.
+ */
+export interface McpServerView {
+  id: string;
+  name: string;
+  /** Whether every agent is given its tools. */
+  enabled: boolean;
+  /** Reached at an address, or a program on this computer the Studio starts. */
+  transport: 'http' | 'stdio';
+  /** A remote server's address; empty for a local one. */
+  url: string;
+  /** A remote server's headers. */
+  headers: string[];
+  /** A local server's runtime, its arguments (a recommended one's package first), and its variables' names. */
+  command?: McpRuntime;
+  args?: string[];
+  env?: string[];
+  /** A recommended server's settings as saved (its region, an app id): never its key. */
+  settings?: Record<string, string>;
+  /** The person's choice for each tool they set; a tool left out follows its default (McpToolView). */
+  tools: Record<string, McpChoice>;
+  /** A recommended server installed from the catalogue: its name, address and header are its plugin's, its key the person's. */
+  catalogue: boolean;
+  /**
+   * What it needs before it can connect: a key or another value it is given (a key a recommended server takes
+   * optionally is not needed), a sign-in in the browser, or the runtime it is started through; null when nothing.
+   */
+  needs: 'key' | 'sign-in' | McpRuntime | null;
+  /** The person signed in to it in the browser, and the sign-in is kept (ADR 0034). */
+  signedIn: boolean;
+  /** A recommended server's key is in the keychain: its form says so, whether the key is required or optional. */
+  keyStored: boolean;
+  mark: PluginMark | null;
+}
+
+/** A tool of an MCP server as Settings lists it. */
+export interface McpToolView {
+  name: string;
+  description: string;
+  /** The server says the tool only reads; its default is then allow, else ask. */
+  readOnly: boolean;
+  choice: McpChoice;
+}
+
+/**
+ * An MCP server as the form gives it, remote (an address and headers) or local (a runtime, its arguments and
+ * variables): a header's or variable's value replaces the stored one, and an empty one keeps it.
+ */
+export interface McpServerInput {
+  id?: string;
+  name: string;
+  enabled: boolean;
+  /** Left out, remote. */
+  transport?: 'http' | 'stdio';
+  url?: string;
+  headers?: { name: string; value: string }[];
+  command?: McpRuntime;
+  args?: string[];
+  env?: { name: string; value: string }[];
+  /** Each tool's choice; left out, the choices stored are kept. */
+  tools?: Record<string, McpChoice>;
+}
+
+/** A recommended server as its form gives it: its key replaces the stored one, and an empty one keeps it. */
+export interface McpCatalogueInput {
+  id: string;
+  catalogue: true;
+  enabled: boolean;
+  key?: string;
+  /** Its plugin's settings (a region); left out, those saved are kept. */
+  settings?: Record<string, string>;
+  tools?: Record<string, McpChoice>;
 }
 
 /** A voice a provider offers. */
@@ -414,6 +511,8 @@ export type AgentEvent =
   /** An outside agent asks leave to do something beyond its sandbox; the panel answers with answerApproval. */
   | { type: 'approval'; approval: Approval }
   | { type: 'approval-done'; id: string; answer: ApprovalAnswer }
+  /** A call to one of the person's MCP servers under way (`label`, as `fal: generate_video`) and what it reports; none once it ends. */
+  | { type: 'progress'; label?: string; progress?: number; total?: number; message?: string }
   /**
    * `checkpoint` is the History entry of the files the turn wrote, if it wrote any, and `files` how many it changed;
    * `usage`, what the turn took.
@@ -836,6 +935,20 @@ export interface StudioApi {
   sampleVoice(input: VoiceInput, voice: string, text: string): Promise<string>;
   /** Speaks the open film's lines in its voice into voice/ (only what changed), then builds the film again to time them. */
   voiceFilm(): Promise<VoicedFilm>;
+  /** The person's MCP servers, without the values of their headers. */
+  mcpServers(): Promise<McpServerView[]>;
+  /** Adds an MCP server (no id) or changes one; a header's value, when given, replaces the stored one. */
+  saveMcpServer(input: McpServerInput | McpCatalogueInput): Promise<McpServerView[]>;
+  removeMcpServer(id: string): Promise<McpServerView[]>;
+  /** Connects to a saved MCP server now and lists its tools with the choice for each; one that cannot be reached throws why. */
+  testMcpServer(id: string): Promise<McpToolView[]>;
+  /** Whether each runtime a local MCP server is started through is on this computer, where its vendor installs it. */
+  mcpRuntimes(): Promise<Record<McpRuntime, boolean>>;
+  /**
+   * Signs in to a saved remote MCP server in the browser (ADR 0034) and keeps the sign-in sealed; resolves once the
+   * person finished there, and throws if they did not, or another sign-in took its place.
+   */
+  signInMcpServer(id: string): Promise<McpServerView[]>;
   /** Calls `listener` with the voicing's progress, lines done of all; returns the unsubscribe. */
   onVoiceProgress(listener: (progress: { done: number; of: number }) => void): () => void;
   /** Stops the running export, if any. */
@@ -913,6 +1026,12 @@ export const CHANNELS = {
   voiceChoices: 'voices:choices',
   sampleVoice: 'voices:sample',
   voiceFilm: 'film:voice',
+  mcpServers: 'mcp:list',
+  saveMcpServer: 'mcp:save',
+  removeMcpServer: 'mcp:remove',
+  testMcpServer: 'mcp:test',
+  mcpRuntimes: 'mcp:runtimes',
+  signInMcpServer: 'mcp:sign-in',
   projectMotions: 'motions:project',
   searchMotions: 'motions:search',
   useMotion: 'motions:use',

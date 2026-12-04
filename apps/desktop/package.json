@@ -39,6 +39,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.7.0",
+    "@modelcontextprotocol/client": "2.4.0",
     "@motionhub/cli": "0.8.1",
     "@puppeteer/browsers": "3.2.7",
     "electron-updater": "6.8.3",

@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-02
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-04
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -72,6 +72,10 @@ apps/desktop/
                        <references> block with the build they were taken from, and where film.tsx writes each
       test-connection.ts  a provider's connection test: one call asking for a tool call, its time, never its key
     providers.ts       the providers, and their keys sealed with safeStorage
+    mcp.ts             the person's MCP servers: a client each, opened on first use, their tools and calls (ADR 0032)
+    mcp-stdio.ts       a local MCP server started through npx or uvx found where its vendor installs it, with a
+                       declared environment and its stderr masked (ADR 0033)
+    mcp-oauth.ts       a remote MCP server signed in to in the person's browser, its sign-in sealed (ADR 0034)
     motions.ts         the catalogue and a project's motions, through @motionhub/cli's library
   src/preview/         the Studio's preview scripts: core.tsx (React, @motionhub/runtime and the film's player),
                        sound.ts (its sounds through Web Audio), footage.tsx (its recorded clips, <Video>) and
@@ -341,10 +345,13 @@ conversation and the tools, tool calls are executed in `main`, their results app
 - **Tools** (built): `list_files`, `read_file`, `write_file`, `edit_file`; `check` (builds the film and draws its start,
   the middle of each scene and its end, reporting any error, or each scene with its span, its layers' boxes and its
   lines); `still(time)` (the frame as a picture); `search_motions`, `use_motion`; `ask_person` (one question with up
-  to four answers, which ends the turn: the person's answer is their next message). A tool's
+  to four answers, which ends the turn: the person's answer is their next message); and each tool of the MCP servers
+  the person turned on, as `<id>__<tool>`, allowed, asked on a card or off by the person's choice for each tool, with
+  `save_media(url, name)` to fetch a link such a tool answered with into `media/`
+  ([MCP servers](mcp-servers.md), [ADR 0032](../adr/0032-the-studio-is-the-only-client-of-the-persons-mcp-servers.md)). A tool's
   mistake goes back to the model as a failed result, never as a thrown error. Planned: `shell`, which asks first.
 - **Permissions**: the agent reads anything in the project and writes anything but `.motion-studio/`, `motions/@*/`,
-  `node_modules/` and `.git/`, without asking; nothing it has now reaches outside the project.
+  `node_modules/` and `.git/`, without asking; nothing else it has reaches outside the project but the person's MCP servers, each tool as the person chose.
 - **The conversation** is kept in `.motion-studio/session.json` as the protocol's own messages (thinking blocks
   included), so it reopens with its project and is sent back exactly as it was. A tool call that was cut off or stopped
   is answered as not run, so the conversation stays valid.
@@ -413,16 +420,20 @@ src/main/agent/
                      script and the node beside it), its version against the plugin's, Claude Code's sign-in, and
                      the folders an agent's own settings trust
   studio-mcp.ts      the MCP server one session reaches: check, still, search_motions, use_motion, ask_person,
-                     over streamable HTTP (JSON answers, no event stream) on 127.0.0.1 at a random port behind a
-                     secret path, refusing any request with an Origin, gone when the session ends
+                     over streamable HTTP on 127.0.0.1 at a random port behind a secret path, refusing any request
+                     with an Origin, gone when the session ends; and at /<id> beside it each of the person's MCP
+                     servers, relayed from main/mcp.ts as the person chose for each tool, answered as an event
+                     stream with progress and a keepalive, with save_media, and for an agent whose plugin names an
+                     mcpTimeout a call handed over as a job before it and the wait tool (ADR 0032)
 ```
 
 - **Starting**: the CLI is a child of the main process, its working folder the project, its environment the person's
   own minus anything of the Studio's (no key of a provider reaches it). Claude Code starts with `-p`, stream-json in
-  and out, `--strict-mcp-config` and `--mcp-config` naming only the Studio's server, `--setting-sources ""`, the skill
+  and out, `--strict-mcp-config` and `--mcp-config` naming only the Studio's loopback paths (its own and one per MCP server
+  the person turned on), `--setting-sources ""`, the skill
   as `--append-system-prompt`, its allowed and disallowed tools, and `--session-id` or `--resume`. Codex starts
   `app-server`, and the Studio sends `initialize`, then `thread/start` or `thread/resume` with the skill as its
-  instructions, its workspace sandbox and the Studio's MCP server in session configuration overrides. Each child
+  instructions, its workspace sandbox and the Studio's loopback paths in session configuration overrides. Each child
   agent bypasses proxies for loopback (`NO_PROXY` and `no_proxy`), preserving the person's remote proxy settings.
   Before starting a Codex turn, `mcpServerStatus/list` on that thread must report all Studio tools; a failed
   connection is reported in the assistant before any model call.
@@ -446,15 +457,17 @@ src/main/agent/
   whose paths are all in the project's writable files is approved without one, one into a protected path is declined.
   A card's answer (allow once, for the session, deny) goes back through `answerApproval`; Stop denies what is waiting.
   A permission is granted only as asked, for the turn or the session. Codex's ask before each MCP tool call (an
-  elicitation) is granted for the Studio's own server and declined for any other. After the turn, the motions from
+  elicitation) is granted for the Studio's own paths, whose relayed calls the Studio asks about itself, and declined
+  for any other. After the turn, the motions from
   motionhub (`motions/@*/`) are compared with a note taken before it, and whatever changed there is put back and said.
   A motion the Studio's own `use_motion` takes during the turn joins that note as it was taken, so it is kept, and only
   what the agent changed in it afterwards goes back.
 - **ACP** (`acp.ts`): the Studio starts the agent as its plugin says, sends `initialize` declaring `fs/read_text_file`
   and `fs/write_text_file` and no terminal, then `session/resume` or `session/load` (where the agent offers them) or
-  `session/new`, with the project as `cwd` and the Studio's MCP server as the only one. The skill is an appended
+  `session/new`, with the project as `cwd` and the Studio's loopback paths as its only MCP servers. The skill is an appended
   `systemPrompt` where the agent offers one, else the first message of a new session. The file service reads inside
-  the project and writes only its writable files. A permission request is answered at once for a Studio tool, a change
+  the project and writes only its writable files. A permission request is answered at once for a Studio tool or a relayed one (never a command or an edit by that
+  name), a change
   inside the project's writable files and a read in the project, refused for a change elsewhere, and otherwise put to
   the person as a card (allow once, deny, and for the session where the plugin says the agent keeps it only for the
   session). A turn is `session/prompt`; Stop sends `session/cancel` and ends the agent if it has not answered within

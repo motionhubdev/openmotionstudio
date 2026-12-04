@@ -43,6 +43,10 @@ export interface ToolContext {
   voiceFilm(): Promise<VoicedFilm>;
   /** The ffmpeg the Studio ships, which reads the reference videos. */
   ffmpeg(): string;
+  /** Keeps a picture, clip or sound an MCP server's answer linked to in media/ (mcp.ts); offered only with MCP servers. */
+  saveMedia?(url: string, name: string): Promise<string[]>;
+  /** Calls a tool of one of the person's MCP servers by the name the model was offered (mcp.ts), if it is one. */
+  relay?(name: string, input: Record<string, unknown>): Promise<ToolOutcome> | undefined;
 }
 
 export interface ToolOutcome {
@@ -151,6 +155,19 @@ export const TOOLS: Tool[] = [
         seconds: { type: 'number', description: 'For a clip (at most 30) or sound (at most 300): how long a part to take.' },
       },
       required: ['id', 'name'],
+    },
+  },
+  {
+    name: 'save_media',
+    description:
+      "Keeps a picture, clip or sound that one of the person's MCP servers answered with as a link (a generated image or video) in the project's media/, and says how to draw or play it. Only a link an MCP server gave in this project, copied exactly. A file a server sent whole is kept without it.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        url: { type: 'string', description: 'The https link, exactly as the server gave it.' },
+        name: { type: 'string', description: 'Its file name in media/, lower case with hyphens, as hero-shot.' },
+      },
+      required: ['url', 'name'],
     },
   },
   {
@@ -338,6 +355,10 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
         const taken = await ctx.useMedia(field(input, 'id'), field(input, 'name'), { from: number('from'), seconds: number('seconds') });
         return text(takenReport(taken).join('\n'));
       }
+      case 'save_media': {
+        if (!ctx.saveMedia) return text('No MCP server is turned on, so there is no link to keep.', false);
+        return text((await ctx.saveMedia(field(input, 'url'), field(input, 'name'))).join('\n'));
+      }
       case 'ask_person': {
         askOf(input);
         return text('The question is shown to the person. Their answer comes as their next message; end your turn now.');
@@ -373,7 +394,7 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
         return text(`Took ${used.id} into ${used.path.split(sep).join('/')}/. Read its MOTION.md and tokens.json before drawing in it.`);
       }
       default:
-        return text(`There is no tool named ${name}.`, false);
+        return (await ctx.relay?.(name, input)) ?? text(`There is no tool named ${name}.`, false);
     }
   } catch (error) {
     return text(error instanceof Error ? error.message : String(error), false);

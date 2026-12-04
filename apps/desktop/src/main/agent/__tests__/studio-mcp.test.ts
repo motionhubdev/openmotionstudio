@@ -1,7 +1,7 @@
 import ffmpegStatic from 'ffmpeg-static';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ToolContext } from '../tools';
-import { STUDIO_TOOLS, type StudioMcp, answer, mcpContent, startStudioMcp } from '../studio-mcp';
+import { HANDOVER_MS, KEEPALIVE_MS, STUDIO_TOOLS, type StudioMcp, answer, mcpContent, startStudioMcp } from '../studio-mcp';
 
 vi.mock('electron', () => ({}));
 
@@ -68,5 +68,101 @@ describe('the server', () => {
     expect((await fetch(server.url)).status).toBe(405);
     const notified = await fetch(server.url, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) });
     expect(notified.status).toBe(202);
+  });
+});
+
+describe('the person’s MCP servers, relayed (ADR 0032)', () => {
+  let server: StudioMcp | undefined;
+  afterEach(() => server?.close());
+  const search = { server: 'exa', serverName: 'Exa', tool: { name: 'search', inputSchema: { type: 'object' as const } }, choice: 'ask' as const };
+  const rpc = (url: string, body: object, headers: Record<string, string> = {}) =>
+    fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers }, body: JSON.stringify({ jsonrpc: '2.0', ...body }) });
+  const listed = async (url: string) => ((await (await rpc(url, { id: 1, method: 'tools/list' })).json()) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name);
+
+  it('lists a server’s tools at its own path, and nothing at a path for none', async () => {
+    const relay = { tools: vi.fn(async () => [search]), call: vi.fn() };
+    server = await startStudioMcp(tools, '1.0.0', relay);
+    expect(await (await rpc(`${server.url}/exa`, { id: 1, method: 'tools/list' })).json()).toEqual({ jsonrpc: '2.0', id: 1, result: { tools: [search.tool] } });
+    expect(await (await rpc(`${server.url}/other`, { id: 2, method: 'tools/list' })).json()).toMatchObject({ result: { tools: [] } });
+    expect((await rpc(`${server.url}/EXA`, { id: 3, method: 'tools/list' })).status).toBe(404);
+    expect((await rpc(`${server.url}/exa`, { id: 4, method: 'tools/list' }, { origin: 'https://example.com' })).status).toBe(404);
+    const without = await startStudioMcp(tools, '1.0.0');
+    expect((await rpc(`${without.url}/exa`, { id: 5, method: 'tools/list' })).status).toBe(404);
+    // save_media and wait are the Studio's own only beside relayed servers, and wait only for an agent with a limit.
+    expect(await listed(without.url)).not.toContain('save_media');
+    expect(await listed(server.url)).toEqual(expect.arrayContaining(['save_media']));
+    expect(await listed(server.url)).not.toContain('wait');
+    without.close();
+  });
+
+  it('runs a call, passing its progress on as events', async () => {
+    const call = vi.fn(async (_t: unknown, _a: object, _signal: AbortSignal, progress?: (p: { progress: number; total?: number }) => void) => {
+      progress?.({ progress: 1, total: 2 });
+      return { content: [{ type: 'text' as const, text: 'two results' }] };
+    });
+    server = await startStudioMcp(tools, '1.0.0', { tools: async () => [search], call });
+    const streamed = await rpc(`${server.url}/exa`, { id: 7, method: 'tools/call', params: { name: 'search', arguments: { q: 'cats' }, _meta: { progressToken: 'p1' } } });
+    expect(streamed.headers.get('content-type')).toBe('text/event-stream');
+    const events = (await streamed.text()).split('\n').filter((line) => line.startsWith('data: ')).map((line) => JSON.parse(line.slice(6)));
+    expect(events).toEqual([
+      { jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken: 'p1', progress: 1, total: 2 } },
+      { jsonrpc: '2.0', id: 7, result: { content: [{ type: 'text', text: 'two results' }] } },
+    ]);
+    expect(call.mock.calls[0]!.slice(0, 2)).toEqual([search, { q: 'cats' }]);
+    expect(await (await rpc(`${server.url}/exa`, { id: 9, method: 'tools/call', params: { name: 'nothing' } })).json()).toMatchObject({ error: { code: -32602 } });
+  });
+
+  it('keeps a silent call’s stream open with a comment every 15 s', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      let finish!: () => void;
+      const call = vi.fn(() => new Promise<{ content: never[] }>((done) => (finish = () => done({ content: [] }))));
+      server = await startStudioMcp(tools, '1.0.0', { tools: async () => [search], call });
+      const response = await rpc(`${server.url}/exa`, { id: 3, method: 'tools/call', params: { name: 'search', arguments: {} } });
+      const reader = response.body!.getReader();
+      await vi.waitFor(() => expect(call).toHaveBeenCalled());
+      vi.advanceTimersByTime(KEEPALIVE_MS);
+      expect(new TextDecoder().decode((await reader.read()).value)).toBe(': keepalive\n\n');
+      finish();
+      expect(new TextDecoder().decode((await reader.read()).value)).toContain('"id":3');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('answers a call that outlives the agent’s limit as a job, and gives its result through wait', async () => {
+    let finish!: () => void;
+    const call = vi.fn(() => new Promise<{ content: { type: 'text'; text: string }[] }>((done) => (finish = () => done({ content: [{ type: 'text', text: 'the video' }] }))));
+    // An agent that gives up after 10.08 s is answered 10 s before: here, at 80 ms.
+    server = await startStudioMcp(tools, '1.0.0', { tools: async () => [search], call, limit: HANDOVER_MS + 80 });
+    expect(await listed(server.url)).toContain('wait');
+    const handed = (await (await rpc(`${server.url}/exa`, { id: 1, method: 'tools/call', params: { name: 'search', arguments: {} } }, { accept: 'application/json' })).json()) as {
+      result: { content: { text: string }[]; isError?: boolean };
+    };
+    expect(handed.result.isError).toBeUndefined();
+    const job = /job ([0-9a-f]{8})/.exec(handed.result.content[0]!.text)![1]!;
+    const waited = (body: object) => rpc(server!.url, { id: 2, method: 'tools/call', params: { name: 'wait', arguments: body } }, { accept: 'application/json' }).then((r) => r.json());
+    expect(await waited({ job })).toMatchObject({ result: { content: [{ text: expect.stringContaining(`job ${job}`) }] } });
+    finish();
+    expect(await waited({ job })).toMatchObject({ result: { content: [{ type: 'text', text: 'the video' }] } });
+    expect(await waited({ job })).toMatchObject({ result: { isError: true } });
+  });
+
+  it('cancels only the call a cancellation names, on its own server', async () => {
+    const signals: AbortSignal[] = [];
+    const call = vi.fn((_t: unknown, _a: object, signal: AbortSignal) => {
+      signals.push(signal);
+      return new Promise<never>((_, fail) => signal.addEventListener('abort', () => fail(new Error('cancelled'))));
+    });
+    const other = { ...search, server: 'other' };
+    server = await startStudioMcp(tools, '1.0.0', { tools: async () => [search, other], call });
+    const url = server.url;
+    const running = rpc(`${url}/exa`, { id: 1, method: 'tools/call', params: { name: 'search', arguments: {} } }, { accept: 'application/json' });
+    await vi.waitFor(() => expect(signals).toHaveLength(1));
+    expect((await rpc(`${url}/other`, { method: 'notifications/cancelled', params: { requestId: 1 } })).status).toBe(202);
+    expect(signals[0]!.aborted).toBe(false);
+    await rpc(`${url}/exa`, { method: 'notifications/cancelled', params: { requestId: 1 } });
+    expect(signals[0]!.aborted).toBe(true);
+    expect(await (await running).json()).toMatchObject({ id: 1, error: { message: 'cancelled' } });
   });
 });

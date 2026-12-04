@@ -5,6 +5,19 @@
   "optional": [
     "agent/kimi",
     "agent/antigravity",
-    "agent/gemini"
+    "agent/gemini",
+    "mcp/minimax",
+    "mcp/fal",
+    "mcp/replicate",
+    "mcp/runway",
+    "mcp/lottiefiles",
+    "mcp/canva",
+    "mcp/exa",
+    "mcp/brave",
+    "mcp/tavily",
+    "mcp/firecrawl",
+    "mcp/perplexity",
+    "mcp/notion",
+    "mcp/github"
   ]
 }

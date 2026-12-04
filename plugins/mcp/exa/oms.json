@@ -1,0 +1,36 @@
+{
+  "manifest": 0,
+  "kind": "mcp",
+  "id": "exa",
+  "version": "1.0.0",
+  "name": "Exa",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#1F40ED"
+  },
+  "note": "Web search and page reading for research",
+  "order": 20,
+  "category": "research",
+  "url": "https://mcp.exa.ai/mcp",
+  "credential": {
+    "header": "x-api-key",
+    "optional": true
+  },
+  "costs": true,
+  "guide": {
+    "steps": [
+      "Exa answers without a key, at a free rate limit.",
+      "For more, create a key in Exa’s dashboard and paste it here; searches beyond the free allowance use your Exa credits."
+    ],
+    "link": "https://dashboard.exa.ai/api-keys",
+    "linkLabel": "Open Exa’s keys"
+  },
+  "translations": {
+    "zh": {
+      "Web search and page reading for research": "用于调研的网页搜索与网页阅读",
+      "Exa answers without a key, at a free rate limit.": "不填密钥也能使用 Exa，但有免费额度的速率限制。",
+      "For more, create a key in Exa’s dashboard and paste it here; searches beyond the free allowance use your Exa credits.": "如需更多用量，在 Exa 控制台创建密钥并粘贴到这里；超出免费额度的搜索会消耗你的 Exa 额度。",
+      "Open Exa’s keys": "打开 Exa 密钥页面"
+    }
+  }
+}

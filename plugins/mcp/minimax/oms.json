@@ -1,0 +1,65 @@
+{
+  "manifest": 0,
+  "kind": "mcp",
+  "id": "minimax",
+  "version": "1.0.0",
+  "name": "MiniMax",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#E73562"
+  },
+  "note": "Hailuo video and images from your MiniMax account",
+  "order": 5,
+  "category": "media",
+  "stdio": {
+    "runtime": "uvx",
+    "package": "minimax-mcp@0.0.20",
+    "env": {
+      "MINIMAX_API_RESOURCE_MODE": "url"
+    }
+  },
+  "credential": {
+    "env": "MINIMAX_API_KEY",
+    "shares": "voice:minimax"
+  },
+  "settings": {
+    "host": {
+      "label": "Region",
+      "enum": [
+        { "value": "https://api.minimax.io", "label": "International" },
+        { "value": "https://api.minimaxi.com", "label": "Mainland China" }
+      ],
+      "default": "https://api.minimax.io",
+      "env": "MINIMAX_API_HOST"
+    }
+  },
+  "tools": {
+    "text_to_audio": "off",
+    "list_voices": "off",
+    "voice_clone": "off",
+    "voice_design": "off",
+    "play_audio": "off"
+  },
+  "costs": true,
+  "guide": {
+    "steps": [
+      "The Studio starts MiniMax’s package on this computer through uvx, which comes with uv.",
+      "Choose the region your key is from: a key works only in its own region.",
+      "Paste your MiniMax key, or leave it empty to use your MiniMax voice’s key. A film’s lines stay with the voice, so the server’s speech tools are off."
+    ],
+    "link": "https://platform.minimax.io/console/keys",
+    "linkLabel": "Open MiniMax’s keys"
+  },
+  "translations": {
+    "zh": {
+      "Hailuo video and images from your MiniMax account": "使用你的 MiniMax 账户生成海螺视频与图片",
+      "Region": "地区",
+      "International": "国际",
+      "Mainland China": "中国大陆",
+      "The Studio starts MiniMax’s package on this computer through uvx, which comes with uv.": "OpenMotionStudio 会在本机通过 uvx（随 uv 安装）启动 MiniMax 的程序包。",
+      "Choose the region your key is from: a key works only in its own region.": "选择密钥所属的地区：密钥只能在它所属的地区使用。",
+      "Paste your MiniMax key, or leave it empty to use your MiniMax voice’s key. A film’s lines stay with the voice, so the server’s speech tools are off.": "粘贴你的 MiniMax 密钥，或留空以使用 MiniMax 语音服务的密钥。影片的台词仍由语音服务朗读，因此该服务的语音工具默认关闭。",
+      "Open MiniMax’s keys": "打开 MiniMax 密钥页面"
+    }
+  }
+}

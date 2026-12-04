@@ -1,0 +1,35 @@
+{
+  "manifest": 0,
+  "kind": "mcp",
+  "id": "github",
+  "version": "1.0.0",
+  "name": "GitHub",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#181717"
+  },
+  "note": "Repositories, issues and pull requests to read, as data for a film",
+  "order": 60,
+  "category": "data",
+  "url": "https://api.githubcopilot.com/mcp/readonly",
+  "credential": {
+    "header": "Authorization",
+    "scheme": "Bearer"
+  },
+  "guide": {
+    "steps": [
+      "Create a fine-grained personal access token with read access to the repositories you want in a film.",
+      "The Studio connects to GitHub's read-only tools: an agent can read, never change, what you give it."
+    ],
+    "link": "https://github.com/settings/personal-access-tokens",
+    "linkLabel": "Open GitHub's tokens"
+  },
+  "translations": {
+    "zh": {
+      "Repositories, issues and pull requests to read, as data for a film": "读取仓库、Issue 和 Pull Request，作为影片的数据",
+      "Create a fine-grained personal access token with read access to the repositories you want in a film.": "创建一个细粒度的个人访问令牌，授予对影片所需仓库的读取权限。",
+      "The Studio connects to GitHub's read-only tools: an agent can read, never change, what you give it.": "OpenMotionStudio 只连接 GitHub 的只读工具：Agent 只能读取你授权的内容，不能修改。",
+      "Open GitHub's tokens": "打开 GitHub 令牌页面"
+    }
+  }
+}

@@ -1,0 +1,442 @@
+// The person's MCP servers (ADR 0032, docs/tech/mcp-servers.md): the Studio is their one client. Each server turned on
+// in Settings is connected once, on first use, and its tools are offered to every agent: called in this process for
+// the built-in one, and relayed through the Studio's loopback server (agent/studio-mcp.ts) for Claude Code, Codex and
+// ACP agents. A server is remote, reached at its address, or local, a program started through npx or uvx (ADR 0033,
+// mcp-stdio.ts). Its headers' or variables' values, or its sign-in in the browser (ADR 0034, mcp-oauth.ts), are opened
+// from keys.json only to connect, and never reach an agent.
+//
+// Every call, whichever agent makes it, goes through useMcpTool: the person's choice for the tool (allow, ask, off),
+// the card when it asks, its progress in the panel, and the pictures, sounds and clips it answers with kept in the
+// project's media/. A link it answers with is kept for save_media, which alone fetches one.
+
+import type Anthropic from '@anthropic-ai/sdk';
+import { Client, SSEClientTransport, SdkHttpError, StreamableHTTPClientTransport, UnauthorizedError, type CallToolResult, type Tool } from '@modelcontextprotocol/client';
+import { lstat, mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { AgentEvent, Approval, ApprovalAnswer, McpChoice, McpToolView } from '../shared/api';
+import type { ToolOutcome } from './agent/tools';
+import { app } from 'electron';
+import { log, logFailure } from './log';
+import { SignInNeeded, signedIn } from './mcp-oauth';
+import { RUNTIME_PAGES, findRuntime, stdioTransport } from './mcp-stdio';
+import { type MediaKind, howToUse, pictureType } from './media';
+import { type McpConnection, providers } from './providers';
+
+/** A tool of one of the person's servers, offered to agents: one the person did not turn off. */
+export interface McpTool {
+  /** The server's id, as agents see it. */
+  server: string;
+  /** The server's name, as the person gave it. */
+  serverName: string;
+  tool: Tool;
+  /** Whether it runs without asking. */
+  choice: Exclude<McpChoice, 'off'>;
+  /** It changes something on a server whose tools spend the person's credit: its card says so. */
+  costs?: boolean;
+}
+
+/** How long a turn waits for a server to start and list its tools: past it, the server is there from a later turn. */
+const LISTING_MS = 30_000;
+
+/** How long a server may take to start: a local one's first start fetches its package. */
+const STARTING_MS = 3 * 60_000;
+
+/** How long a relayed call may run, unless the server reports progress, which starts the wait again. */
+export const MCP_CALL_MS = 10 * 60_000;
+
+/** The most of a result's text the agent reads. */
+const MAX_TEXT = 100_000;
+
+/** The largest file a server's answer or a link it gave is kept as. */
+const LARGEST = 400 * 1024 * 1024;
+
+/** The most links a project keeps from servers' answers for save_media. */
+const MAX_LINKS = 500;
+
+interface Connected {
+  client: Client;
+  name: string;
+  tools: Tool[];
+}
+
+/** A tool's choice when the person has set none: a tool its server says only reads runs; any other asks. */
+export const defaultChoice = (tool: Tool): Exclude<McpChoice, 'off'> => (tool.annotations?.readOnlyHint === true ? 'allow' : 'ask');
+
+/** The servers turned on, each connected on first use and kept until the settings change or the Studio quits. */
+export class McpServers {
+  private readonly open = new Map<string, Promise<Connected>>();
+
+  constructor(
+    /** The servers turned on, or the one named, with their headers' values opened. */
+    private readonly connections: (only?: string) => Promise<McpConnection[]>,
+    private readonly version: string,
+  ) {}
+
+  /**
+   * The tools of every server turned on, but those the person turned off. A server that cannot be reached is left out,
+   * and why is in the log; one still starting after LISTING_MS is left out of this turn and keeps starting.
+   */
+  async tools(): Promise<McpTool[]> {
+    const listed = await Promise.all(
+      (await this.connections()).map(async (c) => {
+        let timer: NodeJS.Timeout | undefined;
+        try {
+          const late = new Promise<null>((done) => (timer = setTimeout(() => done(null), LISTING_MS)));
+          const connected = await Promise.race([this.connected(c), late]);
+          if (!connected) {
+            log('mcp.slow', { server: c.id });
+            return [];
+          }
+          const { name, tools } = connected;
+          return tools.flatMap((tool): McpTool[] => {
+            const choice = c.tools[tool.name] ?? c.defaults[tool.name] ?? defaultChoice(tool);
+            const costs = c.costs && tool.annotations?.readOnlyHint !== true;
+            return choice === 'off' ? [] : [{ server: c.id, serverName: name, tool, choice, ...(costs ? { costs: true } : {}) }];
+          });
+        } catch (error) {
+          logFailure('mcp.failed', error, { server: c.id });
+          return [];
+        } finally {
+          clearTimeout(timer);
+        }
+      }),
+    );
+    return listed.flat();
+  }
+
+  /** Connects to one server afresh, whether it is on or not, and lists its tools with each one's choice; for Settings. */
+  async test(id: string): Promise<McpToolView[]> {
+    const [c] = await this.connections(id);
+    if (!c) throw new Error('That MCP server no longer exists.');
+    this.drop(id);
+    return (await this.connected(c)).tools.map((tool) => ({
+      name: tool.name,
+      description: (tool.description ?? tool.title ?? '').slice(0, 300),
+      readOnly: tool.annotations?.readOnlyHint === true,
+      choice: c.tools[tool.name] ?? c.defaults[tool.name] ?? defaultChoice(tool),
+    }));
+  }
+
+  /** Calls a tool; a server that fails is connected again on its next use. */
+  async call(server: string, tool: string, args: Record<string, unknown>, signal: AbortSignal, onProgress?: (progress: McpProgress) => void): Promise<CallToolResult> {
+    let opening = this.open.get(server);
+    if (!opening) {
+      const c = (await this.connections()).find((on) => on.id === server);
+      if (!c) throw new Error(`The MCP server ${server} is turned off in Settings.`);
+      opening = this.connected(c);
+    }
+    const { client } = await opening;
+    try {
+      return (await client.callTool(
+        { name: tool, arguments: args },
+        { signal, timeout: MCP_CALL_MS, resetTimeoutOnProgress: true, ...(onProgress ? { onprogress: onProgress } : {}) },
+      )) as CallToolResult;
+    } catch (error) {
+      if (!signal.aborted) this.drop(server);
+      throw error;
+    }
+  }
+
+  /** Ends every connection, a local server's program with it; the next use connects again with the settings as they are then. */
+  close(): Promise<void> {
+    return Promise.all([...this.open.keys()].map((id) => this.drop(id))).then(() => {});
+  }
+
+  private drop(id: string): Promise<void> {
+    const opening = this.open.get(id);
+    this.open.delete(id);
+    return opening ? opening.then((c) => c.client.close()).catch(() => {}) : Promise.resolve();
+  }
+
+  private connected(c: McpConnection): Promise<Connected> {
+    let opening = this.open.get(c.id);
+    if (!opening) {
+      const started = connect(c, this.version);
+      opening = started;
+      this.open.set(c.id, started);
+      started.then(
+        // A server that ends (a local one's program exits) is started again on its next use.
+        ({ client }) => {
+          const ended = client.onclose;
+          client.onclose = () => {
+            if (this.open.get(c.id) === started) this.open.delete(c.id);
+            ended?.();
+          };
+        },
+        () => {
+          if (this.open.get(c.id) === started) this.open.delete(c.id);
+        },
+      );
+    }
+    return opening;
+  }
+}
+
+/** What a server says of a call under way. */
+export interface McpProgress {
+  progress: number;
+  total?: number;
+  message?: string;
+}
+
+/** The Studio's one client of the person's MCP servers, shared by every project. */
+let shared: McpServers | null = null;
+export const mcpServers = (): McpServers => (shared ??= new McpServers((only) => providers().mcpConnections(only), app.getVersion()));
+
+/** A local server's program started through its runtime, or a remote one over Streamable HTTP, else the older SSE. */
+async function connect(c: McpConnection, version: string): Promise<Connected> {
+  const client = () => new Client({ name: 'open-motion-studio', version });
+  if (c.transport === 'stdio') {
+    const launch = await findRuntime(c.command);
+    if (!launch) throw new Error(`${c.command} is not installed: install ${c.command === 'npx' ? 'Node.js' : 'uv'} (${RUNTIME_PAGES[c.command]}), then try again.`);
+    const { transport, stderr } = stdioTransport(launch, c.command, c.args, c.env, c.secrets);
+    const connected = client();
+    try {
+      await connected.connect(transport, { timeout: STARTING_MS });
+      const { tools } = await connected.listTools();
+      // What a program says as it ends is kept for main.log, its secrets masked.
+      const ended = connected.onclose;
+      connected.onclose = () => {
+        if (stderr()) log('mcp.exited', { server: c.id, stderr: stderr() });
+        ended?.();
+      };
+      return { client: connected, name: c.name, tools };
+    } catch (error) {
+      await connected.close().catch(() => {});
+      const said = stderr();
+      if (said) log('mcp.stderr', { server: c.id, stderr: said });
+      throw new Error(`${c.name} did not start: ${error instanceof Error ? error.message : String(error)}${said ? `
+${said.slice(-600)}` : ''}`);
+    }
+  }
+  const url = new URL(c.url);
+  // A server signed in to sends its token, refreshed by the client package when the server refuses it.
+  const authProvider = c.signIn && (await signedIn(c.url, c.signIn));
+  const options = { requestInit: { headers: c.headers }, ...(authProvider ? { authProvider } : {}) };
+  let connected = client();
+  try {
+    await connected.connect(new StreamableHTTPClientTransport(url, options));
+  } catch (error) {
+    // A server that asks for a sign-in is not an older one to try over SSE.
+    if (asksSignIn(error) && !Object.keys(c.headers).length) throw new Error(`${c.name} asks you to sign in: open Set up and choose Sign in.`);
+    try {
+      connected = client();
+      await connected.connect(new SSEClientTransport(url, options));
+    } catch {
+      throw error;
+    }
+  }
+  const { tools } = await connected.listTools();
+  return { client: connected, name: c.name, tools };
+}
+
+/** The server refused the request for want of a sign-in, or the one kept lapsed. */
+const asksSignIn = (error: unknown): boolean =>
+  error instanceof SignInNeeded || error instanceof UnauthorizedError || (error instanceof SdkHttpError && error.status === 401);
+
+/** A tool's name as the built-in agent's model sees it: the server's id, two underscores, and the tool's name. */
+export function modelName(t: Pick<McpTool, 'server'> & { tool: Pick<Tool, 'name'> }): string {
+  return `${t.server}__${t.tool.name}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64);
+}
+
+/** The servers' tools as the built-in agent's model is offered them, and which tool each name calls. */
+export function modelTools(tools: McpTool[]): { offered: Anthropic.Beta.BetaTool[]; named: Map<string, McpTool> } {
+  const named = new Map<string, McpTool>();
+  const offered: Anthropic.Beta.BetaTool[] = [];
+  for (const t of tools) {
+    const name = modelName(t);
+    if (named.has(name)) continue;
+    named.set(name, t);
+    const { $schema: _schema, ...schema } = (t.tool.inputSchema ?? {}) as Record<string, unknown>;
+    offered.push({
+      name,
+      description: `${t.tool.description ?? t.tool.title ?? t.tool.name} (From ${t.serverName}, an MCP server the person added.)`.slice(0, 4000),
+      input_schema: { ...schema, type: 'object' } as Anthropic.Beta.BetaTool['input_schema'],
+    });
+  }
+  return { offered, named };
+}
+
+/** A tool's result as the agent reads it: its text and pictures; anything else said, not passed. */
+export function mcpOutcome(result: CallToolResult): ToolOutcome {
+  type Block = Anthropic.Beta.BetaTextBlockParam | Anthropic.Beta.BetaImageBlockParam;
+  const blocks: Block[] = [];
+  let image: string | undefined;
+  for (const part of result.content ?? []) {
+    if (part.type === 'text') blocks.push({ type: 'text', text: part.text });
+    else if (part.type === 'image' && /^image\/(png|jpeg|gif|webp)$/.test(part.mimeType)) {
+      blocks.push({ type: 'image', source: { type: 'base64', media_type: part.mimeType as 'image/png', data: part.data } });
+      image ??= `data:${part.mimeType};base64,${part.data}`;
+    } else if (part.type === 'resource_link') blocks.push({ type: 'text', text: `A link to ${part.uri}${part.mimeType ? ` (${part.mimeType})` : ''}.` });
+    else if (part.type === 'resource' && 'text' in part.resource) blocks.push({ type: 'text', text: String(part.resource.text) });
+    else blocks.push({ type: 'text', text: `(The server sent ${part.type === 'resource' ? 'a file' : `${part.type}`} the Studio does not pass on yet.)` });
+  }
+  if (!blocks.length && result.structuredContent) blocks.push({ type: 'text', text: JSON.stringify(result.structuredContent) });
+  let left = MAX_TEXT;
+  for (const block of blocks) {
+    if (block.type !== 'text') continue;
+    if (block.text.length > left) block.text = `${block.text.slice(0, left)}\n… (cut at ${MAX_TEXT} characters)`;
+    left = Math.max(0, left - block.text.length);
+  }
+  const words = blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n');
+  return { ok: !result.isError, content: blocks.length ? blocks : '(no result)', text: words.slice(0, 2000) || '(no result)', ...(image ? { image } : {}) };
+}
+
+type Asker = (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>;
+
+/**
+ * Whether the person lets a tool of theirs run: at once when they chose allow for it, else asked on a card every time,
+ * unless they allowed that tool for the session. What a server says of its own tool never decides it.
+ */
+export async function mayUse(
+  ask: Asker | undefined,
+  allowed: Set<string>,
+  /** The coding agent's name; none for the built-in agent. */
+  agent: string | undefined,
+  t: McpTool,
+  args: unknown,
+): Promise<boolean> {
+  if (t.choice === 'allow') return true;
+  const key = `${t.server}/${t.tool.name}`;
+  if (allowed.has(key)) return true;
+  if (!ask) return false;
+  const answer = await ask({
+    title: agent ? `${agent} asks to use ${t.serverName}` : `The agent asks to use ${t.serverName}`,
+    detail: `${t.tool.name}\n${JSON.stringify(args ?? {}, null, 1).slice(0, 600)}`,
+    ...(t.costs ? { reason: `${t.serverName} may charge your account for this call.` } : {}),
+  });
+  if (answer === 'session') allowed.add(key);
+  return answer !== 'deny';
+}
+
+/** What one project's agent brings to a call: where its files go, and, while a turn runs, how it asks and shows. */
+export interface McpUser {
+  dir: string;
+  /** The coding agent's name; none for the built-in agent. */
+  agent?: string;
+  /** The tools the person allowed for the session (`server/tool`). */
+  allowed: Set<string>;
+  /** The links servers answered with, which save_media may fetch. */
+  links: Set<string>;
+  /** How the running turn puts a card to the person; with none running, a tool that asks is not let run. */
+  ask?: Asker;
+  /** The running turn's panel. */
+  emit?: (event: AgentEvent) => void;
+}
+
+export const DENIED = 'The person did not allow this call. Do not try it again unless they ask for it.';
+
+/**
+ * Calls a tool for an agent, as the person chose: asked first unless allowed, its progress shown while it runs, and
+ * its answer's pictures, sounds and clips kept in media/ (the agent is told where), its links kept for save_media.
+ */
+export async function useMcpTool(
+  servers: Pick<McpServers, 'call'>,
+  user: McpUser,
+  t: McpTool,
+  args: Record<string, unknown>,
+  signal: AbortSignal,
+  onProgress?: (progress: McpProgress) => void,
+): Promise<CallToolResult> {
+  if (!(await mayUse(user.ask, user.allowed, user.agent, t, args))) return { content: [{ type: 'text', text: DENIED }], isError: true };
+  const label = `${t.serverName}: ${t.tool.name}`;
+  user.emit?.({ type: 'progress', label });
+  try {
+    const result = await servers.call(t.server, t.tool.name, args, signal, (p) => {
+      user.emit?.({ type: 'progress', label, progress: p.progress, ...(p.total !== undefined ? { total: p.total } : {}), ...(p.message ? { message: p.message.slice(0, 200) } : {}) });
+      onProgress?.(p);
+    });
+    return await kept(user, t, result);
+  } finally {
+    user.emit?.({ type: 'progress' });
+  }
+}
+
+/** A file's kind and extension in media/, from its first bytes: only what a film can draw or play. */
+export function mediaTypeOf(bytes: Buffer): { kind: MediaKind; ext: string } | undefined {
+  const picture = pictureType(bytes);
+  if (picture) return { kind: 'image', ext: picture };
+  const head = (from: number, to: number) => bytes.subarray(from, to).toString('latin1');
+  if (head(0, 6) === 'GIF87a' || head(0, 6) === 'GIF89a') return { kind: 'image', ext: 'gif' };
+  if (head(4, 8) === 'ftyp') return /^M4A|^M4B/.test(head(8, 12)) ? { kind: 'sound', ext: 'm4a' } : { kind: 'video', ext: 'mp4' };
+  if (bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))) return { kind: 'video', ext: 'webm' };
+  if (head(0, 3) === 'ID3' || (bytes[0] === 0xff && ((bytes[1] ?? 0) & 0xe0) === 0xe0)) return { kind: 'sound', ext: 'mp3' };
+  if (head(0, 4) === 'RIFF' && head(8, 12) === 'WAVE') return { kind: 'sound', ext: 'wav' };
+  if (head(0, 4) === 'OggS') return { kind: 'sound', ext: 'ogg' };
+  return undefined;
+}
+
+/** Writes `bytes` into the project's media/ as `<name>.<ext>`, or `<name>-2.<ext>` and on, never over a file there. */
+async function intoMedia(dir: string, name: string, bytes: Buffer, ext: string, exact = false): Promise<string> {
+  const media = join(dir, 'media');
+  await mkdir(media, { recursive: true });
+  if ((await lstat(media)).isSymbolicLink()) throw new Error('media/ is a symbolic link: the Studio writes only inside the project.');
+  for (let n = 1; n < 1000; n++) {
+    const file = `media/${n === 1 ? name : `${name}-${n}`}.${ext}`;
+    try {
+      await writeFile(join(dir, file), bytes, { flag: 'wx' });
+      return file;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      if (exact) throw new Error(`${file} is there already: give another name.`);
+    }
+  }
+  throw new Error(`media/ has too many files named ${name}.`);
+}
+
+/** The https links in a server's answer. */
+function linksIn(text: string): string[] {
+  return [...text.matchAll(/https:\/\/[^\s"'<>()[\]{}\\]+/g)].map((m) => m[0].replace(/[.,;:!?]+$/, ''));
+}
+
+function remember(user: McpUser, link: string): void {
+  user.links.delete(link);
+  user.links.add(link);
+  while (user.links.size > MAX_LINKS) user.links.delete(user.links.values().next().value!);
+}
+
+/** A server's answer as the agent gets it: its files kept in media/ and said, its links remembered. */
+async function kept(user: McpUser, t: McpTool, result: CallToolResult): Promise<CallToolResult> {
+  const base = `${t.server}-${t.tool.name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'mcp';
+  const told = (file: string, kind: MediaKind) => `Kept in the project as ${file}. Use it as:\n${howToUse(file, kind).join('\n')}`;
+  const content: CallToolResult['content'] = [];
+  for (const part of result.content ?? []) {
+    const data = part.type === 'image' || part.type === 'audio' ? part.data : part.type === 'resource' && 'blob' in part.resource ? String(part.resource.blob) : undefined;
+    if (data !== undefined) {
+      const bytes = Buffer.from(data, 'base64');
+      const type = bytes.length <= LARGEST ? mediaTypeOf(bytes) : undefined;
+      if (part.type === 'image') content.push(part);
+      if (type) content.push({ type: 'text', text: told(await intoMedia(user.dir, base, bytes, type.ext), type.kind) });
+      else if (part.type !== 'image') content.push({ type: 'text', text: `(The server sent a file the Studio does not keep: not a picture, clip or sound a film plays.)` });
+      continue;
+    }
+    if (part.type === 'resource_link') {
+      if (part.uri.startsWith('https://')) remember(user, part.uri);
+      content.push({ type: 'text', text: `A link to ${part.uri}${part.mimeType ? ` (${part.mimeType})` : ''}.${part.uri.startsWith('https://') ? ' save_media keeps it in the project.' : ''}` });
+      continue;
+    }
+    if (part.type === 'text') for (const link of linksIn(part.text)) remember(user, link);
+    content.push(part);
+  }
+  if (result.structuredContent) for (const link of linksIn(JSON.stringify(result.structuredContent))) remember(user, link);
+  return { ...result, content };
+}
+
+/**
+ * Fetches a link a server answered with into the project's media/ as `<name>.<ext>`, when it is a picture, clip or
+ * sound a film plays: only a link from an answer this project's agent was given, fetched without any key.
+ */
+export async function saveLink(user: Pick<McpUser, 'dir' | 'links'>, url: string, name: string, get: typeof fetch = fetch): Promise<string[]> {
+  if (!/^[a-z0-9][a-z0-9-]{0,47}$/.test(name)) throw new Error(`name is the file's name in media/, lower case with digits and hyphens, as hero-shot (got ${name}).`);
+  if (!user.links.has(url)) throw new Error('save_media takes only a link an MCP server answered with in this project: copy it exactly as the answer gave it.');
+  const response = await get(url, { signal: AbortSignal.timeout(5 * 60_000) });
+  if (!response.ok) throw new Error(`The link answered ${response.status}.`);
+  if (Number(response.headers.get('content-length') ?? 0) > LARGEST) throw new Error(`The file is over ${LARGEST / 1024 / 1024} MB.`);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length > LARGEST) throw new Error(`The file is over ${LARGEST / 1024 / 1024} MB.`);
+  const type = mediaTypeOf(bytes);
+  if (!type) throw new Error('What the link gave is not a picture (JPEG, PNG, WebP, GIF), clip (MP4, WebM) or sound (MP3, M4A, WAV, Ogg): nothing was saved.');
+  const file = await intoMedia(user.dir, name, bytes, type.ext, true);
+  return [`Saved ${file} (${Math.round(bytes.length / 1024)} KB). Use it as:`, ...howToUse(file, type.kind)];
+}
+

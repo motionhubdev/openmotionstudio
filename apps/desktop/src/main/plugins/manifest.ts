@@ -1,7 +1,7 @@
 // A plugin's oms.json, read and checked (docs/tech/plugins.md, "The manifest"): what it may say, and the settings a
 // person gives it checked against what it says. Pure: no disk, no Electron, so oms and the tests use it as it is.
 
-import { MANIFEST_VERSION, type AgentManifest, type AgentPlace, type AnyManifest, type PluginIcon, type PluginSetting, type SkillManifest, type VoiceCapability, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
+import { MANIFEST_VERSION, type AgentManifest, type AgentPlace, type AnyManifest, type McpCategory, type McpManifest, type McpStdio, type PluginIcon, type PluginSetting, type SkillManifest, type VoiceCapability, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
 
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** A host a plugin names: a lowercase name with a dot, or `*.` and one. No scheme, path, port or address. */
@@ -32,6 +32,7 @@ export function readManifest(json: unknown, where: string): AnyManifest {
   try {
     if (json && typeof json === 'object' && (json as { kind?: unknown }).kind === 'skill') return checkSkill(json as Record<string, unknown>);
     if (json && typeof json === 'object' && (json as { kind?: unknown }).kind === 'agent') return checkAgent(json as Record<string, unknown>);
+    if (json && typeof json === 'object' && (json as { kind?: unknown }).kind === 'mcp') return checkMcp(json as Record<string, unknown>);
     return check(json);
   } catch (error) {
     if (error instanceof Refusal) throw new Error(`${where}/oms.json: ${error.message}.`);
@@ -43,7 +44,7 @@ function check(json: unknown): VoiceManifest {
   if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Refusal('it is not an object');
   const m = json as Record<string, unknown>;
   if (m.manifest !== MANIFEST_VERSION) throw new Refusal(`manifest must be ${MANIFEST_VERSION}`);
-  if (m.kind !== 'voice') throw new Refusal('kind must be voice, skill or agent');
+  if (m.kind !== 'voice') throw new Refusal('kind must be voice, skill, agent or mcp');
   if (typeof m.id !== 'string' || !ID.test(m.id)) throw new Refusal('id must be lowercase letters, digits and dashes');
   if (typeof m.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(m.version)) throw new Refusal('version must be as 1.0.0');
   const name = text(m.name, 'name', 60);
@@ -157,6 +158,8 @@ function checkAgent(m: Record<string, unknown>): AgentManifest {
   if (!install.startsWith('https://')) throw new Refusal('install must be an https address');
   const signIn = text(m.signIn, 'signIn', 80);
   if (m.sessionApprovals !== undefined && typeof m.sessionApprovals !== 'boolean') throw new Refusal('sessionApprovals must be true or false');
+  if (m.mcpTimeout !== undefined && !(Number.isInteger(m.mcpTimeout) && (m.mcpTimeout as number) >= 30 && (m.mcpTimeout as number) <= 3600))
+    throw new Refusal('mcpTimeout must be seconds, 30 to 3600');
   if (m.trust !== undefined && !Array.isArray(m.trust)) throw new Refusal('trust must list files');
   const trust = ((m.trust as unknown[] | undefined) ?? []).map((file, i) => placePath(file, `trust[${i}]`));
   if (m.models !== undefined && !Array.isArray(m.models)) throw new Refusal('models must list models');
@@ -186,8 +189,122 @@ function checkAgent(m: Record<string, unknown>): AgentManifest {
     install,
     signIn,
     ...(m.sessionApprovals ? { sessionApprovals: true } : {}),
+    ...(m.mcpTimeout !== undefined ? { mcpTimeout: m.mcpTimeout as number } : {}),
     ...(trust.length ? { trust } : {}),
     ...(models.length ? { models } : {}),
+    translations: { zh: zh as Record<string, string> },
+  };
+}
+
+const MCP_CATEGORIES: McpCategory[] = ['media', 'research', 'data'];
+
+/** A package pinned to its version, as npx and uvx take it: `name@1.2.3`, or `@scope/name@1.2.3` for npm. */
+const PINNED = /^(@[a-z0-9][a-z0-9._-]*\/)?[A-Za-z0-9][A-Za-z0-9._-]*@\d+\.\d+\.\d+(-[A-Za-z0-9.]+)?$/;
+
+/** A local server's program: a vendor's package pinned to its version, started through npx or uvx (ADR 0033). */
+function checkStdio(raw: unknown): McpStdio {
+  const st = raw as Record<string, unknown> | null;
+  if (!st || typeof st !== 'object' || Array.isArray(st)) throw new Refusal('stdio must be an object');
+  if (st.runtime !== 'npx' && st.runtime !== 'uvx') throw new Refusal('stdio.runtime must be npx or uvx');
+  if (typeof st.package !== 'string' || !PINNED.test(st.package)) throw new Refusal('stdio.package must be a name pinned to its version, as name@1.2.3');
+  if (st.args !== undefined && (!Array.isArray(st.args) || st.args.length > 20 || st.args.some((a) => typeof a !== 'string' || !/^[^\s\u0000-\u001f]{1,200}$/.test(a)))) throw new Refusal('stdio.args must be words');
+  if (st.env !== undefined && (!st.env || typeof st.env !== 'object' || Array.isArray(st.env))) throw new Refusal('stdio.env must map variables to values');
+  const env = Object.entries((st.env ?? {}) as Record<string, unknown>);
+  for (const [name, value] of env) if (!ENV.test(name) || typeof value !== 'string' || !/^[^\u0000-\u001f]{0,500}$/.test(value)) throw new Refusal(`stdio.env: ${name} must be a variable with a value`);
+  return {
+    runtime: st.runtime,
+    package: st.package,
+    ...(st.args && (st.args as string[]).length ? { args: st.args as string[] } : {}),
+    ...(env.length ? { env: Object.fromEntries(env) as Record<string, string> } : {}),
+  };
+}
+
+/** An MCP server the Studio recommends: data only, its vendor's https address or package, and how its key is given. */
+function checkMcp(m: Record<string, unknown>): McpManifest {
+  if (m.manifest !== MANIFEST_VERSION) throw new Refusal(`manifest must be ${MANIFEST_VERSION}`);
+  if (typeof m.id !== 'string' || !ID.test(m.id)) throw new Refusal('id must be lowercase letters, digits and dashes');
+  if (typeof m.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(m.version)) throw new Refusal('version must be as 1.0.0');
+  const name = text(m.name, 'name', 60);
+  const note = text(m.note, 'note', 120);
+  if (typeof m.order !== 'number' || !Number.isInteger(m.order)) throw new Refusal('order must be a whole number');
+  if (!MCP_CATEGORIES.includes(m.category as McpCategory)) throw new Refusal(`category must be ${MCP_CATEGORIES.join(', ')}`);
+  if ((m.url === undefined) === (m.stdio === undefined)) throw new Refusal('an mcp server has a url or stdio, and not both');
+  let url: string | undefined;
+  if (m.url !== undefined) {
+    let address: URL;
+    try {
+      address = new URL(text(m.url, 'url', 300));
+    } catch {
+      throw new Refusal('url must be an https address');
+    }
+    // A key goes in a header, never in the address, where it would show in logs and lists.
+    if (address.protocol !== 'https:' || !HOST.test(address.hostname) || address.username || address.password || address.search || address.hash) throw new Refusal('url must be an https address with no query');
+    url = address.href;
+  }
+  const stdio = m.stdio === undefined ? undefined : checkStdio(m.stdio);
+  if (m.oauth !== undefined && m.oauth !== true) throw new Refusal('oauth must be true or left out');
+  // A server signed in to in the browser takes no key beside it, and only a remote one can be.
+  if (m.oauth && (!url || m.credential !== undefined)) throw new Refusal('oauth is for a remote server with no credential');
+  let credential: McpManifest['credential'];
+  if (m.credential !== undefined) {
+    const c = m.credential as Record<string, unknown> | null;
+    if (!c || typeof c !== 'object') throw new Refusal('credential must be an object');
+    if (c.optional !== undefined && typeof c.optional !== 'boolean') throw new Refusal('credential.optional must be true or false');
+    if (url) {
+      if (typeof c.header !== 'string' || !HEADER.test(c.header)) throw new Refusal('credential.header must be a header name');
+      if (c.scheme !== undefined && c.scheme !== 'Bearer' && c.scheme !== 'Key') throw new Refusal('credential.scheme must be Bearer, Key or left out');
+      credential = { header: c.header, ...(c.scheme ? { scheme: c.scheme } : {}), ...(c.optional ? { optional: true } : {}) };
+    } else {
+      if (typeof c.env !== 'string' || !ENV.test(c.env)) throw new Refusal('credential.env must be an environment variable');
+      // Only a key the Studio keeps for one of its own services may be shared.
+      if (c.shares !== undefined && (typeof c.shares !== 'string' || !/^voice:[a-z0-9-]{1,40}$/.test(c.shares))) throw new Refusal('credential.shares must name a voice key, as voice:minimax');
+      credential = { env: c.env, ...(c.optional ? { optional: true } : {}), ...(c.shares ? { shares: c.shares } : {}) };
+    }
+  }
+  if (m.tools !== undefined && (!m.tools || typeof m.tools !== 'object' || Array.isArray(m.tools))) throw new Refusal('tools must map tools to allow, ask or off');
+  const tools = Object.entries((m.tools ?? {}) as Record<string, unknown>);
+  for (const [tool, choice] of tools) if (!/^[A-Za-z0-9_./-]{1,128}$/.test(tool) || (choice !== 'allow' && choice !== 'ask' && choice !== 'off')) throw new Refusal(`tools: ${tool} must be allow, ask or off`);
+  if (m.costs !== undefined && typeof m.costs !== 'boolean') throw new Refusal('costs must be true or false');
+  const zh = (m.translations as { zh?: unknown } | undefined)?.zh;
+  if (!zh || typeof zh !== 'object' || Array.isArray(zh) || Object.values(zh).some((v) => typeof v !== 'string')) throw new Refusal('translations.zh must map English to Chinese');
+  const translated = (value: string, field: string) => {
+    if (!Object.hasOwn(zh, value)) throw new Refusal(`${field} "${value}" has no Chinese in translations.zh`);
+    return value;
+  };
+  translated(note, 'note');
+  if (m.settings !== undefined && (!m.settings || typeof m.settings !== 'object' || Array.isArray(m.settings))) throw new Refusal('settings must be an object');
+  const settings: Record<string, PluginSetting> = {};
+  for (const [key, raw] of Object.entries((m.settings ?? {}) as Record<string, unknown>)) {
+    if (!/^[a-z][A-Za-z0-9]{0,30}$/.test(key)) throw new Refusal(`settings: ${key} is not a setting's name`);
+    if (!stdio) throw new Refusal('settings are for a local server');
+    settings[key] = setting(raw, `settings.${key}`, translated);
+  }
+  for (const arg of stdio?.args ?? []) for (const [, name] of arg.matchAll(/\{settings\.([A-Za-z0-9]+)\}/g)) if (!settings[name!]) throw new Refusal(`stdio.args: {settings.${name}} is not a setting`);
+  const guide = m.guide as Record<string, unknown> | undefined;
+  if (!guide || !Array.isArray(guide.steps) || !guide.steps.length) throw new Refusal('guide.steps must say how to get a key');
+  const steps = guide.steps.map((step, i) => translated(text(step, `guide.steps[${i}]`), `guide.steps[${i}]`));
+  const link = text(guide.link, 'guide.link', 500);
+  if (!link.startsWith('https://')) throw new Refusal('guide.link must be an https address');
+  const linkLabel = translated(text(guide.linkLabel, 'guide.linkLabel', 80), 'guide.linkLabel');
+  const mark = icon(m.icon);
+  return {
+    manifest: MANIFEST_VERSION,
+    kind: 'mcp',
+    id: m.id,
+    version: m.version,
+    name,
+    ...(mark ? { icon: mark } : {}),
+    note,
+    order: m.order,
+    category: m.category as McpCategory,
+    ...(url ? { url } : {}),
+    ...(stdio ? { stdio } : {}),
+    ...(credential ? { credential } : {}),
+    ...(m.oauth ? { oauth: true as const } : {}),
+    ...(Object.keys(settings).length ? { settings } : {}),
+    ...(tools.length ? { tools: Object.fromEntries(tools) as McpManifest['tools'] } : {}),
+    ...(m.costs ? { costs: true } : {}),
+    guide: { steps, link, linkLabel },
     translations: { zh: zh as Record<string, string> },
   };
 }
@@ -240,9 +357,9 @@ const fits = (s: PluginSetting, value: string) => (s.enum ? s.enum.some((e) => e
  * one and none was given, nothing it does not name. Throws the plugin's own message for one missing, else which one
  * does not fit.
  */
-export function checkSettings(plugin: VoiceManifest, given: Record<string, unknown>): Record<string, string> {
+export function checkSettings(plugin: { name: string; settings?: Record<string, PluginSetting> }, given: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [key, s] of Object.entries(plugin.settings)) {
+  for (const [key, s] of Object.entries(plugin.settings ?? {})) {
     const raw = given[key];
     const value = typeof raw === 'string' ? raw.trim() : raw === undefined || raw === null ? '' : undefined;
     const what = s.label.replace(/\s*\(.*\)$/, '').toLowerCase();

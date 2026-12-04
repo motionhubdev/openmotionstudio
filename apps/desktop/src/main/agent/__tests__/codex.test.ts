@@ -131,6 +131,14 @@ describe('a Codex session with the Studio’s tools', () => {
     });
   });
 
+  it('relays the person’s MCP servers through the Studio’s, waiting long enough for the person’s card', () => {
+    expect(sessionConfig(['exa', 'pencil'], 'http://127.0.0.1:5/mcp/x', ['exa']).mcp_servers).toEqual({
+      pencil: { enabled: false },
+      [STUDIO_SERVER]: { url: 'http://127.0.0.1:5/mcp/x', enabled: true },
+      exa: { url: 'http://127.0.0.1:5/mcp/x/exa', enabled: true, tool_timeout_sec: 660 },
+    });
+  });
+
   it('shows a Studio tool as the built-in agent’s, with a still’s picture and a question’s card', () => {
     const reading: Reading = { said: false };
     expect(translate('item/started', { item: { type: 'mcpToolCall', id: 's', server: STUDIO_SERVER, tool: 'still', arguments: { time: 1.5 } } }, reading)).toEqual([
@@ -152,6 +160,8 @@ describe('what Codex asks leave to do', () => {
   it('grants the Studio’s own tools and declines any other server’s', () => {
     expect(approvalFor('mcpServer/elicitation/request', { serverName: STUDIO_SERVER }, [], place)).toEqual({ answer: { action: 'accept', content: {}, _meta: null } });
     expect(approvalFor('mcpServer/elicitation/request', { serverName: 'pencil' }, [], place)).toEqual({ answer: { action: 'decline', content: null, _meta: null } });
+    // A relayed server's call is put to the person by the Studio as it runs: one card, not two.
+    expect(approvalFor('mcpServer/elicitation/request', { serverName: 'exa' }, [], place, ['exa'])).toEqual({ answer: { action: 'accept', content: {}, _meta: null } });
   });
 
   it('allows an edit in the project, refuses one into a protected path, and asks for one elsewhere', () => {

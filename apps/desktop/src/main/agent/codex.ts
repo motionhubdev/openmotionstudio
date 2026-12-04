@@ -18,6 +18,9 @@ import { STUDIO_TOOLS } from './studio-mcp';
 /** The name the Studio's MCP server has in a Codex session. */
 export const STUDIO_SERVER = 'open_motion_studio';
 
+/** How long Codex waits for a relayed server's call: the Studio's own limit on one (mcp.ts), and a little over. */
+const RELAYED_TIMEOUT_S = 11 * 60;
+
 type Notice = { text: string; error: boolean };
 
 /** A JSON-RPC connection to `codex app-server`. */
@@ -84,14 +87,17 @@ export async function signInCodex(server: AppServer, open: (url: string) => void
 }
 
 /**
- * The configuration a session runs with: the Studio's MCP server as the only one, each of the person's own switched
- * off by name (Codex adds a session's servers to theirs rather than replacing them), and no apps or plugins.
+ * The configuration a session runs with: the Studio's MCP server, and the person's MCP servers relayed through it
+ * (ADR 0032), as the only ones, each of the person's own Codex servers switched off by name (Codex adds a session's
+ * servers to theirs rather than replacing them), and no apps or plugins. A relayed call may wait for the person's card
+ * and then for a slow tool, so it is given the Studio's own limit rather than Codex's.
  */
-export function sessionConfig(own: string[], studioUrl: string): Record<string, unknown> {
+export function sessionConfig(own: string[], studioUrl: string, relayed: string[] = []): Record<string, unknown> {
   return {
     mcp_servers: {
-      ...Object.fromEntries(own.filter((name) => name !== STUDIO_SERVER).map((name) => [name, { enabled: false }])),
+      ...Object.fromEntries(own.filter((name) => name !== STUDIO_SERVER && !relayed.includes(name)).map((name) => [name, { enabled: false }])),
       [STUDIO_SERVER]: { url: studioUrl, enabled: true },
+      ...Object.fromEntries(relayed.map((id) => [id, { url: `${studioUrl}/${id}`, enabled: true, tool_timeout_sec: RELAYED_TIMEOUT_S }])),
     },
     features: { apps: false, plugins: false },
   };
@@ -101,9 +107,9 @@ export function sessionConfig(own: string[], studioUrl: string): Record<string, 
  * The project's thread: the one it had, resumed, else a new one; either way with the film's skill as its developer
  * instructions and the session's configuration (sessionConfig), since the Studio's server has a new address each run.
  */
-export async function openThread(server: AppServer, dir: string, instructions: string, studioUrl: string, thread?: string): Promise<string> {
+export async function openThread(server: AppServer, dir: string, instructions: string, studioUrl: string, thread?: string, relayed: string[] = []): Promise<string> {
   const read = await server.request<{ config: { mcp_servers?: Record<string, unknown> } }>('config/read', { cwd: dir });
-  const config = sessionConfig(Object.keys(read.config.mcp_servers ?? {}), studioUrl);
+  const config = sessionConfig(Object.keys(read.config.mcp_servers ?? {}), studioUrl, relayed);
   let opened: string | undefined;
   if (thread) {
     try {
@@ -313,13 +319,17 @@ export function approvalFor(
   params: Params,
   paths: string[],
   place: (path: string) => Place,
+  relayed: string[] = [],
 ): { answer: unknown } | { ask: Omit<Approval, 'id'>; answer(choice: ApprovalAnswer): unknown } {
   const decision = (choice: ApprovalAnswer) => ({ decision: choice === 'once' ? 'accept' : choice === 'session' ? 'acceptForSession' : 'decline' });
   const reason = typeof params.reason === 'string' && params.reason ? params.reason : undefined;
   switch (method) {
-    case 'mcpServer/elicitation/request':
-      // Codex asks before each MCP tool call; the Studio's own tools need no one's leave. Any other server's is declined.
-      return { answer: { action: params.serverName === STUDIO_SERVER ? 'accept' : 'decline', content: params.serverName === STUDIO_SERVER ? {} : null, _meta: null } };
+    case 'mcpServer/elicitation/request': {
+      // Codex asks before each MCP tool call; the Studio's own tools need no one's leave, and a relayed server's call is
+      // put to the person by the Studio as it runs. Any other server's is declined.
+      const ours = params.serverName === STUDIO_SERVER || relayed.includes(String(params.serverName));
+      return { answer: { action: ours ? 'accept' : 'decline', content: ours ? {} : null, _meta: null } };
+    }
     case 'item/commandExecution/requestApproval':
       return {
         ask: { title: 'Codex asks to run a command', detail: String(params.command ?? 'a command'), ...(reason ? { reason } : {}) },
@@ -362,6 +372,7 @@ export async function codexTurn(
   signal: AbortSignal,
   ask: (approval: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>,
   place: (path: string) => Place,
+  relayed: string[] = [],
 ): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
   const reading: Reading = { said: false };
   // Codex says what each of its model calls took (`last`, under the turn's id); the turn took their sum.
@@ -386,7 +397,7 @@ export async function codexTurn(
     }
   });
   server.answer = async (method, params) => {
-    const decided = approvalFor(method, params, changing.get(String(params.itemId)) ?? [], place);
+    const decided = approvalFor(method, params, changing.get(String(params.itemId)) ?? [], place, relayed);
     return 'ask' in decided ? decided.answer(await ask(decided.ask)) : decided.answer;
   };
   const interrupt = () => {

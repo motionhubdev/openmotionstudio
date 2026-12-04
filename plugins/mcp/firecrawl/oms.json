@@ -1,0 +1,37 @@
+{
+  "manifest": 0,
+  "kind": "mcp",
+  "id": "firecrawl",
+  "version": "1.0.0",
+  "name": "Firecrawl",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#FF4D00"
+  },
+  "note": "Web pages scraped and searched as clean text",
+  "order": 40,
+  "category": "research",
+  "url": "https://mcp.firecrawl.dev/v2/mcp",
+  "credential": {
+    "header": "Authorization",
+    "scheme": "Bearer",
+    "optional": true
+  },
+  "costs": true,
+  "guide": {
+    "steps": [
+      "Firecrawl answers without a key, at a limited rate.",
+      "For more, create a key in Firecrawl’s dashboard and paste it here; each page uses your Firecrawl credits."
+    ],
+    "link": "https://www.firecrawl.dev/app/api-keys",
+    "linkLabel": "Open Firecrawl’s keys"
+  },
+  "translations": {
+    "zh": {
+      "Web pages scraped and searched as clean text": "把网页抓取和搜索为干净的文本",
+      "Firecrawl answers without a key, at a limited rate.": "不填密钥也能使用 Firecrawl，但有速率限制。",
+      "For more, create a key in Firecrawl’s dashboard and paste it here; each page uses your Firecrawl credits.": "如需更多用量，在 Firecrawl 控制台创建密钥并粘贴到这里；每个网页都会消耗你的 Firecrawl 额度。",
+      "Open Firecrawl’s keys": "打开 Firecrawl 密钥页面"
+    }
+  }
+}

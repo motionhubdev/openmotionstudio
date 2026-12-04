@@ -7,7 +7,7 @@ import { UpdateSettings } from './updates';
 import { flushSync } from 'react-dom';
 import { Dialog } from './dialog';
 import { Select } from './select';
-import { ArrowLeft, Check, ChevronRight, ExternalLink, Folder, KeyRound, Loader, Plus, RefreshCw, Volume2 } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, ClipboardPaste, ExternalLink, Folder, KeyRound, Loader, LogIn, Plus, RefreshCw, Volume2 } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import type {
   Maker,
@@ -19,6 +19,12 @@ import type {
   Agents,
   HarnessState,
   HarnessView,
+  McpCatalogueInput,
+  McpServerInput,
+  McpRuntime,
+  McpChoice,
+  McpServerView,
+  McpToolView,
   ProviderInput,
   ProviderTest,
   Providers,
@@ -515,6 +521,694 @@ function WorkspacePane() {
   );
 }
 
+/** What the MCP form's empty fields show: an address and a header's name, which are not words to translate. */
+const MCP_URL_EXAMPLE = 'https://mcp.example.com/mcp';
+const MCP_HEADER_EXAMPLE = 'Authorization';
+const MCP_VARIABLE_EXAMPLE = 'API_KEY';
+
+/**
+ * An MCP server as its form holds it: a header's value, or a recommended server's key, is empty while the stored one
+ * is kept; its tools, once listed.
+ */
+type McpForm = {
+  id?: string;
+  /** A recommended server's listing: how it is reached is its plugin's; its key and settings are typed. */
+  offer?: PluginListing;
+  name: string;
+  /** Reached at an address, or started on this computer through npx or uvx. */
+  transport: 'http' | 'stdio';
+  url: string;
+  enabled: boolean;
+  headers: { name: string; value: string; stored: boolean }[];
+  command: McpRuntime;
+  /** A local server's arguments, one a line. */
+  args: string;
+  /** A local server's variables: like a header's, a value is typed once and kept in the keychain. */
+  env: { name: string; value: string; stored: boolean }[];
+  /** A recommended server's settings. */
+  settings: Record<string, string>;
+  /** A recommended server's key, as typed. */
+  key: string;
+  /** Its tools are not listed: a server not saved yet, or a recommended one without its key. */
+  unlisted?: boolean;
+  tools?: McpToolView[] | { error: string };
+  /** Where its tools were listed (its address, or what it is started with): their choices are saved only for it. */
+  listedAt?: string;
+};
+
+/** A configuration another client wrote, being read: what it holds, each server ready to add or saying why not. */
+type McpPaste = { text: string; found?: { name: string; line: string; input?: McpServerInput; error?: string; added?: boolean }[] };
+
+/** Where a server's tools come from: its address, or what it is started with. */
+const reachOf = (f: Pick<McpForm, 'transport' | 'url' | 'command' | 'args'>) => (f.transport === 'stdio' ? `${f.command} ${f.args.split('\n').map((a) => a.trim()).filter(Boolean).join(' ')}` : f.url);
+
+/** A new server's form. */
+const NEW_MCP: McpForm = { name: '', transport: 'http', url: '', enabled: true, headers: [], command: 'npx', args: '', env: [], settings: {}, key: '' };
+
+/** What a runtime is part of, as the person installs it. */
+const RUNTIME_OF: Record<McpRuntime, string> = { npx: 'Node.js', uvx: 'uv' };
+const RUNTIME_PAGE: Record<McpRuntime, string> = { npx: 'https://nodejs.org/en/download', uvx: 'https://docs.astral.sh/uv/getting-started/installation/' };
+
+/**
+ * The servers in a configuration Claude Code, Claude Desktop, Cursor or VS Code wrote (`{"mcpServers": {...}}`, or
+ * VS Code's `servers`): each as the form would give it, or why the Studio cannot start it. The main process checks
+ * each again when it is added.
+ */
+function readMcpConfig(text: string): NonNullable<McpPaste['found']> {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error('That is not JSON.');
+  }
+  const root = (json ?? {}) as Record<string, unknown>;
+  const servers = (root.mcpServers ?? root.servers ?? root) as Record<string, unknown>;
+  if (!servers || typeof servers !== 'object' || Array.isArray(servers)) throw new Error('No MCP servers in it.');
+  const found = Object.entries(servers).map(([name, raw]) => {
+    const v = (raw ?? {}) as Record<string, unknown>;
+    const pairs = (given: unknown) => Object.entries(given && typeof given === 'object' ? (given as Record<string, unknown>) : {}).map(([n, value]) => ({ name: n, value: String(value) }));
+    const url = typeof v.url === 'string' ? v.url : typeof v.serverUrl === 'string' ? v.serverUrl : undefined;
+    if (url) return { name, line: url, input: { name, enabled: true, transport: 'http' as const, url, headers: pairs(v.headers) } };
+    if (typeof v.command !== 'string') return { name, line: '', error: 'It has no address and no command.' };
+    let args = Array.isArray(v.args) ? v.args.map(String) : [];
+    let command = v.command.split(/[\\/]/).pop()!.toLowerCase().replace(/\.(cmd|exe)$/, '');
+    // Windows configurations start npx through cmd: `cmd /c npx …`.
+    if (command === 'cmd' && /^\/c$/i.test(args[0] ?? '') && args[1]) [command, args] = [args[1].toLowerCase().replace(/\.(cmd|exe)$/, ''), args.slice(2)];
+    const line = [command, ...args].join(' ');
+    if (command !== 'npx' && command !== 'uvx') return { name, line, error: 'The Studio starts a local server through npx or uvx only.' };
+    // The Studio says yes to npx itself.
+    if (command === 'npx') args = args.filter((a) => a !== '-y' && a !== '--yes');
+    return { name, line, input: { name, enabled: true, transport: 'stdio' as const, command: command as McpRuntime, args, env: pairs(v.env) } };
+  });
+  if (!found.length) throw new Error('No MCP servers in it.');
+  return found;
+}
+
+/** What each tool may do, in the order a tool's row offers them. */
+const MCP_CHOICES = [
+  ['allow', 'Allow'],
+  ['ask', 'Ask'],
+  ['off', 'Off'],
+] as const;
+
+/** What the recommended servers are for, in the order Settings offers them to filter by. */
+const MCP_CATEGORIES = [
+  ['media', 'Video and images'],
+  ['research', 'Research'],
+  ['data', 'Data'],
+] as const;
+
+/** What a recommended server needs, as its card says it. */
+const MCP_KEYS = { required: 'Needs a key', optional: 'Key optional', none: 'No key needed', 'sign-in': 'Sign in in the browser' } as const;
+
+/** What a server needs before it connects, as the dot beside its name says it. */
+const needsText = (needs: NonNullable<McpServerView['needs']>, tr: (text: string, values?: Record<string, unknown>) => string) =>
+  needs === 'key' ? tr('Needs its key') : needs === 'sign-in' ? tr('Needs a sign-in') : tr('Needs {0}', { 0: RUNTIME_OF[needs] });
+
+/**
+ * The person's MCP servers (ADR 0032): the ones installed, then the servers the Studio recommends. Every agent is given
+ * their tools, through the Studio, which asks before each call unless the person allowed the tool here. A key or a
+ * header's value is typed once and kept in the keychain; the form never shows it again.
+ */
+function McpPane() {
+  const { t: tr, chinese } = usePreferences();
+  const [servers, setServers] = useState<McpServerView[] | null>(null);
+  const [offers, setOffers] = useState<PluginListing[] | null>(null);
+  const [form, setForm] = useState<McpForm | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [tested, setTested] = useState<{ id: string; ok: boolean; text: string } | null>(null);
+  const [removing, setRemoving] = useState<McpServerView | null>(null);
+  const [category, setCategory] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [runtimes, setRuntimes] = useState<Record<McpRuntime, boolean> | null>(null);
+  const [paste, setPaste] = useState<McpPaste | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+  const mcpOffers = (all: PluginListing[]) => all.filter((p) => p.kind === 'mcp');
+  useEffect(() => {
+    window.studio.mcpServers().then(setServers, (e) => setError(reason(e)));
+    window.studio.plugins().then((all) => setOffers(mcpOffers(all)), (e) => setError(reason(e)));
+    window.studio.mcpRuntimes().then(setRuntimes, (e) => setError(reason(e)));
+  }, []);
+  async function act(work: () => Promise<McpServerView[]>, then?: () => void) {
+    setBusy(true);
+    setError(null);
+    try {
+      setServers(await work());
+      then?.();
+    } catch (e) {
+      setError(reason(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  /** A recommended server's words as the person reads them: its plugin's Chinese when the interface is Chinese. */
+  const pt = (offer: PluginListing | undefined, words: string) => (chinese && offer?.translations[words]) || words;
+  const offerOf = (id: string) => offers?.find((o) => o.id === id);
+  const input = (f: McpForm): McpServerInput | McpCatalogueInput => {
+    // A tool keeps a choice only where the person moved it from its default; a server's tools never listed keep theirs.
+    const tools = Array.isArray(f.tools) && reachOf(f) === f.listedAt ? { tools: Object.fromEntries(f.tools.filter((t) => t.choice !== (t.readOnly ? 'allow' : 'ask')).map((t) => [t.name, t.choice])) } : {};
+    if (f.offer) return { id: f.offer.id, catalogue: true, enabled: f.enabled, ...(f.key.trim() ? { key: f.key } : {}), ...(f.offer.mcp?.settings ? { settings: f.settings } : {}), ...tools };
+    const named = (rows: McpForm['headers']) => rows.filter((h) => h.name.trim() || h.value.trim()).map(({ name, value }) => ({ name, value }));
+    return {
+      ...(f.id ? { id: f.id } : {}),
+      name: f.name,
+      enabled: f.enabled,
+      ...(f.transport === 'stdio'
+        ? { transport: 'stdio' as const, command: f.command, args: f.args.split('\n').map((a) => a.trim()).filter(Boolean), env: named(f.env) }
+        : { transport: 'http' as const, url: f.url, headers: named(f.headers) }),
+      ...tools,
+    };
+  };
+  /** Opens a server's form, and lists its tools in it when it can be reached; one just installed is turned on. */
+  function edit(s: McpServerView, installed = false) {
+    setTested(null);
+    const unlisted = installed || s.needs !== null;
+    const offer = s.catalogue ? offerOf(s.id) : undefined;
+    const stdio = { transport: s.transport, url: s.url, command: s.command ?? 'npx', args: (s.args ?? []).join('\n') };
+    // A setting not saved yet shows its default.
+    const defaults = Object.fromEntries(Object.entries(offer?.mcp?.settings ?? {}).flatMap(([name, setting]) => (setting.default ? [[name, setting.default]] : [])));
+    setForm({
+      id: s.id,
+      ...(offer ? { offer } : {}),
+      name: s.name,
+      ...stdio,
+      enabled: installed || s.enabled,
+      headers: s.headers.map((name) => ({ name, value: '', stored: true })),
+      env: (s.env ?? []).map((name) => ({ name, value: '', stored: !s.catalogue })),
+      settings: { ...defaults, ...s.settings },
+      key: '',
+      unlisted,
+      listedAt: reachOf(stdio),
+    });
+    if (unlisted) return;
+    window.studio.testMcpServer(s.id).then(
+      (tools) => setForm((f) => (f?.id === s.id ? { ...f, tools } : f)),
+      (e) => setForm((f) => (f?.id === s.id ? { ...f, tools: { error: reason(e) } } : f)),
+    );
+  }
+  /** Installs a recommended server, then opens its form for its key. */
+  async function install(offer: PluginListing) {
+    setBusy(true);
+    setError(null);
+    try {
+      setOffers(mcpOffers(await window.studio.installPlugin('mcp', offer.id)));
+      const next = await window.studio.mcpServers();
+      setServers(next);
+      const added = next.find((s) => s.id === offer.id);
+      if (added) edit(added, true);
+    } catch (e) {
+      setError(reason(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  /** Uninstalls a recommended server, with its key; removes one added by address, with its headers' values. */
+  async function remove(s: McpServerView) {
+    setRemoving(null);
+    setForm(null);
+    await act(async () => {
+      if (!s.catalogue) return window.studio.removeMcpServer(s.id);
+      setOffers(mcpOffers(await window.studio.uninstallPlugin('mcp', s.id)));
+      return window.studio.mcpServers();
+    });
+  }
+  const choose = (name: string, choice: McpChoice) =>
+    setForm((f) => (f && Array.isArray(f.tools) ? { ...f, tools: f.tools.map((t) => (t.name === name ? { ...t, choice } : t)) } : f));
+  const turn = (s: McpServerView, enabled: boolean): McpServerInput | McpCatalogueInput =>
+    s.catalogue
+      ? { id: s.id, catalogue: true, enabled }
+      : s.transport === 'stdio'
+        ? { id: s.id, name: s.name, enabled, transport: 'stdio', command: s.command, args: s.args, env: (s.env ?? []).map((name) => ({ name, value: '' })) }
+        : { id: s.id, name: s.name, url: s.url, enabled, headers: s.headers.map((name) => ({ name, value: '' })) };
+  /** Reads a pasted configuration into the servers it holds. */
+  function read(text: string) {
+    try {
+      setPaste({ text, found: readMcpConfig(text) });
+      setError(null);
+    } catch (e) {
+      setPaste({ text });
+      setError(reason(e));
+    }
+  }
+  /** Adds each server a pasted configuration holds that the Studio can start; those it cannot say why. */
+  async function addPasted() {
+    if (!paste?.found) return;
+    setBusy(true);
+    setError(null);
+    const found = [...paste.found];
+    for (const [at, f] of found.entries()) {
+      if (!f.input || f.added) continue;
+      try {
+        setServers(await window.studio.saveMcpServer(f.input));
+        found[at] = { ...f, added: true };
+      } catch (e) {
+        found[at] = { ...f, error: reason(e) };
+      }
+    }
+    setBusy(false);
+    // Left open while any server was not added, so the person reads why.
+    if (found.every((f) => f.added)) setPaste(null);
+    else setPaste({ ...paste, found });
+  }
+  /**
+   * Saves the form, then signs in to its server in the browser (ADR 0034): what was typed is kept whether the sign-in
+   * finishes or not, so a second try changes the same server.
+   */
+  async function signInTo(f: McpForm) {
+    setSigningIn(true);
+    setError(null);
+    try {
+      const saved = await window.studio.saveMcpServer(input(f));
+      const id = f.id ?? saved.find((s) => !servers?.some((before) => before.id === s.id))?.id;
+      setServers(saved);
+      if (!id) return;
+      setForm((now) => (now === f ? { ...f, id, headers: f.headers.map((h) => ({ ...h, value: '', stored: true })), key: '' } : now));
+      const next = await window.studio.signInMcpServer(id);
+      setServers(next);
+      const signed = next.find((s) => s.id === id);
+      if (signed) edit(signed);
+    } catch (e) {
+      setError(reason(e));
+    } finally {
+      setSigningIn(false);
+    }
+  }
+  async function test(id: string) {
+    setTested(null);
+    setBusy(true);
+    try {
+      const tools = await window.studio.testMcpServer(id);
+      setTested({ id, ok: true, text: tools.length ? tr('{0} tools: {1}', { 0: tools.length, 1: tools.map((t) => t.name).join(', ') }) : tr('Connected, with no tools.') });
+    } catch (e) {
+      setTested({ id, ok: false, text: reason(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const change = (next: Partial<McpForm>) => setForm((f) => (f ? { ...f, ...next } : f));
+  const header = (at: number, next: Partial<McpForm['headers'][number]>) => change({ headers: form!.headers.map((h, i) => (i === at ? { ...h, ...next } : h)) });
+  const variable = (at: number, next: Partial<McpForm['env'][number]>) => change({ env: form!.env.map((v, i) => (i === at ? { ...v, ...next } : v)) });
+  /** Whether a runtime is on this computer, and where to get it when not. */
+  const runtimeNote = (runtime: McpRuntime) =>
+    runtimes?.[runtime] === false ? (
+      <p className="note error-note wide">
+        {tr('{0} is not on this computer: the Studio starts this server through {1}.', { 0: RUNTIME_OF[runtime], 1: runtime })}{' '}
+        <a href={RUNTIME_PAGE[runtime]} target="_blank" rel="noreferrer">{tr('Get {0}', { 0: RUNTIME_OF[runtime] })}</a>
+      </p>
+    ) : null;
+  const needle = search.trim().toLowerCase();
+  const shown = (offers ?? []).filter(
+    (o) => (!category || o.mcp?.category === category) && (!needle || [o.name, o.note ?? '', pt(o, o.note ?? '')].some((words) => words.toLowerCase().includes(needle))),
+  );
+  const offer = form?.offer;
+  const keyed = offer?.mcp && offer.mcp.key !== 'none' && offer.mcp.key !== 'sign-in';
+  const saved = form?.id ? servers?.find((s) => s.id === form.id) : undefined;
+  /** A remote server's sign-in in the browser: a recommended one that takes one, or any the person added by address. */
+  const signInRow = form && form.transport === 'http' && (offer ? offer.mcp?.key === 'sign-in' : true) && (
+    <div className="mcp-sign-in wide">
+      <span className="note">
+        {saved?.signedIn && saved.url === form.url ? (
+          <><Check size={13} /> {tr('Signed in in the browser.')}</>
+        ) : offer ? (
+          tr('Sign in to {0} in your browser to give its tools to the agents.', { 0: offer.name })
+        ) : (
+          tr('If the server asks you to sign in, sign in in the browser instead of giving it a header.')
+        )}
+      </span>
+      <button type="button" className="button" data-action="sign-in" disabled={busy || signingIn || !form.url.trim()} onClick={() => void signInTo(form)}>
+        {signingIn ? <Loader size={14} className="spin" /> : <LogIn size={14} />}{' '}
+        {tr(saved?.signedIn && saved.url === form.url ? 'Sign in again' : 'Sign in')}
+      </button>
+      {signingIn && <p className="note wide">{tr('Finish signing in in your browser; this waits for it.')}</p>}
+    </div>
+  );
+  return (
+    <div className="provider-form agent-pane mcp-pane">
+      {(form || paste) && (
+        <nav className="settings-crumb" aria-label={tr('Back')}>
+          <button type="button" className="quiet" data-action="back-to-list" onClick={() => { setForm(null); setPaste(null); }}>
+            <ArrowLeft size={14} /> {tr('MCP Servers')}
+          </button>
+        </nav>
+      )}
+      <div className="panel-head local-agent-heading">
+        <h2><Translated text="MCP Servers" /></h2>
+        {!form && !paste && (
+          <span className="mcp-head-actions">
+            <button type="button" className="button" onClick={() => { setError(null); setPaste({ text: '' }); }}>
+              <ClipboardPaste size={14} /> <Translated text="Paste a configuration" />
+            </button>
+            <button type="button" className="button" onClick={() => { setTested(null); setForm(NEW_MCP); }}>
+              <Plus size={14} /> <Translated text="Add an MCP server" />
+            </button>
+          </span>
+        )}
+      </div>
+      <p className="note"><Translated text="An MCP server gives every agent more tools: the built-in one and your coding agents. The Studio connects to it, and asks you before a call unless you allowed its tool. Keys stay in this computer's keychain." /></p>
+      {paste ? (
+        <form
+          className="mcp-paste"
+          onSubmit={(event: FormEvent) => {
+            event.preventDefault();
+            if (paste.found) void addPasted();
+            else read(paste.text);
+          }}
+        >
+          <p className="note"><Translated text="Paste the MCP servers from Claude Code, Claude Desktop, Cursor or VS Code: the JSON with mcpServers in it. Each server it holds is listed before anything is added." /></p>
+          <textarea
+            className="mono"
+            rows={10}
+            value={paste.text}
+            spellCheck={false}
+            placeholder={'{\n  "mcpServers": {\n    "brave": { "command": "npx", "args": ["-y", "@brave/brave-search-mcp-server"] }\n  }\n}'}
+            onChange={(e) => setPaste({ text: e.target.value })}
+          />
+          {paste.found && (
+            <ul className="mcp-found">
+              {paste.found.map((f) => (
+                <li key={f.name} className={f.error ? 'bad' : f.added ? 'good' : undefined}>
+                  <strong>{f.name}</strong>
+                  <span className="mono">{f.line}</span>
+                  {f.error ? <span><SystemMessage text={f.error} error /></span> : f.added ? <span><Check size={13} /> {tr('Added')}</span> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+          {paste.found?.some((f) => f.input?.transport === 'stdio') && (
+            <p className="note"><Translated text="A local server is a program from npm or PyPI that runs on this computer with your rights. Add only a package you trust." /></p>
+          )}
+          <div className="actions">
+            <span className="spacer" />
+            <button type="button" className="quiet" onClick={() => setPaste(null)}><Translated text="Cancel" /></button>
+            <button type="submit" className="button primary" disabled={busy || !paste.text.trim() || (!!paste.found && !paste.found.some((f) => f.input && !f.added))}>
+              {busy ? <Loader size={14} className="spin" /> : <Check size={14} />}{' '}
+              {paste.found ? tr('Add {0}', { 0: paste.found.filter((f) => f.input && !f.added).length }) : tr('List its servers')}
+            </button>
+          </div>
+        </form>
+      ) : form ? (
+        <form
+          onSubmit={(event: FormEvent) => {
+            event.preventDefault();
+            void act(() => window.studio.saveMcpServer(input(form)), () => setForm(null));
+          }}
+        >
+          {offer ? (
+            <>
+              <div className="mcp-offer-head">
+                <ServiceMark mark={offer.mark} name={offer.name} className="avatar" />
+                <span className="who">
+                  <strong>{offer.name}</strong>
+                  <span className="mono">{reachOf(form)}</span>
+                </span>
+              </div>
+              {offer.mcp?.local && runtimeNote(offer.mcp.local)}
+              {offer.mcp && (
+                <ol className="guide">
+                  {offer.mcp.steps.map((step) => <li key={step}>{pt(offer, step)}</li>)}
+                </ol>
+              )}
+              <div className="fields">
+                {Object.entries(offer.mcp?.settings ?? {}).map(([name, setting]) =>
+                  setting.enum ? (
+                    <div key={name} className="field-choice wide">
+                      <span>{pt(offer, setting.label)}</span>
+                      <span className="way-choice" role="radiogroup" aria-label={pt(offer, setting.label)}>
+                        {setting.enum.map((e) => {
+                          const on = (form.settings[name] ?? '') === e.value;
+                          return (
+                            <button key={e.value} type="button" role="radio" aria-checked={on} className={on ? 'selected' : ''} onClick={() => change({ settings: { ...form.settings, [name]: e.value } })}>
+                              {pt(offer, e.label)}
+                            </button>
+                          );
+                        })}
+                      </span>
+                    </div>
+                  ) : (
+                    <label key={name}>
+                      {pt(offer, setting.label)}
+                      <input type="text" className="mono" value={form.settings[name] ?? ''} placeholder={setting.placeholder} onChange={(e) => change({ settings: { ...form.settings, [name]: e.target.value } })} />
+                    </label>
+                  ),
+                )}
+                {signInRow}
+                {keyed && (
+                  <label className="wide">
+                    <Translated text="Key" />
+                    <input
+                      type="password"
+                      className="mono"
+                      autoComplete="off"
+                      value={form.key}
+                      onChange={(e) => change({ key: e.target.value })}
+                      placeholder={servers?.find((s) => s.id === offer.id)?.keyStored ? tr('Stored. Type to replace it.') : offer.mcp?.key === 'optional' ? tr('Optional') : ''}
+                    />
+                  </label>
+                )}
+                <label className="check wide">
+                  <input type="checkbox" role="switch" className="switch" checked={form.enabled} onChange={(e) => change({ enabled: e.target.checked })} />
+                  <Translated text="Give its tools to every agent" />
+                </label>
+              </div>
+            </>
+          ) : (
+            <div className="fields">
+              <div className="field-choice wide">
+                <span><Translated text="Where it runs" /></span>
+                <span className="way-choice" role="radiogroup" aria-label={tr('Where it runs')}>
+                  {([['http', 'Remote, at an address'], ['stdio', 'A program on this computer']] as const).map(([transport, label]) => (
+                    <button key={transport} type="button" role="radio" aria-checked={form.transport === transport} className={form.transport === transport ? 'selected' : ''} onClick={() => change({ transport })}>
+                      {tr(label)}
+                    </button>
+                  ))}
+                </span>
+              </div>
+              <label className={form.transport === 'stdio' ? 'wide' : undefined}>
+                <Translated text="Name" />
+                <input type="text" value={form.name} maxLength={60} required onChange={(e) => change({ name: e.target.value })} />
+              </label>
+              {form.transport === 'stdio' ? (
+                <>
+                  <div className="field-choice wide">
+                    <span><Translated text="Started through" /></span>
+                    <span className="way-choice" role="radiogroup" aria-label={tr('Started through')}>
+                      {(['npx', 'uvx'] as const).map((runtime) => (
+                        <button key={runtime} type="button" role="radio" aria-checked={form.command === runtime} className={form.command === runtime ? 'selected' : ''} onClick={() => change({ command: runtime })}>
+                          {runtime} ({RUNTIME_OF[runtime]})
+                        </button>
+                      ))}
+                    </span>
+                  </div>
+                  {runtimeNote(form.command)}
+                  <label className="wide">
+                    <Translated text="Arguments, one a line" />
+                    <textarea className="mono" rows={4} spellCheck={false} value={form.args} required onChange={(e) => change({ args: e.target.value })} placeholder={form.command === 'npx' ? '@brave/brave-search-mcp-server@2.2.0\n--transport\nstdio' : 'mcp-server-fetch@2025.4.7'} />
+                  </label>
+                  {form.env.map((v, at) => (
+                    <div key={at} className="wide mcp-header">
+                      <label>
+                        <Translated text="Variable" />
+                        <input type="text" className="mono" value={v.name} disabled={v.stored} onChange={(e) => variable(at, { name: e.target.value })} placeholder={MCP_VARIABLE_EXAMPLE} />
+                      </label>
+                      <label>
+                        <Translated text="Value" />
+                        <input type="password" className="mono" autoComplete="off" value={v.value} onChange={(e) => variable(at, { value: e.target.value })} placeholder={v.stored ? tr('Stored. Type to replace it.') : ''} />
+                      </label>
+                      <button type="button" className="quiet" aria-label={tr('Remove this variable')} onClick={() => change({ env: form.env.filter((_, i) => i !== at) })}>
+                        <Translated text="Remove" />
+                      </button>
+                    </div>
+                  ))}
+                  <p className="note wide"><Translated text="A local server is a program from npm or PyPI that runs on this computer with your rights. Add only a package you trust. Each variable's value is kept in the keychain." /></p>
+                </>
+              ) : (
+              <>
+              <label>
+                <Translated text="Address" />
+                <input type="url" className="mono" value={form.url} required onChange={(e) => change({ url: e.target.value })} placeholder={MCP_URL_EXAMPLE} />
+              </label>
+              {form.headers.map((h, at) => (
+                <div key={at} className="wide mcp-header">
+                  <label>
+                    <Translated text="Header" />
+                    <input type="text" className="mono" value={h.name} disabled={h.stored} onChange={(e) => header(at, { name: e.target.value })} placeholder={MCP_HEADER_EXAMPLE} />
+                  </label>
+                  <label>
+                    <Translated text="Value" />
+                    <input
+                      type="password"
+                      className="mono"
+                      autoComplete="off"
+                      value={h.value}
+                      onChange={(e) => header(at, { value: e.target.value })}
+                      placeholder={h.stored ? tr('Stored. Type to replace it.') : 'Bearer …'}
+                    />
+                  </label>
+                  <button type="button" className="quiet" aria-label={tr('Remove this header')} onClick={() => change({ headers: form.headers.filter((_, i) => i !== at) })}>
+                    <Translated text="Remove" />
+                  </button>
+                </div>
+              ))}
+              {signInRow}
+              </>
+              )}
+              <label className="check wide">
+                <input type="checkbox" role="switch" className="switch" checked={form.enabled} onChange={(e) => change({ enabled: e.target.checked })} />
+                <Translated text="Give its tools to every agent" />
+              </label>
+            </div>
+          )}
+          <section className="mcp-tools" aria-label={tr('Tools')}>
+            <h3><Translated text="Tools" /></h3>
+            <p className="note"><Translated text="Allow runs a tool without asking; Ask shows a card before each call; Off keeps it from every agent. A tool its server says only reads is allowed unless you choose otherwise." /></p>
+            {!form.id || form.unlisted ? (
+              <p className="note"><Translated text="Save the server, then open Set up again to choose what each tool may do." /></p>
+            ) : !form.tools ? (
+              <p className="note"><Loader size={13} className="spin" /> <Translated text="Listing its tools…" /></p>
+            ) : 'error' in form.tools ? (
+              <p className="error" role="alert"><SystemMessage text={form.tools.error} error /></p>
+            ) : (
+              <ul>
+                {form.tools.map((tool) => (
+                  <li key={tool.name}>
+                    <span className="who">
+                      <strong className="mono">{tool.name}</strong>
+                      {tool.description && <span>{tool.description}</span>}
+                    </span>
+                    <span className="way-choice" role="radiogroup" aria-label={tool.name}>
+                      {MCP_CHOICES.map(([choice, label]) => (
+                        <button key={choice} type="button" role="radio" aria-checked={tool.choice === choice} className={tool.choice === choice ? 'selected' : ''} onClick={() => choose(tool.name, choice)}>
+                          {tr(label)}
+                        </button>
+                      ))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <div className="actions">
+            {offer?.mcp ? (
+              <>
+                <a className="button" href={offer.mcp.link} target="_blank" rel="noreferrer">
+                  <ExternalLink size={14} />
+                  {pt(offer, offer.mcp.linkLabel)}
+                </a>
+                <button type="button" className="quiet" onClick={() => { const s = servers?.find((x) => x.id === offer.id); if (s) setRemoving(s); }}>
+                  <Translated text="Uninstall" />
+                </button>
+              </>
+            ) : (
+              <>
+              {form.transport === 'stdio' ? (
+                <button type="button" className="button" disabled={form.env.length >= 20} onClick={() => change({ env: [...form.env, { name: '', value: '', stored: false }] })}>
+                  <Plus size={14} /> <Translated text="Add a variable" />
+                </button>
+              ) : (
+                <button type="button" className="button" disabled={form.headers.length >= 8} onClick={() => change({ headers: [...form.headers, { name: '', value: '', stored: false }] })}>
+                  <Plus size={14} /> <Translated text="Add a header" />
+                </button>
+              )}
+              {form.id && (
+                <button type="button" className="quiet" onClick={() => { const s = servers?.find((x) => x.id === form.id); if (s) setRemoving(s); }}>
+                  <Translated text="Remove" />
+                </button>
+              )}
+              </>
+            )}
+            <span className="spacer" />
+            <button type="button" className="quiet" onClick={() => setForm(null)}><Translated text="Cancel" /></button>
+            <button type="submit" className="button primary" disabled={busy || signingIn}>
+              {busy ? <Loader size={14} className="spin" /> : <Check size={14} />} <Translated text="Save" />
+            </button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <h3 className="mcp-heading"><Translated text="Installed" /></h3>
+          {servers && !servers.length && <p className="note"><Translated text="No MCP servers yet." /></p>}
+          <ul className="mcp-servers">
+            {(servers ?? []).map((s) => (
+              <li key={s.id} data-mcp={s.id}>
+                <ServiceMark mark={s.mark} name={s.name} className="avatar" />
+                <span className="who">
+                  <strong>
+                    {s.name}
+                    {s.needs && <span className="state-dot old" role="img" aria-label={needsText(s.needs, tr)} title={needsText(s.needs, tr)} />}
+                  </strong>
+                  <span className={s.catalogue ? undefined : 'mono'}>{s.catalogue ? `${tr('Recommended')} · ${pt(offerOf(s.id), offerOf(s.id)?.note ?? '')}` : `${tr('Custom')} · ${reachOf({ transport: s.transport, url: s.url, command: s.command ?? 'npx', args: (s.args ?? []).join('\n') })}`}</span>
+                </span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="switch"
+                  checked={s.enabled}
+                  disabled={busy}
+                  aria-label={tr('Give its tools to every agent')}
+                  title={tr('Give its tools to every agent')}
+                  onChange={(e) => void act(() => window.studio.saveMcpServer(turn(s, e.target.checked)))}
+                />
+                <button type="button" className="button" disabled={busy || s.needs !== null} onClick={() => void test(s.id)}><RefreshCw size={14} /> <Translated text="Test" /></button>
+                <button type="button" className="button" onClick={() => edit(s)}>
+                  <Translated text="Set up" />
+                </button>
+                {tested?.id === s.id && <p className={`test ${tested.ok ? 'good' : 'bad'}`} role="status">{tested.ok ? tested.text : <SystemMessage text={tested.text} error />}</p>}
+              </li>
+            ))}
+          </ul>
+          <section className="mcp-catalogue" aria-label={tr('Recommended')}>
+            <div className="mcp-catalogue-head">
+              <h3 className="mcp-heading"><Translated text="Recommended" /></h3>
+              <input type="search" placeholder={tr('Find a server')} value={search} onChange={(e) => setSearch(e.target.value)} />
+            </div>
+            <div className="library-tags mcp-categories">
+              {[[null, 'All'] as const, ...MCP_CATEGORIES.filter(([c]) => offers?.some((o) => o.mcp?.category === c))].map(([c, label]) => (
+                <button key={label} type="button" className="chip" aria-pressed={category === c} onClick={() => setCategory(c)}>
+                  {tr(label)}
+                </button>
+              ))}
+            </div>
+            {offers && !shown.length && <p className="note"><Translated text="No server matches." /></p>}
+            <ul className="mcp-offers">
+              {shown.map((o) => (
+                <li key={o.id} data-offer={o.id}>
+                  <ServiceMark mark={o.mark} name={o.name} className="avatar" />
+                  <span className="who">
+                    <strong>{o.name}</strong>
+                    <span>{pt(o, o.note ?? '')}</span>
+                    {o.mcp && <span className="needs">{[tr(MCP_KEYS[o.mcp.key]), ...(o.mcp.local ? [tr('Runs on this computer')] : []), ...(o.mcp.costs ? [tr('Paid by use')] : [])].join(' · ')}</span>}
+                  </span>
+                  {o.installed ? (
+                    <span className="hint"><Check size={13} /> <Translated text="Installed" /></span>
+                  ) : (
+                    <button type="button" className="button" disabled={busy} onClick={() => void install(o)}>
+                      <Translated text="Install" />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
+      {error && <p className="error" role="alert"><SystemMessage text={error} error /></p>}
+      {removing && (
+        <Dialog label={tr(removing.catalogue ? 'Uninstall {0}?' : 'Remove {0}?', { 0: removing.name })} onClose={() => setRemoving(null)}>
+          <h2>{tr(removing.catalogue ? 'Uninstall {0}?' : 'Remove {0}?', { 0: removing.name })}</h2>
+          <p><Translated text={removing.catalogue ? 'Its key is removed from the keychain with it, and no agent is given its tools.' : 'Its header values are removed from the keychain with it, and no agent is given its tools.'} /></p>
+          <div className="actions">
+            <button type="button" className="quiet" onClick={() => setRemoving(null)}><Translated text="Cancel" /></button>
+            <button type="button" className="button primary" onClick={() => void remove(removing)}>
+              <Translated text={removing.catalogue ? 'Uninstall' : 'Remove'} />
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
 /** The app-wide preferences: each choice is saved the moment it is made and applies to every window. */
 function GeneralPane() {
   const { preferences, ready, save, t } = usePreferences();
@@ -878,6 +1572,7 @@ export const SETTINGS_SECTIONS = [
   ['agents', 'Local Agents'],
   ['models', 'Model Providers'],
   ['voices', 'Voice Services'],
+  ['mcp', 'MCP Servers'],
   ['plugins', 'Plugins'],
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number][0];
@@ -1139,7 +1834,7 @@ export function Settings({
       className={`studio-settings${embedded ? ' embedded' : ''}`}
       ref={page}
       onInputCapture={() => {
-        if (section === 'general') return;
+        if (section === 'general' || section === 'mcp') return;
         continuation.current = null;
         setDirty(true);
         setNotice(null);
@@ -1237,6 +1932,8 @@ export function Settings({
             <UpdateSettings />
             <WorkspacePane key={reload} />
           </>
+        ) : section === 'mcp' ? (
+          <McpPane />
         ) : section === 'plugins' ? (
           // A preset or a voice installed or uninstalled: the providers' presets and the voices are read again.
           <PluginsPane

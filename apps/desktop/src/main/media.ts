@@ -341,16 +341,20 @@ export function describeFind(f: MediaFind, n: number): string {
   return `${n}. ${f.id}\n   ${f.title}${size}${length} · ${f.licence.name}${terms} · by ${f.author} · ${f.source}${f.about ? `\n   ${f.about}` : ''}`;
 }
 
+/** How a film draws or plays a file in media/: the lines the agent writes. */
+export function howToUse(file: string, kind: MediaKind): string[] {
+  const name = file.replace(/^media\//, '').replace(/\.[a-z0-9]+$/, '').replace(/-/g, '_').replace(/^(\d)/, '_$1');
+  return kind === 'image'
+    ? [`import ${name} from './${file}';`, `<img src={${name}} … />`]
+    : kind === 'video'
+      ? [`import ${name} from './${file}';`, `<Video src={${name}} />`]
+      : [`<Sound src="${file}" … />`];
+}
+
 /** What use_media and oms media use say about a taken file: how to draw or play it, and how to credit it. */
 export function takenReport(taken: { file: string; credit: Credit; find: MediaFind }): string[] {
   const { file, credit, find } = taken;
-  const name = file.replace(/^media\//, '').replace(/\.[a-z0-9]+$/, '').replace(/-/g, '_').replace(/^(\d)/, '_$1');
-  const use =
-    find.kind === 'image'
-      ? [`import ${name} from './${file}';`, `<img src={${name}} … />`]
-      : find.kind === 'video'
-        ? [`import ${name} from './${file}';`, `<Video src={${name}} />`]
-        : [`<Sound src="${file}" … />`];
+  const use = howToUse(file, find.kind);
   return [
     `Took ${file} (${credit.licence}${credit.changes ? `; ${credit.changes}` : ''}), its credit kept in ${CREDITS}.`,
     ...use,

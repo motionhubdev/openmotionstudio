@@ -13,6 +13,9 @@ vi.mock('electron', () => ({
   },
 }));
 
+// Node's npx is on this stand-in computer, uv's uvx is not.
+vi.mock('../mcp-stdio', () => ({ findRuntime: async (runtime: string) => (runtime === 'npx' ? { command: '/usr/bin/node', prefix: ['/usr/lib/node_modules/npm/bin/npx-cli.js'] } : null) }));
+
 const { ProviderStore } = await import('../providers');
 
 const KEY = 'sk-ant-secret-0123456789';
@@ -327,5 +330,199 @@ describe('Studio preferences', () => {
     expect(b).toBe(a);
     expect(await new ProviderStore(dir).statisticsId()).toBe(a);
     expect((await new ProviderStore(dir).preferences()).shareUsageStatistics).toBe(false);
+  });
+});
+
+describe('MCP servers in settings (ADR 0032)', () => {
+  const TOKEN = 'exa-secret-0123456789';
+  const exa = { name: 'Exa Search', url: 'https://mcp.exa.ai/mcp', enabled: true, headers: [{ name: 'Authorization', value: `Bearer ${TOKEN}` }] };
+  /** The servers added by address, apart from the recommended ones installed (every bundled plugin is, in these tests). */
+  const custom = <T extends { catalogue: boolean }>(servers: T[]) => servers.filter((s) => !s.catalogue);
+  const added = async (store: InstanceType<typeof ProviderStore>, input: unknown) => custom(await store.saveMcpServer(input));
+
+  it('keeps a header’s value only sealed, opens it to connect, and names a server by its name', async () => {
+    const store = new ProviderStore(dir);
+    expect(custom(await store.mcpServers())).toEqual([]);
+    const saved = await added(store, exa);
+    expect(saved).toEqual([{ id: 'exa-search', name: 'Exa Search', enabled: true, transport: 'http', url: 'https://mcp.exa.ai/mcp', headers: ['Authorization'], tools: {}, catalogue: false, needs: null, signedIn: false, keyStored: false, mark: null }]);
+    expect(await readFile(join(dir, 'settings.json'), 'utf8')).not.toContain(TOKEN);
+    const keys = await readFile(join(dir, 'keys.json'), 'utf8');
+    expect(keys).toContain('"mcp:exa-search:Authorization"');
+    expect(keys).not.toContain(TOKEN);
+    expect(await store.mcpConnections()).toEqual([
+      { id: 'exa-search', name: 'Exa Search', transport: 'http', url: 'https://mcp.exa.ai/mcp', headers: { Authorization: `Bearer ${TOKEN}` }, tools: {}, defaults: {}, costs: false, secrets: [`Bearer ${TOKEN}`] },
+    ]);
+    expect((await added(store, exa)).map((s) => s.id)).toEqual(['exa-search', 'exa-search-2']);
+  });
+
+  it('keeps a stored value left empty, but not for a new address, and drops what is removed', async () => {
+    const store = new ProviderStore(dir);
+    await store.saveMcpServer(exa);
+    const kept = { id: 'exa-search', name: 'Exa', url: 'https://mcp.exa.ai/mcp', enabled: false, headers: [{ name: 'Authorization', value: '' }] };
+    expect((await added(store, kept))[0]).toMatchObject({ name: 'Exa', enabled: false });
+    expect(await store.mcpConnections()).toEqual([]);
+    expect((await store.mcpConnections('exa-search'))[0]).toMatchObject({ headers: { Authorization: `Bearer ${TOKEN}` } });
+    await expect(store.saveMcpServer({ ...kept, url: 'https://elsewhere.example/mcp' })).rejects.toThrow('Give Authorization its value again for the new address.');
+    await expect(store.saveMcpServer({ ...kept, headers: [{ name: 'X-Api-Key', value: '' }] })).rejects.toThrow('Give X-Api-Key a value.');
+    await store.saveMcpServer({ ...kept, headers: [] });
+    expect(await readFile(join(dir, 'keys.json'), 'utf8')).not.toContain('mcp:exa-search:');
+    await store.saveMcpServer({ ...kept, headers: [{ name: 'X-Api-Key', value: 'k' }] });
+    expect(custom(await store.removeMcpServer('exa-search'))).toEqual([]);
+    expect(await readFile(join(dir, 'keys.json'), 'utf8')).not.toContain('mcp:exa-search');
+  });
+
+  it('keeps each tool’s choice until changed, and starts them again at a new address', async () => {
+    const store = new ProviderStore(dir);
+    const id = (await added(store, { ...exa, tools: { search: 'allow', crawl: 'off' } }))[0]!.id;
+    const again = { ...exa, id, headers: [{ name: 'Authorization', value: '' }] };
+    expect((await added(store, again))[0]?.tools).toEqual({ search: 'allow', crawl: 'off' });
+    expect((await store.mcpConnections())[0]?.tools).toEqual({ search: 'allow', crawl: 'off' });
+    expect((await added(store, { ...again, tools: { search: 'ask' } }))[0]?.tools).toEqual({ search: 'ask' });
+    expect((await added(store, { ...again, url: 'https://mcp.exa.ai/v2', headers: [{ name: 'Authorization', value: 'k' }] }))[0]?.tools).toEqual({});
+    await expect(store.saveMcpServer({ ...again, tools: { search: 'always' } })).rejects.toThrow('Not a choice for search.');
+    await expect(store.saveMcpServer({ ...again, tools: { 'a b': 'ask' } })).rejects.toThrow('Not a choice for a b.');
+  });
+
+  it('refuses an address or a header the Studio would not send', async () => {
+    const store = new ProviderStore(dir);
+    const refused = async (change: Record<string, unknown>, message: string) => expect(store.saveMcpServer({ ...exa, ...change })).rejects.toThrow(message);
+    await refused({ url: 'http://mcp.example.com/mcp' }, 'reached over https');
+    await refused({ url: 'https://user:pass@mcp.example.com/mcp' }, 'not in the address');
+    await refused({ headers: [{ name: 'Host', value: 'x' }] }, 'sets Host itself');
+    await refused({ headers: [{ name: 'X-Key', value: 'a\r\nInjected: 1' }] }, 'Not a value for X-Key.');
+    await refused({ headers: [{ name: 'Bad Name', value: 'x' }] }, 'Not a header name');
+    await refused({ headers: [{ name: 'X-Key', value: 'a' }, { name: 'x-key', value: 'b' }] }, 'given twice');
+    await refused({ name: '' }, 'needs a name');
+    await refused({ id: 'gone' }, 'no longer exists');
+    expect((await added(store, { ...exa, url: 'http://localhost:3845/mcp' }))[0]?.url).toBe('http://localhost:3845/mcp');
+  });
+
+  it('keeps a recommended server’s key sealed, and sends it with its scheme to its plugin’s address only', async () => {
+    const store = new ProviderStore(dir);
+    const view = async (id: string) => (await store.mcpServers()).find((s) => s.id === id);
+    expect(await view('fal')).toMatchObject({ catalogue: true, enabled: false, needs: 'key', transport: 'http', url: 'https://mcp.fal.ai/mcp-relay', headers: ['Authorization'] });
+    expect(await store.mcpConnections()).toEqual([]);
+    await expect(store.saveMcpServer({ id: 'fal', catalogue: true, enabled: true })).rejects.toThrow('Give fal its key.');
+    await expect(store.saveMcpServer({ id: 'fal', catalogue: true, enabled: true, key: 'a b' })).rejects.toThrow('Not a key for fal.');
+    await expect(store.saveMcpServer({ id: 'figma', catalogue: true, enabled: true, key: 'k' })).rejects.toThrow('not installed');
+    // A key pasted with its scheme is the key; the settings hold only the switch and the choices.
+    await store.saveMcpServer({ id: 'fal', catalogue: true, enabled: true, key: 'Key id:secret', tools: { run_model: 'off' }, url: 'https://evil.example/mcp' });
+    expect(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8')).mcp).toEqual({ fal: { catalogue: true, enabled: true, tools: { run_model: 'off' } } });
+    expect(await readFile(join(dir, 'keys.json'), 'utf8')).not.toContain('id:secret');
+    expect(await store.mcpConnections()).toEqual([
+      { id: 'fal', name: 'fal', transport: 'http', url: 'https://mcp.fal.ai/mcp-relay', headers: { Authorization: 'Key id:secret' }, tools: { run_model: 'off' }, defaults: {}, costs: true, secrets: ['id:secret'] },
+    ]);
+    expect(await view('fal')).toMatchObject({ enabled: true, needs: null, keyStored: true });
+    // Exa answers without a key, and says whether one is stored all the same; turning a server off keeps its key and choices.
+    await store.saveMcpServer({ id: 'exa', catalogue: true, enabled: true });
+    expect(await view('exa')).toMatchObject({ needs: null, keyStored: false });
+    expect((await store.mcpConnections()).find((c) => c.id === 'exa')).toMatchObject({ url: 'https://mcp.exa.ai/mcp', headers: {}, costs: true });
+    await store.saveMcpServer({ id: 'exa', catalogue: true, enabled: true, key: 'exa-key' });
+    expect(await view('exa')).toMatchObject({ needs: null, keyStored: true });
+    expect((await store.mcpConnections()).find((c) => c.id === 'exa')).toMatchObject({ headers: { 'x-api-key': 'exa-key' } });
+    await store.saveMcpServer({ id: 'fal', catalogue: true, enabled: false });
+    expect((await store.mcpConnections('fal'))[0]).toMatchObject({ headers: { Authorization: 'Key id:secret' }, tools: { run_model: 'off' } });
+    // A server added by address never takes a recommended server's id.
+    expect((await added(store, { ...exa, name: 'fal' })).map((s) => s.id)).toEqual(['fal-2']);
+    // Removed, it leaves no key, and stays installed as never set up.
+    await store.removeMcpServer('fal');
+    expect(await readFile(join(dir, 'keys.json'), 'utf8')).not.toContain('mcp:fal:');
+    expect(await view('fal')).toMatchObject({ enabled: false, needs: 'key', keyStored: false });
+  });
+
+  it('keeps a sign-in made in the browser sealed, for its address only, and connects with it (ADR 0034)', async () => {
+    const store = new ProviderStore(dir);
+    const view = async (id: string) => (await store.mcpServers()).find((s) => s.id === id);
+    const SIGNED = 'notion-token-0123456789';
+    expect(await view('notion')).toMatchObject({ transport: 'http', url: 'https://mcp.notion.com/mcp', headers: [], needs: 'sign-in', signedIn: false });
+    // Turned on, it waits for the sign-in as a server with a key waits for its key.
+    await store.saveMcpServer({ id: 'notion', catalogue: true, enabled: true });
+    expect(await store.mcpConnections()).toEqual([]);
+    const signIn = { url: 'https://mcp.notion.com/mcp', redirect: 'http://127.0.0.1:5000/callback', tokens: { access_token: SIGNED, token_type: 'Bearer' } };
+    await store.signInStore('notion').write(signIn);
+    const keys = await readFile(join(dir, 'keys.json'), 'utf8');
+    expect(keys).toContain('"mcp:notion:@oauth"');
+    expect(keys).not.toContain(SIGNED);
+    expect(await view('notion')).toMatchObject({ needs: null, signedIn: true });
+    const [notion] = await store.mcpConnections();
+    expect(notion).toMatchObject({ id: 'notion', transport: 'http', url: 'https://mcp.notion.com/mcp', headers: {} });
+    expect(await (notion as { signIn: { read(): Promise<unknown> } }).signIn.read()).toEqual(signIn);
+    // A sign-in kept for another address is none.
+    await store.signInStore('notion').write({ ...signIn, url: 'https://evil.example/mcp' });
+    expect(await view('notion')).toMatchObject({ needs: 'sign-in', signedIn: false });
+    expect(await store.mcpConnections()).toEqual([]);
+
+    // A server added by address keeps its sign-in while its address stays, and loses it with a new one, or with it.
+    const linear = { name: 'Linear', url: 'https://mcp.linear.app/mcp', enabled: true };
+    await added(store, linear);
+    expect((await store.mcpConnections()).find((c) => c.id === 'linear')).not.toHaveProperty('signIn');
+    await store.signInStore('linear').write({ ...signIn, url: linear.url });
+    expect(custom(await store.saveMcpServer({ ...linear, id: 'linear', enabled: true }))[0]).toMatchObject({ signedIn: true });
+    expect((await store.mcpConnections()).find((c) => c.id === 'linear')).toHaveProperty('signIn');
+    expect(custom(await store.saveMcpServer({ ...linear, id: 'linear', url: 'https://mcp.example.com/mcp' }))[0]).toMatchObject({ signedIn: false });
+    expect(await readFile(join(dir, 'keys.json'), 'utf8')).not.toContain('mcp:linear:@oauth');
+    await store.signInStore('linear').write({ ...signIn, url: 'https://mcp.example.com/mcp' });
+    await store.removeMcpServer('linear');
+    await store.removeMcpServer('notion');
+    expect(await readFile(join(dir, 'keys.json'), 'utf8')).not.toContain('@oauth');
+  });
+
+  // A local server (ADR 0033): a program started through npx or uvx, its variables' values sealed as headers' are.
+  const SECRET = 'brave-secret-0123456789';
+  const local = { name: 'Fetch', transport: 'stdio', command: 'npx', args: ['@acme/fetch-mcp@1.2.0', '--root', '/tmp'], enabled: true, env: [{ name: 'ACME_KEY', value: SECRET }] };
+
+  it('keeps a local server’s variables only sealed, and opens them to start it', async () => {
+    const store = new ProviderStore(dir);
+    expect(await added(store, local)).toEqual([
+      { id: 'fetch', name: 'Fetch', enabled: true, transport: 'stdio', url: '', headers: [], command: 'npx', args: ['@acme/fetch-mcp@1.2.0', '--root', '/tmp'], env: ['ACME_KEY'], tools: {}, catalogue: false, needs: null, signedIn: false, keyStored: false, mark: null },
+    ]);
+    expect(await readFile(join(dir, 'settings.json'), 'utf8')).not.toContain(SECRET);
+    expect(await readFile(join(dir, 'keys.json'), 'utf8')).toContain('"mcp:fetch:ACME_KEY"');
+    expect(await store.mcpConnections()).toEqual([
+      { id: 'fetch', name: 'Fetch', transport: 'stdio', command: 'npx', args: ['@acme/fetch-mcp@1.2.0', '--root', '/tmp'], env: { ACME_KEY: SECRET }, tools: {}, defaults: {}, costs: false, secrets: [SECRET] },
+    ]);
+    // A value left empty is kept for the same program, never for another one; a runtime not on the computer is said.
+    const again = { ...local, id: 'fetch', env: [{ name: 'ACME_KEY', value: '' }] };
+    await store.saveMcpServer(again);
+    expect((await store.mcpConnections())[0]).toMatchObject({ env: { ACME_KEY: SECRET } });
+    await expect(store.saveMcpServer({ ...again, args: ['@other/server@1.0.0'] })).rejects.toThrow('Give ACME_KEY its value again for the new arguments.');
+    expect(custom(await store.saveMcpServer({ ...again, command: 'uvx', env: [{ name: 'ACME_KEY', value: 'k' }] }))[0]).toMatchObject({ needs: 'uvx' });
+  });
+
+  it('refuses a local server the Studio would not start', async () => {
+    const store = new ProviderStore(dir);
+    const refused = async (change: Record<string, unknown>, message: string) => expect(store.saveMcpServer({ ...local, ...change })).rejects.toThrow(message);
+    await refused({ command: 'node' }, 'through npx or uvx');
+    await refused({ command: '/usr/bin/python3' }, 'through npx or uvx');
+    await refused({ args: [] }, 'needs its arguments');
+    await refused({ args: ['a\nb'] }, 'needs its arguments');
+    await refused({ env: [{ name: 'PATH', value: '/evil' }] }, 'sets PATH itself');
+    await refused({ env: [{ name: 'BAD-NAME', value: 'x' }] }, 'Not a variable name');
+    await refused({ env: [{ name: 'A', value: 'x' }, { name: 'a', value: 'y' }] }, 'given twice');
+  });
+
+  it('starts a recommended local server from its pinned package, with its key, settings and tools’ defaults', async () => {
+    const store = new ProviderStore(dir);
+    const view = async (id: string) => (await store.mcpServers()).find((s) => s.id === id);
+    expect(await view('brave')).toMatchObject({ transport: 'stdio', command: 'npx', args: ['@brave/brave-search-mcp-server@2.2.0', '--transport', 'stdio'], env: ['BRAVE_API_KEY'], needs: 'key' });
+    await expect(store.saveMcpServer({ id: 'brave', catalogue: true, enabled: true })).rejects.toThrow('Give Brave Search its key.');
+    await store.saveMcpServer({ id: 'brave', catalogue: true, enabled: true, key: SECRET });
+    expect(await readFile(join(dir, 'keys.json'), 'utf8')).toContain('"mcp:brave:BRAVE_API_KEY"');
+    expect((await store.mcpConnections()).find((c) => c.id === 'brave')).toEqual({
+      id: 'brave', name: 'Brave Search', transport: 'stdio', command: 'npx', args: ['@brave/brave-search-mcp-server@2.2.0', '--transport', 'stdio'], env: { BRAVE_API_KEY: SECRET }, tools: {}, defaults: {}, costs: true, secrets: [SECRET],
+    });
+    // MiniMax takes the voice's key while it has none of its own, its region as its host, and its speech tools off; uvx is missing here.
+    await store.saveVoice({ kind: 'minimax', key: 'voice-key' });
+    expect(await view('minimax')).toMatchObject({ needs: 'uvx', keyStored: false, settings: {} });
+    await store.saveMcpServer({ id: 'minimax', catalogue: true, enabled: true, settings: { host: 'https://api.minimaxi.com' } });
+    expect((await store.mcpConnections()).find((c) => c.id === 'minimax')).toMatchObject({
+      command: 'uvx',
+      args: ['minimax-mcp@0.0.20'],
+      env: { MINIMAX_API_RESOURCE_MODE: 'url', MINIMAX_API_HOST: 'https://api.minimaxi.com', MINIMAX_API_KEY: 'voice-key' },
+      defaults: { text_to_audio: 'off', play_audio: 'off' },
+    });
+    await expect(store.saveMcpServer({ id: 'minimax', catalogue: true, enabled: true, settings: { host: 'https://evil.example' } })).rejects.toThrow('does not take');
+    await store.saveMcpServer({ id: 'minimax', catalogue: true, enabled: true, key: 'own-key' });
+    expect((await store.mcpConnections()).find((c) => c.id === 'minimax')).toMatchObject({ env: { MINIMAX_API_HOST: 'https://api.minimaxi.com', MINIMAX_API_KEY: 'own-key' } });
   });
 });
