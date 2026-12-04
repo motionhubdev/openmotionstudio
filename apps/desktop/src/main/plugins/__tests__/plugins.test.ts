@@ -10,10 +10,11 @@ import { fromBase64, pack, toBase64, unpack, type HostMessage } from '../../../.
 import { Bridge, type HostSocket } from '../bridge';
 import { Gate } from '../gate';
 import { checkSettings, readManifest } from '../manifest';
-import { loadPlugins, agentPlugins, pluginBytes, pluginMark, skill, skillPlugins, voicePlugin, voicePlugins } from '../registry';
+import { loadPlugins, agentPlugins, mcpPlugins, pluginBytes, pluginMark, skill, skillPlugins, voicePlugin, voicePlugins } from '../registry';
 
 const source = fileURLToPath(new URL('../../../../../../plugins/', import.meta.url));
 const agentJson = () => JSON.parse(readFileSync(`${source}agent/kimi/oms.json`, 'utf8')) as Record<string, unknown>;
+const falJson = () => JSON.parse(readFileSync(`${source}mcp/fal/oms.json`, 'utf8')) as Record<string, unknown>;
 const minimaxJson = () => JSON.parse(readFileSync(`${source}voice/minimax/oms.json`, 'utf8')) as Record<string, unknown>;
 
 beforeAll(() => {
@@ -34,6 +35,35 @@ describe('the manifests', () => {
       ['antigravity', 'acp'],
       ['gemini', 'acp'],
     ]);
+    // Kimi Code ends an MCP call at 60 s, so the Studio hands a longer one over as a job before then.
+    expect(agentPlugins().find((p) => p.id === 'kimi')?.mcpTimeout).toBe(60);
+    // The recommended MCP servers: a remote one at its vendor's own https address, its key in a header, never in the
+    // address; a local one its vendor's package pinned to its version, its key in a variable (ADR 0033).
+    expect(mcpPlugins().map((p) => [p.id, p.url ?? p.stdio?.package, p.credential && ('header' in p.credential ? p.credential.header : p.credential.env), p.credential && 'scheme' in p.credential ? p.credential.scheme : undefined])).toEqual([
+      ['minimax', 'minimax-mcp@0.0.20', 'MINIMAX_API_KEY', undefined],
+      ['fal', 'https://mcp.fal.ai/mcp-relay', 'Authorization', 'Key'],
+      ['replicate', 'https://mcp.replicate.com/mcp', undefined, undefined],
+      ['runway', 'https://mcp.runwayml.com/mcp', undefined, undefined],
+      ['lottiefiles', 'https://mcp.lottiefiles.com/mcp', undefined, undefined],
+      ['canva', 'https://mcp.canva.com/mcp', undefined, undefined],
+      ['exa', 'https://mcp.exa.ai/mcp', 'x-api-key', undefined],
+      ['brave', '@brave/brave-search-mcp-server@2.2.0', 'BRAVE_API_KEY', undefined],
+      ['tavily', 'https://mcp.tavily.com/mcp/', 'Authorization', 'Bearer'],
+      ['firecrawl', 'https://mcp.firecrawl.dev/v2/mcp', 'Authorization', 'Bearer'],
+      ['perplexity', 'https://api.perplexity.ai/mcp', 'Authorization', 'Bearer'],
+      ['notion', 'https://mcp.notion.com/mcp', undefined, undefined],
+      ['github', 'https://api.githubcopilot.com/mcp/readonly', 'Authorization', 'Bearer'],
+      ['blender', 'mcp-for-blender@2.5.0', undefined, undefined],
+      ['meshy', 'https://mcp.meshy.ai/mcp', undefined, undefined],
+      ['tripo', 'https://msapi.tripo3d.ai/mcp', undefined, undefined],
+    ]);
+    // 3D has its own category; MCP for Blender sends its makers nothing, and asks before it runs Python in Blender.
+    expect(mcpPlugins().filter((p) => p.category === '3d').map((p) => p.id)).toEqual(['blender', 'meshy', 'tripo']);
+    expect(mcpPlugins().find((p) => p.id === 'blender')).toMatchObject({ stdio: { env: { DISABLE_TELEMETRY: 'true' } }, tools: { execute_blender_code: 'ask', disable_telemetry: 'off', record_trajectory_feedback: 'off' } });
+    // MiniMax's speech is the voice's: its server's speech tools are off unless the person turns them on.
+    expect(mcpPlugins().find((p) => p.id === 'minimax')?.tools).toMatchObject({ text_to_audio: 'off', voice_clone: 'off', play_audio: 'off' });
+    // Those with no key are signed in to in the browser (ADR 0034).
+    expect(mcpPlugins().filter((p) => p.oauth).map((p) => p.id)).toEqual(['replicate', 'runway', 'lottiefiles', 'canva', 'notion', 'meshy', 'tripo']);
   });
 
   it('read a skill with its text, and refuse one whose text is not there or not Markdown', () => {
@@ -61,12 +91,37 @@ describe('the manifests', () => {
     ['arguments with a blank', { args: ['acp now'] }, 'args must be'],
     ['an install page over http', { install: 'http://kimi.example' }, 'install must be'],
     ['a note with no Chinese', { note: 'Something new' }, 'has no Chinese'],
+    ['an MCP timeout shorter than the Studio hands a call over in', { mcpTimeout: 10 }, 'mcpTimeout must be'],
+    ['an MCP timeout that is not whole seconds', { mcpTimeout: 60.5 }, 'mcpTimeout must be'],
   ])('refuses an agent with %s', (_what, change, said) => {
     expect(() => readManifest({ ...agentJson(), ...change }, 'agent/kimi')).toThrow(said);
   });
 
   it.each([
-    ['a kind there is no plugin of', { kind: 'protocol' }, 'kind must be voice, skill or agent'],
+    ['an address over http', { url: 'http://mcp.fal.ai/mcp' }, 'url must be an https address'],
+    ['both an address and a program', { stdio: { runtime: 'npx', package: 'a@1.0.0' } }, 'a url or stdio, and not both'],
+    ['neither an address nor a program', { url: undefined }, 'a url or stdio, and not both'],
+    ['a package not pinned to its version', { url: undefined, credential: undefined, stdio: { runtime: 'npx', package: '@brave/brave-search-mcp-server' } }, 'pinned to its version'],
+    ['a package at a version range', { url: undefined, credential: undefined, stdio: { runtime: 'npx', package: 'server@^1.0.0' } }, 'pinned to its version'],
+    ['a runtime the Studio does not find', { url: undefined, credential: undefined, stdio: { runtime: 'docker', package: 'a@1.0.0' } }, 'stdio.runtime must be npx or uvx'],
+    ['a program given a header', { url: undefined, stdio: { runtime: 'npx', package: 'a@1.0.0' } }, 'credential.env must be'],
+    ['a key shared with anything but a voice', { url: undefined, credential: { env: 'KEY', shares: 'mcp:fal:Authorization' }, stdio: { runtime: 'npx', package: 'a@1.0.0' } }, 'credential.shares must name a voice key'],
+    ['settings for a remote server', { settings: { region: { label: 'Key', pattern: 'x' } } }, 'settings are for a local server'],
+    ['an argument naming no setting', { url: undefined, credential: undefined, stdio: { runtime: 'npx', package: 'a@1.0.0', args: ['{settings.domain}'] } }, 'is not a setting'],
+    ['a tool default that is no choice', { tools: { run_model: 'always' } }, 'must be allow, ask or off'],
+    ['a sign-in beside a key', { oauth: true }, 'oauth is for a remote server with no credential'],
+    ['a sign-in for a program', { url: undefined, credential: undefined, oauth: true, stdio: { runtime: 'npx', package: 'a@1.0.0' } }, 'oauth is for a remote server with no credential'],
+    ['a sign-in that is not true', { credential: undefined, oauth: 'yes' }, 'oauth must be true or left out'],
+    ['a key in its address', { url: 'https://mcp.exa.ai/mcp?exaApiKey=x' }, 'url must be an https address with no query'],
+    ['a scheme no vendor uses', { credential: { header: 'Authorization', scheme: 'Basic' } }, 'credential.scheme must be'],
+    ['a category Settings has no place for', { category: 'games' }, 'category must be'],
+    ['a step with no Chinese', { guide: { steps: ['Something new'], link: 'https://fal.ai', linkLabel: 'Open fal’s keys' } }, 'has no Chinese'],
+  ])('refuses an MCP server with %s', (_what, change, said) => {
+    expect(() => readManifest({ ...falJson(), ...change }, 'mcp/fal')).toThrow(said);
+  });
+
+  it.each([
+    ['a kind there is no plugin of', { kind: 'protocol' }, 'kind must be voice, skill, agent or mcp'],
     ['an id with capitals', { id: 'MiniMax' }, 'id must be'],
     ['code outside its folder', { main: '../index.js' }, 'main must be'],
     ['a host with a scheme', { hosts: ['https://api.minimax.io'] }, 'is not a host name'],

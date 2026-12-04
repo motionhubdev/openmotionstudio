@@ -28,6 +28,7 @@ import {
   Sun,
   Volume2,
   VolumeX,
+  Plug,
   Puzzle,
 } from 'lucide-react';
 import { MAX_BRIEF } from '../../shared/api';
@@ -44,7 +45,7 @@ import { timecode } from './preview';
 
 type Page = 'home' | 'projects' | 'templates' | 'help';
 /** Each section's icon in Home's sidebar. */
-const SECTION_ICONS = { general: SlidersHorizontal, models: Cpu, agents: TerminalSquare, voices: Mic, plugins: Puzzle } as const;
+const SECTION_ICONS = { general: SlidersHorizontal, models: Cpu, agents: TerminalSquare, voices: Mic, mcp: Plug, plugins: Puzzle } as const;
 
 /**
  * Each template's film as the Studio's own export drew it, and its poster frame (scripts/render-templates.mjs, run by

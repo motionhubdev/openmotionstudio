@@ -1,0 +1,33 @@
+{
+  "manifest": 0,
+  "kind": "mcp",
+  "id": "meshy",
+  "version": "1.0.0",
+  "name": "Meshy",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#000000"
+  },
+  "note": "3D models from text or a picture, textured, rigged and animated",
+  "order": 64,
+  "category": "3d",
+  "url": "https://mcp.meshy.ai/mcp",
+  "oauth": true,
+  "costs": true,
+  "guide": {
+    "steps": [
+      "Sign in with your Meshy account in the browser: the Studio keeps the sign-in in this computer’s keychain, never a password.",
+      "Models are made on your Meshy account and spend its credits."
+    ],
+    "link": "https://github.com/meshy-dev/meshy-mcp-server",
+    "linkLabel": "Read about Meshy’s MCP server"
+  },
+  "translations": {
+    "zh": {
+      "3D models from text or a picture, textured, rigged and animated": "根据文字或图片生成 3D 模型，并完成贴图、绑定与动画",
+      "Sign in with your Meshy account in the browser: the Studio keeps the sign-in in this computer’s keychain, never a password.": "在浏览器中用你的 Meshy 账户登录：OpenMotionStudio 只把登录凭据保存在本机钥匙串中，从不保存密码。",
+      "Models are made on your Meshy account and spend its credits.": "模型在你的 Meshy 账户上生成，会消耗该账户的积分。",
+      "Read about Meshy’s MCP server": "了解 Meshy 的 MCP 服务"
+    }
+  }
+}

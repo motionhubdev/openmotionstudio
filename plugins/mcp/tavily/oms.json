@@ -1,0 +1,36 @@
+{
+  "manifest": 0,
+  "kind": "mcp",
+  "id": "tavily",
+  "version": "1.0.0",
+  "name": "Tavily",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#FE363B"
+  },
+  "note": "Web search, extraction and crawling for research",
+  "order": 30,
+  "category": "research",
+  "url": "https://mcp.tavily.com/mcp/",
+  "credential": {
+    "header": "Authorization",
+    "scheme": "Bearer"
+  },
+  "costs": true,
+  "guide": {
+    "steps": [
+      "Sign in to Tavily and copy your API key from the overview.",
+      "Each search or extraction uses your Tavily credits; the free plan comes with a monthly allowance."
+    ],
+    "link": "https://app.tavily.com",
+    "linkLabel": "Open Tavily"
+  },
+  "translations": {
+    "zh": {
+      "Web search, extraction and crawling for research": "用于调研的网页搜索、内容提取与抓取",
+      "Sign in to Tavily and copy your API key from the overview.": "登录 Tavily，在概览页复制你的 API 密钥。",
+      "Each search or extraction uses your Tavily credits; the free plan comes with a monthly allowance.": "每次搜索或提取都会消耗你的 Tavily 额度；免费套餐每月有一定额度。",
+      "Open Tavily": "打开 Tavily"
+    }
+  }
+}

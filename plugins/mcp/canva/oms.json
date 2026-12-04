@@ -1,0 +1,26 @@
+{
+  "manifest": 0,
+  "kind": "mcp",
+  "id": "canva",
+  "version": "1.0.0",
+  "name": "Canva",
+  "note": "Your Canva designs and brand assets",
+  "order": 18,
+  "category": "media",
+  "url": "https://mcp.canva.com/mcp",
+  "oauth": true,
+  "guide": {
+    "steps": [
+      "Sign in with your Canva account in the browser: the Studio keeps the sign-in in this computer’s keychain, never a password."
+    ],
+    "link": "https://www.canva.com/",
+    "linkLabel": "Open Canva"
+  },
+  "translations": {
+    "zh": {
+      "Your Canva designs and brand assets": "你的 Canva 设计与品牌素材",
+      "Sign in with your Canva account in the browser: the Studio keeps the sign-in in this computer’s keychain, never a password.": "在浏览器中用你的 Canva 账户登录：OpenMotionStudio 只把登录凭据保存在本机钥匙串中，从不保存密码。",
+      "Open Canva": "打开 Canva"
+    }
+  }
+}

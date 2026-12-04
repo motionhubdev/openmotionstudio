@@ -99,6 +99,18 @@ export class PluginInstalls {
       translations: 'translations' in manifest ? manifest.translations.zh : {},
       // Drawn from the catalogue's copy: a plugin not installed shows its mark too.
       mark: markOf(manifest, files),
+      ...(manifest.kind === 'mcp'
+        ? {
+            mcp: {
+              category: manifest.category,
+              costs: manifest.costs === true,
+              key: manifest.oauth ? 'sign-in' : !manifest.credential ? 'none' : manifest.credential.optional ? 'optional' : 'required',
+              ...(manifest.stdio ? { local: manifest.stdio.runtime } : {}),
+              ...(manifest.settings ? { settings: manifest.settings } : {}),
+              ...manifest.guide,
+            },
+          }
+        : {}),
     }));
   }
 
@@ -211,6 +223,9 @@ export class PluginInstalls {
 }
 
 let shared: PluginInstalls | null = null;
+
+/** The ids of the MCP servers the catalogue recommends, installed or not: no custom server takes one. */
+export const mcpOfferIds = (): string[] => (shared ? shared.listing().filter((p) => p.kind === 'mcp').map((p) => p.id) : []);
 
 /** The installs this Studio runs with, set at start (index.ts). */
 export function useInstalls(next: PluginInstalls): void {

@@ -1,0 +1,36 @@
+{
+  "manifest": 0,
+  "kind": "mcp",
+  "id": "fal",
+  "version": "1.0.0",
+  "name": "fal",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#EC0648"
+  },
+  "note": "Video and image models, Seedance, Kling, Veo and Flux among them",
+  "order": 10,
+  "category": "media",
+  "url": "https://mcp.fal.ai/mcp-relay",
+  "credential": {
+    "header": "Authorization",
+    "scheme": "Key"
+  },
+  "costs": true,
+  "guide": {
+    "steps": [
+      "Sign in to fal and create an API key in your dashboard, under Keys.",
+      "Paste the whole key, its id and secret with the colon between them. A model run is paid from your fal credits."
+    ],
+    "link": "https://fal.ai/dashboard/keys",
+    "linkLabel": "Open fal’s keys"
+  },
+  "translations": {
+    "zh": {
+      "Video and image models, Seedance, Kling, Veo and Flux among them": "视频与图像模型，包括 Seedance、Kling、Veo 和 Flux",
+      "Sign in to fal and create an API key in your dashboard, under Keys.": "登录 fal，在控制台的 Keys 中创建 API 密钥。",
+      "Paste the whole key, its id and secret with the colon between them. A model run is paid from your fal credits.": "粘贴完整的密钥，即 ID 和 Secret 以及中间的冒号。每次运行模型都会消耗你的 fal 额度。",
+      "Open fal’s keys": "打开 fal 密钥页面"
+    }
+  }
+}

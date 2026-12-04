@@ -98,7 +98,9 @@ The shape is [`docs/tech/architecture.md`](docs/tech/architecture.md). What ever
   agent speaking the Agent Client Protocol, as `kimi` or `agy`), found where its vendor installs it (never along PATH
   or in a project), driven through a protocol the Studio has built in, with nothing fetched or bundled for it and never
   with their credentials in the Studio's hands ([ADR 0008](docs/adr/0008-the-persons-own-coding-agent.md),
-  [ADR 0030](docs/adr/0030-a-coding-agent-is-a-plugin-on-a-protocol-the-studio-speaks.md)).
+  [ADR 0030](docs/adr/0030-a-coding-agent-is-a-plugin-on-a-protocol-the-studio-speaks.md)); and a local MCP server the
+  person added or installed, started through their own `npx` or `uvx`, found the same way, with a declared environment
+  and never in a project ([ADR 0033](docs/adr/0033-a-local-mcp-server-runs-through-a-runtime-the-person-installed.md)).
 - **The motion format is motionhub's**, specified in `github.com/motionhubdev/motionhub`; a change to it lands there
   first. A project keeps its motions as `@motionhub/cli` does (`motions/@<scope>/<slug>/` and `motions.lock.json`), and
   the Studio never changes a copy taken from the hub.

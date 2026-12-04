@@ -733,6 +733,8 @@ export function Assistant({
   /** The phases the running turn has been through, ticked in the progress row. */
   const [seen, setSeen] = useState<Set<Phase>>(new Set(['thinking']));
   const [elapsed, setElapsed] = useState(0);
+  /** A call to one of the person's MCP servers under way, and what it last reported. */
+  const [calling, setCalling] = useState<Extract<AgentEvent, { type: 'progress' }> | null>(null);
   useEffect(() => {
     if (!working) return;
     const start = Date.now();
@@ -780,7 +782,11 @@ export function Assistant({
       events++;
       const before = filmAtSend.current;
       setItems((current) => apply(current, event, before));
-      if (event.type === 'end') setWorking(false);
+      if (event.type === 'end') {
+        setWorking(false);
+        setCalling(null);
+      }
+      if (event.type === 'progress') setCalling(event.label ? event : null);
       if (event.type === 'phase') {
         setPhase(event.phase);
         setSeen((now) => (now.has(event.phase) ? now : new Set(now).add(event.phase)));
@@ -1181,7 +1187,7 @@ export function Assistant({
               <div key={approval.id} className={`approval-card${answer === 'deny' ? ' denied' : ''}`} role="group" aria-label={tr(approval.title)}>
                 <span className="eyebrow"><SystemMessage text={approval.title} /></span>
                 <pre>{approval.detail}</pre>
-                {approval.reason && <p>{approval.reason}</p>}
+                {approval.reason && <p><SystemMessage text={approval.reason} /></p>}
                 {answered || !working ? (
                   <small>{answered ?? tr("Not answered: the turn ended")}</small>
                 ) : (
@@ -1297,6 +1303,13 @@ export function Assistant({
                 {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')}
               </span>
             </div>
+            {calling?.label && (
+              <p className="mcp-progress">
+                {tr('Waiting for {0}', { 0: calling.label })}
+                {calling.total ? ` · ${Math.min(100, Math.round(((calling.progress ?? 0) / calling.total) * 100))}%` : ''}
+                {calling.message ? ` · ${calling.message}` : ''}
+              </p>
+            )}
             {failing && failing.times >= 3 && (
               <p className="warning">
                 <AlertTriangle size={13} /> {failing.name} {tr("has failed")} {failing.times} {tr("times in a row. You can stop it and say what to try instead.")}

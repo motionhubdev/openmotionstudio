@@ -28,6 +28,18 @@ describe('a Claude Code session', () => {
     expect(claudeArgs('s', 'u', { id: 'abc', resume: true }, DEFAULTS)).toContain('--resume');
   });
 
+  it('relays the person’s MCP servers through the Studio’s, by id, and allows their tools: the Studio asks before each call', () => {
+    const args = claudeArgs('s', 'http://127.0.0.1:5/mcp/x', { id: 'abc', resume: false }, DEFAULTS, ['exa', 'my-tools']);
+    const after = (flag: string) => args[args.indexOf(flag) + 1];
+    expect(JSON.parse(after('--mcp-config')!).mcpServers).toEqual({
+      open_motion_studio: { type: 'http', url: 'http://127.0.0.1:5/mcp/x' },
+      exa: { type: 'http', url: 'http://127.0.0.1:5/mcp/x/exa' },
+      'my-tools': { type: 'http', url: 'http://127.0.0.1:5/mcp/x/my-tools' },
+    });
+    expect(after('--allowedTools')!.split(',')).toEqual(expect.arrayContaining(['mcp__exa', 'mcp__my-tools']));
+    expect(args.join(' ')).not.toContain('Authorization');
+  });
+
   it('starts on the model, effort, fallback and cap per turn the person chose', () => {
     const args = claudeArgs('s', 'u', { id: 'abc', resume: true }, { model: 'opus', effort: 'xhigh', fallbackModel: 'sonnet', budgetUsd: 0.5 });
     const after = (flag: string) => args[args.indexOf(flag) + 1];

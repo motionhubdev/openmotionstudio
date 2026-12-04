@@ -25,6 +25,7 @@ import { PluginInstalls, useInstalls } from './plugins/installs';
 import { agentPlugin } from './plugins/registry';
 import { usePluginHost } from './voice';
 import { count, useStatistics } from './statistics';
+import { mcpServers } from './mcp';
 
 // Chromium's graphics backend is selected before app readiness and applies to
 // every window: the UI and the film's preview (stills and exports are drawn in headless Chrome, ADR 0021).
@@ -186,7 +187,7 @@ function broadcast(event: typeof EVENTS.preferences | typeof EVENTS.settings, fr
 }
 const SETTINGS_CHANNELS: string[] = [
   CHANNELS.saveProvider, CHANNELS.removeProvider, CHANNELS.activateProvider, CHANNELS.saveAgentSettings, CHANNELS.saveVoice, CHANNELS.removeVoice,
-  CHANNELS.installPlugin, CHANNELS.uninstallPlugin,
+  CHANNELS.installPlugin, CHANNELS.uninstallPlugin, CHANNELS.saveMcpServer, CHANNELS.removeMcpServer, CHANNELS.signInMcpServer,
 ];
 
 function showHome(): void {
@@ -430,6 +431,8 @@ async function shutdown(exit: () => void): Promise<void> {
     }
     tray?.destroy();
     pluginHost.closeAll();
+    // A local MCP server's program ends with the Studio (ADR 0033).
+    await mcpServers().close();
   } catch (error) {
     logFailure('app.shutdown', error);
   }

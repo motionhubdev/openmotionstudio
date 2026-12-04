@@ -1,0 +1,30 @@
+{
+  "manifest": 0,
+  "kind": "mcp",
+  "id": "lottiefiles",
+  "version": "1.0.0",
+  "name": "LottieFiles",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#00DDB3"
+  },
+  "note": "Lottie animations to find and use in a film",
+  "order": 16,
+  "category": "media",
+  "url": "https://mcp.lottiefiles.com/mcp",
+  "oauth": true,
+  "guide": {
+    "steps": [
+      "Sign in with your LottieFiles account in the browser: the Studio keeps the sign-in in this computer’s keychain, never a password."
+    ],
+    "link": "https://lottiefiles.com/",
+    "linkLabel": "Open LottieFiles"
+  },
+  "translations": {
+    "zh": {
+      "Lottie animations to find and use in a film": "查找 Lottie 动画并用在影片中",
+      "Sign in with your LottieFiles account in the browser: the Studio keeps the sign-in in this computer’s keychain, never a password.": "在浏览器中用你的 LottieFiles 账户登录：OpenMotionStudio 只把登录凭据保存在本机钥匙串中，从不保存密码。",
+      "Open LottieFiles": "打开 LottieFiles"
+    }
+  }
+}

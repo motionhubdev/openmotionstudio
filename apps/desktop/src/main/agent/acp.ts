@@ -15,7 +15,7 @@ import type { Place } from './codex';
 import { AgentProblem, type Launch, agentEnv } from './harness';
 import { moment, question, summary } from './loop';
 import { type Params, Refused, RpcChild, RpcError } from './rpc';
-import { STUDIO_TOOLS } from './studio-mcp';
+import { RELAY_TOOLS, STUDIO_TOOLS } from './studio-mcp';
 
 /** The name the Studio's MCP server has in an ACP session. */
 export const ACP_STUDIO_SERVER = 'open_motion_studio';
@@ -119,9 +119,27 @@ export function studioTool(call: ToolCall): string | undefined {
   const words = [call.title, call.name]
     .filter((w): w is string => typeof w === 'string')
     .map((w) => w.replace(/^Run /, '').split(':')[0]!.trim());
-  return STUDIO_TOOLS.find((tool) =>
+  return [...STUDIO_TOOLS, ...RELAY_TOOLS].find((tool) =>
     words.some((w) => w === tool || w.endsWith(`${ACP_STUDIO_SERVER}_${tool}`) || w.endsWith(`${ACP_STUDIO_SERVER}__${tool}`)),
   );
+}
+
+/** A tool of one of the person's MCP servers, relayed by the Studio: its server's id and its name. */
+export interface RelayedTool {
+  server: string;
+  tool: string;
+}
+
+/**
+ * The relayed server's tool a call is to, if it is one: by its name bare (Kimi Code names it so) or as its server prefixes it.
+ */
+export function relayedTool(call: ToolCall, relayed: RelayedTool[]): RelayedTool | undefined {
+  // An agent's own command or edit is never taken for one, whatever its name.
+  if (['execute', ...EDITS].includes(kindOf(call) ?? '')) return undefined;
+  const words = [call.title, call.name]
+    .filter((w): w is string => typeof w === 'string')
+    .map((w) => w.replace(/^Run /, '').split(':')[0]!.trim());
+  return relayed.find(({ server, tool }) => words.some((w) => w === tool || w === `${server}_${tool}` || w === `${server}__${tool}` || w.endsWith(`__${server}__${tool}`)));
 }
 
 /**
@@ -164,6 +182,7 @@ export function permissionFor(
   params: Params,
   plugin: Pick<AgentManifest, 'name' | 'sessionApprovals'>,
   place: (path: string) => Place,
+  relayed: RelayedTool[] = [],
 ): { answer: unknown } | { ask: Omit<Approval, 'id'>; answer(choice: ApprovalAnswer | 'cancelled'): unknown } {
   const options = (Array.isArray(params.options) ? params.options : []) as { optionId?: string; kind?: string }[];
   const pick = (...kinds: string[]) => {
@@ -176,7 +195,8 @@ export function permissionFor(
   const allow = () => pick('allow_once', 'allow_always');
   const refuse = () => pick('reject_once', 'reject_always');
   const call = (params.toolCall ?? {}) as ToolCall;
-  if (studioTool(call)) return { answer: allow() };
+  // A relayed server's call is put to the person by the Studio as it runs (ADR 0032): one card, not two.
+  if (studioTool(call) || relayedTool(call, relayed)) return { answer: allow() };
   const paths = pathsOf(call);
   const where = paths.map(place);
   const kind = kindOf(call);
@@ -229,6 +249,8 @@ export interface AcpReading {
   waiting: Map<string, ToolCall>;
   /** Where a path is, so a read outside the project says so. */
   place?: (path: string) => Place;
+  /** The person's MCP servers' tools the session has, so a call to one is named by its server and tool. */
+  relayed?: RelayedTool[];
 }
 
 /** A call's input where only its title gives it, as JSON after its name (Kimi Code's `still: {"time":8}`). */
@@ -243,10 +265,13 @@ function inputInTitle(call: ToolCall): unknown {
 }
 
 /** A tool call as the panel names it, so it folds and reads as the built-in agent's. */
-function asStudioTool(call: ToolCall, place?: (path: string) => Place): { name: string; summary: string; input: unknown } {
+function asStudioTool(call: ToolCall, place?: (path: string) => Place, relayed: RelayedTool[] = []): { name: string; summary: string; input: unknown } {
   const studio = studioTool(call);
   const input = call.rawInput ?? inputInTitle(call) ?? {};
   if (studio) return { name: studio, summary: summary(studio, input), input };
+  // Kimi Code says a relayed tool reads, which would show it as reading a file.
+  const mcp = relayedTool(call, relayed);
+  if (mcp) return { name: `${mcp.server}__${mcp.tool}`, summary: `${mcp.server}: ${mcp.tool}`, input };
   const path = pathsOf(call)[0] ?? '';
   const title = call.title ?? call.name ?? 'a tool';
   switch (kindOf(call)) {
@@ -265,7 +290,7 @@ function asStudioTool(call: ToolCall, place?: (path: string) => Place): { name: 
 
 /** A tool call shown in the panel. */
 function shown(id: string, call: ToolCall, reading: AcpReading): AgentEvent[] {
-  const tool = asStudioTool(call, reading.place);
+  const tool = asStudioTool(call, reading.place, reading.relayed);
   reading.tools.set(id, tool.name);
   const ask = question(tool.name, tool.input);
   return [
@@ -444,10 +469,14 @@ export class AcpAgent {
 
   /**
    * The project's session: the one it had, gone on with (`session/resume`, else `session/load`), or a new one; either
-   * way with the Studio's MCP server, since it has a new address each run.
+   * way with the Studio's MCP server, and each of the person's MCP servers relayed through it (ADR 0032), since it has
+   * a new address each run.
    */
-  async open(dir: string, skill: string, studioUrl: string, thread?: string): Promise<string> {
-    const mcpServers = [{ type: 'http', name: ACP_STUDIO_SERVER, url: studioUrl, headers: [] }];
+  async open(dir: string, skill: string, studioUrl: string, thread?: string, relayed: string[] = []): Promise<string> {
+    const mcpServers = [
+      { type: 'http', name: ACP_STUDIO_SERVER, url: studioUrl, headers: [] },
+      ...relayed.map((id) => ({ type: 'http', name: id, url: `${studioUrl}/${id}`, headers: [] })),
+    ];
     const systemPrompt = this.takesSystemPrompt ? { systemPrompt: { mode: 'append', content: [{ type: 'text', text: skill }] } } : {};
     const sessions = (this.caps.sessionCapabilities ?? {}) as Params;
     const how = sessions.resume ? 'session/resume' : this.caps.loadSession ? 'session/load' : null;
@@ -502,13 +531,14 @@ export class AcpAgent {
     signal: AbortSignal,
     ask: (approval: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>,
     place: (path: string) => Place,
+    relayed: RelayedTool[] = [],
   ): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
     const name = this.plugin.name;
     const spent: Spent = { tokens: NO_TOKENS, calls: 0, ...(this.choosing.current.model ? { model: this.choosing.current.model } : {}) };
     const words = content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n');
     const command = agentCommand(words, this.commands);
     if (command) return { ok: false, notice: { text: `The Studio does not send ${name}'s own commands, such as /${command}. Say what you want in words.`, error: true }, spent };
-    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), place };
+    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), place, relayed };
     const listener = (update: Params) => {
       for (const event of translateAcp(update, reading)) emit(event);
     };
@@ -517,7 +547,7 @@ export class AcpAgent {
       // A call still waiting to be named is shown before what it asks: its request names it in full.
       const call = (params.toolCall ?? {}) as ToolCall;
       for (const event of showWaiting(String(call.toolCallId ?? ''), reading, call)) emit(event);
-      const decided = permissionFor(params, this.plugin, place);
+      const decided = permissionFor(params, this.plugin, place, relayed);
       if (!('ask' in decided)) return decided.answer;
       reading.heard = true;
       const choice = await ask(decided.ask);

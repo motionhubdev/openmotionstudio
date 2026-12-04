@@ -3,6 +3,54 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-04 — 3D MCP servers, in a category of their own
+
+- **What:** Settings, MCP Servers, filters the recommended servers by a new 3D category, with MCP for Blender (the community's server for the Blender on this computer, started through uvx with its usage records off; running Python in Blender asks first), Meshy and Tripo (3D models from text or a picture, signed in to in the browser). Test and save results and errors in Settings and the Voice panel show as toasts, and the MCP list leaves room at the foot of the page.
+- **Why:** 3D models and scenes are material for a motion film, and the services that make them now offer MCP servers.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/tech/mcp-servers.md`, `docs/tech/plugins.md`, `plugins/mcp/blender/`, `plugins/mcp/meshy/`, `plugins/mcp/tripo/`, `docs/design.md`.
+
+## 2026-12-04 — MCP servers signed in to in the browser
+
+- **What:** A remote MCP server that takes an account instead of a key is signed in to from its form in Settings, MCP Servers: Sign in opens the server's own page in your browser, and the Studio keeps the sign-in in the keychain and renews it. Replicate, Runway, LottieFiles, Canva and Notion join the recommended servers, and a server added by address can be signed in to the same way. A new server added by address starts with no header row.
+- **Why:** Many services offer their MCP server only to a signed-in account, with no key to paste.
+- **Breaking:** None.
+- **Upgrade:** Nothing. `keys.json` may hold a server's sign-in, sealed, as `mcp:<id>:@oauth`; it goes when the server's address changes or the server is removed.
+- **Refs:** `docs/adr/0034-a-remote-mcp-server-is-signed-in-to-in-the-persons-browser.md`, `docs/tech/mcp-servers.md`, `docs/tech/plugins.md`, `plugins/mcp/`, `apps/desktop/src/main/mcp-oauth.ts`.
+
+## 2026-12-04 — Local MCP servers, through npx or uvx
+
+- **What:** Settings, MCP Servers, adds a server that runs on this computer, started through the person's own Node (`npx`) or uv (`uvx`), found where their installers put them; the form says where to get either when it is missing. "Paste a configuration" reads the `mcpServers` JSON of Claude Code, Claude Desktop, Cursor or VS Code and lists its servers before adding them. MiniMax (Hailuo video and images, its key shared with the MiniMax voice) and Brave Search join the recommended servers. A local server is started on first use, again after it exits, and ended when the Studio quits.
+- **Why:** Many MCP servers, Brave's and MiniMax's among them, are only local programs, and most configurations people already have start them with npx or uvx.
+- **Breaking:** None.
+- **Upgrade:** Nothing. `settings.json`'s `mcp` may hold a local server as `{ "transport": "stdio", "command", "args", "env" }` (the variables' names only), and a recommended one its `settings`; each variable's value is sealed in `keys.json` as `mcp:<id>:<NAME>`. A version before this one ignores a local server.
+- **Refs:** `docs/adr/0033-a-local-mcp-server-runs-through-a-runtime-the-person-installed.md`, `docs/tech/mcp-servers.md`, `docs/tech/plugins.md`, `plugins/mcp/minimax/`, `plugins/mcp/brave/`, `apps/desktop/src/main/mcp-stdio.ts`, `CLAUDE.md`.
+
+## 2026-12-04 — Recommended MCP servers, installed in one click
+
+- **What:** Settings, MCP Servers, lists the servers installed (with each one's mark, state and switch) above the servers the Studio recommends: fal for video and images, Exa, Tavily, Firecrawl and Perplexity for research, and GitHub's read-only tools for data. Each card says what it needs (a key, an optional one, and whether it is paid by use); Install opens its form with the vendor's steps and its key, and Uninstall takes the key with it. A call to a tool that spends the person's credit says so on its card. The positioning says that generating through a service the person connected is their choice.
+- **Why:** Adding a server by its address and headers asks the person to know how each vendor wants its key; the services that matter most for making a film should take one paste.
+- **Breaking:** None.
+- **Upgrade:** Nothing. `settings.json`'s `mcp` may hold a recommended server as `{ "catalogue": true, "enabled", "tools" }` under its id, and `keys.json` its key as `mcp:<id>:<header>`. The recommended servers are optional plugins, not installed until the person installs one.
+- **Refs:** `docs/tech/mcp-servers.md`, `docs/tech/plugins.md`, `plugins/mcp/`, `apps/desktop/src/main/providers.ts`, `docs/prd/positioning.md`.
+
+## 2026-12-03 — Each MCP tool allowed, asked or off, and what it makes kept in the project
+
+- **What:** Editing an MCP server in Settings lists its tools, each allowed, asked or off; a read-only tool is allowed by default and every other one asks, and an off tool is offered to no agent. While a tool runs the assistant says which one it is waiting for, with its progress. A picture, sound or file a tool answers with is saved in the project's `media/` and the agent is told how to use it; a link a tool answered with (a generated video, say) can be fetched into `media/` by the agent's new `save_media`. Kimi Code, which stops waiting for an MCP call at 60 s, gets a longer call's result through the Studio's `wait` tool.
+- **Why:** Asking before a search every time wears the person out, and a tool that generates a video is no use to a film until its file is in the project.
+- **Breaking:** None.
+- **Upgrade:** Nothing. `settings.json`'s `mcp.<id>` gains `tools`, the choices that differ from the default; an older version ignores it. The Kimi Code plugin's manifest gains `mcpTimeout` and is installed again on its own.
+- **Refs:** `docs/tech/mcp-servers.md`, `apps/desktop/src/main/mcp.ts`, `apps/desktop/src/main/agent/studio-mcp.ts`, `plugins/agent/kimi/oms.json`.
+
+## 2026-12-03 — The person's own MCP servers, for every agent
+
+- **What:** Settings has a new section, MCP Servers, for adding a remote MCP server by its address, with headers such as an API key, and testing it. Its tools are offered to the built-in agent, Claude Code, Codex and ACP agents, which reach them through the Studio. Before each call, the assistant shows a card naming the server, the tool and what it is sent, with three answers: allow once, allow for the session, or deny.
+- **Why:** A film often needs something from outside the project, such as research, a brief or data. Many services ship an MCP server, and the Studio should be the one place that holds their keys and asks before using them.
+- **Breaking:** None.
+- **Upgrade:** Nothing. `settings.json` gains `mcp` (each server's name, address, header names and whether it is on), and `keys.json` gains `mcp:<id>:<header>` values, sealed like every other key. An older version ignores both.
+- **Refs:** [ADR 0032](docs/adr/0032-the-studio-is-the-only-client-of-the-persons-mcp-servers.md), `docs/tech/mcp-servers.md`, `apps/desktop/src/main/mcp.ts`, `apps/desktop/src/main/agent/studio-mcp.ts`.
+
 ## 2026-12-02 — `check` warns of a scene whose picture is not drawn from its time alone
 
 - **What:** After its frames, `check` (in the Studio and `oms check`) draws the middle of the first, the middle and the last scene again, latest first, and warns of a scene whose picture comes out visibly different: one drawn with `Math.random`, a clock, a CSS animation or a canvas never cleared. It is a warning ("Worth a look") and does not stop an export. The film skill says so.

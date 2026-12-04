@@ -1,6 +1,6 @@
 # Positioning
 
-> **Status:** Plan · **Updated:** 2026-12-01
+> **Status:** Plan · **Updated:** 2026-12-04
 
 What OpenMotionStudio is, who it is for, what it is instead of, what it will not do, and the smallest version worth shipping.
 
@@ -48,8 +48,10 @@ The same film is made in either, and opened in the other as it is:
 - **No hosting**: no accounts, no billing, no cloud render, no sharing links, no collaboration.
 - **No hand editing of a component**: no keyframe editor, no property sliders on a component's internals. What a component
   draws is code, changed by asking the agent.
-- **No image, video or music generation** in the first versions. Media the person brings is used as it is. Speech is
+- **No image, video or music generation** of the Studio's own. Media the person brings is used as it is. Speech is
   the one thing the Studio makes: a film's lines, spoken by a voice the person picks ([ADR 0011](../adr/0011-narration-is-synthesized-per-line-and-times-the-captions.md)).
+  A picture or a clip generated through a service the person connected as an MCP server (fal, say) is their choice, on
+  their account, and lands in the project as media they brought ([MCP servers](../tech/mcp-servers.md)).
 - **No NLE work**: no colour grading, masks or multi-track audio editing. Export and finish elsewhere.
 - **No other engine.** A Remotion or HyperFrames project is not opened or converted; the Studio's films are its own
   (ADR 0005).

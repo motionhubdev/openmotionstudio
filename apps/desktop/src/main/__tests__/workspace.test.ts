@@ -8,7 +8,7 @@ import { rememberProject, projectAt } from '../project';
 
 const mocks = vi.hoisted(() => ({ root: '', delayAbort: false, turns: [] as any[], watchers: [] as any[] }));
 vi.mock('electron', () => ({
-  app: { getPath: () => mocks.root },
+  app: { getPath: () => mocks.root, getVersion: () => '0.0.0' },
   safeStorage: { getSelectedStorageBackend: () => 'gnome_libsecret' },
   BrowserWindow: {},
   Notification: { isSupported: () => false },

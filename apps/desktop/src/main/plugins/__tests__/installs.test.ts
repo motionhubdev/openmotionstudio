@@ -21,7 +21,7 @@ beforeEach(() => {
   bundle = join(dir, 'bundle');
   user = join(dir, 'user', 'plugins');
   // The catalogue as a build carries it: the plugins, and what catalogue.json says of them.
-  for (const kind of ['voice', 'skill', 'agent']) cpSync(join(source, kind), join(bundle, kind), { recursive: true });
+  for (const kind of ['voice', 'skill', 'agent', 'mcp']) cpSync(join(source, kind), join(bundle, kind), { recursive: true });
   cpSync(join(source, 'catalogue.json'), join(bundle, 'catalogue.json'));
   logged = [];
 });

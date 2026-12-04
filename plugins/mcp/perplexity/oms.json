@@ -1,0 +1,36 @@
+{
+  "manifest": 0,
+  "kind": "mcp",
+  "id": "perplexity",
+  "version": "1.0.0",
+  "name": "Perplexity",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#1FB8CD"
+  },
+  "note": "Answers and research with their sources",
+  "order": 50,
+  "category": "research",
+  "url": "https://api.perplexity.ai/mcp",
+  "credential": {
+    "header": "Authorization",
+    "scheme": "Bearer"
+  },
+  "costs": true,
+  "guide": {
+    "steps": [
+      "Sign in to Perplexity’s API console and create a key.",
+      "Each search or answer is paid from your Perplexity API credit."
+    ],
+    "link": "https://console.perplexity.ai/project/keys",
+    "linkLabel": "Open Perplexity’s keys"
+  },
+  "translations": {
+    "zh": {
+      "Answers and research with their sources": "附带来源的回答与调研",
+      "Sign in to Perplexity’s API console and create a key.": "登录 Perplexity 的 API 控制台并创建密钥。",
+      "Each search or answer is paid from your Perplexity API credit.": "每次搜索或回答都会消耗你的 Perplexity API 额度。",
+      "Open Perplexity’s keys": "打开 Perplexity 密钥页面"
+    }
+  }
+}

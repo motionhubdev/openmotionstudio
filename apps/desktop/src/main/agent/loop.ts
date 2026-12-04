@@ -66,7 +66,8 @@ export function summary(name: string, input: unknown): string {
     case 'ask_person':
       return 'Asking you';
     default:
-      return name;
+      // A tool of one of the person's MCP servers: the server's id, then the tool's name (mcp.ts).
+      return name.includes('__') ? name.replace('__', ': ') : name;
   }
 }
 

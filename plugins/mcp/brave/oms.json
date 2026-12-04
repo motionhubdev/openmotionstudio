@@ -1,0 +1,39 @@
+{
+  "manifest": 0,
+  "kind": "mcp",
+  "id": "brave",
+  "version": "1.0.0",
+  "name": "Brave Search",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#FB542B"
+  },
+  "note": "Web, news, image and video search for research",
+  "order": 25,
+  "category": "research",
+  "stdio": {
+    "runtime": "npx",
+    "package": "@brave/brave-search-mcp-server@2.2.0",
+    "args": ["--transport", "stdio"]
+  },
+  "credential": {
+    "env": "BRAVE_API_KEY"
+  },
+  "costs": true,
+  "guide": {
+    "steps": [
+      "Brave runs no server of its own: the Studio starts Brave’s package on this computer through npx, which comes with Node.js.",
+      "Create a key for Brave’s Search API and paste it here; searches beyond its free allowance are billed by Brave."
+    ],
+    "link": "https://brave.com/search/api/",
+    "linkLabel": "Open Brave’s Search API"
+  },
+  "translations": {
+    "zh": {
+      "Web, news, image and video search for research": "用于调研的网页、新闻、图片与视频搜索",
+      "Brave runs no server of its own: the Studio starts Brave’s package on this computer through npx, which comes with Node.js.": "Brave 没有在线服务：OpenMotionStudio 会在本机通过 npx（随 Node.js 安装）启动 Brave 的程序包。",
+      "Create a key for Brave’s Search API and paste it here; searches beyond its free allowance are billed by Brave.": "为 Brave 搜索 API 创建密钥并粘贴到这里；超出免费额度的搜索由 Brave 计费。",
+      "Open Brave’s Search API": "打开 Brave 搜索 API 页面"
+    }
+  }
+}

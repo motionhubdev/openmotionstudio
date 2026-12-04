@@ -253,6 +253,7 @@ button.link {
 input[type='search'],
 input[type='text'],
 input[type='password'],
+input[type='url'],
 input[type='number'],
 textarea {
   font: inherit;
@@ -437,7 +438,8 @@ button.status:hover {
   border-bottom: 1px solid var(--line);
 }
 
-.plugins-pane .plugin-row .avatar {
+.plugins-pane .plugin-row .avatar,
+.mcp-pane .avatar {
   flex: none;
   display: grid;
   place-items: center;
@@ -694,7 +696,8 @@ button.status:hover {
 }
 
 .provider-row .avatar.marked,
-.plugin-row .avatar.marked {
+.plugin-row .avatar.marked,
+.mcp-pane .avatar.marked {
   border: none;
 }
 
@@ -883,6 +886,12 @@ button.status:hover {
 
 .toast .button:focus-visible {
   outline-color: currentColor;
+}
+
+/* A message's technical details open from inside the toast, in its own colour. */
+.toast .system-message button {
+  color: inherit;
+  text-decoration: underline;
 }
 
 .workspace {
@@ -2439,9 +2448,17 @@ button.status:hover {
   font-weight: 400;
 }
 
-.fields input.mono {
+.fields input.mono,
+.fields textarea.mono,
+.mcp-paste textarea {
   font-family: var(--font-mono);
   font-size: 12px;
+  font-weight: 400;
+}
+
+.fields textarea,
+.mcp-paste textarea {
+  resize: vertical;
 }
 
 .fields .hint {
@@ -2458,23 +2475,6 @@ button.status:hover {
   gap: 8px;
   font-weight: 400;
   color: var(--text);
-}
-
-.test {
-  font-size: 12px;
-  padding: 8px 10px;
-  border-radius: var(--r-control);
-  border: 1px solid var(--line);
-}
-
-.test.good {
-  color: var(--good);
-}
-
-.test.bad {
-  color: var(--bad);
-  background: var(--bad-ground);
-  border-color: var(--bad-line);
 }
 
 .provider-form .actions {
@@ -5257,6 +5257,266 @@ kbd {
   line-height: 1.6;
 }
 
+/* The person's MCP servers (settings.tsx, McpPane): a row each, and a form with a row per header. */
+.mcp-servers {
+  list-style: none;
+  margin: 8px 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mcp-servers li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+}
+
+.mcp-servers .who {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.mcp-servers .who > span {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A server that cannot connect yet has a red dot beside its name, saying why on hover. */
+.mcp-sign-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.mcp-sign-in > .note {
+  flex: 1;
+  margin: 0;
+}
+
+.mcp-servers .who strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mcp-servers .who strong .state-dot {
+  margin-left: 0;
+}
+
+.fields .mcp-header {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: end;
+  gap: 12px;
+}
+
+/* Pasting another client's configuration (McpPane): the JSON, then each server it holds and whether it was added. */
+.mcp-head-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.mcp-paste {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mcp-found {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mcp-found li {
+  display: grid;
+  grid-template-columns: minmax(80px, auto) 1fr;
+  gap: 2px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  font-size: 12px;
+}
+
+.mcp-found li > :nth-child(n + 3) {
+  grid-column: 2;
+  color: var(--muted);
+}
+
+.mcp-found li.good > :nth-child(3) {
+  color: var(--good);
+}
+
+.mcp-found .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mcp-pane .error-note {
+  color: var(--bad);
+}
+
+/* The servers installed and the ones recommended (McpPane): each with its mark; a recommended one as a card. */
+.mcp-heading {
+  margin: 20px 0 4px;
+  font-size: 13px;
+}
+
+.mcp-offer-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 12px;
+}
+
+.mcp-offer-head .who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mcp-offer-head .mono {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.mcp-catalogue {
+  margin-top: 24px;
+}
+
+/* The heading over its filters on the left; the search on the right, centred between the two. */
+.mcp-catalogue-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  margin: 20px 0 12px;
+}
+
+.mcp-catalogue-head .mcp-heading {
+  margin: 0;
+}
+
+.mcp-catalogue-head input {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: 220px;
+}
+
+.mcp-pane .mcp-categories {
+  grid-column: 1;
+  margin: 8px 0 0;
+  padding: 0;
+  border: none;
+}
+
+.mcp-offers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px;
+}
+
+.mcp-offers li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+}
+
+.mcp-offers .who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text2);
+}
+
+.mcp-offers .who strong {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.mcp-offers .needs {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.mcp-offers .hint {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* A server's tools in its form: each one's name and what it does, beside allow, ask or off. */
+.mcp-tools {
+  margin: 16px 0;
+}
+
+.mcp-tools h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+.mcp-tools ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+}
+
+.mcp-tools li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+}
+
+.mcp-tools li + li {
+  border-top: 1px solid var(--line);
+}
+
+.mcp-tools .who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.mcp-tools .who strong {
+  font-weight: 500;
+  color: var(--text);
+}
+
 .local-agent-heading {
   display: flex;
   align-items: center;
@@ -5754,8 +6014,10 @@ kbd {
   margin-inline: auto;
 }
 
+/* A pane grows with what it holds, so the page's own padding stays below its last row. */
 .settings-content .provider-form {
   max-width: 720px;
+  max-height: none;
   padding: 24px 0;
   overflow: visible;
 }

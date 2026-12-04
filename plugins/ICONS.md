@@ -11,7 +11,7 @@ icon is refused if it holds anything but a picture (`apps/desktop/src/main/plugi
 | Anthropic | `marks/anthropic.svg` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `191919` |
 | DeepSeek | `marks/deepseek.svg` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `5786FE` |
 | Google Gemini | `marks/gemini.svg`, `agent/gemini` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `8E75B2` |
-| MiniMax | `marks/minimax.svg`, `voice/minimax` | Simple Icons 16.39.0 | its owner's terms, simple-icons/simple-icons#13982 | Simple Icons' `E73562` |
+| MiniMax | `marks/minimax.svg`, `voice/minimax`, `mcp/minimax` | Simple Icons 16.39.0 | its owner's terms, simple-icons/simple-icons#13982 | Simple Icons' `E73562` |
 | Ollama | `marks/ollama.svg` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `000000` |
 | OpenRouter | `marks/openrouter.svg` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `94A3B8` |
 | LM Studio | `marks/lmstudio.svg` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `000000` |
@@ -26,6 +26,20 @@ icon is refused if it holds anything but a picture (`apps/desktop/src/main/plugi
 | Volcano Engine | `marks/volcengine.svg` | models.dev's logo (`models.dev/logos/volcengine.svg`) | MIT, as models.dev | `1664FF` |
 | SiliconFlow | `marks/siliconflow.svg` | models.dev's logo (`models.dev/logos/siliconflow-cn.svg`) | MIT, as models.dev | `7C3AED` |
 | Antigravity | `agent/antigravity` | LobeHub Icons, `@lobehub/icons-static-svg` 1.107.0 | MIT | Google's blue, `3186FF` |
+| fal | `mcp/fal` | LobeHub Icons, `@lobehub/icons-static-svg` 1.107.0 | MIT | LobeHub's colour mark, `EC0648` |
+| Exa | `mcp/exa` | LobeHub Icons, `@lobehub/icons-static-svg` 1.107.0 | MIT | LobeHub's colour mark, `1F40ED` |
+| Tavily | `mcp/tavily` | LobeHub Icons, `@lobehub/icons-static-svg` 1.107.0 | MIT | LobeHub's colour mark's red, `FE363B` |
+| Firecrawl | `mcp/firecrawl` | LobeHub Icons, `@lobehub/icons-static-svg` 1.107.0 | MIT | LobeHub's colour mark, `FF4D00` |
+| Perplexity | `mcp/perplexity` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `1FB8CD` |
+| GitHub | `mcp/github` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `181717` |
+| Brave Search | `mcp/brave` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `FB542B` |
+| Replicate | `mcp/replicate` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `000000` |
+| Runway | `mcp/runway` | LobeHub Icons, `@lobehub/icons-static-svg` 1.107.0 | MIT | `#000000` |
+| LottieFiles | `mcp/lottiefiles` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `00DDB3` |
+| Notion | `mcp/notion` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `000000` |
+| Blender | `mcp/blender` | Simple Icons 16.39.0 | Blender's logo terms (blender.org/about/logo) | Simple Icons' `E87D0D` |
+| Meshy | `mcp/meshy` | LobeHub Icons, `@lobehub/icons-static-svg` 1.107.0 | MIT | `#000000` |
+| Tripo | `mcp/tripo` | LobeHub Icons, `@lobehub/icons-static-svg` 1.107.0 | MIT | `#000000` |
 
 Simple Icons is simpleicons.org (simple-icons/simple-icons on GitHub); LobeHub Icons is lobehub/lobe-icons on GitHub.
-OpenAI, Azure, Zhipu, Codex and Antigravity are not in Simple Icons. A plugin with no icon (the film skill) shows its name's initials.
+OpenAI, Azure, Zhipu, Codex, Antigravity, fal, Exa, Tavily, Firecrawl and Runway are not in Simple Icons. A plugin with no icon (the film skill, Canva, which neither set carries) shows its name's initials.

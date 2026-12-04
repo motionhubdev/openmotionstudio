@@ -1,6 +1,6 @@
 # Plugins
 
-> **Status:** Current · **Updated:** 2026-12-02
+> **Status:** Current · **Updated:** 2026-12-04
 
 How the Studio's voices, coding agents and skill run as its own plugins, and why its model protocols do not
 ([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)): the design, each kind, what the
@@ -287,6 +287,7 @@ A coding agent the person installed and signed in to themselves (ADR 0008, ADR 0
   "install": "https://moonshotai.github.io/kimi-cli/",
   "signIn": "kimi login",              // the command the person runs in a terminal
   "sessionApprovals": true,            // its "allow always" lasts only for the session
+  "mcpTimeout": 60,                    // seconds it waits for an MCP call; the Studio answers a longer one as a job
   "translations": { "zh": { "Moonshot AI's coding agent": "月之暗面的编程智能体" } }
 }
 ```
@@ -299,6 +300,45 @@ their efforts). `trust` names the files in which the agent's own settings trust 
 `~/.gemini/trustedFolders.json`); a project inside one is said in its first turn. The person's settings for each agent
 are kept under its id in `settings.json`'s `agents`, as Claude Code's and Codex's already were. Claude Code and Codex
 are installed by default; Kimi Code, Antigravity CLI and Gemini CLI are optional.
+
+### MCP server (built)
+
+An MCP server the Studio recommends, as data: `plugins/mcp/<id>/oms.json` with its mark ([MCP
+servers](mcp-servers.md), [ADR 0032](../adr/0032-the-studio-is-the-only-client-of-the-persons-mcp-servers.md)). A
+remote one, as fal's:
+
+```jsonc
+{
+  "manifest": 0, "kind": "mcp", "id": "fal", "version": "1.0.0", "name": "fal",
+  "icon": { "file": "icon.svg", "background": "#EC0648" }, "order": 10,
+  "note": "Video and image models, Seedance, Kling, Veo and Flux among them",
+  "category": "media",                         // media, 3d, research or data: Settings filters by it
+  "url": "https://mcp.fal.ai/mcp-relay",       // https, no query: a key goes in a header, never in the address
+  "credential": { "header": "Authorization", "scheme": "Key" },  // Bearer, Key or none; "optional": true if it answers without
+  "costs": true,                               // its tools that change something spend the person's credit
+  "guide": { "steps": ["…"], "link": "https://fal.ai/dashboard/keys", "linkLabel": "Open fal’s keys" },
+  "translations": { "zh": { "…": "…" } }
+}
+```
+
+A local one has `stdio` in place of `url` ([ADR 0033](../adr/0033-a-local-mcp-server-runs-through-a-runtime-the-person-installed.md)),
+as Brave's and MiniMax's:
+
+```jsonc
+  "stdio": { "runtime": "uvx", "package": "minimax-mcp@0.0.20",   // npx or uvx, a pinned package
+             "args": [], "env": { "MINIMAX_API_RESOURCE_MODE": "url" } },
+  "credential": { "env": "MINIMAX_API_KEY", "shares": "voice:minimax" },  // a variable; a voice's key when it has none
+  "settings": { "host": { "label": "Region", "enum": ["…"], "env": "MINIMAX_API_HOST" } },  // or {settings.host} in args
+  "tools": { "play_audio": "off" }             // a tool's default where its annotations are not enough
+```
+
+Every one is optional. Installing one from Settings, MCP Servers, puts it among the person's servers; uninstalling it
+removes its settings and its key with it. The catalogue lists only servers their vendors make, run remotely with a key
+in a header or locally from a pinned package, or remotely with a sign-in in the browser: `"oauth": true` in place of
+a `credential` ([ADR 0034](../adr/0034-a-remote-mcp-server-is-signed-in-to-in-the-persons-browser.md)), as Replicate,
+Runway, LottieFiles, Canva, Notion, Meshy and Tripo. One exception: where a program's maker publishes no server the
+Studio can start, the community's most used one, pinned, whose card and steps say it is not the maker's own (MCP for
+Blender, with its makers' usage records turned off).
 
 ## Installing and uninstalling (ADR 0029)
 
@@ -423,5 +463,6 @@ Built as above; `pnpm test:control` sends real agent turns with the skill read f
 ## Not built
 
 Installing a plugin from outside the Studio's own catalogue: a remote catalogue (motionhub's index is the likely one)
-with a signature of its own, a reviewed build from source, revocation; and MCP servers, and choosing among skills. Opening the framework is the decision
+with a signature of its own, a reviewed build from source, revocation; and choosing among skills. A custom MCP server
+is a setting, not a plugin ([MCP servers](mcp-servers.md)). Opening the framework is the decision
 ADR 0028 leaves for later.

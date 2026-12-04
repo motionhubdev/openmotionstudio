@@ -4,7 +4,7 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AgentManifest, AnyManifest, SkillManifest, VoiceManifest } from '../../../../../plugins/sdk/plugin';
+import type { AgentManifest, AnyManifest, McpManifest, SkillManifest, VoiceManifest } from '../../../../../plugins/sdk/plugin';
 import type { PluginMark } from '../../shared/api';
 import { readManifest } from './manifest';
 
@@ -127,6 +127,12 @@ export const agentPlugins = (): AgentManifest[] => current().plugins.filter((p):
 
 /** The installed coding agent `id`, if there is one. */
 export const agentPlugin = (id: unknown): AgentManifest | undefined => agentPlugins().find((p) => p.id === id);
+
+/** The recommended MCP servers installed, in their order. */
+export const mcpPlugins = (): McpManifest[] => current().plugins.filter((p): p is McpManifest => p.kind === 'mcp');
+
+/** The installed recommended MCP server `id`, if there is one. */
+export const mcpPlugin = (id: unknown): McpManifest | undefined => mcpPlugins().find((p) => p.id === id);
 
 /** The skills, by id. */
 export const skillPlugins = (): SkillManifest[] => current().plugins.filter((p): p is SkillManifest => p.kind === 'skill');

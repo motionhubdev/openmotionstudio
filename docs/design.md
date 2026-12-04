@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-12-02
+> **Status:** Current · **Updated:** 2026-12-04
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -174,9 +174,11 @@ A top bar over a grid of panels (`project-view.tsx`):
   short (a path, a mark's moment).
 - A passing message is a toast (`toast.tsx`): one at a time, over the window's top centre, never in the page's flow. It
   slides a little down as it fades in (180 ms) and back up as it fades out, only fading where less motion is asked for.
-  One that only reports ("Settings saved.", 2.5 s; an export's result, 8 s, with Show in folder) leaves by itself,
-  paused while the pointer or focus is on it; one that needs the person (an error, settings changed in another window
-  with Reload) stays until dismissed. The update notice is not one: it keeps its corner until answered.
+  One that only reports ("Settings saved.", 2.5 s; a test's or a save's result in a summary line, 4–6 s; an export's
+  result, 8 s, with Show in folder) leaves by itself, paused while the pointer or focus is on it; one that needs the
+  person (an error, settings changed in another window with Reload) stays until dismissed. What lasts stays in the page
+  instead: a list that could not load, a warning about the machine. The update notice is not one: it keeps its corner
+  until answered.
 
 ## Home
 

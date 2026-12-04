@@ -1,0 +1,32 @@
+{
+  "manifest": 0,
+  "kind": "mcp",
+  "id": "notion",
+  "version": "1.0.0",
+  "name": "Notion",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#000000"
+  },
+  "note": "Scripts, briefs and notes from your Notion workspace",
+  "order": 55,
+  "category": "data",
+  "url": "https://mcp.notion.com/mcp",
+  "oauth": true,
+  "guide": {
+    "steps": [
+      "Sign in with your Notion account in the browser: the Studio keeps the sign-in in this computer’s keychain, never a password.",
+      "Its tools that change a page ask before each call unless you allow them."
+    ],
+    "link": "https://www.notion.com/help/notion-mcp",
+    "linkLabel": "Read about Notion’s MCP server"
+  },
+  "translations": {
+    "zh": {
+      "Scripts, briefs and notes from your Notion workspace": "来自你的 Notion 工作区的脚本、简报与笔记",
+      "Sign in with your Notion account in the browser: the Studio keeps the sign-in in this computer’s keychain, never a password.": "在浏览器中用你的 Notion 账户登录：OpenMotionStudio 只把登录凭据保存在本机钥匙串中，从不保存密码。",
+      "Its tools that change a page ask before each call unless you allow them.": "会修改页面的工具在每次调用前都会先征求你的同意，除非你允许了它们。",
+      "Read about Notion’s MCP server": "了解 Notion 的 MCP 服务"
+    }
+  }
+}

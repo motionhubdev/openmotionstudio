@@ -131,6 +131,12 @@ export interface AgentManifest {
   /** ACP: an "allow always" the agent offers lasts only for the session, so the Studio offers "for this session". */
   sessionApprovals?: boolean;
   /**
+   * How long the agent waits for one MCP tool call before it gives up, in seconds, when it has such a limit the Studio
+   * cannot raise (Kimi Code's 60): a call still running near it is answered as a job, and the Studio's `wait` tool gives
+   * its result (ADR 0032).
+   */
+  mcpTimeout?: number;
+  /**
    * ACP: files in which the agent's own settings trust folders to be written without asking (Gemini's
    * `trustedFolders.json`, a map of folders, or a settings file's `trustedWorkspaces`): a project inside one is said.
    */
@@ -140,7 +146,63 @@ export interface AgentManifest {
 }
 
 /** Every plugin the registry reads. */
-export type AnyManifest = VoiceManifest | SkillManifest | AgentManifest;
+/** What a recommended MCP server is for, as Settings groups them. */
+export type McpCategory = 'media' | '3d' | 'research' | 'data';
+
+/** A local MCP server's program (ADR 0033): its vendor's package at a pinned version, started through npx or uvx. */
+export interface McpStdio {
+  runtime: 'npx' | 'uvx';
+  /** `name@1.2.3`, as npx and uvx take it. */
+  package: string;
+  /** What follows the package; `{settings.<name>}` is a setting's value. */
+  args?: string[];
+  /** Variables it is always started with, beside its settings' and its key's. */
+  env?: Record<string, string>;
+}
+
+/**
+ * How the person's key reaches a recommended server: a remote one's header, with `Bearer ` or `Key ` before it or
+ * nothing, or a local one's variable. Optional when the server also works without one (at a free rate). A local one may
+ * share a key the person gave another of the Studio's services (`voice:minimax`), used while it has none of its own.
+ */
+export type McpCredential = { header: string; scheme?: 'Bearer' | 'Key'; optional?: boolean } | { env: string; optional?: boolean; shares?: string };
+
+/**
+ * An MCP server the Studio recommends (docs/tech/mcp-servers.md, ADR 0032, 0033), as data: where its vendor runs it,
+ * or the vendor's package the Studio starts, and how its key is given. Installing it puts it among the person's
+ * servers; the Studio is its one client.
+ */
+export interface McpManifest {
+  manifest: typeof MANIFEST_VERSION;
+  kind: 'mcp';
+  id: string;
+  version: string;
+  /** A product name: never translated. */
+  name: string;
+  icon?: PluginIcon;
+  note: string;
+  order: number;
+  category: McpCategory;
+  /** A remote server, over Streamable HTTP: an https address its vendor runs. Exactly one of `url` and `stdio`. */
+  url?: string;
+  /** A local server, a program the Studio starts. */
+  stdio?: McpStdio;
+  /** None for a server that takes no key. */
+  credential?: McpCredential;
+  /** A remote server the person signs in to in the browser instead of giving a key (ADR 0034). */
+  oauth?: true;
+  /** What the person gives it beside its key (a region, an app id): each reaches it as its `env`, or in `stdio.args`. */
+  settings?: Record<string, PluginSetting>;
+  /** A tool's choice where the person set none, when its annotations are not enough: MiniMax's speech, off. */
+  tools?: Record<string, 'allow' | 'ask' | 'off'>;
+  /** Its tools that change something spend the person's credit with the vendor: each asks first, and the card says so. */
+  costs?: boolean;
+  /** How a person gets its key or signs in: steps, and a link to the page where they do. */
+  guide: { steps: string[]; link: string; linkLabel: string };
+  translations: { zh: Record<string, string> };
+}
+
+export type AnyManifest = VoiceManifest | SkillManifest | AgentManifest | McpManifest;
 
 /** A plugin's string as the person reads it: its Chinese when the interface is Chinese and the plugin has one. */
 export const pluginText = (plugin: { translations: { zh: Record<string, string> } }, text: string, chinese: boolean): string =>

@@ -33,7 +33,7 @@ type Event = { type: string; subtype?: string; [key: string]: unknown };
  * when it is the CLI's own default), and a new session or the one to go on with. Its models are its plugin's
  * (`plugins/agent/claude/oms.json`): Claude Code's aliases, and any full model name.
  */
-export function claudeArgs(skill: string, studioUrl: string, session: { id: string; resume: boolean }, settings: AgentChoice): string[] {
+export function claudeArgs(skill: string, studioUrl: string, session: { id: string; resume: boolean }, settings: AgentChoice, relayed: string[] = []): string[] {
   return [
     ...(settings.model ? ['--model', settings.model] : []),
     ...(settings.effort ? ['--effort', settings.effort] : []),
@@ -52,12 +52,14 @@ export function claudeArgs(skill: string, studioUrl: string, session: { id: stri
     '',
     '--strict-mcp-config',
     '--mcp-config',
-    JSON.stringify({ mcpServers: { [CLAUDE_STUDIO_SERVER]: { type: 'http', url: studioUrl } } }),
+    // The Studio's server, and each of the person's MCP servers through it (ADR 0032), by its id.
+    JSON.stringify({ mcpServers: { [CLAUDE_STUDIO_SERVER]: { type: 'http', url: studioUrl }, ...Object.fromEntries(relayed.map((id) => [id, { type: 'http', url: `${studioUrl}/${id}` }])) } }),
     '--disable-slash-commands',
     '--tools',
     CLAUDE_TOOLS.join(','),
     '--allowedTools',
-    [...CLAUDE_TOOLS, `mcp__${CLAUDE_STUDIO_SERVER}`].join(','),
+    // A relayed server's tools are allowed here: the Studio asks the person before each call runs.
+    [...CLAUDE_TOOLS, `mcp__${CLAUDE_STUDIO_SERVER}`, ...relayed.map((id) => `mcp__${id}`)].join(','),
     '--permission-mode',
     'acceptEdits',
     '--append-system-prompt',
@@ -200,7 +202,8 @@ function asStudioTool(name: string, input: Record<string, unknown>): { name: str
     case 'Grep':
       return { name: 'list_files', summary: `Searching for ${String(input.pattern ?? '')}`.trim() };
     default:
-      return { name, summary: name };
+      // A tool of one of the person's MCP servers reads as the built-in agent's: its server, then its name.
+      return { name, summary: name.startsWith('mcp__') ? name.slice(5).replace('__', ': ') : name };
   }
 }
 

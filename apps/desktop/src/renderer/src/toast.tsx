@@ -1,6 +1,6 @@
 // A message that floats over the page's top centre and leaves by itself: fades and slides in, and fades out after
 // `duration` (paused while the pointer or focus is on it), or when dismissed. One that needs the person (an error, a
-// choice) has no duration and stays until they act. Settings' saves, a project's export and errors use it.
+// choice) has no duration and stays until they act. Saves, tests, a project's export and errors use it.
 import { X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';

@@ -4,11 +4,65 @@
 // as a JSON body and no event stream, and runs the same tools the built-in agent has (tools.ts): checking the film,
 // a still of it, the motion catalogue, and a question to the person. A request from a page in a browser (it carries an
 // Origin) is refused, so no site can reach it.
+//
+// Beside the Studio's own path, each of the person's MCP servers turned on has one of its own (`<path>/<server id>`,
+// ADR 0032): its tools listed and called through the Studio's one client (mcp.ts), each call put to the person first.
+// A call is answered as an event stream when the agent takes one: the server's progress passed on, and a comment every
+// 15 s while nothing else is said, since Claude Code gives up on a stream silent for 60 s (docs/tech/mcp-servers.md).
+// An agent that stops every MCP call at a limit of its own (its plugin's `mcpTimeout`) is answered before it with a
+// job, which the call goes on as; the Studio's `wait` tool gives the job's result once it comes.
 
 import { randomUUID } from 'node:crypto';
 import { type IncomingMessage, type ServerResponse, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import type { CallToolResult } from '@modelcontextprotocol/client';
 import { TOOLS, type ToolContext, type ToolOutcome, runTool } from './tools';
+import type { McpProgress, McpTool } from '../mcp';
+
+/** The person's MCP servers as one session reaches them: their tools, and a call as the person chose (mcp.ts, useMcpTool). */
+export interface Relay {
+  tools(): Promise<McpTool[]>;
+  call(tool: McpTool, args: Record<string, unknown>, signal: AbortSignal, onProgress?: (progress: McpProgress) => void): Promise<CallToolResult>;
+  /** How long the agent waits for an MCP call before it gives up, in ms; none when it waits as long as a call takes. */
+  limit?: number;
+}
+
+/** How long before the agent's limit a call still running is handed over as a job. */
+export const HANDOVER_MS = 10_000;
+
+/** The Studio's own tools offered beside STUDIO_TOOLS once the person's servers are relayed: `wait` only to an agent with a limit. */
+export const RELAY_TOOLS = ['save_media', 'wait'];
+
+const WAIT_TOOL = {
+  name: 'wait',
+  description:
+    "Waits for a job: a call to one of the person's MCP servers that was still running when it had to answer. Gives the call's result, or says the job is still running, in which case call wait again with it.",
+  input_schema: { type: 'object', properties: { job: { type: 'string', description: 'The job the call was answered with.' } }, required: ['job'] },
+};
+
+/** A relayed call answered as a job, going on: its result when it comes, and how to stop it. */
+interface Job {
+  label: string;
+  result: Promise<CallToolResult>;
+  controller: AbortController;
+}
+
+/** `work`'s value, or undefined if it is still running after `ms`. */
+async function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([work, new Promise<undefined>((done) => (timer = setTimeout(() => done(undefined), Math.max(0, ms))))]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const stillRunning = (job: string, label: string): CallToolResult => ({
+  content: [{ type: 'text', text: `${label} is still running, as job ${job}. Call the Studio's wait tool with job "${job}" for its result; it may take minutes.` }],
+});
+
+/** How often a relayed call that says nothing sends a comment, so the agent's stream stays open. */
+export const KEEPALIVE_MS = 15_000;
 
 /** The tools an outside agent gets from the Studio: what only the Studio can do; files it reads and writes itself. */
 export const STUDIO_TOOLS = ['check', 'still', 'study_reference', 'search_motions', 'use_motion', 'use_font', 'search_media', 'use_media', 'ask_person', 'list_voices', 'voice_lines'];
@@ -32,8 +86,14 @@ export function mcpContent(outcome: ToolOutcome): { content: object[]; isError: 
   return { content, isError: !outcome.ok };
 }
 
+/** Tools a session's own path offers beside STUDIO_TOOLS: their definitions, and a call to one (undefined for another name). */
+export interface MoreTools {
+  tools: { name: string; description?: string; input_schema: object }[];
+  call(name: string, args: Record<string, unknown>): Promise<object> | undefined;
+}
+
 /** The answer to one JSON-RPC message, or undefined for a notification. */
-export async function answer(message: Rpc, tools: ToolContext, version: string): Promise<object | undefined> {
+export async function answer(message: Rpc, tools: ToolContext, version: string, more?: MoreTools): Promise<object | undefined> {
   if (message.id === undefined || message.id === null) return undefined;
   const reply = (result: object) => ({ jsonrpc: '2.0', id: message.id, result });
   switch (message.method) {
@@ -48,7 +108,7 @@ export async function answer(message: Rpc, tools: ToolContext, version: string):
       return reply({});
     case 'tools/list':
       return reply({
-        tools: TOOLS.filter((tool) => STUDIO_TOOLS.includes(tool.name)).map((tool) => ({
+        tools: [...TOOLS.filter((tool) => STUDIO_TOOLS.includes(tool.name)), ...(more?.tools ?? [])].map((tool) => ({
           name: tool.name,
           description: tool.description,
           inputSchema: tool.input_schema,
@@ -56,9 +116,12 @@ export async function answer(message: Rpc, tools: ToolContext, version: string):
       });
     case 'tools/call': {
       const name = message.params?.name;
+      const args = (message.params?.arguments ?? {}) as Record<string, unknown>;
+      const extra = typeof name === 'string' ? more?.call(name, args) : undefined;
+      if (extra) return reply(await extra);
       if (typeof name !== 'string' || !STUDIO_TOOLS.includes(name))
         return { jsonrpc: '2.0', id: message.id, error: { code: -32602, message: `There is no Studio tool named ${String(name)}.` } };
-      return reply(mcpContent(await runTool(name, message.params?.arguments ?? {}, tools)));
+      return reply(mcpContent(await runTool(name, args, tools)));
     }
     default:
       return { jsonrpc: '2.0', id: message.id, error: { code: -32601, message: `The Studio does not answer ${String(message.method)}.` } };
@@ -86,16 +149,139 @@ export interface StudioMcp {
   close(): void;
 }
 
-/** Starts a server for one session's tools. */
-export async function startStudioMcp(tools: ToolContext, version: string): Promise<StudioMcp> {
+const send = (response: ServerResponse, status: number, body?: object) => {
+  response.writeHead(status, body ? { 'content-type': 'application/json' } : {});
+  response.end(body ? JSON.stringify(body) : undefined);
+};
+
+/**
+ * One message to a relayed server, answered on `response`. `running` holds the calls under way on this session by
+ * server and request id, so a cancellation reaches only the call it names; `jobs`, the calls answered as jobs.
+ */
+export async function relayMessage(
+  message: Rpc,
+  server: string,
+  relay: Relay,
+  running: Map<string, AbortController>,
+  jobs: Map<string, Job>,
+  accept: string,
+  response: ServerResponse,
+): Promise<void> {
+  const reply = (result: object) => send(response, 200, { jsonrpc: '2.0', id: message.id, result });
+  const fail = (code: number, text: string) => send(response, 200, { jsonrpc: '2.0', id: message.id, error: { code, message: text } });
+  if (message.id === undefined || message.id === null) {
+    if (message.method === 'notifications/cancelled') running.get(`${server}:${String(message.params?.requestId)}`)?.abort();
+    return send(response, 202);
+  }
+  const listed = async () => (await relay.tools()).filter((t) => t.server === server);
+  switch (message.method) {
+    case 'initialize':
+      return reply({
+        protocolVersion: typeof message.params?.protocolVersion === 'string' ? message.params.protocolVersion : '2025-06-18',
+        capabilities: { tools: {} },
+        serverInfo: { name: server, version: '0' },
+      });
+    case 'ping':
+      return reply({});
+    case 'tools/list':
+      return reply({ tools: (await listed()).map(({ tool }) => tool) });
+    case 'tools/call': {
+      const name = message.params?.name;
+      const found = (await listed()).find((t) => t.tool.name === name);
+      if (!found) return fail(-32602, `${server} has no tool named ${String(name)}.`);
+      const args = (message.params?.arguments ?? {}) as Record<string, unknown>;
+      const token = (message.params?._meta as { progressToken?: unknown } | undefined)?.progressToken;
+      const key = `${server}:${String(message.id)}`;
+      const controller = new AbortController();
+      running.set(key, controller);
+      const stream = accept.includes('text/event-stream');
+      const event = (body: object) => response.write(`event: message\ndata: ${JSON.stringify(body)}\n\n`);
+      let beat: NodeJS.Timeout | undefined;
+      response.on('close', () => {
+        clearInterval(beat);
+        if (!response.writableFinished) controller.abort();
+      });
+      if (stream) {
+        response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+        response.flushHeaders();
+        beat = setInterval(() => response.write(': keepalive\n\n'), KEEPALIVE_MS);
+      }
+      const end = (body: object) => {
+        clearInterval(beat);
+        running.delete(key);
+        if (response.destroyed || response.writableEnded) return;
+        if (!stream) return send(response, 200, body);
+        event(body);
+        response.end();
+      };
+      try {
+        const work = relay.call(found, args, controller.signal, stream && token !== undefined ? (p) => event({ jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken: token, ...p } }) : undefined);
+        let result = relay.limit ? await within(work, relay.limit - HANDOVER_MS) : await work;
+        if (!result) {
+          // The agent would give up on it: the call goes on as a job, the card with it, and `wait` gives its result.
+          const job = randomUUID().slice(0, 8);
+          const label = `${server}'s ${found.tool.name}`;
+          work.catch(() => {});
+          running.delete(key);
+          jobs.set(job, { label, result: work, controller });
+          result = stillRunning(job, label);
+        }
+        end({ jsonrpc: '2.0', id: message.id, result });
+      } catch (error) {
+        end({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: error instanceof Error ? error.message : String(error) } });
+      }
+      return;
+    }
+    default:
+      return fail(-32601, `The Studio does not answer ${String(message.method)}.`);
+  }
+}
+
+/** Starts a server for one session's tools, and the person's MCP servers relayed beside them. */
+export async function startStudioMcp(tools: ToolContext, version: string, relay?: Relay): Promise<StudioMcp> {
   const path = `/mcp/${randomUUID()}`;
-  const send = (response: ServerResponse, status: number, body?: object) => {
-    response.writeHead(status, body ? { 'content-type': 'application/json' } : {});
-    response.end(body ? JSON.stringify(body) : undefined);
+  const running = new Map<string, AbortController>();
+  const jobs = new Map<string, Job>();
+  // With the person's servers relayed, the Studio's own path also keeps their links, and waits on a job for an agent with a limit.
+  const more: MoreTools | undefined = relay && {
+    tools: [...TOOLS.filter((tool) => tool.name === 'save_media'), ...(relay.limit ? [WAIT_TOOL] : [])],
+    call: (name, args) => {
+      if (name === 'save_media') return runTool(name, args, tools).then(mcpContent);
+      if (name !== 'wait' || !relay.limit) return undefined;
+      return (async (): Promise<CallToolResult> => {
+        const id = String(args.job ?? '');
+        const job = jobs.get(id);
+        if (!job) return { content: [{ type: 'text', text: `There is no job ${id}: its result was given already, or the session started again.` }], isError: true };
+        const settled = job.result.catch((error): CallToolResult => ({ content: [{ type: 'text', text: `${job.label} failed: ${error instanceof Error ? error.message : String(error)}` }], isError: true }));
+        const result = await within(settled, relay.limit! - HANDOVER_MS);
+        if (!result) return stillRunning(id, job.label);
+        jobs.delete(id);
+        return result;
+      })();
+    },
   };
   const server = createServer((request, response) => {
-    if (request.url !== path || request.headers.origin) return send(response, 404);
+    const relayed = request.url?.startsWith(`${path}/`) ? request.url.slice(path.length + 1) : undefined;
+    if ((request.url !== path && !(relay && relayed && /^[a-z0-9-]{1,40}$/.test(relayed))) || request.headers.origin) return send(response, 404);
     if (request.method !== 'POST') return send(response, 405);
+    if (relayed) {
+      read(request).then(
+        (body) => {
+          let message: Rpc;
+          try {
+            message = JSON.parse(body);
+          } catch {
+            return send(response, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Not JSON.' } });
+          }
+          if (!message || typeof message !== 'object' || Array.isArray(message)) return send(response, 400);
+          void relayMessage(message, relayed, relay!, running, jobs, String(request.headers.accept ?? ''), response).catch((error) => {
+            if (!response.headersSent) send(response, 500, { jsonrpc: '2.0', id: message.id ?? null, error: { code: -32603, message: String(error) } });
+          });
+        },
+        () => send(response, 413),
+      );
+      return;
+    }
     read(request).then(
       async (body) => {
         let parsed: Rpc | Rpc[];
@@ -105,7 +291,7 @@ export async function startStudioMcp(tools: ToolContext, version: string): Promi
           return send(response, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Not JSON.' } });
         }
         const messages = Array.isArray(parsed) ? parsed : [parsed];
-        const answers = (await Promise.all(messages.map((m) => answer(m, tools, version)))).filter((a) => a !== undefined);
+        const answers = (await Promise.all(messages.map((m) => answer(m, tools, version, more)))).filter((a) => a !== undefined);
         if (!answers.length) return send(response, 202);
         send(response, 200, Array.isArray(parsed) ? answers : answers[0]);
       },
@@ -117,5 +303,12 @@ export async function startStudioMcp(tools: ToolContext, version: string): Promi
     server.listen(0, '127.0.0.1', done);
   });
   const { port } = server.address() as AddressInfo;
-  return { url: `http://127.0.0.1:${port}${path}`, close: () => server.close() };
+  return {
+    url: `http://127.0.0.1:${port}${path}`,
+    close: () => {
+      for (const call of running.values()) call.abort();
+      for (const job of jobs.values()) job.controller.abort();
+      server.close();
+    },
+  };
 }
