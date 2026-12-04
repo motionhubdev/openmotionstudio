@@ -189,9 +189,9 @@ function VoicePane({
         </div>
       )}
       {error && (
-        <p className="error" role="alert">
+        <Toast tone="error" onClose={() => setError(null)}>
           <SystemMessage text={error} error />
-        </p>
+        </Toast>
       )}
       <div className="actions">
         {view && (
@@ -439,16 +439,16 @@ function AgentPane({
       )}
       {busy === 'signing-in' && <p className="note">{tr("Finish signing in in your browser; this waits for it.")}</p>}
       {saved && (
-        <p className="test good" role="status">
+        <Toast duration={4000} onClose={() => setSaved(false)}>
           {harness.protocol === 'claude-stream'
             ? tr("Saved. {0} starts on it at your next message, in the same conversation.", {0: harness.name})
             : tr("Saved. {0} runs on it from your next message.", {0: harness.name})}
-        </p>
+        </Toast>
       )}
       {error && (
-        <p className="error" role="alert">
+        <Toast tone="error" onClose={() => setError(null)}>
           <SystemMessage text={error} error />
-        </p>
+        </Toast>
       )}
       <div className="actions">
         <span className="spacer" />
@@ -515,7 +515,7 @@ function WorkspacePane() {
         </button>
       </div>
       <p className="note"><Translated text="Changes are saved immediately and apply to new projects. Existing projects stay where they are." /></p>
-      {error && <p className="error" role="alert"><SystemMessage text={error} error /></p>}
+      {error && <Toast tone="error" onClose={() => setError(null)}><SystemMessage text={error} error /></Toast>}
 
     </div>
   );
@@ -637,7 +637,7 @@ function McpPane() {
   const [form, setForm] = useState<McpForm | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [tested, setTested] = useState<{ id: string; ok: boolean; text: string } | null>(null);
+  const [tested, setTested] = useState<{ name: string; ok: boolean; text: string } | null>(null);
   const [removing, setRemoving] = useState<McpServerView | null>(null);
   const [category, setCategory] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -795,13 +795,14 @@ function McpPane() {
     }
   }
   async function test(id: string) {
+    const name = servers?.find((s) => s.id === id)?.name ?? id;
     setTested(null);
     setBusy(true);
     try {
       const tools = await window.studio.testMcpServer(id);
-      setTested({ id, ok: true, text: tools.length ? tr('{0} tools: {1}', { 0: tools.length, 1: tools.map((t) => t.name).join(', ') }) : tr('Connected, with no tools.') });
+      setTested({ name, ok: true, text: tools.length ? tr('{0} answered, with {1} tools.', { 0: name, 1: tools.length }) : tr('{0} answered, with no tools.', { 0: name }) });
     } catch (e) {
-      setTested({ id, ok: false, text: reason(e) });
+      setTested({ name, ok: false, text: reason(e) });
     } finally {
       setBusy(false);
     }
@@ -852,20 +853,22 @@ function McpPane() {
           </button>
         </nav>
       )}
-      <div className="panel-head local-agent-heading">
-        <h2><Translated text="MCP Servers" /></h2>
-        {!form && !paste && (
-          <span className="mcp-head-actions">
-            <button type="button" className="button" onClick={() => { setError(null); setPaste({ text: '' }); }}>
-              <ClipboardPaste size={14} /> <Translated text="Paste a configuration" />
-            </button>
-            <button type="button" className="button" onClick={() => { setTested(null); setForm(NEW_MCP); }}>
-              <Plus size={14} /> <Translated text="Add an MCP server" />
-            </button>
-          </span>
-        )}
-      </div>
-      <p className="note"><Translated text="An MCP server gives every agent more tools: the built-in one and your coding agents. The Studio connects to it, and asks you before a call unless you allowed its tool. Keys stay in this computer's keychain." /></p>
+      {!form && !paste && (
+        <>
+          <div className="panel-head local-agent-heading">
+            <h2><Translated text="MCP Servers" /></h2>
+            <span className="mcp-head-actions">
+              <button type="button" className="button" onClick={() => { setError(null); setPaste({ text: '' }); }}>
+                <ClipboardPaste size={14} /> <Translated text="Paste a configuration" />
+              </button>
+              <button type="button" className="button" onClick={() => { setTested(null); setForm(NEW_MCP); }}>
+                <Plus size={14} /> <Translated text="Add an MCP server" />
+              </button>
+            </span>
+          </div>
+          <p className="note"><Translated text="An MCP server gives every agent more tools: the built-in one and your coding agents. The Studio connects to it, and asks you before a call unless you allowed its tool. Keys stay in this computer's keychain." /></p>
+        </>
+      )}
       {paste ? (
         <form
           className="mcp-paste"
@@ -1128,8 +1131,8 @@ function McpPane() {
         <>
           <h3 className="mcp-heading"><Translated text="Installed" /></h3>
           {servers && !servers.length && <p className="note"><Translated text="No MCP servers yet." /></p>}
-          <ul className="mcp-servers">
-            {(servers ?? []).map((s) => (
+          {!!servers?.length && <ul className="mcp-servers">
+            {servers.map((s) => (
               <li key={s.id} data-mcp={s.id}>
                 <ServiceMark mark={s.mark} name={s.name} className="avatar" />
                 <span className="who">
@@ -1153,10 +1156,9 @@ function McpPane() {
                 <button type="button" className="button" onClick={() => edit(s)}>
                   <Translated text="Set up" />
                 </button>
-                {tested?.id === s.id && <p className={`test ${tested.ok ? 'good' : 'bad'}`} role="status">{tested.ok ? tested.text : <SystemMessage text={tested.text} error />}</p>}
               </li>
             ))}
-          </ul>
+          </ul>}
           <section className="mcp-catalogue" aria-label={tr('Recommended')}>
             <div className="mcp-catalogue-head">
               <h3 className="mcp-heading"><Translated text="Recommended" /></h3>
@@ -1192,7 +1194,12 @@ function McpPane() {
           </section>
         </>
       )}
-      {error && <p className="error" role="alert"><SystemMessage text={error} error /></p>}
+      {error && <Toast tone="error" onClose={() => setError(null)}><SystemMessage text={error} error /></Toast>}
+      {tested && (
+        <Toast tone={tested.ok ? 'info' : 'error'} duration={tested.ok ? 4000 : undefined} onClose={() => setTested(null)}>
+          {tested.ok ? tested.text : <>{tr('{0} did not answer:', { 0: tested.name })} <SystemMessage text={tested.text} error /></>}
+        </Toast>
+      )}
       {removing && (
         <Dialog label={tr(removing.catalogue ? 'Uninstall {0}?' : 'Remove {0}?', { 0: removing.name })} onClose={() => setRemoving(null)}>
           <h2>{tr(removing.catalogue ? 'Uninstall {0}?' : 'Remove {0}?', { 0: removing.name })}</h2>
@@ -1414,9 +1421,9 @@ function PluginsPane({ tab, onTab, catalogue, services, harnesses, voices, onSet
         <h2><Translated text="Plugins" /></h2>
       </div>
       <p className="note"><Translated text="Install what the Studio offers, or uninstall what you do not use. A plugin's code runs apart from your projects and reaches only its own service." /></p>
-      {error && <p className="error" role="alert"><SystemMessage text={error} error /></p>}
+      {plugins && error && <Toast tone="error" onClose={() => setError(null)}><SystemMessage text={error} error /></Toast>}
       {!plugins ? (
-        !error && <p className="note"><Loader size={12} className="spin" /> <Translated text="Loading plugins…" /></p>
+        error ? <p className="error" role="alert"><SystemMessage text={error} error /></p> : <p className="note"><Loader size={12} className="spin" /> <Translated text="Loading plugins…" /></p>
       ) : (
         <>
           <div className="tabs plugin-tabs" role="tablist" aria-label={tr('Plugins')}>
@@ -2125,19 +2132,19 @@ export function Settings({
           <ServiceFields key={form.id ?? form.offering ?? 'address'} form={form} edit={edit} stored={stored} maker={current?.maker ?? null} way={current?.way ?? null} />
 
           {test && test !== 'testing' && (
-            <p className={test.ok ? 'test good' : 'test bad'} role="status">
+            <Toast tone={test.ok ? 'info' : 'error'} duration={test.ok ? 6000 : undefined} onClose={() => setTest(null)}>
               {test.ok
                 ? <>
                     {tr("Connected: {0} answered{1} in {2} s.", {0: form.model, 1: test.calledTool ? tr(" and called a tool") : tr(", but did not call a tool, which the agent needs"), 2: (test.ms / 1000).toFixed(1)})}
                     {test.sawPicture !== undefined && ' ' + (test.sawPicture ? tr("It named the colour of a picture.") : tr("It could not say what colour a picture is: the Studio needs a model that reads images."))}
                   </>
                 : <SystemMessage text={test.error} error />}
-            </p>
+            </Toast>
           )}
           {error && (
-            <p className="error" role="alert">
+            <Toast tone="error" onClose={() => setError(null)}>
               <SystemMessage text={error} error />
-            </p>
+            </Toast>
           )}
 
           {confirmRemove && stored && (

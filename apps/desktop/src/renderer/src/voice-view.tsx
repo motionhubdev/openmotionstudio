@@ -13,6 +13,7 @@ import type { Marked, Reference, VoiceChoice, VoicedFilm, VoiceKind, VoiceView a
 import type { FilmInfo } from '../../shared/preview';
 import { onSilence } from './preview';
 import { reason } from './reason';
+import { Toast } from './toast';
 import { ServiceMark } from './provider-logo';
 import { pluginText, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
 
@@ -176,9 +177,9 @@ function VoicePicker({
         </ul>
       )}
       {error && (
-        <p className="error" role="alert">
+        <Toast tone="error" onClose={() => setError(null)}>
           <SystemMessage text={error} error />
-        </p>
+        </Toast>
       )}
       <p className="note">{tr("Hearing a voice uses a little of your provider’s allowance.")}</p>
       <div className="voice-actions">
@@ -301,7 +302,11 @@ export function VoiceView({
   /** What stands between the film and its voice, or null once it can speak. */
   function setup() {
     if (!voices) {
-      return (
+      return error ? (
+        <p className="error" role="alert">
+          <SystemMessage text={error} error />
+        </p>
+      ) : (
         <p className="note">
           <Loader size={12} className="spin" /> {tr("Looking at your voice providers…")}
         </p>
@@ -488,13 +493,6 @@ export function VoiceView({
                 <p className="note" role="status">
                   <Loader size={12} className="spin" /> {tr("Speaking line")} {Math.min(progress.done + 1, progress.of)} {tr("of")} {progress.of}…
                 </p>
-              ) : voiced ? (
-                <p className="test good" role="status">
-                  {voiced.spoken
-                    ? tr("Spoke {0} line{1}: {2} characters, {3} s of speech.", {0: voiced.spoken, 1: voiced.spoken === 1 ? '' : 's', 2: voiced.characters, 3: voiced.seconds.toFixed(1)})
-                    : tr("Nothing changed: every line was spoken already.")}
-                  {voiced.kept ? tr(" Kept {0}.", {0: voiced.kept}) : ''} {tr("The film plays with it now.")}
-                </p>
               ) : waiting.length ? (
                 <p className="note">{tr("About {0} characters; your provider may charge for them.", {0: characters})}</p>
               ) : null}
@@ -510,21 +508,27 @@ export function VoiceView({
                   {tr("Voice {0} lines", {0: waiting.length})}
                 </button>
               ) : (
-                !voiced && (
-                  <p className="voice-done">
-                    <Check size={14} /> {tr("Every line is voiced")}
-                  </p>
-                )
+                <p className="voice-done">
+                  <Check size={14} /> {tr("Every line is voiced")}
+                </p>
               )}
             </section>
             </>
           )}
         </aside>
       </div>
-      {error && (
-        <p className="error" role="alert">
+      {voiced && (
+        <Toast duration={6000} onClose={() => setVoiced(null)}>
+          {voiced.spoken
+            ? tr("Spoke {0} line{1}: {2} characters, {3} s of speech.", {0: voiced.spoken, 1: voiced.spoken === 1 ? '' : 's', 2: voiced.characters, 3: voiced.seconds.toFixed(1)})
+            : tr("Nothing changed: every line was spoken already.")}
+          {voiced.kept ? tr(" Kept {0}.", {0: voiced.kept}) : ''} {tr("The film plays with it now.")}
+        </Toast>
+      )}
+      {voices && error && (
+        <Toast tone="error" onClose={() => setError(null)}>
           <SystemMessage text={error} error />
-        </p>
+        </Toast>
       )}
     </div>
   );

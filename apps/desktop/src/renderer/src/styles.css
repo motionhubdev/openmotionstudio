@@ -888,6 +888,12 @@ button.status:hover {
   outline-color: currentColor;
 }
 
+/* A message's technical details open from inside the toast, in its own colour. */
+.toast .system-message button {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .workspace {
   flex: 1;
   min-height: 0;
@@ -2469,23 +2475,6 @@ button.status:hover {
   gap: 8px;
   font-weight: 400;
   color: var(--text);
-}
-
-.test {
-  font-size: 12px;
-  padding: 8px 10px;
-  border-radius: var(--r-control);
-  border: 1px solid var(--line);
-}
-
-.test.good {
-  color: var(--good);
-}
-
-.test.bad {
-  color: var(--bad);
-  background: var(--bad-ground);
-  border-color: var(--bad-line);
 }
 
 .provider-form .actions {
@@ -5326,11 +5315,6 @@ kbd {
   margin-left: 0;
 }
 
-.mcp-servers .test {
-  flex-basis: 100%;
-  margin: 0;
-}
-
 .fields .mcp-header {
   display: grid;
   grid-template-columns: 1fr 1fr auto;
@@ -6021,8 +6005,10 @@ kbd {
   margin-inline: auto;
 }
 
+/* A pane grows with what it holds, so the page's own padding stays below its last row. */
 .settings-content .provider-form {
   max-width: 720px;
+  max-height: none;
   padding: 24px 0;
   overflow: visible;
 }
