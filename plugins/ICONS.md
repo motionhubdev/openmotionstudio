@@ -37,6 +37,9 @@ icon is refused if it holds anything but a picture (`apps/desktop/src/main/plugi
 | Runway | `mcp/runway` | LobeHub Icons, `@lobehub/icons-static-svg` 1.107.0 | MIT | `#000000` |
 | LottieFiles | `mcp/lottiefiles` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `00DDB3` |
 | Notion | `mcp/notion` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `000000` |
+| Blender | `mcp/blender` | Simple Icons 16.39.0 | Blender's logo terms (blender.org/about/logo) | Simple Icons' `E87D0D` |
+| Meshy | `mcp/meshy` | LobeHub Icons, `@lobehub/icons-static-svg` 1.107.0 | MIT | `#000000` |
+| Tripo | `mcp/tripo` | LobeHub Icons, `@lobehub/icons-static-svg` 1.107.0 | MIT | `#000000` |
 
 Simple Icons is simpleicons.org (simple-icons/simple-icons on GitHub); LobeHub Icons is lobehub/lobe-icons on GitHub.
 OpenAI, Azure, Zhipu, Codex, Antigravity, fal, Exa, Tavily, Firecrawl and Runway are not in Simple Icons. A plugin with no icon (the film skill, Canva, which neither set carries) shows its name's initials.

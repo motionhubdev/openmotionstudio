@@ -1,0 +1,33 @@
+{
+  "manifest": 0,
+  "kind": "mcp",
+  "id": "tripo",
+  "version": "1.0.0",
+  "name": "Tripo",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#000000"
+  },
+  "note": "3D models from text or a picture, on your Tripo Studio account",
+  "order": 66,
+  "category": "3d",
+  "url": "https://msapi.tripo3d.ai/mcp",
+  "oauth": true,
+  "costs": true,
+  "guide": {
+    "steps": [
+      "Sign in with your Tripo account in the browser: the Studio keeps the sign-in in this computer’s keychain, never a password. Tripo Studio’s MCP takes personal accounts, not team accounts.",
+      "Models are made on your Tripo account and spend its credits."
+    ],
+    "link": "https://www.tripo3d.ai/product-doc/studio/mcp/mcp-guide",
+    "linkLabel": "Read about Tripo Studio’s MCP"
+  },
+  "translations": {
+    "zh": {
+      "3D models from text or a picture, on your Tripo Studio account": "在你的 Tripo Studio 账户上根据文字或图片生成 3D 模型",
+      "Sign in with your Tripo account in the browser: the Studio keeps the sign-in in this computer’s keychain, never a password. Tripo Studio’s MCP takes personal accounts, not team accounts.": "在浏览器中用你的 Tripo 账户登录：OpenMotionStudio 只把登录凭据保存在本机钥匙串中，从不保存密码。Tripo Studio 的 MCP 只支持个人账户，不支持团队账户。",
+      "Models are made on your Tripo account and spend its credits.": "模型在你的 Tripo 账户上生成，会消耗该账户的积分。",
+      "Read about Tripo Studio’s MCP": "了解 Tripo Studio 的 MCP"
+    }
+  }
+}

@@ -312,7 +312,7 @@ remote one, as fal's:
   "manifest": 0, "kind": "mcp", "id": "fal", "version": "1.0.0", "name": "fal",
   "icon": { "file": "icon.svg", "background": "#EC0648" }, "order": 10,
   "note": "Video and image models, Seedance, Kling, Veo and Flux among them",
-  "category": "media",                         // media, research or data: Settings filters by it
+  "category": "media",                         // media, 3d, research or data: Settings filters by it
   "url": "https://mcp.fal.ai/mcp-relay",       // https, no query: a key goes in a header, never in the address
   "credential": { "header": "Authorization", "scheme": "Key" },  // Bearer, Key or none; "optional": true if it answers without
   "costs": true,                               // its tools that change something spend the person's credit
@@ -336,7 +336,9 @@ Every one is optional. Installing one from Settings, MCP Servers, puts it among 
 removes its settings and its key with it. The catalogue lists only servers their vendors make, run remotely with a key
 in a header or locally from a pinned package, or remotely with a sign-in in the browser: `"oauth": true` in place of
 a `credential` ([ADR 0034](../adr/0034-a-remote-mcp-server-is-signed-in-to-in-the-persons-browser.md)), as Replicate,
-Runway, LottieFiles, Canva and Notion.
+Runway, LottieFiles, Canva, Notion, Meshy and Tripo. One exception: where a program's maker publishes no server the
+Studio can start, the community's most used one, pinned, whose card and steps say it is not the maker's own (MCP for
+Blender, with its makers' usage records turned off).
 
 ## Installing and uninstalling (ADR 0029)
 

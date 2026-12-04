@@ -147,7 +147,7 @@ export interface AgentManifest {
 
 /** Every plugin the registry reads. */
 /** What a recommended MCP server is for, as Settings groups them. */
-export type McpCategory = 'media' | 'research' | 'data';
+export type McpCategory = 'media' | '3d' | 'research' | 'data';
 
 /** A local MCP server's program (ADR 0033): its vendor's package at a pinned version, started through npx or uvx. */
 export interface McpStdio {

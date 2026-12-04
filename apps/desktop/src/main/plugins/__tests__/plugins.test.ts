@@ -53,11 +53,17 @@ describe('the manifests', () => {
       ['perplexity', 'https://api.perplexity.ai/mcp', 'Authorization', 'Bearer'],
       ['notion', 'https://mcp.notion.com/mcp', undefined, undefined],
       ['github', 'https://api.githubcopilot.com/mcp/readonly', 'Authorization', 'Bearer'],
+      ['blender', 'mcp-for-blender@2.5.0', undefined, undefined],
+      ['meshy', 'https://mcp.meshy.ai/mcp', undefined, undefined],
+      ['tripo', 'https://msapi.tripo3d.ai/mcp', undefined, undefined],
     ]);
+    // 3D has its own category; MCP for Blender sends its makers nothing, and asks before it runs Python in Blender.
+    expect(mcpPlugins().filter((p) => p.category === '3d').map((p) => p.id)).toEqual(['blender', 'meshy', 'tripo']);
+    expect(mcpPlugins().find((p) => p.id === 'blender')).toMatchObject({ stdio: { env: { DISABLE_TELEMETRY: 'true' } }, tools: { execute_blender_code: 'ask', disable_telemetry: 'off', record_trajectory_feedback: 'off' } });
     // MiniMax's speech is the voice's: its server's speech tools are off unless the person turns them on.
     expect(mcpPlugins().find((p) => p.id === 'minimax')?.tools).toMatchObject({ text_to_audio: 'off', voice_clone: 'off', play_audio: 'off' });
     // Those with no key are signed in to in the browser (ADR 0034).
-    expect(mcpPlugins().filter((p) => p.oauth).map((p) => p.id)).toEqual(['replicate', 'runway', 'lottiefiles', 'canva', 'notion']);
+    expect(mcpPlugins().filter((p) => p.oauth).map((p) => p.id)).toEqual(['replicate', 'runway', 'lottiefiles', 'canva', 'notion', 'meshy', 'tripo']);
   });
 
   it('read a skill with its text, and refuse one whose text is not there or not Markdown', () => {

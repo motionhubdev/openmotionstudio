@@ -136,7 +136,7 @@ export interface PluginListing {
   translations: Record<string, string>;
   /** A recommended MCP server's: what it is for, whether its tools spend credit, and how to get its key. */
   mcp?: {
-    category: 'media' | 'research' | 'data';
+    category: 'media' | '3d' | 'research' | 'data';
     costs: boolean;
     /** What it takes: a key (required or optional), none, or a sign-in in the browser (ADR 0034). */
     key: 'required' | 'optional' | 'none' | 'sign-in';

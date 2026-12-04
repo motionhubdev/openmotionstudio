@@ -614,6 +614,7 @@ const MCP_CHOICES = [
 /** What the recommended servers are for, in the order Settings offers them to filter by. */
 const MCP_CATEGORIES = [
   ['media', 'Video and images'],
+  ['3d', '3D'],
   ['research', 'Research'],
   ['data', 'Data'],
 ] as const;
@@ -1163,13 +1164,13 @@ function McpPane() {
             <div className="mcp-catalogue-head">
               <h3 className="mcp-heading"><Translated text="Recommended" /></h3>
               <input type="search" placeholder={tr('Find a server')} value={search} onChange={(e) => setSearch(e.target.value)} />
-            </div>
-            <div className="library-tags mcp-categories">
-              {[[null, 'All'] as const, ...MCP_CATEGORIES.filter(([c]) => offers?.some((o) => o.mcp?.category === c))].map(([c, label]) => (
-                <button key={label} type="button" className="chip" aria-pressed={category === c} onClick={() => setCategory(c)}>
-                  {tr(label)}
-                </button>
-              ))}
+              <div className="library-tags mcp-categories">
+                {[[null, 'All'] as const, ...MCP_CATEGORIES.filter(([c]) => offers?.some((o) => o.mcp?.category === c))].map(([c, label]) => (
+                  <button key={label} type="button" className="chip" aria-pressed={category === c} onClick={() => setCategory(c)}>
+                    {tr(label)}
+                  </button>
+                ))}
+              </div>
             </div>
             {offers && !shown.length && <p className="note"><Translated text="No server matches." /></p>}
             <ul className="mcp-offers">

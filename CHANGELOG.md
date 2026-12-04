@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-04 — 3D MCP servers, in a category of their own
+
+- **What:** Settings, MCP Servers, filters the recommended servers by a new 3D category, with MCP for Blender (the community's server for the Blender on this computer, started through uvx with its usage records off; running Python in Blender asks first), Meshy and Tripo (3D models from text or a picture, signed in to in the browser). Test and save results and errors in Settings and the Voice panel show as toasts, and the MCP list leaves room at the foot of the page.
+- **Why:** 3D models and scenes are material for a motion film, and the services that make them now offer MCP servers.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/tech/mcp-servers.md`, `docs/tech/plugins.md`, `plugins/mcp/blender/`, `plugins/mcp/meshy/`, `plugins/mcp/tripo/`, `docs/design.md`.
+
 ## 2026-12-04 — MCP servers signed in to in the browser
 
 - **What:** A remote MCP server that takes an account instead of a key is signed in to from its form in Settings, MCP Servers: Sign in opens the server's own page in your browser, and the Studio keeps the sign-in in the keychain and renews it. Replicate, Runway, LottieFiles, Canva and Notion join the recommended servers, and a server added by address can be signed in to the same way. A new server added by address starts with no header row.

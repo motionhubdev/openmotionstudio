@@ -5400,19 +5400,28 @@ kbd {
   margin-top: 24px;
 }
 
+/* The heading over its filters on the left; the search on the right, centred between the two. */
 .mcp-catalogue-head {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  column-gap: 12px;
+  margin: 20px 0 12px;
+}
+
+.mcp-catalogue-head .mcp-heading {
+  margin: 0;
 }
 
 .mcp-catalogue-head input {
+  grid-column: 2;
+  grid-row: 1 / span 2;
   width: 220px;
 }
 
 .mcp-pane .mcp-categories {
-  margin: 8px 0 12px;
+  grid-column: 1;
+  margin: 8px 0 0;
   padding: 0;
   border: none;
 }

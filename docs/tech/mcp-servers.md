@@ -293,7 +293,10 @@ only.
 | Video and image generation, including Seedance, Kling, Veo and Flux | fal | http `mcp.fal.ai/mcp-relay` | key (`Key` scheme), OAuth later | 3, built |
 | Video, image and audio models | Replicate | http `mcp.replicate.com/mcp` | sign-in | 5, built |
 | Gen-4 video and image | Runway | http `mcp.runwayml.com/mcp` | sign-in | 5, built |
-| 3D scenes rendered to frames or clips | Blender MCP (community, ahujasid) | stdio `uvx`, plus Blender's add-on | none | custom only |
+| 3D scenes rendered to frames or clips | MCP for Blender (community, ahujasid: Blender Lab's own server gives no install the Studio can start) | stdio `uvx mcp-for-blender`, plus its add-on in a running Blender; `DISABLE_TELEMETRY`, and running Python asks | none | built |
+| 3D models from text or a picture, rigged and animated | Meshy | http `mcp.meshy.ai/mcp` | sign-in | built |
+| 3D models from text or a picture | Tripo (Tripo Studio, personal accounts) | http `msapi.tripo3d.ai/mcp` | sign-in | built |
+| 3D models | Hyper3D Rodin, Sketchfab | none of their own | — | not taken |
 | Lottie animations to search and use | LottieFiles | http `mcp.lottiefiles.com/mcp` | sign-in | 5, built |
 | Designs to read, brand assets | Canva | http `mcp.canva.com/mcp` | sign-in | 5, built |
 | Designs to read | Figma | http `mcp.figma.com/mcp` | refuses the Studio's registration (403) | not taken |
@@ -332,8 +335,7 @@ above the catalogue, agreed with the developer on 2026-12-03 as a design canvas.
   and a switch.
 - **Recommended** is the catalogue's servers in two columns, each with its mark, name, an official mark or "community",
   one line, and what it needs (remote or local, a key or a sign-in in the browser, whether it is paid by use), with
-  Install or "installed". Filtered by category (video and images, 3D and animation, design, research, documents and
-  data) and by search.
+  Install or "installed". Filtered by category (video and images, 3D, research, data) and by search.
 - **Install and Configure** open one dialog: the switch, the connection (the key, sealed, typed to replace; Test; where
   the key is made) and **each tool's permission, allow, ask or off**, the same for every agent. Read-only tools default
   to allow, tools that cost money to ask, and a tool turned off is not listed to any agent. Uninstall is at its foot.

@@ -196,7 +196,7 @@ function checkAgent(m: Record<string, unknown>): AgentManifest {
   };
 }
 
-const MCP_CATEGORIES: McpCategory[] = ['media', 'research', 'data'];
+const MCP_CATEGORIES: McpCategory[] = ['media', '3d', 'research', 'data'];
 
 /** A package pinned to its version, as npx and uvx take it: `name@1.2.3`, or `@scope/name@1.2.3` for npm. */
 const PINNED = /^(@[a-z0-9][a-z0-9._-]*\/)?[A-Za-z0-9][A-Za-z0-9._-]*@\d+\.\d+\.\d+(-[A-Za-z0-9.]+)?$/;

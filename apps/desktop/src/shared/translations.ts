@@ -1019,6 +1019,7 @@ export const zh: Record<string, string> = {
   "MCP Servers": "MCP 服务",
   "An MCP server gives every agent more tools: the built-in one and your coding agents. The Studio connects to it, and asks you before a call unless you allowed its tool. Keys stay in this computer's keychain.": "MCP 服务为每个 Agent 提供更多工具：内置 Agent 和你的编程 Agent 都能使用。OpenMotionStudio 负责连接，除非你已允许该工具，否则每次调用前都会征求你的同意。密钥保存在本机钥匙串中。",
   "Installed": "已安装",
+  "3D": "3D",
   "Research": "调研",
   "Data": "数据",
   "Video and images": "视频与图像",
