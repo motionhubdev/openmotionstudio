@@ -173,7 +173,7 @@ export function peaksOf(samples: Float32Array, rate: number): number[] {
 
 /**
  * A sound's waveform for the timeline: its length and its peaks (PEAKS_PER_SECOND a second). Read with ffmpeg once for
- * each version of the file and kept in `.motion-studio/peaks/`, named by the file's path, size and time.
+ * each version of the file and kept in `.oms/peaks/`, named by the file's path, size and time.
  */
 export async function soundPeaks(dir: string, ffmpeg: string, src: string): Promise<{ seconds: number; peaks: number[] }> {
   return filePeaks(dir, ffmpeg, await soundFile(dir, src), src);

@@ -8,7 +8,7 @@ import { filmPolicy, safePreviewFile, within } from '../serve';
 vi.mock('electron', () => ({ app: {}, protocol: {} }));
 
 describe('within', () => {
-  const root = join('/projects', 'film', '.motion-studio', 'build');
+  const root = join('/projects', 'film', '.oms', 'build');
 
   it('maps a URL path to a file under the root', () => {
     expect(within(root, 'film.js')).toBe(join(root, 'film.js'));
@@ -26,12 +26,12 @@ it('keeps checkpoint state and external symlinks out of film code', async () => 
   const root = await mkdtemp(join(tmpdir(), 'oms-preview-'));
   try {
     const project = join(root, 'project');
-    await mkdir(join(project, '.motion-studio'), { recursive: true });
-    await writeFile(join(project, '.motion-studio', 'history.json'), 'private');
+    await mkdir(join(project, '.oms'), { recursive: true });
+    await writeFile(join(project, '.oms', 'history.json'), 'private');
     await writeFile(join(root, 'outside.txt'), 'outside');
     await symlink(join(root, 'outside.txt'), join(project, 'outside'));
-    await symlink(join(project, '.motion-studio', 'history.json'), join(project, 'inside'));
-    expect(await safePreviewFile(project, '.motion-studio/history.json', true)).toBeNull();
+    await symlink(join(project, '.oms', 'history.json'), join(project, 'inside'));
+    expect(await safePreviewFile(project, '.oms/history.json', true)).toBeNull();
     expect(await safePreviewFile(project, 'inside', true)).toBeNull();
     expect(await safePreviewFile(project, 'outside', true)).toBeNull();
     await writeFile(join(project, 'logo.svg'), 'image');

@@ -8,7 +8,7 @@ import { lstat, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/pr
 import { basename, dirname, join, resolve } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import type { Project } from '../shared/api';
-import { STATE_DIR, createInWorkspace, ignore, openProject, projectAt } from './project';
+import { STATE_DIR, STATE_DIRS, createInWorkspace, ignore, openProject, projectAt } from './project';
 
 export const OMS_EXTENSION = '.oms';
 /** Most bytes a project takes in or out, unpacked: a film's media, not a video library. */
@@ -16,7 +16,7 @@ export const MOST_BYTES = 1024 ** 3;
 /** Most files one holds. */
 const MOST_FILES = 20_000;
 /** Folders never packed, wherever they are. */
-const SKIPPED = new Set(['.git', 'node_modules', STATE_DIR, '.DS_Store', 'Thumbs.db']);
+const SKIPPED = new Set(['.git', 'node_modules', ...STATE_DIRS, '.DS_Store', 'Thumbs.db']);
 /** What `oms init`'s .gitignore leaves out at the top (renders, their subtitles and stills), and film files packed there. */
 const EXPORTS = /^[^/]+\.(mp4|srt|png|oms)$/i;
 
@@ -101,7 +101,7 @@ export async function packProject(dir: string): Promise<{ bytes: Buffer; files: 
 
 /** A path an .oms file may hold: relative, in plain parts, nowhere the Studio keeps its state. */
 const safePath = (path: string): boolean =>
-  !/[\\:\0-\x1f]/.test(path) && path.split('/').every((part) => part && part !== '.' && part !== '..') && path.split('/')[0] !== STATE_DIR;
+  !/[\\:\0-\x1f]/.test(path) && path.split('/').every((part) => part && part !== '.' && part !== '..') && !STATE_DIRS.includes(path.split('/')[0]!);
 
 /** The files an .oms file holds, by path, checked: its bytes are anyone's. */
 export async function unpackedFiles(bytes: Buffer): Promise<Map<string, Buffer>> {
@@ -154,8 +154,9 @@ export async function importProject(file: string, workspace: string): Promise<Pr
  * in one, as a dialog that picks only files gives it) opened where it is.
  */
 export async function takeProject(picked: string, workspace: string): Promise<Project> {
-  if (picked.toLowerCase().endsWith(OMS_EXTENSION)) return importProject(picked, workspace);
+  // A folder first: a project's own state folder is named .oms too.
   if ((await stat(picked)).isDirectory()) return openProject(picked);
+  if (picked.toLowerCase().endsWith(OMS_EXTENSION)) return importProject(picked, workspace);
   if (basename(picked) === 'film.tsx') return openProject(dirname(picked));
   throw new Error("Choose a project folder (or the film.tsx in it), or a film file (.oms).");
 }

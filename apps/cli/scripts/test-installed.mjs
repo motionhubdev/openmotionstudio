@@ -29,7 +29,7 @@ try {
   oms('init', starter);
   const source = await readFile(join(starter, 'film.tsx'), 'utf8');
   assert.throws(() => oms('init', starter));
-  assert.equal(await readFile(join(starter, '.gitignore'), 'utf8'), '/*.mp4\n/*.srt\n/*.png\n.motion-studio/\n');
+  assert.equal(await readFile(join(starter, '.gitignore'), 'utf8'), '/*.mp4\n/*.srt\n/*.png\n.oms/\n');
   assert.equal(await readFile(join(starter, 'film.tsx'), 'utf8'), source);
   assert.equal(JSON.parse(oms('check', starter, '--json')).issues.length, 0);
 

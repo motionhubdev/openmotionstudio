@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-05 — A project's Studio state is in .oms/
+
+- **What:** The Studio keeps its own state inside a project (the film's build, the conversation, History, usage, covers, references) in `.oms/` instead of `.motion-studio/`. A new project's `.gitignore`, and the one `oms init` writes, leave out `.oms/`. Import project opens a picked folder as a project before taking a name ending in `.oms` for a film file.
+- **Why:** One name, `oms`, for everything of the Studio's: the command, the film file and now the state folder.
+- **Breaking:** A release up to 0.3 opening a project after this release has moved it sees no state and starts afresh in `.motion-studio/`.
+- **Upgrade:** Nothing. Opening a project from 0.3 or before renames its `.motion-studio/` to `.oms/` in place and adds `.oms/` to its `.gitignore`; a project that already has `.oms/` keeps both. Until a project is opened, `.oms` files, copies, exports and the agent leave out `.motion-studio/` as they leave out `.oms/`.
+- **Refs:** `docs/adr/0035-a-projects-studio-state-is-in-oms.md`, `docs/tech/architecture.md`, `apps/desktop/src/main/project.ts`.
+
 ## 2026-12-04 — 3D MCP servers, in a category of their own
 
 - **What:** Settings, MCP Servers, filters the recommended servers by a new 3D category, with MCP for Blender (the community's server for the Blender on this computer, started through uvx with its usage records off; running Python in Blender asks first), Meshy and Tripo (3D models from text or a picture, signed in to in the browser). Test and save results and errors in Settings and the Voice panel show as toasts, and the MCP list leaves room at the foot of the page.

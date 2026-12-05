@@ -203,7 +203,7 @@ it('caches a catalogue reel locally without exposing a remote media URL', async 
   const url = await motionReel(project, ID, base);
   expect(url).toMatch(/^oms-preview:\/\/film\/reels\/[a-f0-9]+\.mp4$/);
   expect(await motionReel(project, ID, base)).toBe(url);
-  const file = join(project, '.motion-studio', 'reels', url!.split('/').pop()!);
+  const file = join(project, '.oms', 'reels', url!.split('/').pop()!);
   expect(await readFile(file, 'utf8')).toBe('0000ftypisom0000');
 });
 
@@ -215,7 +215,7 @@ it('serves HTML player resources separately and rejects pages disguised as asset
 });
 
 it('never follows a cached player resource symlink to an outside file', async () => {
-  const folder = join(project, '.motion-studio', 'reels');
+  const folder = join(project, '.oms', 'reels');
   await mkdir(folder, { recursive: true });
   const outside = join(root, 'private.txt');
   await writeFile(outside, 'private');

@@ -1,5 +1,5 @@
 // Past conversations: when a new conversation starts, the one before is kept in the project's own state as it was
-// shown, under .motion-studio/conversations/<id>.json, and read back to be shown read-only. Stills are left out:
+// shown, under .oms/conversations/<id>.json, and read back to be shown read-only. Stills are left out:
 // they are large, and the film they showed has moved on. Nothing is pruned; the folder is the person's.
 
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';

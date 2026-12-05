@@ -1,16 +1,20 @@
 // Projects on disk: a project is a folder, and the folder is the truth. The Studio
-// writes only `.motion-studio/` inside it (its own state, ignored by git) and the
+// writes only `.oms/` inside it (its own state, ignored by git) and the
 // project library in the app's userData. See docs/tech/architecture.md
 // ("Components").
 
-import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { randomUUID, randomInt } from 'node:crypto';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { LibraryProject, Project } from '../shared/api';
 import { hasFilm } from './film/film';
 
-export const STATE_DIR = '.motion-studio';
+export const STATE_DIR = '.oms';
+/** Where releases up to 0.3 kept the Studio's state, moved to STATE_DIR when the project is opened (adoptLegacyState). */
+export const LEGACY_STATE_DIR = '.motion-studio';
+/** Both names, for whatever leaves the Studio's state out: a project not opened since 0.3 still holds the old one. */
+export const STATE_DIRS = [STATE_DIR, LEGACY_STATE_DIR];
 
 /** Files a new folder may already hold and still count as empty. */
 const IGNORABLE = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini']);
@@ -124,10 +128,16 @@ export async function renameProject(path: string, name: unknown): Promise<Projec
   // A rename that only changes letters' case is the same folder on Windows and macOS.
   const sameFolder = to.toLowerCase() === from.toLowerCase();
   if (!sameFolder && (await stat(to).then(() => true, () => false))) throw new Error(`There is already a folder named ${basename(to)} beside this project.`);
+  await renameFolder(from, to);
+  return projectAt(to);
+}
+
+/** Renames a folder, tried again for a short while when Windows still holds it after the processes in it end. */
+async function renameFolder(from: string, to: string): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     try {
       await rename(from, to);
-      return projectAt(to);
+      return;
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (attempt >= 15 || (code !== 'EBUSY' && code !== 'EPERM' && code !== 'EACCES')) throw error;
@@ -137,14 +147,33 @@ export async function renameProject(path: string, name: unknown): Promise<Projec
 }
 
 /**
+ * Moves the state a release up to 0.3 kept in `.motion-studio/` to `.oms/`, as the Studio opens the project. A project
+ * that already has `.oms/` keeps both as they are, and a symbolic link in the old name is not followed.
+ */
+export async function adoptLegacyState(dir: string): Promise<void> {
+  const absent = (error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  };
+  const legacy = join(dir, LEGACY_STATE_DIR);
+  if (!(await lstat(legacy).catch(absent))?.isDirectory() || (await lstat(join(dir, STATE_DIR)).catch(absent))) return;
+  try {
+    await renameFolder(legacy, join(dir, STATE_DIR));
+  } catch (error) {
+    throw new Error(`The Studio could not move this project's ${LEGACY_STATE_DIR}/ to ${STATE_DIR}/: ${(error as Error).message}. Close what uses the folder, then open the project again.`);
+  }
+  await ignore(dir, [`${STATE_DIR}/`]);
+}
+
+/**
  * Copies a project beside it as a new one, `<name> copy` (numbered when that is taken): every file of the person's,
  * none of the Studio's own state, so the copy starts with its own conversation, history and build.
  */
 export async function duplicateProject(path: string): Promise<Project> {
   const from = resolve(path);
   const copy = await createInWorkspace(dirname(from), `${basename(from)} copy`);
-  const state = join(from, STATE_DIR);
-  await cp(from, copy.path, { recursive: true, force: true, filter: (source) => source !== state && !source.startsWith(state + sep) });
+  const states = STATE_DIRS.map((name) => join(from, name));
+  await cp(from, copy.path, { recursive: true, force: true, filter: (source) => !states.some((state) => source === state || source.startsWith(state + sep)) });
   // The copied .gitignore may be the person's own, without the Studio's state in it.
   await ignore(copy.path, [`${STATE_DIR}/`]);
   return projectAt(copy.path);
@@ -285,10 +314,15 @@ export async function projectLibrary(file: string): Promise<LibraryProject[]> {
       const project = projectAt(path);
       if (!(await isDirectory(path))) return { ...project, film: false, lastOpened, modified: 0, missing: true };
       const modified = project.film ? ((await stat(join(path, 'film.tsx')).catch(() => null))?.mtimeMs ?? 0) : 0;
-      const cover = await readFile(join(path, STATE_DIR, COVER)).then(
-        (bytes) => `data:image/jpeg;base64,${bytes.toString('base64')}`,
-        () => undefined,
-      );
+      // A project not opened since 0.3 keeps its cover in the old state folder until it is.
+      let cover: string | undefined;
+      for (const state of STATE_DIRS) {
+        cover = await readFile(join(path, state, COVER)).then(
+          (bytes) => `data:image/jpeg;base64,${bytes.toString('base64')}`,
+          () => undefined,
+        );
+        if (cover) break;
+      }
       return { ...project, lastOpened, modified, missing: false, cover };
     }),
   );

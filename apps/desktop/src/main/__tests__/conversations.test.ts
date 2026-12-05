@@ -39,8 +39,8 @@ it('keeps nothing where the person said nothing, and reads only what it kept', a
   expect(await archiveConversation(dir, [{ kind: 'assistant', text: 'Hello' }])).toBeNull();
   expect(await pastConversations(dir)).toEqual([]);
   await archiveConversation(dir, talk, 1700000000000);
-  await writeFile(join(dir, '.motion-studio', 'conversations', 'notes.json'), '{}');
+  await writeFile(join(dir, '.oms', 'conversations', 'notes.json'), '{}');
   expect((await pastConversations(dir)).map((c) => c.id)).toEqual(['1700000000000']);
   for (const bad of ['../session', 'notes', 42]) await expect(pastConversation(dir, bad)).rejects.toThrow('Not a past conversation');
-  expect(await readdir(join(dir, '.motion-studio', 'conversations'))).toContain('notes.json');
+  expect(await readdir(join(dir, '.oms', 'conversations'))).toContain('notes.json');
 });

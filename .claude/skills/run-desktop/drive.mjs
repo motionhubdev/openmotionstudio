@@ -17,11 +17,11 @@
 //   boxes            print the workspace's panels' boxes as JSON
 //   agent:<kind>     make the project talk to built-in, claude or codex (its agent.json), and open it again
 //   send:<text>      send a message and wait for the turn to end: a real turn, on the person's own sign-in or key
-//   file:<path>      print a file of the open project (e.g. .motion-studio/usage.jsonl)
+//   file:<path>      print a file of the open project (e.g. .oms/usage.jsonl)
 //   put:<from>=<to>  copy a local file into the open project at <to> (a new film.tsx is built), e.g. a sound into media/
 //   export:<file>    export the film as an MP4 to <file>, the save dialog answered by the step, and wait for it
 //   remotion:<dir>   export the film as a Remotion project into <dir> (empty or new), the folder dialog answered
-//   session:<file>   put a conversation (the built-in agent's messages, as .motion-studio/session.json holds them) in
+//   session:<file>   put a conversation (the built-in agent's messages, as .oms/session.json holds them) in
 //                    the open project, then close it and open it again from the launcher's recents, so it shows
 //   stills:<n>       the same with a made-up conversation: one turn that looked at <n> stills of the film
 // With no steps it takes ss:workspace and prints boxes.
@@ -191,10 +191,10 @@ try {
         ),
       );
     } else if (verb === 'agent') {
-      // The project's agent, as .motion-studio/agent.json keeps it; the project is opened again to take it up.
+      // The project's agent, as .oms/agent.json keeps it; the project is opened again to take it up.
       const project = await page.getAttribute('.topbar .name', 'title');
-      fs.mkdirSync(path.join(project, '.motion-studio'), { recursive: true });
-      fs.writeFileSync(path.join(project, '.motion-studio', 'agent.json'), JSON.stringify({ kind: arg, items: [] }));
+      fs.mkdirSync(path.join(project, '.oms'), { recursive: true });
+      fs.writeFileSync(path.join(project, '.oms', 'agent.json'), JSON.stringify({ kind: arg, items: [] }));
       await restartProject(project);
     } else if (verb === 'file') {
       // A file of the open project, printed (the throwaway profile, and the project in it, go when the run ends).
@@ -235,8 +235,8 @@ try {
     } else if (verb === 'session' || verb === 'stills') {
       const messages = verb === 'session' ? JSON.parse(fs.readFileSync(arg, 'utf8')) : await lookedAt(page, Number(arg) || 6);
       const project = await page.getAttribute('.topbar .name', 'title');
-      fs.mkdirSync(path.join(project, '.motion-studio'), { recursive: true });
-      fs.writeFileSync(path.join(project, '.motion-studio', 'session.json'), JSON.stringify(messages));
+      fs.mkdirSync(path.join(project, '.oms'), { recursive: true });
+      fs.writeFileSync(path.join(project, '.oms', 'session.json'), JSON.stringify(messages));
       await restartProject(project);
     } else console.log('unknown step:', step);
     await page.waitForTimeout(300);

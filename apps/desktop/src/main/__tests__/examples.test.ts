@@ -50,7 +50,7 @@ it('copies a pristine template folder into a fresh project on every click and pr
   expect(second.name).toBe(`${first.name} 2`);
   expect(await readFile(join(first.path, 'film.tsx'), 'utf8')).toBe('mine');
   expect(await readFile(join(second.path, 'film.tsx'), 'utf8')).toBe(await readFile(join(TEMPLATES, 'kinetic', 'film.tsx'), 'utf8'));
-  const copied = (await filesOf(second.path)).filter((file) => !file.startsWith('.motion-studio/') && file !== '.gitignore');
+  const copied = (await filesOf(second.path)).filter((file) => !file.startsWith('.oms/') && file !== '.gitignore');
   expect(copied).toEqual(await filesOf(join(TEMPLATES, 'kinetic')));
   await expect(openExample(dir, '../escape')).rejects.toThrow('starting points');
 });

@@ -5,7 +5,7 @@
 
 import { readFile, realpath } from 'node:fs/promises';
 import { extname, join, normalize, relative, sep } from 'node:path';
-import { STATE_DIR } from '../project';
+import { STATE_DIR, STATE_DIRS } from '../project';
 
 /**
  * The policy a film's page runs under on `origin`: it loads and reaches nothing beyond that host. Only the film's own
@@ -79,7 +79,7 @@ export async function safePreviewFile(root: string, urlPath: string, project = f
     value
       .toLowerCase()
       .split(/[/\\]/)
-      .some((part) => part === '.motion-studio' || part === '.git' || part === 'node_modules');
+      .some((part) => STATE_DIRS.includes(part) || part === '.git' || part === 'node_modules');
   if (project && (hidden(path) || hidden(decodeURIComponent(urlPath)))) return null;
   return actual;
 }

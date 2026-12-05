@@ -1,6 +1,6 @@
 # Remaking a reference
 
-> **Status:** Current · **Updated:** 2026-11-30
+> **Status:** Current · **Updated:** 2026-12-05
 
 How a person remakes a video they admire in the Studio, end to end: what they do, what lands on the disk, and what the
 agent and the preview do, on the decisions of [ADR 0027](../adr/0027-a-reference-video-is-studied-never-shown.md).
@@ -8,7 +8,7 @@ agent and the preview do, on the decisions of [ADR 0027](../adr/0027-a-reference
 ## In one paragraph
 
 The person adds a reference video (picked from the composer's + menu, or dropped on the workspace). The Studio keeps it
-in `.motion-studio/references/`, finds its cuts once, and attaches it to the next message. The agent studies it with
+in `.oms/references/`, finds its cuts once, and attaches it to the next message. The agent studies it with
 `study_reference`, which answers one contact sheet of frames with their times and the cuts; the first time, it writes
 the look as a project motion and the shots as `shots.md` and asks the person to confirm the shots, then writes
 `film.tsx` as usual. The stage's Reference view plays the reference beside the film on the same playhead, at an offset
@@ -46,7 +46,7 @@ my-film/
   shots.md                          the shots, the film's working note (words only)
   motions/
     launch-rhythm/MOTION.md         the look, a one-file project motion
-  .motion-studio/                   Studio state: ignored by git, left out of a .oms
+  .oms/                             Studio state: ignored by git, left out of a .oms file
     references.json
     references/
       3f9a1c0be2d47a65.mp4          the person's file, as given, named by the first 16 hex of its SHA-256
@@ -119,7 +119,7 @@ Claude Code, `checkMotion(dir, {hub: false})` found the agent's motion valid.
 | `addDroppedReferences(files)` | The same for dropped videos |
 | `showReference(id)` | Sets `shown` |
 | `setReferenceOffset(id, seconds)` | Sets an offset |
-| `referencePeaks(id)` | Its sound's peaks through `filePeaks`, kept in `.motion-studio/peaks/` like a sound's; none without sound |
+| `referencePeaks(id)` | Its sound's peaks through `filePeaks`, kept in `.oms/peaks/` like a sound's; none without sound |
 | `removeReference(id)` | Trashes one, `shown` falling back to the last added |
 | `removeReferences()` | Trashes them all |
 
@@ -132,7 +132,7 @@ own host alone, and a test holds it so.
 ### The build refuses it
 
 An esbuild plugin in `filmOptions` (`film/film.ts`, shared by `oms`) fails a module whose real path lies inside the
-project's `.motion-studio/` (both sides resolved, so a Windows 8.3 short name matches; case folded on macOS and Windows
+project's `.oms/` (both sides resolved, so a Windows 8.3 short name matches; case folded on macOS and Windows
 only), and a video whose size and hash are a listed reference's: a copy made with a shell. A list it cannot read stops
 the build rather than letting a copy through.
 

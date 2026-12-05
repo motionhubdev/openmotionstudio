@@ -1,5 +1,5 @@
 // What each turn of an agent took, on one footing for every agent, and the project's log of it: one JSON line a turn
-// appended to .motion-studio/usage.jsonl (ADR 0009), never rewritten, and one for each voicing of the film (ADR 0012). Each agent counts its tokens its own way; the
+// appended to .oms/usage.jsonl (ADR 0009), never rewritten, and one for each voicing of the film (ADR 0012). Each agent counts its tokens its own way; the
 // readers here put them as the Messages API does, the input apart from what the prompt cache read or wrote.
 
 import { appendFile, mkdir, readFile } from 'node:fs/promises';

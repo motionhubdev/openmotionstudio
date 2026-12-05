@@ -1,6 +1,6 @@
 # The creator's workflow
 
-> **Status:** Current · **Updated:** 2026-12-02
+> **Status:** Current · **Updated:** 2026-12-05
 
 How a creator explores a film, points at a change, checks the result and returns to earlier source.
 
@@ -44,7 +44,7 @@ control plays only its span, with the endpoint enforced inside the player. Manua
 that scoped playback. F focuses the film and restores the previous panel visibility; panel widths are retained.
 
 The Motions panel can preview a catalogue reel before adding it. The main process caches same-host MP4 reels and HTML-player resources under
-`.motion-studio/reels/`, capped at 50 MB, and the renderer plays the local preview URL. HTML players use an opaque sandbox and a separate catalogue host/CSP
+`.oms/reels/`, capped at 50 MB, and the renderer plays the local preview URL. HTML players use an opaque sandbox and a separate catalogue host/CSP
 that cannot fetch project files; all remote asset requests remain in the main process. A film reaches only the film
 host, by fetch or by navigation, so it can never have the main process fetch a URL it wrote. A missing reel is explained.
 The Assets panel lists images, fonts and sounds (MP3, WAV, M4A, OGG, played in place) under `media/`, imports through the native file picker or files dropped on the workspace, and attaches their
@@ -63,21 +63,21 @@ A **reference video** is one the person gives the agent to study, never to put i
 ([ADR 0027](../adr/0027-a-reference-video-is-studied-never-shown.md)): the composer's + menu has Add a reference
 video…, and a video dropped on the workspace is taken as one (assets are pictures, faces and sounds). `references.ts`
 probes it with the shipped ffmpeg, refuses one over 10 minutes, over 2 GB, one ffmpeg cannot read and an eleventh,
-copies it while hashing into `.motion-studio/references/<first 16 hex of its SHA-256>.<ext>` (the same file is taken
+copies it while hashing into `.oms/references/<first 16 hex of its SHA-256>.<ext>` (the same file is taken
 once), finds its cuts once (ffmpeg's scene score over a 320-wide copy) and lists it in
-`.motion-studio/references.json`, written whole and moved in place. The new ones join the next message as references
+`.oms/references.json`, written whole and moved in place. The new ones join the next message as references
 (`kind: 'reference'`, by id), and the @ picker lists them under References. The agent looks with `study_reference`
 (also on the Studio's MCP server): no name lists them; a name, a range and up to 12 frames answer one JPEG at most 1280
 wide, frames tiled left to right, with their times and the cuts in the range. A film never reaches a reference: its
-build refuses an import inside `.motion-studio/` and any video whose bytes are a reference's (a copy made with a shell),
-and a `.oms` leaves `.motion-studio/` out. The project's title menu moves every reference's file to the trash.
+build refuses an import inside `.oms/` and any video whose bytes are a reference's (a copy made with a shell),
+and a `.oms` file leaves the `.oms/` folder out. The project's title menu moves every reference's file to the trash.
 The stage's Reference view (R) plays the reference shown (`references.json`'s `shown`, else the last added) beside the
 film, held to its time at the reference's `offset` (moved there when paused or scrubbed, put back past 0.15 s of drift
 while both play), from the preview scheme's `reference` host: a listed id only, answered in byte ranges so a long
 reference seeks without being read whole, and never reachable from a film's page, whose policy names its own host alone.
 Each reference keeps its own offset; one is removed from the view's head, all from the title menu. The timeline then
 draws a Reference lane: its span under the film's time, its waveform (the same peaks as a sound's, kept in
-`.motion-studio/peaks/`) and a tick at each cut.
+`.oms/peaks/`) and a tick at each cut.
 
 ## Make a precise request
 
