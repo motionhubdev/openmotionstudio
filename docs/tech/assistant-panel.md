@@ -1,6 +1,6 @@
 # The assistant panel
 
-> **Status:** Current · **Updated:** 2026-11-14
+> **Status:** Current · **Updated:** 2026-12-05
 
 How the assistant panel was rebuilt around turns, in five slices, each its own pull request driven in the app: what each turn did, what it cost and how long it took, a composer that gathers what the next message carries, and the settings of the person's own coding agent. How it looks now is in `design.md`, how it works in `architecture.md`.
 
@@ -36,10 +36,10 @@ sees what a turn cost.
   than one when a message sent mid-turn ran as a turn of its own) or over the `last` of each
   `thread/tokenUsage/updated` under the turn's id (Codex). The built-in turn's seconds are its loop's; an outside
   agent's, the main process's from the message to the turn's end.
-- **On disk**: each turn's account is appended to `.motion-studio/usage.jsonl`, one JSON line: the time, the agent, the
+- **On disk**: each turn's account is appended to `.oms/usage.jsonl`, one JSON line: the time, the agent, the
   model, the account, whether the turn finished, failed or was stopped, its checkpoint id, the number of tool calls,
   and Claude Code's reported cost. A line is never rewritten; a project's log is the project's (git ignores it with the
-  rest of `.motion-studio/`). ADR 0009 fixes the line's format. Voicing the film adds a line of its own (ADR 0012):
+  rest of `.oms/`). ADR 0009 fixes the line's format. Voicing the film adds a line of its own (ADR 0012):
   `{at, voice, lines, characters, speech}`, the characters a provider bills and the seconds of speech; it is not a turn.
 - **Shown**: tokens, never money (the developer's choice): the turn's card reads `Worked for 1m 12s · 18.4k tokens`,
   its parts on hover (model, calls, input, cached, cache written, output, reasoning); the project's total sits beside

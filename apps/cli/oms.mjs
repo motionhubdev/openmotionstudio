@@ -192,7 +192,7 @@ async function run() {
     await copyFile(join(root, 'dist/starter.tsx'), join(dir, 'film.tsx'), constants.COPYFILE_EXCL);
     // What oms and the Studio make beside the film, never its own media: renders, their subtitles and stills at the top
     // of the folder, and the Studio's state.
-    await writeFile(join(dir, '.gitignore'), '/*.mp4\n/*.srt\n/*.png\n.motion-studio/\n', { flag: 'wx' });
+    await writeFile(join(dir, '.gitignore'), '/*.mp4\n/*.srt\n/*.png\n.oms/\n', { flag: 'wx' });
     return console.log(dir);
   }
   if (command === 'pack') {

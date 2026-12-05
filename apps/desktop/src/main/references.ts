@@ -1,5 +1,5 @@
 // Reference videos (ADR 0027, docs/tech/reference-remake.md): a video the person picked or dropped, kept in
-// .motion-studio/references/ under its hash and listed in .motion-studio/references.json, for the agent to study and
+// .oms/references/ under its hash and listed in .oms/references.json, for the agent to study and
 // the person to compare against, never for a film to draw (film.ts refuses it). Paths entering this module come only
 // from the native picker or a drop; nothing here touches Electron, so oms's build can read the list too.
 import { execFile } from 'node:child_process';

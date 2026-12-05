@@ -1,6 +1,6 @@
 # MCP servers
 
-> **Status:** Current · **Updated:** 2026-12-04
+> **Status:** Current · **Updated:** 2026-12-05
 
 How the person's MCP servers reach every agent: the built-in one and the coding agents the Studio drives. Covers the
 Studio as the one MCP client and a gateway, the recommended catalogue, custom servers, keys, permissions, and the
@@ -384,7 +384,7 @@ label goes through `t()` with its Chinese.
 5. **Signing in in the browser (built).** `mcp-oauth.ts`, dynamic registration, sealed tokens and refresh, for a
    recommended server and a custom one. Entries are Replicate, Runway, LottieFiles, Canva and Notion; Figma refuses the
    Studio's registration, and Lark waits. ADR 0034.
-6. **Later, not planned.** Per-project servers in `.motion-studio/`, searching the official MCP Registry from Add a
+6. **Later, not planned.** Per-project servers in `.oms/`, searching the official MCP Registry from Add a
    server, MCP prompts and resources as things the person picks, and `oms` (terminal agents bring their own servers).
 
 ## Slice 0's results

@@ -11,7 +11,7 @@ import type { FilmInfo, SceneInfo } from '../../shared/preview';
 import type { FilmSound } from '../../shared/sound';
 import type { Stage } from '../film/capture';
 import { soundFile } from '../film/mix';
-import { STATE_DIR } from '../project';
+import { STATE_DIRS } from '../project';
 import { voicePlugins } from '../plugins/registry';
 import { describeFind, takenReport, type MediaFind, type MediaKind, type takeMedia } from '../media';
 import { MAX_STUDY_FRAMES, contactSheet, findReference, referenceFile, referenceList, studyTimes } from '../references';
@@ -61,7 +61,7 @@ export interface ToolOutcome {
 
 const MAX_READ = 200_000;
 const MAX_LIST = 500;
-const SKIP = new Set(['node_modules', '.git', STATE_DIR]);
+const SKIP = new Set(['node_modules', '.git', ...STATE_DIRS]);
 
 export const TOOLS: Tool[] = [
   {

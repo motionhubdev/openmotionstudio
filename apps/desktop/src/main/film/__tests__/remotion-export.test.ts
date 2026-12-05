@@ -14,13 +14,13 @@ beforeEach(async () => {
   film = join(root, 'heat pump');
   await mkdir(join(film, 'parts'), { recursive: true });
   await mkdir(join(film, 'motions', '@iamsuosi', 'plumb-line'), { recursive: true });
-  await mkdir(join(film, '.motion-studio', 'build'), { recursive: true });
+  await mkdir(join(film, '.oms', 'build'), { recursive: true });
   await mkdir(join(film, 'node_modules', 'x'), { recursive: true });
   await writeFile(join(film, 'film.tsx'), 'export const film = {fps: 25};\n');
   await writeFile(join(film, 'parts', 'title.tsx'), 'export const Title = () => null;\n');
   await writeFile(join(film, 'motions', '@iamsuosi', 'plumb-line', 'tokens.json'), '{}');
-  await writeFile(join(film, '.motion-studio', 'session.json'), '[]');
-  await writeFile(join(film, '.gitignore'), '.motion-studio/\n');
+  await writeFile(join(film, '.oms', 'session.json'), '[]');
+  await writeFile(join(film, '.gitignore'), '.oms/\n');
 });
 
 afterEach(async () => {
@@ -44,7 +44,7 @@ describe('writeRemotionProject', () => {
     const manifest = JSON.parse(await readFile(join(out, 'package.json'), 'utf8'));
     expect(manifest.dependencies).toEqual(REMOTION_DEPENDENCIES);
     expect(manifest.scripts.render).toBe('remotion render heat-pump');
-    expect(await readFile(join(out, '.gitignore'), 'utf8')).toBe('.motion-studio/\nnode_modules/\nout/\n');
+    expect(await readFile(join(out, '.gitignore'), 'utf8')).toBe('.oms/\nnode_modules/\nout/\n');
   });
 
   it('keeps a package.json’s own dependencies, and a README the film already has', async () => {

@@ -23,7 +23,7 @@ export async function openExample(root: string, id: unknown): Promise<Project> {
   if (!example) throw new Error('Choose one of the starting points.');
   const project = await createInWorkspace(root, example.name);
   const template = join(TEMPLATES, example.id);
-  // Entry by entry: the project's folder exists, with the Studio's own .motion-studio/ and .gitignore in it.
+  // Entry by entry: the project's folder exists, with the Studio's own .oms/ and .gitignore in it.
   for (const entry of await readdir(template)) await cp(join(template, entry), join(project.path, entry), { recursive: true, force: false, errorOnExist: true });
   return projectAt(project.path);
 }

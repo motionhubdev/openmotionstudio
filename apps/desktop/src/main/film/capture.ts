@@ -55,7 +55,7 @@ export const COVER_SIDE = 1280;
 /** How far into the first scene the cover is taken: after an entrance has settled, before an exit. */
 const COVER_AT = 0.6;
 
-/** Takes the project's cover from the first scene and keeps it as `.motion-studio/cover.jpg`, written whole. */
+/** Takes the project's cover from the first scene and keeps it as `.oms/cover.jpg`, written whole. */
 async function takeCover(dir: string, stage: Stage): Promise<void> {
   const first = stage.film.scenes[0];
   if (!first) return;
@@ -93,7 +93,7 @@ export const stillsDir = (dir: string): string => join(dir, STATE_DIR, 'thumbs')
 
 /**
  * Each scene of build `version` as SCENE_STILLS small frames, by scene id, as data URLs. They are kept in
- * `.motion-studio/thumbs/<hash of the build>.json`, so the same film is photographed once; making them for a new
+ * `.oms/thumbs/<hash of the build>.json`, so the same film is photographed once; making them for a new
  * build removes the files of the others there, and nothing outside that folder is written or removed but the
  * project's cover, taken with them (and taken alone when the frames are kept but the cover is not, or is smaller).
  */

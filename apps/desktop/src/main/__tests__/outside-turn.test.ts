@@ -64,9 +64,9 @@ const workspaces: ReturnType<typeof createWorkspace>[] = [];
 beforeAll(async () => {
   mocks.root = await mkdtemp(join(tmpdir(), 'oms-outside-'));
   project = join(mocks.root, 'film');
-  await mkdir(join(project, '.motion-studio'), { recursive: true });
+  await mkdir(join(project, '.oms'), { recursive: true });
   await writeFile(join(project, 'film.tsx'), 'export default function Film() { return null; }');
-  await writeFile(join(project, '.motion-studio', 'agent.json'), JSON.stringify({ kind: 'codex', items: [] }));
+  await writeFile(join(project, '.oms', 'agent.json'), JSON.stringify({ kind: 'codex', items: [] }));
   await mkdir(join(project, 'motions', '@hub', 'kept'), { recursive: true });
   await writeFile(join(project, 'motions', '@hub', 'kept', 'MOTION.md'), 'as published');
 });

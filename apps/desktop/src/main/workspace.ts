@@ -75,7 +75,7 @@ import { reviewBuild } from './film/review';
 import { FILM, buildDir, filmSkill, startFilm, watchFilm } from './film/film';
 import { type ExportedSpeech, exportedSpeech, writeRemotionProject } from './film/remotion-export';
 import { motionDetail, motionReel, projectMotions, searchMotions, useMotion, removeMotion } from './motions';
-import { STATE_DIR, projectAt, rememberProject } from './project';
+import { STATE_DIR, adoptLegacyState, projectAt, rememberProject } from './project';
 import { describeReferences, readReferences } from './agent/references';
 import { filmSpans } from '../shared/spans';
 import { type FileNote, ProjectHistory, changesBetween, inProject, noteFiles, putBack } from './history';
@@ -118,7 +118,7 @@ interface AgentState {
 
 const agentFile = (dir: string): string => join(dir, STATE_DIR, 'agent.json');
 
-/** Keeps a project's agent in `.motion-studio/agent.json`: the one it talks to from then on, the next time it opens too. */
+/** Keeps a project's agent in `.oms/agent.json`: the one it talks to from then on, the next time it opens too. */
 export async function saveAgent(dir: string, agent: AgentState): Promise<void> {
   await mkdir(join(dir, STATE_DIR), { recursive: true });
   await writeFile(agentFile(dir), JSON.stringify(agent));
@@ -242,7 +242,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
      * (or, for an outside agent, in its panel items).
      */
     lastTurn?: { checkpoint: string; start: number };
-    /** The project's agent, read from `.motion-studio/agent.json` the first time it is asked for. */
+    /** The project's agent, read from `.oms/agent.json` the first time it is asked for. */
     agent?: AgentState;
     /** The person's own Codex, started for this project on its first message to it. */
     codex?: AppServer;
@@ -452,6 +452,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       reserved = true;
       await closeOpen(false);
       if (host.isDestroyed()) throw new Error('The window was closed.');
+      await adoptLegacyState(project.path);
       await rememberProject(libraryFile(), project);
       const state: NonNullable<typeof open> = { project, watcher: null, build: null, messages: null, mcpAllowed: new Set(), mcpLinks: new Set() };
       open = state;

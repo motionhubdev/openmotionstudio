@@ -1,6 +1,6 @@
 # Sound, narration and captions
 
-> **Status:** Plan, slices A, B and C built · **Updated:** 2026-11-23
+> **Status:** Plan, slices A, B and C built · **Updated:** 2026-12-05
 
 How a film gets sound, a spoken narration and captions, in three slices: music and effects that play and export, captions
 drawn from a film's lines, and a narration synthesized line by line whose word times time the captions.
@@ -35,7 +35,7 @@ changes land in `motionhubdev/motionhub` (`packages/runtime`) before the Studio 
 Music and effects the person brings, heard in the preview and mixed into the MP4.
 
 - **Assets** take `mp3`, `wav`, `m4a` and `ogg` (50 MB each, as now), each with its duration read by the Studio's
-  ffmpeg, and its waveform's peaks kept in `.motion-studio/peaks/`.
+  ffmpeg, and its waveform's peaks kept in `.oms/peaks/`.
 - **Preview** plays each `<Sound>` on the core's clock through Web Audio: short files as buffers, long ones streamed,
   following seeks, loops and the play range; the stage bar gains mute.
 - **Export** mixes every sound with one ffmpeg filter graph (`atrim`, `adelay`, `volume`, `afade`, then

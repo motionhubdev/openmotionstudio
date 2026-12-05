@@ -75,14 +75,14 @@ describe('the scenes photographed for the timeline', () => {
     await sceneStills(dir, 1, async () => stage);
     expect(times.at(-1)).toBeCloseTo(0.6 * 4);
     expect(widths.at(-1)).toBe(COVER_SIDE);
-    expect(String(await readFile(join(dir, '.motion-studio', 'cover.jpg')))).toBe(`frame at ${times.at(-1)}`);
+    expect(String(await readFile(join(dir, '.oms', 'cover.jpg')))).toBe(`frame at ${times.at(-1)}`);
 
-    await rm(join(dir, '.motion-studio', 'cover.jpg'));
+    await rm(join(dir, '.oms', 'cover.jpg'));
     const again = fakeStage();
     await sceneStills(dir, 1, again.open);
     expect(again.times).toHaveLength(1);
     expect(again.stage.close).toHaveBeenCalled();
-    expect(String(await readFile(join(dir, '.motion-studio', 'cover.jpg')))).toBe(`frame at ${again.times[0]}`);
+    expect(String(await readFile(join(dir, '.oms', 'cover.jpg')))).toBe(`frame at ${again.times[0]}`);
   });
 
   it('takes again a cover kept smaller than the Studio takes them now, and keeps one as large', async () => {
@@ -95,21 +95,21 @@ describe('the scenes photographed for the timeline', () => {
     expect(jpegSize(jpeg(640, 1138))).toEqual({ width: 640, height: 1138 });
     expect(jpegSize(Buffer.from('not a picture'))).toBeNull();
     await sceneStills(dir, 1, fakeStage().open);
-    await writeFile(join(dir, '.motion-studio', 'cover.jpg'), jpeg(640, 1138));
+    await writeFile(join(dir, '.oms', 'cover.jpg'), jpeg(640, 1138));
     const small = fakeStage();
     await sceneStills(dir, 1, small.open);
     expect(small.times).toHaveLength(1);
-    await writeFile(join(dir, '.motion-studio', 'cover.jpg'), jpeg(720, 1280));
+    await writeFile(join(dir, '.oms', 'cover.jpg'), jpeg(720, 1280));
     const large = fakeStage();
     await sceneStills(dir, 1, large.open);
     expect(large.open).not.toHaveBeenCalled();
   });
 
-  it('keeps one file, in .motion-studio/thumbs, and photographs the same build only once', async () => {
+  it('keeps one file, in .oms/thumbs, and photographs the same build only once', async () => {
     const first = fakeStage();
     const stills = await sceneStills(dir, 1, first.open);
     expect(await readdir(stillsDir(dir))).toEqual([expect.stringMatching(/^[0-9a-f]{16}\.json$/)]);
-    expect(stillsDir(dir)).toBe(join(dir, '.motion-studio', 'thumbs'));
+    expect(stillsDir(dir)).toBe(join(dir, '.oms', 'thumbs'));
 
     const again = fakeStage();
     expect(await sceneStills(dir, 1, again.open)).toEqual(stills);
@@ -134,7 +134,7 @@ describe('the scenes photographed for the timeline', () => {
     await expect(sceneStills(dir, 1, async () => stage)).rejects.toThrow('took longer');
     expect(stage.close).toHaveBeenCalled();
     await expect(readdir(stillsDir(dir))).rejects.toThrow();
-    await expect(readFile(join(dir, '.motion-studio', 'cover.jpg'))).rejects.toThrow();
+    await expect(readFile(join(dir, '.oms', 'cover.jpg'))).rejects.toThrow();
   });
 });
 

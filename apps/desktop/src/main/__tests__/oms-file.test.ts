@@ -46,7 +46,8 @@ describe('packing a project', () => {
       'film.mp4': 'render',
       'film.srt': 'subtitles',
       'still.png': 'still',
-      '.motion-studio/session.json': 'conversation',
+      '.oms/session.json': 'conversation',
+      '.motion-studio/session.json': 'conversation of a project not opened since 0.3',
       '.git/HEAD': 'ref',
       'node_modules/x/index.js': 'x',
     });
@@ -65,7 +66,7 @@ describe('packing a project', () => {
       '.data-cache/b.json': 'x'.repeat(100),
       'parts/.vscode/settings.json': '{}',
       '.git/HEAD': 'ref',
-      '.motion-studio/session.json': 'conversation',
+      '.oms/session.json': 'conversation',
       'media/.keep': '',
     });
     const { files, leftOut } = await packProject(root);
@@ -103,6 +104,7 @@ describe('reading a film file', () => {
     await expect(unpackedFiles(tarOf([['film.tsx', 'f'], ['../escape.txt', 'x']]))).rejects.toThrow('outside its project: ../escape.txt');
     await expect(unpackedFiles(tarOf([['film.tsx', 'f'], ['/etc/x', 'x']]))).rejects.toThrow('outside its project');
     await expect(unpackedFiles(tarOf([['film.tsx', 'f'], ['C:\\x', 'x']]))).rejects.toThrow('outside its project');
+    await expect(unpackedFiles(tarOf([['film.tsx', 'f'], ['.oms/agent.json', '{}']]))).rejects.toThrow('outside its project');
     await expect(unpackedFiles(tarOf([['film.tsx', 'f'], ['.motion-studio/agent.json', '{}']]))).rejects.toThrow('outside its project');
     await expect(unpackedFiles(tarOf([['film.tsx', 'f'], ['media/l', '', '2']]))).rejects.toThrow('damaged');
     await expect(unpackedFiles(tarOf([['notes.md', 'x']]))).rejects.toThrow('no film.tsx');
@@ -118,8 +120,8 @@ describe('importing a film file', () => {
     const first = await importProject(file, workspace);
     expect(first.path).toBe(join(workspace, 'Thunder'));
     expect(await readFile(join(first.path, 'media/fonts/a.ttf'), 'utf8')).toBe('font');
-    expect(await readFile(join(first.path, '.gitignore'), 'utf8')).toBe('/*.mp4\n.motion-studio/\n');
-    expect(existsSync(join(first.path, '.motion-studio'))).toBe(true);
+    expect(await readFile(join(first.path, '.gitignore'), 'utf8')).toBe('/*.mp4\n.oms/\n');
+    expect(existsSync(join(first.path, '.oms'))).toBe(true);
     // A second import never touches the first.
     expect((await importProject(file, workspace)).path).toBe(join(workspace, 'Thunder 2'));
   });
@@ -145,6 +147,9 @@ describe('importing what the person picked', () => {
     await writeFile(file, (await packProject(root)).bytes);
     expect((await takeProject(file, workspace)).path).toBe(join(workspace, 'Sent'));
     await expect(takeProject(join(root, 'parts', 'kit.tsx'), workspace)).rejects.toThrow('Choose a project folder');
+    // The Studio's state folder ends in .oms too: a folder is opened, never taken for a film file.
+    await mkdir(join(root, '.oms'), { recursive: true });
+    expect((await takeProject(join(root, '.oms'), workspace)).path).toBe(join(root, '.oms'));
   });
 });
 
