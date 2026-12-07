@@ -187,12 +187,12 @@ describe('the permission tool Claude Code asks through (ADR 0038)', () => {
 
   it('puts a command on a card and answers Claude Code with the person’s choice, as one text block', async () => {
     const cards: string[] = [];
-    const allowed = new Set<string>();
-    const place = () => 'project' as const;
-    const ask = async (asked: { title: string }): Promise<ApprovalAnswer> => (cards.push(asked.title), 'session');
+    const choices: ApprovalAnswer[] = ['once', 'deny'];
     server = await startStudioMcp(tools, '1.0.0', undefined, async (asked) => {
-      const decided = claudeApproval(asked, place, allowed);
-      return 'ask' in decided ? decided.answer(await ask(decided.ask)) : decided.answer;
+      const decided = claudeApproval(asked, () => 'project');
+      if (!('ask' in decided)) return decided.answer;
+      cards.push(decided.ask.title);
+      return decided.answer(choices.shift()!);
     });
     const call = async (input: object, accept?: string) => {
       const response = await rpc(`${server!.url}/_permission`, 'tools/call', { name: 'approve', arguments: { tool_name: 'Bash', input, tool_use_id: 't' } }, accept);
@@ -202,17 +202,19 @@ describe('the permission tool Claude Code asks through (ADR 0038)', () => {
       expect(body.result.structuredContent).toBeUndefined();
       return JSON.parse(body.result.content[0].text);
     };
-    expect(await call({ command: 'git status' }, 'application/json, text/event-stream')).toEqual({ behavior: 'allow', updatedInput: { command: 'git status' } });
-    expect(cards).toEqual(['Claude Code asks to run a command']);
-    // Allowed for the session: the same prefix asks no more.
-    expect(await call({ command: 'git status --short' })).toEqual({ behavior: 'allow', updatedInput: { command: 'git status --short' } });
-    expect(cards).toHaveLength(1);
+    expect(await call({ command: 'git status', dangerouslyDisableSandbox: true }, 'application/json, text/event-stream')).toEqual({
+      behavior: 'allow',
+      updatedInput: { command: 'git status', dangerouslyDisableSandbox: true },
+    });
+    // Each command is its own card: allowed once, the same command is asked again.
+    expect(await call({ command: 'git status', dangerouslyDisableSandbox: true })).toMatchObject({ behavior: 'deny' });
+    expect(cards).toEqual(['Claude Code asks to run a command outside its sandbox', 'Claude Code asks to run a command outside its sandbox']);
   });
 
   it('refuses an edit in a protected path without a card', async () => {
     const ask = vi.fn();
     server = await startStudioMcp(tools, '1.0.0', undefined, async (asked) => {
-      const decided = claudeApproval(asked, () => 'protected', new Set());
+      const decided = claudeApproval(asked, () => 'protected');
       return 'ask' in decided ? decided.answer(await ask(decided.ask)) : decided.answer;
     });
     const response = await rpc(`${server.url}/_permission`, 'tools/call', { name: 'approve', arguments: { tool_name: 'Edit', input: { file_path: '/p/.oms/agent.json' } } });

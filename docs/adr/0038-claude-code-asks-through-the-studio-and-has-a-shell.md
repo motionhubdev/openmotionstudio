@@ -3,7 +3,8 @@
 > **Status:** Accepted · **Date:** 2026-12-07
 
 How the person's Claude Code, driven headless by the Studio, gets its shell: commands in its own sandbox, and every
-request for leave put to the Studio, which answers it or asks the person on the assistant's card. Amends
+request for leave put to the Studio, which answers it or asks the person on the assistant's card, once or deny for a
+command. Amends
 [ADR 0008](0008-the-persons-own-coding-agent.md).
 
 ## Context
@@ -41,10 +42,11 @@ command reaching a host outside its allowed domains goes to the prompt tool in a
 - **The Studio answers as it does for Codex and ACP agents**: an edit into the project's writable files is allowed
   without a card; one into a protected path (`.oms/`, `.git/`, `node_modules/`, `motions/@*/`) is refused without one;
   anything else (an edit outside the project, a command, another tool) is a card. With no turn running, it is refused.
-- **"For this session" allows a command prefix, not the shell**: the program and, when the next word is a subcommand,
-  that word (`git status`, `npm run`). The Studio keeps the prefixes for the open project, until the agent changes. A
-  command that is more than one simple command (`&&`, a pipe, a redirect, a substitution, a variable set before it) is
-  offered once and deny only.
+- **A command is allowed once or denied, never for the session.** A command reaches the Studio only when it would run
+  outside a sandbox: retried outside Claude Code's (`dangerouslyDisableSandbox`), or on Windows, which has none. Leave
+  for a prefix would reach further than the person read (allowing `rm tmp.txt` would allow `rm -rf ~`, and `python` or
+  `node -e` runs anything), unsandboxed. So the card offers Allow once and Deny only, as for every agent's command
+  outside a sandbox; an edit outside the project and any other tool are asked once or denied too.
 - **Its commands run in its own sandbox**, configured inline (`--settings`), since it reads no settings file:
   `enabled`, `autoAllowBashIfSandboxed`, `allowUnsandboxedCommands`, and `filesystem.denyWrite` with the project's
   `.oms/`, `.git/` and each `motions/@<scope>/` there when the session starts, by whole path. A command that stays in the
@@ -53,10 +55,13 @@ command reaching a host outside its allowed domains goes to the prompt tool in a
 
 ## Consequences
 
-- Easier: Claude Code does what Codex and the ACP agents already do in the Studio, asked the same way on the same card.
+- Easier: Claude Code does what Codex and the ACP agents already do in the Studio, asked on the same card.
+- Harder: a task that runs many commands outside the sandbox asks for each; the person cannot wave a kind of command
+  through for the session.
 - Harder: the card is open while Claude Code's tool call waits; the answer is streamed with a keepalive, as a relayed
   call is, and Claude Code's MCP tool timeout is the Studio's 30 minutes.
-- On Windows there is no sandbox: every command that Claude Code does not itself judge read-only is a card.
+- On Windows there is no sandbox: every command that Claude Code does not itself judge read-only is a card, each one
+  asked once.
 - A scope of motions taken during the session is not in `denyWrite` until Claude Code starts again; the turn's end puts
   back whatever changed there, as before.
 - Unverified until driven against a real signed-in `claude`: the prompt tool's input field names, that `--settings`

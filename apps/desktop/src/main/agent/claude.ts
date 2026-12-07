@@ -334,29 +334,16 @@ export const CLAUDE_DENIED = 'The person did not allow this. Do not try it again
 const CLAUDE_EDITS: Record<string, string> = { Edit: 'file_path', Write: 'file_path', MultiEdit: 'file_path', NotebookEdit: 'notebook_path' };
 
 /**
- * The words a command's leave for the session covers: its program and, when the next word is a subcommand, that word
- * (`git status`, `npm run`); none for a command that is more than one simple command (`&&`, a pipe, a redirect, a
- * substitution, a variable set before it), which is asked about every time.
- */
-export function commandPrefix(command: string): string | undefined {
-  const line = command.trim();
-  if (!line || /[;&|<>`$(){}\n\\]/.test(line)) return undefined;
-  const [program, next] = line.split(/\s+/);
-  if (!program || !/^[\w./-]+$/.test(program)) return undefined;
-  return next && /^[a-z][\w:.-]*$/.test(next) ? `${program} ${next}` : program;
-}
-
-/**
  * What the Studio answers when Claude Code asks leave for a tool call (ADR 0038): at once, or by asking the person on a
  * card and answering by what they choose. An edit is let through in the project's writable files and refused without a
- * card in a protected part of it; one outside the project is asked. A command is asked unless the person allowed its
- * prefix for the session (`allowed`), which "for this session" adds to. The Studio's own tools and the relayed ones
- * are let through: the Studio asks about a relayed call itself as it runs (ADR 0032).
+ * card in a protected part of it; one outside the project is asked. A command reaches the Studio only when it would
+ * run outside Claude Code's sandbox (or on Windows, which has none), so it is asked once or denied, never allowed for
+ * the session. The Studio's own tools and the relayed ones are let through: the Studio asks about a relayed call
+ * itself as it runs (ADR 0032).
  */
 export function claudeApproval(
   asked: ClaudeAsked,
   place: (path: string) => Place,
-  allowed: Set<string>,
   relayed: string[] = [],
 ): { answer: ClaudeVerdict } | { ask: Omit<Approval, 'id'>; answer(choice: ApprovalAnswer): ClaudeVerdict } {
   const name = typeof asked.tool_name === 'string' ? asked.tool_name : '';
@@ -375,20 +362,14 @@ export function claudeApproval(
   }
   if (name === 'Bash') {
     const command = typeof input.command === 'string' ? input.command : '';
-    const prefix = commandPrefix(command);
-    if (prefix && allowed.has(prefix)) return { answer: allow };
-    const unsandboxed = input.dangerouslyDisableSandbox === true;
     const description = typeof input.description === 'string' && input.description ? `\n# ${input.description}` : '';
     return {
       ask: {
-        title: unsandboxed ? 'Claude Code asks to run a command outside its sandbox' : 'Claude Code asks to run a command',
+        title: input.dangerouslyDisableSandbox === true ? 'Claude Code asks to run a command outside its sandbox' : 'Claude Code asks to run a command',
         detail: `${command || 'a command'}${description}`,
-        ...(prefix ? { reason: `Allow for this session covers every command starting with ${prefix}.` } : { choices: ['once', 'deny'] as ApprovalAnswer[] }),
+        choices: ['once', 'deny'],
       },
-      answer: (choice) => {
-        if (choice === 'session' && prefix) allowed.add(prefix);
-        return once(choice);
-      },
+      answer: once,
     };
   }
   return { ask: { title: `Claude Code asks to use ${name || 'a tool'}`, detail: JSON.stringify(input, null, 1).slice(0, 600), choices: ['once', 'deny'] }, answer: once };

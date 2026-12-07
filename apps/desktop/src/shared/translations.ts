@@ -855,7 +855,6 @@ export const zh: Record<string, string> = {
   "Claude Code asks to run a command": "Claude Code 请求执行命令",
   "Claude Code asks to run a command outside its sandbox": "Claude Code 请求在沙箱外执行命令",
   "Claude Code asks to change a file outside the project": "Claude Code 请求修改项目外的文件",
-  "Allow for this session covers every command starting with {0}.": "“本次会话始终允许”涵盖所有以 {0} 开头的命令。",
   "Codex asks to change files outside the project": "Codex 请求修改项目外的文件",
   "Codex asks for {0}": "Codex 请求权限：{0}",
   "For: {0}": "适用于：{0}",

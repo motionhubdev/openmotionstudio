@@ -259,8 +259,6 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     emit?: (event: AgentEvent) => void;
     /** The MCP tools the person allowed for this session (`server/tool`), asked no more until the agent changes. */
     mcpAllowed: Set<string>;
-    /** The command prefixes the person let Claude Code run for this session (ADR 0038), asked no more until the agent changes. */
-    claudeAllowed: Set<string>;
     /** The links the person's MCP servers answered with while the project is open, which save_media may fetch. */
     mcpLinks: Set<string>;
     /**
@@ -455,7 +453,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       await closeOpen(false);
       if (host.isDestroyed()) throw new Error('The window was closed.');
       await rememberProject(libraryFile(), project);
-      const state: NonNullable<typeof open> = { project, watcher: null, build: null, messages: null, mcpAllowed: new Set(), claudeAllowed: new Set(), mcpLinks: new Set() };
+      const state: NonNullable<typeof open> = { project, watcher: null, build: null, messages: null, mcpAllowed: new Set(), mcpLinks: new Set() };
       open = state;
       host.setTitle(`${project.name} — OpenMotionStudio`);
       if (project.film) {
@@ -700,7 +698,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // Claude Code asks leave here (ADR 0038): answered at once, or on a card through the turn running when it comes.
         async (asked) => {
           const servers = String(asked.tool_name ?? '').startsWith('mcp__') ? [...new Set((await mcpServers().tools()).map((t) => t.server))] : [];
-          const decided = claudeApproval(asked, (path) => placeIn(dir, path), state.claudeAllowed, servers);
+          const decided = claudeApproval(asked, (path) => placeIn(dir, path), servers);
           if (!('ask' in decided)) return decided.answer;
           if (!state.ask) return { behavior: 'deny', message: 'No turn is running, so the person cannot be asked.' };
           return decided.answer(await state.ask(decided.ask));
@@ -1202,7 +1200,6 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         delete state.acp;
         delete state.studioMcp;
         state.mcpAllowed.clear();
-        state.claudeAllowed.clear();
         await saveAgent(state.project.path, state.agent);
       }
       return agents();

@@ -458,8 +458,8 @@ src/main/agent/
   Reading, searching and the Studio's tools run unasked; anything else Claude Code asks through the Studio's permission
   tool (`--permission-prompt-tool`, at `<path>/_permission`), which allows an edit into the project's writable files,
   refuses one into `.oms/`, `motions/@*/`, `node_modules/` or `.git/` without a card, and puts the rest on a card; for
-  a command, "for this session" allows its prefix (`git status`, `npm run`), and a compound command is offered once and
-  deny only. Its commands run in its own sandbox (`sandbox` in inline `--settings`: commands that stay in it run
+  a command, which reaches the Studio only when it would run outside a sandbox, the card offers allow once and deny
+  only, never the session. Its commands run in its own sandbox (`sandbox` in inline `--settings`: commands that stay in it run
   unasked, none writes `.oms/`, `.git/` or a scope of `motions/`; one retried outside it asks); on Windows there is no
   sandbox. Codex's approval requests (`item/commandExecution/requestApproval`,
   `item/fileChange/requestApproval`, `item/permissions/requestApproval`) become cards in the assistant; a file change

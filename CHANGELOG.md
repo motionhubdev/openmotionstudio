@@ -5,10 +5,10 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 
 ## 2026-12-07 — Claude Code runs commands, asking you on the Studio's card
 
-- **What:** Claude Code, driven by the Studio, gets its shell. Its commands run in its own sandbox (macOS, Linux and WSL2) without asking while they stay in it; a command run outside the sandbox (or on Windows), an edit outside the project and any other tool it asks for is a card in the assistant with allow once, for this session and deny. For this session allows the command's prefix (`git status`, `npm run`), not every command. Edits in the project run as before; edits to `.oms/`, `.git/`, `node_modules/` and motions from motionhub are refused.
+- **What:** Claude Code, driven by the Studio, gets its shell. Its commands run in its own sandbox (macOS, Linux and WSL2) without asking while they stay in it; a command run outside the sandbox (or on Windows), an edit outside the project and any other tool it asks for is a card in the assistant with allow once and deny, never for the session. Edits in the project run as before; edits to `.oms/`, `.git/`, `node_modules/` and motions from motionhub are refused.
 - **Why:** Claude Code could not install a package or run a script in the Studio, which Codex and the ACP agents could; a headless Claude Code can now ask through the Studio.
 - **Breaking:** None.
-- **Upgrade:** Nothing. The Studio's command prefixes allowed for a session are kept only while the project is open.
+- **Upgrade:** Nothing.
 - **Refs:** `docs/adr/0038-claude-code-asks-through-the-studio-and-has-a-shell.md`, `docs/tech/architecture.md`, `apps/desktop/src/main/agent/claude.ts`, `apps/desktop/src/main/agent/studio-mcp.ts`.
 
 ## 2026-12-07 — A project's Studio state is in .oms/
