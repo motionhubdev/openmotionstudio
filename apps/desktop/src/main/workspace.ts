@@ -2,7 +2,7 @@
 
 import { studioTranslator } from './providers';
 import { BrowserWindow, Notification, app, dialog, powerSaveBlocker, shell, type BaseWindow, type IpcMainInvokeEvent, type OpenDialogOptions, type WebContents } from 'electron';
-import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
 import { log } from './log';
@@ -46,7 +46,7 @@ import { type McpUser, mcpOutcome, mcpServers, modelTools, saveLink, useMcpTool 
 import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
 import { AgentProblem, type Found, claudeSignedIn, findAgent, trustedFolder } from './agent/harness';
-import { ClaudeSession, claudeArgs, newClaudeSession } from './agent/claude';
+import { ClaudeSession, claudeApproval, claudeArgs, newClaudeSession } from './agent/claude';
 import { AcpAgent, type FileService } from './agent/acp';
 import { Refused } from './agent/rpc';
 import type { AgentManifest } from '../../../../plugins/sdk/plugin';
@@ -259,6 +259,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     emit?: (event: AgentEvent) => void;
     /** The MCP tools the person allowed for this session (`server/tool`), asked no more until the agent changes. */
     mcpAllowed: Set<string>;
+    /** The command prefixes the person let Claude Code run for this session (ADR 0038), asked no more until the agent changes. */
+    claudeAllowed: Set<string>;
     /** The links the person's MCP servers answered with while the project is open, which save_media may fetch. */
     mcpLinks: Set<string>;
     /**
@@ -453,7 +455,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       await closeOpen(false);
       if (host.isDestroyed()) throw new Error('The window was closed.');
       await rememberProject(libraryFile(), project);
-      const state: NonNullable<typeof open> = { project, watcher: null, build: null, messages: null, mcpAllowed: new Set(), mcpLinks: new Set() };
+      const state: NonNullable<typeof open> = { project, watcher: null, build: null, messages: null, mcpAllowed: new Set(), claudeAllowed: new Set(), mcpLinks: new Set() };
       open = state;
       host.setTitle(`${project.name} — OpenMotionStudio`);
       if (project.film) {
@@ -695,6 +697,14 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           call: (tool, args, callSignal, onProgress) => useMcpTool(mcpServers(), mcpUser(state, dir, name), tool, args, callSignal, onProgress),
           ...(agentPlugin(agent.kind)?.mcpTimeout ? { limit: agentPlugin(agent.kind)!.mcpTimeout! * 1000 } : {}),
         },
+        // Claude Code asks leave here (ADR 0038): answered at once, or on a card through the turn running when it comes.
+        async (asked) => {
+          const servers = String(asked.tool_name ?? '').startsWith('mcp__') ? [...new Set((await mcpServers().tools()).map((t) => t.server))] : [];
+          const decided = claudeApproval(asked, (path) => placeIn(dir, path), state.claudeAllowed, servers);
+          if (!('ask' in decided)) return decided.answer;
+          if (!state.ask) return { behavior: 'deny', message: 'No turn is running, so the person cannot be asked.' };
+          return decided.answer(await state.ask(decided.ask));
+        },
       );
       const studioUrl = state.studioMcp.url;
       // The agent, started for the project if it is not: its session, and how a turn of it runs.
@@ -712,7 +722,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (!state.claude) {
           const resume = !!agent.thread;
           agent.thread ??= newClaudeSession();
-          const session = new ClaudeSession(found, dir, claudeArgs(filmSkill(), studioUrl, { id: agent.thread, resume }, settings, relayed));
+          // The folders its commands may not write: the Studio's state, git's, and each scope of motions from motionhub.
+          const scopes = (await readdir(join(dir, 'motions')).catch(() => [] as string[])).filter((name) => name.startsWith('@'));
+          const keep = [join(dir, '.oms'), join(dir, '.git'), ...scopes.map((scope) => join(dir, 'motions', scope))];
+          const session = new ClaudeSession(found, dir, claudeArgs(filmSkill(), studioUrl, { id: agent.thread, resume }, settings, relayed, keep));
           state.claude = session;
           state.claudeSettings = savedSettings;
           // A session that ends (Stop, or Claude Code's own exit) is started again, resumed, for the next message.
@@ -1189,6 +1202,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         delete state.acp;
         delete state.studioMcp;
         state.mcpAllowed.clear();
+        state.claudeAllowed.clear();
         await saveAgent(state.project.path, state.agent);
       }
       return agents();

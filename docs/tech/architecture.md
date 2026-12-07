@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-05
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-07
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -410,7 +410,8 @@ changes is who runs the loop.
 src/main/agent/
   claude.ts          Claude Code: `claude -p` with stream-json in and out, one process per open project, its
                      events translated into AgentEvent; it runs without the CLAUDECODE and CLAUDE_CODE_* variables a
-                     Claude Code session the Studio was started from would pass on, which `claude` refuses
+                     Claude Code session the Studio was started from would pass on, which `claude` refuses; what
+                     it asks leave for answered by the Studio or put on a card (ADR 0038)
   codex.ts           Codex: `codex app-server`, JSON-RPC over stdio, its threads, turns, items and approvals
                      translated into AgentEvent and permission cards
   acp.ts             an ACP agent (`kimi acp`, `agy acp`, `gemini --acp`): its session, the Studio's file service,
@@ -424,14 +425,16 @@ src/main/agent/
                      with an Origin, gone when the session ends; and at /<id> beside it each of the person's MCP
                      servers, relayed from main/mcp.ts as the person chose for each tool, answered as an event
                      stream with progress and a keepalive, with save_media, and for an agent whose plugin names an
-                     mcpTimeout a call handed over as a job before it and the wait tool (ADR 0032)
+                     mcpTimeout a call handed over as a job before it and the wait tool (ADR 0032); and at
+                     /_permission the tool Claude Code asks leave through (ADR 0038)
 ```
 
 - **Starting**: the CLI is a child of the main process, its working folder the project, its environment the person's
   own minus anything of the Studio's (no key of a provider reaches it). Claude Code starts with `-p`, stream-json in
   and out, `--strict-mcp-config` and `--mcp-config` naming only the Studio's loopback paths (its own and one per MCP server
-  the person turned on), `--setting-sources ""`, the skill
-  as `--append-system-prompt`, its allowed and disallowed tools, and `--session-id` or `--resume`. Codex starts
+  the person turned on) and its permission path, `--setting-sources ""`, its sandbox as inline `--settings`, the skill
+  as `--append-system-prompt`, its tools and those allowed without asking, `--permission-mode default` with
+  `--permission-prompt-tool`, and `--session-id` or `--resume`. Codex starts
   `app-server`, and the Studio sends `initialize`, then `thread/start` or `thread/resume` with the skill as its
   instructions, its workspace sandbox and the Studio's loopback paths in session configuration overrides. Each child
   agent bypasses proxies for loopback (`NO_PROXY` and `no_proxy`), preserving the person's remote proxy settings.
@@ -450,9 +453,15 @@ src/main/agent/
   one taken in after runs as a turn of its own, and the Studio's turn ends at the first `result` by which every message
   written has been echoed. Words only: a message with marks or references waits. Stop interrupts (`turn/interrupt`;
   Claude Code's process is ended and resumed from its session for the next message).
-- **Permissions**: Claude Code's tools are fixed at start, reading, searching, editing and writing in the project
-  and the Studio's MCP tools, with edits to `.oms/`, `motions/@*/`, `node_modules/` and `.git/` disallowed and
-  no shell or web tool. Codex's approval requests (`item/commandExecution/requestApproval`,
+- **Permissions**: Claude Code's tools are fixed at start: reading, searching, editing, writing, its shell (`Bash`)
+  and the Studio's MCP tools, no web tool ([ADR 0038](../adr/0038-claude-code-asks-through-the-studio-and-has-a-shell.md)).
+  Reading, searching and the Studio's tools run unasked; anything else Claude Code asks through the Studio's permission
+  tool (`--permission-prompt-tool`, at `<path>/_permission`), which allows an edit into the project's writable files,
+  refuses one into `.oms/`, `motions/@*/`, `node_modules/` or `.git/` without a card, and puts the rest on a card; for
+  a command, "for this session" allows its prefix (`git status`, `npm run`), and a compound command is offered once and
+  deny only. Its commands run in its own sandbox (`sandbox` in inline `--settings`: commands that stay in it run
+  unasked, none writes `.oms/`, `.git/` or a scope of `motions/`; one retried outside it asks); on Windows there is no
+  sandbox. Codex's approval requests (`item/commandExecution/requestApproval`,
   `item/fileChange/requestApproval`, `item/permissions/requestApproval`) become cards in the assistant; a file change
   whose paths are all in the project's writable files is approved without one, one into a protected path is declined.
   A card's answer (allow once, for the session, deny) goes back through `answerApproval`; Stop denies what is waiting.
@@ -564,7 +573,9 @@ Each step is a vertical slice that runs end to end before the next begins.
       terminal), one process per project with Read, Glob, Grep, Edit and Write, edits accepted, the Studio's MCP
       server allowed, and no setting sources; Stop ends the process and the next message resumes the session. Its
       events are pinned by a test against a stand-in process, and the developer drove it on a signed-in Claude Code;
-      signed out, Models and the agent chip say so.
+      signed out, Models and the agent chip say so. Its shell, asked through the Studio's permission tool and run in
+      its sandbox (ADR 0038), is pinned by tests against the flags and a stand-in for the tool's calls; *not yet* driven
+      on a signed-in Claude Code.
       *How each runs* is the person's, in `settings.json` (`agents`, beside the providers) and shown in Models and the
       assistant's agent menu, an empty value leaving the choice to the agent: Claude Code's model (an alias or a full
       name), effort, fallback model and cap per turn, start flags (`--model`, `--effort`, `--fallback-model`,
@@ -590,7 +601,8 @@ What gates what: 2 gates everything; 3 gates nothing else; 7 needs nothing after
     one changed a message it relies on (its `generate-json-schema` output, checked against the Studio's in a test);
   - whether Codex's workspace sandbox keeps its commands inside the project on Windows, and what the Studio says when
     it does not;
-  - how Claude Code may ask for a shell or the web through the Studio, so a headless turn can stop for the person;
+  - whether a sandboxed Claude Code command that reaches a host outside the sandbox's allowed domains is asked through
+    the Studio's permission tool in a `-p` run, refused, or left waiting (ADR 0038); the web tools stay off until then;
   - how much of a reopened session the CLI gives back, and so whether the panel redraws a reopened conversation from
     it or keeps its own copy.
 

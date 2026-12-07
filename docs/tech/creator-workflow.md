@@ -1,6 +1,6 @@
 # The creator's workflow
 
-> **Status:** Current · **Updated:** 2026-12-05
+> **Status:** Current · **Updated:** 2026-12-07
 
 How a creator explores a film, points at a change, checks the result and returns to earlier source.
 
@@ -114,8 +114,8 @@ its files go back, the turn leaves the conversation, and the message returns to 
 The structure compared is scenes, their spans, layers' boxes and lines; what a layer draws inside its box is not.
 
 A project can talk to the person's own Codex or Claude Code instead of the built-in agent, from the agent picker in
-the composer (ADR 0008). Claude Code works with the project's files and the Studio's tools only, with no shell or
-web, and signs in on its own with `claude auth login` in a terminal. Models shows whether Codex is installed, new enough and signed in, links to OpenAI's page to install or
+the composer (ADR 0008). Claude Code works with the project's files, the Studio's tools and its shell, with no
+web; its commands run in its own sandbox, and what needs leave beyond it is a card as Codex's is (ADR 0038). It signs in on its own with `claude auth login` in a terminal. Models shows whether Codex is installed, new enough and signed in, links to OpenAI's page to install or
 update it, and signs in through Codex itself, in the person's browser. Codex runs on its own sign-in and plan, in its workspace sandbox, and its work shows in the same panel:
 its words, its commands and file changes folded into lines, the turn's changes and its undo. Its turns are
 checkpointed from the files that changed, since it writes them itself. What it asks to do beyond its sandbox, a

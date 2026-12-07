@@ -11,6 +11,9 @@
 // 15 s while nothing else is said, since Claude Code gives up on a stream silent for 60 s (docs/tech/mcp-servers.md).
 // An agent that stops every MCP call at a limit of its own (its plugin's `mcpTimeout`) is answered before it with a
 // job, which the call goes on as; the Studio's `wait` tool gives the job's result once it comes.
+//
+// At `<path>/_permission` it serves one tool, `approve`, which Claude Code asks for leave through
+// (`--permission-prompt-tool`, ADR 0038): the answer, the Studio's own or the person's on a card, as one text block.
 
 import { randomUUID } from 'node:crypto';
 import { type IncomingMessage, type ServerResponse, createServer } from 'node:http';
@@ -25,6 +28,48 @@ export interface Relay {
   call(tool: McpTool, args: Record<string, unknown>, signal: AbortSignal, onProgress?: (progress: McpProgress) => void): Promise<CallToolResult>;
   /** How long the agent waits for an MCP call before it gives up, in ms; none when it waits as long as a call takes. */
   limit?: number;
+}
+
+/** The path, beside the Studio's own, of the permission tool Claude Code asks through: no server's id can be it. */
+export const PERMISSION_PATH = '_permission';
+
+/** How the Studio answers Claude Code's request for leave: `{ behavior: 'allow' | 'deny', ... }` (claude.ts). */
+export type Permission = (asked: Record<string, unknown>) => Promise<object>;
+
+const APPROVE_TOOL = {
+  name: 'approve',
+  description: "Claude Code's permission prompt: asks the Studio, and through it the person, whether a tool call may run.",
+  inputSchema: {
+    type: 'object',
+    properties: { tool_name: { type: 'string' }, input: { type: 'object' }, tool_use_id: { type: 'string' } },
+    required: ['tool_name', 'input'],
+  },
+};
+
+/** The answer to one JSON-RPC message at the permission path, or undefined for a notification. */
+export async function permissionAnswer(message: Rpc, permission: Permission): Promise<object | undefined> {
+  if (message.id === undefined || message.id === null) return undefined;
+  const reply = (result: object) => ({ jsonrpc: '2.0', id: message.id, result });
+  switch (message.method) {
+    case 'initialize':
+      return reply({
+        protocolVersion: typeof message.params?.protocolVersion === 'string' ? message.params.protocolVersion : '2025-06-18',
+        capabilities: { tools: {} },
+        serverInfo: { name: 'open-motion-studio-permission', version: '0' },
+      });
+    case 'ping':
+      return reply({});
+    case 'tools/list':
+      return reply({ tools: [APPROVE_TOOL] });
+    case 'tools/call': {
+      if (message.params?.name !== APPROVE_TOOL.name) return { jsonrpc: '2.0', id: message.id, error: { code: -32602, message: `There is no tool named ${String(message.params?.name)}.` } };
+      // One text block and no structured content: what Claude Code reads a permission prompt tool's answer from.
+      const verdict = await permission((message.params?.arguments ?? {}) as Record<string, unknown>);
+      return reply({ content: [{ type: 'text', text: JSON.stringify(verdict) }] });
+    }
+    default:
+      return { jsonrpc: '2.0', id: message.id, error: { code: -32601, message: `The Studio does not answer ${String(message.method)}.` } };
+  }
 }
 
 /** How long before the agent's limit a call still running is handed over as a job. */
@@ -237,8 +282,11 @@ export async function relayMessage(
   }
 }
 
-/** Starts a server for one session's tools, and the person's MCP servers relayed beside them. */
-export async function startStudioMcp(tools: ToolContext, version: string, relay?: Relay): Promise<StudioMcp> {
+/**
+ * Starts a server for one session's tools, the person's MCP servers relayed beside them, and the permission tool
+ * Claude Code asks through.
+ */
+export async function startStudioMcp(tools: ToolContext, version: string, relay?: Relay, permission?: Permission): Promise<StudioMcp> {
   const path = `/mcp/${randomUUID()}`;
   const running = new Map<string, AbortController>();
   const jobs = new Map<string, Job>();
@@ -261,6 +309,40 @@ export async function startStudioMcp(tools: ToolContext, version: string, relay?
     },
   };
   const server = createServer((request, response) => {
+    if (permission && request.url === `${path}/${PERMISSION_PATH}` && !request.headers.origin) {
+      if (request.method !== 'POST') return send(response, 405);
+      read(request).then(
+        async (body) => {
+          let message: Rpc;
+          try {
+            message = JSON.parse(body);
+          } catch {
+            return send(response, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Not JSON.' } });
+          }
+          if (!message || typeof message !== 'object' || Array.isArray(message)) return send(response, 400);
+          // The person may think for minutes over a card: answered as an event stream where the agent takes one, with
+          // a comment every 15 s, as a relayed call is, so the agent does not give up on a silent stream.
+          const stream = message.method === 'tools/call' && String(request.headers.accept ?? '').includes('text/event-stream');
+          let beat: NodeJS.Timeout | undefined;
+          if (stream) {
+            response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+            response.flushHeaders();
+            beat = setInterval(() => response.write(': keepalive\n\n'), KEEPALIVE_MS);
+            response.on('close', () => clearInterval(beat));
+          }
+          const reply = await permissionAnswer(message, permission).catch((error) => ({
+            jsonrpc: '2.0',
+            id: message.id ?? null,
+            error: { code: -32603, message: error instanceof Error ? error.message : String(error) },
+          }));
+          clearInterval(beat);
+          if (!stream) return send(response, reply ? 200 : 202, reply);
+          if (!response.destroyed) response.end(`event: message\ndata: ${JSON.stringify(reply)}\n\n`);
+        },
+        () => send(response, 413),
+      );
+      return;
+    }
     const relayed = request.url?.startsWith(`${path}/`) ? request.url.slice(path.length + 1) : undefined;
     if ((request.url !== path && !(relay && relayed && /^[a-z0-9-]{1,40}$/.test(relayed))) || request.headers.origin) return send(response, 404);
     if (request.method !== 'POST') return send(response, 405);
