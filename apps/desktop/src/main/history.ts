@@ -93,6 +93,24 @@ export async function putBack(dir: string, changes: Change[]): Promise<void> {
   for (const change of changes) await replace(join(dir, ...change.path.split('/')), change.before);
 }
 
+/**
+ * Runs `run` and records the writable files it changed in `history`; a motion from motionhub it changed is put back.
+ * Returns what to tell the agent of that.
+ */
+export async function recordAround(dir: string, history: ProjectHistory, run: () => Promise<void>): Promise<string[]> {
+  const before = await noteFiles(dir);
+  const published = await noteFiles(dir, true);
+  try {
+    await run();
+  } finally {
+    await history.record(changesBetween(before, await noteFiles(dir)));
+  }
+  const touched = changesBetween(published, await noteFiles(dir, true));
+  if (!touched.length) return [];
+  await putBack(dir, touched);
+  return [`It changed ${touched.map((c) => c.path).join(', ')}, part of a motion from motionhub, which a project never changes; the Studio put it back.`];
+}
+
 /** What changed between two notes of the same project: each path whose bytes differ, with both, null for absent. */
 export function changesBetween(before: FileNote, after: FileNote): Change[] {
   const changes: Change[] = [];
@@ -216,19 +234,25 @@ export class ProjectHistory {
   }
 
   /**
-   * Records changes an outside agent already made (changesBetween two notes) as one checkpoint, whose id it returns;
-   * nothing is recorded, and nothing returned, when nothing changed.
+   * Records changes already made (changesBetween two notes: an outside agent's turn, or a command the built-in agent
+   * ran) in this history's entry, made if it has none; returns its id, or nothing when nothing changed. A file the entry
+   * already holds keeps its first before.
    */
   async record(changes: Change[]): Promise<string | undefined> {
     if (!changes.length) return undefined;
     const entries = await this.read();
-    const entry: Entry = {
-      id: randomUUID(),
-      label: this.label.slice(0, 160) || 'Agent changes',
-      createdAt: new Date().toISOString(),
-      changes: changes.map((c) => ({ path: c.path.split('/').join(sep), before: c.before, after: c.after })),
-    };
-    await this.save([...entries, entry]);
+    let entry = this.entry && entries.find((e) => e.id === this.entry!.id);
+    if (!entry) {
+      entry = { id: randomUUID(), label: this.label.slice(0, 160) || 'Agent changes', createdAt: new Date().toISOString(), changes: [] };
+      entries.push(entry);
+    }
+    for (const c of changes) {
+      const path = c.path.split('/').join(sep);
+      const held = entry.changes.find((h) => h.path === path);
+      if (held) held.after = c.after;
+      else entry.changes.push({ path, before: c.before, after: c.after });
+    }
+    await this.save(entries);
     this.entry = entry;
     return entry.id;
   }

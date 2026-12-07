@@ -1,0 +1,295 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ApprovalAnswer } from '../../../shared/api';
+import { ProjectHistory, recordAround } from '../../history';
+import {
+  Capped,
+  type Sandbox,
+  type ShellHost,
+  decide,
+  findSandbox,
+  mustAsk,
+  readRequest,
+  runProgram,
+  runShell,
+  sessionKey,
+  shellEnv,
+} from '../shell';
+
+vi.mock('electron', () => ({}));
+
+const BWRAP: Sandbox = { kind: 'bwrap', path: '/usr/bin/bwrap' };
+const node = JSON.stringify(process.execPath);
+const request = (command: string, beyond?: 'network' | 'everything') => ({ command, cwd: '/p', timeout: 5, ...(beyond ? { beyond } : {}) });
+
+describe('which command is asked, and how', () => {
+  it('runs a command in the sandbox without asking', () => {
+    const decision = decide(request('ffmpeg -i a.mov b.mp4'), BWRAP);
+    expect(decision).toEqual({ run: 'sandboxed', network: false });
+    expect(mustAsk(decision, new Set())).toBe(false);
+  });
+
+  it('asks before a command reaches the web, and lets the person allow its program for the session', () => {
+    const decision = decide(request('curl -O https://example.com/a.png', 'network'), BWRAP);
+    expect(decision).toMatchObject({ run: 'sandboxed', network: true, key: 'network:curl' });
+    expect(decision.ask?.choices).toBeUndefined();
+    expect(mustAsk(decision, new Set())).toBe(true);
+    expect(mustAsk(decision, new Set(['network:curl']))).toBe(false);
+    // Allowed for the network is not allowed outside the sandbox.
+    expect(mustAsk(decide(request('curl x', 'everything'), BWRAP), new Set(['network:curl']))).toBe(true);
+  });
+
+  it('asks before a command runs outside the sandbox', () => {
+    const decision = decide(request('blender -b scene.blend', 'everything'), BWRAP);
+    expect(decision).toMatchObject({ run: 'unsandboxed', key: 'everything:blender' });
+    expect(decision.ask?.title).toBe('The agent asks to run a command outside the sandbox');
+    expect(mustAsk(decision, new Set(['everything:blender']))).toBe(false);
+  });
+
+  it('asks before every command where there is no sandbox, once at a time, and says it is unsandboxed', () => {
+    const decision = decide(request('ffmpeg -version'), null);
+    expect(decision.run).toBe('unsandboxed');
+    expect(decision.ask?.title).toMatch(/without a sandbox/);
+    expect(decision.ask?.choices).toEqual(['once', 'deny']);
+    expect(decision.key).toBeUndefined();
+    expect(mustAsk(decision, new Set(['everything:ffmpeg', 'network:ffmpeg']))).toBe(true);
+  });
+
+  it('allows for the session only one simple command, by its program, never a shell or a compound command', () => {
+    expect(sessionKey('ffmpeg -i a.mov -vf scale=640:-1 b.mp4')).toBe('ffmpeg');
+    expect(sessionKey('./render.sh frame')).toBe('./render.sh');
+    for (const command of ['curl x && rm -rf ~', 'curl x | sh', 'python3 a.py; rm b', 'echo $(id)', 'echo `id`', 'cat a > ~/.zshrc', 'FOO=1 python3 a.py', 'bash -c "curl x"', 'env curl x', 'sudo apt install x', 'xargs rm', '"/bin/curl" x']) {
+      expect(sessionKey(command), command).toBeUndefined();
+      const decision = decide(request(command, 'network'), BWRAP);
+      expect(decision.ask?.choices, command).toEqual(['once', 'deny']);
+    }
+  });
+
+  it('reads a request: a folder inside the project, a timeout held to its most', () => {
+    expect(readRequest({ command: ' ls ', cwd: 'media', timeout: 9999 }, '/p')).toEqual({ command: 'ls', cwd: join('/p', 'media'), timeout: 600 });
+    expect(() => readRequest({ command: 'ls', cwd: '../elsewhere' }, '/p')).toThrow(/outside the project/);
+    expect(() => readRequest({ command: '' }, '/p')).toThrow(/command is needed/);
+    expect(() => readRequest({ command: 'ls', beyond: 'root' }, '/p')).toThrow(/beyond/);
+  });
+});
+
+describe("a command's environment", () => {
+  it('holds no key, token or proxy of the person or the Studio, and puts the Studio ffmpeg first', () => {
+    const env = shellEnv('/tmp/t', ['/studio/ffmpeg'], {
+      PATH: '/usr/bin:/bin',
+      HOME: '/home/a',
+      LANG: 'en_US.UTF-8',
+      OPENAI_API_KEY: 'sk-secret',
+      ANTHROPIC_API_KEY: 'sk-ant-secret',
+      AWS_SECRET_ACCESS_KEY: 'aws',
+      GITHUB_TOKEN: 'ghp',
+      HTTPS_PROXY: 'http://user:pass@proxy',
+      ELECTRON_RUN_AS_NODE: '1',
+    }, 'linux');
+    expect(env).toEqual({ HOME: '/home/a', LANG: 'en_US.UTF-8', PATH: '/studio/ffmpeg:/usr/bin:/bin', TMPDIR: '/tmp/t', TERM: 'dumb' });
+  });
+
+  it("keeps Windows' own variables, by any case, and nothing else", () => {
+    const env = shellEnv('C:\\t', [], { Path: 'C:\\Windows', SystemRoot: 'C:\\Windows', DEEPSEEK_API_KEY: 'k' }, 'win32');
+    expect(env).toEqual({ SYSTEMROOT: 'C:\\Windows', PATH: 'C:\\Windows', TEMP: 'C:\\t', TMP: 'C:\\t' });
+  });
+});
+
+describe('running a program', () => {
+  it('stops it at its timeout, with what it started', async () => {
+    const started = Date.now();
+    const ran = await runProgram(
+      [process.execPath, '-e', "require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'inherit' }); console.log('up'); setTimeout(() => {}, 30000)"],
+      { cwd: tmpdir(), env: { PATH: process.env.PATH ?? '' }, timeout: 1, signal: new AbortController().signal },
+    );
+    expect(ran.timedOut).toBe(true);
+    expect(ran.output).toContain('up');
+    // The grandchild holds the output pipe: had it lived, this would wait for its 30 s.
+    expect(Date.now() - started).toBeLessThan(8000);
+  });
+
+  it('stops it when the person stops the turn', async () => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 300);
+    const ran = await runProgram([process.execPath, '-e', 'setTimeout(() => {}, 30000)'], {
+      cwd: tmpdir(),
+      env: { PATH: process.env.PATH ?? '' },
+      timeout: 60,
+      signal: controller.signal,
+    });
+    expect(ran).toMatchObject({ stopped: true, timedOut: false });
+  });
+
+  it('keeps the start and the end of a long output, and says how much it cut', () => {
+    const out = new Capped(10, 20);
+    out.add('a'.repeat(10));
+    out.add('b'.repeat(100));
+    out.add('c'.repeat(20));
+    expect(out.toString()).toBe(`${'a'.repeat(10)}\n… (100 characters cut) …\n${'c'.repeat(20)}`);
+  });
+
+  it('caps what the agent reads of a program that writes megabytes', async () => {
+    const ran = await runProgram([process.execPath, '-e', "process.stdout.write('x'.repeat(3_000_000))"], {
+      cwd: tmpdir(),
+      env: { PATH: process.env.PATH ?? '' },
+      timeout: 30,
+      signal: new AbortController().signal,
+    });
+    expect(ran.code).toBe(0);
+    expect(ran.output.length).toBeLessThan(30_000);
+    expect(ran.output).toMatch(/characters cut/);
+  });
+});
+
+describe('the shell tool', () => {
+  let dir: string;
+  let host: ShellHost;
+  let answers: ApprovalAnswer[];
+  let history: ProjectHistory;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'oms-shell-test-'));
+    answers = [];
+    history = new ProjectHistory(dir, 'Run a command');
+    host = {
+      sandbox: async () => null,
+      ask: vi.fn(async () => answers.shift() ?? 'deny'),
+      approved: new Set(),
+      signal: new AbortController().signal,
+      emit: vi.fn(),
+      record: (run) => recordAround(dir, history, run),
+      hidden: [],
+      path: [],
+    };
+  });
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+
+  it('runs nothing the person declined', async () => {
+    const outcome = await runShell({ command: `${node} -e "require('fs').writeFileSync('made.txt', 'x')"` }, dir, host);
+    expect(outcome.ok).toBe(false);
+    expect(outcome.text).toMatch(/declined/);
+    await expect(readFile(join(dir, 'made.txt'))).rejects.toThrow();
+  });
+
+  it('runs what the person allowed once, records the files it wrote in History, and gives the command no key', async () => {
+    answers = ['once'];
+    const was = process.env.OPENAI_API_KEY;
+    process.env.OPENAI_API_KEY = 'sk-must-not-leak';
+    try {
+      const outcome = await runShell(
+        { command: `${node} -e "require('fs').writeFileSync('made.txt', 'x'); console.log(Object.keys(process.env).join(' '), JSON.stringify(process.env).includes('sk-must'))"` },
+        dir,
+        host,
+      );
+      expect(outcome.ok).toBe(true);
+      expect(outcome.text).toMatch(/outside the sandbox\. Exit code 0/);
+      expect(outcome.text).not.toContain('OPENAI_API_KEY');
+      expect(outcome.text).toContain('false');
+    } finally {
+      if (was === undefined) delete process.env.OPENAI_API_KEY;
+      else process.env.OPENAI_API_KEY = was;
+    }
+    expect(await readFile(join(dir, 'made.txt'), 'utf8')).toBe('x');
+    expect(history.checkpoint).toBeDefined();
+    expect((await history.list())[0]!.files).toEqual(['made.txt']);
+  });
+
+  it('puts back a motion from motionhub a command changed', async () => {
+    await mkdir(join(dir, 'motions', '@a', 'b'), { recursive: true });
+    await writeFile(join(dir, 'motions', '@a', 'b', 'MOTION.md'), 'kept');
+    answers = ['once'];
+    const outcome = await runShell({ command: `${node} -e "require('fs').writeFileSync('motions/@a/b/MOTION.md', 'changed')"` }, dir, host);
+    expect(outcome.text).toMatch(/put it back/);
+    expect(await readFile(join(dir, 'motions', '@a', 'b', 'MOTION.md'), 'utf8')).toBe('kept');
+  });
+
+  it('asks no more for a program allowed for the session', async () => {
+    host.sandbox = async () => ({ kind: 'bwrap', path: '/nonexistent' });
+    answers = ['session'];
+    // The sandbox here is a fake that cannot start, so only the asking is looked at.
+    await runShell({ command: 'curl --version', beyond: 'network' }, dir, host).catch(() => undefined);
+    expect(host.approved.has('network:curl')).toBe(true);
+    await runShell({ command: 'curl -V', beyond: 'network' }, dir, host).catch(() => undefined);
+    expect(host.ask).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The real sandbox, where this machine has one that works (macOS's sandbox-exec, Linux's bubblewrap; CI installs
+// bubblewrap on Linux). A machine without one cannot test what it would refuse: the rest of this file still runs there.
+const sandbox = await findSandbox();
+describe.skipIf(!sandbox)(`the sandbox (${sandbox?.kind ?? 'none on this machine: skipped'})`, () => {
+  let dir: string;
+  let outside: string;
+  let host: ShellHost;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'oms-sandbox-test-'));
+    outside = await mkdtemp(join(tmpdir(), 'oms-sandbox-outside-'));
+    await mkdir(join(dir, '.git'));
+    await mkdir(join(dir, '.oms'));
+    const history = new ProjectHistory(dir, 'Sandboxed');
+    host = {
+      sandbox: async () => sandbox,
+      ask: vi.fn(async () => 'deny' as const),
+      approved: new Set(),
+      signal: new AbortController().signal,
+      emit: vi.fn(),
+      record: (run) => recordAround(dir, history, run),
+      hidden: [outside],
+      path: [],
+    };
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  });
+
+  it('writes in the project without asking', async () => {
+    const outcome = await runShell({ command: 'echo made > made.txt && cat made.txt' }, dir, host);
+    expect(outcome.ok).toBe(true);
+    expect(outcome.text).toMatch(/in the sandbox\. Exit code 0/);
+    expect(await readFile(join(dir, 'made.txt'), 'utf8')).toBe('made\n');
+    expect(host.ask).not.toHaveBeenCalled();
+  });
+
+  it('refuses a write outside the project, and into its .git/ and .oms/', async () => {
+    const elsewhere = await mkdtemp(join(tmpdir(), 'oms-sandbox-elsewhere-'));
+    try {
+      for (const target of [join(elsewhere, 'x'), join(dir, '.git', 'x'), join(dir, '.oms', 'x')]) {
+        const outcome = await runShell({ command: `echo x > '${target}'` }, dir, host);
+        expect(outcome.ok, target).toBe(false);
+        await expect(readFile(target), target).rejects.toThrow();
+      }
+    } finally {
+      await rm(elsewhere, { recursive: true, force: true });
+    }
+  });
+
+  it('hides what it must never read', async () => {
+    await writeFile(join(outside, 'secret'), 'hidden');
+    const outcome = await runShell({ command: `cat '${join(outside, 'secret')}'` }, dir, host);
+    expect(outcome.text).not.toContain('hidden');
+  });
+
+  it('has no network', async () => {
+    const outcome = await runShell({ command: `${node} -e "require('net').connect(443, '1.1.1.1').on('connect', () => { console.log('reached'); process.exit(0) }).on('error', (e) => { console.log(e.code); process.exit(3) })"` }, dir, host);
+    expect(outcome.text).not.toContain('reached');
+    expect(outcome.ok).toBe(false);
+  });
+});
+
+it('says on the card what allowing it for the session allows, in English and Chinese', async () => {
+  const { translateSystem } = await import('../../../shared/i18n');
+  const decision = decide(request('curl -O https://example.com/a.png', 'network'), BWRAP);
+  expect(decision.ask?.reason).toBe('It still writes only in the project. For this session would let curl reach the web each time.');
+  expect(translateSystem(decision.ask!.reason!, true)).toBe('它仍然只能写入项目内的文件。选择本次会话允许后，curl 每次都可以访问网络。');
+  for (const command of ['ffmpeg -version', 'a && b']) {
+    for (const beyond of [undefined, 'network', 'everything'] as const) {
+      const asked = decide(request(command, beyond), beyond ? BWRAP : null).ask!;
+      expect(translateSystem(asked.title, true), asked.title).not.toBe(asked.title);
+      expect(translateSystem(asked.reason!, true), asked.reason).not.toBe(asked.reason);
+    }
+  }
+});

@@ -55,6 +55,7 @@ import { markedMessage, readMarks } from './agent/marks';
 import { type MessageParam, caller, failure } from './agent/model';
 import { seesPicture, serviceModels, testProvider } from './agent/test-connection';
 import { TOOLS, type ToolContext, projectPath } from './agent/tools';
+import { findSandbox } from './agent/shell';
 import type { BuildContext } from 'esbuild';
 import { exportFrames, renderStages, sceneStills, type Stage } from './film/capture';
 import { drawPath, openChromeStage, studioChrome } from './film/chrome';
@@ -78,7 +79,7 @@ import { motionDetail, motionReel, projectMotions, searchMotions, useMotion, rem
 import { STATE_DIR, projectAt, rememberProject } from './project';
 import { describeReferences, readReferences } from './agent/references';
 import { filmSpans } from '../shared/spans';
-import { type FileNote, ProjectHistory, changesBetween, inProject, noteFiles, putBack } from './history';
+import { type FileNote, ProjectHistory, changesBetween, inProject, noteFiles, putBack, recordAround } from './history';
 import { NO_TOKENS, type Spent, readUsage, recordUsage, totals } from './usage';
 import { count } from './statistics';
 import { randomUUID } from 'node:crypto';
@@ -259,6 +260,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     emit?: (event: AgentEvent) => void;
     /** The MCP tools the person allowed for this session (`server/tool`), asked no more until the agent changes. */
     mcpAllowed: Set<string>;
+    /** The commands the person allowed beyond the sandbox for this session (`network:ffmpeg`), by agent/shell.ts's key. */
+    shellAllowed: Set<string>;
     /** The links the person's MCP servers answered with while the project is open, which save_media may fetch. */
     mcpLinks: Set<string>;
     /**
@@ -453,7 +456,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       await closeOpen(false);
       if (host.isDestroyed()) throw new Error('The window was closed.');
       await rememberProject(libraryFile(), project);
-      const state: NonNullable<typeof open> = { project, watcher: null, build: null, messages: null, mcpAllowed: new Set(), mcpLinks: new Set() };
+      const state: NonNullable<typeof open> = { project, watcher: null, build: null, messages: null, mcpAllowed: new Set(), shellAllowed: new Set(), mcpLinks: new Set() };
       open = state;
       host.setTitle(`${project.name} — OpenMotionStudio`);
       if (project.film) {
@@ -1189,6 +1192,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         delete state.acp;
         delete state.studioMcp;
         state.mcpAllowed.clear();
+        state.shellAllowed.clear();
         await saveAgent(state.project.path, state.agent);
       }
       return agents();
@@ -1265,13 +1269,25 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           voiceFilm: () => voiceOpenFilm(state),
           ffmpeg: ffmpegPath,
         };
+        const show = (event: AgentEvent) => {
+          if (open === state) send(EVENTS.agent, event);
+        };
+        const ask = asker(show, controller.signal);
+        // Commands in the OS sandbox, and what goes beyond it asked first (ADR 0037).
+        tools.shell = {
+          sandbox: () => findSandbox(),
+          ask,
+          approved: state.shellAllowed,
+          signal: controller.signal,
+          emit: show,
+          record: (run) => recordAround(dir, history, run),
+          hidden: [app.getPath('userData')],
+          path: ffmpegStatic ? [dirname(ffmpegPath())] : [],
+        };
         // The person's MCP servers' tools (ADR 0032), offered beside the Studio's and each call put to the person first.
         const relayed = provider ? modelTools(await mcpServers().tools()) : undefined;
         if (relayed?.offered.length) {
-          const show = (event: AgentEvent) => {
-            if (open === state) send(EVENTS.agent, event);
-          };
-          const user: McpUser = { dir, allowed: state.mcpAllowed, links: state.mcpLinks, ask: asker(show, controller.signal), emit: show };
+          const user: McpUser = { dir, allowed: state.mcpAllowed, links: state.mcpLinks, ask, emit: show };
           tools.saveMedia = (url, file) => saveLink(user, url, file);
           tools.relay = (name, input) => {
             const tool = relayed.named.get(name);

@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-07 — The built-in agent runs commands, in a sandbox
+
+- **What:** The built-in agent has a `shell` tool for what its other tools cannot do: ffmpeg (the Studio's own comes first on PATH), Python, Blender, ImageMagick. On macOS (Seatbelt) and on Linux with bubblewrap installed, a command runs unasked in a sandbox that writes only in the project (never `.oms/`, `.git/` or a motion from motionhub) and its own temp folder, reaches no network and cannot read your SSH, cloud and agent credentials or the Studio's own data. A command that needs the web, or the whole computer, asks first on the approval card (allow once, allow its program for this session, deny); on Windows, or Linux without bubblewrap, every command asks and the card says it is unsandboxed. Its output streams under the step; Stop ends it and all it started; the files it changed are in History with the rest of the turn.
+- **Why:** Making video needs programs the Studio has no tool for, and outside agents already ran them.
+- **Breaking:** None.
+- **Upgrade:** Nothing. On Linux, install bubblewrap (`apt install bubblewrap`) for commands to run without a card each; on Ubuntu 24.04 and later, AppArmor must let it make namespaces.
+- **Refs:** `docs/adr/0037-the-built-in-agent-runs-commands-in-a-sandbox-and-asks-beyond-it.md`, `docs/tech/architecture.md`, `apps/desktop/src/main/agent/shell.ts`, `plugins/skill/film/SKILL.md`, `CLAUDE.md`.
+
 ## 2026-12-07 — A project's Studio state is in .oms/
 
 - **What:** The Studio keeps its own state inside a project (the film's build, the conversation, History, usage, covers, references) in `.oms/` instead of `.motion-studio/`. A new project's `.gitignore`, and the one `oms init` writes, leave out `.oms/`. Import project opens a picked folder as a project before taking a name ending in `.oms` for a film file, and refuses a `.oms` folder.

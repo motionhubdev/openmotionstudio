@@ -102,7 +102,11 @@ The shape is [`docs/tech/architecture.md`](docs/tech/architecture.md). What ever
   with their credentials in the Studio's hands ([ADR 0008](docs/adr/0008-the-persons-own-coding-agent.md),
   [ADR 0030](docs/adr/0030-a-coding-agent-is-a-plugin-on-a-protocol-the-studio-speaks.md)); and a local MCP server the
   person added or installed, started through their own `npx` or `uvx`, found the same way, with a declared environment
-  and never in a project ([ADR 0033](docs/adr/0033-a-local-mcp-server-runs-through-a-runtime-the-person-installed.md)).
+  and never in a project ([ADR 0033](docs/adr/0033-a-local-mcp-server-runs-through-a-runtime-the-person-installed.md));
+  and a command the built-in agent's `shell` runs, in the OS sandbox (Seatbelt, or the distribution's bubblewrap found
+  at its fixed path) writing only the project and its own temp folder, with no network and a declared environment that
+  holds no key; whatever goes beyond the sandbox, and every command where there is none, is asked of the person first
+  on the approval card ([ADR 0037](docs/adr/0037-the-built-in-agent-runs-commands-in-a-sandbox-and-asks-beyond-it.md)).
 - **The motion format is motionhub's**, specified in `github.com/motionhubdev/motionhub`; a change to it lands there
   first. A project keeps its motions as `@motionhub/cli` does (`motions/@<scope>/<slug>/` and `motions.lock.json`), and
   the Studio never changes a copy taken from the hub.

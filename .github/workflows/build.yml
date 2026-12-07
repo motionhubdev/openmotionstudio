@@ -45,6 +45,13 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      # The built-in agent's shell sandboxes commands with the distribution's bubblewrap (ADR 0037): installed here so
+      # its tests try the real sandbox. Ubuntu 24.04's AppArmor keeps an unprivileged bubblewrap from its namespaces.
+      - name: Bubblewrap for the shell's sandbox tests
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: pnpm test
       - name: Signing is configured whole, or not at all
         run: node apps/desktop/scripts/check-signing.mjs

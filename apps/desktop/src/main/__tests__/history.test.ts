@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ProjectHistory, changesBetween, noteFiles, putBack } from '../history';
+import { ProjectHistory, changesBetween, noteFiles, putBack, recordAround } from '../history';
 vi.mock('electron', () => ({}));
 let dir: string;
 beforeEach(async () => {
@@ -126,4 +126,21 @@ it('names an outside agent’s files in the project, whichever slash it wrote, a
   expect(inProject('Reading C:/Users/me/films/heat/film.tsx', dir)).toBe('Reading film.tsx');
   expect(inProject(String.raw`Reading C:\Users\me\films\heat-old\film.tsx`, dir)).toBe(String.raw`Reading C:\Users\me\films\heat-old\film.tsx`);
   expect(inProject('Running ls /home/me/films/heat/parts', '/home/me/films/heat')).toBe('Running ls parts');
+});
+
+it("records what a command changed in the turn's one entry, beside the agent's own writes", async () => {
+  await writeFile(join(dir, 'film.tsx'), 'one');
+  const history = new ProjectHistory(dir, 'Encode it');
+  await history.write('film.tsx', 'two');
+  await recordAround(dir, history, async () => {
+    await writeFile(join(dir, 'film.tsx'), 'three');
+    await writeFile(join(dir, 'clip.txt'), 'new');
+  });
+  const [entry, ...rest] = await history.list();
+  expect(rest).toEqual([]);
+  expect(entry!.id).toBe(history.checkpoint);
+  expect(entry!.files.sort()).toEqual(['clip.txt', 'film.tsx']);
+  await history.restore(entry!.id);
+  expect(await readFile(join(dir, 'film.tsx'), 'utf8')).toBe('one');
+  await expect(readFile(join(dir, 'clip.txt'))).rejects.toThrow();
 });
