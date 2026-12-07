@@ -75,13 +75,21 @@ const NOTE_MAX_BYTES = 2 * 1024 * 1024;
 /** A project with more files than this is noted no further. */
 const NOTE_MAX_FILES = 5000;
 
+/** Each note's files as lstat found them (size, mtime, inode, ctime, to the nanosecond), so a later note can skip reading what did not change. */
+const stamps = new WeakMap<FileNote, Map<string, string>>();
+
 /**
  * A note of the project's files, skipping symbolic links and files over NOTE_MAX_BYTES: by default those an agent may
  * write (as writablePath allows: not `.oms/`, `node_modules/`, `.git/` or a motion from motionhub); with
- * `published`, the motions from motionhub alone (`motions/@*`), which a project never changes.
+ * `published`, the motions from motionhub alone (`motions/@*`), which a project never changes. Given an earlier note
+ * of the same files, a file whose size, mtime, inode and ctime are as that note found them keeps its bytes from it
+ * instead of being read again.
  */
-export async function noteFiles(dir: string, published = false): Promise<FileNote> {
+export async function noteFiles(dir: string, published = false, since?: FileNote): Promise<FileNote> {
   const note: FileNote = new Map();
+  const stamped = new Map<string, string>();
+  const earlier = since && stamps.get(since);
+  stamps.set(note, stamped);
   const walk = async (folder: string): Promise<void> => {
     let entries;
     try {
@@ -101,9 +109,14 @@ export async function noteFiles(dir: string, published = false): Promise<FileNot
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) await walk(full);
       else if (entry.isFile() && (!published || isPublished)) {
-        if ((await lstat(full)).size > NOTE_MAX_BYTES) continue;
-        const bytes = await readFile(full);
-        if (bytes.length <= NOTE_MAX_BYTES) note.set(path, bytes);
+        const stat = await lstat(full, { bigint: true });
+        if (stat.size > NOTE_MAX_BYTES) continue;
+        const stamp = `${stat.size}:${stat.mtimeNs}:${stat.ino}:${stat.ctimeNs}`;
+        const kept = earlier?.get(path) === stamp ? since!.get(path) : undefined;
+        const bytes = kept ?? (await readFile(full));
+        if (bytes.length > NOTE_MAX_BYTES) continue;
+        note.set(path, bytes);
+        stamped.set(path, stamp);
       }
     }
   };
@@ -135,9 +148,9 @@ export async function recordAround(dir: string, history: ProjectHistory, run: ()
   try {
     await run();
   } finally {
-    await history.record(changesBetween(before, await noteFiles(dir)));
+    await history.record(changesBetween(before, await noteFiles(dir, false, before)));
   }
-  const touched = changesBetween(published, await noteFiles(dir, true));
+  const touched = changesBetween(published, await noteFiles(dir, true, published));
   if (!touched.length) return [];
   await putBack(dir, touched);
   return [`It changed ${touched.map((c) => c.path).join(', ')}, part of a motion from motionhub, which a project never changes; the Studio put it back.`];

@@ -258,3 +258,17 @@ it("records what a command changed in the turn's one entry, beside the agent's o
   expect(await readFile(join(dir, 'film.tsx'), 'utf8')).toBe('one');
   await expect(readFile(join(dir, 'clip.txt'))).rejects.toThrow();
 });
+
+it('reads again only the files whose stat changed since an earlier note, and still sees a rewrite of the same size', async () => {
+  await writeFile(join(dir, 'a.txt'), 'aaaa');
+  await writeFile(join(dir, 'b.txt'), 'bbbb');
+  const before = await noteFiles(dir);
+  await writeFile(join(dir, 'a.txt'), 'AAAA');
+  const read = vi.spyOn(fs, 'readFile');
+  const after = await noteFiles(dir, false, before);
+  const reads = read.mock.calls.map(([file]) => String(file));
+  read.mockRestore();
+  expect(reads.some((file) => file.endsWith('a.txt'))).toBe(true);
+  expect(reads.some((file) => file.endsWith('b.txt'))).toBe(false);
+  expect(changesBetween(before, after).map((c) => [c.path, c.after?.toString()])).toEqual([['a.txt', 'AAAA']]);
+});
