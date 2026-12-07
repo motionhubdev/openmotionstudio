@@ -374,7 +374,9 @@ address ([model services](model-services.md), [ADR 0031](../adr/0031-a-model-ser
 - **Both protocols are built**, the Studio's own code rather than plugins (ADR 0028). The conversation is kept in the
   Messages shape whatever the provider speaks. A Messages
   server is called through the official SDK pointed at the provider's address; Anthropic's own API also gets
-  server-side refusal fallbacks, `effort: high` and automatic caching of the conversation, and every Messages server
+  server-side refusal fallbacks, `effort: high`, automatic caching of the conversation and the clearing of old tool
+  results (context editing: from half the model's context window, at most 200k tokens, the oldest results go in
+  batches of at least a quarter of that, the last six and the person's answers kept), and every Messages server
   gets its system prompt marked for caching. A Chat Completions server is called with `fetch` at
   `<address>/chat/completions`, streamed (`agent/openai.ts`): each tool use becomes a tool call, each tool result a
   `tool` message, and a still's picture follows those as a user message of its own (a `tool` message carries text only);
