@@ -158,6 +158,7 @@ function checkAgent(m: Record<string, unknown>): AgentManifest {
   if (!install.startsWith('https://')) throw new Refusal('install must be an https address');
   const signIn = text(m.signIn, 'signIn', 80);
   if (m.sessionApprovals !== undefined && typeof m.sessionApprovals !== 'boolean') throw new Refusal('sessionApprovals must be true or false');
+  if (m.agentsMd !== undefined && m.agentsMd !== 'studio') throw new Refusal('agentsMd must be studio');
   if (m.mcpTimeout !== undefined && !(Number.isInteger(m.mcpTimeout) && (m.mcpTimeout as number) >= 30 && (m.mcpTimeout as number) <= 3600))
     throw new Refusal('mcpTimeout must be seconds, 30 to 3600');
   if (m.trust !== undefined && !Array.isArray(m.trust)) throw new Refusal('trust must list files');
@@ -189,6 +190,7 @@ function checkAgent(m: Record<string, unknown>): AgentManifest {
     install,
     signIn,
     ...(m.sessionApprovals ? { sessionApprovals: true } : {}),
+    ...(m.agentsMd ? { agentsMd: 'studio' as const } : {}),
     ...(m.mcpTimeout !== undefined ? { mcpTimeout: m.mcpTimeout as number } : {}),
     ...(trust.length ? { trust } : {}),
     ...(models.length ? { models } : {}),

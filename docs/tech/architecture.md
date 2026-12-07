@@ -438,7 +438,7 @@ src/main/agent/
   to `AGENTS.md` starts it again, resumed, as a change to its settings does; 8 KB keeps the line within Windows' 32,767
   characters), its allowed and disallowed tools, and `--session-id` or `--resume`. Codex starts
   `app-server`, and the Studio sends `initialize`, then `thread/start` or `thread/resume` with the skill as its
-  instructions, its workspace sandbox and the Studio's loopback paths in session configuration overrides. Each child
+  instructions (Codex reads the project's `AGENTS.md` itself, so the Studio does not give it), its workspace sandbox and the Studio's loopback paths in session configuration overrides. Each child
   agent bypasses proxies for loopback (`NO_PROXY` and `no_proxy`), preserving the person's remote proxy settings.
   Before starting a Codex turn, `mcpServerStatus/list` on that thread must report all Studio tools; a failed
   connection is reported in the assistant before any model call.
@@ -470,7 +470,9 @@ src/main/agent/
 - **ACP** (`acp.ts`): the Studio starts the agent as its plugin says, sends `initialize` declaring `fs/read_text_file`
   and `fs/write_text_file` and no terminal, then `session/resume` or `session/load` (where the agent offers them) or
   `session/new`, with the project as `cwd` and the Studio's loopback paths as its only MCP servers. The skill is an appended
-  `systemPrompt` where the agent offers one, else the first message of a new session. The file service reads inside
+  `systemPrompt` where the agent offers one, else the first message of a new session. Kimi Code and Antigravity CLI
+  read the project's `AGENTS.md` themselves, as Codex does; an agent whose plugin says `"agentsMd": "studio"` (Gemini
+  CLI, which reads `GEMINI.md`) gets it after the skill as the built-in agent does, read when its session opens. The file service reads inside
   the project and writes only its writable files. A permission request is answered at once for a Studio tool or a relayed one (never a command or an edit by that
   name), a change
   inside the project's writable files and a read in the project, refused for a change elsewhere, and otherwise put to

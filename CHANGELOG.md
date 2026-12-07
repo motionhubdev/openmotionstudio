@@ -5,11 +5,11 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 
 ## 2026-12-07 — The agent follows the project's AGENTS.md
 
-- **What:** When a project's folder has an `AGENTS.md` at its root, the built-in agent and Claude Code are given it after the film skill at the start of each turn, as the person's instructions for that project (its first 8 KB, never through a symbolic link). The skill's rules on what a film may claim, what must be readable and flashing still come first. An `AGENTS.md` in the home directory is never read.
-- **Why:** `AGENTS.md` is the convention coding agents share for a project's instructions; Codex already reads it, and the agents that did not now get it too.
+- **What:** When a project's folder has an `AGENTS.md` at its root, the built-in agent and Claude Code are given it after the film skill at the start of each turn, and Gemini CLI when its session opens, as the person's instructions for that project (its first 8 KB, never through a symbolic link). The skill's rules on what a film may claim, what must be readable and flashing still come first. An `AGENTS.md` in the home directory is never read.
+- **Why:** `AGENTS.md` is the convention coding agents share for a project's instructions; Codex, Kimi Code and Antigravity CLI already read it, and the agents that did not now get it too.
 - **Breaking:** None.
 - **Upgrade:** Nothing. A project's `AGENTS.md`, including one in an imported film file, now steers the agent: read it before working in a project you did not write.
-- **Refs:** `docs/tech/architecture.md`, `apps/desktop/src/main/film/film.ts`, `apps/desktop/src/main/workspace.ts`.
+- **Refs:** `docs/tech/architecture.md`, `docs/tech/plugins.md`, `apps/desktop/src/main/film/film.ts`, `apps/desktop/src/main/workspace.ts`, `plugins/agent/gemini/oms.json`.
 
 ## 2026-12-07 — A project's Studio state is in .oms/
 

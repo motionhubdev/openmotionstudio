@@ -751,7 +751,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // The project's session, gone on with; a new one when the conversation was cleared or a checkpoint restored.
         if (!agent.thread || agent.thread !== acp.session) {
           // The servers it is given are fixed for the session: one turned on later is given to the next.
-          agent.thread = await acp.open(dir, filmSkill(), studioUrl, agent.thread, relayed);
+          // An agent that reads no AGENTS.md of its own (Gemini CLI reads GEMINI.md) is given the project's as it opens.
+          const skill = plugin.agentsMd === 'studio' ? await skillWithProject(filmSkill(), dir) : filmSkill();
+          agent.thread = await acp.open(dir, skill, studioUrl, agent.thread, relayed);
           acpListed.set(plugin.id, acp.choosing.models);
         }
         await acp.choose(settings);
