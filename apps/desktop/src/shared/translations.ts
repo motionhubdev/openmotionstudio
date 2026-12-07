@@ -1059,7 +1059,7 @@ export const zh: Record<string, string> = {
   "It still writes only in the project.": "它仍然只能写入项目内的文件。",
   "It could change any of your files and reach the web.": "它可以修改您的任何文件并访问网络。",
   "It still writes only in the project. For this session would let {0} reach the web each time.": "它仍然只能写入项目内的文件。选择本次会话允许后，{0} 每次都可以访问网络。",
-  "It could change any of your files and reach the web. For this session would let {0} run outside the sandbox each time.": "它可以修改您的任何文件并访问网络。选择本次会话允许后，{0} 每次都可以在沙箱外运行。",
+  "This computer has no sandbox the Studio can use, so the command could change any of your files and reach the web. Install bubblewrap and the Studio stops asking before each command.": "此电脑没有 Studio 可用的沙箱，因此该命令可以修改您的任何文件并访问网络。安装 bubblewrap 后，Studio 将不再在每条命令前询问。",
   "Tools": "工具",
   "Allow": "允许",
   "Ask": "询问",

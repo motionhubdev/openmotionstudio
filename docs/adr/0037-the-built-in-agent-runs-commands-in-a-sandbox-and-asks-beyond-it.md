@@ -11,7 +11,7 @@ or a sound, Blender for a render, ImageMagick for a picture. Outside agents alre
 sandbox with an approval for what goes beyond it ([ADR 0008](0008-the-persons-own-coding-agent.md)); the built-in agent
 cannot. [ADR 0003](0003-a-built-in-agent-on-the-persons-own-model.md) planned "a `shell` that asks first", and ADR 0008
 left shells waiting "until a permission route is settled". The route is the approval card outside agents already use
-(`Approval`, `answerApproval`): allow once, for this session, or deny.
+(`Approval`, `answerApproval`): allow once, for this session, or deny, as each request offers.
 
 A command is the model's, as a film's code is ([ADR 0004](0004-a-films-code-runs-in-a-sandboxed-frame-on-its-own-scheme.md)).
 Asking before every one would make the person approve dozens of `ffmpeg` runs a turn, and teach them to approve without
@@ -53,15 +53,25 @@ distribution packages. Neither has a Windows sandbox an app can use without an a
     agents' `~/.claude`, `~/.claude.json` and `~/.codex`, `~/Library/Keychains`, and the Studio's own userData (where
     `keys.json` is).
 - **Beyond it, the person is asked first**, on the approval card: the model sets `beyond` to `network` (still in the
-  sandbox, with the network) or `everything` (outside the sandbox). Allow once, allow for this session, or deny; a
-  denied command does not run, and the model is told so.
-- **"For this session" allows a program, never any command**: the first word of one simple command, as written
-  (`network:curl`, `everything:blender`), kept for the project's session and forgotten when its agent changes. A
-  command with `;`, `&`, `|`, a redirection, a substitution, a glob, a variable set before it, or a program that runs
-  others (`sh`, `bash`, `env`, `sudo`, `xargs`…) is only ever allowed once.
+  sandbox, with the network) or `everything` (outside the sandbox). A denied command does not run, and the model is
+  told so.
+- **Outside the sandbox, every command is allowed once at a time**: a command with `beyond: "everything"`, and every
+  command where there is no sandbox, is offered allow once and deny only, never "for this session".
+- **"For this session" is only for the network, inside the sandbox, and allows a program, never any command**: the
+  first word of one simple command, as written (`network:curl`), kept for the project's session and forgotten when its
+  agent changes; the card says which program it would allow. It is never offered for a command with `;`, `&`, `|`, a
+  redirection, a substitution, a glob or a variable set before it, nor for a program that runs code or commands it is
+  given (`RUNS_ANYTHING`): shells and wrappers (`sh`, `bash`, `env`, `sudo`, `xargs`…), interpreters (`python`,
+  `python3`, `node`, `bun`, `deno`, `ruby`, `perl`, `php`, `java`, `blender`) and package or build runners (`npx`,
+  `npm`, `pnpm`, `yarn`, `uv`, `uvx`, `pip`, `pip3`, `make`, `cargo`, `go`). Those are allowed once at a time.
 - **With no sandbox, every command is asked** (Windows; Linux without a working bubblewrap): allow once or deny only,
-  on a card that says the command is unsandboxed and could change any file and reach the web. The Studio never runs a
-  command unsandboxed without asking.
+  on a card that says the command is unsandboxed and could change any file and reach the web; on Linux it adds that
+  installing bubblewrap stops the question for each command. The Studio never runs a command unsandboxed without
+  asking.
+- **Windows has no sandbox for now**: a Windows sandbox is deferred. The sandbox runtime's Windows mode needs an
+  administrator's install, and a restricted-token sandbox of our own is a large job.
+- **macOS keeps `(allow default)`** as the profile's base, with writes, the network and the secrets' reads denied, to be
+  revisited after a run on a real Mac.
 - **Its environment is declared, not inherited**: the platform's few variables a program needs (HOME, LANG and the
   like; Windows' SYSTEMROOT, USERPROFILE and the like), PATH with the Studio's own ffmpeg first (and Homebrew's
   folders on macOS, which an app started from the Dock lacks), and its temp folder. No provider key, token or proxy
@@ -94,17 +104,20 @@ distribution packages. Neither has a Windows sandbox an app can use without an a
 
 ## Cost
 
-- **Windows has no sandbox**: every command there is a card, allowed once at a time. A Windows sandbox (the runtime's,
-  or one of our own on restricted tokens) is later work.
+- **Windows has no sandbox**: every command there is a card, allowed once at a time, until a Windows sandbox is
+  built (the runtime's, which needs an administrator's install, or one of our own on restricted tokens).
 - **Linux needs bubblewrap** the person installs, and on Ubuntu 24.04 and later an AppArmor rule or setting that lets
-  it make namespaces; without them every command is asked. Settings does not say so yet.
+  it make namespaces; without them every command is asked, and the card says that installing bubblewrap ends that.
+  Settings does not say so.
 - **The macOS profile starts from `(allow default)`** and denies writes, the network and the secrets' reads; Mach
   services stay reachable, so a command can still ask the keychain service, which asks the person in its own dialog.
-  It is unverified on a Mac in this change.
+  It is unverified on a real Mac in this change, and is to be revisited after a run on one.
+- **Outside the sandbox nothing is kept for the session**, so a turn that needs Blender or Python beyond the sandbox
+  asks for each command; inside the sandbox, an interpreter or a runner is allowed the network once at a time too.
 - **A command allowed `everything` can do anything** the person can; the History note still records its changes in
   the project, but not elsewhere.
-- **A program allowed for the session is allowed with any arguments** (`python3` runs any script, and a script of the
-  project's runs whatever the agent writes into it next); the card shows the command it was asked for.
+- **A program allowed the network for the session is allowed it with any arguments**, still inside the sandbox; a
+  script of the project's allowed so (`./fetch.sh`) reaches the web with whatever the agent writes into it next.
 - **A protected folder that does not exist yet** (`.git/` before `git init`) is not bound read-only, so a command can
   create it; `.oms/` is made by the Studio before a turn, and a new `motions/@*/` is put back after the command.
 - **Files over 2 MB and projects of over 5,000 files** are not noted, as for outside agents (`noteFiles`): a large

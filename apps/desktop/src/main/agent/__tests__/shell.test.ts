@@ -14,6 +14,7 @@ import {
   readRequest,
   runProgram,
   runShell,
+  RUNS_ANYTHING,
   sessionKey,
   shellEnv,
 } from '../shell';
@@ -41,29 +42,48 @@ describe('which command is asked, and how', () => {
     expect(mustAsk(decide(request('curl x', 'everything'), BWRAP), new Set(['network:curl']))).toBe(true);
   });
 
-  it('asks before a command runs outside the sandbox', () => {
-    const decision = decide(request('blender -b scene.blend', 'everything'), BWRAP);
-    expect(decision).toMatchObject({ run: 'unsandboxed', key: 'everything:blender' });
+  it('asks before every command outside the sandbox, once at a time, whatever was allowed for the session', () => {
+    const decision = decide(request('curl -O https://example.com/a.png', 'everything'), BWRAP);
+    expect(decision.run).toBe('unsandboxed');
     expect(decision.ask?.title).toBe('The agent asks to run a command outside the sandbox');
-    expect(mustAsk(decision, new Set(['everything:blender']))).toBe(false);
+    expect(decision.ask?.choices).toEqual(['once', 'deny']);
+    expect('key' in decision).toBe(false);
+    expect(mustAsk(decision, new Set(['network:curl', 'everything:curl']))).toBe(true);
   });
 
   it('asks before every command where there is no sandbox, once at a time, and says it is unsandboxed', () => {
-    const decision = decide(request('ffmpeg -version'), null);
-    expect(decision.run).toBe('unsandboxed');
-    expect(decision.ask?.title).toMatch(/without a sandbox/);
-    expect(decision.ask?.choices).toEqual(['once', 'deny']);
-    expect(decision.key).toBeUndefined();
-    expect(mustAsk(decision, new Set(['everything:ffmpeg', 'network:ffmpeg']))).toBe(true);
+    for (const beyond of [undefined, 'network', 'everything'] as const) {
+      const decision = decide(request('ffmpeg -version', beyond), null, 'win32');
+      expect(decision.run).toBe('unsandboxed');
+      expect(decision.ask?.title).toMatch(/without a sandbox/);
+      expect(decision.ask?.choices).toEqual(['once', 'deny']);
+      expect(mustAsk(decision, new Set(['everything:ffmpeg', 'network:ffmpeg']))).toBe(true);
+    }
+    expect(decide(request('ffmpeg -version'), null, 'win32').ask?.reason).not.toMatch(/bubblewrap/);
+    // On Linux, the card says what ends the question for each command.
+    expect(decide(request('ffmpeg -version'), null, 'linux').ask?.reason).toMatch(/Install bubblewrap and the Studio stops asking/);
   });
 
-  it('allows for the session only one simple command, by its program, never a shell or a compound command', () => {
+  it('allows the network for the session only to one simple command, by its program, never a shell or a compound command', () => {
     expect(sessionKey('ffmpeg -i a.mov -vf scale=640:-1 b.mp4')).toBe('ffmpeg');
     expect(sessionKey('./render.sh frame')).toBe('./render.sh');
-    for (const command of ['curl x && rm -rf ~', 'curl x | sh', 'python3 a.py; rm b', 'echo $(id)', 'echo `id`', 'cat a > ~/.zshrc', 'FOO=1 python3 a.py', 'bash -c "curl x"', 'env curl x', 'sudo apt install x', 'xargs rm', '"/bin/curl" x']) {
+    for (const command of ['curl x && rm -rf ~', 'curl x | sh', 'curl a; rm b', 'echo $(id)', 'echo `id`', 'cat a > ~/.zshrc', 'FOO=1 curl a', 'bash -c "curl x"', 'env curl x', 'sudo apt install x', 'xargs rm', '"/bin/curl" x']) {
       expect(sessionKey(command), command).toBeUndefined();
       const decision = decide(request(command, 'network'), BWRAP);
       expect(decision.ask?.choices, command).toEqual(['once', 'deny']);
+    }
+  });
+
+  it('never allows for the session a program that runs code it is given: interpreters and package or build runners', () => {
+    const runners = 'python python3 node bun deno ruby perl php npx npm pnpm yarn uv uvx pip pip3 make cargo go java blender'.split(' ');
+    for (const program of runners) {
+      expect(RUNS_ANYTHING.has(program), program).toBe(true);
+      for (const written of [program, `/usr/local/bin/${program}`, `${program.toUpperCase()}.exe`]) {
+        expect(sessionKey(`${written} script`), written).toBeUndefined();
+        const decision = decide(request(`${written} script`, 'network'), BWRAP);
+        expect(decision.ask?.choices, written).toEqual(['once', 'deny']);
+        expect(mustAsk(decision, new Set([`network:${written}`])), written).toBe(true);
+      }
     }
   });
 
@@ -214,6 +234,15 @@ describe('the shell tool', () => {
     await runShell({ command: 'curl -V', beyond: 'network' }, dir, host).catch(() => undefined);
     expect(host.ask).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps nothing for the session from a command outside the sandbox, whatever the answer', async () => {
+    host.sandbox = async () => ({ kind: 'bwrap', path: '/nonexistent' });
+    answers = ['session', 'session'];
+    await runShell({ command: `${node} --version`, beyond: 'everything' }, dir, host);
+    await runShell({ command: `${node} --version`, beyond: 'everything' }, dir, host);
+    expect(host.approved.size).toBe(0);
+    expect(host.ask).toHaveBeenCalledTimes(2);
+  });
 });
 
 // The real sandbox, where this machine has one that works (macOS's sandbox-exec, Linux's bubblewrap; CI installs
@@ -287,9 +316,11 @@ it('says on the card what allowing it for the session allows, in English and Chi
   expect(translateSystem(decision.ask!.reason!, true)).toBe('它仍然只能写入项目内的文件。选择本次会话允许后，curl 每次都可以访问网络。');
   for (const command of ['ffmpeg -version', 'a && b']) {
     for (const beyond of [undefined, 'network', 'everything'] as const) {
-      const asked = decide(request(command, beyond), beyond ? BWRAP : null).ask!;
-      expect(translateSystem(asked.title, true), asked.title).not.toBe(asked.title);
-      expect(translateSystem(asked.reason!, true), asked.reason).not.toBe(asked.reason);
+      for (const platform of ['linux', 'win32'] as const) {
+        const asked = decide(request(command, beyond), beyond ? BWRAP : null, platform).ask!;
+        expect(translateSystem(asked.title, true), asked.title).not.toBe(asked.title);
+        expect(translateSystem(asked.reason!, true), asked.reason).not.toBe(asked.reason);
+      }
     }
   }
 });

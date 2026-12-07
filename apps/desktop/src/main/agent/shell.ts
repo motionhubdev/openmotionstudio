@@ -47,9 +47,18 @@ export const MAX_TIMEOUT = 600;
 export const OUTPUT_HEAD = 8_000;
 export const OUTPUT_TAIL = 16_000;
 
-/** Programs that run another command, so allowing them for the session would allow any command. */
-const WRAPPERS = new Set(
-  'sh bash zsh dash fish ksh csh tcsh pwsh powershell cmd env sudo doas su xargs nohup exec eval command builtin time nice timeout watch ssh osascript open'.split(' '),
+/**
+ * Programs that run code or commands they are given: shells and wrappers, interpreters, and package or build runners.
+ * Allowing one for the session would allow whatever it is handed next, so it is only ever allowed once.
+ */
+export const RUNS_ANYTHING = new Set(
+  [
+    'sh bash zsh dash fish ksh csh tcsh pwsh powershell cmd env sudo doas su xargs nohup exec eval command builtin time nice timeout watch ssh osascript open',
+    'python python3 node bun deno ruby perl php java blender',
+    'npx npm pnpm yarn uv uvx pip pip3 make cargo go',
+  ]
+    .join(' ')
+    .split(' '),
 );
 
 /** The person's secrets under their home folder, never readable from a sandboxed command. */
@@ -117,17 +126,21 @@ export function sessionKey(command: string): string | undefined {
   if (/[;&|`<>\n\r$(){}\\*?]/.test(command)) return undefined;
   const program = command.trim().split(/\s+/)[0]!;
   if (!program || /["'=]/.test(program)) return undefined;
-  if (WRAPPERS.has(basename(program).toLowerCase().replace(/\.(exe|cmd|bat)$/, ''))) return undefined;
+  if (RUNS_ANYTHING.has(basename(program).toLowerCase().replace(/\.(exe|cmd|bat)$/, ''))) return undefined;
   return program;
 }
 
 /** How a command runs, and what is put to the person first, if anything: `key` is what "for this session" allows. */
 export type Decision =
   | { run: 'sandboxed'; network: boolean; ask?: Omit<Approval, 'id'>; key?: string }
-  | { run: 'unsandboxed'; network: true; ask: Omit<Approval, 'id'>; key?: string };
+  | { run: 'unsandboxed'; network: true; ask: Omit<Approval, 'id'> };
 
-/** Whether a command runs in the sandbox as it is, or is asked first, and how it is asked. */
-export function decide(request: ShellRequest, sandbox: Sandbox): Decision {
+/**
+ * Whether a command runs in the sandbox as it is, or is asked first, and how. Only the network, still inside the
+ * sandbox, can be allowed for the session, by program; a command outside the sandbox is allowed once at a time.
+ */
+export function decide(request: ShellRequest, sandbox: Sandbox, platform: NodeJS.Platform = process.platform): Decision {
+  const once: ApprovalAnswer[] = ['once', 'deny'];
   if (!sandbox) {
     return {
       run: 'unsandboxed',
@@ -135,35 +148,47 @@ export function decide(request: ShellRequest, sandbox: Sandbox): Decision {
       ask: {
         title: 'The agent asks to run a command without a sandbox',
         detail: request.command,
-        reason: 'This computer has no sandbox the Studio can use, so the command could change any of your files and reach the web.',
-        choices: ['once', 'deny'],
+        reason:
+          platform === 'linux'
+            ? 'This computer has no sandbox the Studio can use, so the command could change any of your files and reach the web. Install bubblewrap and the Studio stops asking before each command.'
+            : 'This computer has no sandbox the Studio can use, so the command could change any of your files and reach the web.',
+        choices: once,
       },
     };
   }
   if (!request.beyond) return { run: 'sandboxed', network: false };
-  const program = sessionKey(request.command);
-  const key = program && `${request.beyond}:${program}`;
+  if (request.beyond === 'everything') {
+    return {
+      run: 'unsandboxed',
+      network: true,
+      ask: {
+        title: 'The agent asks to run a command outside the sandbox',
+        detail: request.command,
+        reason: 'It could change any of your files and reach the web.',
+        choices: once,
+      },
+    };
+  }
   // The card says what "for this session" would allow: this program, with any arguments.
-  const asked =
-    request.beyond === 'network'
-      ? {
-          title: 'The agent asks to reach the web from a command',
-          reason: program ? `It still writes only in the project. For this session would let ${program} reach the web each time.` : 'It still writes only in the project.',
-        }
-      : {
-          title: 'The agent asks to run a command outside the sandbox',
-          reason: program ? `It could change any of your files and reach the web. For this session would let ${program} run outside the sandbox each time.` : 'It could change any of your files and reach the web.',
-        };
-  const ask: Omit<Approval, 'id'> = { ...asked, detail: request.command, ...(key ? {} : { choices: ['once', 'deny'] }) };
-  return request.beyond === 'network'
-    ? { run: 'sandboxed', network: true, ask, ...(key ? { key } : {}) }
-    : { run: 'unsandboxed', network: true, ask, ...(key ? { key } : {}) };
+  const program = sessionKey(request.command);
+  return {
+    run: 'sandboxed',
+    network: true,
+    ask: {
+      title: 'The agent asks to reach the web from a command',
+      detail: request.command,
+      ...(program
+        ? { reason: `It still writes only in the project. For this session would let ${program} reach the web each time.` }
+        : { reason: 'It still writes only in the project.', choices: once }),
+    },
+    ...(program ? { key: `network:${program}` } : {}),
+  };
 }
 
 /** Whether `decision` must still be put to the person, given what they allowed for the session. */
 export function mustAsk(decision: Decision, approved: ReadonlySet<string>): boolean {
   if (!decision.ask) return false;
-  return !(decision.key && approved.has(decision.key));
+  return decision.run === 'unsandboxed' || !(decision.key && approved.has(decision.key));
 }
 
 const exists = async (path: string, mode = constants.F_OK): Promise<boolean> => access(path, mode).then(() => true, () => false);
@@ -390,7 +415,7 @@ export async function runShell(input: Record<string, unknown>, dir: string, host
   if (mustAsk(decision, host.approved)) {
     const answer = await host.ask(decision.ask!);
     if (answer === 'deny') return said('The person declined this command. Do not run it again; find another way or ask them.', false);
-    if (answer === 'session' && decision.key) host.approved.add(decision.key);
+    if (answer === 'session' && decision.run === 'sandboxed' && decision.key) host.approved.add(decision.key);
   }
   const sandboxed = decision.run === 'sandboxed';
   const temp = await mkdtemp(join(tmpdir(), 'oms-shell-'));

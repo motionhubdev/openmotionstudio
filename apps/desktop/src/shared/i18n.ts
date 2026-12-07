@@ -30,7 +30,6 @@ const systemTemplates = [
   '{0} ended the turn without a word. If its sign-in has lapsed, run `{1}` in a terminal, then send again.',
   '{0} asks to run a command', '{0} asks to reach the web', '{0} asks to use a tool',
   'It still writes only in the project. For this session would let {0} reach the web each time.',
-  'It could change any of your files and reach the web. For this session would let {0} run outside the sandbox each time.',
   '{0} asks to use {1}', 'The agent asks to use {0}', '{0} may charge your account for this call.', 'Give {0} its key.', '{0} takes no key.', 'Not a key for {0}.', 'Not a header name: {0}', 'The Studio sets {0} itself.', '{0} is given twice.',
   'Not a value for {0}.', 'Give {0} a value.', 'Give {0} its value again for the new address.', 'The MCP server {0} is turned off in Settings.', 'Waiting for {0}', 'An MCP server keeps choices for up to {0} tools.', 'Not a choice for {0}.',
   'Not a variable name: {0}', 'Give {0} its value again for the new arguments.', '{0} did not start: {1}',
