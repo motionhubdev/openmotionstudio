@@ -515,9 +515,9 @@ export type AgentEvent =
   | { type: 'progress'; label?: string; progress?: number; total?: number; message?: string }
   /**
    * `checkpoint` is the History entry of the files the turn wrote, if it wrote any, and `files` how many it changed;
-   * `usage`, what the turn took.
+   * `usage`, what the turn took; `unsaved`, what the Studio could not keep for the turn, which leaves its outcome alone.
    */
-  | { type: 'end'; notice?: Notice; checkpoint?: string; files?: number; usage?: TurnUsage };
+  | { type: 'end'; notice?: Notice; checkpoint?: string; files?: number; usage?: TurnUsage; unsaved?: string[] };
 
 /**
  * The tokens an agent reported for a turn, on one footing for every agent: `input` excludes what was read from or
@@ -562,8 +562,10 @@ export function applyEvent(items: ChatItem[], event: AgentEvent): ChatItem[] {
       return items.map((item) =>
         item.kind === 'tool' && item.id === event.id ? { ...item, result: { ok: event.ok, text: event.text, image: event.image } } : item,
       );
-    case 'end':
-      return event.notice ? [...items, { kind: 'notice', ...event.notice }] : items;
+    case 'end': {
+      const unsaved: ChatItem[] = (event.unsaved ?? []).map((text) => ({ kind: 'notice', text, error: false }));
+      return [...items, ...unsaved, ...(event.notice ? [{ kind: 'notice' as const, ...event.notice }] : [])];
+    }
     case 'approval':
       return [...items, { kind: 'approval', approval: event.approval }];
     case 'approval-done':
