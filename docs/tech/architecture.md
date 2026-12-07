@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-05
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-07
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -34,8 +34,8 @@ apps/desktop/
     dev-control.ts     a dev build's control server, for a script to drive the Studio as its UI does (ADR 0023); not in a release
     oms-file.ts        a project as one film file (.oms) and back: `oms pack`, Home's Import and a .oms the system opens (ADR 0019)
     statistics.ts      anonymous usage statistics, a fixed list of events sent to PostHog unless turned off (ADR 0025)
-    history.ts         local checkpoints of the agent's source writes in .oms/history.json, and restoring
-                       one only when no file it touches was changed since (ADR 0007)
+    history.ts         local checkpoints of the agent's source writes in .oms/history/ (blobs named by digest and
+                       entries.json), and restoring one only when no file it touches was changed since (ADR 0007, 0036)
     examples.ts        the bundled starting films, copied into a fresh project in the default workspace on each click
     assets.ts          images, fonts and sounds the person picks, copied into the project's media/ without
                        overwriting, and the list of what media/ holds
@@ -106,7 +106,7 @@ apps/cli/
 | Component | Owns | Never does |
 | --- | --- | --- |
 | `workspace` | One project's tasks, conversation, approvals and capture stages; a preview session serving only that project ([ADR 0014](../adr/0014-project-sessions-outlive-editor-windows.md)) | Read another project's files or stop its tasks |
-| `project` | The folder is the truth: files on disk, git if the person uses it. The Studio's own state for a project is `.oms/` (the film's bundle in `build/`, the conversation in `session.json` and those set aside by New conversation in `conversations/<ms>.json` (as shown, without stills), the checkpoints in `history.json`, the timeline's scene frames in `thumbs/`, each turn's tokens and time in `usage.jsonl` (ADR 0009)), which a new project's `.gitignore` leaves out | Keep a copy of the project elsewhere |
+| `project` | The folder is the truth: files on disk, git if the person uses it. The Studio's own state for a project is `.oms/` (the film's bundle in `build/`, the conversation in `session.json` and those set aside by New conversation in `conversations/<ms>.json` (as shown, without stills), the checkpoints in `history/` (each file's bytes once in `blobs/<sha256>`, the entries naming them in `entries.json`, ADR 0036), the timeline's scene frames in `thumbs/`, each turn's tokens and time in `usage.jsonl` (ADR 0009)), which a new project's `.gitignore` leaves out | Keep a copy of the project elsewhere |
 | `film/*` | Turning `film.tsx` into a playable preview, a still at a time, and an MP4 | Know about the agent or the UI |
 | `agent` | The conversation, the tools, what the agent may do | Hold a key longer than a turn, or write the Studio's state, a motion from motionhub, dependencies or git |
 | `providers` | The providers and the app's preferences (theme, language, first-run state) in `settings.json` (userData); each key sealed with `safeStorage` in `keys.json`, opened for a call | Put a key in a reply to the renderer, a log, an error or a project |

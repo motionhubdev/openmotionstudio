@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-07 — History keeps each file's bytes once, as a blob
+
+- **What:** History keeps the bytes of the files a turn changed in `.oms/history/blobs/`, each once and named by its SHA-256, and the list of checkpoints in `.oms/history/entries.json`, which names them. A turn that writes many large binary files keeps its checkpoint, and a restoration checks History's copy of every file before it changes any. A file over 2 MiB is still left out of History, as media.
+- **Why:** All of History was one `history.json` rewritten as one string, so a turn that wrote many binary files (renders from Blender) failed to save with `Invalid string length` and lost its checkpoint.
+- **Breaking:** History from an earlier build in `.oms/history.json` is no longer read: a project opens with an empty History. The file is left where it is.
+- **Upgrade:** To go back to a file in the old History, keep `.oms/history.json` (or a copy of the project) and take the file's bytes from it by hand; nothing else to do.
+- **Refs:** `docs/adr/0036-history-keeps-contents-as-blobs-named-by-digest.md`, `docs/adr/0007-local-checkpoints-track-agent-source-writes.md`, `docs/tech/creator-workflow.md`, `apps/desktop/src/main/history.ts`.
+
 ## 2026-12-07 — A project's Studio state is in .oms/
 
 - **What:** The Studio keeps its own state inside a project (the film's build, the conversation, History, usage, covers, references) in `.oms/` instead of `.motion-studio/`. A new project's `.gitignore`, and the one `oms init` writes, leave out `.oms/`. Import project opens a picked folder as a project before taking a name ending in `.oms` for a film file, and refuses a `.oms` folder.
