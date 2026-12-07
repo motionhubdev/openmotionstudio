@@ -34,7 +34,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [0004 A film's code runs in a sandboxed frame on its own scheme](adr/0004-a-films-code-runs-in-a-sandboxed-frame-on-its-own-scheme.md) — how agent-written code is isolated from the app.
 - [0005 The Studio has one engine, its own](adr/0005-the-studio-has-one-engine-its-own.md) — a film is film.tsx on `@motionhub/runtime`; no adapters.
 - [0006 A film is scenes of layers and lines](adr/0006-a-film-is-scenes-of-layers-and-lines.md) — `<Film>` of scenes; no declared animation; read at run time.
-- [0007 Local checkpoints track agent source writes](adr/0007-local-checkpoints-track-agent-source-writes.md) — safe, local recovery without Git.
+- [0007 Local checkpoints track agent source writes](adr/0007-local-checkpoints-track-agent-source-writes.md) — safe, local recovery without Git; its storage superseded by 0036.
 - [0008 The person's own coding agent, through its own headless protocol](adr/0008-the-persons-own-coding-agent.md) — Claude Code or Codex as a second way in, with the person's sign-in.
 - [0009 Each turn is logged with its tokens and time](adr/0009-each-turn-is-logged-with-its-tokens-and-time.md) — one line a turn in `.motion-studio/usage.jsonl`, tokens on one footing.
 - [0010 A film's sound is `<Sound>` elements, mixed on export](adr/0010-a-films-sound-is-sound-elements-mixed-on-export.md) — dB and seconds in the scene tree, AAC; amended by 0017.
@@ -63,4 +63,5 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [0033 A local MCP server runs through a runtime the person installed](adr/0033-a-local-mcp-server-runs-through-a-runtime-the-person-installed.md) — npx or uvx found where its vendor installs it, a pinned package for a recommended one, a declared environment with sealed values, stderr kept short and masked.
 - [0034 A remote MCP server is signed in to in the person's browser](adr/0034-a-remote-mcp-server-is-signed-in-to-in-the-persons-browser.md) — OAuth with PKCE through the person's browser and a loopback address that listens only while a sign-in waits, the Studio registered dynamically, the sign-in sealed and bound to the server's address.
 - [0035 A project's Studio state is in .oms/](adr/0035-a-projects-studio-state-is-in-oms.md) — renamed from `.motion-studio/`, which is left in place and no longer read.
+- [0036 History keeps contents as blobs named by their digest](adr/0036-history-keeps-contents-as-blobs-named-by-digest.md) — `.oms/history/blobs/<sha256>` and a small `entries.json`, so a turn of any size keeps its checkpoint.
 - [0037 The built-in agent runs commands in a sandbox, and asks beyond it](adr/0037-the-built-in-agent-runs-commands-in-a-sandbox-and-asks-beyond-it.md) — `shell` in Seatbelt or bubblewrap, writing only the project, no network; the web or the whole computer asked on the approval card, every command asked where there is no sandbox.
