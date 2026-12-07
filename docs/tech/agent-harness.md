@@ -110,7 +110,9 @@ is pending by its id until answered, stopped or reset, whatever follows it.
   `turn/plan/updated` translated.
 - **ACP**: the relayed MCP set reopens the session; `plan` translated. What each agent reads of its own configuration
   is listed per plugin, since ACP has no common switch.
-- **Approvals**: "for this session" approves an executable or a command prefix, never every command, for every agent.
+- **Approvals**: a command that runs outside a sandbox is allowed once or denied, never for the session, for every
+  agent. "For this session" is offered only for the built-in agent's network access inside its sandbox, by program,
+  and never for a program that runs code it is given (a shell, an interpreter, a package or build runner).
 
 ## Execution plan
 
