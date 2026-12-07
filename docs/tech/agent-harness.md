@@ -1,0 +1,189 @@
+# The agent harness
+
+> **Status:** Plan · **Updated:** 2026-12-07
+
+How every agent the Studio drives (its built-in agent and the person's own coding agents) runs behind one turn
+pipeline with the same habits, while each keeps what it does best, and the order in which that is built.
+
+## Conclusion
+
+- **The Studio keeps one contract for every agent**: its tools, the panel's events, approvals and questions,
+  checkpoints and the turn's account, and the project's state in `.oms/`. Each agent joins it through an adapter.
+- **The built-in agent stays on the Studio's own loop** ([ADR 0039](../adr/0039-the-built-in-agent-runs-on-the-studios-own-loop.md)).
+  No agent framework is embedded; the loop gains a step hook, steer, still pruning, compaction and plans.
+- **Every agent can run commands, in a sandbox, and asks beyond it**: the built-in agent through a `shell` tool of the
+  Studio's (ADR 0037), Claude Code through its `Bash` asking on the Studio's card (ADR 0038), Codex and ACP agents as
+  today.
+- **Every agent honours the project's `AGENTS.md`**, and only the Studio's settings otherwise: the person's global
+  instructions, skills, hooks and other MCP servers stay out ([ADR 0008](../adr/0008-the-persons-own-coding-agent.md)).
+- **An agent's native plan, compaction and session are used, not rebuilt**; the Studio translates them into its events.
+
+This replaces the plans proposed in pull requests #102 (project continuity) and #104 (agent harness). The Blender
+work from #102 is [Blender and live 3D](blender-and-live-3d.md).
+
+## Decisions behind this plan
+
+| Question | Decision |
+| --- | --- |
+| Embed an agent framework (pi, the AI SDK, the OpenAI Agents SDK, Mastra…)? | No, not now. See [When to revisit the built-in loop](#when-to-revisit-the-built-in-loop) |
+| Does the built-in agent get a shell? | Yes: sandboxed, and anything beyond the sandbox asks (ADR 0037) |
+| Does Claude Code get `Bash`? | Yes, asking through the Studio's card (ADR 0038) |
+| Does an agent read the project's `AGENTS.md`? | Yes, the project root's only, after the film skill, whose rules hold over it (ADR 0026) |
+| The person's global agent configuration? | Off, as ADR 0008 decided. Turned off where the agent allows it; where it does not, documented as a known difference. Never by moving the agent's home, which would move the person's sign-in |
+| Compatibility with files from earlier releases | None needed (CLAUDE.md's stage rule): old files are left in place, unread |
+
+## Where it is today
+
+| | Built-in | Claude Code | Codex | ACP (Kimi, Gemini, Antigravity) |
+| --- | --- | --- | --- | --- |
+| Loop | `loop.ts`; Anthropic Messages (`model.ts`) and Chat Completions (`openai.ts`) | `claude -p` stream-json | `codex app-server` | ACP JSON-RPC |
+| Commands | none | none (`CLAUDE_TOOLS`: read and write only) | in its sandbox, cards beyond it | its own shell, cards through `session/request_permission` |
+| Steer | no | yes | no | no |
+| Native plan | none | off: `TodoWrite` is not in `--tools` | `turn/plan/updated`, dropped | `plan`, dropped |
+| Compaction | none | native | native | the agent's own |
+| Person's configuration | none read | off (`--setting-sources ''`, `--strict-mcp-config`) | MCP, apps and plugins off; global instructions and skills still apply | the agent's own files apply; trust files noticed |
+
+- Each of the two turn paths in `workspace.ts` (the built-in `sendMessage` handler and `outsideTurn`) wires its own
+  checkpoint, motionhub put-back, usage log, `end` event and notification; a History failure turns a finished outside
+  turn into a failed one.
+- Steer is gated on `protocol !== 'claude-stream'`, not on what the agent can do.
+- The built-in agent keeps every still in `.oms/session.json` and sends it in every request.
+
+## Target design
+
+### One turn pipeline, one session interface
+
+- **`finishTurn`** (M0) is the one place a turn ends, for every agent: the checkpoint, motionhub files put back, the
+  usage log, the `end` event, the notification and the panel's items saved. Each phase that fails is logged with its
+  name and reported as itself; a finished run stays finished.
+- **`AgentSession`** (M1) is implemented by four adapters (built-in, Claude Code, Codex, ACP), so it is not an
+  interface with one implementation. It opens or resumes the project's native session, runs a turn into an event
+  sink, steers when it can, and closes. `AgentCaps` starts with the one capability something branches on, `steer`,
+  and grows only when a caller needs a field.
+- The binding in `.oms/agent.json` holds the agent, its native session and the relayed MCP set it was opened with, so
+  a changed set reopens the session (`session/resume` or `session/load` for ACP).
+
+### Events and the panel
+
+`AgentEvent` and `ChatItem` (`shared/api.ts`) grow only by what the panel shows:
+
+| Event | From | Shown as |
+| --- | --- | --- |
+| `plan`: a full snapshot (goal, steps `pending`, `active`, `done`, `blocked`, `skipped`), with a revision | ACP `plan`, Codex `turn/plan/updated`, Claude Code `TodoWrite`, the built-in `update_plan` | a compact card while the turn runs, folded into the turn after |
+| `context`: tokens used and the window | the built-in agent, Codex token usage, Claude Code's `result` | a meter in the panel's head; Compress offered near the window |
+| `marker`: compacted, recovered, switched, reset | the pipeline and adapters | a divider in the conversation |
+
+A plan snapshot replaces the visible plan whole; a turn has one source of plans. The fixed Thinking, Editing,
+Checking, Looking row becomes activity derived from real events; a turn with no plan shows no checklist. A question
+is pending by its id until answered, stopped or reset, whatever follows it.
+
+### Continuity across agents
+
+- The panel's items are the conversation the person sees, for every agent; a native session is replaceable state.
+- When a native session is gone, or the person switches agent, the next turn opens a new session and gives it a
+  bounded handoff built from the project, not from a vendor's transcript: `film.md`, the latest request, the current
+  plan, open questions and the paths of current artifacts. A `marker` says what was handed over.
+- New conversation stays until compaction and a reset that keeps the visible history both work; then it is replaced.
+  A durable timeline file beside the panel's items is not built until a slice needs what the items cannot hold.
+
+### The built-in agent
+
+[ADR 0039](../adr/0039-the-built-in-agent-runs-on-the-studios-own-loop.md) is its contract. What it gains:
+
+| Capability | How |
+| --- | --- |
+| A step hook | `runTurn` calls a function before each model call with the conversation; steer, pruning and compaction use it |
+| Steer | a message sent while a turn runs joins at the next step |
+| Still pruning | older stills in tool results become a short placeholder, keeping the latest few |
+| Anthropic context management | on `api.anthropic.com`, the API clears old tool results past a threshold |
+| Compaction | at a turn boundary, a summary replaces older turns, tool calls kept with their results; thresholds from the catalogue's context window |
+| `reasoning_content` | Chat Completions reasoning returned where a provider requires it |
+| `update_plan` | a Studio tool emitting `plan` |
+| `shell` | ADR 0037 |
+| `AGENTS.md` | read each turn, size-capped, not through a symbolic link |
+
+### The person's own agents
+
+- **Claude Code**: `Bash` and the permission prompt tool on the Studio's MCP server (ADR 0038); `TodoWrite` added
+  and translated to `plan`; the project's `AGENTS.md` appended to its system prompt, since it reads `CLAUDE.md` only.
+- **Codex**: the person's global instructions and skills turned off for the session where the app-server allows;
+  `turn/plan/updated` translated.
+- **ACP**: the relayed MCP set reopens the session; `plan` translated. What each agent reads of its own configuration
+  is listed per plugin, since ACP has no common switch.
+- **Approvals**: "for this session" approves an executable or a command prefix, never every command, for every agent.
+
+## Execution plan
+
+Each step is a pull request through the real panel in English and Chinese, with the gate before every push. Branches
+named are the ones under way.
+
+### Phase 1, independent (in parallel)
+
+| Item | Branch |
+| --- | --- |
+| `.oms/` without migrating `.motion-studio/` (replaces #103) | `claude/sleepy-babbage-jtly0c` |
+| Questions pending by id | `claude/m0-question-id` |
+| `finishTurn`: a finished turn stays finished | `claude/m0-finalise` |
+| An MCP server turned on mid-conversation reaches ACP | `claude/m0-acp-mcp-reopen` |
+| `.glb` as a film asset | `claude/m0-glb-asset` |
+| `reasoning_content`; Anthropic context management | `claude/builtin-protocol-fixes` |
+| History in content-addressed blobs (ADR 0036) | `claude/history-blobs` |
+| The built-in agent's `shell` (ADR 0037) | `claude/builtin-shell` |
+| Claude Code's `Bash` through the Studio (ADR 0038) | `claude/claude-code-bash` |
+| `AGENTS.md` for every agent | `claude/agents-md` |
+| Codex isolated from the person's global configuration | `claude/codex-isolation` |
+| This plan and ADR 0039 | `claude/agent-harness-plan` |
+
+Merge order, fewest conflicts first: `.oms/`, docs, GLB, History, protocol fixes, Codex, `finishTurn`, question ids,
+ACP reopen, `AGENTS.md`, the built-in shell, Claude Code's `Bash`.
+
+### Phase 2: M1, after phase 1
+
+`AgentSession` with four adapters over today's code, `finishTurn` as the pipeline's end, steer on `caps.steer`.
+Recorded protocol lines per agent as test fixtures (a plain turn, a question with trailing text, an approval allowed
+and denied, Stop mid-tool). Nothing on disk or on screen changes.
+
+### Phase 3: M2 and the built-in agent's gains, after M1, in parallel
+
+- **M2**: `plan`, `context` and `marker`; the native plan translations; the plan card and the context meter; the
+  activity row from real events.
+- **Built-in**: the step hook, steer, still pruning, `update_plan`, the `context` event; then compaction.
+
+### Phase 4: continuity, after M2
+
+The handoff on a lost session and on a switch of agent; compaction controls; a reset that keeps the visible history;
+then New conversation replaced.
+
+### Phase 5: Blender, after M1 and GLB
+
+[Blender and live 3D](blender-and-live-3d.md): GLB readiness, scene ownership, render jobs, final verification.
+
+## When to revisit the built-in loop
+
+Embedding a framework is reconsidered when any of these holds: a third wire protocol is needed (OpenAI's Responses API,
+Gemini's native API, a signed cloud endpoint); provider quirks in `openai.ts` keep growing (three fixes like
+`reasoning_content` in a quarter); or a framework's feature would cost more to write than to adopt.
+
+Findings from the review of 2026-12-07, from the packages' code, not yet run:
+
+- **AI SDK** (`ai` 7.x, Apache-2.0, three dependencies): its Anthropic provider covers server-side fallbacks, effort,
+  prompt caching, thinking signatures and context management; `prepareStep` fits the step hook. But its
+  OpenAI-compatible provider serialises an image in a tool result into the tool message's text unless multi-part tool
+  content is turned on, where `openai.ts` sends the still as a user message; and a model named by a string goes
+  through Vercel's gateway. A spike would check both.
+- **pi** (`@earendil-works/pi-agent-core` 1.x, MIT): the core has steering but no compaction; compaction, sessions and
+  settings are in `pi-coding-agent` (28 MB unpacked, with a terminal UI and its own MCP client). `pi-ai` falls back to
+  keys from the environment and the home directory, and carries Bedrock and OAuth code.
+- **OpenAI Agents SDK** (0.x), **Mastra**, **LangGraph**, **Google ADK**, **VoltAgent**, **Strands**: pre-1.0,
+  vendor-first or a framework far larger than the loop it would replace.
+
+Once M1 lands, the built-in agent's loop is behind one adapter, so a later change replaces one file and the format of
+`.oms/session.json`.
+
+## Risks
+
+- **Sandboxes differ by platform.** Where the built-in agent has no sandbox, every command asks and says so (ADR 0037).
+- **Agents change their protocols.** Recorded fixtures per `minVersion`, and capability checks over version checks.
+- **An imported film file can carry an `AGENTS.md`.** It reaches the agent as the project's instructions; the film
+  skill's rules hold over it, writes stay inside the project and commands ask beyond the sandbox.
+- **Parallel branches touch `workspace.ts`.** Merged in the order above, each rebased and gated.
