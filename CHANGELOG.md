@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-07 — Codex runs without the person's hooks, memories and skills list
+
+- **What:** The Studio starts Codex with your own hooks, the program `notify` runs after a turn, memories, the list of your skills in the model's context, apps and plugins switched off, and web search at Codex's default (`cached`) whatever your `config.toml` says. Your global `AGENTS.md`, execution rules and a `model_instructions_file` still reach the Studio's sessions, since Codex has no setting that turns them off; your default model and effort are still used.
+- **Why:** Only the Studio's settings should reach the agent (ADR 0008); a hook or notify program of yours ran on every Studio turn, and Studio turns could read and feed your memories.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/adr/0008-the-persons-own-coding-agent.md`, `docs/tech/architecture.md`, `apps/desktop/src/main/agent/codex.ts`.
+
 ## 2026-12-07 — A project's Studio state is in .oms/
 
 - **What:** The Studio keeps its own state inside a project (the film's build, the conversation, History, usage, covers, references) in `.oms/` instead of `.motion-studio/`. A new project's `.gitignore`, and the one `oms init` writes, leave out `.oms/`. Import project opens a picked folder as a project before taking a name ending in `.oms` for a film file, and refuses a `.oms` folder.

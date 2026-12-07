@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-05
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-07
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -432,11 +432,22 @@ src/main/agent/
   and out, `--strict-mcp-config` and `--mcp-config` naming only the Studio's loopback paths (its own and one per MCP server
   the person turned on), `--setting-sources ""`, the skill
   as `--append-system-prompt`, its allowed and disallowed tools, and `--session-id` or `--resume`. Codex starts
-  `app-server`, and the Studio sends `initialize`, then `thread/start` or `thread/resume` with the skill as its
+  `app-server` with `-c` overrides (`ISOLATION` in `codex.ts`) that switch off the person's hooks, `notify` program,
+  memories, the list of their skills in the model's context, apps and plugins, and hold web search at Codex's default
+  (`cached`); the Studio sends `initialize`, then `thread/start` or `thread/resume` with the skill as its
   instructions, its workspace sandbox and the Studio's loopback paths in session configuration overrides. Each child
   agent bypasses proxies for loopback (`NO_PROXY` and `no_proxy`), preserving the person's remote proxy settings.
   Before starting a Codex turn, `mcpServerStatus/list` on that thread must report all Studio tools; a failed
   connection is reported in the assistant before any model call.
+- **What of the person's Codex still reaches a session**, since Codex has no switch for it and the Studio never moves
+  `CODEX_HOME`, where their sign-in is: their global instructions (`~/.codex/AGENTS.md` or `AGENTS.override.md`;
+  `project_doc_max_bytes` limits only a project's files), their execution rules (`~/.codex/rules/*.rules`, which can
+  let a command run without the Studio's card), a `model_instructions_file` replacing Codex's base prompt, their
+  `personality`, `shell_environment_policy` (kept: it can only narrow what a command sees), their model provider, and
+  their chosen model and effort, read through `config/read` as the default the person picked. A skill of theirs is no
+  longer listed to the model but still loads if a message names it (`$name`). A profile applies only when chosen with
+  `--profile`, which the Studio never passes. Sources: Codex's configuration reference, advanced configuration,
+  AGENTS.md, skills, hooks, memories and rules pages on developers.openai.com/codex.
 - **A turn**: the Studio notes the project's writable files (as `ProjectHistory` would write them), sends the person's
   words, the `<marks>` and `<references>` text and each marked frame as an image (a user line on Claude Code's stdin,
   `turn/start` on Codex), and turns the events into the panel's: text deltas into `text`, tool calls and their results
@@ -553,7 +564,8 @@ Each step is a vertical slice that runs end to end before the next begins.
       instructions, marks and references in the message with their frames. *Built*, and driven on Codex 0.167.0: a
       turn that checked the film and looked at a still through the Studio's tools, the still shown in the panel.
       Codex adds a session's MCP servers to the person's own, so the session switches each of theirs off by name
-      (`config/read`), with apps and plugins; it asks before each MCP tool call, which the Studio grants for its own.
+      (`config/read`), with apps, plugins, hooks, memories and the list of their skills at the process's start
+      (`-c`); it asks before each MCP tool call, which the Studio grants for its own.
    3. *Its work is recoverable*: the turn's checkpoint from the files that changed, the change summary, Undo this turn,
       protected paths declined, approval cards. *Built*, the checkpoint with 7.1; driven on Codex 0.167.0: a command
       that needed the network asked for, shown as a card, denied, and Codex told so.
