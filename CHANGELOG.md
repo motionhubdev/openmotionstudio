@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-07 — The agent follows the project's AGENTS.md
+
+- **What:** When a project's folder has an `AGENTS.md` at its root, the built-in agent and Claude Code are given it after the film skill at the start of each turn, as the person's instructions for that project (its first 8 KB, never through a symbolic link). The skill's rules on what a film may claim, what must be readable and flashing still come first. An `AGENTS.md` in the home directory is never read.
+- **Why:** `AGENTS.md` is the convention coding agents share for a project's instructions; Codex already reads it, and the agents that did not now get it too.
+- **Breaking:** None.
+- **Upgrade:** Nothing. A project's `AGENTS.md`, including one in an imported film file, now steers the agent: read it before working in a project you did not write.
+- **Refs:** `docs/tech/architecture.md`, `apps/desktop/src/main/film/film.ts`, `apps/desktop/src/main/workspace.ts`.
+
 ## 2026-12-07 — A project's Studio state is in .oms/
 
 - **What:** The Studio keeps its own state inside a project (the film's build, the conversation, History, usage, covers, references) in `.oms/` instead of `.motion-studio/`. A new project's `.gitignore`, and the one `oms init` writes, leave out `.oms/`. Import project opens a picked folder as a project before taking a name ending in `.oms` for a film file, and refuses a `.oms` folder.

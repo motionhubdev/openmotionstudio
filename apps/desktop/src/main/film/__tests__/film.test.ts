@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BuildResult } from '../../../shared/api';
-import { FILM, STATE_IMPORT_ERROR, buildDir, buildFilmOnce, filmSkill, hasFilm, located, startFilm, watchFilm } from '../film';
+import { AGENTS_MD_BYTES, FILM, STATE_IMPORT_ERROR, buildDir, buildFilmOnce, filmSkill, hasFilm, located, skillWithProject, startFilm, watchFilm } from '../film';
 
 vi.mock('electron', () => ({}));
 
@@ -138,6 +138,41 @@ describe("the agent's skill", () => {
   it('asks for the motion spec the Studio checks a project motion against', async () => {
     const { SPEC } = await import('@motionhub/cli');
     expect(filmSkill()).toContain(`spec: ${SPEC}`);
+  });
+
+  it("is followed by the project's AGENTS.md, labelled as the person's and below the skill's rules on claims and readability", async () => {
+    expect(await skillWithProject('THE SKILL', root)).toBe('THE SKILL');
+    await writeFile(join(root, 'AGENTS.md'), 'Always end on the logo.\n');
+    const told = await skillWithProject('THE SKILL', root);
+    expect(told.startsWith('THE SKILL\n\n# The project\'s instructions')).toBe(true);
+    expect(told).toContain('<agents-md>\nAlways end on the logo.\n\n</agents-md>');
+    expect(told).toMatch(/what a film may claim, what must be readable or flashing, the above comes first/);
+    expect(told).not.toContain('first 8 KB');
+  });
+
+  it("gives only the first 8 KB of a longer AGENTS.md, and says so, without a broken character", async () => {
+    // A three-byte character across the cut.
+    await writeFile(join(root, 'AGENTS.md'), 'a'.repeat(AGENTS_MD_BYTES - 1) + '镜' + 'TAIL');
+    const told = await skillWithProject('S', root);
+    expect(told).toContain('Only its first 8 KB is here');
+    expect(told).toContain(`<agents-md>\n${'a'.repeat(AGENTS_MD_BYTES - 1)}\n</agents-md>`);
+    expect(told).not.toContain('TAIL');
+    expect(told).not.toContain('\uFFFD');
+  });
+
+  it('never follows AGENTS.md through a symbolic link', async () => {
+    const outside = join(root, 'outside.md');
+    await writeFile(outside, 'SECRET FROM ELSEWHERE');
+    const project = join(root, 'project');
+    await mkdir(project);
+    try {
+      await symlink(outside, join(project, 'AGENTS.md'));
+    } catch {
+      return; // Windows without the right to make links.
+    }
+    const told = await skillWithProject('S', project);
+    expect(told).not.toContain('SECRET FROM ELSEWHERE');
+    expect(told).toContain('is not a plain file');
   });
 });
 

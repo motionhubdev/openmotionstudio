@@ -72,7 +72,7 @@ import { addReferences, referenceFile, referenceList, removeReference, removeRef
 import { projectFileToOpen, projectFiles, readProjectFile } from './files';
 import { archiveConversation, pastConversation, pastConversations } from './conversations';
 import { reviewBuild } from './film/review';
-import { FILM, buildDir, filmSkill, startFilm, watchFilm } from './film/film';
+import { FILM, buildDir, filmSkill, skillWithProject, startFilm, watchFilm } from './film/film';
 import { type ExportedSpeech, exportedSpeech, writeRemotionProject } from './film/remotion-export';
 import { motionDetail, motionReel, projectMotions, searchMotions, useMotion, removeMotion } from './motions';
 import { STATE_DIR, projectAt, rememberProject } from './project';
@@ -703,8 +703,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const settings = (await providers().agentSettings())[plugin.id] ?? { model: '', effort: '' };
       if (plugin.protocol === 'claude-stream') {
         if (!(await claudeSignedIn(found))) throw new AgentProblem(`${name} is not signed in. Run \`${plugin.signIn}\` in a terminal, then send again.`, 'sign-in');
-        // The servers it is given are fixed when it starts, as its settings are: either changing starts it again.
-        const savedSettings = JSON.stringify({ settings, relayed });
+        // The servers and skill it is given are fixed when it starts, as its settings are: any changing (the project's
+        // AGENTS.md, say) starts it again, resumed. Claude Code reads only CLAUDE.md, and with no setting sources not that.
+        const skill = await skillWithProject(filmSkill(), dir);
+        const savedSettings = JSON.stringify({ settings, relayed, skill });
         if (state.claude && state.claudeSettings !== savedSettings) {
           state.claude.close();
           delete state.claude;
@@ -712,7 +714,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (!state.claude) {
           const resume = !!agent.thread;
           agent.thread ??= newClaudeSession();
-          const session = new ClaudeSession(found, dir, claudeArgs(filmSkill(), studioUrl, { id: agent.thread, resume }, settings, relayed));
+          const session = new ClaudeSession(found, dir, claudeArgs(skill, studioUrl, { id: agent.thread, resume }, settings, relayed));
           state.claude = session;
           state.claudeSettings = savedSettings;
           // A session that ends (Stop, or Claude Code's own exit) is started again, resumed, for the next message.
@@ -1315,7 +1317,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
             messages,
             content,
             // save_media keeps what an MCP server linked to, so it is offered only beside their tools.
-            call: caller(provider, filmSkill(), [...TOOLS.filter((t) => t.name !== 'save_media' || tools.saveMedia), ...(relayed?.offered ?? [])]),
+            call: caller(provider, await skillWithProject(filmSkill(), dir), [...TOOLS.filter((t) => t.name !== 'save_media' || tools.saveMedia), ...(relayed?.offered ?? [])]),
             tools,
             emit: (event: AgentEvent) => {
               if (event.type === 'tool') toolCalls++;

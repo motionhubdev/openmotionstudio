@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-05
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-07
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -327,8 +327,11 @@ A loop of our own ([ADR 0003](../adr/0003-a-built-in-agent-on-the-persons-own-mo
 conversation and the tools, tool calls are executed in `main`, their results appended, until the model ends its turn.
 
 - **Context** (built): the skill (the film skill plugin, `plugins/skill/film/SKILL.md`: the film's format, how to draw in a motion, how to work) as the system
-  prompt. The agent finds the project's files and
-  motions with its tools.
+  prompt, followed by the project's own `AGENTS.md` when its root has one (`skillWithProject` in `film/film.ts`): read
+  again at the start of each turn, its first 8 KB (the prompt says when it is cut), never through a symbolic link, and
+  labelled as the person's instructions, which the skill's rules on what a film may claim, what must be readable and
+  flashing come before (ADR 0026). Only the project's file: never one in the home directory. The agent finds the
+  project's files and motions with its tools.
 - **Marks** (built): the person picks an element on the picture, drags out a region, or drags along the timeline's
   Marks lane for a stretch of time, at most five for a message (`MAX_MARKS`). A pick or a region opens a box beside it
   that asks what should change there; a pick can step out to the element around it and back in (`oms:pick`'s `depth`,
@@ -430,8 +433,10 @@ src/main/agent/
 - **Starting**: the CLI is a child of the main process, its working folder the project, its environment the person's
   own minus anything of the Studio's (no key of a provider reaches it). Claude Code starts with `-p`, stream-json in
   and out, `--strict-mcp-config` and `--mcp-config` naming only the Studio's loopback paths (its own and one per MCP server
-  the person turned on), `--setting-sources ""`, the skill
-  as `--append-system-prompt`, its allowed and disallowed tools, and `--session-id` or `--resume`. Codex starts
+  the person turned on), `--setting-sources ""`, the skill and the project's `AGENTS.md` as the built-in agent gets
+  them, as `--append-system-prompt` (Claude Code reads only `CLAUDE.md`, and with no setting sources not that; a change
+  to `AGENTS.md` starts it again, resumed, as a change to its settings does; 8 KB keeps the line within Windows' 32,767
+  characters), its allowed and disallowed tools, and `--session-id` or `--resume`. Codex starts
   `app-server`, and the Studio sends `initialize`, then `thread/start` or `thread/resume` with the skill as its
   instructions, its workspace sandbox and the Studio's loopback paths in session configuration overrides. Each child
   agent bypasses proxies for loopback (`NO_PROXY` and `no_proxy`), preserving the person's remote proxy settings.
