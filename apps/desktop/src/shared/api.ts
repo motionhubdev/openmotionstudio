@@ -563,7 +563,8 @@ export function applyEvent(items: ChatItem[], event: AgentEvent): ChatItem[] {
         item.kind === 'tool' && item.id === event.id ? { ...item, result: { ok: event.ok, text: event.text, image: event.image } } : item,
       );
     case 'end': {
-      const unsaved: ChatItem[] = (event.unsaved ?? []).map((text) => ({ kind: 'notice', text, error: false }));
+      // What the Studio could not keep is an error of its own; the turn's outcome is the notice's.
+      const unsaved: ChatItem[] = (event.unsaved ?? []).map((text) => ({ kind: 'notice', text, error: true }));
       return [...items, ...unsaved, ...(event.notice ? [{ kind: 'notice' as const, ...event.notice }] : [])];
     }
     case 'approval':

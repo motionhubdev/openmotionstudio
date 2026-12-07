@@ -121,7 +121,7 @@ it('keeps a finished turn ok when History cannot record it, and says Undo is una
   expect(end!.unsaved).toEqual(["The Studio could not keep this turn's changes in History, so Undo is unavailable for this turn."]);
   // The notice is kept with the conversation, as the panel shows it.
   const kept = JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8'));
-  expect(kept.items.at(-1)).toEqual({ kind: 'notice', text: end!.unsaved![0], error: false });
+  expect(kept.items.at(-1)).toEqual({ kind: 'notice', text: end!.unsaved![0], error: true });
   expect(await readFile(join(project, 'scene.tsx'), 'utf8')).toBe('export const Scene = () => null;');
 });
 

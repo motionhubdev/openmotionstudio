@@ -639,7 +639,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       logFailure('agent.turn-finish', error, { phase, projectPath: dir, agent: turn.agent, ...fields });
       unsaved.push(said);
     };
-    const sizeOf = (changes: { before: string | null; after: string | null }[]) => ({
+    const sizeOf = (changes: { before: { length: number } | null; after: { length: number } | null }[]) => ({
       files: changes.length,
       bytes: changes.reduce((n, c) => n + (c.before?.length ?? 0) + (c.after?.length ?? 0), 0),
     });
