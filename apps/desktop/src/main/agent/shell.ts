@@ -6,7 +6,7 @@
 import { spawn } from 'node:child_process';
 import { access, constants, lstat, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { basename, join, relative, resolve } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, win32 } from 'node:path';
 import type { AgentEvent, Approval, ApprovalAnswer } from '../../shared/api';
 import { STATE_DIR } from '../project';
 
@@ -18,6 +18,8 @@ export type Beyond = 'network' | 'everything';
 
 export interface ShellRequest {
   command: string;
+  /** The project's folder. */
+  dir: string;
   /** Absolute, inside the project. */
   cwd: string;
   /** Seconds. */
@@ -114,19 +116,24 @@ export function readRequest(input: Record<string, unknown>, dir: string): ShellR
   }
   const beyond = input.beyond;
   if (beyond !== undefined && beyond !== 'network' && beyond !== 'everything') throw new Error('beyond must be network or everything.');
-  return { command: command.trim(), cwd, timeout, ...(beyond ? { beyond } : {}) };
+  return { command: command.trim(), dir, cwd, timeout, ...(beyond ? { beyond } : {}) };
 }
 
 /**
  * What "for this session" allows a command by: its program as written, for one simple command only. A compound
- * command, a redirection, a substitution, a variable set before it, or a program that runs another command has none,
- * so it is only ever allowed once.
+ * command, a redirection, a substitution, a variable set before it, a program that runs code or commands it is given,
+ * or a program the agent can write (a path that resolves into the project, from `cwd`) has none, so it is only ever
+ * allowed once.
  */
-export function sessionKey(command: string): string | undefined {
+export function sessionKey(command: string, dir: string, cwd: string): string | undefined {
   if (/[;&|`<>\n\r$(){}\\*?]/.test(command)) return undefined;
   const program = command.trim().split(/\s+/)[0]!;
   if (!program || /["'=]/.test(program)) return undefined;
   if (RUNS_ANYTHING.has(basename(program).toLowerCase().replace(/\.(exe|cmd|bat)$/, ''))) return undefined;
+  if (program.includes('/')) {
+    const inside = relative(dir, resolve(cwd, program));
+    if (!inside || !(inside.startsWith('..') || isAbsolute(inside))) return undefined;
+  }
   return program;
 }
 
@@ -170,7 +177,7 @@ export function decide(request: ShellRequest, sandbox: Sandbox, platform: NodeJS
     };
   }
   // The card says what "for this session" would allow: this program, with any arguments.
-  const program = sessionKey(request.command);
+  const program = sessionKey(request.command, request.dir, request.cwd);
   return {
     run: 'sandboxed',
     network: true,
@@ -235,7 +242,8 @@ export function shellEnv(temp: string, first: string[], env: NodeJS.ProcessEnv =
     const value = named(name);
     if (typeof value === 'string') out[name] = value;
   }
-  const path = (named('PATH') ?? '').split(windows ? ';' : ':').filter(Boolean);
+  // Only absolute folders: a relative one (`.`, `bin`) would find a program by its bare name in the project.
+  const path = (named('PATH') ?? '').split(windows ? ';' : ':').filter((p) => (windows ? win32.isAbsolute(p) : p.startsWith('/')));
   const extra = platform === 'darwin' ? ['/opt/homebrew/bin', '/usr/local/bin'] : [];
   out.PATH = [...new Set([...first, ...path, ...extra])].join(windows ? ';' : ':');
   if (windows) {

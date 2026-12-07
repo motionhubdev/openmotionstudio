@@ -63,7 +63,9 @@ distribution packages. Neither has a Windows sandbox an app can use without an a
   redirection, a substitution, a glob or a variable set before it, nor for a program that runs code or commands it is
   given (`RUNS_ANYTHING`): shells and wrappers (`sh`, `bash`, `env`, `sudo`, `xargs`…), interpreters (`python`,
   `python3`, `node`, `bun`, `deno`, `ruby`, `perl`, `php`, `java`, `blender`) and package or build runners (`npx`,
-  `npm`, `pnpm`, `yarn`, `uv`, `uvx`, `pip`, `pip3`, `make`, `cargo`, `go`). Those are allowed once at a time.
+  `npm`, `pnpm`, `yarn`, `uv`, `uvx`, `pip`, `pip3`, `make`, `cargo`, `go`); nor for a program the agent can write,
+  one whose path resolves into the project (`./render.sh`, `scripts/fetch.py`). Those are allowed once at a time.
+  PATH holds only absolute folders, so a bare name never finds a program in the project.
 - **With no sandbox, every command is asked** (Windows; Linux without a working bubblewrap): allow once or deny only,
   on a card that says the command is unsandboxed and could change any file and reach the web; on Linux it adds that
   installing bubblewrap stops the question for each command. The Studio never runs a command unsandboxed without
@@ -116,8 +118,7 @@ distribution packages. Neither has a Windows sandbox an app can use without an a
   asks for each command; inside the sandbox, an interpreter or a runner is allowed the network once at a time too.
 - **A command allowed `everything` can do anything** the person can; the History note still records its changes in
   the project, but not elsewhere.
-- **A program allowed the network for the session is allowed it with any arguments**, still inside the sandbox; a
-  script of the project's allowed so (`./fetch.sh`) reaches the web with whatever the agent writes into it next.
+- **A program allowed the network for the session is allowed it with any arguments**, still inside the sandbox.
 - **A protected folder that does not exist yet** (`.git/` before `git init`) is not bound read-only, so a command can
   create it; `.oms/` is made by the Studio before a turn, and a new `motions/@*/` is put back after the command.
 - **Files over 2 MB and projects of over 5,000 files** are not noted, as for outside agents (`noteFiles`): a large

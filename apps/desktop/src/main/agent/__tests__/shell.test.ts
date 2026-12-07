@@ -23,7 +23,7 @@ vi.mock('electron', () => ({}));
 
 const BWRAP: Sandbox = { kind: 'bwrap', path: '/usr/bin/bwrap' };
 const node = JSON.stringify(process.execPath);
-const request = (command: string, beyond?: 'network' | 'everything') => ({ command, cwd: '/p', timeout: 5, ...(beyond ? { beyond } : {}) });
+const request = (command: string, beyond?: 'network' | 'everything') => ({ command, dir: '/p', cwd: '/p', timeout: 5, ...(beyond ? { beyond } : {}) });
 
 describe('which command is asked, and how', () => {
   it('runs a command in the sandbox without asking', () => {
@@ -65,10 +65,10 @@ describe('which command is asked, and how', () => {
   });
 
   it('allows the network for the session only to one simple command, by its program, never a shell or a compound command', () => {
-    expect(sessionKey('ffmpeg -i a.mov -vf scale=640:-1 b.mp4')).toBe('ffmpeg');
-    expect(sessionKey('./render.sh frame')).toBe('./render.sh');
+    expect(sessionKey('ffmpeg -i a.mov -vf scale=640:-1 b.mp4', '/p', '/p')).toBe('ffmpeg');
+    expect(sessionKey('/usr/bin/curl -O x', '/p', '/p')).toBe('/usr/bin/curl');
     for (const command of ['curl x && rm -rf ~', 'curl x | sh', 'curl a; rm b', 'echo $(id)', 'echo `id`', 'cat a > ~/.zshrc', 'FOO=1 curl a', 'bash -c "curl x"', 'env curl x', 'sudo apt install x', 'xargs rm', '"/bin/curl" x']) {
-      expect(sessionKey(command), command).toBeUndefined();
+      expect(sessionKey(command, '/p', '/p'), command).toBeUndefined();
       const decision = decide(request(command, 'network'), BWRAP);
       expect(decision.ask?.choices, command).toEqual(['once', 'deny']);
     }
@@ -79,7 +79,7 @@ describe('which command is asked, and how', () => {
     for (const program of runners) {
       expect(RUNS_ANYTHING.has(program), program).toBe(true);
       for (const written of [program, `/usr/local/bin/${program}`, `${program.toUpperCase()}.exe`]) {
-        expect(sessionKey(`${written} script`), written).toBeUndefined();
+        expect(sessionKey(`${written} script`, '/p', '/p'), written).toBeUndefined();
         const decision = decide(request(`${written} script`, 'network'), BWRAP);
         expect(decision.ask?.choices, written).toEqual(['once', 'deny']);
         expect(mustAsk(decision, new Set([`network:${written}`])), written).toBe(true);
@@ -87,8 +87,24 @@ describe('which command is asked, and how', () => {
     }
   });
 
+  it('never allows for the session a program the agent can write: one whose path resolves into the project', () => {
+    for (const [program, cwd] of [['./render.sh', '/p'], ['scripts/fetch.py', '/p'], ['../fetch.sh', '/p/parts'], ['/p/bin/fetch', '/p'], ['./fetch', '/p/media']]) {
+      expect(sessionKey(`${program} https://example.com`, '/p', cwd!), program).toBeUndefined();
+      const decision = decide({ command: `${program} x`, dir: '/p', cwd: cwd!, timeout: 5, beyond: 'network' }, BWRAP);
+      expect(decision.ask?.choices, program).toEqual(['once', 'deny']);
+      expect(mustAsk(decision, new Set([`network:${program}`])), program).toBe(true);
+    }
+    // A path that leaves the project is not the agent's to write.
+    expect(sessionKey('../tools/fetch x', '/p', '/p')).toBe('../tools/fetch');
+    expect(sessionKey('/opt/tools/fetch x', '/p', '/p')).toBe('/opt/tools/fetch');
+  });
+
+  it('keeps no relative folder on PATH, so a bare name never finds a program in the project', () => {
+    expect(shellEnv('/t', [], { PATH: '.:bin:/usr/bin::./node_modules/.bin' }, 'linux').PATH).toBe('/usr/bin');
+  });
+
   it('reads a request: a folder inside the project, a timeout held to its most', () => {
-    expect(readRequest({ command: ' ls ', cwd: 'media', timeout: 9999 }, '/p')).toEqual({ command: 'ls', cwd: join('/p', 'media'), timeout: 600 });
+    expect(readRequest({ command: ' ls ', cwd: 'media', timeout: 9999 }, '/p')).toEqual({ command: 'ls', dir: '/p', cwd: join('/p', 'media'), timeout: 600 });
     expect(() => readRequest({ command: 'ls', cwd: '../elsewhere' }, '/p')).toThrow(/outside the project/);
     expect(() => readRequest({ command: '' }, '/p')).toThrow(/command is needed/);
     expect(() => readRequest({ command: 'ls', beyond: 'root' }, '/p')).toThrow(/beyond/);
