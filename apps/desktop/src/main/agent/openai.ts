@@ -3,6 +3,11 @@
 // its conversation in the Messages shape (model.ts); this module translates a call into a
 // chat completion and its streamed answer back into a message, so the loop and the saved
 // conversation never know which protocol a provider speaks.
+//
+// A thinking model's reasoning (`reasoning_content`: DeepSeek, Kimi and others) is kept as a thinking block marked
+// with the address that wrote it, and goes back to that address on its assistant message: DeepSeek answers 400 to a
+// tool exchange whose reasoning is not passed back, and Kimi keeps its reasoning across turns. A Messages server
+// never sees these blocks (model.ts), and a Chat Completions server never sees another's.
 
 import type Anthropic from '@anthropic-ai/sdk';
 import type { Provider } from '../providers';
@@ -28,15 +33,23 @@ export type ChatMessage =
   | {
       role: 'assistant';
       content: string | null;
+      reasoning_content?: string;
       tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[];
     }
   | { role: 'tool'; tool_call_id: string; content: string };
 
+/** The signature of a thinking block that holds the reasoning a Chat Completions server at `baseUrl` sent. */
+export const reasoningMark = (baseUrl: string): string => `chat-completions ${baseUrl.replace(/\/+$/, '')}`;
+
+/** Whether a thinking block holds a Chat Completions server's reasoning, which no Messages server can verify. */
+export const isChatReasoning = (signature: string): boolean => signature.startsWith('chat-completions ');
+
 /**
- * The conversation as chat messages. A tool's picture follows the tool messages as the person's, and the person's own
+ * The conversation as chat messages, for the server at `baseUrl`. A tool's picture follows the tool messages as the person's, and the person's own
  * pictures (each marked frame) go with their words: the model reads images (ADR 0031).
  */
-export function toChat(system: string, messages: MessageParam[]): ChatMessage[] {
+export function toChat(system: string, messages: MessageParam[], baseUrl: string): ChatMessage[] {
+  const mark = reasoningMark(baseUrl);
   const out: ChatMessage[] = [{ role: 'system', content: system }];
   for (const message of messages) {
     const blocks = typeof message.content === 'string' ? [{ type: 'text' as const, text: message.content }] : (message.content ?? []);
@@ -47,7 +60,14 @@ export function toChat(system: string, messages: MessageParam[]): ChatMessage[] 
           ? [{ id: b.id, type: 'function' as const, function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) } }]
           : [],
       );
-      out.push({ role: 'assistant', content: text || null, ...(calls.length ? { tool_calls: calls } : {}) });
+      // Only the reasoning this server wrote goes back, as it came: '' included, where it reasoned nothing aloud.
+      const reasoning = blocks.flatMap((b) => (b.type === 'thinking' && b.signature === mark ? [b.thinking] : []));
+      out.push({
+        role: 'assistant',
+        content: text || null,
+        ...(reasoning.length ? { reasoning_content: reasoning.join('') } : {}),
+        ...(calls.length ? { tool_calls: calls } : {}),
+      });
       continue;
     }
     const parts: ChatPart[] = [];
@@ -85,6 +105,7 @@ interface Chunk {
   choices?: {
     delta?: {
       content?: string | null;
+      reasoning_content?: string | null;
       tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[];
     };
     finish_reason?: string | null;
@@ -93,9 +114,16 @@ interface Chunk {
   error?: { message?: string };
 }
 
-/** Reads a chat completion's event stream into a message in the Messages shape. */
-export async function readStream(body: ReadableStream<Uint8Array>, model: string, onText: (text: string) => void): Promise<Message> {
+/** Reads the event stream of the server at `baseUrl` into a message in the Messages shape. */
+export async function readStream(
+  body: ReadableStream<Uint8Array>,
+  model: string,
+  baseUrl: string,
+  onText: (text: string) => void,
+): Promise<Message> {
   let text = '';
+  // Undefined until the server sends the field: a model that does not reason sends none, or null.
+  let reasoning: string | undefined;
   let finish: string | null = null;
   // In the Messages shape, the cached prompt apart (usage.ts chatTokens).
   let usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, reasoning_tokens: 0 };
@@ -115,6 +143,7 @@ export async function readStream(body: ReadableStream<Uint8Array>, model: string
     }
     for (const choice of chunk.choices ?? []) {
       const delta = choice.delta ?? {};
+      if (typeof delta.reasoning_content === 'string') reasoning = (reasoning ?? '') + delta.reasoning_content;
       if (delta.content) {
         text += delta.content;
         onText(delta.content);
@@ -143,6 +172,9 @@ export async function readStream(body: ReadableStream<Uint8Array>, model: string
   take(pending);
 
   const content: Message['content'] = [];
+  if (reasoning !== undefined) {
+    content.push({ type: 'thinking', thinking: reasoning, signature: reasoningMark(baseUrl) } as Message['content'][number]);
+  }
   if (text) content.push({ type: 'text', text, citations: null } as Message['content'][number]);
   for (const [index, call] of [...calls].sort(([a], [b]) => a - b)) {
     let input: unknown;
@@ -173,7 +205,7 @@ export function chatCaller(provider: Provider, system: string, tools: Tool[]): C
       },
       body: JSON.stringify({
         model: provider.model,
-        messages: toChat(system, messages),
+        messages: toChat(system, messages, provider.baseUrl),
         tools: functions,
         stream: true,
         stream_options: { include_usage: true },
@@ -189,6 +221,6 @@ export function chatCaller(provider: Provider, system: string, tools: Tool[]): C
       }
       throw new ProviderError(response.status, reason || response.statusText);
     }
-    return readStream(response.body, provider.model, onText);
+    return readStream(response.body, provider.model, provider.baseUrl, onText);
   };
 }

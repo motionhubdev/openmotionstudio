@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-07 — Thinking models over Chat Completions keep their reasoning
+
+- **What:** The built-in agent keeps the reasoning a thinking model sends over Chat Completions (DeepSeek's thinking mode, Kimi's thinking models and others that send `reasoning_content`) and sends it back with each of its replies, so a turn of tool calls on such a model no longer fails with "The `reasoning_content` in the thinking mode must be passed back to the API" and the model keeps its train of thought. The reasoning is kept in the project's conversation, and is never sent to another service.
+- **Why:** DeepSeek refuses a tool exchange whose reasoning is not passed back, and Kimi's thinking models expect their reasoning on every earlier reply.
+- **Breaking:** None.
+- **Upgrade:** Nothing. A conversation saved before keeps working; replies from before have no reasoning to send back.
+- **Refs:** `docs/tech/architecture.md`, `apps/desktop/src/main/agent/openai.ts`, `apps/desktop/src/main/agent/model.ts`.
+
 ## 2026-12-07 — A project's Studio state is in .oms/
 
 - **What:** The Studio keeps its own state inside a project (the film's build, the conversation, History, usage, covers, references) in `.oms/` instead of `.motion-studio/`. A new project's `.gitignore`, and the one `oms init` writes, leave out `.oms/`. Import project opens a picked folder as a project before taking a name ending in `.oms` for a film file, and refuses a `.oms` folder.

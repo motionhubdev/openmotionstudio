@@ -6,7 +6,7 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import type { Provider } from '../providers';
-import { ProviderError, chatCaller } from './openai';
+import { ProviderError, chatCaller, isChatReasoning } from './openai';
 
 export type Message = Anthropic.Beta.BetaMessage;
 export type MessageParam = Anthropic.Beta.BetaMessageParam;
@@ -21,6 +21,20 @@ export function caller(provider: Provider, system: string, tools: Anthropic.Beta
   return provider.protocol === 'openai' ? chatCaller(provider, system, tools) : messagesCaller(provider, system, tools);
 }
 
+/**
+ * The conversation for a Messages server: without the reasoning a Chat Completions server wrote (openai.ts), whose
+ * thinking blocks carry no signature it could verify. Dropped the same way on every call, so the cached prefix holds;
+ * a reply that was nothing but reasoning goes with it.
+ */
+export function forMessages(messages: MessageParam[]): MessageParam[] {
+  return messages.flatMap((message) => {
+    if (message.role !== 'assistant' || typeof message.content === 'string') return [message];
+    const content = message.content.filter((b) => !(b.type === 'thinking' && isChatReasoning(b.signature)));
+    if (content.length === message.content.length) return [message];
+    return content.length ? [{ ...message, content }] : [];
+  });
+}
+
 function messagesCaller(provider: Provider, system: string, tools: Anthropic.Beta.BetaTool[]): Call {
   // Only the provider's own key: nothing the SDK would read from the environment or a profile.
   const client = new Anthropic({ apiKey: provider.key, authToken: null, baseURL: provider.baseUrl, maxRetries: 2 });
@@ -32,7 +46,7 @@ function messagesCaller(provider: Provider, system: string, tools: Anthropic.Bet
         max_tokens: MAX_TOKENS,
         system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
         tools,
-        messages,
+        messages: forMessages(messages),
         ...(anthropic && {
           // A turn a model declines for safety goes on, on the model Anthropic routes it to.
           betas: ['server-side-fallback-2026-07-01'],

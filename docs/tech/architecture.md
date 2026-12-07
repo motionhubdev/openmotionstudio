@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-05
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-07
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -380,6 +380,9 @@ address ([model services](model-services.md), [ADR 0031](../adr/0031-a-model-ser
   `tool` message, and a still's picture follows those as a user message of its own (a `tool` message carries text only);
   the answer's text and tool-call fragments are assembled back into a message, `finish_reason` mapped to a stop reason
   (tool calls win over a server that says `stop`), and arguments that are not JSON reach the tool, which refuses them.
+  A thinking model's `reasoning_content` (DeepSeek, Kimi) is kept as a thinking block marked with the address that
+  wrote it and sent back to that address on its assistant message, empty included: DeepSeek answers 400 to a tool
+  exchange whose reasoning is missing. Another server never gets it, and a Messages server never sees those blocks.
   No `max_tokens` is sent, since servers' ceilings differ; a reply cut off at the server's is reported.
 - A provider is `{id, name, protocol, baseUrl, model, offering?, pictureChecked?}` in `settings.json` in the app's
   userData, with the active one: `offering` the catalogue's way in it was made from, `pictureChecked` that a model added
