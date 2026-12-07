@@ -395,6 +395,8 @@ export class AcpAgent {
   /** The agent's own commands, as it last listed them. */
   readonly commands = new Set<string>();
   session?: string;
+  /** The person's MCP servers the session was opened with, sorted: a session holds the ones it was opened with. */
+  private servers = '';
   choosing: Choosing = { models: [], current: {} };
   /** The skill still to go with the session's first message, where the agent takes no system prompt. */
   private skillToSend?: string;
@@ -470,9 +472,12 @@ export class AcpAgent {
   /**
    * The project's session: the one it had, gone on with (`session/resume`, else `session/load`), or a new one; either
    * way with the Studio's MCP server, and each of the person's MCP servers relayed through it (ADR 0032), since it has
-   * a new address each run.
+   * a new address each run. The session already open is kept as it is while the person's servers are the same; a
+   * server turned on or off reopens it, so the agent has the new set from the next message.
    */
   async open(dir: string, skill: string, studioUrl: string, thread?: string, relayed: string[] = []): Promise<string> {
+    const servers = [...relayed].sort().join('\n');
+    if (thread && thread === this.session && servers === this.servers) return thread;
     const mcpServers = [
       { type: 'http', name: ACP_STUDIO_SERVER, url: studioUrl, headers: [] },
       ...relayed.map((id) => ({ type: 'http', name: id, url: `${studioUrl}/${id}`, headers: [] })),
@@ -485,6 +490,7 @@ export class AcpAgent {
         // A load replays the session as updates: none of them is this turn's.
         const opened = await this.rpc.request<Params>(how, { sessionId: thread, cwd: dir, mcpServers, ...systemPrompt });
         this.session = thread;
+        this.servers = servers;
         this.choosing = choosingOf(opened ?? {});
         return thread;
       }
@@ -502,6 +508,7 @@ export class AcpAgent {
     }
     if (typeof opened.sessionId !== 'string') throw new Error(`${this.plugin.name} did not open a session.`);
     this.session = opened.sessionId;
+    this.servers = servers;
     this.choosing = choosingOf(opened);
     if (!this.takesSystemPrompt) this.skillToSend = skill;
     return opened.sessionId;

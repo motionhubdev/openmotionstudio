@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-05
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-07
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -464,7 +464,8 @@ src/main/agent/
   what the agent changed in it afterwards goes back.
 - **ACP** (`acp.ts`): the Studio starts the agent as its plugin says, sends `initialize` declaring `fs/read_text_file`
   and `fs/write_text_file` and no terminal, then `session/resume` or `session/load` (where the agent offers them) or
-  `session/new`, with the project as `cwd` and the Studio's loopback paths as its only MCP servers. The skill is an appended
+  `session/new`, with the project as `cwd` and the Studio's loopback paths as its only MCP servers; the session is
+  opened again the same way when the person's MCP servers turned on change between messages. The skill is an appended
   `systemPrompt` where the agent offers one, else the first message of a new session. The file service reads inside
   the project and writes only its writable files. A permission request is answered at once for a Studio tool or a relayed one (never a command or an edit by that
   name), a change

@@ -212,6 +212,17 @@ describe('an ACP agent driven over its stdio', () => {
     expect(silent.result.notice!.text).toContain('`kimi login`');
   });
 
+  it('keeps the session while the person’s MCP servers stay the same, and reopens it, resumed, when one is turned on', async () => {
+    const studio = 'http://127.0.0.1:1/mcp';
+    expect(await agent.open(dir, 'SKILL TEXT', studio, 'S1')).toBe('S1');
+    expect((await turn('servers')).words).toBe('open 1, session/new S1: open_motion_studio');
+    expect(await agent.open(dir, 'SKILL TEXT', studio, 'S1', ['blender'])).toBe('S1');
+    expect((await turn('servers')).words).toBe('open 2, session/resume S1: open_motion_studio, blender');
+    expect(await agent.open(dir, 'SKILL TEXT', studio, 'S1', ['blender'])).toBe('S1');
+    expect(await agent.open(dir, 'SKILL TEXT', studio, 'S1')).toBe('S1');
+    expect((await turn('servers')).words).toBe('open 3, session/resume S1: open_motion_studio');
+  });
+
   it('never sends the agent’s own commands, chooses its model, and stops when asked', async () => {
     const yolo = await turn('/yolo');
     expect(yolo.result.notice?.text).toContain('/yolo');
