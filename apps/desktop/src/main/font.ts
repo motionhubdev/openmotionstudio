@@ -7,11 +7,11 @@
 
 import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { STATE_DIRS } from './project';
+import { STATE_DIR } from './project';
 
 /** Where a project's text is: its sources, not its media, packages or the Studio's state. */
 const TEXT = /\.(tsx|ts|jsx|js|json|md)$/i;
-const SKIPPED = new Set(['node_modules', '.git', ...STATE_DIRS, 'media']);
+const SKIPPED = new Set(['node_modules', '.git', STATE_DIR, 'media']);
 /** More characters than this make a request Google Fonts refuses: the film is a book, not a film. */
 const MOST = 3000;
 

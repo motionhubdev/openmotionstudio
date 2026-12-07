@@ -47,7 +47,6 @@ describe('packing a project', () => {
       'film.srt': 'subtitles',
       'still.png': 'still',
       '.oms/session.json': 'conversation',
-      '.motion-studio/session.json': 'conversation of a project not opened since 0.3',
       '.git/HEAD': 'ref',
       'node_modules/x/index.js': 'x',
     });
@@ -105,7 +104,6 @@ describe('reading a film file', () => {
     await expect(unpackedFiles(tarOf([['film.tsx', 'f'], ['/etc/x', 'x']]))).rejects.toThrow('outside its project');
     await expect(unpackedFiles(tarOf([['film.tsx', 'f'], ['C:\\x', 'x']]))).rejects.toThrow('outside its project');
     await expect(unpackedFiles(tarOf([['film.tsx', 'f'], ['.oms/agent.json', '{}']]))).rejects.toThrow('outside its project');
-    await expect(unpackedFiles(tarOf([['film.tsx', 'f'], ['.motion-studio/agent.json', '{}']]))).rejects.toThrow('outside its project');
     await expect(unpackedFiles(tarOf([['film.tsx', 'f'], ['media/l', '', '2']]))).rejects.toThrow('damaged');
     await expect(unpackedFiles(tarOf([['notes.md', 'x']]))).rejects.toThrow('no film.tsx');
     await expect(unpackedFiles(Buffer.from('not gzip'))).rejects.toThrow('not a film file');
@@ -147,9 +145,9 @@ describe('importing what the person picked', () => {
     await writeFile(file, (await packProject(root)).bytes);
     expect((await takeProject(file, workspace)).path).toBe(join(workspace, 'Sent'));
     await expect(takeProject(join(root, 'parts', 'kit.tsx'), workspace)).rejects.toThrow('Choose a project folder');
-    // The Studio's state folder ends in .oms too: a folder is opened, never taken for a film file.
+    // The Studio's state folder ends in .oms too: it is neither taken for a film file nor opened as a project.
     await mkdir(join(root, '.oms'), { recursive: true });
-    expect((await takeProject(join(root, '.oms'), workspace)).path).toBe(join(root, '.oms'));
+    await expect(takeProject(join(root, '.oms'), workspace)).rejects.toThrow("the Studio's own state");
   });
 });
 

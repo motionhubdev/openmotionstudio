@@ -7,7 +7,7 @@ import { lstat, mkdir, readFile, readdir, rename, rm, unlink, writeFile } from '
 import { dirname, join, relative, sep } from 'node:path';
 import type { Checkpoint } from '../shared/api';
 import { writablePath } from './agent/tools';
-import { STATE_DIR, STATE_DIRS } from './project';
+import { STATE_DIR } from './project';
 
 type Change = { path: string; before: string | null; after: string | null };
 type Entry = Omit<Checkpoint, 'files'> & { changes: Change[] };
@@ -65,7 +65,7 @@ export async function noteFiles(dir: string, published = false): Promise<FileNot
       const path = relative(dir, full).split(sep).join('/');
       const parts = path.toLowerCase().split('/');
       const isPublished = parts[0] === 'motions' && !!parts[1]?.startsWith('@');
-      if (['node_modules', '.git', ...STATE_DIRS].includes(parts[0]!) || (!published && isPublished)) continue;
+      if (['node_modules', '.git', STATE_DIR].includes(parts[0]!) || (!published && isPublished)) continue;
       if (published && parts.length >= 2 && !isPublished) continue;
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) await walk(full);

@@ -13,7 +13,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import type { FilmInfo } from '../../shared/preview';
 import { soundPlace } from '../../shared/sound';
 import { safePreviewFile } from './serve';
-import { STATE_DIRS, ignore, requireEmpty } from '../project';
+import { STATE_DIR, ignore, requireEmpty } from '../project';
 
 /** The versions an exported project starts from: Remotion 4, and the motionhub packages whose <Film> draws in its <Sequence>s. */
 export const REMOTION_DEPENDENCIES: Record<string, string> = {
@@ -28,7 +28,7 @@ export const REMOTION_DEPENDENCIES: Record<string, string> = {
 };
 
 /** What of a project is not copied: the Studio's state, installed packages and git's own. */
-const LEFT_OUT = new Set([...STATE_DIRS, 'node_modules', '.git']);
+const LEFT_OUT = new Set([STATE_DIR, 'node_modules', '.git']);
 
 /** A Remotion composition id from a project's name: letters, digits and dashes. */
 export const compositionId = (name: string): string =>

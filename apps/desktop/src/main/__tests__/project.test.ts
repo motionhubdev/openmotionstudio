@@ -9,9 +9,7 @@ const home = vi.hoisted(() => ({ dir: '' }));
 vi.mock('node:os', async (original) => ({ ...(await original<typeof import('node:os')>()), homedir: () => home.dir }));
 import {
   COVER,
-  LEGACY_STATE_DIR,
   STATE_DIR,
-  adoptLegacyState,
   createProject,
   createInWorkspace,
   duplicateProject,
@@ -281,45 +279,5 @@ describe('the project library', () => {
     await writeFile(join(project.path, STATE_DIR, COVER), Buffer.from('AAAA', 'base64'));
     expect((await projectLibrary(file()))[0]?.cover).toBe('data:image/jpeg;base64,AAAA');
     expect(await readFile(file(), 'utf8')).not.toContain('base64');
-  });
-
-  it('reads the cover of a project not opened since 0.3 from its old state folder', async () => {
-    const project = await folder('old');
-    await mkdir(join(project.path, LEGACY_STATE_DIR));
-    await writeFile(join(project.path, LEGACY_STATE_DIR, COVER), Buffer.from('BBBB', 'base64'));
-    await rememberProject(file(), project);
-    expect((await projectLibrary(file()))[0]?.cover).toBe('data:image/jpeg;base64,BBBB');
-  });
-});
-
-describe('adoptLegacyState', () => {
-  it('moves the state a project kept up to 0.3 to .oms/ and has git ignore it', async () => {
-    await mkdir(join(root, '.motion-studio', 'conversations'), { recursive: true });
-    await writeFile(join(root, '.motion-studio', 'session.json'), '[1]');
-    await writeFile(join(root, '.motion-studio', 'conversations', 'a.json'), '{}');
-    await writeFile(join(root, '.gitignore'), '.motion-studio/\n');
-    await adoptLegacyState(root);
-    expect(await readFile(join(root, '.oms', 'session.json'), 'utf8')).toBe('[1]');
-    expect(await readFile(join(root, '.oms', 'conversations', 'a.json'), 'utf8')).toBe('{}');
-    await expect(stat(join(root, '.motion-studio'))).rejects.toThrow();
-    expect(await readFile(join(root, '.gitignore'), 'utf8')).toBe('.motion-studio/\n.oms/\n');
-    await adoptLegacyState(root);
-    expect(await readFile(join(root, '.oms', 'session.json'), 'utf8')).toBe('[1]');
-  });
-
-  it('leaves both folders as they are when the project already has .oms/', async () => {
-    await mkdir(join(root, '.motion-studio'));
-    await writeFile(join(root, '.motion-studio', 'session.json'), 'old');
-    await mkdir(join(root, '.oms'));
-    await writeFile(join(root, '.oms', 'session.json'), 'new');
-    await adoptLegacyState(root);
-    expect(await readFile(join(root, '.motion-studio', 'session.json'), 'utf8')).toBe('old');
-    expect(await readFile(join(root, '.oms', 'session.json'), 'utf8')).toBe('new');
-  });
-
-  it('writes nothing to a project without the old folder', async () => {
-    await adoptLegacyState(root);
-    await expect(stat(join(root, '.oms'))).rejects.toThrow();
-    await expect(stat(join(root, '.gitignore'))).rejects.toThrow();
   });
 });

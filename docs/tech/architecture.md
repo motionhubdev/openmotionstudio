@@ -502,9 +502,8 @@ panels, built and planned, each a projection of the project:
 - **What the Studio runs**: the person's own coding agent, with the tools and permissions the Studio gives it
   (ADR 0008), is a promise to the people who connect one, and to the security of their machine.
 - **The film's format** (`film.tsx` and its `film` export) and **the project layout and `.oms/`**: people's
-  folders hold them. A project from a release up to 0.3 holds `.motion-studio/` instead, moved to `.oms/` when the
-  Studio opens it ([ADR 0035](../adr/0035-a-projects-studio-state-is-in-oms.md)); until then everything that leaves the
-  state out (a `.oms` file, a copy, an export, History, the agent's writes) leaves out both names.
+  folders hold them. A project from a release up to 0.3 holds `.motion-studio/` instead, which the Studio leaves where it
+  is and no longer reads ([ADR 0035](../adr/0035-a-projects-studio-state-is-in-oms.md)).
 - **Where a motion's files go**, since people's projects will hold motions installed that way.
 - **The provider settings and the keychain entries**, which people's machines hold.
 - **What usage statistics send** (ADR 0025): people trust the list of events not to grow into their work.

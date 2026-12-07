@@ -18,7 +18,7 @@ import { spokenSound } from '../desktop/src/shared/sound';
 import { FACES } from '../desktop/src/main/film/film';
 import { MIX_FORMAT, mixFinish, mixSounds, soundInputs } from '../desktop/src/main/film/mix';
 import { TYPES, safePreviewFile, within } from '../desktop/src/main/film/serve';
-import { STATE_DIRS } from '../desktop/src/main/project';
+import { STATE_DIR } from '../desktop/src/main/project';
 
 const FONTS = new Set(['.woff', '.woff2', '.ttf', '.otf']);
 
@@ -267,8 +267,8 @@ export function servePlayer(root: () => string, port: number): { server: Server;
 export function watchProject(dir: string, changed: () => void): () => void {
   let timer: NodeJS.Timeout | undefined;
   const watcher = watch(dir, { recursive: true }, (_event, name) => {
-    const first = String(name ?? '').split(/[\\/]/)[0]!;
-    if (STATE_DIRS.includes(first) || first === '.git' || first === 'node_modules') return;
+    const first = String(name ?? '').split(/[\\/]/)[0];
+    if (first === STATE_DIR || first === '.git' || first === 'node_modules') return;
     clearTimeout(timer);
     timer = setTimeout(changed, 300);
   });

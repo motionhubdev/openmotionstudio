@@ -43,7 +43,7 @@ describe('projectPath', () => {
   });
 
   it('never lets the agent write the Studio’s state, a motion from motionhub, dependencies or git', () => {
-    for (const path of ['.oms/session.json', '.motion-studio/session.json', 'motions/@iamsuosi/plumb-line/tokens.json', 'node_modules/x.js', '.git/config']) {
+    for (const path of ['.oms/session.json', 'motions/@iamsuosi/plumb-line/tokens.json', 'node_modules/x.js', '.git/config']) {
       expect(() => projectPath(dir, path, true)).toThrow();
       expect(() => projectPath(dir, path, false)).not.toThrow();
     }

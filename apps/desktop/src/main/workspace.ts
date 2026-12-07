@@ -75,7 +75,7 @@ import { reviewBuild } from './film/review';
 import { FILM, buildDir, filmSkill, startFilm, watchFilm } from './film/film';
 import { type ExportedSpeech, exportedSpeech, writeRemotionProject } from './film/remotion-export';
 import { motionDetail, motionReel, projectMotions, searchMotions, useMotion, removeMotion } from './motions';
-import { STATE_DIR, adoptLegacyState, projectAt, rememberProject } from './project';
+import { STATE_DIR, projectAt, rememberProject } from './project';
 import { describeReferences, readReferences } from './agent/references';
 import { filmSpans } from '../shared/spans';
 import { type FileNote, ProjectHistory, changesBetween, inProject, noteFiles, putBack } from './history';
@@ -452,7 +452,6 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       reserved = true;
       await closeOpen(false);
       if (host.isDestroyed()) throw new Error('The window was closed.');
-      await adoptLegacyState(project.path);
       await rememberProject(libraryFile(), project);
       const state: NonNullable<typeof open> = { project, watcher: null, build: null, messages: null, mcpAllowed: new Set(), mcpLinks: new Set() };
       open = state;

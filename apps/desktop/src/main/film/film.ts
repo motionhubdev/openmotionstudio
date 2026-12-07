@@ -17,7 +17,7 @@ import { copyFile, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import type { BuildResult } from '../../shared/api';
 import { motionFaces } from '../motions';
-import { STATE_DIR, STATE_DIRS } from '../project';
+import { STATE_DIR } from '../project';
 import { fileId, referenceList } from '../references';
 import { isReferenceVideo } from '../../shared/api';
 import STARTER from './starter.tsx.txt?raw';
@@ -64,8 +64,7 @@ const studioThree: Plugin = {
 
 /**
  * The Studio's own state (`.oms/`: history, conversations, the build, reference videos) is never part of a film: an
- * import that resolves inside it, or inside the folder releases up to 0.3 kept it in, fails the build, so no export or
- * web player can carry it (ADR 0027).
+ * import that resolves inside it fails the build, so no export or web player can carry it (ADR 0027).
  */
 const STUDY_ONLY = 'A reference video is for study only: draw the shot instead.';
 export const STATE_IMPORT_ERROR = `A film cannot use the Studio's own files in .oms/. ${STUDY_ONLY}`;
@@ -76,12 +75,11 @@ function stateGuard(dir: string): Plugin {
       // The project as the file system names it: esbuild hands onLoad real paths (macOS's /var is /private/var).
       // macOS's and Windows's file systems ignore case, so .OMS is .oms there; Linux's do not.
       const fold = (path: string) => (process.platform === 'win32' || process.platform === 'darwin' ? path.toLowerCase() : path);
-      let states: string[] = [];
+      let state = '';
       /** The project's references by size: a video of the same size is hashed to tell a copy from another clip. */
       let bySize = new Map<number, { id: string; name: string }[]>();
       build.onStart(async () => {
-        const root = await realpath(dir).catch(() => resolve(dir));
-        states = STATE_DIRS.map((name) => fold(join(root, name)));
+        state = fold(join(await realpath(dir).catch(() => resolve(dir)), STATE_DIR));
         bySize = new Map();
         let list;
         try {
@@ -97,7 +95,7 @@ function stateGuard(dir: string): Plugin {
         // Both sides as the file system names them: on Windows a path may hold a short 8.3 name (RUNNER~1) that
         // realpath writes out in full, so the module's path is resolved too before they are compared.
         const path = fold(await realpath(args.path).catch(() => args.path));
-        if (states.some((state) => path === state || path.startsWith(state + sep))) return { errors: [{ text: STATE_IMPORT_ERROR }] };
+        if (path === state || path.startsWith(state + sep)) return { errors: [{ text: STATE_IMPORT_ERROR }] };
         // A reference copied out of .oms/ (a shell can) is still a reference.
         const same = bySize.size && isReferenceVideo(args.path) ? bySize.get((await stat(args.path)).size) : undefined;
         if (!same) return undefined;
