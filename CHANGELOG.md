@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-07 — A question stays open until it is answered
+
+- **What:** The agent's question keeps its answers in the composer's place until the person answers it, stops the turn or starts a new conversation, even when the agent says or does more after asking, and after the project is opened again.
+- **Why:** An agent that wrote more after its question (Kimi Code did) took the answers away, and the question could no longer be answered from them.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/activity.ts`, `apps/desktop/src/renderer/src/assistant.tsx`.
+
 ## 2026-12-07 — A project's Studio state is in .oms/
 
 - **What:** The Studio keeps its own state inside a project (the film's build, the conversation, History, usage, covers, references) in `.oms/` instead of `.motion-studio/`. A new project's `.gitignore`, and the one `oms init` writes, leave out `.oms/`. Import project opens a picked folder as a project before taking a name ending in `.oms` for a film file, and refuses a `.oms` folder.

@@ -36,6 +36,7 @@ import {
   changeLine,
   failingRun,
   filmChanges,
+  openQuestion,
   outcomeOf,
   running,
   tokenCount,
@@ -947,12 +948,9 @@ export function Assistant({
   const firstShown = showEarlier || asked.length <= RECENT_TURNS ? 0 : asked[asked.length - RECENT_TURNS]!;
   const earlier = asked.filter((b) => b < firstShown).length;
   const failing = working ? failingRun(items) : null;
-  /** The agent's question still waiting for its answer: the last one, open while nothing but the turn's end follows it. */
-  const askAt = drawn.findLastIndex((block) => block.kind === 'ask');
-  const pendingAsk =
-    askAt >= 0 && !working && drawn.slice(askAt + 1).every((next) => next.kind === 'item' && (next.item.kind === 'turn' || next.item.kind === 'notice'))
-      ? (drawn[askAt] as Extract<(typeof drawn)[number], { kind: 'ask' }>)
-      : null;
+  /** The agent's question still waiting for its answer, whatever the agent said or did after asking it. */
+  const unanswered = working ? undefined : openQuestion(items)?.id;
+  const pendingAsk = (unanswered && drawn.find((block): block is Extract<typeof block, { kind: 'ask' }> => block.kind === 'ask' && block.tool.id === unanswered)) || null;
   /** Whether the person chose to write their own answer to it, which brings the composer back. */
   const ownAnswer = !!pendingAsk && answeringOwn === pendingAsk.tool.id;
   /** The question's options stand in the composer's place, the conversation dimmed behind them. */
