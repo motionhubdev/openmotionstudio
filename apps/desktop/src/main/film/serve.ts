@@ -56,6 +56,7 @@ export const TYPES: Record<string, string> = {
   '.wav': 'audio/wav',
   '.ogg': 'audio/ogg',
   '.m4a': 'audio/mp4',
+  '.glb': 'model/gltf-binary',
 };
 
 /** A path under `root` for a URL path, or null when it would leave it. */

@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-07 — A film imports a .glb model
+
+- **What:** A film can import a 3D model as a `.glb` (`import ship from './media/ship.glb'`) and load it with three.js's `GLTFLoader`, in the preview, a still, an MP4 export and the web player `oms player` writes; a film file (`.oms`) keeps it. The web player's frame may now fetch its own `data:` URLs, which is how the loader reads a model there. A `.gltf` is not taken: its buffers and textures are files of their own.
+- **Why:** A 3D film had to disguise a model as an image (`model.glb.png`) for the bundler to take it.
+- **Breaking:** None.
+- **Upgrade:** Nothing. A film that imported a model renamed to `.png` can import it as `.glb` again.
+- **Refs:** `apps/desktop/src/main/film/film.ts`, `apps/desktop/src/main/film/serve.ts`, `apps/cli/web.ts`, `docs/tech/architecture.md`, `plugins/skill/film/SKILL.md`.
+
 ## 2026-12-07 — A project's Studio state is in .oms/
 
 - **What:** The Studio keeps its own state inside a project (the film's build, the conversation, History, usage, covers, references) in `.oms/` instead of `.motion-studio/`. A new project's `.gitignore`, and the one `oms init` writes, leave out `.oms/`. Import project opens a picked folder as a project before taking a name ending in `.oms` for a film file, and refuses a `.oms` folder.
