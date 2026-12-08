@@ -225,6 +225,24 @@ describe('an ACP agent driven over its stdio', () => {
     expect((await turn('servers')).words).toBe('open 3, session/resume S1: open_motion_studio');
   });
 
+  it('offers Compress only where the agent lists a compact command, and sends it as the agent’s own /compact', async () => {
+    const adapter = new AcpAdapter(kimi(), { command: process.execPath, prefix: [] }, dir, '0.0.0', { read: async () => '', write: async () => {} }, at(dir), () => {});
+    // Before its session is open, no command is known.
+    expect(adapter.caps).toEqual({ steer: false, compact: false });
+    Object.assign(adapter, { agent, opened: { agent, relayed: [] } });
+    expect(adapter.caps.compact).toBe(true);
+    const events: AgentEvent[] = [];
+    const outcome = await adapter.compact((e) => events.push(e), new AbortController().signal);
+    expect(outcome).toMatchObject({ ok: true, notice: undefined });
+    // The agent had /compact as it was sent; ACP reports no compaction, so the divider is the Studio's.
+    expect(events.flatMap((e) => (e.type === 'text' ? [e.text] : [])).join('')).toBe('heard 1 block(s): /compact');
+    expect(events.at(-1)).toEqual({ type: 'marker', marker: 'compacted', text: 'The conversation was compacted to fit the model’s context.' });
+    // Typed by the person, it is still one of the agent's own commands, never sent.
+    expect((await turn('/compact')).result.notice?.text).toContain('/compact');
+    agent.commands.delete('compact');
+    expect(adapter.caps.compact).toBe(false);
+  });
+
   it('never sends the agent’s own commands, chooses its model, and stops when asked', async () => {
     const yolo = await turn('/yolo');
     expect(yolo.result.notice?.text).toContain('/yolo');

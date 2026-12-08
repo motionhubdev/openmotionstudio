@@ -1,7 +1,7 @@
 import ffmpegStatic from 'ffmpeg-static';
 import { describe, expect, it, vi } from 'vitest';
 import { type AgentEvent, type ChatItem, applyEvent, openQuestion } from '../../../shared/api';
-import { KEEP_STILLS, MAX_CALLS, pruneStills, runTurn } from '../loop';
+import { KEEP_STILLS, MAX_CALLS, SUMMARY_TAG, compact, compactionCut, pruneStills, runTurn } from '../loop';
 import type { Message, MessageParam } from '../model';
 import type { ToolContext } from '../tools';
 
@@ -296,5 +296,79 @@ describe('pruneStills', () => {
       type: 'text',
       text: '[A picture from study_reference was here, left out to save room. Call it again to see it.]',
     });
+  });
+});
+
+describe('compaction', () => {
+  const asked = (text: string): MessageParam => ({ role: 'user', content: [{ type: 'text', text }] });
+  const answered = (text: string): MessageParam => ({ role: 'assistant', content: [say(text)] });
+  const calling = (id: string): MessageParam => ({ role: 'assistant', content: [use(id, 'list_files', {})] });
+  const result = (id: string, extra: { type: 'text'; text: string }[] = []): MessageParam => ({
+    role: 'user',
+    content: [{ type: 'tool_result', tool_use_id: id, content: 'film.tsx' }, ...extra],
+  });
+  /** Three turns, the second with a tool call and words steered in beside its result, and late words before the third. */
+  const conversation = (): MessageParam[] => [
+    asked('Make a film'), // 0: turn 1
+    answered('Done.'),
+    asked('Make it blue'), // 2: turn 2
+    calling('t1'),
+    result('t1', [{ type: 'text', text: 'and red' }]),
+    answered('Blue and red.'),
+    asked('too late'), // 6: late words, the start of turn 3's run
+    asked('Now fade it in'),
+    calling('t2'),
+    result('t2'),
+    answered('Faded.'),
+  ];
+
+  it('cuts at the start of a turn of the person’s, never between a tool call and its result', () => {
+    const messages = conversation();
+    expect(compactionCut(messages, 1)).toBe(6);
+    expect(compactionCut(messages, 2)).toBe(2);
+    // Nothing older than the turns kept: nothing to compact.
+    expect(compactionCut(messages, 3)).toBe(0);
+    expect(compactionCut([], 1)).toBe(0);
+    // Wherever it cuts, every tool call kept has its result kept after it.
+    for (const keep of [1, 2]) {
+      const kept = messages.slice(compactionCut(messages, keep));
+      const uses = kept.flatMap((m) => (Array.isArray(m.content) ? m.content : []).flatMap((b) => (b.type === 'tool_use' ? [b.id] : [])));
+      const results = kept.flatMap((m) => (Array.isArray(m.content) ? m.content : []).flatMap((b) => (b.type === 'tool_result' ? [b.tool_use_id] : [])));
+      expect(results).toEqual(uses);
+    }
+  });
+
+  it('puts a summary in the place of the older turns, keeping the latest as they were, and says what it took', async () => {
+    const messages = conversation();
+    const kept = messages.slice(6);
+    const sent: MessageParam[][] = [];
+    const call = vi.fn(async (m: MessageParam[]) => {
+      sent.push(m);
+      return reply([say('The film is blue and red.')], 'end_turn', { input_tokens: 900, output_tokens: 30 });
+    });
+    const done = await compact(messages, 1, call, new AbortController().signal, String);
+    expect(done).toEqual({ ok: true, tokens: { input: 900, cacheRead: 0, cacheWrite: 0, output: 30, reasoning: 0 }, calls: 1 });
+    // The model read the older turns and the ask for a summary, and nothing of what is kept.
+    expect(sent[0]!.slice(0, 6)).toEqual(conversation().slice(0, 6));
+    expect(JSON.stringify(sent[0]!.at(-1))).toContain('Write only the summary');
+    expect(messages).toHaveLength(1 + kept.length);
+    expect(messages.slice(1)).toEqual(kept);
+    const summary = messages[0]!.content as { type: string; text: string }[];
+    expect(summary[0]!.text.startsWith(SUMMARY_TAG)).toBe(true);
+    expect(summary[0]!.text).toContain('The film is blue and red.');
+    // Compacted again with nothing newer, there is nothing more to compact.
+    expect(compactionCut(messages, 1)).toBe(0);
+  });
+
+  it.each([
+    ['the call fails', async () => Promise.reject(new Error('overloaded')), 'Failed: Error: overloaded', 0],
+    ['the model calls a tool', async () => reply([use('t9', 'check', {})], 'tool_use'), 'The model did not write a summary.', 1],
+    ['the model says nothing', async () => reply([say('  ')]), 'The model did not write a summary.', 1],
+    ['the reply is cut off', async () => reply([say('Half a')], 'max_tokens'), 'The model did not write a summary.', 1],
+  ])('leaves the conversation exactly as it was when %s', async (_name, answer, reason, calls) => {
+    const messages = conversation();
+    const done = await compact(messages, 1, vi.fn(answer) as never, new AbortController().signal, (e) => `Failed: ${String(e)}`);
+    expect(done).toMatchObject({ ok: false, reason, calls });
+    expect(messages).toEqual(conversation());
   });
 });

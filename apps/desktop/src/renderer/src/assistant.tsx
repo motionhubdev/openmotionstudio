@@ -7,7 +7,7 @@
 
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { type FormEvent, type KeyboardEvent, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { AlertTriangle, ArrowUp, AtSign, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Settings2, Copy, History, Loader, PanelLeftClose, Plus, RotateCcw, Square, SquarePen, X } from 'lucide-react';
+import { AlertTriangle, ArrowUp, AtSign, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Settings2, Copy, FoldVertical, History, Loader, PanelLeftClose, Plus, RotateCcw, Square, SquarePen, X } from 'lucide-react';
 import {
   type AgentEvent,
   type AgentKind,
@@ -724,6 +724,8 @@ export function Assistant({
   }
   const [following, setFollowing] = useState(true);
   const [working, setWorking] = useState(false);
+  /** The running turn is the person's Compress, with no message of theirs. */
+  const [compressing, setCompressing] = useState(false);
   /** How full the model's context window is, as the conversation's latest turn last reported it. */
   const [context, setContext] = useState<Omit<Extract<AgentEvent, { type: 'context' }>, 'type'> | null>(null);
   const [elapsed, setElapsed] = useState(0);
@@ -782,6 +784,8 @@ export function Assistant({
       }
       if (event.type === 'progress') setCalling(event.label ? event : null);
       if (event.type === 'context') setContext({ used: event.used, window: event.window });
+      // What the model last read is no longer what it holds; the next call says how full it is.
+      if (event.type === 'marker' && event.marker === 'compacted') setContext(null);
     });
     window.studio.conversation().then(
       (items) => {
@@ -883,6 +887,23 @@ export function Assistant({
     }
   }
 
+  /** The person's Compress: the agent compacts its conversation as a turn of its own, between turns. */
+  async function compress() {
+    if (working || !ready || disabled) return;
+    setFollowing(true);
+    setWorking(true);
+    setCompressing(true);
+    try {
+      await window.studio.compactConversation();
+      void refreshUsage();
+    } catch (e) {
+      setItems((current) => [...current, { kind: 'notice', text: reason(e), error: true }]);
+    } finally {
+      setWorking(false);
+      setCompressing(false);
+    }
+  }
+
   // Workspace actions use the same conversation, progress and error handling as a message from the composer.
   useImperativeHandle(ref, () => ({ send: (text: string) => void sendText(text, [], []), submit: () => void send() }));
 
@@ -934,8 +955,9 @@ export function Assistant({
   const livePlan = items.slice(turnFrom).find((item) => item.kind === 'plan')?.plan;
   /** What the agent is doing now, from what it last reported: its words, a call under way, its plan's step, or thinking. */
   const lastTool = items.slice(turnFrom).findLast((item) => item.kind === 'tool');
-  const activity =
-    items.length > turnFrom && items[items.length - 1]!.kind === 'assistant'
+  const activity = compressing
+    ? tr("Compressing the conversation")
+    : items.length > turnFrom && items[items.length - 1]!.kind === 'assistant'
       ? tr("Writing")
       : lastTool && !lastTool.result
         ? system(lastTool.summary)
@@ -975,7 +997,7 @@ export function Assistant({
         <h2 className="visually-hidden"><Translated text="Assistant" /></h2>
         <span className="spacer" />
         {/* The context the conversation fills, where the agent says how much its model holds; a bare count would read as
-            the project's tokens beside it. Compress joins the meter here once compaction is built. */}
+            the project's tokens beside it. Compress follows it, for an agent that compacts on request. */}
         {context?.window ? (
           <span className="context-meter">
             <span
@@ -994,6 +1016,18 @@ export function Assistant({
             </span>
           </span>
         ) : null}
+        {agents?.compact && items.some((item) => item.kind === 'user') && (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={tr("Compress")}
+            data-tip={tr("Compress: a summary takes the place of the older turns in what the agent reads, freeing its context. The conversation here stays whole.")}
+            disabled={working || !ready || !!disabled}
+            onClick={() => void compress()}
+          >
+            <FoldVertical size={15} />
+          </button>
+        )}
         {/* An agent that reports no tokens (Kimi Code, Antigravity CLI) leaves nothing to count, not a zero. */}
         {usage && usage.turns > 0 && allTokens(usage) > 0 && (
           <span

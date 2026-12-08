@@ -4,7 +4,7 @@
 // it can be sent back exactly as it was (thinking blocks included).
 
 import type Anthropic from '@anthropic-ai/sdk';
-import type { AgentEvent, Notice, Question, TurnUsage } from '../../shared/api';
+import type { AgentEvent, Notice, Question, Tokens, TurnUsage } from '../../shared/api';
 import type { Call, MessageParam } from './model';
 import { type ToolContext, type ToolOutcome, askOf, runTool } from './tools';
 import { NO_TOKENS, addTokens, messageTokens } from '../usage';
@@ -78,6 +78,67 @@ function placeholder(name: string | undefined, input: unknown): string {
   const time = moment(name ?? '', input);
   if (time !== undefined) return `[The still at ${time.toFixed(2)} s was here, left out to save room. Call still again to see it.]`;
   return `[A picture from ${name ?? 'a tool'} was here, left out to save room. Call it again to see it.]`;
+}
+
+/**
+ * The share of the model's context window at which the built-in agent compacts, at the start of a turn. Past it, the
+ * turn about to run (the person's message with its stills, a film read whole, a few checks) and the summary call itself,
+ * which reads the whole conversation once more and writes a few thousand tokens, still fit: at 75% a 200k window keeps
+ * 50k free, and a 32k one 8k.
+ */
+export const COMPACT_AT = 0.75;
+
+/** What opens the message a compaction's summary is kept in, so what reads the native session knows it. */
+export const SUMMARY_TAG = '<oms-summary>';
+
+/** What the model is asked for when its older turns are compacted. */
+const SUMMARY_ASK = `The conversation above is about to be replaced by a summary of it, to save room in your context. Write that summary now, for yourself to go on from: what the person asked for and decided, the film's state (its scenes, files and assets by their paths), what you changed and checked, what failed and why, and what is still open or was promised. Keep exact names, paths, times and numbers. Write only the summary, in plain text, and call no tool.`;
+
+/** Whether a message is one the person wrote: a user message with no tool's result in it. */
+const isAsked = (message: MessageParam): boolean =>
+  message.role === 'user' && !(Array.isArray(message.content) && message.content.some((b) => b.type === 'tool_result'));
+
+/**
+ * Where the conversation is cut to compact it, keeping the latest `keep` turns as they are: the index of the message
+ * that opens the `keep`-th last turn (a message of the person's, the first of a run of them), or 0 when nothing older
+ * than those turns is left to compact. A turn's start never falls between a tool call and its result, which are always
+ * an assistant message and the user message after it.
+ */
+export function compactionCut(messages: MessageParam[], keep: number): number {
+  const starts = messages.flatMap((message, m) => (isAsked(message) && !(m > 0 && isAsked(messages[m - 1]!)) ? [m] : []));
+  // A summary opens the run of the person's messages after it, so a conversation that is a summary and the kept turns
+  // has nothing more to compact.
+  return starts.at(-keep) ?? 0;
+}
+
+/**
+ * Compacts `messages` in place: a model call writes a summary of everything before the latest `keep` turns, and the
+ * summary takes their place. What the call took is returned, for the turn's usage, with `ok` false and a reason when it
+ * gave no summary, in which case the conversation is left exactly as it was: nothing is lost either way.
+ */
+export async function compact(
+  messages: MessageParam[],
+  keep: number,
+  call: Call,
+  signal: AbortSignal,
+  failure: (error: unknown) => string,
+): Promise<{ ok: true; tokens: Tokens; calls: number } | { ok: false; reason: string; tokens: Tokens; calls: number }> {
+  const cut = compactionCut(messages, keep);
+  if (!cut) return { ok: false, reason: 'There is nothing to compact yet.', tokens: NO_TOKENS, calls: 0 };
+  const older = pruneStills(messages.slice(0, cut));
+  let reply: Awaited<ReturnType<Call>>;
+  try {
+    reply = await call([...older, { role: 'user', content: [{ type: 'text', text: SUMMARY_ASK }] }], () => {}, signal);
+  } catch (error) {
+    return { ok: false, reason: signal.aborted ? 'Stopped.' : failure(error), tokens: NO_TOKENS, calls: 0 };
+  }
+  const tokens = messageTokens(reply.usage);
+  const summary = reply.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n').trim();
+  if (reply.stop_reason !== 'end_turn' || reply.content.some((b) => b.type === 'tool_use') || !summary)
+    return { ok: false, reason: 'The model did not write a summary.', tokens, calls: 1 };
+  if (signal.aborted) return { ok: false, reason: 'Stopped.', tokens, calls: 1 };
+  messages.splice(0, cut, { role: 'user', content: [{ type: 'text', text: `${SUMMARY_TAG}\nA summary of the conversation before this point, which it replaces:\n\n${summary}` }] });
+  return { ok: true, tokens, calls: 1 };
 }
 
 /** The question an ask_person call puts, or nothing for any other call or one that does not read. */

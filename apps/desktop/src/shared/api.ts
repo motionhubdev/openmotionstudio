@@ -291,6 +291,8 @@ export interface Agents {
   current: AgentKind;
   harnesses: HarnessView[];
   settings: AgentSettings;
+  /** Whether the project's agent compacts its conversation on request, so the panel offers Compress. */
+  compact: boolean;
 }
 
 export interface ProviderView {
@@ -960,6 +962,11 @@ export interface StudioApi {
    * runs, and the words should wait for the turn's end.
    */
   steerAgent(text: string): Promise<boolean>;
+  /**
+   * Compacts the conversation the project's agent holds, as a turn of its own, between turns: a summary takes the place
+   * of its older turns in what the agent reads, and the panel keeps every item. Resolves when that turn ends.
+   */
+  compactConversation(): Promise<{ ok: boolean }>;
   /** The open project's turns added up, from its usage log (.oms/usage.jsonl). */
   projectUsage(): Promise<UsageTotals>;
   /** Starts a new conversation, keeping the one before among the project's past conversations. */
@@ -1117,6 +1124,7 @@ export const CHANNELS = {
   sendMessage: 'agent:send',
   stopAgent: 'agent:stop',
   steerAgent: 'agent:steer',
+  compactConversation: 'agent:compact',
   clearConversation: 'agent:clear',
   pastConversations: 'conversations:past',
   pastConversation: 'conversations:past-one',

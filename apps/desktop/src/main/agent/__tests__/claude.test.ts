@@ -148,6 +148,12 @@ describe('a Claude Code session', () => {
     ]);
   });
 
+  it('is not offered Compress: its /compact would come through --disable-slash-commands', () => {
+    const adapter = new ClaudeAdapter(agentPlugin('claude')!, { command: process.execPath, prefix: [] }, '/project');
+    expect(adapter.caps).toEqual({ steer: true, compact: false });
+    expect(claudeArgs('S', 'http://127.0.0.1:1/mcp', { id: 'x', resume: false }, DEFAULTS)).toContain('--disable-slash-commands');
+  });
+
   it('says plainly when Claude Code is not signed in', () => {
     expect(resultNotice({ type: 'result', is_error: false })).toBeUndefined();
     expect(resultNotice({ type: 'result', is_error: true, result: 'Not logged in. Please run /login' })).toMatchObject({

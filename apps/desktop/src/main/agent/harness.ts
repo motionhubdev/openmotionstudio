@@ -34,6 +34,8 @@ export interface Launch {
 export interface AgentCaps {
   /** It takes the person's message while a turn runs. */
   steer: boolean;
+  /** It compacts its conversation when the person asks (`AgentSession.compact`). */
+  compact: boolean;
 }
 
 /** How an agent's turn ended, and what it took. */
@@ -43,13 +45,15 @@ export interface TurnOutcome {
   spent: Spent;
   /** The native session the turn went on in, when it had to open a new one mid-turn (Claude Code's lost resume). */
   thread?: string;
+  /** Why the agent's compaction at the turn's start failed, when the turn ended with a notice of its own to say. */
+  compaction?: string;
 }
 
 /**
  * The divider shown where an agent compacted its own conversation: the Studio's words, in English here and translated
  * by the panel (`translations.ts`).
  */
-export const COMPACTED: AgentEvent = { type: 'marker', marker: 'compacted', text: 'The conversation was compacted to fit the model’s context.' };
+export const COMPACTED: Extract<AgentEvent, { type: 'marker' }> = { type: 'marker', marker: 'compacted', text: 'The conversation was compacted to fit the model’s context.' };
 
 /**
  * The divider shown where an agent lost its native session and started a new one with the handoff (film.ts): the
@@ -91,6 +95,12 @@ export interface AgentSession {
     signal: AbortSignal,
     ask: (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>,
   ): Promise<TurnOutcome>;
+  /**
+   * Compacts the agent's conversation now, as a turn of its own with no message, where `caps.compact` says it can (an
+   * agent that never can has none): what it did out through `emit`, a `compacted` marker among it. Never throws: a
+   * failure ends it with a notice, and leaves the conversation as it was.
+   */
+  compact?(emit: (event: AgentEvent) => void, signal: AbortSignal): Promise<TurnOutcome>;
   /** Sends the person's message into the running turn; false when it cannot, so the message waits for the next. */
   steer(content: Anthropic.Beta.BetaContentBlockParam[]): boolean;
   close(): void;

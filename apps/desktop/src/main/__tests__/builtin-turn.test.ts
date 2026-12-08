@@ -136,6 +136,63 @@ it('takes words mid-turn into the built-in agent’s next step, keeps them, and 
   await workspace.close();
 });
 
+it('runs Compress on the built-in agent: a summary in place of the older turns in its native session, its divider kept with every item', async () => {
+  const window = { webContents: { send: vi.fn() }, isDestroyed: () => false, isFocused: () => true, isMinimized: () => false, isVisible: () => true, focus: vi.fn(), setTitle: vi.fn() };
+  const workspace = createWorkspace(window as never, vi.fn());
+  await workspace.open(projectAt(project));
+  // The project's conversation holds the first test's turn; one more, then Compress.
+  const calls: MessageParam[][] = [];
+  mocks.calling = async (messages) => {
+    calls.push(messages);
+    return reply([{ type: 'text', text: calls.length === 1 ? 'Faded.' : 'The film was made, blue.' }]);
+  };
+  expect(((await workspace.handlers.get(CHANNELS.agents)!({} as never)) as { compact: boolean }).compact).toBe(true);
+  expect(await workspace.handlers.get(CHANNELS.sendMessage)!({} as never, 'Now fade it in', [], [], 1)).toEqual({ ok: true });
+  const before = JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8')).items as ChatItem[];
+  expect(await workspace.handlers.get(CHANNELS.compactConversation)!({} as never)).toEqual({ ok: true });
+  expect(calls).toHaveLength(2);
+  const kept = JSON.parse(await readFile(join(project, '.oms', 'native-session.json'), 'utf8')) as MessageParam[];
+  // The summary, then the latest turn as it was.
+  expect(kept).toHaveLength(3);
+  expect(JSON.stringify(kept[0])).toContain('The film was made, blue.');
+  expect(kept.slice(1)).toEqual([
+    { role: 'user', content: [{ type: 'text', text: 'Now fade it in' }] },
+    expect.objectContaining({ role: 'assistant' }),
+  ]);
+  const events = window.webContents.send.mock.calls.filter(([channel]) => channel === EVENTS.agent).map(([, event]) => event as AgentEvent);
+  const compacted = events.slice(events.findLastIndex((e) => e.type === 'end' && e !== events.at(-1)) + 1);
+  expect(compacted.map((e) => e.type)).toEqual(['marker', 'end']);
+  expect(compacted.at(-1)).toMatchObject({ usage: { input: 40, cacheRead: 2000, calls: 1 } });
+  // The panel keeps every item, the divider after them, through applyEvent into .oms/agent.json.
+  const items = JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8')).items as ChatItem[];
+  expect(items.slice(0, before.length)).toEqual(before);
+  expect(items.slice(before.length)).toEqual([{ kind: 'marker', marker: 'compacted', text: 'The conversation was compacted to fit the model’s context.' }]);
+  expect(await workspace.handlers.get(CHANNELS.conversation)!({} as never)).toEqual(items);
+  await workspace.close();
+});
+
+it('says a compaction that failed in a turn that ended with its own notice beside it, in the end event', async () => {
+  const window = { webContents: { send: vi.fn() }, isDestroyed: () => false, isFocused: () => true, isMinimized: () => false, isVisible: () => true, focus: vi.fn(), setTitle: vi.fn() };
+  const workspace = createWorkspace(window as never, vi.fn());
+  await workspace.open(projectAt(project));
+  let calls = 0;
+  // A turn that fills most of the model's 1,000,000-token window, then one whose summary fails and is cut off itself.
+  mocks.calling = async () => {
+    calls++;
+    if (calls === 1) return { ...reply([{ type: 'text', text: 'Long.' }]), usage: { input_tokens: 10, cache_read_input_tokens: 800_000 } } as unknown as Message;
+    if (calls === 2) throw new Error('overloaded');
+    return reply([{ type: 'text', text: 'Half a' }], 'max_tokens');
+  };
+  expect(await workspace.handlers.get(CHANNELS.sendMessage)!({} as never, 'A long one', [], [], 1)).toEqual({ ok: true });
+  expect(await workspace.handlers.get(CHANNELS.sendMessage)!({} as never, 'And then', [], [], 1)).toEqual({ ok: false });
+  expect(calls).toBe(3);
+  const events = window.webContents.send.mock.calls.filter(([channel]) => channel === EVENTS.agent).map(([, event]) => event as AgentEvent);
+  const end = events.findLast((e): e is Extract<AgentEvent, { type: 'end' }> => e.type === 'end')!;
+  expect(end.notice).toEqual({ text: 'The reply was cut off at its length limit.', error: true });
+  expect(end.unsaved).toEqual([expect.stringMatching(/^The conversation could not be compacted: .*overloaded.* It goes on as it was\.$/)]);
+  await workspace.close();
+});
+
 describe('one visible conversation for every agent', () => {
   const window = () => ({ webContents: { send: vi.fn() }, isDestroyed: () => false, isFocused: () => true, isMinimized: () => false, isVisible: () => true, focus: vi.fn(), setTitle: vi.fn() });
   const workspaces: ReturnType<typeof createWorkspace>[] = [];
@@ -216,6 +273,50 @@ describe('one visible conversation for every agent', () => {
       'marker:Now talking to Codex.', 'user:Hello Codex', 'marker:Now talking to the built-in agent.', 'user:Hello again',
       'marker:Now talking to Codex.', 'user:Back to you',
     ]);
+  });
+
+  it('takes a compacted native session for what it is: never lost, so no handoff and no recovered divider', async () => {
+    let calls = 0;
+    mocks.calling = async () => {
+      calls++;
+      // The third call is Compress's summary; every other answers.
+      return reply([{ type: 'text', text: calls === 3 ? 'Earlier: a film, then brighter.' : `Answer ${calls}.` }]);
+    };
+    const workspace = await opened();
+    await call(workspace, CHANNELS.sendMessage, 'Make a film', [], [], 1);
+    await call(workspace, CHANNELS.sendMessage, 'Brighter', [], [], 1);
+    expect(await call(workspace, CHANNELS.compactConversation)).toEqual({ ok: true });
+    await call(workspace, CHANNELS.sendMessage, 'Slower', [], [], 1);
+    const native = (await onDisk('native-session.json')) as MessageParam[];
+    expect(JSON.stringify(native[0])).toContain('Earlier: a film, then brighter.');
+    expect(JSON.stringify(native)).not.toContain('<handoff>');
+    expect(native.at(-2)).toEqual({ role: 'user', content: [{ type: 'text', text: 'Slower' }] });
+    expect(kinds(await shown(workspace)).filter((k) => k.startsWith('marker'))).toEqual(['marker:The conversation was compacted to fit the model’s context.']);
+  });
+
+  it('undoes a built-in turn that began with a handoff back to before its message, as the native session holds it', async () => {
+    const workspace = await opened();
+    await call(workspace, CHANNELS.useAgent, 'codex');
+    await call(workspace, CHANNELS.sendMessage, 'Hello Codex', [], [], 1);
+    await call(workspace, CHANNELS.useAgent, 'built-in');
+    let calls = 0;
+    mocks.calling = async () =>
+      ++calls === 1
+        ? reply([{ type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'note.txt', content: 'hi' } }], 'tool_use')
+        : reply([{ type: 'text', text: 'Written.' }]);
+    // Opened again with a window whose events the test reads.
+    const w = window();
+    const sent = createWorkspace(w as never, vi.fn());
+    workspaces.push(sent);
+    await workspace.close();
+    await sent.open(projectAt(dir));
+    expect(await call(sent, CHANNELS.sendMessage, 'Write a note', [], [], 1)).toEqual({ ok: true });
+    // The message as the native session holds it: the handoff first, then the words.
+    expect(JSON.stringify((await onDisk('native-session.json'))[0])).toContain('<handoff>');
+    const end = w.webContents.send.mock.calls.map(([, e]) => e as AgentEvent).findLast((e) => e.type === 'end') as Extract<AgentEvent, { type: 'end' }>;
+    expect(end.checkpoint).toBeTruthy();
+    expect(await call(sent, CHANNELS.undoTurn, end.checkpoint)).toEqual({ text: 'Write a note' });
+    expect(await onDisk('native-session.json')).toEqual([]);
   });
 
   it.each(['built-in', 'codex'])('sets the conversation aside on New conversation with %s, and clears its native session', async (kind) => {

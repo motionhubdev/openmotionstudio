@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — The built-in agent compacts a long conversation, and Compress asks any agent that can
+
+- **What:** When the built-in agent's last model call filled three quarters of the model's context window (where the Studio knows the window), its next turn starts by having the model summarise everything before the latest turn; the summary takes the place of those turns in what the model reads and in `.oms/native-session.json`, while the conversation you see keeps every item, and a divider says the conversation was compacted. Tool calls always stay with their results. A summary that fails changes nothing, and the turn's end says so, beside the turn's own notice when it has one. The summary's call counts in the turn's usage. A new Compress button in the assistant's head, beside the context meter, compacts now, as a turn of its own: the built-in agent keeps the latest turn; Codex compacts its thread (`thread/compact/start`); an ACP agent is offered it only where it lists a `compact` command. Claude Code is not offered it, since the Studio starts it with its commands turned off; it still compacts on its own.
+- **Why:** A long conversation with the built-in agent ran out of the model's window; the person's own agents compact by themselves but could not be asked to.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/tech/agent-harness.md`, `docs/tech/architecture.md`, `docs/design.md`, `apps/desktop/src/main/agent/loop.ts`, `apps/desktop/src/main/agent/builtin.ts`, `apps/desktop/src/main/agent/codex.ts`, `apps/desktop/src/main/agent/acp.ts`, `apps/desktop/src/main/workspace.ts`, `apps/desktop/src/renderer/src/assistant.tsx`.
+
 ## 2026-12-08 — An agent that lost its session picks up the film
 
 - **What:** When the next message opens a new session for an agent while the conversation already has turns (Claude Code cannot resume its session, Codex its thread, an ACP agent such as Kimi Code its session; or the built-in agent's own conversation is empty), the agent is given a short handoff from the project before your message: `film.md`'s start, your latest request, the plan as it last stood, the question your message answers, and the paths of the film, the assets it uses and the latest export. A divider says "<agent> started a new session; it was given the film, the latest request and the plan." An ACP agent's old line saying it does not remember what was said is gone. A session that resumes is given nothing. New conversation now also ends the agent's process, so Claude Code no longer goes on in the session it set aside.

@@ -379,12 +379,14 @@ export function approvalFor(
 
 /**
  * Runs one turn on the project's thread: the person's input in, Codex's work out as the panel's events, until Codex
- * says the turn completed. Stopping interrupts the turn. Never throws: a failure ends the turn with a notice.
+ * says the turn completed. With no input, the turn is the thread's compaction on request (`thread/compact/start`),
+ * which Codex runs as a turn of its own, its `contextCompaction` item the divider. Stopping interrupts the turn.
+ * Never throws: a failure ends the turn with a notice.
  */
 export async function codexTurn(
   server: AppServer,
   thread: string,
-  input: Params[],
+  input: Params[] | null,
   choice: { model: string; effort?: string },
   emit: (event: AgentEvent) => void,
   signal: AbortSignal,
@@ -402,7 +404,11 @@ export async function codexTurn(
   const over = new Promise<Notice | undefined>((done) => (finished = done));
   const stop = server.on((method, params) => {
     if (params.threadId !== undefined && params.threadId !== thread) return;
-    if (method === 'turn/started') turnId = (params.turn as { id?: string } | undefined)?.id ?? turnId;
+    if (method === 'turn/started') {
+      turnId = (params.turn as { id?: string } | undefined)?.id ?? turnId;
+      // A compaction stopped before Codex named its turn is stopped now.
+      if (signal.aborted) interrupt();
+    }
     if (method === 'thread/tokenUsage/updated' && (!turnId || params.turnId === turnId)) {
       const usage = params.tokenUsage as { last?: { inputTokens?: unknown }; modelContextWindow?: unknown } | undefined;
       spent = addSpent(spent, { tokens: codexTokens(usage?.last), calls: 1 });
@@ -424,17 +430,22 @@ export async function codexTurn(
     const decided = approvalFor(method, params, changing.get(String(params.itemId)) ?? [], place, relayed);
     return 'ask' in decided ? decided.answer(await ask(decided.ask)) : decided.answer;
   };
-  const interrupt = () => {
+  function interrupt(): void {
     if (!turnId) return;
     server
       .request('turn/interrupt', { threadId: thread, turnId })
       .catch((error: unknown) => emit({ type: 'text', text: `\n\n*Codex did not stop: ${error instanceof Error ? error.message : String(error)}*\n\n` }));
-  };
+  }
   signal.addEventListener('abort', interrupt);
   let notice: Notice | undefined;
   try {
-    const started = await server.request<{ turn: { id: string } }>('turn/start', { threadId: thread, input, ...choice });
-    turnId = started.turn.id;
+    if (input) {
+      const started = await server.request<{ turn: { id: string } }>('turn/start', { threadId: thread, input, ...choice });
+      turnId = started.turn.id;
+    } else {
+      // Answered at once with nothing; the turn it runs is named by its `turn/started`.
+      await server.request('thread/compact/start', { threadId: thread });
+    }
     if (signal.aborted) interrupt();
     notice = await Promise.race([
       over,
@@ -456,7 +467,7 @@ export async function codexTurn(
  * from their settings, their own Codex configuration (`config/read`) and the models Codex lists.
  */
 export class CodexAdapter implements OutsideSession {
-  readonly caps = { steer: false };
+  readonly caps = { steer: false, compact: true };
   /** The app-server, once started: the Studio asks it whether the person is signed in, and signs them in through it. */
   server?: AppServer;
   private opened?: { thread: string; choice: { model: string; effort?: string }; relayed: string[]; handoff?: string };
@@ -494,6 +505,13 @@ export class CodexAdapter implements OutsideSession {
   ): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
     const { thread, choice, relayed, handoff } = this.opened!;
     return codexTurn(this.server!, thread, codexInput(withHandoff(content, handoff)), choice, emit, signal, ask, this.place, relayed);
+  }
+
+  /** The thread compacted by Codex, on request (`thread/compact/start`), as a turn of its own. */
+  compact(emit: (event: AgentEvent) => void, signal: AbortSignal): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
+    const { thread, choice, relayed } = this.opened!;
+    // It asks nothing: no card can come of it.
+    return codexTurn(this.server!, thread, null, choice, emit, signal, async () => 'deny', this.place, relayed);
   }
 
   steer(): boolean {

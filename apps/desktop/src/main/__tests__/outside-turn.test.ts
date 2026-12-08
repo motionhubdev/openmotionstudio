@@ -22,6 +22,9 @@ const mocks = vi.hoisted(() => ({
   answered: [] as string[],
   /** What the agent reports during its turn, before its work. */
   events: [] as unknown[],
+  /** Whether the agent compacts on request, and how many times it was asked to. */
+  compact: true,
+  compacted: 0,
 }));
 vi.mock('electron', () => ({
   app: { getPath: () => mocks.root, getVersion: () => '0.0.0' },
@@ -49,7 +52,9 @@ vi.mock('../agent/studio-mcp', () => ({
 vi.mock('../agent/codex', async (original) => ({
   ...(await original<typeof import('../agent/codex')>()),
   CodexAdapter: class {
-    readonly caps = { steer: mocks.steer };
+    get caps() {
+      return { steer: mocks.steer, compact: mocks.compact };
+    }
     constructor(_launch: unknown, _dir: string, _version: string, private readonly place: (path: string) => string) {}
     async open() {
       return 'thread';
@@ -59,6 +64,11 @@ vi.mock('../agent/codex', async (original) => ({
       if (mocks.asking) mocks.answered.push(await ask(mocks.asking));
       await mocks.turn(this.place('.'));
       return { ...mocks.outcome, spent: { tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 }, calls: 1 } };
+    }
+    async compact(emit: (event: unknown) => void) {
+      mocks.compacted++;
+      emit({ type: 'marker', marker: 'compacted', text: 'The conversation was compacted to fit the model’s context.' });
+      return { ok: true, spent: { tokens: { input: 900, cacheRead: 0, cacheWrite: 0, output: 30, reasoning: 0 }, calls: 1 } };
     }
     steer(content: unknown) {
       mocks.steered.push(content);
@@ -102,6 +112,8 @@ afterEach(async () => {
   mocks.asking = null;
   mocks.answered = [];
   mocks.events = [];
+  mocks.compact = true;
+  mocks.compacted = 0;
   vi.restoreAllMocks();
 });
 
@@ -237,4 +249,36 @@ it("keeps an outside agent's last plan of the turn and its dividers with the con
     { kind: 'marker', marker: 'compacted', text: 'Earlier turns were summarised to make room.' },
   ]);
   expect((await state.handlers.get(CHANNELS.conversation)!({} as never)) as unknown[]).toEqual(expect.arrayContaining(turn));
+});
+
+it('runs Compress on an outside agent as a turn of its own: its divider kept, no message, finished once', async () => {
+  const window = windowStub();
+  const state = createWorkspace(window as never, vi.fn());
+  workspaces.push(state);
+  await state.open(projectAt(project));
+  const before: unknown[] = JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8')).items;
+  expect(await state.handlers.get(CHANNELS.compactConversation)!({} as never)).toEqual({ ok: true });
+  expect(mocks.compacted).toBe(1);
+  const kept: unknown[] = JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8')).items;
+  // Every item before stays; the divider follows them, with no message of the person's.
+  expect(kept.slice(0, before.length)).toEqual(before);
+  expect(kept.slice(before.length)).toEqual([{ kind: 'marker', marker: 'compacted', text: 'The conversation was compacted to fit the model’s context.' }]);
+  const [end, ...more] = ends(window);
+  expect(more).toEqual([]);
+  expect(end).toMatchObject({ usage: { input: 900, output: 30, calls: 1 } });
+  expect(end!.notice).toBeUndefined();
+});
+
+it('says an outside agent that cannot compact on request cannot, and asks it nothing', async () => {
+  const window = windowStub();
+  const state = createWorkspace(window as never, vi.fn());
+  workspaces.push(state);
+  await state.open(projectAt(project));
+  // Its session made, by a turn, says it cannot (an ACP agent with no compact command).
+  expect(await state.handlers.get(CHANNELS.sendMessage)!({} as never, 'Hello', [], [], 1)).toEqual({ ok: true });
+  mocks.compact = false;
+  expect(((await state.handlers.get(CHANNELS.agents)!({} as never)) as { compact: boolean }).compact).toBe(false);
+  expect(await state.handlers.get(CHANNELS.compactConversation)!({} as never)).toEqual({ ok: false });
+  expect(mocks.compacted).toBe(0);
+  expect(ends(window).at(-1)).toMatchObject({ notice: { text: 'Codex cannot compact its conversation on request.', error: true } });
 });

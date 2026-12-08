@@ -12,7 +12,7 @@ import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
 import type { AgentChoice, AgentEvent, AgentModel, Approval, ApprovalAnswer, NoticeNeed } from '../../shared/api';
 import { NO_TOKENS, type Spent } from '../usage';
 import type { Place } from './codex';
-import { AgentProblem, type Launch, type Opening, type OutsideSession, agentEnv, planStatus, recovered, relayedServers, trustedFolder, withHandoff } from './harness';
+import { type AgentCaps, AgentProblem, COMPACTED, type Launch, type Opening, type OutsideSession, agentEnv, planStatus, recovered, relayedServers, trustedFolder, withHandoff } from './harness';
 import { moment, question, summary } from './loop';
 import { type Params, Refused, RpcChild, RpcError } from './rpc';
 import { RELAY_TOOLS, STUDIO_TOOLS } from './studio-mcp';
@@ -546,12 +546,14 @@ export class AcpAgent {
     ask: (approval: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>,
     place: (path: string) => Place,
     relayed: RelayedTool[] = [],
+    /** The one command of the agent's own the Studio sends this turn, as its Compress does `compact`. */
+    allowed?: string,
   ): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
     const name = this.plugin.name;
     const spent: Spent = { tokens: NO_TOKENS, calls: 0, ...(this.choosing.current.model ? { model: this.choosing.current.model } : {}) };
     const words = content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n');
     const command = agentCommand(words, this.commands);
-    if (command) return { ok: false, notice: { text: `The Studio does not send ${name}'s own commands, such as /${command}. Say what you want in words.`, error: true }, spent };
+    if (command && command !== allowed) return { ok: false, notice: { text: `The Studio does not send ${name}'s own commands, such as /${command}. Say what you want in words.`, error: true }, spent };
     const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), place, relayed, plans: 0 };
     const listener = (update: Params) => {
       for (const event of translateAcp(update, reading)) emit(event);
@@ -592,7 +594,7 @@ export class AcpAgent {
       notice = stopNotice(result.stopReason, name);
       // A turn that ends having said and done nothing is one the agent could not run: a lapsed sign-in, most often,
       // which some agents only write to their own log.
-      if (!notice && !reading.heard && result.stopReason !== 'cancelled' && !signal.aborted)
+      if (!notice && !reading.heard && !command && result.stopReason !== 'cancelled' && !signal.aborted)
         notice = { text: `${name} ended the turn without a word. If its sign-in has lapsed, run \`${this.plugin.signIn}\` in a terminal, then send again.`, error: true, need: 'sign-in' };
     } catch (error) {
       notice = signal.aborted ? undefined : { text: error instanceof Error ? error.message : String(error), error: true };
@@ -618,8 +620,12 @@ export class AcpAgent {
  * (ADR 0032); and run on the person's model and effort.
  */
 export class AcpAdapter implements OutsideSession {
-  readonly caps = { steer: false };
   private agent?: AcpAgent;
+
+  /** Compress is offered only where the agent lists a `compact` command of its own in the session open now. */
+  get caps(): AgentCaps {
+    return { steer: false, compact: !!this.agent?.commands.has('compact') };
+  }
   private opened?: { agent: AcpAgent; relayed: RelayedTool[]; handoff?: string };
 
   constructor(
@@ -668,6 +674,17 @@ export class AcpAdapter implements OutsideSession {
   ): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
     const { agent, relayed, handoff } = this.opened!;
     return agent.turn(withHandoff(content, handoff), emit, signal, ask, this.place, relayed);
+  }
+
+  /**
+   * The session compacted by the agent's own `/compact`, where it lists one. ACP reports no compaction, so the divider
+   * is the Studio's, once the agent ran the command without a failure.
+   */
+  async compact(emit: (event: AgentEvent) => void, signal: AbortSignal): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
+    const { agent, relayed } = this.opened!;
+    const outcome = await agent.turn([{ type: 'text', text: '/compact' }], emit, signal, async () => 'deny', this.place, relayed, 'compact');
+    if (outcome.ok) emit(COMPACTED);
+    return outcome;
   }
 
   steer(): boolean {

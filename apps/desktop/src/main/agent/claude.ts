@@ -244,7 +244,11 @@ export const CLAUDE_LOST = /No conversation found with session ID/i;
  * Claude Code cannot make (CLAUDE_LOST) starts a new session in the same turn, given the handoff (harness.ts Opening).
  */
 export class ClaudeAdapter implements OutsideSession {
-  readonly caps = { steer: true };
+  /**
+   * No Compress: its `/compact` would come through `--disable-slash-commands`, which keeps the person's own commands
+   * out (ADR 0008) and may take the built-in ones with it, to reach the model as words.
+   */
+  readonly caps = { steer: true, compact: false };
   private session?: ClaudeSession;
   /** What the running process was started with. */
   private startedWith?: string;
