@@ -46,7 +46,7 @@ import { type McpUser, mcpOutcome, mcpServers, modelTools, saveLink, useMcpTool 
 import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
 import { AgentProblem, type Found, claudeSignedIn, findAgent, trustedFolder } from './agent/harness';
-import { ClaudeSession, claudeArgs, newClaudeSession } from './agent/claude';
+import { ClaudeSession, claudeApproval, claudeArgs, newClaudeSession } from './agent/claude';
 import { AcpAgent, type FileService } from './agent/acp';
 import { Refused } from './agent/rpc';
 import type { AgentManifest } from '../../../../plugins/sdk/plugin';
@@ -55,7 +55,7 @@ import { markedMessage, readMarks } from './agent/marks';
 import { type MessageParam, caller, failure } from './agent/model';
 import { seesPicture, serviceModels, testProvider } from './agent/test-connection';
 import { TOOLS, type ToolContext, projectPath } from './agent/tools';
-import { findSandbox } from './agent/shell';
+import { findSandbox, protectedPaths } from './agent/shell';
 import type { BuildContext } from 'esbuild';
 import { exportFrames, renderStages, sceneStills, type Stage } from './film/capture';
 import { drawPath, openChromeStage, studioChrome } from './film/chrome';
@@ -789,6 +789,14 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           call: (tool, args, callSignal, onProgress) => useMcpTool(mcpServers(), mcpUser(state, dir, name), tool, args, callSignal, onProgress),
           ...(agentPlugin(agent.kind)?.mcpTimeout ? { limit: agentPlugin(agent.kind)!.mcpTimeout! * 1000 } : {}),
         },
+        // Claude Code asks leave here (ADR 0038): answered at once, or on a card through the turn running when it comes.
+        async (asked) => {
+          const servers = String(asked.tool_name ?? '').startsWith('mcp__') ? [...new Set((await mcpServers().tools()).map((t) => t.server))] : [];
+          const decided = claudeApproval(asked, (path) => placeIn(dir, path), servers);
+          if (!('ask' in decided)) return decided.answer;
+          if (!state.ask) return { behavior: 'deny', message: 'No turn is running, so the person cannot be asked.' };
+          return decided.answer(await state.ask(decided.ask));
+        },
       );
       const studioUrl = state.studioMcp.url;
       // The agent, started for the project if it is not: its session, and how a turn of it runs.
@@ -808,7 +816,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (!state.claude) {
           const resume = !!agent.thread;
           agent.thread ??= newClaudeSession();
-          const session = new ClaudeSession(found, dir, claudeArgs(skill, studioUrl, { id: agent.thread, resume }, settings, relayed));
+          // Its commands write none of what the Studio keeps: the same folders the built-in agent's shell protects.
+          const session = new ClaudeSession(found, dir, claudeArgs(skill, studioUrl, { id: agent.thread, resume }, settings, relayed, await protectedPaths(dir)));
           state.claude = session;
           state.claudeSettings = savedSettings;
           // A session that ends (Stop, or Claude Code's own exit) is started again, resumed, for the next message.

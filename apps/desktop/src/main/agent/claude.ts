@@ -2,17 +2,22 @@
 // project, started in its folder, each message a JSON line on its stdin and each event a JSON line on its stdout,
 // until a `result` ends the turn. It runs with the Studio's settings alone: no setting sources (so none of the
 // person's hooks, settings or project instructions), the Studio's MCP server as its only one, the film's skill
-// appended to its system prompt, and a fixed set of tools: reading, searching, editing and writing files, and the
-// Studio's. It has no shell or web tool, since a headless Claude Code cannot stop to ask (ADR 0008). Stop ends the
-// process; the next message resumes the session. Nothing of the person's sign-in passes through here.
+// appended to its system prompt, and a fixed set of tools: reading, searching, editing and writing files, its shell,
+// and the Studio's. What needs leave is asked through the Studio (ADR 0038): Claude Code calls the Studio's permission
+// tool, which answers at once (an edit in the project, a protected path refused) or puts a card to the person. Its
+// commands run in its own sandbox where the platform has one. It has no web tool. Stop ends the process; the next
+// message resumes the session. Nothing of the person's sign-in passes through here.
 
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { AgentChoice, AgentEvent, NoticeNeed } from '../../shared/api';
+import type { Approval, ApprovalAnswer } from '../../shared/api';
+import type { Place } from './codex';
 import { type Launch, claudeEnv } from './harness';
 import { moment, question, summary } from './loop';
 import { NO_TOKENS, type Spent, addSpent, claudeResult } from '../usage';
+import { PERMISSION_PATH } from './studio-mcp';
 
 /** How long one Studio tool call may take, for Claude Code (MCP_TOOL_TIMEOUT). */
 const TOOL_MS = 30 * 60_000;
@@ -21,8 +26,28 @@ const TOOL_MS = 30 * 60_000;
 export const CLAUDE_STUDIO_SERVER = 'open_motion_studio';
 const STUDIO_PREFIX = `mcp__${CLAUDE_STUDIO_SERVER}__`;
 
-/** Claude Code's own tools a session gets: files in the project, read and written; no shell, no web. */
-export const CLAUDE_TOOLS = ['Read', 'Glob', 'Grep', 'Edit', 'Write'];
+/** Claude Code's own tools a session gets: files in the project, read and written, and its shell; no web. */
+export const CLAUDE_TOOLS = ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash'];
+
+/** Those of its tools that run without asking: reading and searching. An edit or a command asks the Studio first. */
+const CLAUDE_UNASKED = ['Read', 'Glob', 'Grep'];
+
+/**
+ * The MCP server Claude Code asks for leave through (`--permission-prompt-tool`), at its own path beside the Studio's,
+ * so no other agent is offered it, and its one tool.
+ */
+export const CLAUDE_PERMISSION_SERVER = 'open_motion_studio_permission';
+export const CLAUDE_PERMISSION_TOOL = 'approve';
+
+/**
+ * Claude Code's settings for a session, given inline, since it reads no settings file (ADR 0038): its commands in its
+ * own sandbox (macOS, Linux and WSL2; none on Windows), run without asking while they stay in it and writing into none
+ * of `keep`, the folders of the project the Studio keeps, by their whole paths; a command that has to leave the sandbox
+ * asks through the Studio.
+ */
+export function claudeSettings(keep: string[]): object {
+  return { sandbox: { enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: true, filesystem: { denyWrite: keep } } };
+}
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
 type Notice = { text: string; error: boolean; need?: NoticeNeed };
@@ -31,9 +56,17 @@ type Event = { type: string; subtype?: string; [key: string]: unknown };
 /**
  * The arguments a session starts with: the Studio's settings alone, how the person chose to run it (each left out
  * when it is the CLI's own default), and a new session or the one to go on with. Its models are its plugin's
- * (`plugins/agent/claude/oms.json`): Claude Code's aliases, and any full model name.
+ * (`plugins/agent/claude/oms.json`): Claude Code's aliases, and any full model name. `keep` are the folders its
+ * commands may not write (claudeSettings).
  */
-export function claudeArgs(skill: string, studioUrl: string, session: { id: string; resume: boolean }, settings: AgentChoice, relayed: string[] = []): string[] {
+export function claudeArgs(
+  skill: string,
+  studioUrl: string,
+  session: { id: string; resume: boolean },
+  settings: AgentChoice,
+  relayed: string[] = [],
+  keep: string[] = [],
+): string[] {
   return [
     ...(settings.model ? ['--model', settings.model] : []),
     ...(settings.effort ? ['--effort', settings.effort] : []),
@@ -50,18 +83,28 @@ export function claudeArgs(skill: string, studioUrl: string, session: { id: stri
     '--replay-user-messages',
     '--setting-sources',
     '',
+    '--settings',
+    JSON.stringify(claudeSettings(keep)),
     '--strict-mcp-config',
     '--mcp-config',
-    // The Studio's server, and each of the person's MCP servers through it (ADR 0032), by its id.
-    JSON.stringify({ mcpServers: { [CLAUDE_STUDIO_SERVER]: { type: 'http', url: studioUrl }, ...Object.fromEntries(relayed.map((id) => [id, { type: 'http', url: `${studioUrl}/${id}` }])) } }),
+    // The Studio's server, its permission path, and each of the person's MCP servers through it (ADR 0032), by its id.
+    JSON.stringify({
+      mcpServers: {
+        [CLAUDE_STUDIO_SERVER]: { type: 'http', url: studioUrl },
+        [CLAUDE_PERMISSION_SERVER]: { type: 'http', url: `${studioUrl}/${PERMISSION_PATH}` },
+        ...Object.fromEntries(relayed.map((id) => [id, { type: 'http', url: `${studioUrl}/${id}` }])),
+      },
+    }),
     '--disable-slash-commands',
     '--tools',
     CLAUDE_TOOLS.join(','),
     '--allowedTools',
     // A relayed server's tools are allowed here: the Studio asks the person before each call runs.
-    [...CLAUDE_TOOLS, `mcp__${CLAUDE_STUDIO_SERVER}`, ...relayed.map((id) => `mcp__${id}`)].join(','),
+    [...CLAUDE_UNASKED, `mcp__${CLAUDE_STUDIO_SERVER}`, ...relayed.map((id) => `mcp__${id}`)].join(','),
     '--permission-mode',
-    'acceptEdits',
+    'default',
+    '--permission-prompt-tool',
+    `mcp__${CLAUDE_PERMISSION_SERVER}__${CLAUDE_PERMISSION_TOOL}`,
     '--append-system-prompt',
     skill,
     ...(session.resume ? ['--resume', session.id] : ['--session-id', session.id]),
@@ -201,6 +244,8 @@ function asStudioTool(name: string, input: Record<string, unknown>): { name: str
     case 'Glob':
     case 'Grep':
       return { name: 'list_files', summary: `Searching for ${String(input.pattern ?? '')}`.trim() };
+    case 'Bash':
+      return { name: 'run_command', summary: `Running ${String(input.command ?? 'a command').split('\n')[0]!.slice(0, 120)}` };
     default:
       // A tool of one of the person's MCP servers reads as the built-in agent's: its server, then its name.
       return { name, summary: name.startsWith('mcp__') ? name.slice(5).replace('__', ': ') : name };
@@ -272,4 +317,60 @@ export function resultNotice(event: Event): Notice | undefined {
   }
   if (/not logged in/i.test(said)) return { text: 'Claude Code is not signed in. Sign in with `claude auth login`, then send again.', error: true, need: 'sign-in' };
   return { text: said || 'Claude Code could not finish the turn.', error: true };
+}
+
+/** What Claude Code's permission prompt tool is given: the tool it would run and that tool's input. */
+export interface ClaudeAsked {
+  tool_name?: unknown;
+  input?: unknown;
+}
+
+/** What the permission prompt tool answers Claude Code, as the text of its result. */
+export type ClaudeVerdict = { behavior: 'allow'; updatedInput: Record<string, unknown> } | { behavior: 'deny'; message: string };
+
+export const CLAUDE_DENIED = 'The person did not allow this. Do not try it again unless they ask for it.';
+
+/** Tools that change one file, and where each names it. */
+const CLAUDE_EDITS: Record<string, string> = { Edit: 'file_path', Write: 'file_path', MultiEdit: 'file_path', NotebookEdit: 'notebook_path' };
+
+/**
+ * What the Studio answers when Claude Code asks leave for a tool call (ADR 0038): at once, or by asking the person on a
+ * card and answering by what they choose. An edit is let through in the project's writable files and refused without a
+ * card in a protected part of it; one outside the project is asked. A command reaches the Studio only when it would
+ * run outside Claude Code's sandbox (or on Windows, which has none), so it is asked once or denied, never allowed for
+ * the session. The Studio's own tools and the relayed ones are let through: the Studio asks about a relayed call
+ * itself as it runs (ADR 0032).
+ */
+export function claudeApproval(
+  asked: ClaudeAsked,
+  place: (path: string) => Place,
+  relayed: string[] = [],
+): { answer: ClaudeVerdict } | { ask: Omit<Approval, 'id'>; answer(choice: ApprovalAnswer): ClaudeVerdict } {
+  const name = typeof asked.tool_name === 'string' ? asked.tool_name : '';
+  const input = (asked.input && typeof asked.input === 'object' ? asked.input : {}) as Record<string, unknown>;
+  const allow: ClaudeVerdict = { behavior: 'allow', updatedInput: input };
+  const deny = (message = CLAUDE_DENIED): ClaudeVerdict => ({ behavior: 'deny', message });
+  const once = (choice: ApprovalAnswer) => (choice === 'deny' ? deny() : allow);
+  if (name.startsWith(STUDIO_PREFIX) || relayed.some((id) => name.startsWith(`mcp__${id}__`))) return { answer: allow };
+  const field = CLAUDE_EDITS[name];
+  if (field) {
+    const path = typeof input[field] === 'string' ? (input[field] as string) : '';
+    const where = path ? place(path) : 'outside';
+    if (where === 'project') return { answer: allow };
+    if (where === 'protected') return { answer: deny(`${path} is kept by the Studio (.oms/, .git/, node_modules/ or a motion from motionhub) and may not be changed.`) };
+    return { ask: { title: 'Claude Code asks to change a file outside the project', detail: path || JSON.stringify(input).slice(0, 600), choices: ['once', 'deny'] }, answer: once };
+  }
+  if (name === 'Bash') {
+    const command = typeof input.command === 'string' ? input.command : '';
+    const description = typeof input.description === 'string' && input.description ? `\n# ${input.description}` : '';
+    return {
+      ask: {
+        title: input.dangerouslyDisableSandbox === true ? 'Claude Code asks to run a command outside its sandbox' : 'Claude Code asks to run a command',
+        detail: `${command || 'a command'}${description}`,
+        choices: ['once', 'deny'],
+      },
+      answer: once,
+    };
+  }
+  return { ask: { title: `Claude Code asks to use ${name || 'a tool'}`, detail: JSON.stringify(input, null, 1).slice(0, 600), choices: ['once', 'deny'] }, answer: once };
 }

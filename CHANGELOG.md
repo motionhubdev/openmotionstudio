@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-07 — Claude Code runs commands, asking you on the Studio's card
+
+- **What:** Claude Code, driven by the Studio, gets its shell. Its commands run in its own sandbox (macOS, Linux and WSL2) without asking while they stay in it; a command run outside the sandbox (or on Windows), an edit outside the project and any other tool it asks for is a card in the assistant with allow once and deny, never for the session. Edits in the project run as before; edits to `.oms/`, `.git/`, `node_modules/` and motions from motionhub are refused.
+- **Why:** Claude Code could not install a package or run a script in the Studio, which Codex and the ACP agents could; a headless Claude Code can now ask through the Studio.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/adr/0038-claude-code-asks-through-the-studio-and-has-a-shell.md`, `docs/tech/architecture.md`, `apps/desktop/src/main/agent/claude.ts`, `apps/desktop/src/main/agent/studio-mcp.ts`.
+
 ## 2026-12-07 — The built-in agent runs commands, in a sandbox
 
 - **What:** The built-in agent has a `shell` tool for what its other tools cannot do: ffmpeg (the Studio's own comes first on PATH), Python, Blender, ImageMagick. On macOS (Seatbelt) and on Linux with bubblewrap installed, a command runs unasked in a sandbox that writes only in the project (never `.oms/`, `.git/` or a motion from motionhub) and its own temp folder, reaches no network and cannot read your SSH, cloud and agent credentials or the Studio's own data. A command that needs the web asks first on the approval card (allow once, allow its program for this session, deny; never for this session to a shell, an interpreter such as Python or Node, Blender, a package or build runner, or a script in the project); one that needs the whole computer is asked every time (allow once or deny). On Windows, or Linux without bubblewrap, every command asks, once at a time, and the card says it is unsandboxed (on Linux, that installing bubblewrap ends the question). Its output streams under the step; Stop ends it and all it started; the files it changed are in History with the rest of the turn.

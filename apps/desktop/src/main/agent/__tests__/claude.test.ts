@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '../../../shared/api';
-import { CLAUDE_TOOLS, ClaudeSession, claudeArgs, resultNotice, translateClaude, type ClaudeReading } from '../claude';
+import { CLAUDE_DENIED, CLAUDE_TOOLS, ClaudeSession, claudeApproval, claudeArgs, resultNotice, translateClaude, type ClaudeReading } from '../claude';
+import type { Place } from '../codex';
 import { claudeEnv, launchesOf } from '../harness';
 import { agentPlugin } from '../../plugins/registry';
 import { AGENTS_MD_BYTES, filmSkill, skillWithProject } from '../../film/film';
@@ -14,7 +15,7 @@ const DEFAULTS = { model: '', effort: '', fallbackModel: '', budgetUsd: null };
 
 describe('a Claude Code session', () => {
   it('starts with the Studio settings alone: no setting sources, only its MCP server, a fixed set of tools', () => {
-    const args = claudeArgs('THE SKILL', 'http://127.0.0.1:5/mcp/x', { id: 'abc', resume: false }, DEFAULTS);
+    const args = claudeArgs('THE SKILL', 'http://127.0.0.1:5/mcp/x', { id: 'abc', resume: false }, DEFAULTS, [], ['/p/.oms', '/p/.git', '/p/motions/@acme']);
     const after = (flag: string) => args[args.indexOf(flag) + 1];
     for (const flag of ['--model', '--effort', '--fallback-model', '--max-budget-usd']) expect(args).not.toContain(flag);
     expect(args[0]).toBe('-p');
@@ -22,10 +23,23 @@ describe('a Claude Code session', () => {
     expect(after('--output-format')).toBe('stream-json');
     expect(after('--setting-sources')).toBe('');
     expect(args).toContain('--strict-mcp-config');
-    expect(JSON.parse(after('--mcp-config')!)).toEqual({ mcpServers: { open_motion_studio: { type: 'http', url: 'http://127.0.0.1:5/mcp/x' } } });
-    expect(after('--tools')).toBe(CLAUDE_TOOLS.join(','));
-    expect(CLAUDE_TOOLS).not.toContain('Bash');
+    expect(JSON.parse(after('--mcp-config')!)).toEqual({
+      mcpServers: {
+        open_motion_studio: { type: 'http', url: 'http://127.0.0.1:5/mcp/x' },
+        open_motion_studio_permission: { type: 'http', url: 'http://127.0.0.1:5/mcp/x/_permission' },
+      },
+    });
+    expect(after('--tools')).toBe('Read,Glob,Grep,Edit,Write,Bash');
     expect(CLAUDE_TOOLS).not.toContain('WebFetch');
+    expect(CLAUDE_TOOLS).not.toContain('WebSearch');
+    // Reading runs unasked; an edit or a command goes to the Studio's permission tool, in the default mode.
+    expect(after('--allowedTools')).toBe('Read,Glob,Grep,mcp__open_motion_studio');
+    expect(after('--permission-mode')).toBe('default');
+    expect(after('--permission-prompt-tool')).toBe('mcp__open_motion_studio_permission__approve');
+    // Its sandbox, given inline since no settings file is read, writing nowhere the Studio keeps.
+    expect(JSON.parse(after('--settings')!)).toEqual({
+      sandbox: { enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: true, filesystem: { denyWrite: ['/p/.oms', '/p/.git', '/p/motions/@acme'] } },
+    });
     expect(after('--append-system-prompt')).toBe('THE SKILL');
     expect(after('--session-id')).toBe('abc');
     expect(claudeArgs('s', 'u', { id: 'abc', resume: true }, DEFAULTS)).toContain('--resume');
@@ -59,6 +73,7 @@ describe('a Claude Code session', () => {
     const after = (flag: string) => args[args.indexOf(flag) + 1];
     expect(JSON.parse(after('--mcp-config')!).mcpServers).toEqual({
       open_motion_studio: { type: 'http', url: 'http://127.0.0.1:5/mcp/x' },
+      open_motion_studio_permission: { type: 'http', url: 'http://127.0.0.1:5/mcp/x/_permission' },
       exa: { type: 'http', url: 'http://127.0.0.1:5/mcp/x/exa' },
       'my-tools': { type: 'http', url: 'http://127.0.0.1:5/mcp/x/my-tools' },
     });
@@ -205,5 +220,48 @@ describe('a Claude Code session', () => {
     } finally {
       session.close();
     }
+  });
+});
+
+describe('what Claude Code asks leave for (ADR 0038)', () => {
+  const place = (path: string): Place => (path.startsWith('/p/.oms/') || path.startsWith('/p/motions/@') ? 'protected' : path.startsWith('/p/') ? 'project' : 'outside');
+
+  it('lets an edit in the project through, and refuses one in a protected path without a card', () => {
+    expect(claudeApproval({ tool_name: 'Edit', input: { file_path: '/p/film.tsx', old_string: 'a', new_string: 'b' } }, place)).toEqual({
+      answer: { behavior: 'allow', updatedInput: { file_path: '/p/film.tsx', old_string: 'a', new_string: 'b' } },
+    });
+    for (const path of ['/p/.oms/agent.json', '/p/motions/@acme/neon/MOTION.md']) {
+      const decided = claudeApproval({ tool_name: 'Write', input: { file_path: path, content: 'x' } }, place);
+      expect('ask' in decided).toBe(false);
+      expect(decided.answer).toMatchObject({ behavior: 'deny' });
+    }
+  });
+
+  it('puts an edit outside the project on a card, once or deny', () => {
+    const decided = claudeApproval({ tool_name: 'Write', input: { file_path: '/home/me/notes.md', content: 'x' } }, place);
+    if (!('ask' in decided)) throw new Error('Not asked.');
+    expect(decided.ask).toEqual({ title: 'Claude Code asks to change a file outside the project', detail: '/home/me/notes.md', choices: ['once', 'deny'] });
+    expect(decided.answer('once')).toEqual({ behavior: 'allow', updatedInput: { file_path: '/home/me/notes.md', content: 'x' } });
+    expect(decided.answer('deny')).toEqual({ behavior: 'deny', message: CLAUDE_DENIED });
+  });
+
+  it('asks before a command, once or deny only: one reaching the Studio runs outside a sandbox', () => {
+    for (const input of [{ command: 'npm run build', description: 'Build it', dangerouslyDisableSandbox: true }, { command: 'rm tmp.txt' }]) {
+      const decided = claudeApproval({ tool_name: 'Bash', input }, place);
+      if (!('ask' in decided)) throw new Error('Not asked.');
+      expect(decided.ask.choices).toEqual(['once', 'deny']);
+      expect(decided.answer('once')).toEqual({ behavior: 'allow', updatedInput: input });
+      expect(decided.answer('deny')).toEqual({ behavior: 'deny', message: CLAUDE_DENIED });
+    }
+    const outside = claudeApproval({ tool_name: 'Bash', input: { command: 'npm run build', description: 'Build it', dangerouslyDisableSandbox: true } }, place);
+    expect('ask' in outside && outside.ask).toEqual({ title: 'Claude Code asks to run a command outside its sandbox', detail: 'npm run build\n# Build it', choices: ['once', 'deny'] });
+    // Allowed once, the next command is asked again.
+    expect('ask' in claudeApproval({ tool_name: 'Bash', input: { command: 'npm run build' } }, place)).toBe(true);
+  });
+
+  it('lets the Studio’s tools and a relayed server’s through: the Studio asks about a relayed call itself', () => {
+    expect(claudeApproval({ tool_name: 'mcp__open_motion_studio__check', input: {} }, place)).toMatchObject({ answer: { behavior: 'allow' } });
+    expect(claudeApproval({ tool_name: 'mcp__exa__search', input: {} }, place, ['exa'])).toMatchObject({ answer: { behavior: 'allow' } });
+    expect('ask' in claudeApproval({ tool_name: 'WebFetch', input: { url: 'https://x' } }, place)).toBe(true);
   });
 });

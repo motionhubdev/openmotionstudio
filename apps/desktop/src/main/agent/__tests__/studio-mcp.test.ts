@@ -2,6 +2,8 @@ import ffmpegStatic from 'ffmpeg-static';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ToolContext } from '../tools';
 import { HANDOVER_MS, KEEPALIVE_MS, STUDIO_TOOLS, type StudioMcp, answer, mcpContent, startStudioMcp } from '../studio-mcp';
+import { claudeApproval } from '../claude';
+import type { ApprovalAnswer } from '../../../shared/api';
 
 vi.mock('electron', () => ({}));
 
@@ -164,5 +166,60 @@ describe('the person’s MCP servers, relayed (ADR 0032)', () => {
     await rpc(`${url}/exa`, { method: 'notifications/cancelled', params: { requestId: 1 } });
     expect(signals[0]!.aborted).toBe(true);
     expect(await (await running).json()).toMatchObject({ id: 1, error: { message: 'cancelled' } });
+  });
+});
+
+describe('the permission tool Claude Code asks through (ADR 0038)', () => {
+  let server: StudioMcp | undefined;
+  afterEach(() => server?.close());
+  const rpc = (url: string, method: string, params: object = {}, accept = 'application/json') =>
+    fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept }, body: JSON.stringify({ jsonrpc: '2.0', id: 7, method, params }) });
+
+  it('is served at its own path only when given, and lists only approve', async () => {
+    const without = await startStudioMcp(tools, '1.0.0');
+    expect((await rpc(`${without.url}/_permission`, 'tools/list')).status).toBe(404);
+    without.close();
+    server = await startStudioMcp(tools, '1.0.0', undefined, async () => ({ behavior: 'deny', message: 'no' }));
+    const listed = (await (await rpc(`${server.url}/_permission`, 'tools/list')).json()) as { result: { tools: { name: string }[] } };
+    expect(listed.result.tools.map((t) => t.name)).toEqual(['approve']);
+    expect((await fetch(`${server.url}/_permission`, { method: 'POST', headers: { origin: 'https://example.com' }, body: '{}' })).status).toBe(404);
+  });
+
+  it('puts a command on a card and answers Claude Code with the person’s choice, as one text block', async () => {
+    const cards: string[] = [];
+    const choices: ApprovalAnswer[] = ['once', 'deny'];
+    server = await startStudioMcp(tools, '1.0.0', undefined, async (asked) => {
+      const decided = claudeApproval(asked, () => 'project');
+      if (!('ask' in decided)) return decided.answer;
+      cards.push(decided.ask.title);
+      return decided.answer(choices.shift()!);
+    });
+    const call = async (input: object, accept?: string) => {
+      const response = await rpc(`${server!.url}/_permission`, 'tools/call', { name: 'approve', arguments: { tool_name: 'Bash', input, tool_use_id: 't' } }, accept);
+      const text = await response.text();
+      const body = text.startsWith('{') ? JSON.parse(text) : JSON.parse(text.split('\n').find((line) => line.startsWith('data: '))!.slice(6));
+      expect(body.result.content).toHaveLength(1);
+      expect(body.result.structuredContent).toBeUndefined();
+      return JSON.parse(body.result.content[0].text);
+    };
+    expect(await call({ command: 'git status', dangerouslyDisableSandbox: true }, 'application/json, text/event-stream')).toEqual({
+      behavior: 'allow',
+      updatedInput: { command: 'git status', dangerouslyDisableSandbox: true },
+    });
+    // Each command is its own card: allowed once, the same command is asked again.
+    expect(await call({ command: 'git status', dangerouslyDisableSandbox: true })).toMatchObject({ behavior: 'deny' });
+    expect(cards).toEqual(['Claude Code asks to run a command outside its sandbox', 'Claude Code asks to run a command outside its sandbox']);
+  });
+
+  it('refuses an edit in a protected path without a card', async () => {
+    const ask = vi.fn();
+    server = await startStudioMcp(tools, '1.0.0', undefined, async (asked) => {
+      const decided = claudeApproval(asked, () => 'protected');
+      return 'ask' in decided ? decided.answer(await ask(decided.ask)) : decided.answer;
+    });
+    const response = await rpc(`${server.url}/_permission`, 'tools/call', { name: 'approve', arguments: { tool_name: 'Edit', input: { file_path: '/p/.oms/agent.json' } } });
+    const body = (await response.json()) as { result: { content: { text: string }[] } };
+    expect(JSON.parse(body.result.content[0]!.text)).toMatchObject({ behavior: 'deny' });
+    expect(ask).not.toHaveBeenCalled();
   });
 });
