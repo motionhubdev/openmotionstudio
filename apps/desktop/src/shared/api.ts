@@ -454,6 +454,20 @@ export interface ProjectFile {
   bytes: number;
   /** Whether the code view can show it: text, within the size it reads. */
   text: boolean;
+  /** A GLB model's export and freshness (docs/tech/blender-and-live-3d.md, "File and 3D UI"); absent for any other file. */
+  model?: ModelFreshness;
+}
+
+/**
+ * When a GLB was written and the Blender scene it was exported from: `blender/<its name>.blend`, when that file exists and
+ * the GLB names Blender's glTF exporter as its generator; null when either is not so (the source is unknown). Outdated
+ * when the source was written after the GLB.
+ */
+export interface ModelFreshness {
+  /** When the GLB was last written, in ms since the epoch. */
+  modified: number;
+  source: string | null;
+  outdated: boolean;
 }
 
 /** What the code view recognises a file as, by its name and where it sits, for its label, icon and actions. */

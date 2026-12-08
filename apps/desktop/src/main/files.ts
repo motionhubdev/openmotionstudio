@@ -1,10 +1,11 @@
 // The open project's files, for the code view to list and show, read-only: the film's code, the motions it takes, its
-// media and Blender's files, then the intermediates the Studio manages in .oms/jobs/. Nothing here writes; a path from
-// the renderer is taken only inside the project, through no symbolic link and outside its dot folders but .oms/jobs/.
+// media and Blender's files, then the intermediates the Studio manages in .oms/jobs/, each GLB with the scene it was
+// exported from and whether that scene changed since. Nothing here writes; a path from the renderer is taken only inside
+// the project, through no symbolic link and outside its dot folders but .oms/jobs/.
 
-import { lstat, readFile, readdir, stat } from 'node:fs/promises';
+import { lstat, open, readFile, readdir, stat } from 'node:fs/promises';
 import { basename, extname, join, relative, sep } from 'node:path';
-import { fileKind, isManaged, MANAGED_DIR, type ProjectFile } from '../shared/api';
+import { fileKind, isManaged, MANAGED_DIR, type ModelFreshness, type ProjectFile } from '../shared/api';
 import { projectPath } from './agent/tools';
 
 /** What the code view shows as text (a Blender script among it), and the largest file it reads. */
@@ -19,6 +20,8 @@ const MOST = 3000;
  */
 export async function projectFiles(dir: string): Promise<ProjectFile[]> {
   const files: ProjectFile[] = [];
+  /** When each GLB listed was written. */
+  const models = new Map<ProjectFile, number>();
   const walk = async (folder: string): Promise<void> => {
     const entries = await readdir(folder, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return [];
@@ -30,15 +33,64 @@ export async function projectFiles(dir: string): Promise<ProjectFile[]> {
       const path = join(folder, entry.name);
       if (entry.isDirectory()) await walk(path);
       else if (entry.isFile()) {
-        const bytes = (await stat(path)).size;
-        files.push({ path: relative(dir, path).split(sep).join('/'), bytes, text: TEXT.has(extname(entry.name).toLowerCase()) && bytes <= TEXT_BYTES });
+        const { size: bytes, mtimeMs } = await stat(path);
+        const file: ProjectFile = { path: relative(dir, path).split(sep).join('/'), bytes, text: TEXT.has(extname(entry.name).toLowerCase()) && bytes <= TEXT_BYTES };
+        files.push(file);
+        if (fileKind(file.path) === 'model') models.set(file, mtimeMs);
       }
     }
   };
   await walk(dir);
   const managed = join(dir, ...MANAGED_DIR.split('/'));
   if (await lstat(managed).then((s) => s.isDirectory(), () => false)) await walk(managed);
+  for (const [file, modified] of models) file.model = await freshness(dir, file.path, modified);
   return files.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/** What Blender's own glTF exporter writes as a GLB's `asset.generator`: "Khronos glTF Blender I/O v4.2.70". */
+const BLENDER_EXPORTER = /^Khronos glTF Blender I\/O\b/;
+/** The largest JSON chunk read for its generator: a GLB's JSON describes its scene, and its bytes are in the other chunk. */
+const GLB_JSON_BYTES = 16 * 1024 * 1024;
+
+/**
+ * The generator a GLB names in its JSON chunk's `asset` (glTF 2.0, "GLB File Format Specification"), or null when the
+ * file is no GLB, its JSON does not parse or names none: the viewer says why such a file does not load.
+ */
+async function glbGenerator(file: string): Promise<string | null> {
+  const handle = await open(file, 'r');
+  try {
+    const head = Buffer.alloc(20);
+    const { bytesRead } = await handle.read(head, 0, 20, 0);
+    // "glTF", then the first chunk's length and type, which must be "JSON"
+    if (bytesRead < 20 || head.readUInt32LE(0) !== 0x46546c67 || head.readUInt32LE(16) !== 0x4e4f534a) return null;
+    const length = head.readUInt32LE(12);
+    if (length > GLB_JSON_BYTES) return null;
+    const json = Buffer.alloc(length);
+    if ((await handle.read(json, 0, length, 20)).bytesRead < length) return null;
+    const generator = (JSON.parse(json.toString('utf8')) as { asset?: { generator?: unknown } } | null)?.asset?.generator;
+    return typeof generator === 'string' ? generator : null;
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
+ * Where a GLB at `path` was exported from, by the project's convention (blender/scene.blend → parts/scene.glb): the
+ * `.blend` of the same name in blender/, when the GLB says Blender's exporter wrote it. Neither Blender's exporter nor
+ * glTF records the source file, so without both the source is unknown rather than guessed. Outdated when the scene was
+ * written after the GLB.
+ */
+async function freshness(dir: string, path: string, modified: number): Promise<ModelFreshness> {
+  const source = `blender/${basename(path, extname(path))}.blend`;
+  const scene = await lstat(join(dir, ...source.split('/'))).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
+    throw error;
+  });
+  if (!scene?.isFile() || !BLENDER_EXPORTER.test((await glbGenerator(join(dir, ...path.split('/')))) ?? '')) return { modified, source: null, outdated: false };
+  return { modified, source, outdated: scene.mtimeMs > modified };
 }
 
 /** The file at `path` inside the project, or an error: never through a symbolic link, never in a dot folder but .oms/jobs/. */

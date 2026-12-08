@@ -229,7 +229,11 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   found the same way in the preview and in a render.
 - **The page runs in a sandboxed frame on its own scheme**
   ([ADR 0004](../adr/0004-a-films-code-runs-in-a-sandboxed-frame-on-its-own-scheme.md)), which serves the Studio's preview
-  scripts at `/studio/`, the film's bundle and its assets at `/build/` and the project's own files at `/project/`. Its
+  scripts at `/studio/`, the film's bundle and its assets at `/build/` and the project's own files at `/project/`, and
+  the Code view's model viewer at `/model?file=<path>`: one page whose only script is `studio/model.js`
+  (`src/preview/model.ts`), which loads that GLB from `/project/` with three.js's GLTFLoader through the runtime's
+  `createAssets`, and says `loading`, `error` (`parts/x.glb did not load: …`) and `model` (its size and counts) over the
+  same protocol, under the same policy. Its
   policy allows scripts from the scheme alone (none inline), inline styles and `data:` media, lets the page fetch from the
   scheme alone, and answers with `access-control-allow-origin: *`, since a sandboxed frame's origin is null and its fonts
   are CORS requests.

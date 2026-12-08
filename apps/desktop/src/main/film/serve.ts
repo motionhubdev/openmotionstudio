@@ -33,6 +33,12 @@ export const PAGE = `<!doctype html>
 <style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}</style>
 </head><body><div id="root"></div><script src="studio/core.js"></script><script src="studio/pick.js"></script></body></html>`;
 
+/** The model viewer's page (src/preview/model.ts): one project GLB, `?file=` its path in the project, loaded from project/. */
+export const MODEL_PAGE = `<!doctype html>
+<html><head><meta charset="utf-8"><title>Model</title>
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}canvas{display:block;width:100%;height:100%;touch-action:none}</style>
+</head><body><script src="studio/model.js"></script></body></html>`;
+
 export const TYPES: Record<string, string> = {
   '.js': 'text/javascript',
   '.css': 'text/css',
@@ -86,11 +92,12 @@ export async function safePreviewFile(root: string, urlPath: string, project = f
 }
 
 /**
- * The file a film's page asks for at `pathname` (`/`, `/studio/…`, `/build/…`, `/reels/…`, `/project/…`), from the
- * folder `dir`, its bundle in `output` and the Studio's preview scripts in `studio`; null when it is none of them.
+ * The file a film's page asks for at `pathname` (`/`, `/model`, `/studio/…`, `/build/…`, `/reels/…`, `/project/…`), from
+ * the folder `dir`, its bundle in `output` and the Studio's preview scripts in `studio`; null when it is none of them.
  */
 export async function filmFile(dir: string, output: string, studio: string, pathname: string): Promise<{ body: string | Buffer; type: string } | null> {
   if (pathname === '/' || pathname === '/index.html') return { body: PAGE, type: 'text/html' };
+  if (pathname === '/model') return { body: MODEL_PAGE, type: 'text/html' };
   const roots = [
     ['/studio/', studio],
     ['/build/', output],
