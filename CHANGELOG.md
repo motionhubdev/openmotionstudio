@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — History no longer misses a file rewritten in the same instant
+
+- **What:** A command that rewrote a file in place, at the same size, right after the Studio noted the project's files could go unrecorded in History, so undoing the turn did not put it back. A file written within 2 s of the earlier note is now always read again.
+- **Why:** The Studio skipped re-reading a file whose size and times were unchanged. A file system's clock is coarse (Windows's ticks about every 15.6 ms), so such a rewrite could keep them all. Windows CI caught it.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/history.ts`.
+
 ## 2026-12-08 — The Studio shows a 3D model itself, and says when its Blender scene changed
 
 - **What:**
