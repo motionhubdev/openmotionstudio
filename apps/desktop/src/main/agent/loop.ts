@@ -149,6 +149,8 @@ export async function runTurn(
   // Each plan the agent writes is the turn's next revision, from 1.
   let revision = 0;
   const tools: ToolContext = { ...turn.tools, plan: (plan) => emit({ type: 'plan', plan: { ...plan, revision: ++revision } }) };
+  // After words that came too late for the last turn (builtin.ts), this follows another user message: the Messages API
+  // combines consecutive user turns into one, and Chat Completions takes them as two.
   messages.push({ role: 'user', content: turn.content });
   await turn.save(messages);
   let notice: Notice | undefined;
