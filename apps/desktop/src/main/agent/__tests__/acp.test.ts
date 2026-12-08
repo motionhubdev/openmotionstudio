@@ -1,13 +1,12 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent, Approval, ApprovalAnswer } from '../../../shared/api';
 import { NO_TOKENS } from '../../usage';
-import { Refused } from '../rpc';
 import { projectPath } from '../tools';
-import { AcpAdapter, AcpAgent, type AcpReading, agentCommand, choosingOf, permissionFor, relayedTool, showWaiting, studioTool, translateAcp } from '../acp';
+import { AcpAdapter, AcpAgent, type AcpReading, agentCommand, agentFiles, choosingOf, permissionFor, relayedTool, shownPath, showWaiting, studioTool, translateAcp } from '../acp';
 import type { Place } from '../codex';
 import { trustedFolder } from '../harness';
 import { agentPlugin } from '../../plugins/registry';
@@ -290,17 +289,13 @@ describe('an ACP agent through recorded transcripts', () => {
   };
 
   const start = async (plugin = kimi()) => {
+    // The Studio's own file service, its writes noted.
+    const files = agentFiles(dir, place);
     agent = await AcpAgent.start(plugin, { command: process.execPath, prefix: [join(__dirname, 'fixtures', 'fake-acp.mjs')] }, dir, '0.0.0', {
-      // As workspace.ts's agentFiles: reads in the project, writes to its writable files, a refusal as -32602.
-      read: async (path) => {
-        if (place(path) === 'outside') throw new Refused(`The Studio reads only files in the project, not ${path}.`, -32602);
-        return readFile(resolve(dir, path), 'utf8');
-      },
+      read: files.read,
       write: async (path, content) => {
-        const where = place(path);
-        if (where !== 'project') throw new Refused(where === 'outside' ? `The Studio writes only files in the project, not ${path}.` : `${path} is one the agent may not change.`, -32602);
+        await files.write(path, content);
         written.push(path);
-        await writeFile(resolve(dir, path), content);
       },
     });
     await agent.open(dir, 'SKILL TEXT', 'http://127.0.0.1:1/mcp');
@@ -453,7 +448,7 @@ describe('an ACP agent through recorded transcripts', () => {
     expect(events).toEqual([
       { type: 'tool', id: 'call_4', name: 'run_command', summary: 'Running Shell: ls motions', at: undefined },
       { type: 'tool-result', id: 'call_4', ok: false, text: 'Rejected by the user.' },
-      { type: 'tool', id: 'call_5', name: 'edit_file', summary: `Editing ${dir}/motions/@acme/title/MOTION.md`, at: undefined },
+      { type: 'tool', id: 'call_5', name: 'edit_file', summary: 'Editing motions/@acme/title/MOTION.md', at: undefined },
       { type: 'tool-result', id: 'call_5', ok: false, text: '' },
       { type: 'tool', id: 'call_6', name: 'edit_file', summary: 'Editing motions/@acme/title/index.tsx', at: undefined },
       { type: 'tool-result', id: 'call_6', ok: false, text: 'The write was refused.' },
@@ -464,8 +459,10 @@ describe('an ACP agent through recorded transcripts', () => {
     expect(sent.slice(1)).toMatchObject([
       { result: { outcome: { outcome: 'selected', optionId: 'reject' } } },
       { result: { outcome: { outcome: 'selected', optionId: 'reject' } } },
-      { error: { code: -32602, message: expect.stringContaining('may not change') } },
+      { error: { code: -32602, message: 'motions/@acme/title/index.tsx is kept by the Studio (.oms/, .git/, node_modules/ or a motion from motionhub) and may not be changed.' } },
     ]);
+    // Neither the agent nor the person is told where the project is on disk.
+    expect(JSON.stringify([events, sent])).not.toContain(JSON.stringify(dir).slice(1, -1));
     expect(written).toEqual([]);
     await expect(readFile(join(dir, 'motions', '@acme', 'title', 'index.tsx'), 'utf8')).rejects.toThrow();
   });
@@ -582,5 +579,55 @@ describe('an ACP agent’s lost session', () => {
     expect(events.some((e) => e.type === 'marker')).toBe(false);
     expect(handoff).not.toHaveBeenCalled();
     expect(prompt).toEqual(['hello']);
+  });
+});
+
+describe('the file service an ACP agent writes and reads through', () => {
+  let dir: string;
+  let elsewhere: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'oms-acp-files-'));
+    elsewhere = await mkdtemp(join(tmpdir(), 'oms-acp-elsewhere-'));
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+    await rm(elsewhere, { recursive: true, force: true });
+  });
+  const files = () => agentFiles(dir, at(dir));
+  /** What the agent is answered, as the error the Studio sends it. */
+  const refusal = (doing: Promise<unknown>) => doing.then(
+    () => undefined,
+    (error: { code?: number; message: string }) => ({ code: error.code, message: error.message }),
+  );
+
+  it('names a path in the project relative to it, `..` and all, and never where the project is', async () => {
+    const given = join(dir, 'parts', '..', 'motions', '@acme', 'title', 'index.tsx');
+    expect(await refusal(files().write(given, 'x'))).toEqual({
+      code: -32602,
+      message: 'motions/@acme/title/index.tsx is kept by the Studio (.oms/, .git/, node_modules/ or a motion from motionhub) and may not be changed.',
+    });
+    expect(await refusal(files().read(join(dir, 'parts', 'missing.tsx')))).toEqual({ code: -32002, message: 'parts/missing.tsx does not exist.' });
+  });
+
+  it('names a path outside the project as the agent gave it, never resolved to a fuller one', async () => {
+    const given = join(dir, '..', 'escape.txt');
+    expect(await refusal(files().write(given, 'x'))).toEqual({ code: -32602, message: `The Studio writes only files in the project, not ${given}.` });
+    expect(await refusal(files().read('../escape.txt'))).toEqual({ code: -32602, message: 'The Studio reads only files in the project, not ../escape.txt.' });
+    // The project folder itself is not a file in it.
+    expect(shownPath(dir, dir)).toBe(dir);
+  });
+
+  it.runIf(process.platform === 'win32')('names another drive or a UNC path as given (not run on this platform where it is not Windows)', () => {
+    expect(shownPath('C:\\work\\film', 'D:\\film\\x.tsx')).toBe('D:\\film\\x.tsx');
+    expect(shownPath('C:\\work\\film', '\\\\server\\share\\x.tsx')).toBe('\\\\server\\share\\x.tsx');
+    expect(shownPath('C:\\work\\film', 'C:\\work\\film\\parts\\x.tsx')).toBe('parts/x.tsx');
+  });
+
+  it('writes nothing through a symbolic link, which would land outside the project', async () => {
+    await symlink(elsewhere, join(dir, 'parts'), 'junction');
+    expect(await refusal(files().write(join(dir, 'parts', 'x.tsx'), 'x'))).toEqual({ code: -32602, message: 'parts/x.tsx passes through a symbolic link.' });
+    await expect(readFile(join(elsewhere, 'x.tsx'), 'utf8')).rejects.toThrow();
+    await files().write(join(dir, 'film.tsx'), 'ok');
+    expect(await files().read(join(dir, 'film.tsx'))).toBe('ok');
   });
 });

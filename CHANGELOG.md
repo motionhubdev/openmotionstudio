@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — An ACP agent's refused write names the path in the project, not where the project is
+
+- **What:** When Kimi Code, Antigravity CLI or Gemini CLI writes to a part of the project the Studio keeps (`.oms/`, `.git/`, `node_modules/` or a motion from motionhub), the refusal it is sent, and so what it tells you, now says `motions/@acme/title/index.tsx is kept by the Studio (.oms/, .git/, node_modules/ or a motion from motionhub) and may not be changed.`, as Claude Code's does, instead of the file's full path with your home folder in it. A file it reads that does not exist is named the same way, and the panel's "Editing …" and "Changed …" lines name a file in the project relative to it. A path outside the project is named as the agent gave it. A write through a symbolic link in the project is now refused, as the built-in agent's is, since it would land outside the project.
+- **Why:** The refusal showed where the project and your home folder are on disk, to the agent and in the conversation.
+- **Breaking:** An ACP agent can no longer write a file through a symbolic link in the project.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/tech/architecture.md`, `apps/desktop/src/main/agent/acp.ts`, `apps/desktop/src/main/workspace.ts`.
+
 ## 2026-12-08 — The built-in agent compacts a long conversation, and Compress asks any agent that can
 
 - **What:** When the built-in agent's last model call filled three quarters of the model's context window (where the Studio knows the window), its next turn starts by having the model summarise everything before the latest turn; the summary takes the place of those turns in what the model reads and in `.oms/native-session.json`, while the conversation you see keeps every item, and a divider says the conversation was compacted. Tool calls always stay with their results. A summary that fails changes nothing, and the turn's end says so, beside the turn's own notice when it has one. The summary's call counts in the turn's usage. A new Compress button in the assistant's head, beside the context meter, compacts now, as a turn of its own: the built-in agent keeps the latest turn; Codex compacts its thread (`thread/compact/start`); an ACP agent is offered it only where it lists a `compact` command. Claude Code is not offered it, since the Studio starts it with its commands turned off; it still compacts on its own.
