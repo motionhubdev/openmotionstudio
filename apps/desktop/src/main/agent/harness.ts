@@ -43,6 +43,8 @@ export interface TurnOutcome {
   ok: boolean;
   notice?: Notice;
   spent: Spent;
+  /** Why the agent's compaction at the turn's start failed, when the turn ended with a notice of its own to say. */
+  compaction?: string;
 }
 
 /**
@@ -78,11 +80,11 @@ export interface AgentSession {
     ask: (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>,
   ): Promise<TurnOutcome>;
   /**
-   * Compacts the agent's conversation now, as a turn of its own with no message, where `caps.compact` says it can: what
-   * it did out through `emit`, a `compacted` marker among it. Never throws: a failure ends it with a notice, and leaves
-   * the conversation as it was.
+   * Compacts the agent's conversation now, as a turn of its own with no message, where `caps.compact` says it can (an
+   * agent that never can has none): what it did out through `emit`, a `compacted` marker among it. Never throws: a
+   * failure ends it with a notice, and leaves the conversation as it was.
    */
-  compact(emit: (event: AgentEvent) => void, signal: AbortSignal): Promise<TurnOutcome>;
+  compact?(emit: (event: AgentEvent) => void, signal: AbortSignal): Promise<TurnOutcome>;
   /** Sends the person's message into the running turn; false when it cannot, so the message waits for the next. */
   steer(content: Anthropic.Beta.BetaContentBlockParam[]): boolean;
   close(): void;

@@ -1144,6 +1144,5 @@ export const zh: Record<string, string> = {
   "The model did not write a summary.": "模型未写出摘要。",
   "The conversation could not be compacted: {0} It goes on as it was.": "对话未能压缩：{0} 对话照原样继续。",
   "The compacted conversation could not be kept: {0} It goes on as it was.": "压缩后的对话未能保存：{0} 对话照原样继续。",
-  "{0} did not compact the conversation. There may be too little to compact yet.": "{0} 未压缩对话，可能是可压缩的内容还太少。",
   "{0} cannot compact its conversation on request.": "{0} 无法按请求压缩其对话。",
 };

@@ -93,12 +93,16 @@ export class BuiltInAdapter implements AgentSession {
         kept = { text: `What you sent as the turn ended could not be kept: ${error instanceof Error ? error.message : String(error)}`, error: true };
       }
     }
-    // A compaction that failed changed nothing, and the turn went on: said at its end, unless the turn has more to say.
+    // A compaction that failed changed nothing, and the turn went on: said at its end as its notice, or, when the turn
+    // has one of its own, beside it (`compaction`, which the workspace logs and adds to the end).
+    let compaction: string | undefined;
     if (compacting.failed && !kept) kept = { text: compacting.failed, error: false };
+    else if (compacting.failed) compaction = compacting.failed;
     const { input, cacheRead, cacheWrite, output, reasoning, calls } = usage;
     return {
       ok: ok && (kept === notice || !kept?.error),
       notice: kept,
+      ...(compaction ? { compaction } : {}),
       spent: { tokens: addTokens({ input, cacheRead, cacheWrite, output, reasoning }, compacting.tokens), calls: calls + compacting.calls, model },
     };
   }

@@ -6,7 +6,7 @@
 // its to-do list (shown as the panel's plan), and the Studio's. What needs leave is asked through the Studio (ADR 0038): Claude Code calls the Studio's permission
 // tool, which answers at once (an edit in the project, a protected path refused) or puts a card to the person. Its
 // commands run in its own sandbox where the platform has one. It has no web tool. Stop ends the process; the next
-// message resumes the session. Compress sends its own `/compact`. Nothing of the person's sign-in passes through here.
+// message resumes the session. Nothing of the person's sign-in passes through here.
 
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -234,7 +234,11 @@ export const newClaudeSession = () => randomUUID();
  * changed: the person's settings, the servers relayed to it, or the skill (the project's AGENTS.md, say).
  */
 export class ClaudeAdapter implements OutsideSession {
-  readonly caps = { steer: true, compact: true };
+  /**
+   * No Compress: its `/compact` would come through `--disable-slash-commands`, which keeps the person's own commands
+   * out (ADR 0008) and may take the built-in ones with it, to reach the model as words.
+   */
+  readonly caps = { steer: true, compact: false };
   private session?: ClaudeSession;
   /** What the running process was started with. */
   private startedWith?: string;
@@ -277,25 +281,6 @@ export class ClaudeAdapter implements OutsideSession {
   /** Its leave is asked through the Studio's permission tool (ADR 0038), not through `ask`. */
   turn(content: Block[], emit: (event: AgentEvent) => void, signal: AbortSignal): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
     return this.opened!.turn(content, emit, signal);
-  }
-
-  /**
-   * The session compacted by Claude Code's own `/compact`, sent as a message, which its headless mode takes as the
-   * Agent SDK's documentation says; its `compact_boundary` is the divider. Without one it did not compact, and says why
-   * in its result (too little to compact, most often), which the Studio does not read.
-   */
-  async compact(emit: (event: AgentEvent) => void, signal: AbortSignal): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
-    let compacted = false;
-    const outcome = await this.opened!.turn(
-      [{ type: 'text', text: '/compact' }],
-      (event) => {
-        if (event.type === 'marker' && event.marker === 'compacted') compacted = true;
-        emit(event);
-      },
-      signal,
-    );
-    if (!outcome.ok || compacted) return outcome;
-    return { ...outcome, notice: { text: `${this.plugin.name} did not compact the conversation. There may be too little to compact yet.`, error: false } };
   }
 
   steer(content: Block[]): boolean {

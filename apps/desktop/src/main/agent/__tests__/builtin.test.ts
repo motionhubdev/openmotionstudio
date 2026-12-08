@@ -189,6 +189,17 @@ describe('the built-in agent’s compaction', () => {
     });
   });
 
+  it('says a failed summary beside the turn’s own notice, never leaving it unsaid', async () => {
+    const { turn } = compacting([reading(900), reply([use('t1', 'check', {})], 'tool_use'), reply([say('Half a')], 'max_tokens')]);
+    await turn('Make it blue');
+    const { outcome } = await turn('Now fade it in');
+    expect(outcome).toMatchObject({
+      ok: false,
+      notice: { text: 'The reply was cut off at its length limit.', error: true },
+      compaction: 'The conversation could not be compacted: The model did not write a summary. It goes on as it was.',
+    });
+  });
+
   it('keeps the conversation when the compacted one cannot be saved', async () => {
     const { messages, save, turn } = compacting([reading(900), summary, reading(100, 'Faded.')]);
     await turn('Make it blue');

@@ -370,11 +370,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
 
   /**
    * Whether the project's agent compacts on request (`AgentCaps.compact`): its session's word once it has one, else
-   * its kind's, the built-in agent, Claude Code and Codex always; an ACP agent only once its session lists `compact`.
+   * its kind's: the built-in agent and Codex always, Claude Code never, an ACP agent only once its session lists
+   * `compact`.
    */
   function compactable(kind: AgentKind): boolean {
     if (open?.session && (kind === 'built-in') === open.session instanceof BuiltInAdapter) return open.session.caps.compact;
-    return kind === 'built-in' || agentPlugin(kind)?.protocol !== 'acp';
+    return kind === 'built-in' || agentPlugin(kind)?.protocol === 'codex-app-server';
   }
 
   /** The installed agent `kind`, found ready to start, or what the person needs to do first. */
@@ -652,6 +653,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       bytes: changes.reduce((n, c) => n + (c.before?.length ?? 0) + (c.after?.length ?? 0), 0),
     });
 
+    // A compaction that failed is never left unsaid: with a notice of the turn's own, it is said beside it.
+    if (outcome.compaction) failed('compaction', outcome.compaction, new Error(outcome.compaction));
     let checkpoint = history.checkpoint;
     if (noted) {
       let changes: ReturnType<typeof changesBetween> = [];
@@ -874,7 +877,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       try {
         if (message) outcome = await session.turn(message.content, emit, signal, ask);
         // An ACP agent says in its session whether it has a compact command: known only once the session is open.
-        else if (!session.caps.compact) outcome = { ok: false, notice: { text: `${name} cannot compact its conversation on request.`, error: true } };
+        else if (!session.caps.compact || !session.compact) outcome = { ok: false, notice: { text: `${name} cannot compact its conversation on request.`, error: true } };
         else outcome = await session.compact(emit, signal);
       } finally {
         delete state.published;

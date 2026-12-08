@@ -125,3 +125,25 @@ it('runs Compress on the built-in agent: a summary in place of the older turns i
   expect(compacted.at(-1)).toMatchObject({ usage: { input: 40, cacheRead: 2000, calls: 1 } });
   await workspace.close();
 });
+
+it('says a compaction that failed in a turn that ended with its own notice beside it, in the end event', async () => {
+  const window = { webContents: { send: vi.fn() }, isDestroyed: () => false, isFocused: () => true, isMinimized: () => false, isVisible: () => true, focus: vi.fn(), setTitle: vi.fn() };
+  const workspace = createWorkspace(window as never, vi.fn());
+  await workspace.open(projectAt(project));
+  let calls = 0;
+  // A turn that fills most of the model's 1,000,000-token window, then one whose summary fails and is cut off itself.
+  mocks.calling = async () => {
+    calls++;
+    if (calls === 1) return { ...reply([{ type: 'text', text: 'Long.' }]), usage: { input_tokens: 10, cache_read_input_tokens: 800_000 } } as unknown as Message;
+    if (calls === 2) throw new Error('overloaded');
+    return reply([{ type: 'text', text: 'Half a' }], 'max_tokens');
+  };
+  expect(await workspace.handlers.get(CHANNELS.sendMessage)!({} as never, 'A long one', [], [], 1)).toEqual({ ok: true });
+  expect(await workspace.handlers.get(CHANNELS.sendMessage)!({} as never, 'And then', [], [], 1)).toEqual({ ok: false });
+  expect(calls).toBe(3);
+  const events = window.webContents.send.mock.calls.filter(([channel]) => channel === EVENTS.agent).map(([, event]) => event as AgentEvent);
+  const end = events.findLast((e): e is Extract<AgentEvent, { type: 'end' }> => e.type === 'end')!;
+  expect(end.notice).toEqual({ text: 'The reply was cut off at its length limit.', error: true });
+  expect(end.unsaved).toEqual([expect.stringMatching(/^The conversation could not be compacted: .*overloaded.* It goes on as it was\.$/)]);
+  await workspace.close();
+});

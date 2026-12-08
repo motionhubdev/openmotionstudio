@@ -388,7 +388,8 @@ conversation and the tools, tool calls are executed in `main`, their results app
   `<oms-summary>`) takes its place; that turn and the new message are kept as they were. The cut is always at a message
   of the person's, so no tool call is parted from its result. The compacted conversation is saved to
   `.oms/session.json` before the one in hand changes; a summary that fails or cannot be saved leaves both as they were,
-  the turn goes on, and its end says so. The summary call counts in the turn's usage, and a `compacted` marker is
+  the turn goes on, and its end says so: as its notice, or beside the turn's own (`TurnOutcome.compaction`, logged and
+  added to the end's `unsaved`). The summary call counts in the turn's usage, and a `compacted` marker is
   emitted. The person's Compress (`compactConversation`) does the same between turns, keeping the latest turn, as a turn
   of its own ended by `finishTurn`. `transcript()` shows a summary as the divider; until the panel's items are kept
   apart from `.oms/session.json`, the items it replaced are not shown again after the project reopens.
@@ -534,9 +535,9 @@ src/main/agent/
   Claude Code's process is ended and resumed from its session for the next message).
 - **Compress**: where the session says `caps.compact`, the panel offers Compress, run through `compactConversation`
   as a turn with no message and finished as any turn: Codex's `thread/compact/start`, which Codex runs as a turn of its
-  own ending in a `contextCompaction` item and `turn/completed`; Claude Code's `/compact` sent as a stream-json message,
-  as the Agent SDK documents it, its `compact_boundary` the divider (without one, it says it did not compact); an ACP
-  agent's own `/compact`, only where its session lists that command, the divider the Studio's since ACP reports none.
+  own ending in a `contextCompaction` item and `turn/completed`; an ACP agent's own `/compact`, only where its session
+  lists that command, the divider the Studio's since ACP reports none. Claude Code is not offered it: its `/compact`
+  would pass `--disable-slash-commands` (`agent-harness.md`).
   `Agents.compact` tells the renderer, from the session once there is one, else by the agent's kind.
 - **Permissions**: Claude Code's tools are fixed at start: reading, searching, editing, writing, its shell (`Bash`)
   and the Studio's MCP tools, no web tool ([ADR 0038](../adr/0038-claude-code-asks-through-the-studio-and-has-a-shell.md)).
