@@ -181,14 +181,19 @@ describe('the Liquid Chrome acceptance regression (docs/tech/blender-and-live-3d
     expect(done.events.filter((e) => e.type === 'progress' && e.unit === 'frames').map((e) => (e as { progress: number }).progress)).toEqual([0, 1, 2, 3, 4, 5, 6]);
     expect((await readFile(join(dir, 'media', 'chrome.mp4'))).subarray(4, 8).toString('latin1')).toBe('ftyp');
     jobs.end();
-    // Stopped: Blender finishes the frame in flight, nothing enters the project.
-    const slow = fakeBlender({ ms: 40 });
+    // Stopped with frame 2 surely in flight, whatever the machine's speed: Blender finishes it, none starts after it,
+    // and nothing enters the project.
+    const slow = fakeBlender({ hold: 2 });
     jobs.begin(turn(slow.run));
     const cancelled = idOf(await jobs.start({ name: 'chrome-cancelled' }));
-    await vi.waitFor(() => expect(slow.frames.length).toBe(2));
-    expect((await jobs.cancel(cancelled)).text).toContain('cancelled at');
+    await slow.holding;
+    const cancelling = jobs.cancel(cancelled);
+    slow.release();
+    expect((await cancelling).text).toContain('cancelled at');
+    expect(slow.frames).toEqual([1, 2]);
     jobs.end();
-    // Quit with a frame in flight: interrupted, said once to the reopened project, never continued.
+    // Quit with frame 2 in flight, one Blender never answers: interrupted, said once to the reopened project, never
+    // continued.
     const hung = fakeBlender({ frame: (f) => (f === 2 ? 'hang' : undefined) });
     jobs.begin(turn(hung.run));
     const interrupted = idOf(await jobs.start({ name: 'chrome-quit' }));
