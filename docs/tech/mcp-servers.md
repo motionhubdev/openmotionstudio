@@ -298,7 +298,7 @@ only.
 | Video and image generation, including Seedance, Kling, Veo and Flux | fal | http `mcp.fal.ai/mcp-relay` | key (`Key` scheme), OAuth later | 3, built |
 | Video, image and audio models | Replicate | http `mcp.replicate.com/mcp` | sign-in | 5, built |
 | Gen-4 video and image | Runway | http `mcp.runwayml.com/mcp` | sign-in | 5, built |
-| 3D scenes rendered to frames or clips | MCP for Blender (community, ahujasid: Blender Lab's own server gives no install the Studio can start) | stdio `uvx mcp-for-blender`, plus its add-on in a running Blender; `DISABLE_TELEMETRY`, and running Python asks | none | built |
+| 3D scenes rendered to frames or clips | MCP for Blender (community, ahujasid: Blender Lab's own server gives no install the Studio can start) | stdio `uvx mcp-for-blender`, plus its add-on in a running Blender; `DISABLE_TELEMETRY`, and running Python asks; an animation renders as a Studio job through its `execute_blender_code` (ADR 0042) | none | built |
 | 3D models from text or a picture, rigged and animated | Meshy | http `mcp.meshy.ai/mcp` | sign-in | built |
 | 3D models from text or a picture | Tripo (Tripo Studio, personal accounts) | http `msapi.tripo3d.ai/mcp` | sign-in | built |
 | 3D models | Hyper3D Rodin, Sketchfab | none of their own | — | not taken |

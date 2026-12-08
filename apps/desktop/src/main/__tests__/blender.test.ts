@@ -97,7 +97,7 @@ describe('one project at a time in Blender', () => {
     const ask = answering('once');
     const refused = await use(B, CODE, { code: 'bpy.ops.mesh.primitive_cube_add()' }, ask);
     expect(refused.isError).toBe(true);
-    expect(first(refused)).toContain('running in Blender now');
+    expect(first(refused)).toContain('using Blender now');
     expect(ask).not.toHaveBeenCalled();
     finish(text('ok'));
     await running;

@@ -3,6 +3,22 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — A Blender render is a job you can watch and stop
+
+- **What:** With MCP for Blender on, the agent renders an animation in your Blender with the Studio's new `render_start`, `render_status` and `render_cancel` tools, instead of one long script and a shell that waits:
+  - You approve each render once, on a card naming the scene, the frames, the resolution, the engine and the MP4 it will write.
+  - The Studio renders it frame by frame through MCP for Blender, so Blender stays usable between frames. The panel shows the real frames done, such as `120 of 384 frames`, and Home's task shows the same.
+  - The Studio's own ffmpeg encodes the MP4 into `media/`, never over a file there: it takes the next free name.
+  - Stop, the end of the turn, closing the project and Quit stop the render. Nothing of a stopped render enters the project, and nothing goes on after Quit.
+  - A render holds Blender for its project as the agent's other Blender calls do. Another project's agent cannot take Blender while it runs. A render asked for while another project holds Blender is refused, naming that project. The render works in a scene the project already has in Blender: its own, or yours if you let it work there. Nothing changes in Blender before you approve the render. If the open file has unsaved work the project did not make, you are asked about it next. A scene that changed after your approval is not rendered.
+  - A frame that takes longer than MCP for Blender's 180 s answer limit stops the render, with a note to lower the samples or resolution.
+  - The frames are kept in `.oms/jobs/<id>/` only while the render runs, beside a small record and log that stay, the twenty newest kept.
+  - A render the Studio closed under is said to the agent once, which offers a fresh one.
+- **Why:** A render polled from a shell showed no progress, could only be stopped by closing Blender, and left hundreds of frames in the project and its History.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/adr/0042-a-blender-render-is-a-studio-job-driven-frame-by-frame.md`, `docs/tech/blender-and-live-3d.md`, `docs/tech/architecture.md`, `apps/desktop/src/main/blender-render.ts`, `apps/desktop/src/main/blender-render.py`, `apps/desktop/src/main/blender.ts`, `apps/desktop/src/main/agent/tools.ts`, `apps/desktop/src/main/agent/studio-mcp.ts`, `apps/desktop/src/main/workspace.ts`, `plugins/skill/film/SKILL.md`.
+
 ## 2026-12-08 — Blender works for one project at a time, in a scene of its own
 
 - **What:** With MCP for Blender turned on, the first project whose agent uses Blender holds it until that project closes. Another project's agent is refused with the name of the project holding it, and during a turn you are asked on a card whether to release Blender to it. Before the agent changes anything in Blender, the Studio asks Blender which file and scene are open and whether they have unsaved changes, and the project works in a scene of its own, `OMS <project name>`, made beside yours and marked with a digest of the project's folder, not the folder. This happens only once you have allowed the agent's call, so a call you deny leaves Blender as it was. If the open file has unsaved work the project did not make, a card asks first: **Bind a new scene**, **Work in the open scene** or Deny, which leaves Blender as it was. Code that would replace the open file (`read_homefile`, `open_mainfile` and the like) is asked every time, and nothing that may change Blender runs while the Studio cannot ask it what is open. The cards that let a command reach the network now say it can also reach programs on this computer, such as Blender, which runs any Python sent to it.

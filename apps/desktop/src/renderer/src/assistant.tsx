@@ -1338,7 +1338,11 @@ export function Assistant({
             {calling?.label && (
               <p className="mcp-progress">
                 {tr('Waiting for {0}', { 0: calling.label })}
-                {calling.total ? ` · ${Math.min(100, Math.round(((calling.progress ?? 0) / calling.total) * 100))}%` : ''}
+                {calling.total
+                  ? calling.unit === 'frames'
+                    ? ` · ${tr('{0} of {1} frames', { 0: calling.progress ?? 0, 1: calling.total })}`
+                    : ` · ${Math.min(100, Math.round(((calling.progress ?? 0) / calling.total) * 100))}%`
+                  : ''}
                 {calling.message ? ` · ${calling.message}` : ''}
               </p>
             )}
