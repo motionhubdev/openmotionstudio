@@ -15,7 +15,7 @@ Blender scene → exported GLB → three.js driven by useTime()
 
 Blender remains an external modeling and rendering tool; it is not another film engine. The existing MCP for Blender plugin, loopback gateway, three.js pinning and system file opening are the foundations. The work is to connect them reliably, not to build a second 3D editor.
 
-The immediate correctness work is History scalability and truthful turn finalization. The next vertical slices reconnect an ACP agent when Blender is enabled and import GLB without a renamed extension; observable render jobs, final verification and waiting for a model's readiness are built. How every agent runs, plans and recovers is [the agent harness](agent-harness.md), which also orders this work.
+The immediate correctness work is History scalability and truthful turn finalization. The next vertical slices reconnect an ACP agent when Blender is enabled and import GLB without a renamed extension; observable render jobs, final verification and waiting for a model's readiness are built. How every agent runs, plans and recovers is [the agent harness](agent-harness.md).
 
 ## What the real production session proved
 
@@ -223,7 +223,10 @@ render_cancel { job } → stops it, answering once Blender and the encoder have 
 - **Progress comes from the Studio's own loop**, not the server's event stream: a frame counts once Blender answered
   and its PNG is whole on disk. The panel shows `120 of 384 frames`, and Home's task shows the same.
 - **A frame past the 180 s answer limit fails the job.** The error names the frame and suggests lower samples or
-  resolution, and the frame is never counted.
+  resolution, and the frame is never counted. Before that, the card says when a frame may pass it (`heavyFrame`): a
+  Cycles scene whose samples times pixels are over a rough budget for its device (a 1920×1080 frame at 128 samples on
+  the CPU, 1024 on the GPU), unless its own time limit ends each frame well within 180 s. The agent hears the same in
+  `render_start`'s answer. The Studio never lowers the samples itself.
 - **The Studio's ffmpeg encodes** the frames. Only a finished MP4 enters `media/`, under a name no file has.
 - **Before the card**, the Studio checks that `.oms/jobs/` and `media/` can be written.
 - **The card** is one per job, under the person's choice for the code tool.
@@ -253,9 +256,9 @@ Tested against a fake of the add-on's answers written from its 2.5.0 source
 - **Model export and a still render** as jobs, with their artifacts in `parts/` and `previews/`, on the same record and
   tools.
 - **A "Render again" action** on an interrupted record in the panel, with the artifact UI.
-- **Heavy Cycles frames.** A frame that needs more than the add-on's 180 s answer limit fails the job today; the skill
-  says to keep frames light. Rendering a frame in tiles, or lowering samples to a measured budget, would let a heavy
-  frame through.
+- **Heavy Cycles frames.** The card warns of one, from an estimate, not a measurement; such a frame still fails the
+  job. Rendering a frame in tiles, or lowering samples to a measured budget with the person's consent on the card,
+  would let it through.
 
 ## History must survive binary production
 
@@ -285,7 +288,13 @@ one of the built-in agent's tools. The skill runs it after the last edit.
   - every project file the bundler read for the build (esbuild's metafile inputs: the sources and the binary assets
     they import, a `.glb` among them);
   - the sounds and narration clips the film plays by path;
+  - every project file the film's pages fetched while it was verified (`oms-preview://film/project/…`: a `.glb` loaded
+    through `useAsset`, a picture, a JSON file), as the stage's request handler in the main process served them
+    (`served` in `main/film/chrome.ts`), from the stages the verification opened alone;
   - the motions' faces declared in `.oms/build/fonts.css`.
+
+  The fetched files are kept in `verified.json`'s `files` with the sounds, so a model exported again after a pass makes
+  the result stale. A file the film fetches only in frames the review never drew is not in it.
 
   It is taken before anything is drawn. The imports are hashed again after the review and everything at the end: a
   change between makes the result stale for good, even if the file is put back. `build.version` plays no part.

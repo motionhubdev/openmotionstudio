@@ -145,6 +145,23 @@ describe.skipIf(!CHROME)('a frame and what it loads, drawn in Chrome', () => {
     expect(colour(await frame(FILM(LATER)))).toEqual([0, 200, 0]);
   }, 60_000);
 
+  it('records the project files the film fetches as it runs, for the content revision, and not its own build', async () => {
+    const fetching = `function Part() {
+  const model = useAsset('assets/robot.glb', () => fetch('project/assets/robot.glb').then((r) => r.text()));
+  return <div style={{position: 'absolute', inset: 0, background: model ? 'rgb(0, 200, 0)' : 'red'}} />;
+}`;
+    const { dir, output } = await project(FILM(fetching));
+    await mkdir(join(dir, 'assets'));
+    await writeFile(join(dir, 'assets', 'robot.glb'), 'glTF');
+    const stage = await openChromeStage(CHROME!, dir, output, studio, join(dir, '.oms', 'chrome'));
+    try {
+      expect(colour(await stage.png(0))).toEqual([0, 200, 0]);
+      expect([...stage.served]).toEqual(['assets/robot.glb']);
+    } finally {
+      await stage.close();
+    }
+  }, 60_000);
+
   it('fails a frame whose load fails, naming what it loads', async () => {
     const failing = `function Part() {
   const model = useAsset('assets/model.glb', () => new Promise((_, fail) => setTimeout(() => fail(new Error('404 Not Found')), 100)));

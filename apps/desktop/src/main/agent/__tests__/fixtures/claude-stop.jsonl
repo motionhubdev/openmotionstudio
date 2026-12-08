@@ -1,14 +1,15 @@
 // Written by hand, not captured: no claude binary or signed-in account was at hand. It follows the Studio's code
-// (claude.ts, studio-mcp.ts) and Claude Code's published stream-json, permission-prompt-tool and MCP docs.
+// (claude.ts, studio-mcp.ts) and Claude Code's published stream-json, permission-prompt-tool and MCP docs, and the
+// Agent SDK's `interrupt()`, which writes the stream-json `control_request` with subtype `interrupt`.
 // Replayed by replay-claude.mjs; driven in claude.test.ts.
 // Stop mid-tool: a first turn ends with its result; in the second, a sandboxed command (run without asking, so no
-// permission call) is under way when the person stops the turn. Claude Code writes nothing more; the Studio ends the
-// process (SIGTERM), and no result comes. The stopped turn's account is the usage of its model call, from the
-// message_start, assistant and message_delta events (message.usage per call, as the Messages API streams it).
-// A capture should check: what Claude Code prints, if anything, when it is ended mid-tool (an interrupted
-// tool_result, a result with subtype error_during_execution); whether each assistant message's usage is the call's
-// whole (or only message_start's) and repeats per content block; and whether the stream-json `control_request`
-// interrupt would end the turn with a result while keeping the process.
+// permission call) is under way when the person stops the turn. The Studio writes the interrupt; Claude Code answers
+// it with a control_response, ends the command (its tool_result an error), and writes the turn's result, subtype
+// error_during_execution, with its usage and cost. The process goes on: a third message is answered in the same
+// session. (The kill when no result comes is driven with fake-claude.mjs.)
+// A capture should check: the interrupted tool_result's words; the result's subtype and is_error after an interrupt;
+// whether its usage and total_cost_usd are the turn's (as here) or the session's; and whether a command running in
+// the sandbox is ended by the interrupt.
 {"agent":{"type":"system","subtype":"init","cwd":"/project","session_id":"c0ffee00-0000-4000-8000-000000000001","model":"claude-sonnet-5-5","permissionMode":"default","tools":["Read","Glob","Grep","Edit","Write","Bash","mcp__open_motion_studio__check","mcp__open_motion_studio__still","mcp__open_motion_studio__ask_person","mcp__open_motion_studio_permission__approve"],"mcp_servers":[{"name":"open_motion_studio","status":"connected"},{"name":"open_motion_studio_permission","status":"connected"}]}}
 {"studio":{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Is the film there?"}]}}}
 {"agent":{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Is the film there?"}]},"isReplay":true,"session_id":"c0ffee00-0000-4000-8000-000000000001","parent_tool_use_id":null}}
@@ -33,4 +34,18 @@
 {"agent":{"type":"assistant","message":{"id":"msg_01","type":"message","role":"assistant","model":"claude-sonnet-5-5","content":[{"type":"tool_use","id":"toolu_01","name":"Bash","input":{"command":"node scripts/slow-check.mjs","description":"Run the slow check"}}],"usage":{"input_tokens":3,"cache_creation_input_tokens":1200,"cache_read_input_tokens":12905,"output_tokens":1}},"session_id":"c0ffee00-0000-4000-8000-000000000001","parent_tool_use_id":null}}
 {"agent":{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":40}},"session_id":"c0ffee00-0000-4000-8000-000000000001","parent_tool_use_id":null}}
 {"agent":{"type":"stream_event","event":{"type":"message_stop"},"session_id":"c0ffee00-0000-4000-8000-000000000001","parent_tool_use_id":null}}
+{"studio":{"type":"control_request","request_id":"oms-stop-1","request":{"subtype":"interrupt"}}}
+{"agent":{"type":"control_response","response":{"subtype":"success","request_id":"oms-stop-1"}}}
+{"agent":{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01","content":"[Request interrupted by user for tool use]","is_error":true}]},"session_id":"c0ffee00-0000-4000-8000-000000000001","parent_tool_use_id":null}}
+{"agent":{"type":"result","subtype":"error_during_execution","is_error":true,"duration_ms":4200,"duration_api_ms":1500,"session_id":"c0ffee00-0000-4000-8000-000000000001","num_turns":1,"total_cost_usd":0.0064,"usage":{"input_tokens":3,"cache_creation_input_tokens":1200,"cache_read_input_tokens":12905,"output_tokens":40,"server_tool_use":{"web_search_requests":0},"service_tier":"standard"},"modelUsage":{"claude-sonnet-5-5":{"inputTokens":3,"outputTokens":40,"cacheReadInputTokens":12905,"cacheCreationInputTokens":1200,"webSearchRequests":0,"costUSD":0.0064,"contextWindow":200000}},"errors":[]}}
+{"studio":{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Still there?"}]}}}
+{"agent":{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Still there?"}]},"isReplay":true,"session_id":"c0ffee00-0000-4000-8000-000000000001","parent_tool_use_id":null}}
+{"agent":{"type":"stream_event","event":{"type":"message_start","message":{"id":"msg_02","type":"message","role":"assistant","model":"claude-sonnet-5-5","content":[],"usage":{"input_tokens":4,"cache_creation_input_tokens":80,"cache_read_input_tokens":14105,"output_tokens":1}}},"session_id":"c0ffee00-0000-4000-8000-000000000001","parent_tool_use_id":null}}
+{"agent":{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}},"session_id":"c0ffee00-0000-4000-8000-000000000001","parent_tool_use_id":null}}
+{"agent":{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Yes, the check was stopped."}},"session_id":"c0ffee00-0000-4000-8000-000000000001","parent_tool_use_id":null}}
+{"agent":{"type":"stream_event","event":{"type":"content_block_stop","index":0},"session_id":"c0ffee00-0000-4000-8000-000000000001","parent_tool_use_id":null}}
+{"agent":{"type":"assistant","message":{"id":"msg_02","type":"message","role":"assistant","model":"claude-sonnet-5-5","content":[{"type":"text","text":"Yes, the check was stopped."}],"usage":{"input_tokens":4,"cache_creation_input_tokens":80,"cache_read_input_tokens":14105,"output_tokens":1}},"session_id":"c0ffee00-0000-4000-8000-000000000001","parent_tool_use_id":null}}
+{"agent":{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":9}},"session_id":"c0ffee00-0000-4000-8000-000000000001","parent_tool_use_id":null}}
+{"agent":{"type":"stream_event","event":{"type":"message_stop"},"session_id":"c0ffee00-0000-4000-8000-000000000001","parent_tool_use_id":null}}
+{"agent":{"type":"result","subtype":"success","is_error":false,"duration_ms":1100,"duration_api_ms":1000,"session_id":"c0ffee00-0000-4000-8000-000000000001","num_turns":1,"result":"Yes, the check was stopped.","total_cost_usd":0.0012,"usage":{"input_tokens":4,"cache_creation_input_tokens":80,"cache_read_input_tokens":14105,"output_tokens":9,"server_tool_use":{"web_search_requests":0},"service_tier":"standard"},"modelUsage":{"claude-sonnet-5-5":{"inputTokens":4,"outputTokens":9,"cacheReadInputTokens":14105,"cacheCreationInputTokens":80,"webSearchRequests":0,"costUSD":0.0012,"contextWindow":200000}}}}
 {"hang":true}

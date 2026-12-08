@@ -2,7 +2,8 @@
 // line on stdin is echoed (isReplay) when taken in, then the events a turn that reads a file and answers would print,
 // then its result. As Claude Code 2.1 does with a message written mid-turn: a `slow` turn pauses after its tool, takes
 // in what arrived meanwhile and answers it in the same turn; a `late` turn pauses after its answer and ends, so what
-// arrived meanwhile runs as a turn of its own.
+// arrived meanwhile runs as a turn of its own. A `hang` turn writes nothing more, and an interrupt (a stream-json
+// `control_request`) is not answered, so a stopped turn is left for the Studio to end.
 import { createInterface } from 'node:readline';
 
 const out = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
@@ -10,7 +11,9 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const lines = [];
 let wake = null;
 createInterface({ input: process.stdin }).on('line', (line) => {
-  lines.push(JSON.parse(line));
+  const message = JSON.parse(line);
+  if (message.type === 'control_request') return;
+  lines.push(message);
   wake?.();
 });
 const next = () =>

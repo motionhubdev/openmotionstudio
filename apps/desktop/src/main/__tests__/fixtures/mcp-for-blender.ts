@@ -16,6 +16,7 @@
 import { writeFile } from 'node:fs/promises';
 import { deflateSync } from 'node:zlib';
 import type { CallToolResult } from '@modelcontextprotocol/client';
+import type { BlenderScene } from '../../blender-render';
 
 /** The server's TIMEOUT_MESSAGE at 2.5.0, as execute_blender_code answers it. */
 export const TIMEOUT_ANSWER =
@@ -71,17 +72,29 @@ export interface FakeBlender {
   frames: number[];
   /** Calls answered so far. */
   calls: number;
+  /** With `hold`: settles once that frame is asked for, while Blender is held on it. */
+  holding: Promise<void>;
+  /** With `hold`: lets the held frame finish. */
+  release(): void;
 }
 
 /**
  * A Blender that answers each frame after `ms`, writing its PNG; `frame` may answer otherwise for one frame (an
  * exception, the timeout, no file, or never). The abort signal is the MCP request's: the fake, like the server, then
- * answers nothing, and Blender is left to finish.
+ * answers nothing, and Blender is left to finish. `hold` keeps one frame rendering until the test releases it, so a
+ * test acts while the job is surely running, whatever the machine's speed.
  */
-export function fakeBlender(options: { ms?: number; scene?: Partial<typeof SCENE>; frame?: (frame: number) => 'raise' | 'late' | 'no-file' | 'hang' | undefined } = {}): FakeBlender {
+export function fakeBlender(
+  options: { ms?: number; scene?: Partial<BlenderScene>; frame?: (frame: number) => 'raise' | 'late' | 'no-file' | 'hang' | undefined; hold?: number } = {},
+): FakeBlender {
+  let reached!: () => void;
+  let released!: () => void;
+  const gate = new Promise<void>((done) => (released = done));
   const fake: FakeBlender = {
     frames: [],
     calls: 0,
+    holding: new Promise<void>((done) => (reached = done)),
+    release: () => released(),
     run: async (code, signal) => {
       const args = argsOf(code);
       if (args.step === 'probe') {
@@ -94,6 +107,10 @@ export function fakeBlender(options: { ms?: number; scene?: Partial<typeof SCENE
       fake.frames.push(frame);
       const how = options.frame?.(frame);
       if (how === 'hang') return new Promise<CallToolResult>((_, fail) => signal.addEventListener('abort', () => fail(new Error('cancelled')), { once: true }));
+      if (frame === options.hold) {
+        reached();
+        await gate;
+      }
       await new Promise((done) => setTimeout(done, options.ms ?? 5));
       fake.calls++;
       if (how === 'raise') return raised('The scene Scene is no longer in the open Blender file; the render stopped.');
