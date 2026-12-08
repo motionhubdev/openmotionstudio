@@ -2,26 +2,46 @@
 // affected file before touching any of them; external edits are never silently replaced.
 // An outside agent writes with its own tools (ADR 0008), so its turn is recorded afterwards
 // from a note of the project's writable files taken before it (noteFiles, record).
-import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises';
+// History is stored as content-addressed blobs and a list of entries naming them by digest (ADR 0036), so no single
+// string ever holds a turn's contents.
+import { createHash, randomUUID } from 'node:crypto';
+import { lstat, mkdir, open, readFile, readdir, rename, rm, unlink } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
 import type { Checkpoint } from '../shared/api';
 import { writablePath } from './agent/tools';
 import { STATE_DIR } from './project';
 
-type Change = { path: string; before: string | null; after: string | null };
-type Entry = Omit<Checkpoint, 'files'> & { changes: Change[] };
+/** A file's bytes before and after a change, null for absent. */
+type Change = { path: string; before: Buffer | null; after: Buffer | null };
+/** A change as History keeps it: each side named by the SHA-256 of its bytes, kept in `blobs/<digest>`. */
+type Recorded = { path: string; before: string | null; after: string | null };
+type Entry = Omit<Checkpoint, 'files'> & { changes: Recorded[] };
 
-async function contents(file: string): Promise<string | null> {
+const DIGEST = /^[0-9a-f]{64}$/;
+
+const digestOf = (bytes: Buffer | null): string | null => (bytes === null ? null : createHash('sha256').update(bytes).digest('hex'));
+
+async function contents(file: string): Promise<Buffer | null> {
   try {
-    return (await readFile(file)).toString('base64');
+    return await readFile(file);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
   }
 }
 
-async function replace(file: string, value: string | null): Promise<void> {
+/** Writes a file that must not exist yet and flushes it to the disk. */
+async function writeNew(file: string, data: Buffer | string): Promise<void> {
+  const handle = await open(file, 'wx');
+  try {
+    await handle.writeFile(data);
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
+async function replace(file: string, value: Buffer | null): Promise<void> {
   if (value === null) {
     await unlink(file);
     return;
@@ -29,17 +49,28 @@ async function replace(file: string, value: string | null): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
   const temp = join(dirname(file), `.oms-${randomUUID()}.tmp`);
   try {
-    await writeFile(temp, Buffer.from(value, 'base64'), { flag: 'wx' });
+    await writeNew(temp, value);
     await rename(temp, file);
   } finally {
     await rm(temp, { force: true });
   }
 }
 
-/** A note of the project's writable files, by project-relative path, with their bytes in base64. */
-export type FileNote = Map<string, string>;
+async function refuseLink(path: string, what: string): Promise<void> {
+  try {
+    if ((await lstat(path)).isSymbolicLink()) throw new Error(`${what} must not be a symbolic link.`);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+}
 
-/** Files larger than this are media, not source, and are left out of a note. */
+/** A note of the project's writable files, by project-relative path, with their bytes. */
+export type FileNote = Map<string, Buffer>;
+
+/**
+ * Files larger than this are media, not source, and are left out of a note: an outside agent's change to one is not in
+ * History, and restoring never touches it (ADR 0036). The bound also keeps a note, held in memory for a turn, finite.
+ */
 const NOTE_MAX_BYTES = 2 * 1024 * 1024;
 /** A project with more files than this is noted no further. */
 const NOTE_MAX_FILES = 5000;
@@ -70,8 +101,9 @@ export async function noteFiles(dir: string, published = false): Promise<FileNot
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) await walk(full);
       else if (entry.isFile() && (!published || isPublished)) {
+        if ((await lstat(full)).size > NOTE_MAX_BYTES) continue;
         const bytes = await readFile(full);
-        if (bytes.length <= NOTE_MAX_BYTES) note.set(path, bytes.toString('base64'));
+        if (bytes.length <= NOTE_MAX_BYTES) note.set(path, bytes);
       }
     }
   };
@@ -96,7 +128,7 @@ export async function putBack(dir: string, changes: Change[]): Promise<void> {
 /** What changed between two notes of the same project: each path whose bytes differ, with both, null for absent. */
 export function changesBetween(before: FileNote, after: FileNote): Change[] {
   const changes: Change[] = [];
-  for (const [path, now] of after) if (before.get(path) !== now) changes.push({ path, before: before.get(path) ?? null, after: now });
+  for (const [path, now] of after) if (!before.get(path)?.equals(now)) changes.push({ path, before: before.get(path) ?? null, after: now });
   for (const [path, was] of before) if (!after.has(path)) changes.push({ path, before: was, after: null });
   return changes.sort((a, b) => a.path.localeCompare(b.path));
 }
@@ -118,40 +150,73 @@ export class ProjectHistory {
     return this.entry?.changes.length ?? 0;
   }
 
-  private async file(): Promise<string> {
-    const folder = join(this.dir, STATE_DIR);
-    try {
-      if ((await lstat(folder)).isSymbolicLink()) throw new Error('The project state must not be a symbolic link.');
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
-    await mkdir(folder, { recursive: true });
-    const file = join(folder, 'history.json');
-    try {
-      if ((await lstat(file)).isSymbolicLink()) throw new Error('The checkpoint file must not be a symbolic link.');
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
+  /** `.oms/history/`, with its `blobs/`; none of them, nor `.oms/`, may be a symbolic link. */
+  private async folder(): Promise<string> {
+    const state = join(this.dir, STATE_DIR);
+    await refuseLink(state, 'The project state');
+    const folder = join(state, 'history');
+    await refuseLink(folder, 'The checkpoint history');
+    await refuseLink(join(folder, 'blobs'), 'The checkpoint history');
+    await mkdir(join(folder, 'blobs'), { recursive: true });
+    return folder;
+  }
+
+  private async entriesFile(): Promise<string> {
+    const file = join(await this.folder(), 'entries.json');
+    await refuseLink(file, 'The checkpoint file');
     return file;
   }
 
+  /** The bytes of a blob, or null when it is missing; a blob whose bytes are not its name's is damaged. */
+  private async stored(digest: string): Promise<Buffer | null> {
+    const file = join(await this.folder(), 'blobs', digest);
+    await refuseLink(file, 'A recovery copy');
+    const bytes = await contents(file);
+    return bytes && digestOf(bytes) === digest ? bytes : null;
+  }
+
+  /** History's copy of a file's bytes, checked against its digest. */
+  private async blob(digest: string, path: string): Promise<Buffer> {
+    const bytes = await this.stored(digest);
+    if (!bytes) throw new Error(`History's copy of ${path} is missing or damaged.`);
+    return bytes;
+  }
+
+  /** Keeps bytes once, as the blob named by their digest, and returns the digest once the blob reads back whole. */
+  private async keep(bytes: Buffer | null): Promise<string | null> {
+    const digest = digestOf(bytes);
+    if (bytes === null || digest === null) return null;
+    if (await this.stored(digest)) return digest;
+    const file = join(await this.folder(), 'blobs', digest);
+    const temp = join(dirname(file), `.${randomUUID()}.tmp`);
+    try {
+      await writeNew(temp, bytes);
+      await rename(temp, file);
+    } finally {
+      await rm(temp, { force: true });
+    }
+    if (!(await this.stored(digest))) throw new Error('A recovery copy could not be saved in History.');
+    return digest;
+  }
+
   private async read(): Promise<Entry[]> {
-    const raw = await contents(await this.file());
+    const raw = await contents(await this.entriesFile());
     if (raw === null) return [];
-    const entries: Entry[] = JSON.parse(Buffer.from(raw, 'base64').toString());
+    let entries: Entry[] | null = null;
+    try {
+      entries = JSON.parse(raw.toString());
+    } catch {
+      // Reported below, with the other ways the list can be unreadable.
+    }
+    const side = (value: unknown) => value === null || (typeof value === 'string' && DIGEST.test(value));
     if (
       !Array.isArray(entries) ||
       entries.some(
         (e) =>
-          typeof e.id !== 'string' ||
+          typeof e?.id !== 'string' ||
           typeof e.label !== 'string' ||
           !Array.isArray(e.changes) ||
-          e.changes.some(
-            (c) =>
-              typeof c.path !== 'string' ||
-              (c.before !== null && typeof c.before !== 'string') ||
-              (c.after !== null && typeof c.after !== 'string'),
-          ),
+          e.changes.some((c) => typeof c?.path !== 'string' || !side(c.before) || !side(c.after)),
       )
     ) {
       throw new Error('The checkpoint history could not be read. Project files have not been changed.');
@@ -159,11 +224,18 @@ export class ProjectHistory {
     return entries;
   }
 
+  /** Replaces the list of entries in one rename, once the new list has been written and read back whole. */
   private async save(entries: Entry[]): Promise<void> {
-    const file = await this.file();
+    const file = await this.entriesFile();
+    const text = JSON.stringify(entries);
     const temp = `${file}.${randomUUID()}.tmp`;
-    await writeFile(temp, JSON.stringify(entries), { flag: 'wx' });
-    await rename(temp, file);
+    try {
+      await writeNew(temp, text);
+      if ((await readFile(temp, 'utf8')) !== text) throw new Error('The checkpoint history could not be saved.');
+      await rename(temp, file);
+    } finally {
+      await rm(temp, { force: true });
+    }
   }
 
   async list(): Promise<Checkpoint[]> {
@@ -177,39 +249,33 @@ export class ProjectHistory {
   async write(path: string, text: string, expected?: string): Promise<void> {
     const file = await writablePath(this.dir, path);
     const before = await contents(file);
-    if (expected !== undefined && Buffer.from(expected).toString('base64') !== before)
+    if (expected !== undefined && !before?.equals(Buffer.from(expected)))
       throw new Error(`${path} changed while the edit was being prepared. Read it again before editing.`);
-    const after = Buffer.from(text).toString('base64');
-    if (before === after) return;
+    const after = Buffer.from(text);
+    if (before?.equals(after)) return;
+    // The bytes go into History before the entry that names them, and both before the source file changes.
+    const was = await this.keep(before);
+    const now = await this.keep(after);
     const entries = await this.read();
-    if (!this.entry) {
-      this.entry = {
-        id: randomUUID(),
-        label: this.label.slice(0, 160) || 'Agent changes',
-        createdAt: new Date().toISOString(),
-        changes: [],
-      };
-      entries.push(this.entry);
-    } else {
-      const index = entries.findIndex((e) => e.id === this.entry!.id);
-      if (index < 0) throw new Error('The checkpoint was removed while editing.');
-      this.entry = entries[index]!;
+    let entry = this.entry && entries.find((e) => e.id === this.entry!.id);
+    if (this.entry && !entry) throw new Error('The checkpoint was removed while editing.');
+    if (!entry) {
+      entry = { id: randomUUID(), label: this.label.slice(0, 160) || 'Agent changes', createdAt: new Date().toISOString(), changes: [] };
+      entries.push(entry);
     }
     const pathInProject = relative(this.dir, file);
-    const change = this.entry.changes.find((c) => c.path === pathInProject);
-    if (change && change.after !== before)
-      throw new Error(`${path} changed outside the agent. Read it again in a new turn before editing.`);
-    if (change) change.after = after;
-    else this.entry.changes.push({ path: pathInProject, before, after });
-    // Save the recovery information before changing the source file.
+    const change = entry.changes.find((c) => c.path === pathInProject);
+    if (change && change.after !== was) throw new Error(`${path} changed outside the agent. Read it again in a new turn before editing.`);
+    if (change) change.after = now;
+    else entry.changes.push({ path: pathInProject, before: was, after: now });
     await this.save(entries);
+    this.entry = entry;
     try {
-      if ((await contents(file)) !== before) throw new Error(`${path} changed before the edit was saved. Your edits were kept.`);
+      if (digestOf(await contents(file)) !== was) throw new Error(`${path} changed before the edit was saved. Your edits were kept.`);
       await replace(file, after);
     } catch (error) {
       // A failed atomic write left the original file in place; keep the journal truthful.
-      const recorded = this.entry.changes.find((c) => c.path === pathInProject)!;
-      recorded.after = before;
+      entry.changes.find((c) => c.path === pathInProject)!.after = was;
       await this.save(entries);
       throw error;
     }
@@ -221,12 +287,15 @@ export class ProjectHistory {
    */
   async record(changes: Change[]): Promise<string | undefined> {
     if (!changes.length) return undefined;
+    const recorded: Recorded[] = [];
+    for (const c of changes)
+      recorded.push({ path: c.path.split('/').join(sep), before: await this.keep(c.before), after: await this.keep(c.after) });
     const entries = await this.read();
     const entry: Entry = {
       id: randomUUID(),
       label: this.label.slice(0, 160) || 'Agent changes',
       createdAt: new Date().toISOString(),
-      changes: changes.map((c) => ({ path: c.path.split('/').join(sep), before: c.before, after: c.after })),
+      changes: recorded,
     };
     await this.save([...entries, entry]);
     this.entry = entry;
@@ -237,7 +306,7 @@ export class ProjectHistory {
     const entries = await this.read();
     const index = entries.findIndex((e) => e.id === id);
     if (index < 0) throw new Error('That checkpoint no longer exists.');
-    const changes = new Map<string, Change>();
+    const changes = new Map<string, Recorded>();
     for (const entry of entries.slice(index).reverse()) {
       for (const change of entry.changes) {
         // Each file goes back to how it was before the earliest checkpoint restored. A hand edit made between two
@@ -247,33 +316,40 @@ export class ProjectHistory {
         else changes.set(change.path, { ...change });
       }
     }
+    const affected = [...changes.values()].filter((c) => c.before !== c.after);
+    // Every file, and History's copy of both its sides, is checked before any file is touched.
     for (const change of changes.values()) {
       const file = await writablePath(this.dir, change.path);
-      if ((await contents(file)) !== change.after)
+      if (digestOf(await contents(file)) !== change.after)
         throw new Error(`${change.path} changed outside the agent. Keep a copy of your edits before restoring.`);
     }
+    for (const change of affected)
+      for (const digest of [change.before, change.after])
+        if (digest !== null && !(await this.stored(digest)))
+          throw new Error(`History's copy of ${change.path} is missing or damaged. Project files have not been changed.`);
     const inverse: Entry = {
       id: randomUUID(),
       label: entries[index]!.label,
       restored: true,
       createdAt: new Date().toISOString(),
-      changes: [...changes.values()].filter((c) => c.before !== c.after).map((c) => ({ path: c.path, before: c.after, after: c.before })),
+      changes: affected.map((c) => ({ path: c.path, before: c.after, after: c.before })),
     };
     await this.save([...entries, inverse]);
-    const applied: Change[] = [];
+    const applied: Recorded[] = [];
+    const bytes = (digest: string | null, path: string) => (digest === null ? null : this.blob(digest, path));
     try {
       for (const change of inverse.changes) {
         const file = await writablePath(this.dir, change.path);
-        if ((await contents(file)) !== change.before) throw new Error(`${change.path} changed while restoring. Your edits were kept.`);
-        await replace(file, change.after);
+        if (digestOf(await contents(file)) !== change.before) throw new Error(`${change.path} changed while restoring. Your edits were kept.`);
+        await replace(file, await bytes(change.after, change.path));
         applied.push(change);
       }
     } catch (error) {
       for (const change of applied.reverse()) {
         const file = await writablePath(this.dir, change.path);
-        if ((await contents(file)) !== change.after)
+        if (digestOf(await contents(file)) !== change.after)
           throw new Error(`Restoration stopped because ${change.path} changed. Its recovery copy is retained in History.`);
-        await replace(file, change.before);
+        await replace(file, await bytes(change.before, change.path));
       }
       await this.save(entries);
       throw error;
