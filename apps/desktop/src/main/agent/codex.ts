@@ -415,10 +415,10 @@ export async function codexTurn(
     if (params.threadId !== undefined && params.threadId !== thread) return;
     if (method === 'turn/started') turnId = (params.turn as { id?: string } | undefined)?.id ?? turnId;
     if (method === 'thread/tokenUsage/updated' && (!turnId || params.turnId === turnId)) {
-      const usage = params.tokenUsage as { last?: { totalTokens?: unknown }; modelContextWindow?: unknown } | undefined;
+      const usage = params.tokenUsage as { last?: { inputTokens?: unknown }; modelContextWindow?: unknown } | undefined;
       spent = addSpent(spent, { tokens: codexTokens(usage?.last), calls: 1 });
-      // How full the context is, as Codex measures it itself: the latest call's tokens, its answer included.
-      const used = usage?.last?.totalTokens;
+      // How full the context is (`context` in api.ts): the latest call's input, whose count includes the cached part.
+      const used = usage?.last?.inputTokens;
       const window = usage?.modelContextWindow;
       if (typeof used === 'number') emit({ type: 'context', used, ...(typeof window === 'number' && window > 0 ? { window } : {}) });
     }

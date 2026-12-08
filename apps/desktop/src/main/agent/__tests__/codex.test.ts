@@ -348,7 +348,7 @@ describe('Codex turns replayed from recorded protocol lines', () => {
         { type: 'text', text: 'Reading ' },
         { type: 'text', text: 'the film.' },
         // How full the context is after each model call: its tokens, as Codex counts them, and the model's window.
-        { type: 'context', used: 16838, window: 272000 },
+        { type: 'context', used: 16784, window: 272000 },
         { type: 'phase', phase: 'reviewing' },
         { type: 'tool', id: 'call_1', name: 'shell', summary: "Running /bin/bash -lc 'rg -n Title film.tsx'", command: "/bin/bash -lc 'rg -n Title film.tsx'" },
         { type: 'tool-result', id: 'call_1', ok: true, text: '12:  <Title size={48} />\n' },
@@ -357,7 +357,7 @@ describe('Codex turns replayed from recorded protocol lines', () => {
         { type: 'tool-result', id: 'call_2', ok: true, text: 'update /project/film.tsx' },
         { type: 'text', text: '\n\n' },
         { type: 'text', text: 'The title is 64 now.' },
-        { type: 'context', used: 16897, window: 272000 },
+        { type: 'context', used: 16866, window: 272000 },
       ]);
       expect(outcome).toEqual({
         ok: true,
@@ -393,7 +393,7 @@ describe('Codex turns replayed from recorded protocol lines', () => {
             revision: 1,
           },
         },
-        { type: 'context', used: 240120, window: 272000 },
+        { type: 'context', used: 240000, window: 272000 },
         { type: 'marker', marker: 'compacted', text: 'The conversation was compacted to fit the model’s context.' },
         {
           type: 'plan',
@@ -406,7 +406,7 @@ describe('Codex turns replayed from recorded protocol lines', () => {
           },
         },
         { type: 'text', text: 'Now the fade.' },
-        { type: 'context', used: 18040, window: 272000 },
+        { type: 'context', used: 18000, window: 272000 },
       ]);
       expect((await received(server)).left).toBe(0);
     } finally {

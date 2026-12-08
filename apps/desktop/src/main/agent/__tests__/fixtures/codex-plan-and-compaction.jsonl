@@ -5,8 +5,9 @@
 // no Codex binary or account was at hand. A capture from a real Codex should check: that turn/plan/updated carries
 // `explanation` (or null) and `plan` with `step` and `status` (pending, inProgress, completed); that an automatic
 // compaction arrives as item/started and item/completed of a `contextCompaction` item (the v2 protocol's replacement
-// for the deprecated `thread/compacted` notification, which the Studio does not read); and that `last.totalTokens`
-// after it reflects the compacted thread.
+// for the deprecated `thread/compacted` notification, which the Studio does not read); and that the v2
+// TokenUsageBreakdown's `last.inputTokens` is the latest call's whole input, `cachedInputTokens` part of it (the
+// Studio's `context` reads it as such), and reflects the compacted thread after a compaction.
 {"studio":{"id":1,"method":"initialize","params":{"clientInfo":{"name":"open-motion-studio","title":"OpenMotionStudio","version":"0.0.0"},"capabilities":{"experimentalApi":false,"requestAttestation":false}}}}
 {"codex":{"id":1,"result":{"userAgent":"open-motion-studio/0.167.0 (Linux 6.8; x86_64) codex_cli_rs"}}}
 {"studio":{"method":"initialized"}}

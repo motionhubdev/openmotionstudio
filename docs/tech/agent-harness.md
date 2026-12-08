@@ -37,10 +37,10 @@ work from #102 is [Blender and live 3D](blender-and-live-3d.md).
 | | Built-in | Claude Code | Codex | ACP (Kimi, Gemini, Antigravity) |
 | --- | --- | --- | --- | --- |
 | Loop | `loop.ts`; Anthropic Messages (`model.ts`) and Chat Completions (`openai.ts`) | `claude -p` stream-json | `codex app-server` | ACP JSON-RPC |
-| Commands | none | none (`CLAUDE_TOOLS`: read and write only) | in its sandbox, cards beyond it | its own shell, cards through `session/request_permission` |
+| Commands | none | `Bash` in its sandbox, cards beyond it (ADR 0038); `CLAUDE_TOOLS` otherwise reads, writes and has `TodoWrite`, planning only | in its sandbox, cards beyond it | its own shell, cards through `session/request_permission` |
 | Steer | no | yes | no | no |
-| Native plan | none | `TodoWrite` in `--tools`, unasked, as `plan` | `turn/plan/updated` as `plan`, its explanation the goal | `plan` as `plan` |
-| Context | none | `context` at each `result`: the last call's input with the cache, the window from `modelUsage` | `context` from `thread/tokenUsage/updated` (`last.totalTokens`, `modelContextWindow`) | none: ACP's usage is unstable |
+| Native plan | none | `TodoWrite` in `--tools`, unasked, as `plan`; it is planning only, writing and running nothing | `turn/plan/updated` as `plan`, its explanation the goal | `plan` as `plan` |
+| Context | none | `context` at each `result`: the last call's input with the cache, the window from `modelUsage` | `context` from `thread/tokenUsage/updated` (`last.inputTokens`, cached included; `modelContextWindow`) | none: ACP's usage is unstable |
 | Compaction | none | native; `compact_boundary` as a `compacted` marker | native; a `contextCompaction` item as a `compacted` marker | the agent's own, not reported |
 | Person's configuration | none read | off (`--setting-sources ''`, `--strict-mcp-config`) | MCP, apps and plugins off; global instructions and skills still apply | the agent's own files apply; trust files noticed |
 
