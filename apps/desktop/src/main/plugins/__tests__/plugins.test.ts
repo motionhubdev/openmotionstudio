@@ -37,6 +37,8 @@ describe('the manifests', () => {
     ]);
     // Kimi Code ends an MCP call at 60 s, so the Studio hands a longer one over as a job before then.
     expect(agentPlugins().find((p) => p.id === 'kimi')?.mcpTimeout).toBe(60);
+    // Only Gemini CLI of the ACP agents reads no AGENTS.md of its own.
+    expect(agentPlugins().filter((p) => p.agentsMd === 'studio').map((p) => p.id)).toEqual(['gemini']);
     // The recommended MCP servers: a remote one at its vendor's own https address, its key in a header, never in the
     // address; a local one its vendor's package pinned to its version, its key in a variable (ADR 0033).
     expect(mcpPlugins().map((p) => [p.id, p.url ?? p.stdio?.package, p.credential && ('header' in p.credential ? p.credential.header : p.credential.env), p.credential && 'scheme' in p.credential ? p.credential.scheme : undefined])).toEqual([
@@ -93,6 +95,7 @@ describe('the manifests', () => {
     ['a note with no Chinese', { note: 'Something new' }, 'has no Chinese'],
     ['an MCP timeout shorter than the Studio hands a call over in', { mcpTimeout: 10 }, 'mcpTimeout must be'],
     ['an MCP timeout that is not whole seconds', { mcpTimeout: 60.5 }, 'mcpTimeout must be'],
+    ['an AGENTS.md reader other than the Studio', { agentsMd: true }, 'agentsMd must be'],
   ])('refuses an agent with %s', (_what, change, said) => {
     expect(() => readManifest({ ...agentJson(), ...change }, 'agent/kimi')).toThrow(said);
   });

@@ -131,6 +131,11 @@ export interface AgentManifest {
   /** ACP: an "allow always" the agent offers lasts only for the session, so the Studio offers "for this session". */
   sessionApprovals?: boolean;
   /**
+   * ACP: the agent does not read the project's AGENTS.md itself, so the Studio gives it after the skill when its session
+   * opens. Codex, Kimi Code and Antigravity CLI read it; the Studio gives it to Claude Code and the built-in agent.
+   */
+  agentsMd?: 'studio';
+  /**
    * How long the agent waits for one MCP tool call before it gives up, in seconds, when it has such a limit the Studio
    * cannot raise (Kimi Code's 60): a call still running near it is answered as a job, and the Studio's `wait` tool gives
    * its result (ADR 0032).

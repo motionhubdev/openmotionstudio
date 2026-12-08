@@ -2,10 +2,10 @@
 
 import { studioTranslator } from './providers';
 import { BrowserWindow, Notification, app, dialog, powerSaveBlocker, shell, type BaseWindow, type IpcMainInvokeEvent, type OpenDialogOptions, type WebContents } from 'electron';
-import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
-import { log } from './log';
+import { log, logFailure } from './log';
 import {
   CHANNELS,
   EVENTS,
@@ -55,6 +55,7 @@ import { markedMessage, readMarks } from './agent/marks';
 import { type MessageParam, caller, failure } from './agent/model';
 import { seesPicture, serviceModels, testProvider } from './agent/test-connection';
 import { TOOLS, type ToolContext, projectPath } from './agent/tools';
+import { findSandbox, protectedPaths } from './agent/shell';
 import type { BuildContext } from 'esbuild';
 import { exportFrames, renderStages, sceneStills, type Stage } from './film/capture';
 import { drawPath, openChromeStage, studioChrome } from './film/chrome';
@@ -72,13 +73,13 @@ import { addReferences, referenceFile, referenceList, removeReference, removeRef
 import { projectFileToOpen, projectFiles, readProjectFile } from './files';
 import { archiveConversation, pastConversation, pastConversations } from './conversations';
 import { reviewBuild } from './film/review';
-import { FILM, buildDir, filmSkill, startFilm, watchFilm } from './film/film';
+import { FILM, buildDir, filmSkill, skillWithProject, startFilm, watchFilm } from './film/film';
 import { type ExportedSpeech, exportedSpeech, writeRemotionProject } from './film/remotion-export';
 import { motionDetail, motionReel, projectMotions, searchMotions, useMotion, removeMotion } from './motions';
 import { STATE_DIR, projectAt, rememberProject } from './project';
 import { describeReferences, readReferences } from './agent/references';
 import { filmSpans } from '../shared/spans';
-import { type FileNote, ProjectHistory, changesBetween, inProject, noteFiles, putBack } from './history';
+import { type FileNote, ProjectHistory, changesBetween, inProject, noteFiles, putBack, recordAround } from './history';
 import { NO_TOKENS, type Spent, readUsage, recordUsage, totals } from './usage';
 import { count } from './statistics';
 import { randomUUID } from 'node:crypto';
@@ -259,6 +260,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     emit?: (event: AgentEvent) => void;
     /** The MCP tools the person allowed for this session (`server/tool`), asked no more until the agent changes. */
     mcpAllowed: Set<string>;
+    /** The commands the person allowed beyond the sandbox for this session (`network:ffmpeg`), by agent/shell.ts's key. */
+    shellAllowed: Set<string>;
     /** The links the person's MCP servers answered with while the project is open, which save_media may fetch. */
     mcpLinks: Set<string>;
     /**
@@ -453,7 +456,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       await closeOpen(false);
       if (host.isDestroyed()) throw new Error('The window was closed.');
       await rememberProject(libraryFile(), project);
-      const state: NonNullable<typeof open> = { project, watcher: null, build: null, messages: null, mcpAllowed: new Set(), mcpLinks: new Set() };
+      const state: NonNullable<typeof open> = { project, watcher: null, build: null, messages: null, mcpAllowed: new Set(), shellAllowed: new Set(), mcpLinks: new Set() };
       open = state;
       host.setTitle(`${project.name} — OpenMotionStudio`);
       if (project.film) {
@@ -588,7 +591,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     };
   }
 
-  /** Adds a turn's account to the project's usage log; a log that cannot be written is said, and the turn goes on. */
+  /** Adds a turn's account to the project's usage log. */
   async function logTurn(
     dir: string,
     turn: { agent: AgentKind; usage: TurnUsage; notice?: { error: boolean }; stopped: boolean; tools: number; checkpoint?: string; costUsd?: number },
@@ -596,19 +599,110 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     const outcome = turn.stopped ? 'stopped' : turn.notice?.error ? 'failed' : 'done';
     const { input, cacheRead, cacheWrite, output, reasoning } = turn.usage;
     count({ event: 'agent_turn', agent: turn.agent, outcome, model: turn.usage.model, seconds: turn.usage.seconds, tools: turn.tools, tokens: input + cacheRead + cacheWrite + output + reasoning });
-    try {
-      await recordUsage(dir, {
-        at: new Date().toISOString(),
-        agent: turn.agent,
-        outcome,
-        ...turn.usage,
-        tools: turn.tools,
-        ...(turn.costUsd !== undefined ? { costUsd: turn.costUsd } : {}),
-        ...(turn.checkpoint ? { checkpoint: turn.checkpoint } : {}),
-      });
-    } catch (error) {
-      console.error('The turn could not be added to the usage log:', error);
+    await recordUsage(dir, {
+      at: new Date().toISOString(),
+      agent: turn.agent,
+      outcome,
+      ...turn.usage,
+      tools: turn.tools,
+      ...(turn.costUsd !== undefined ? { costUsd: turn.costUsd } : {}),
+      ...(turn.checkpoint ? { checkpoint: turn.checkpoint } : {}),
+    });
+  }
+
+  /**
+   * Finishes a turn the agent ended, whichever agent ran it: the turn's checkpoint (recorded here for an outside agent,
+   * which writes files itself), motionhub's files put back, the usage log, the panel's items kept, the end event and the
+   * notification for a person who is away. Each step that fails is logged and said in the end event's `unsaved`; none
+   * changes how the agent's turn went, which is what it returns.
+   */
+  async function finishTurn(
+    state: NonNullable<typeof open>,
+    turn: {
+      agent: AgentKind;
+      /** The agent as the person knows it, for what the Studio says about the turn. */
+      name: string;
+      outcome: { ok: boolean; notice?: Notice; usage: TurnUsage; costUsd?: number };
+      stopped: boolean;
+      tools: number;
+      history: ProjectHistory;
+      /** Where the turn begins in the conversation, for Undo. */
+      start: number;
+      /** An outside agent's: the project's files and its motions' as they were before it ran, once they were noted. */
+      noted?: { before: FileNote; published: FileNote };
+      /** An outside agent's: kept with the end in `.oms/agent.json`. */
+      kept?: AgentState;
+      emit(event: AgentEvent): void;
+    },
+  ): Promise<{ ok: boolean }> {
+    const dir = state.project.path;
+    const { history, outcome, noted } = turn;
+    const unsaved: string[] = [];
+    const failed = (phase: string, said: string, error: unknown, fields: Record<string, unknown> = {}) => {
+      logFailure('agent.turn-finish', error, { phase, projectPath: dir, agent: turn.agent, ...fields });
+      unsaved.push(said);
+    };
+    const sizeOf = (changes: { before: { length: number } | null; after: { length: number } | null }[]) => ({
+      files: changes.length,
+      bytes: changes.reduce((n, c) => n + (c.before?.length ?? 0) + (c.after?.length ?? 0), 0),
+    });
+
+    let checkpoint = history.checkpoint;
+    if (noted) {
+      let changes: ReturnType<typeof changesBetween> = [];
+      try {
+        changes = changesBetween(noted.before, await noteFiles(dir));
+        checkpoint = await history.record(changes);
+      } catch (error) {
+        failed('checkpoint', "The Studio could not keep this turn's changes in History, so Undo is unavailable for this turn.", error, sizeOf(changes));
+      }
+      // A motion from motionhub is never changed in a project: whatever the agent changed there goes back, and is said.
+      let touched: ReturnType<typeof changesBetween> = [];
+      try {
+        touched = changesBetween(noted.published, await noteFiles(dir, true));
+        if (touched.length) {
+          await putBack(dir, touched);
+          turn.emit({
+            type: 'text',
+            text: `\n\n*${turn.name} changed ${touched.map((c) => c.path).join(', ')}, part of a motion from motionhub, which a project never changes. The Studio put ${touched.length === 1 ? 'it' : 'them'} back.*\n\n`,
+          });
+        }
+      } catch (error) {
+        failed('put-back', 'The Studio could not put back the files of a motion from motionhub this turn changed. Take the motion again to restore it.', error, sizeOf(touched));
+      }
     }
+    if (checkpoint) state.lastTurn = { checkpoint, start: turn.start };
+
+    try {
+      // Logged before the turn ends, so the panel reads it with the turn.
+      await logTurn(dir, { agent: turn.agent, usage: outcome.usage, notice: outcome.notice, stopped: turn.stopped, tools: turn.tools, checkpoint, costUsd: outcome.costUsd });
+    } catch (error) {
+      failed('usage', "This turn could not be added to the project's usage log.", error);
+    }
+
+    const end = (): AgentEvent => ({
+      type: 'end',
+      notice: outcome.notice,
+      checkpoint,
+      files: history.files,
+      usage: outcome.usage,
+      ...(unsaved.length ? { unsaved: [...unsaved] } : {}),
+    });
+    if (turn.kept) {
+      try {
+        await saveAgent(dir, { ...turn.kept, items: applyEvent(turn.kept.items, end()) });
+      } catch (error) {
+        failed('conversation', 'This turn could not be saved with the conversation, so it will be missing when the project opens again.', error, { items: turn.kept.items.length });
+      }
+    }
+    turn.emit(end());
+
+    try {
+      tellWhenAway(outcome.ok ? `${turn.name} finished its turn.` : `${turn.name} stopped. See the conversation.`);
+    } catch (error) {
+      logFailure('agent.turn-finish', error, { phase: 'notification', projectPath: dir, agent: turn.agent });
+    }
+    return { ok: outcome.ok };
   }
 
   /**
@@ -642,7 +736,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     agent.items = [...agent.items, { kind: 'user', text, marks: marks.map(({ t, end, note }) => ({ t, ...(end !== undefined ? { end } : {}), note })), refs }];
     state.lastTurn = undefined;
     let outcome: { ok: boolean; notice?: Notice; spent?: Spent };
-    let checkpoint: string | undefined;
+    let noted: { before: FileNote; published: FileNote } | undefined;
     const name = agentPlugin(agent.kind)?.name ?? agent.kind;
     // What the agent asks leave to do is a card in the panel; its answer comes back through answerApproval.
     const ask = asker(emit, signal);
@@ -711,8 +805,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const settings = (await providers().agentSettings())[plugin.id] ?? { model: '', effort: '' };
       if (plugin.protocol === 'claude-stream') {
         if (!(await claudeSignedIn(found))) throw new AgentProblem(`${name} is not signed in. Run \`${plugin.signIn}\` in a terminal, then send again.`, 'sign-in');
-        // The servers it is given are fixed when it starts, as its settings are: either changing starts it again.
-        const savedSettings = JSON.stringify({ settings, relayed });
+        // The servers and skill it is given are fixed when it starts, as its settings are: any changing (the project's
+        // AGENTS.md, say) starts it again, resumed. Claude Code reads only CLAUDE.md, and with no setting sources not that.
+        const skill = await skillWithProject(filmSkill(), dir);
+        const savedSettings = JSON.stringify({ settings, relayed, skill });
         if (state.claude && state.claudeSettings !== savedSettings) {
           state.claude.close();
           delete state.claude;
@@ -720,10 +816,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (!state.claude) {
           const resume = !!agent.thread;
           agent.thread ??= newClaudeSession();
-          // The folders its commands may not write: the Studio's state, git's, and each scope of motions from motionhub.
-          const scopes = (await readdir(join(dir, 'motions')).catch(() => [] as string[])).filter((name) => name.startsWith('@'));
-          const keep = [join(dir, '.oms'), join(dir, '.git'), ...scopes.map((scope) => join(dir, 'motions', scope))];
-          const session = new ClaudeSession(found, dir, claudeArgs(filmSkill(), studioUrl, { id: agent.thread, resume }, settings, relayed, keep));
+          // Its commands write none of what the Studio keeps: the same folders the built-in agent's shell protects.
+          const session = new ClaudeSession(found, dir, claudeArgs(skill, studioUrl, { id: agent.thread, resume }, settings, relayed, await protectedPaths(dir)));
           state.claude = session;
           state.claudeSettings = savedSettings;
           // A session that ends (Stop, or Claude Code's own exit) is started again, resumed, for the next message.
@@ -758,10 +852,15 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         }
         const acp = state.acp;
         // The project's session, gone on with; a new one when the conversation was cleared or a checkpoint restored.
-        if (!agent.thread || agent.thread !== acp.session) {
-          // The servers it is given are fixed for the session: one turned on later is given to the next.
-          agent.thread = await acp.open(dir, filmSkill(), studioUrl, agent.thread, relayed);
-          acpListed.set(plugin.id, acp.choosing.models);
+        // It is reopened with the person's MCP servers whenever they changed, so one turned on mid-conversation reaches
+        // the agent with this message (ADR 0032).
+        const before = agent.thread;
+        // An agent that reads no AGENTS.md of its own (Gemini CLI reads GEMINI.md) is given the project's as it opens.
+        const skill = plugin.agentsMd === 'studio' ? await skillWithProject(filmSkill(), dir) : filmSkill();
+        agent.thread = await acp.open(dir, skill, studioUrl, before, relayed);
+        acpListed.set(plugin.id, acp.choosing.models);
+        if (before && agent.thread !== before) {
+          emit({ type: 'text', text: `*${name} could not go on with its earlier session, so it starts a new one and does not remember what was said above.*\n\n` });
         }
         await acp.choose(settings);
         const tools = relayedTools.map((t) => ({ server: t.server, tool: t.tool.name }));
@@ -769,7 +868,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
       await saveAgent(dir, agent);
       const before = await noteFiles(dir);
-      const published = (state.published = await noteFiles(dir, true));
+      noted = { before, published: (state.published = await noteFiles(dir, true)) };
       state.ask = ask;
       state.emit = emit;
       try {
@@ -779,28 +878,24 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         delete state.ask;
         delete state.emit;
       }
-      checkpoint = await history.record(changesBetween(before, await noteFiles(dir)));
-      // A motion from motionhub is never changed in a project: whatever the agent changed there goes back, and is said.
-      const touched = changesBetween(published, await noteFiles(dir, true));
-      if (touched.length) {
-        await putBack(dir, touched);
-        emit({
-          type: 'text',
-          text: `\n\n*${name} changed ${touched.map((c) => c.path).join(', ')}, part of a motion from motionhub, which a project never changes. The Studio put ${touched.length === 1 ? 'it' : 'them'} back.*\n\n`,
-        });
-      }
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);
       outcome = { ok: false, notice: { text, error: true, ...(error instanceof AgentProblem ? { need: error.need } : {}) } };
     }
     const spent = outcome.spent ?? { tokens: NO_TOKENS, calls: 0 };
     const usage: TurnUsage = { ...spent.tokens, calls: spent.calls, seconds: (Date.now() - began) / 1000, ...(spent.model ? { model: spent.model } : {}) };
-    // Logged before the turn ends, so the panel reads it with the turn.
-    await logTurn(dir, { agent: agent.kind, usage, notice: outcome.notice, stopped: signal.aborted, tools: toolCalls, checkpoint, costUsd: spent.costUsd });
-    emit({ type: 'end', notice: outcome.notice, checkpoint, files: history.files, usage });
-    if (checkpoint) state.lastTurn = { checkpoint, start };
-    await saveAgent(dir, agent);
-    return { ok: outcome.ok };
+    return finishTurn(state, {
+      agent: agent.kind,
+      name,
+      outcome: { ok: outcome.ok, notice: outcome.notice, usage, costUsd: spent.costUsd },
+      stopped: signal.aborted,
+      tools: toolCalls,
+      history,
+      start,
+      noted,
+      kept: agent,
+      emit,
+    });
   }
 
   function registerHandlers(): void {
@@ -1200,6 +1295,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         delete state.acp;
         delete state.studioMcp;
         state.mcpAllowed.clear();
+        state.shellAllowed.clear();
         await saveAgent(state.project.path, state.agent);
       }
       return agents();
@@ -1276,13 +1372,25 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           voiceFilm: () => voiceOpenFilm(state),
           ffmpeg: ffmpegPath,
         };
+        const show = (event: AgentEvent) => {
+          if (open === state) send(EVENTS.agent, event);
+        };
+        const ask = asker(show, controller.signal);
+        // Commands in the OS sandbox, and what goes beyond it asked first (ADR 0037).
+        tools.shell = {
+          sandbox: () => findSandbox(),
+          ask,
+          approved: state.shellAllowed,
+          signal: controller.signal,
+          emit: show,
+          record: (run) => recordAround(dir, history, run),
+          hidden: [app.getPath('userData')],
+          path: ffmpegStatic ? [dirname(ffmpegPath())] : [],
+        };
         // The person's MCP servers' tools (ADR 0032), offered beside the Studio's and each call put to the person first.
         const relayed = provider ? modelTools(await mcpServers().tools()) : undefined;
         if (relayed?.offered.length) {
-          const show = (event: AgentEvent) => {
-            if (open === state) send(EVENTS.agent, event);
-          };
-          const user: McpUser = { dir, allowed: state.mcpAllowed, links: state.mcpLinks, ask: asker(show, controller.signal), emit: show };
+          const user: McpUser = { dir, allowed: state.mcpAllowed, links: state.mcpLinks, ask, emit: show };
           tools.saveMedia = (url, file) => saveLink(user, url, file);
           tools.relay = (name, input) => {
             const tool = relayed.named.get(name);
@@ -1310,45 +1418,38 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           locate,
         );
         if (refs.length) content.push({ type: 'text', text: describeReferences(refs, typeof version === 'number' ? version : 0, locate) });
-        if (!provider) {
-          const outcome = await outsideTurn(state, agent, history, content, text.trim(), marks, refs, controller.signal);
-          const name = agentPlugin(agent.kind)?.name ?? agent.kind;
-          tellWhenAway(outcome.ok ? `${name} finished its turn.` : `${name} stopped. See the conversation.`);
-          return outcome;
-        }
+        if (!provider) return await outsideTurn(state, agent, history, content, text.trim(), marks, refs, controller.signal);
         const messages = await conversation(state);
         const start = messages.length;
         let toolCalls = 0;
-        let logged: Promise<void> = Promise.resolve();
         state.lastTurn = undefined;
         const outcome = await runTurn(
           {
             messages,
             content,
             // save_media keeps what an MCP server linked to, so it is offered only beside their tools.
-            call: caller(provider, filmSkill(), [...TOOLS.filter((t) => t.name !== 'save_media' || tools.saveMedia), ...(relayed?.offered ?? [])]),
+            call: caller(provider, await skillWithProject(filmSkill(), dir), [...TOOLS.filter((t) => t.name !== 'save_media' || tools.saveMedia), ...(relayed?.offered ?? [])]),
             tools,
             emit: (event: AgentEvent) => {
               if (event.type === 'tool') toolCalls++;
-              if (event.type === 'end' && event.usage) {
-                // The model is the provider's; the turn is logged as it ends.
-                event = { ...event, files: history.files, usage: { ...event.usage, model: provider.model } };
-                logged = logTurn(dir, { agent: 'built-in', usage: event.usage!, notice: event.notice, stopped: controller.signal.aborted, tools: toolCalls, checkpoint: event.checkpoint });
-              }
-              if (open === state) send(EVENTS.agent, event);
+              show(event);
             },
             save: (messages) => saveConversation(dir, messages),
             signal: controller.signal,
-            checkpoint: () => history.checkpoint,
           },
           (error) => failure(error, provider.name),
         );
-        // The message is answered once its turn is in the log.
-        await logged;
-        const checkpoint = history.checkpoint;
-        if (checkpoint) state.lastTurn = { checkpoint, start };
-        tellWhenAway(outcome.ok ? 'The agent finished its turn.' : 'The agent stopped. See the conversation.');
-        return outcome;
+        // The model is the provider's; the message is answered once its turn is finished.
+        return await finishTurn(state, {
+          agent: 'built-in',
+          name: 'The agent',
+          outcome: { ...outcome, usage: { ...outcome.usage, model: provider.model } },
+          stopped: controller.signal.aborted,
+          tools: toolCalls,
+          history,
+          start,
+          emit: show,
+        });
       } finally {
         if (working === controller) working = null;
       }

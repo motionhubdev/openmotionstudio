@@ -13,7 +13,7 @@ import { skill } from '../plugins/registry';
 import type { BuildContext, BuildOptions, Message, Plugin } from 'esbuild';
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
-import { copyFile, readFile, realpath, stat, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, open, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import type { BuildResult } from '../../shared/api';
 import { motionFaces } from '../motions';
@@ -35,6 +35,48 @@ const { build, context, formatMessages } = require(bundlerEntry) as typeof impor
  * the plugins at start.
  */
 export const filmSkill = (): string => skill('film');
+
+/** The project's own instructions to coding agents, at its root, by the convention most of them share. */
+export const AGENTS_MD = 'AGENTS.md';
+/**
+ * How much of AGENTS.md an agent is given. Claude Code takes the skill on its command line, which Windows caps at
+ * 32,767 characters, and the skill alone is about 19,000.
+ */
+export const AGENTS_MD_BYTES = 8 * 1024;
+
+/**
+ * The film skill and, after it, the project's AGENTS.md as the person wrote it, read at the start of each turn for an
+ * agent that does not read it itself: its first AGENTS_MD_BYTES, never through a symbolic link. The skill's rules on
+ * what a film may claim, what must be readable and flashing come before it (ADR 0026), as before a motion's.
+ */
+export async function skillWithProject(skill: string, dir: string): Promise<string> {
+  const path = join(dir, AGENTS_MD);
+  const found = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw new Error(`The project's ${AGENTS_MD} could not be read: ${error.message}`);
+  });
+  if (!found) return skill;
+  const heading = `${skill}\n\n# The project's instructions\n\n`;
+  if (!found.isFile()) return `${heading}The project's ${AGENTS_MD} is not a plain file (a symbolic link, say), so the Studio does not read it. If the person asks about it, say so.\n`;
+  const file = await open(path, 'r');
+  let bytes: Buffer;
+  try {
+    const read = await file.read(Buffer.alloc(AGENTS_MD_BYTES + 1), 0, AGENTS_MD_BYTES + 1, 0);
+    bytes = read.buffer.subarray(0, read.bytesRead);
+  } finally {
+    await file.close();
+  }
+  const cut = bytes.length > AGENTS_MD_BYTES;
+  // A cut through a character drops what is left of it.
+  const text = new TextDecoder().decode(bytes.subarray(0, AGENTS_MD_BYTES)).replace(/�$/, '');
+  return (
+    heading +
+    `The person's ${AGENTS_MD} at the project's root, as they wrote it. Follow it in this project, as you follow a motion's rules: ` +
+    `where it disagrees with the above on what a film may claim, what must be readable or flashing, the above comes first.` +
+    (cut ? ` Only its first ${AGENTS_MD_BYTES / 1024} KB is here; read the rest of the file when you need it.` : '') +
+    `\n\n<agents-md>\n${text}\n</agents-md>\n`
+  );
+}
 
 export const FILM = 'film.tsx';
 /** Where a project's film is bundled to. A function, so this module reads STATE_DIR only once it is defined. */
@@ -107,7 +149,10 @@ function stateGuard(dir: string): Plugin {
   };
 }
 
-/** The kinds of file a film may import, served beside its bundle. */
+/**
+ * The kinds of file a film may import, served beside its bundle. A model is a .glb, which holds its meshes and textures
+ * in one file; a .gltf is not, since it names its buffers and images as files of their own that a bundled URL loses.
+ */
 const ASSETS = [
   '.png',
   '.jpg',
@@ -127,6 +172,7 @@ const ASSETS = [
   '.wav',
   '.ogg',
   '.m4a',
+  '.glb',
 ];
 
 /** Whether a folder holds a film. */

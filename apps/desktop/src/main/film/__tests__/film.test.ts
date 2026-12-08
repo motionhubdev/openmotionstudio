@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BuildResult } from '../../../shared/api';
-import { FILM, STATE_IMPORT_ERROR, buildDir, buildFilmOnce, filmSkill, hasFilm, located, startFilm, watchFilm } from '../film';
+import { AGENTS_MD_BYTES, FILM, STATE_IMPORT_ERROR, buildDir, buildFilmOnce, filmSkill, hasFilm, located, skillWithProject, startFilm, watchFilm } from '../film';
 
 vi.mock('electron', () => ({}));
 
@@ -87,6 +87,18 @@ export default function Main() { return null; }
     expect(bundle).not.toContain('"project"');
   });
 
+  it('takes a .glb model as a file served beside the bundle, imported by its URL', async () => {
+    await mkdir(join(root, 'media'), { recursive: true });
+    await writeFile(join(root, 'media', 'ship.glb'), 'glTF');
+    await writeFile(join(root, FILM), `import ship from './media/ship.glb';\nexport const model = ship;\nexport default function Main() { return null; }\n`);
+    const [result] = await builds(1);
+    expect(result).toEqual({ ok: true, version: 1, errors: [] });
+    const bundle = await readFile(join(buildDir(root), 'film.js'), 'utf8');
+    const url = /"(build\/ship-[A-Z0-9]+\.glb)"/.exec(bundle)?.[1];
+    expect(url).toBeDefined();
+    expect(await readFile(join(buildDir(root), url!.slice('build/'.length)), 'utf8')).toBe('glTF');
+  });
+
   it('refuses a package it does not provide and the project does not hold', async () => {
     await writeFile(join(root, FILM), "import lodash from 'lodash';\nexport default function Main() { return lodash; }\n");
     const [result] = await builds(1);
@@ -138,6 +150,41 @@ describe("the agent's skill", () => {
   it('asks for the motion spec the Studio checks a project motion against', async () => {
     const { SPEC } = await import('@motionhub/cli');
     expect(filmSkill()).toContain(`spec: ${SPEC}`);
+  });
+
+  it("is followed by the project's AGENTS.md, labelled as the person's and below the skill's rules on claims and readability", async () => {
+    expect(await skillWithProject('THE SKILL', root)).toBe('THE SKILL');
+    await writeFile(join(root, 'AGENTS.md'), 'Always end on the logo.\n');
+    const told = await skillWithProject('THE SKILL', root);
+    expect(told.startsWith('THE SKILL\n\n# The project\'s instructions')).toBe(true);
+    expect(told).toContain('<agents-md>\nAlways end on the logo.\n\n</agents-md>');
+    expect(told).toMatch(/what a film may claim, what must be readable or flashing, the above comes first/);
+    expect(told).not.toContain('first 8 KB');
+  });
+
+  it("gives only the first 8 KB of a longer AGENTS.md, and says so, without a broken character", async () => {
+    // A three-byte character across the cut.
+    await writeFile(join(root, 'AGENTS.md'), 'a'.repeat(AGENTS_MD_BYTES - 1) + '镜' + 'TAIL');
+    const told = await skillWithProject('S', root);
+    expect(told).toContain('Only its first 8 KB is here');
+    expect(told).toContain(`<agents-md>\n${'a'.repeat(AGENTS_MD_BYTES - 1)}\n</agents-md>`);
+    expect(told).not.toContain('TAIL');
+    expect(told).not.toContain('\uFFFD');
+  });
+
+  it('never follows AGENTS.md through a symbolic link', async () => {
+    const outside = join(root, 'outside.md');
+    await writeFile(outside, 'SECRET FROM ELSEWHERE');
+    const project = join(root, 'project');
+    await mkdir(project);
+    try {
+      await symlink(outside, join(project, 'AGENTS.md'));
+    } catch {
+      return; // Windows without the right to make links.
+    }
+    const told = await skillWithProject('S', project);
+    expect(told).not.toContain('SECRET FROM ELSEWHERE');
+    expect(told).toContain('is not a plain file');
   });
 });
 

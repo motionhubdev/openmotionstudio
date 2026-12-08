@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatItem } from '../../../shared/api';
 import type { FilmInfo } from '../../../shared/preview';
-import { blocks, changeKey, changeLine, failingRun, filmChanges, outcomeOf, turnFacts, turnLine, workedFor } from '../activity';
+import { blocks, changeKey, changeLine, failingRun, filmChanges, openQuestion, outcomeOf, turnFacts, turnLine, workedFor } from '../activity';
 
 describe('how long a turn took', () => {
   it('says seconds under a minute and minutes with seconds past it, never zero', () => {
@@ -142,5 +142,39 @@ describe('what a turn changed', () => {
     );
     expect(changeLine(changes)).toBe('+1 scene · +1 layer · ~1 scene · ~1 layer · ~1 line · −1 scene');
     expect(filmChanges(before, before)).toEqual([]);
+  });
+});
+
+describe('the question waiting for its answer', () => {
+  const asked: ChatItem = {
+    kind: 'tool',
+    id: 'call-7',
+    name: 'ask_person',
+    summary: 'Asking you',
+    ask: { question: 'Which look?', options: ['Calm', 'Bold'] },
+    result: { ok: true, text: 'Asked.' },
+  };
+  const said: ChatItem = { kind: 'assistant', text: 'I will wait for your choice.' };
+
+  it('stays open whatever the agent says or does after asking, and after the conversation is read back', () => {
+    const items: ChatItem[] = [{ kind: 'user', text: 'Make it', marks: [] }, asked, said, tool('8', 'read_file', 'Reading film.tsx', true), said];
+    expect(openQuestion(items)?.id).toBe('call-7');
+    // An outside agent's conversation is kept in .oms/agent.json and read back as it was written.
+    expect(openQuestion(JSON.parse(JSON.stringify(items)))?.id).toBe('call-7');
+    expect(openQuestion([...items, { kind: 'notice', text: 'The model failed.', error: true }])?.id).toBe('call-7');
+  });
+
+  it('closes once the person answers, the turn is stopped, or the conversation starts again', () => {
+    expect(openQuestion([asked, said, { kind: 'user', text: 'Calm', marks: [] }])).toBeUndefined();
+    expect(openQuestion([asked, said, { kind: 'notice', text: 'Stopped.', error: false }])).toBeUndefined();
+    expect(openQuestion([asked, said, { kind: 'turn', before: null, outcome: 'stopped' }])).toBeUndefined();
+    expect(openQuestion([{ ...asked, result: { ok: false, text: 'Stopped.' } }])).toBeUndefined();
+    expect(openQuestion([])).toBeUndefined();
+  });
+
+  it('is the last question asked, and reads an item written before questions were known', () => {
+    const later = { ...asked, id: 'call-9' } as ChatItem;
+    expect(openQuestion([asked, said, later])?.id).toBe('call-9');
+    expect(openQuestion([tool('1', 'ask_person', 'Asking you'), said])).toBeUndefined();
   });
 });
