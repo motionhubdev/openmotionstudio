@@ -5,7 +5,7 @@
 //   export const film = {width: 1920, height: 1080, fps: 30};
 //   export default function Main() { return <Film><Scene id="intro" duration={4}>…</Scene></Film>; }
 //
-// The Studio bundles it with esbuild into .motion-studio/build/film.js, leaving React and
+// The Studio bundles it with esbuild into .oms/build/film.js, leaving React and
 // the runtime to the preview core (src/preview/core.tsx) and bundling three.js from its own copy,
 // and plays, stills and exports it from there; the faces of the project's motions go beside it in fonts.css.
 
@@ -63,17 +63,17 @@ const studioThree: Plugin = {
 };
 
 /**
- * The Studio's own state (`.motion-studio/`: history, conversations, the build, reference videos) is never part of a
- * film: an import that resolves inside it fails the build, so no export or web player can carry it (ADR 0027).
+ * The Studio's own state (`.oms/`: history, conversations, the build, reference videos) is never part of a film: an
+ * import that resolves inside it fails the build, so no export or web player can carry it (ADR 0027).
  */
 const STUDY_ONLY = 'A reference video is for study only: draw the shot instead.';
-export const STATE_IMPORT_ERROR = `A film cannot use the Studio's own files in .motion-studio/. ${STUDY_ONLY}`;
+export const STATE_IMPORT_ERROR = `A film cannot use the Studio's own files in .oms/. ${STUDY_ONLY}`;
 function stateGuard(dir: string): Plugin {
   return {
     name: 'studio-state',
     setup(build) {
       // The project as the file system names it: esbuild hands onLoad real paths (macOS's /var is /private/var).
-      // macOS's and Windows's file systems ignore case, so .Motion-Studio is .motion-studio there; Linux's do not.
+      // macOS's and Windows's file systems ignore case, so .OMS is .oms there; Linux's do not.
       const fold = (path: string) => (process.platform === 'win32' || process.platform === 'darwin' ? path.toLowerCase() : path);
       let state = '';
       /** The project's references by size: a video of the same size is hashed to tell a copy from another clip. */
@@ -96,7 +96,7 @@ function stateGuard(dir: string): Plugin {
         // realpath writes out in full, so the module's path is resolved too before they are compared.
         const path = fold(await realpath(args.path).catch(() => args.path));
         if (path === state || path.startsWith(state + sep)) return { errors: [{ text: STATE_IMPORT_ERROR }] };
-        // A reference copied out of .motion-studio/ (a shell can) is still a reference.
+        // A reference copied out of .oms/ (a shell can) is still a reference.
         const same = bySize.size && isReferenceVideo(args.path) ? bySize.get((await stat(args.path)).size) : undefined;
         if (!same) return undefined;
         const id = await fileId(args.path);

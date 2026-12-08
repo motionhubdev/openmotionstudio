@@ -623,7 +623,7 @@ export interface Example {
   seconds: number;
 }
 /**
- * A video the person gave the agent to study and to compare against (ADR 0027): kept in .motion-studio/references/
+ * A video the person gave the agent to study and to compare against (ADR 0027): kept in .oms/references/
  * under its hash, never part of a film.
  */
 export interface ReferenceVideo {
@@ -631,7 +631,7 @@ export interface ReferenceVideo {
   id: string;
   /** The file's own name, as the person and the agent see it. */
   name: string;
-  /** Its name in .motion-studio/references/. */
+  /** Its name in .oms/references/. */
   file: string;
   bytes: number;
   seconds: number;
@@ -702,7 +702,7 @@ export interface LibraryProject extends Project {
   modified: number;
   /** Its folder is gone: it can be located again or taken off the library. */
   missing: boolean;
-  /** A still of its film (a JPEG data URL), from its `.motion-studio/cover.jpg`. */
+  /** A still of its film (a JPEG data URL), from its `.oms/cover.jpg`. */
   cover?: string;
 }
 
@@ -839,7 +839,7 @@ export interface StudioApi {
   /** Calls `listener` after every build of the open project; returns the unsubscribe. */
   onBuild(listener: (result: BuildResult) => void): () => void;
   /**
-   * The scenes' frames of build `version` for the timeline, made once and kept in the project's `.motion-studio/thumbs/`;
+   * The scenes' frames of build `version` for the timeline, made once and kept in the project's `.oms/thumbs/`;
    * null when that build is no longer the open project's latest good one.
    */
   sceneStills(version: number): Promise<SceneStills | null>;
@@ -897,7 +897,7 @@ export interface StudioApi {
    * runs, and the words should wait for the turn's end.
    */
   steerAgent(text: string): Promise<boolean>;
-  /** The open project's turns added up, from its usage log (.motion-studio/usage.jsonl). */
+  /** The open project's turns added up, from its usage log (.oms/usage.jsonl). */
   projectUsage(): Promise<UsageTotals>;
   /** Starts a new conversation, keeping the one before among the project's past conversations. */
   clearConversation(): Promise<void>;

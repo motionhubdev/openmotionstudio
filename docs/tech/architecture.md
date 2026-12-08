@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-04
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-05
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -34,7 +34,7 @@ apps/desktop/
     dev-control.ts     a dev build's control server, for a script to drive the Studio as its UI does (ADR 0023); not in a release
     oms-file.ts        a project as one film file (.oms) and back: `oms pack`, Home's Import and a .oms the system opens (ADR 0019)
     statistics.ts      anonymous usage statistics, a fixed list of events sent to PostHog unless turned off (ADR 0025)
-    history.ts         local checkpoints of the agent's source writes in .motion-studio/history.json, and restoring
+    history.ts         local checkpoints of the agent's source writes in .oms/history.json, and restoring
                        one only when no file it touches was changed since (ADR 0007)
     examples.ts        the bundled starting films, copied into a fresh project in the default workspace on each click
     assets.ts          images, fonts and sounds the person picks, copied into the project's media/ without
@@ -106,7 +106,7 @@ apps/cli/
 | Component | Owns | Never does |
 | --- | --- | --- |
 | `workspace` | One project's tasks, conversation, approvals and capture stages; a preview session serving only that project ([ADR 0014](../adr/0014-project-sessions-outlive-editor-windows.md)) | Read another project's files or stop its tasks |
-| `project` | The folder is the truth: files on disk, git if the person uses it. The Studio's own state for a project is `.motion-studio/` (the film's bundle in `build/`, the conversation in `session.json` and those set aside by New conversation in `conversations/<ms>.json` (as shown, without stills), the checkpoints in `history.json`, the timeline's scene frames in `thumbs/`, each turn's tokens and time in `usage.jsonl` (ADR 0009)), which a new project's `.gitignore` leaves out | Keep a copy of the project elsewhere |
+| `project` | The folder is the truth: files on disk, git if the person uses it. The Studio's own state for a project is `.oms/` (the film's bundle in `build/`, the conversation in `session.json` and those set aside by New conversation in `conversations/<ms>.json` (as shown, without stills), the checkpoints in `history.json`, the timeline's scene frames in `thumbs/`, each turn's tokens and time in `usage.jsonl` (ADR 0009)), which a new project's `.gitignore` leaves out | Keep a copy of the project elsewhere |
 | `film/*` | Turning `film.tsx` into a playable preview, a still at a time, and an MP4 | Know about the agent or the UI |
 | `agent` | The conversation, the tools, what the agent may do | Hold a key longer than a turn, or write the Studio's state, a motion from motionhub, dependencies or git |
 | `providers` | The providers and the app's preferences (theme, language, first-run state) in `settings.json` (userData); each key sealed with `safeStorage` in `keys.json`, opened for a call | Put a key in a reply to the renderer, a log, an error or a project |
@@ -154,12 +154,12 @@ The project library is `projects.json` in userData: `[{path, lastOpened}]`, most
 project ever opened until the person removes it. It is the only list of paths the renderer may name itself
 (`openRecent`, `openTask`, `libraryAction`). Removing an entry, or locating a moved folder, never touches files.
 `libraryAction` also renames a project's folder (`folderName`: one name every system can hold) and duplicates a project
-beside itself without `.motion-studio/`. Renaming an open project retires its editor first, since its watcher and its
+beside itself without `.oms/`. Renaming an open project retires its editor first, since its watcher and its
 agent hold the folder, refuses while a task runs, and opens the editor again on the renamed folder in the window it
 was in; the library forgets the old path and remembers the new one. Each task the main process lists says whether its
 project is in a window of its own (`ProjectTask.separate`). A
 folder that is gone stays, marked missing. A project's cover is not in the library: it is the first scene's still,
-written to the project's own `.motion-studio/cover.jpg` (its long side 1280 px) when the timeline's stills are made, or
+written to the project's own `.oms/cover.jpg` (its long side 1280 px) when the timeline's stills are made, or
 again when the one there is smaller, and read back as a data URL when Home lists the library.
 
 A template is a folder of `resources/templates/<id>/`: its `film.tsx` and every file it plays (`media/`, with a
@@ -197,8 +197,8 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   scene says; nothing speaks them yet). A layer directly in `<Film>` is drawn across every scene. The scenes' durations
   are the film's length, so `film.seconds` is refused, and so is a film whose default export draws no `<Film>`. The preview core draws the film once, off the page, to learn its structure from what
   `<Film>` reports (`onFilm`), and sends it with the film (`FilmInfo.scenes`, `FilmInfo.layers`). esbuild bundles it into
-  `.motion-studio/build/film.js` on every change of a file it imports, leaving React and the runtime to the preview core,
-  which provides them to the bundle as `require`. An import that resolves inside the project's `.motion-studio/`
+  `.oms/build/film.js` on every change of a file it imports, leaving React and the runtime to the preview core,
+  which provides them to the bundle as `require`. An import that resolves inside the project's `.oms/`
   (its history, conversations, build and reference videos) fails the build, in the Studio and in `oms` alike, and so
   does a video whose bytes are one of the project's reference videos (a copy taken out with a shell), so no export or
   web player carries the Studio's state or a reference
@@ -240,7 +240,7 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   `amix=normalize=0`, `alimiter` at -1 dBFS, padded or cut to the film's length), encoded AAC 192 kbit/s. `check`
   lists every sound and fails on a file the project does not have. The timeline draws each sound on a Sound row
   (overlapping ones on rows of their own), its waveform read once by ffmpeg (50 peaks a second, kept in
-  `.motion-studio/peaks/`) and drawn on a decibel scale through its volume and fades. A Remotion project exported from
+  `.oms/peaks/`) and drawn on a decibel scale through its volume and fades. A Remotion project exported from
   the Studio plays the sounds through `@motionhub/remotion` 0.6's `<FilmAudio>` in its `Root.tsx`, on runtime 0.8, each
   file copied into its `public/` under its path in the film. A narrated film's speech (each voiced line's length, words
   and clip) is its `src/voice.json`, given to the provider and the film, so Remotion times the lines as the Studio does,
@@ -292,13 +292,13 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   the clips with the sounds, and the export mixes them, ducking every `<Sound duck>` under them (attack 0.12 s,
   release 0.5 s). `check` marks voiced lines, names those not yet spoken and speech cut short (`over`). A motion's reel plays as a film inside one scene. The timeline's scene frames are six small JPEGs
   a scene, evenly through it, photographed once a build has stood for a moment and kept in
-  `.motion-studio/thumbs/<hash of the build>.json`, one file, replaced when the film changes.
+  `.oms/thumbs/<hash of the build>.json`, one file, replaced when the film changes.
 - **A motion is taken into a project the way `@motionhub/cli get` takes it** (built, through the CLI's own library): the
   whole package, checked against the index's SHA-256, into `motions/@<scope>/<slug>/`, recorded in `motions.lock.json`.
   The copy is the project's and is never changed; a project's own motions are `motions/<name>/`. A film imports a
   motion's `tokens.json` and `react/parts/` directly and wraps itself in `<MotionScope tokens>`.
 - **A motion's faces** are the WOFF2 files its `react/fonts/fonts.json` names (`[{family, file, weight, style}]`). Each
-  build writes them, for every motion the project holds, as `@font-face` rules in `.motion-studio/build/fonts.css`, served
+  build writes them, for every motion the project holds, as `@font-face` rules in `.oms/build/fonts.css`, served
   from the project on the preview's scheme; an entry that is not a WOFF2 beside its list is left out and logged. The
   page loads them before the film draws, and a still or an export waits for them before each frame, so the film is set
   in the motion's own type, not the system's.
@@ -308,7 +308,7 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
 Two ways out, both from the top bar's Export: an MP4 (above), and, from the menu beside it, a **Remotion project**
 (`film/remotion-export.ts`), for someone who wants to go on in Remotion or render there.
 
-- **What is written**: into an empty folder outside the film's own, the project's files as they are (`.motion-studio/`,
+- **What is written**: into an empty folder outside the film's own, the project's files as they are (`.oms/`,
   `node_modules/` and `.git/` left out), a `package.json` pinning Remotion 4, `@motionhub/remotion` and
   `@motionhub/runtime` (a project's own `package.json` keeps its dependencies), `src/index.ts`, `src/Root.tsx`, a
   `tsconfig.json` and a `README.md` unless the project has them, and `node_modules/` and `out/` in `.gitignore`.
@@ -350,9 +350,9 @@ conversation and the tools, tool calls are executed in `main`, their results app
   `save_media(url, name)` to fetch a link such a tool answered with into `media/`
   ([MCP servers](mcp-servers.md), [ADR 0032](../adr/0032-the-studio-is-the-only-client-of-the-persons-mcp-servers.md)). A tool's
   mistake goes back to the model as a failed result, never as a thrown error. Planned: `shell`, which asks first.
-- **Permissions**: the agent reads anything in the project and writes anything but `.motion-studio/`, `motions/@*/`,
+- **Permissions**: the agent reads anything in the project and writes anything but `.oms/`, `motions/@*/`,
   `node_modules/` and `.git/`, without asking; nothing else it has reaches outside the project but the person's MCP servers, each tool as the person chose.
-- **The conversation** is kept in `.motion-studio/session.json` as the protocol's own messages (thinking blocks
+- **The conversation** is kept in `.oms/session.json` as the protocol's own messages (thinking blocks
   included), so it reopens with its project and is sent back exactly as it was. A tool call that was cut off or stopped
   is answered as not run, so the conversation stays valid.
 - **A turn ends** with the History entry of what it wrote, if anything. While nothing else has changed, that turn can
@@ -451,7 +451,7 @@ src/main/agent/
   written has been echoed. Words only: a message with marks or references waits. Stop interrupts (`turn/interrupt`;
   Claude Code's process is ended and resumed from its session for the next message).
 - **Permissions**: Claude Code's tools are fixed at start, reading, searching, editing and writing in the project
-  and the Studio's MCP tools, with edits to `.motion-studio/`, `motions/@*/`, `node_modules/` and `.git/` disallowed and
+  and the Studio's MCP tools, with edits to `.oms/`, `motions/@*/`, `node_modules/` and `.git/` disallowed and
   no shell or web tool. Codex's approval requests (`item/commandExecution/requestApproval`,
   `item/fileChange/requestApproval`, `item/permissions/requestApproval`) become cards in the assistant; a file change
   whose paths are all in the project's writable files is approved without one, one into a protected path is declined.
@@ -475,7 +475,7 @@ src/main/agent/
   starting with one of the agent's own commands (`/yolo`) is not sent. Models come from the session's config options
   or `models` list, kept per agent for Settings. Where the project lies in a folder the agent's own settings trust
   (the plugin's `trust` files), the first turn says so.
-- **State** in `.motion-studio/agent.json`: which agent the project uses, its session or thread id, and the
+- **State** in `.oms/agent.json`: which agent the project uses, its session or thread id, and the
   conversation as the panel showed it (the agent keeps its own record in its own form). Switching the agent starts
   the new one's conversation afresh; restoring History starts a new thread. Nothing of the person's sign-in is kept
   by the Studio anywhere: Codex says whether there is one through `account/read`.
@@ -501,8 +501,9 @@ panels, built and planned, each a projection of the project:
 
 - **What the Studio runs**: the person's own coding agent, with the tools and permissions the Studio gives it
   (ADR 0008), is a promise to the people who connect one, and to the security of their machine.
-- **The film's format** (`film.tsx` and its `film` export) and **the project layout and `.motion-studio/`**: people's
-  folders hold them.
+- **The film's format** (`film.tsx` and its `film` export) and **the project layout and `.oms/`**: people's
+  folders hold them. A project from a release up to 0.3 holds `.motion-studio/` instead, which the Studio leaves where it
+  is and no longer reads ([ADR 0035](../adr/0035-a-projects-studio-state-is-in-oms.md)).
 - **Where a motion's files go**, since people's projects will hold motions installed that way.
 - **The provider settings and the keychain entries**, which people's machines hold.
 - **What usage statistics send** (ADR 0025): people trust the list of events not to grow into their work.
@@ -522,7 +523,7 @@ Each step is a vertical slice that runs end to end before the next begins.
 
 1. **Shell**: the Electron app opens and creates a folder, signed builds on all three platforms from CI. Packaging is
    settled first because signing and notarisation are what most often block a desktop app late. *Built*: the app opens a
-   folder, makes an empty one a project (its `.motion-studio/`, ignored by git) and remembers the projects opened;
+   folder, makes an empty one a project (its `.oms/`, ignored by git) and remembers the projects opened;
    `.github/workflows/build.yml` runs the gate and packages a DMG and zip, an NSIS installer, and an AppImage and tarball,
    signed and notarised once the secrets in `CLAUDE.md` are set, unsigned until then; a Windows release is signed
    through SignPath Foundation ([code signing](../ops/code-signing.md)). Its `oms` job packs `@motionhub/oms`, installs it

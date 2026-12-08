@@ -154,8 +154,12 @@ export async function importProject(file: string, workspace: string): Promise<Pr
  * in one, as a dialog that picks only files gives it) opened where it is.
  */
 export async function takeProject(picked: string, workspace: string): Promise<Project> {
+  // A folder first: a project's own state folder is named .oms too, and is never a project of its own.
+  if ((await stat(picked)).isDirectory()) {
+    if (basename(picked).toLowerCase() === STATE_DIR) throw new Error(`${STATE_DIR}/ is the Studio's own state inside a project: open the project's folder instead.`);
+    return openProject(picked);
+  }
   if (picked.toLowerCase().endsWith(OMS_EXTENSION)) return importProject(picked, workspace);
-  if ((await stat(picked)).isDirectory()) return openProject(picked);
   if (basename(picked) === 'film.tsx') return openProject(dirname(picked));
   throw new Error("Choose a project folder (or the film.tsx in it), or a film file (.oms).");
 }

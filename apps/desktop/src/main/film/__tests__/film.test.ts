@@ -95,22 +95,22 @@ export default function Main() { return null; }
   });
 
   it("refuses the Studio's own files, however the film reaches them", async () => {
-    await mkdir(join(root, '.motion-studio', 'references'), { recursive: true });
-    await writeFile(join(root, '.motion-studio', 'history.json'), '{"secret": true}');
-    await writeFile(join(root, '.motion-studio', 'references', 'ref.mp4'), 'not a video');
+    await mkdir(join(root, '.oms', 'references'), { recursive: true });
+    await writeFile(join(root, '.oms', 'history.json'), '{"secret": true}');
+    await writeFile(join(root, '.oms', 'references', 'ref.mp4'), 'not a video');
     const tries = [
-      "import history from './.motion-studio/history.json';\nexport default function Main() { return history; }\n",
-      "import clip from './.motion-studio/references/ref.mp4';\nexport default function Main() { return clip; }\n",
+      "import history from './.oms/history.json';\nexport default function Main() { return history; }\n",
+      "import clip from './.oms/references/ref.mp4';\nexport default function Main() { return clip; }\n",
     ];
     // a differently cased path names the same folder where the file system ignores case (macOS, Windows)
-    if (existsSync(join(root, '.Motion-Studio')))
-      tries.push("import clip from './.Motion-Studio/references/ref.mp4';\nexport default function Main() { return clip; }\n");
+    if (existsSync(join(root, '.OMS')))
+      tries.push("import clip from './.OMS/references/ref.mp4';\nexport default function Main() { return clip; }\n");
     for (const film of tries) {
       await writeFile(join(root, FILM), film);
       expect(await buildFilmOnce(root, join(root, 'out'))).toMatchObject({ ok: false, errors: [expect.stringContaining(STATE_IMPORT_ERROR)] });
     }
     // through a link from the project's own files
-    await symlink(join(root, '.motion-studio', 'history.json'), join(root, 'notes.json')).then(
+    await symlink(join(root, '.oms', 'history.json'), join(root, 'notes.json')).then(
       async () => {
         await writeFile(join(root, FILM), "import notes from './notes.json';\nexport default function Main() { return notes; }\n");
         expect(await buildFilmOnce(root, join(root, 'out'))).toMatchObject({ ok: false });

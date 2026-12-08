@@ -51,7 +51,7 @@ describe('openProject', () => {
     await writeFile(join(root, 'index.html'), '');
     const project = await openProject(root);
     expect(project.path).toBe(root);
-    await expect(stat(join(root, '.motion-studio'))).rejects.toThrow();
+    await expect(stat(join(root, '.oms'))).rejects.toThrow();
     await expect(stat(join(root, '.gitignore'))).rejects.toThrow();
   });
 
@@ -67,8 +67,8 @@ describe('createProject', () => {
     const dir = join(root, 'new', 'film');
     const project = await createProject(dir);
     expect(project).toEqual({ name: 'film', path: dir, display: dir, film: false });
-    expect((await stat(join(dir, '.motion-studio'))).isDirectory()).toBe(true);
-    expect(await readFile(join(dir, '.gitignore'), 'utf8')).toBe('.motion-studio/\n');
+    expect((await stat(join(dir, '.oms'))).isDirectory()).toBe(true);
+    expect(await readFile(join(dir, '.gitignore'), 'utf8')).toBe('.oms/\n');
   });
 
   it('knows a folder holds a film by its film.tsx', async () => {
@@ -87,7 +87,7 @@ describe('createProject', () => {
   it('refuses a folder that holds anything else, and writes nothing to it', async () => {
     await writeFile(join(root, 'notes.md'), '');
     await expect(createProject(root)).rejects.toThrow('not empty');
-    await expect(stat(join(root, '.motion-studio'))).rejects.toThrow();
+    await expect(stat(join(root, '.oms'))).rejects.toThrow();
   });
 });
 
@@ -99,7 +99,7 @@ describe('createInWorkspace', () => {
     await writeFile(join(workspace, 'A film 2'), 'keep my file');
     const next = await createInWorkspace(workspace, 'A film');
     expect(next.path).toBe(join(workspace, 'A film 3'));
-    expect((await stat(join(next.path, '.motion-studio'))).isDirectory()).toBe(true);
+    expect((await stat(join(next.path, '.oms'))).isDirectory()).toBe(true);
     expect(await readFile(join(first.path, 'film.tsx'), 'utf8')).toBe('keep my film');
     expect(await readFile(join(workspace, 'A film 2'), 'utf8')).toBe('keep my file');
   });
@@ -186,24 +186,24 @@ describe('duplicateProject', () => {
     await writeFile(join(project.path, 'film.tsx'), 'the film');
     await mkdir(join(project.path, 'media'));
     await writeFile(join(project.path, 'media', 'a.png'), 'png');
-    await writeFile(join(project.path, '.motion-studio', 'agent.json'), '{"thread":"mine"}');
+    await writeFile(join(project.path, '.oms', 'agent.json'), '{"thread":"mine"}');
     await writeFile(join(project.path, '.gitignore'), 'node_modules/\n');
     const copy = await duplicateProject(project.path);
     expect(copy.name).toBe('Film copy');
     expect(await readFile(join(copy.path, 'film.tsx'), 'utf8')).toBe('the film');
     expect(await readFile(join(copy.path, 'media', 'a.png'), 'utf8')).toBe('png');
-    await expect(stat(join(copy.path, '.motion-studio', 'agent.json'))).rejects.toThrow();
-    expect(await readFile(join(copy.path, '.gitignore'), 'utf8')).toContain('.motion-studio/');
+    await expect(stat(join(copy.path, '.oms', 'agent.json'))).rejects.toThrow();
+    expect(await readFile(join(copy.path, '.gitignore'), 'utf8')).toContain('.oms/');
     expect((await duplicateProject(project.path)).name).toBe('Film copy 2');
-    expect(await readFile(join(project.path, '.motion-studio', 'agent.json'), 'utf8')).toContain('mine');
+    expect(await readFile(join(project.path, '.oms', 'agent.json'), 'utf8')).toContain('mine');
   });
 });
 
 describe('ignore', () => {
   it('appends to an existing .gitignore on a line of its own', async () => {
     await writeFile(join(root, '.gitignore'), 'node_modules');
-    await ignore(root, ['.motion-studio/']);
-    expect(await readFile(join(root, '.gitignore'), 'utf8')).toBe('node_modules\n.motion-studio/\n');
+    await ignore(root, ['.oms/']);
+    expect(await readFile(join(root, '.gitignore'), 'utf8')).toBe('node_modules\n.oms/\n');
   });
 
   it('adds only the entries a .gitignore lacks', async () => {
@@ -213,9 +213,9 @@ describe('ignore', () => {
   });
 
   it('leaves a .gitignore that already ignores the state directory', async () => {
-    for (const line of ['.motion-studio', '/.motion-studio/']) {
+    for (const line of ['.oms', '/.oms/']) {
       await writeFile(join(root, '.gitignore'), `dist\r\n${line}\r\n`);
-      await ignore(root, ['.motion-studio/']);
+      await ignore(root, ['.oms/']);
       expect(await readFile(join(root, '.gitignore'), 'utf8')).toBe(`dist\r\n${line}\r\n`);
     }
   });

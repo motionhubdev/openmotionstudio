@@ -11,12 +11,12 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'oms-files-'));
   await mkdir(join(dir, 'parts'));
   await mkdir(join(dir, 'media'));
-  await mkdir(join(dir, '.motion-studio'));
+  await mkdir(join(dir, '.oms'));
   await mkdir(join(dir, 'node_modules', 'react'), { recursive: true });
   await writeFile(join(dir, 'film.tsx'), 'export default 1;');
   await writeFile(join(dir, 'parts', 'title.tsx'), 'export const Title = 1;');
   await writeFile(join(dir, 'media', 'logo.png'), 'png');
-  await writeFile(join(dir, '.motion-studio', 'session.json'), '{}');
+  await writeFile(join(dir, '.oms', 'session.json'), '{}');
   await writeFile(join(dir, 'node_modules', 'react', 'index.js'), '');
 });
 afterEach(async () => {
@@ -34,7 +34,7 @@ it('lists the project’s files, code as text and media as not, without dot fold
 it('reads a text file of the project, and nothing outside it, in a dot folder or that is not text', async () => {
   expect(await readProjectFile(dir, 'parts/title.tsx')).toBe('export const Title = 1;');
   await expect(readProjectFile(dir, '../outside.tsx')).rejects.toThrow('outside the project');
-  await expect(readProjectFile(dir, '.motion-studio/session.json')).rejects.toThrow('not one of the project');
+  await expect(readProjectFile(dir, '.oms/session.json')).rejects.toThrow('not one of the project');
   await expect(readProjectFile(dir, 'node_modules/react/index.js')).rejects.toThrow('not one of the project');
   await expect(readProjectFile(dir, 'media/logo.png')).rejects.toThrow('not a text file');
   await expect(readProjectFile(dir, 'parts')).rejects.toThrow('not a file');

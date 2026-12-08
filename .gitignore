@@ -3,7 +3,7 @@ out/
 dist/
 *.log
 .DS_Store
-.motion-studio/
+.oms/
 resources/preview/
 apps/desktop/resources/plugins/
 apps/desktop/resources/chrome/

@@ -43,7 +43,7 @@ describe('projectPath', () => {
   });
 
   it('never lets the agent write the Studio’s state, a motion from motionhub, dependencies or git', () => {
-    for (const path of ['.motion-studio/session.json', 'motions/@iamsuosi/plumb-line/tokens.json', 'node_modules/x.js', '.git/config']) {
+    for (const path of ['.oms/session.json', 'motions/@iamsuosi/plumb-line/tokens.json', 'node_modules/x.js', '.git/config']) {
       expect(() => projectPath(dir, path, true)).toThrow();
       expect(() => projectPath(dir, path, false)).not.toThrow();
     }
@@ -51,7 +51,7 @@ describe('projectPath', () => {
   });
 
   it('refuses them in any case, since macOS and Windows file systems ignore it', () => {
-    for (const path of ['.GIT/hooks/pre-commit', '.Motion-Studio/history.json', 'Node_Modules/x.js', 'Motions/@iamsuosi/plumb-line/tokens.json']) {
+    for (const path of ['.GIT/hooks/pre-commit', '.OMS/history.json', 'Node_Modules/x.js', 'Motions/@iamsuosi/plumb-line/tokens.json']) {
       expect(() => projectPath(dir, path, true)).toThrow();
     }
   });
@@ -85,9 +85,9 @@ describe('runTool', () => {
 
   it('lists the project without its dependencies or the Studio’s state', async () => {
     await mkdir(join(dir, 'node_modules', 'react'), { recursive: true });
-    await mkdir(join(dir, '.motion-studio'), { recursive: true });
+    await mkdir(join(dir, '.oms'), { recursive: true });
     await writeFile(join(dir, 'node_modules', 'react', 'index.js'), '');
-    await writeFile(join(dir, '.motion-studio', 'session.json'), '');
+    await writeFile(join(dir, '.oms', 'session.json'), '');
     await writeFile(join(dir, 'film.tsx'), '');
     expect((await runTool('list_files', {}, ctx)).text).toBe('film.tsx');
   });

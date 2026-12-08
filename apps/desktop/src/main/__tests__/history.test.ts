@@ -59,7 +59,7 @@ it('refuses symbolic links and protected paths', async () => {
   await symlink(join(dir, 'target'), join(dir, 'link'));
   await expect(history.write('link', 'bad')).rejects.toThrow('symbolic link');
   await expect(history.write('../escape', 'bad')).rejects.toThrow();
-  await expect(history.write('.motion-studio/session.json', 'bad')).rejects.toThrow();
+  await expect(history.write('.oms/session.json', 'bad')).rejects.toThrow();
 });
 it('detects external edits between writes in a turn', async () => {
   const history = new ProjectHistory(dir, 'Edit');

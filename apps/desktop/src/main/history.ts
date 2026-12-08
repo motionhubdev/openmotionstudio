@@ -46,7 +46,7 @@ const NOTE_MAX_FILES = 5000;
 
 /**
  * A note of the project's files, skipping symbolic links and files over NOTE_MAX_BYTES: by default those an agent may
- * write (as writablePath allows: not `.motion-studio/`, `node_modules/`, `.git/` or a motion from motionhub); with
+ * write (as writablePath allows: not `.oms/`, `node_modules/`, `.git/` or a motion from motionhub); with
  * `published`, the motions from motionhub alone (`motions/@*`), which a project never changes.
  */
 export async function noteFiles(dir: string, published = false): Promise<FileNote> {

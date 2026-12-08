@@ -61,11 +61,11 @@ the developer build cannot expose an executable path incorrectly left inside `ap
 | `eval:<js>` | evaluate an expression in the window, print it as JSON |
 | `theme:<scheme>` | `dark`, `light` or `system`: the colour scheme the window draws in |
 | `boxes` | print the panels' boxes (assistant, stage, picture, stage bar, frame, side, timeline) as JSON |
-| `session:<file>` | put a conversation (built-in agent messages, as `.motion-studio/session.json` holds them) in the project and reopen it |
+| `session:<file>` | put a conversation (built-in agent messages, as `.oms/session.json` holds them) in the project and reopen it |
 | `stills:<n>` | the same with a made-up turn that looked at `n` stills of the film, for the assistant panel |
 | `agent:<kind>` | make the project talk to `built-in`, `claude` or `codex` (its `agent.json`) and open it again |
 | `send:<text>` | send a message and wait for the turn to end: **a real turn**, on the person's own sign-in or key, which spends their tokens; keep it to a one-word reply unless more is needed |
-| `file:<path>` | print a file of the open project, such as `.motion-studio/usage.jsonl` (the run's profile, and the project in it, go when it ends) |
+| `file:<path>` | print a file of the open project, such as `.oms/usage.jsonl` (the run's profile, and the project in it, go when it ends) |
 | `put:<from>=<to>` | copy a local file into the open project at `<to>`, such as a sound into `media/` or a `film.tsx` to try; a new `film.tsx` is built before the next step |
 | `export:<file>` | export the film as an MP4 to `<file>` (the save dialog is answered by the step) and wait for it; then read it with the shipped ffmpeg (`ffmpeg -i`, `astats`) |
 | `remotion:<dir>` | export the film as a Remotion project into `<dir>`, empty or new (the folder dialog is answered by the step); render it with `npm install` and `npx remotion render` there |

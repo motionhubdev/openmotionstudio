@@ -86,8 +86,8 @@ describe("a project's usage log", () => {
     ...over,
   });
 
-  it('keeps one line a turn in .motion-studio/usage.jsonl, appended', async () => {
-    expect(usageFile(dir)).toBe(join(dir, '.motion-studio', 'usage.jsonl'));
+  it('keeps one line a turn in .oms/usage.jsonl, appended', async () => {
+    expect(usageFile(dir)).toBe(join(dir, '.oms', 'usage.jsonl'));
     await recordUsage(dir, line({ costUsd: 0.21, checkpoint: 'entry-1', model: 'claude-sonnet-5-5' }));
     await recordUsage(dir, line({ agent: 'codex', outcome: 'stopped' }));
     const text = await readFile(usageFile(dir), 'utf8');

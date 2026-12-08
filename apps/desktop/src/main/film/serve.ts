@@ -79,7 +79,7 @@ export async function safePreviewFile(root: string, urlPath: string, project = f
     value
       .toLowerCase()
       .split(/[/\\]/)
-      .some((part) => part === '.motion-studio' || part === '.git' || part === 'node_modules');
+      .some((part) => part === STATE_DIR || part === '.git' || part === 'node_modules');
   if (project && (hidden(path) || hidden(decodeURIComponent(urlPath)))) return null;
   return actual;
 }

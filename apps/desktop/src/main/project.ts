@@ -1,5 +1,5 @@
 // Projects on disk: a project is a folder, and the folder is the truth. The Studio
-// writes only `.motion-studio/` inside it (its own state, ignored by git) and the
+// writes only `.oms/` inside it (its own state, ignored by git) and the
 // project library in the app's userData. See docs/tech/architecture.md
 // ("Components").
 
@@ -10,7 +10,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { LibraryProject, Project } from '../shared/api';
 import { hasFilm } from './film/film';
 
-export const STATE_DIR = '.motion-studio';
+export const STATE_DIR = '.oms';
 
 /** Files a new folder may already hold and still count as empty. */
 const IGNORABLE = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini']);

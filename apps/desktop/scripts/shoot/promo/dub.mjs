@@ -24,7 +24,7 @@ if (command === 'prepare') {
   for (const [lang, voice] of Object.entries(voices)) {
     const dir = join(dubs, lang);
     rmSync(dir, {recursive: true, force: true});
-    cpSync(project, dir, {recursive: true, filter: (from) => !/[\\/](voice|renders?|\.motion-studio)([\\/]|$)/.test(from.slice(project.length))});
+    cpSync(project, dir, {recursive: true, filter: (from) => !/[\\/](voice|renders?|\.oms)([\\/]|$)/.test(from.slice(project.length))});
     const film = join(dir, 'film.tsx');
     let source = readFileSync(film, 'utf8').replace(/(<Film\b[^>]*\bvoice=)"[^"]*"/, `$1"${voice}"`);
     for (const [id, words] of Object.entries(lines)) {

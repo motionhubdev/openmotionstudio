@@ -10,7 +10,9 @@ change, and exports an MP4. A film is `film.tsx`, drawn by the Studio's one engi
 
 **OpenMotionStudio v0.1.0 is public.** The published installers are available on GitHub Releases.
 
-- **People can have projects and settings from a released version.** Account for those files when changing an on-disk format.
+- **Iterate fast; carry no history.** An on-disk format may change without migrating or reading what an earlier release
+  wrote. Leave the old files where they are (never delete them) and say in the changelog entry's Breaking and Upgrade
+  what a person loses and how to keep it.
 - **Build vertical slices, not layers.** One path working end to end (open a folder → agent → preview → MP4) teaches more
   than three layers that have never met. A layer with no caller is a guess with a build step.
 - **Replace a wrong design; never wrap it.** No flag beside the old path.
@@ -86,7 +88,7 @@ The shape is [`docs/tech/architecture.md`](docs/tech/architecture.md). What ever
   nothing beyond the scheme, and never gets the preload bridge
   ([ADR 0004](docs/adr/0004-a-films-code-runs-in-a-sandboxed-frame-on-its-own-scheme.md)). The renderer's one network
   exception is posters from motionhub.dev.
-- **The folder is the truth.** The Studio's own state for a project is `.motion-studio/` inside it, ignored by git; the
+- **The folder is the truth.** The Studio's own state for a project is `.oms/` inside it, ignored by git; the
   app's own state (recent projects, settings) is in Electron's `userData`; bounded runtime diagnostics are in
   Electron's app log directory. Nothing else is written.
 - **A key is sealed with `safeStorage`** (the OS keychain's secret) and kept only as ciphertext in `keys.json` in
