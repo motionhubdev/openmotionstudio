@@ -1,6 +1,6 @@
 # Local checkpoints track agent source writes
 
-> **Status:** Accepted · **Date:** 2026-11-10
+> **Status:** Accepted, its storage superseded by [0036](0036-history-keeps-contents-as-blobs-named-by-digest.md) (blobs named by digest in `.oms/history/`) · **Date:** 2026-11-10
 
 Why recovery records agent source changes rather than copying the whole project or requiring Git.
 

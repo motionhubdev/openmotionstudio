@@ -37,7 +37,7 @@ function tarOf(entries: [string, string, string?][]): Buffer {
   return gzipSync(Buffer.concat(blocks));
 }
 
-const FILM = { 'film.tsx': 'export default 1;', 'parts/kit.tsx': 'kit', 'media/fonts/a.ttf': 'font', 'media/poster.png': 'png', 'voice/lines.json': '{}', '.gitignore': '/*.mp4\n' };
+const FILM = { 'film.tsx': 'export default 1;', 'parts/kit.tsx': 'kit', 'media/fonts/a.ttf': 'font', 'media/poster.png': 'png', 'media/ship.glb': 'glb', 'voice/lines.json': '{}', '.gitignore': '/*.mp4\n' };
 
 describe('packing a project', () => {
   it("holds the project's own files and leaves out the Studio's state, git's, packages and its renders", async () => {
@@ -50,11 +50,11 @@ describe('packing a project', () => {
       '.git/HEAD': 'ref',
       'node_modules/x/index.js': 'x',
     });
-    expect(await packedFiles(root)).toEqual(['.gitignore', 'film.tsx', 'media/fonts/a.ttf', 'media/poster.png', 'parts/kit.tsx', 'voice/lines.json']);
+    expect(await packedFiles(root)).toEqual(['.gitignore', 'film.tsx', 'media/fonts/a.ttf', 'media/poster.png', 'media/ship.glb', 'parts/kit.tsx', 'voice/lines.json']);
     const { bytes, files } = await packProject(root);
-    expect(files).toBe(6);
+    expect(files).toBe(7);
     const back = await unpackedFiles(bytes);
-    expect([...back.keys()].sort()).toEqual(['.gitignore', 'film.tsx', 'media/fonts/a.ttf', 'media/poster.png', 'parts/kit.tsx', 'voice/lines.json']);
+    expect([...back.keys()].sort()).toEqual(['.gitignore', 'film.tsx', 'media/fonts/a.ttf', 'media/poster.png', 'media/ship.glb', 'parts/kit.tsx', 'voice/lines.json']);
     expect(back.get('media/fonts/a.ttf')!.toString()).toBe('font');
   });
 
@@ -69,8 +69,8 @@ describe('packing a project', () => {
       'media/.keep': '',
     });
     const { files, leftOut } = await packProject(root);
-    expect(await packedFiles(root)).toEqual(['.gitignore', 'film.tsx', 'media/.keep', 'media/fonts/a.ttf', 'media/poster.png', 'parts/kit.tsx', 'voice/lines.json']);
-    expect(files).toBe(7);
+    expect(await packedFiles(root)).toEqual(['.gitignore', 'film.tsx', 'media/.keep', 'media/fonts/a.ttf', 'media/poster.png', 'media/ship.glb', 'parts/kit.tsx', 'voice/lines.json']);
+    expect(files).toBe(8);
     expect(leftOut).toEqual([{ path: '.data-cache/', bytes: 3100 }, { path: 'parts/.vscode/', bytes: 2 }]);
   });
 

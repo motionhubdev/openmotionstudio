@@ -1,7 +1,8 @@
 // The person's own Codex, through `codex app-server` (ADR 0008): JSON-RPC, one message a line, over the stdio of a
 // child started in the project folder. The Studio initializes it, opens (or resumes) the project's thread with the
 // film's skill as its instructions and the Studio's MCP server (studio-mcp.ts) as its only one, the person's own
-// servers, apps and plugins switched off for the session, and runs a turn as the panel's events: the agent's words as
+// servers switched off for the session and their hooks, notify program, memories, skills list, apps and plugins for
+// the process (ISOLATION), and runs a turn as the panel's events: the agent's words as
 // text, each command, file change or tool call as a tool line with its result, a Studio tool as the built-in agent's
 // would be. Codex works in its workspace sandbox; what it asks leave to do beyond it is a card the person answers
 // (allow once, for the session, or deny), except an edit inside the project's writable files, allowed, and one into
@@ -26,9 +27,26 @@ type Notice = { text: string; error: boolean };
 /** A JSON-RPC connection to `codex app-server`. */
 export type AppServer = RpcChild;
 
+/**
+ * What of the person's own Codex configuration is switched off for the Studio's app-server, as `-c` overrides at its
+ * start (ADR 0008), so a session runs on the Studio's settings: no hooks, no program run after a turn (`notify`), no
+ * memories read or written, no list of their skills in the model's context, no apps or plugins, and web search at
+ * Codex's own default. Their global AGENTS.md, rules and `model_instructions_file` have no switch (architecture.md).
+ */
+export const ISOLATION = [
+  'features.hooks=false',
+  'notify=[]',
+  'features.memories=false',
+  'skills.include_instructions=false',
+  'features.apps=false',
+  'features.plugins=false',
+  'web_search="cached"',
+];
+
 /** Starts `codex app-server` in the project folder and introduces the Studio to it. */
 export async function startCodex(launch: Launch, dir: string, version: string): Promise<AppServer> {
-  const server = new RpcChild(launch.command, [...launch.prefix, 'app-server'], dir, agentEnv(), 'Codex');
+  const args = [...launch.prefix, ...ISOLATION.flatMap((override) => ['-c', override]), 'app-server'];
+  const server = new RpcChild(launch.command, args, dir, agentEnv(), 'Codex');
   try {
     await Promise.race([
       server.request('initialize', {
@@ -89,7 +107,7 @@ export async function signInCodex(server: AppServer, open: (url: string) => void
 /**
  * The configuration a session runs with: the Studio's MCP server, and the person's MCP servers relayed through it
  * (ADR 0032), as the only ones, each of the person's own Codex servers switched off by name (Codex adds a session's
- * servers to theirs rather than replacing them), and no apps or plugins. A relayed call may wait for the person's card
+ * servers to theirs rather than replacing them). A relayed call may wait for the person's card
  * and then for a slow tool, so it is given the Studio's own limit rather than Codex's.
  */
 export function sessionConfig(own: string[], studioUrl: string, relayed: string[] = []): Record<string, unknown> {
@@ -99,7 +117,6 @@ export function sessionConfig(own: string[], studioUrl: string, relayed: string[
       [STUDIO_SERVER]: { url: studioUrl, enabled: true },
       ...Object.fromEntries(relayed.map((id) => [id, { url: `${studioUrl}/${id}`, enabled: true, tool_timeout_sec: RELAYED_TIMEOUT_S }])),
     },
-    features: { apps: false, plugins: false },
   };
 }
 

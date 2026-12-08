@@ -1,6 +1,6 @@
 # The creator's workflow
 
-> **Status:** Current · **Updated:** 2026-12-05
+> **Status:** Current · **Updated:** 2026-12-07
 
 How a creator explores a film, points at a change, checks the result and returns to earlier source.
 
@@ -131,7 +131,8 @@ History records the original and resulting bytes of files written by `write_file
 turn. A list entry shows the request and paths changed. Restore returns to before that turn, including later agent
 source changes, and starts a fresh conversation. Restoration itself creates an inverse checkpoint.
 
-History does not snapshot the entire folder, installed Motion libraries or imported media. Unrelated files are never
+History does not snapshot the entire folder, installed Motion libraries or imported media. A file over 2 MiB is media,
+not source: an outside agent's change to one is not recorded, and no restoration touches it. Unrelated files are never
 removed. New files created by the agent are removed only when restoring their creation, and can be brought back by
 restoring the inverse checkpoint. Every affected file is checked against its last recorded contents before
 restoration; an external edit since then, or a symlink, stops restoration rather than get overwritten. A hand edit made
@@ -141,7 +142,14 @@ use sibling temporary files and rename. A failed multi-file restoration rolls ba
 contents still match; recovery information is retained if another writer prevents rollback. This is not a filesystem
 transaction across a crash or concurrent external writers.
 
-Checkpoint storage and rationale are in [ADR 0007](../adr/0007-local-checkpoints-track-agent-source-writes.md).
+History lives in `.oms/history/`: each file's bytes once, in `blobs/` named by their SHA-256, and the list of
+checkpoints naming them in `entries.json`. Blobs are written and read back before the entry that names them, and the
+list is replaced in one rename only once it reads back whole, so a turn of any size keeps its checkpoint and a crash
+leaves History as it was before or after the save. A restoration first checks History's copy of every byte it will
+write, and changes nothing if one is missing or damaged. History is never pruned; blobs a crash left unnamed stay.
+
+Checkpoint storage and rationale are in [ADR 0007](../adr/0007-local-checkpoints-track-agent-source-writes.md) and
+[ADR 0036](../adr/0036-history-keeps-contents-as-blobs-named-by-digest.md).
 
 ## Check and export
 

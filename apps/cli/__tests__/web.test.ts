@@ -33,13 +33,14 @@ async function built() {
   await mkdir(join(project, 'motions/@a/look/react/fonts'), { recursive: true });
   await writeFile(join(project, 'motions/@a/look/react/fonts/serif.woff2'), 'SERIF');
   await mkdir(output, { recursive: true });
-  await writeFile(join(output, 'film-1.js'), 'var face = "build/face-AB12.woff2"; var shot = "build/shot-CD34.png"; var take = "build/take-GH78.mov"; var screen = "build/screen-IJ90.webm";\n//# sourceMappingURL=data:application/json;base64,e30=\n');
+  await writeFile(join(output, 'film-1.js'), 'var face = "build/face-AB12.woff2"; var shot = "build/shot-CD34.png"; var take = "build/take-GH78.mov"; var screen = "build/screen-IJ90.webm"; var ship = "build/ship-KL12.glb";\n//# sourceMappingURL=data:application/json;base64,e30=\n');
   await writeFile(join(output, 'film.js'), 'the same build, by another name');
   await writeFile(join(output, 'face-AB12.woff2'), 'FACE');
   await writeFile(join(output, 'shot-CD34.png'), 'PNG');
   await writeFile(join(output, 'beep-EF56.mp3'), 'MP3');
   await writeFile(join(output, 'take-GH78.mov'), 'MOV');
   await writeFile(join(output, 'screen-IJ90.webm'), 'WEBM');
+  await writeFile(join(output, 'ship-KL12.glb'), 'GLB');
   await writeFile(join(output, 'fonts.css'), "@font-face { font-family: 'Serif'; src: url('/project/motions/@a/look/react/fonts/serif.woff2') format('woff2'); }\n");
   const scripts = { core: join(dir, 'core.js'), player: join(dir, 'player.js') };
   await writeFile(scripts.core, 'CORE');
@@ -67,6 +68,7 @@ describe('the web player of a film', () => {
     // The face and the image it imports are in the bundle; the sound would be in the soundtrack; the motion's face in its style.
     expect(html).toContain(`"data:font/woff2;base64,${Buffer.from('FACE').toString('base64')}"`);
     expect(html).toContain(`"data:image/png;base64,${Buffer.from('PNG').toString('base64')}"`);
+    expect(html).toContain(`"data:model/gltf-binary;base64,${Buffer.from('GLB').toString('base64')}"`);
     expect(html).not.toContain('build/beep-EF56.mp3"');
     // The bundle names its clips by their paths beside the page, and carries none of their bytes.
     expect(html).toContain(`var take = ${JSON.stringify(take)}; var screen = ${JSON.stringify(screen)};`);
@@ -104,7 +106,9 @@ describe('the web player of a film', () => {
   it('gives the frame a policy that loads nothing, and text that cannot end its elements early', () => {
     const { html } = framePage('var core = "</script><!--";', 'var x = "</SCRIPT>";', '</style><script>', { lines: { a: { text: '</script><script>alert(1)' } } });
     expect(html).toContain("default-src 'none'; script-src 'sha256-");
-    expect(html).not.toMatch(/connect-src|'self'/);
+    expect(html).not.toContain("'self'");
+    // It may fetch its own data: (a model, by three.js's loaders), and nothing with an address.
+    expect(html).toMatch(/connect-src data:;/);
     expect(html.match(/<\/script>/g)).toHaveLength(3);
     expect(html).not.toContain('</style><script>');
     expect(scriptText('a</script>b<!--c')).toBe('a<\\/script>b<\\!--c');
@@ -112,7 +116,7 @@ describe('the web player of a film', () => {
 
   it("names the player's own sources and the frame's scripts, and nothing else", () => {
     const page = playerPage({ seconds: 1, width: 10, height: 10, fps: 30, title: 't', sound: true, live: false, clips: [] }, ["'sha256-a'", "'sha256-b'"]);
-    expect(page).toContain("default-src 'none'; script-src 'self' 'sha256-a' 'sha256-b'; style-src 'unsafe-inline'; media-src 'self' data: blob:; connect-src 'self'");
+    expect(page).toContain("default-src 'none'; script-src 'self' 'sha256-a' 'sha256-b'; style-src 'unsafe-inline'; media-src 'self' data: blob:; connect-src 'self' data:;");
     expect(page).toContain('<script src="player.js"></script>');
   });
 });

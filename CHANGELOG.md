@@ -11,6 +11,46 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 - **Upgrade:** Nothing.
 - **Refs:** `apps/desktop/src/main/workspace.ts` (`finishTurn`), `apps/desktop/src/main/agent/loop.ts`.
 
+## 2026-12-07 — Codex runs without the person's hooks, memories and skills list
+
+- **What:** The Studio starts Codex with your own hooks, the program `notify` runs after a turn, memories, the list of your skills in the model's context, apps and plugins switched off, and web search at Codex's default (`cached`) whatever your `config.toml` says. Your global `AGENTS.md`, execution rules and a `model_instructions_file` still reach the Studio's sessions, since Codex has no setting that turns them off; your default model and effort are still used.
+- **Why:** Only the Studio's settings should reach the agent (ADR 0008); a hook or notify program of yours ran on every Studio turn, and Studio turns could read and feed your memories.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/adr/0008-the-persons-own-coding-agent.md`, `docs/tech/architecture.md`, `apps/desktop/src/main/agent/codex.ts`.
+
+## 2026-12-07 — Long turns on Anthropic's API clear old tool results
+
+- **What:** On Anthropic's own API, the built-in agent asks for old tool results (stills and file reads, mostly) to be cleared once a conversation passes half the model's context window, or 200k tokens if that is less. The oldest go first, in large batches; the last six and your answers to the agent's questions are kept. Nothing in the project's saved conversation changes.
+- **Why:** Stills sent back as pictures make a long session grow fast; clearing the old ones lets it go on longer and keeps each call cheaper, while batches keep the prompt cache useful.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/tech/architecture.md`, `apps/desktop/src/main/agent/model.ts`.
+
+## 2026-12-07 — Thinking models over Chat Completions keep their reasoning
+
+- **What:** The built-in agent keeps the reasoning a thinking model sends over Chat Completions (DeepSeek's thinking mode, Kimi's thinking models and others that send `reasoning_content`) and sends it back with each of its replies, so a turn of tool calls on such a model no longer fails with "The `reasoning_content` in the thinking mode must be passed back to the API" and the model keeps its train of thought. The reasoning is kept in the project's conversation, and is never sent to another service.
+- **Why:** DeepSeek refuses a tool exchange whose reasoning is not passed back, and Kimi's thinking models expect their reasoning on every earlier reply.
+- **Breaking:** None.
+- **Upgrade:** Nothing. A conversation saved before keeps working; replies from before have no reasoning to send back.
+- **Refs:** `docs/tech/architecture.md`, `apps/desktop/src/main/agent/openai.ts`, `apps/desktop/src/main/agent/model.ts`.
+
+## 2026-12-07 — History keeps each file's bytes once, as a blob
+
+- **What:** History keeps the bytes of the files a turn changed in `.oms/history/blobs/`, each once and named by its SHA-256, and the list of checkpoints in `.oms/history/entries.json`, which names them. A turn that writes many large binary files keeps its checkpoint, and a restoration checks History's copy of every file before it changes any. A file over 2 MiB is still left out of History, as media.
+- **Why:** All of History was one `history.json` rewritten as one string, so a turn that wrote many binary files (renders from Blender) failed to save with `Invalid string length` and lost its checkpoint.
+- **Breaking:** History from an earlier build in `.oms/history.json` is no longer read: a project opens with an empty History. The file is left where it is.
+- **Upgrade:** To go back to a file in the old History, keep `.oms/history.json` (or a copy of the project) and take the file's bytes from it by hand; nothing else to do.
+- **Refs:** `docs/adr/0036-history-keeps-contents-as-blobs-named-by-digest.md`, `docs/adr/0007-local-checkpoints-track-agent-source-writes.md`, `docs/tech/creator-workflow.md`, `apps/desktop/src/main/history.ts`.
+
+## 2026-12-07 — A film imports a .glb model
+
+- **What:** A film can import a 3D model as a `.glb` (`import ship from './media/ship.glb'`) and load it with three.js's `GLTFLoader`, in the preview, a still, an MP4 export and the web player `oms player` writes; a film file (`.oms`) keeps it. The web player's frame may now fetch its own `data:` URLs, which is how the loader reads a model there. A `.gltf` is not taken: its buffers and textures are files of their own.
+- **Why:** A 3D film had to disguise a model as an image (`model.glb.png`) for the bundler to take it.
+- **Breaking:** None.
+- **Upgrade:** Nothing. A film that imported a model renamed to `.png` can import it as `.glb` again.
+- **Refs:** `apps/desktop/src/main/film/film.ts`, `apps/desktop/src/main/film/serve.ts`, `apps/cli/web.ts`, `docs/tech/architecture.md`, `plugins/skill/film/SKILL.md`.
+
 ## 2026-12-07 — A project's Studio state is in .oms/
 
 - **What:** The Studio keeps its own state inside a project (the film's build, the conversation, History, usage, covers, references) in `.oms/` instead of `.motion-studio/`. A new project's `.gitignore`, and the one `oms init` writes, leave out `.oms/`. Import project opens a picked folder as a project before taking a name ending in `.oms` for a film file, and refuses a `.oms` folder.
@@ -290,6 +330,7 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 - **Breaking:** A player folder of a film with a `<Video>` no longer plays opened from disk (a `file:` page cannot fetch its clips, and says so): serve the folder, or use `oms preview`. A film without clips is unchanged.
 - **Upgrade:** Write the player again with `oms player` to split the clips out of an existing folder.
 - **Refs:** ADR 0024, `apps/cli/web.ts`, `apps/cli/player.ts`, `apps/desktop/src/preview/footage.tsx`, `docs/tech/architecture.md`.
+
 ## 2026-11-25 — General settings make the next update step clear
 
 - **What:** Studio updates shows the installed version, check result and next action together, with distinct checking, downloading, success and failure feedback. Automatic checks use the same switch as General's other immediate preferences, and the interface is translated in Chinese.
@@ -377,6 +418,7 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 - **Breaking:** None.
 - **Upgrade:** Install the new version with its installer (Windows, macOS). On Linux, install the desktop file and the mime file as `docs/tech/creator-workflow.md` says.
 - **Refs:** `apps/desktop/electron-builder.yml`, `apps/desktop/build/`, `apps/desktop/src/main/index.ts`, `apps/desktop/src/main/oms-file.ts`, [creator workflow](docs/tech/creator-workflow.md).
+
 ## 2026-11-24 — The Studio exports in headless Chrome, several at once, with a GPU trial
 
 - **What:** The Studio draws its stills and exports in the same chrome-headless-shell `oms render` uses, one browser a core as memory allows, instead of one offscreen Electron window; the installer carries that Chrome. `OMS_RENDER_GPU=1` is a trial that draws a film's WebGL on the machine's GPU (ANGLE: Direct3D 11 on Windows, Metal on macOS, Vulkan on Linux) in place of SwiftShader. Also from the same work: the agent's `use_font`, thirty minutes for Claude Code's long tools, a film file saved from the export menu, MiniMax's split words taken once, a film's WebGL contexts freed as its canvases go, and the composer keeping its words when the agent is switched.

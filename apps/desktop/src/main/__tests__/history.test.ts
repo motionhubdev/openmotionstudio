@@ -1,9 +1,15 @@
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import * as fs from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectHistory, changesBetween, noteFiles, putBack } from '../history';
 vi.mock('electron', () => ({}));
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof import('node:fs/promises')>();
+  return { ...real, rename: vi.fn(real.rename) };
+});
 let dir: string;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'oms-history-'));
@@ -126,4 +132,111 @@ it('names an outside agent’s files in the project, whichever slash it wrote, a
   expect(inProject('Reading C:/Users/me/films/heat/film.tsx', dir)).toBe('Reading film.tsx');
   expect(inProject(String.raw`Reading C:\Users\me\films\heat-old\film.tsx`, dir)).toBe(String.raw`Reading C:\Users\me\films\heat-old\film.tsx`);
   expect(inProject('Running ls /home/me/films/heat/parts', '/home/me/films/heat')).toBe('Running ls parts');
+});
+
+describe('History’s storage', () => {
+  const history = () => join(dir, '.oms', 'history');
+  const blobs = async () => (await readdir(join(history(), 'blobs'))).filter((name) => !name.endsWith('.tmp'));
+
+  // Some 50 MB written and fsynced as blobs: seconds on a slow CI disk, so it has a limit of its own.
+  it('keeps many binary files across turns as blobs, with no string holding their contents, and restores them', async () => {
+    const turns: Buffer[][] = [];
+    const stringify = vi.spyOn(JSON, 'stringify');
+    for (let turn = 0; turn < 3; turn++) {
+      const before = await noteFiles(dir);
+      const files = Array.from({ length: 4 }, () => randomBytes(2 * 1024 * 1024));
+      for (const [i, bytes] of files.entries()) await writeFile(join(dir, `render-${i}.bin`), bytes);
+      turns.push(files);
+      expect(await new ProjectHistory(dir, `Render ${turn}`).record(changesBetween(before, await noteFiles(dir)))).toBeDefined();
+    }
+    // Each JSON written names the contents by digest: the largest is a few kilobytes, not 24 MiB of base64.
+    expect(Math.max(...stringify.mock.results.map((r) => String(r.value ?? '').length))).toBeLessThan(16 * 1024);
+    stringify.mockRestore();
+    expect((await stat(join(history(), 'entries.json'))).size).toBeLessThan(16 * 1024);
+    expect(await blobs()).toHaveLength(12);
+    const list = new ProjectHistory(dir);
+    await list.restore((await list.list())[1]!.id); // back to after the first turn
+    for (const [i, bytes] of turns[0]!.entries()) expect((await readFile(join(dir, `render-${i}.bin`))).equals(bytes)).toBe(true);
+    await list.restore((await list.list())[0]!.id); // undo the restoration
+    for (const [i, bytes] of turns[2]!.entries()) expect((await readFile(join(dir, `render-${i}.bin`))).equals(bytes)).toBe(true);
+    await list.restore((await list.list()).at(-1)!.id); // back to before any turn
+    for (let i = 0; i < 4; i++) await expect(readFile(join(dir, `render-${i}.bin`))).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await blobs()).toHaveLength(12);
+  }, 30_000);
+
+  it('round-trips binary bytes that are not text', async () => {
+    const original = Buffer.from([0, 255, 0xc3, 0x28, 10, 13, 0]);
+    await writeFile(join(dir, 'still.png'), original);
+    const before = await noteFiles(dir);
+    await writeFile(join(dir, 'still.png'), Buffer.from([1, 2, 3]));
+    const h = new ProjectHistory(dir, 'Still');
+    await h.restore((await h.record(changesBetween(before, await noteFiles(dir))))!);
+    expect((await readFile(join(dir, 'still.png'))).equals(original)).toBe(true);
+    await h.restore((await h.list())[0]!.id);
+    expect((await readFile(join(dir, 'still.png'))).equals(Buffer.from([1, 2, 3]))).toBe(true);
+  });
+
+  it('keeps identical contents once', async () => {
+    const h = new ProjectHistory(dir, 'Same');
+    await h.write('a.txt', 'same');
+    await h.write('b.txt', 'same');
+    await new ProjectHistory(dir, 'Again').write('c.txt', 'same');
+    expect(await blobs()).toHaveLength(1);
+  });
+
+  it('stays valid when the app stops between keeping the blobs and saving the entry', async () => {
+    await writeFile(join(dir, 'film.tsx'), 'original');
+    await new ProjectHistory(dir, 'First').write('film.tsx', 'one');
+    const listed = await new ProjectHistory(dir).list();
+    const realRename = vi.mocked(fs.rename).getMockImplementation()!;
+    const crash = () =>
+      vi.mocked(fs.rename).mockImplementation(async (from, to) => {
+        if (!String(to).endsWith('entries.json')) return realRename(from, to);
+        vi.mocked(fs.rename).mockImplementation(realRename);
+        throw Object.assign(new Error('crash'), { code: 'EIO' });
+      });
+    // A built-in agent's write: the entry is not saved, so the source file is not touched.
+    crash();
+    await expect(new ProjectHistory(dir, 'Lost').write('film.tsx', 'two')).rejects.toThrow('crash');
+    expect(await readFile(join(dir, 'film.tsx'), 'utf8')).toBe('one');
+    // An outside agent's turn: its blobs are kept, its entry is not.
+    const before = await noteFiles(dir);
+    await writeFile(join(dir, 'film.tsx'), 'three');
+    crash();
+    await expect(new ProjectHistory(dir, 'Lost').record(changesBetween(before, await noteFiles(dir)))).rejects.toThrow('crash');
+    expect(await new ProjectHistory(dir).list()).toEqual(listed);
+    const { createHash } = await import('node:crypto');
+    const digest = (text: string) => createHash('sha256').update(text).digest('hex');
+    expect(await blobs()).toEqual(expect.arrayContaining([digest('two'), digest('three')]));
+    // History still records and restores.
+    await writeFile(join(dir, 'film.tsx'), 'one');
+    const h = new ProjectHistory(dir, 'Next');
+    await h.write('film.tsx', 'four');
+    await h.restore((await h.list()).at(-1)!.id);
+    expect(await readFile(join(dir, 'film.tsx'), 'utf8')).toBe('original');
+  });
+
+  it('refuses to restore when History’s copy of a file is missing or damaged, before touching any file', async () => {
+    await writeFile(join(dir, 'a.txt'), 'a0');
+    await writeFile(join(dir, 'b.txt'), 'b0');
+    const h = new ProjectHistory(dir, 'Both');
+    await h.write('a.txt', 'a1');
+    await h.write('b.txt', 'b1');
+    const { createHash } = await import('node:crypto');
+    const b0 = createHash('sha256').update('b0').digest('hex');
+    await writeFile(join(history(), 'blobs', b0), 'not b0');
+    await expect(h.restore((await h.list())[0]!.id)).rejects.toThrow('missing or damaged');
+    expect(await readFile(join(dir, 'a.txt'), 'utf8')).toBe('a1');
+    expect(await readFile(join(dir, 'b.txt'), 'utf8')).toBe('b1');
+    expect(await h.list()).toHaveLength(1);
+  });
+
+  it('leaves an earlier release’s history.json untouched and unread', async () => {
+    await mkdir(join(dir, '.oms'), { recursive: true });
+    await writeFile(join(dir, '.oms', 'history.json'), '[{"id":"old","label":"Old","changes":[]}]');
+    const h = new ProjectHistory(dir, 'New');
+    expect(await h.list()).toEqual([]);
+    await h.write('film.tsx', 'new');
+    expect(await readFile(join(dir, '.oms', 'history.json'), 'utf8')).toBe('[{"id":"old","label":"Old","changes":[]}]');
+  });
 });
