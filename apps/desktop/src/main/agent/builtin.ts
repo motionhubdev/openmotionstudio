@@ -1,6 +1,6 @@
 // The built-in agent as an AgentSession (harness.ts): the Studio's own loop (loop.ts, ADR 0039) on the person's
-// provider, with the Studio's tools in-process. Its native session is the conversation the workspace keeps in
-// `.oms/session.json`, given with each turn as the protocol's own messages. The adapter is kept for the project, as
+// provider, with the Studio's tools in-process. Its native session is the protocol's own messages the workspace keeps
+// in `.oms/session.json`, given with each turn; what the person sees is the panel's items, kept apart (ADR 0040). The adapter is kept for the project, as
 // the person's own agents' are; `open` gives it the turn's conversation, model and tools, which change between turns.
 // Its step hook (loop.ts) joins what the person sends mid-turn (steer) and leaves old stills out of what is sent.
 

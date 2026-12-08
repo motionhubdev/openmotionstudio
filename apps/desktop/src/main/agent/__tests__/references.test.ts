@@ -1,23 +1,6 @@
 import { expect, it } from 'vitest';
-import { describeReferences, readReferences, transcriptReferences } from '../references';
+import { describeReferences, readReferences } from '../references';
 import { filmSpans, spanLines } from '../../../shared/spans';
-import { transcript } from '../loop';
-it('keeps references separate from the creator’s words, including after reload', () => {
-  const refs = readReferences([{ kind: 'layer', label: 'Title', scene: 'intro', layer: 'title', time: 1 }]);
-  const text = describeReferences(refs, 3);
-  expect(transcriptReferences(text)).toEqual({ refs, version: 3 });
-  expect(
-    transcript([
-      {
-        role: 'user',
-        content: [
-          { type: 'text', text: 'Make this smaller' },
-          { type: 'text', text },
-        ],
-      },
-    ]),
-  ).toEqual([{ kind: 'user', text: 'Make this smaller', marks: [], refs, version: 3 }]);
-});
 it('rejects invalid references and bounds their payloads', () => {
   for (const value of [
     [{ kind: 'unknown', label: 'x' }],
@@ -63,7 +46,7 @@ it('finds where film.tsx writes a scene, a layer and a line', () => {
   expect(spanLines(locate({ layer: 'logo' }))).toEqual({ from: 5, to: 5 });
   expect(spanLines(null)).toBeNull();
   const text = describeReferences([{ kind: 'scene', label: 'Intro', scene: 'intro' }, { kind: 'asset', label: 'a.png', path: 'media/a.png' }], 1, locate);
-  expect(transcriptReferences(text).refs).toEqual([
+  expect(JSON.parse(text.split('\n')[1]!).refs).toEqual([
     { kind: 'scene', label: 'Intro', scene: 'intro', source: 'film.tsx:6-11' },
     { kind: 'asset', label: 'a.png', path: 'media/a.png' },
   ]);

@@ -830,6 +830,8 @@ export const zh: Record<string, string> = {
   "{0} takes an effort of {1}.": "{0} 的推理强度可选值为：{1}。",
   "Stopped after {0} model calls. Send a message to let it go on.": "模型调用达到 {0} 次后已停止。发送消息即可继续。",
   "The files are back as they were. {0} still remembers the turn you undid.": "文件已恢复原状，但 {0} 仍保留被撤销任务的对话记忆。",
+  "Now talking to {0}.": "现在与 {0} 对话。",
+  "Now talking to the built-in agent.": "现在与内置 Agent 对话。",
   "The turn stopped at its cap{0}. Raise or remove the cap per turn in Models to go on.": "本轮因达到预算上限而停止{0}。请在设置中提高或取消每轮预算上限后继续。",
   "Listing {0}": "列出 {0}",
   "Listing the project": "列出项目文件",

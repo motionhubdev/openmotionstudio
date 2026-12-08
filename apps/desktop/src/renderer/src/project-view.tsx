@@ -537,7 +537,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   /** Whether the agent can take a request of the workspace's own now. */
   const canAsk = ready && !busy && !importing && !checking && progress === null;
   /**
-   * Counts the person's switches of agent, each of which starts a new conversation the assistant loads afresh. Not the
+   * Counts the person's switches of agent, after each of which the assistant loads the conversation again, marked. Not the
    * agent itself: finding it out when the project opens must not draw the assistant again and drop what is in it.
    */
   const [switches, setSwitches] = useState(0);

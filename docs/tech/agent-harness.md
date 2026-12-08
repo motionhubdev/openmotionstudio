@@ -54,6 +54,9 @@ work from #102 is [Blender and live 3D](blender-and-live-3d.md).
   not yet captured from the agents themselves.
 - The built-in agent keeps every still in `.oms/session.json` and sends the latest three (`KEEP_STILLS`); older ones
   go as a line naming them.
+- The conversation the person sees is the panel's items in `.oms/agent.json` for every agent, kept across a switch of
+  agent with a `switched` marker; a native session (a thread, the built-in `.oms/session.json`) is replaceable state
+  (ADR 0040).
 
 ## Target design
 
@@ -86,7 +89,14 @@ is pending by its id until answered, stopped or reset, whatever follows it.
 
 ### Continuity across agents
 
-- The panel's items are the conversation the person sees, for every agent; a native session is replaceable state.
+- The panel's items are the conversation the person sees, for every agent; a native session is replaceable state
+  (built, [ADR 0040](../adr/0040-the-visible-conversation-is-the-projects-and-a-native-session-is-replaceable.md)).
+  The items are kept in `.oms/agent.json` beside the agent and an outside agent's thread, folded from the events by
+  `applyEvent` and saved when a turn starts and in `finishTurn`; the built-in agent's `.oms/session.json` is only its
+  native session, and `transcript()` is gone. A switch of agent keeps the items, adds a `switched` marker ("Now
+  talking to Codex.") and leaves the new agent with no native session: no thread, an empty `session.json`. Switching
+  back opens a new native session too; none is kept per agent. New conversation archives the items and clears the
+  native session, for every agent alike.
 - When a native session is gone, or the person switches agent, the next turn opens a new session and gives it a
   bounded handoff built from the project, not from a vendor's transcript: `film.md`, the latest request, the current
   plan, open questions and the paths of current artifacts. A `marker` says what was handed over.
@@ -172,23 +182,26 @@ and denied, Stop mid-tool) are written on their own branches, one per agent. Not
 
 - **M2**: `plan`, `context` and `marker`; the native plan translations; the plan card and the context meter; the
   activity row from real events. Built on `claude/m2-panel`: the events, the `plan` and `marker` items `applyEvent`
-  keeps (one plan per turn, its last snapshot, in `.oms/agent.json` for an outside agent), the plan card while a turn
+  keeps (one plan per turn, its last snapshot, in `.oms/agent.json`), the plan card while a turn
   runs and folded after, the context meter in the panel's head without Compress, the divider, the activity row, and the
   `phase` event deleted with every place that emitted it. The native translations are `claude/m2-native`'s; the
-  built-in agent's `update_plan`, its `context` and its plan in `transcript()` are `claude/builtin-steps`'s.
+  built-in agent's `update_plan` and its `context` are `claude/builtin-steps`'s.
 - **Built-in** (`claude/builtin-steps`): built. `runTurn` takes a step hook (`Turn.step`), called before each model
   call and once more when the model ends its turn, so a message sent during its last call is answered. The built-in
   adapter is kept for the project in `state.session`, opened for each turn with its conversation, call and tools,
   and says `caps.steer`; its hook joins steered words (after the last tool results, or as a message of their own)
   and saves them, and prunes all but the latest three stills from what is sent. Words that arrive after the last
   step (a Stop, a refusal) are kept in the conversation unanswered. `update_plan` emits `plan`, revision rising
-  from 1 in the turn, and shows no step row of its own; `context` follows each call. A past `update_plan` is the
-  turn's plan item in `transcript()`, its last snapshot where the first stood. Next: compaction on the same hook.
+  from 1 in the turn, and shows no step row of its own; `context` follows each call. Next: compaction on the same hook.
 
 ### Phase 4: continuity, after M2
 
-The handoff on a lost session and on a switch of agent; compaction controls; a reset that keeps the visible history;
-then New conversation replaced.
+- **One visible conversation** (`claude/one-conversation`): built. The panel's items in `.oms/agent.json` for every
+  agent, kept across a switch with a `switched` marker; the new agent starts with no native session (ADR 0040).
+- **The handoff** (`claude/handoff`) on a lost session and on a switch of agent, into the empty native session a
+  switch leaves.
+- **Compaction** (`claude/compaction`): the built-in agent's, and Compress for every agent that compacts on request.
+- Then a reset that keeps the visible history, and New conversation replaced.
 
 ### Phase 5: Blender, after M1 and GLB
 
