@@ -1,4 +1,4 @@
-// An agent's plan and the conversation's dividers, as the assistant panel and a past conversation draw them. While a
+// An agent's plan and the conversation's dividers, as the assistant panel draws them. While a
 // turn runs its plan is a compact card above what the agent is doing, the active step inked; once the turn ends the
 // plan is folded into the turn as one line, the steps behind it. A divider is a rule with what the person was told.
 
