@@ -510,8 +510,11 @@ describe('Claude Code’s lost session, replayed', () => {
     });
     const logged = async () => (await readFile(log, 'utf8')).split('\n').filter(Boolean).map((line) => JSON.parse(line) as { studio?: unknown });
     const close = async () => {
+      // The stand-in's process runs in `dir`: Windows removes the folder only once it has exited.
+      const live = (adapter as unknown as { session?: ClaudeSession }).session;
       adapter.close();
-      await rm(dir, { recursive: true, force: true });
+      await live?.ended;
+      await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     };
     return { adapter, events, handoff, got, logged, close };
   }

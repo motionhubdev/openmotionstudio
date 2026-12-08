@@ -515,8 +515,8 @@ describe('an ACP agent’s lost session', () => {
   });
   afterEach(async () => {
     delete process.env.FAKE_ACP_LOG;
-    await rm(dir, { recursive: true, force: true });
-    await rm(log, { force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await rm(log, { force: true, maxRetries: 10, retryDelay: 100 });
   });
 
   async function turnOn(thread: string) {
@@ -539,7 +539,10 @@ describe('an ACP agent’s lost session', () => {
       const prompt = sent.find((m) => m.method === 'session/prompt')!.params!.prompt!.map((block) => block.text);
       return { opened, outcome, events, handoff, prompt };
     } finally {
+      // The stand-in's process runs in `dir`: Windows removes the folder only once it has exited.
+      const live = (adapter as unknown as { agent?: AcpAgent }).agent;
       adapter.close();
+      await live?.rpc.ended;
     }
   }
 
