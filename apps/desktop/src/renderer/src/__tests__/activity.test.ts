@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { type AgentEvent, type ChatItem, type Plan, applyEvent } from '../../../shared/api';
+import { type AgentEvent, type ChatItem, type Plan, applyEvent, openQuestion } from '../../../shared/api';
 import type { FilmInfo } from '../../../shared/preview';
-import { blocks, changeKey, changeLine, failingRun, filmChanges, openQuestion, outcomeOf, turnFacts, turnLine, workedFor } from '../activity';
+import { blocks, changeKey, changeLine, failingRun, filmChanges, outcomeOf, turnFacts, turnLine, workedFor } from '../activity';
 
 describe('how long a turn took', () => {
   it('says seconds under a minute and minutes with seconds past it, never zero', () => {

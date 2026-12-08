@@ -196,3 +196,20 @@ it('still reports a built-in turn that failed as failed', async () => {
   expect(ends[0]![1]).toMatchObject({ notice: { error: true } });
   expect(ends[0]![1].unsaved).toBeUndefined();
 });
+
+it('gives a built-in turn that goes on with its own conversation no handoff', async () => {
+  // The project's conversation as the built-in agent kept it: the panel's turns and the agent's own are the same.
+  await mkdir(join(a, '.oms'), { recursive: true });
+  await writeFile(join(a, '.oms', 'session.json'), JSON.stringify([{ role: 'user', content: 'A film' }, { role: 'assistant', content: [{ type: 'text', text: 'Made.' }] }]));
+  await writeFile(join(a, 'film.md'), '# A film');
+  const { state, window } = workspace();
+  await state.open(projectAt(a));
+  await call(state, CHANNELS.saveProvider, { name: 'Local', protocol: 'openai', baseUrl: 'http://localhost:1234/v1', model: 'qa' });
+  window.webContents.send.mockClear();
+  const sent = call(state, CHANNELS.sendMessage, 'Make it blue', [], [], 1);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
+  expect(mocks.turns[0].context.content).toEqual([{ type: 'text', text: 'Make it blue' }]);
+  mocks.turns[0].done({ ok: true });
+  await sent;
+  expect(window.webContents.send.mock.calls.some(([channel, event]) => channel === EVENTS.agent && event.type === 'marker')).toBe(false);
+});

@@ -7,6 +7,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { type AgentEvent, type ChatItem, type Notice, type Question, type TurnUsage, applyEvent } from '../../shared/api';
 import { REFERENCES_TAG, transcriptReferences } from './references';
 import { MARKS_TAG, transcriptMarks } from './marks';
+import { HANDOFF_TAG } from '../film/film';
 import type { Call, MessageParam } from './model';
 import { type ToolContext, type ToolOutcome, askOf, planOf, runTool } from './tools';
 import { NO_TOKENS, addTokens, messageTokens } from '../usage';
@@ -253,10 +254,10 @@ export function transcript(messages: MessageParam[]): ChatItem[] {
   for (const message of messages) {
     const blocks = typeof message.content === 'string' ? [{ type: 'text' as const, text: message.content }] : (message.content ?? []);
     if (message.role === 'user' && !blocks.some((b) => b.type === 'tool_result')) {
-      // The person's words, and how many places they marked: the rest of the message is for the agent.
+      // The person's words, and how many places they marked: the rest of the message (the handoff too) is for the agent.
       const text = blocks
         .flatMap((b) =>
-          b.type === 'text' && !b.text.startsWith(MARKS_TAG) && !b.text.startsWith(REFERENCES_TAG) && !/^Mark \d+:$/.test(b.text)
+          b.type === 'text' && !b.text.startsWith(MARKS_TAG) && !b.text.startsWith(REFERENCES_TAG) && !b.text.startsWith(HANDOFF_TAG) && !/^Mark \d+:$/.test(b.text)
             ? [b.text]
             : [],
         )

@@ -14,8 +14,8 @@ import type { BuildContext, BuildOptions, Message, Plugin } from 'esbuild';
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { copyFile, lstat, open, readFile, realpath, stat, writeFile } from 'node:fs/promises';
-import { dirname, join, relative, resolve, sep } from 'node:path';
-import type { BuildResult } from '../../shared/api';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { type BuildResult, type ChatItem, openQuestion } from '../../shared/api';
 import { motionFaces } from '../motions';
 import { STATE_DIR } from '../project';
 import { fileId, referenceList } from '../references';
@@ -45,37 +45,101 @@ export const AGENTS_MD = 'AGENTS.md';
 export const AGENTS_MD_BYTES = 8 * 1024;
 
 /**
+ * The first `bytes` of a file the person wrote in the project, never through a symbolic link: undefined when there is
+ * none, 'not-a-file' when it is a link or a folder, else its text, `cut` when there was more.
+ */
+async function readHead(path: string, bytes: number): Promise<undefined | 'not-a-file' | { text: string; cut: boolean }> {
+  const found = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw new Error(`The project's ${basename(path)} could not be read: ${error.message}`);
+  });
+  if (!found) return undefined;
+  if (!found.isFile()) return 'not-a-file';
+  const file = await open(path, 'r');
+  let read: Buffer;
+  try {
+    const head = await file.read(Buffer.alloc(bytes + 1), 0, bytes + 1, 0);
+    read = head.buffer.subarray(0, head.bytesRead);
+  } finally {
+    await file.close();
+  }
+  // A cut through a character drops what is left of it.
+  return { text: new TextDecoder().decode(read.subarray(0, bytes)).replace(/\uFFFD$/, ''), cut: read.length > bytes };
+}
+
+/**
  * The film skill and, after it, the project's AGENTS.md as the person wrote it, read at the start of each turn for an
  * agent that does not read it itself: its first AGENTS_MD_BYTES, never through a symbolic link. The skill's rules on
  * what a film may claim, what must be readable and flashing come before it (ADR 0026), as before a motion's.
  */
 export async function skillWithProject(skill: string, dir: string): Promise<string> {
-  const path = join(dir, AGENTS_MD);
-  const found = await lstat(path).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return undefined;
-    throw new Error(`The project's ${AGENTS_MD} could not be read: ${error.message}`);
-  });
-  if (!found) return skill;
+  const read = await readHead(join(dir, AGENTS_MD), AGENTS_MD_BYTES);
+  if (!read) return skill;
   const heading = `${skill}\n\n# The project's instructions\n\n`;
-  if (!found.isFile()) return `${heading}The project's ${AGENTS_MD} is not a plain file (a symbolic link, say), so the Studio does not read it. If the person asks about it, say so.\n`;
-  const file = await open(path, 'r');
-  let bytes: Buffer;
-  try {
-    const read = await file.read(Buffer.alloc(AGENTS_MD_BYTES + 1), 0, AGENTS_MD_BYTES + 1, 0);
-    bytes = read.buffer.subarray(0, read.bytesRead);
-  } finally {
-    await file.close();
-  }
-  const cut = bytes.length > AGENTS_MD_BYTES;
-  // A cut through a character drops what is left of it.
-  const text = new TextDecoder().decode(bytes.subarray(0, AGENTS_MD_BYTES)).replace(/�$/, '');
+  if (read === 'not-a-file') return `${heading}The project's ${AGENTS_MD} is not a plain file (a symbolic link, say), so the Studio does not read it. If the person asks about it, say so.\n`;
   return (
     heading +
     `The person's ${AGENTS_MD} at the project's root, as they wrote it. Follow it in this project, as you follow a motion's rules: ` +
     `where it disagrees with the above on what a film may claim, what must be readable or flashing, the above comes first.` +
-    (cut ? ` Only its first ${AGENTS_MD_BYTES / 1024} KB is here; read the rest of the file when you need it.` : '') +
-    `\n\n<agents-md>\n${text}\n</agents-md>\n`
+    (read.cut ? ` Only its first ${AGENTS_MD_BYTES / 1024} KB is here; read the rest of the file when you need it.` : '') +
+    `\n\n<agents-md>\n${read.text}\n</agents-md>\n`
   );
+}
+
+/** The film's brief, which the agent writes at the project's root before a new film (creator-workflow.md). */
+export const FILM_MD = 'film.md';
+/** What starts the handoff's text in a message, so the panel never shows it as the person's words (loop.ts transcript). */
+export const HANDOFF_TAG = '<handoff>';
+/**
+ * The most a handoff holds, in characters: the size of AGENTS.md's share (AGENTS_MD_BYTES), about 2,000 tokens, under
+ * 1% of the smallest window an agent here runs in. It goes with the first message of every new native session, so it
+ * says where things are, briefly, and the agent reads the files themselves for the rest. Each part has its own share,
+ * so a long brief cannot crowd out the request or the plan; the shares and the headings fit within the whole.
+ */
+export const HANDOFF_CHARS = 8 * 1024;
+const SHARES = { brief: 3.5 * 1024, request: 1024, plan: 1024, question: 512, files: 1024 };
+
+/** A text cut to `chars`, saying so. */
+const within = (text: string, chars: number): string => (text.length <= chars ? text : `${text.slice(0, chars - 1).trimEnd()}…`);
+
+/**
+ * What a new native session is given of a conversation it did not have (agent-harness.md, "Continuity across
+ * agents"): built from the project and the panel's items, never from an agent's own transcript. `earlier` is the
+ * conversation before the message it goes with: the latest request in it, the last plan, and the question that
+ * message answers (shared/api.ts openQuestion). The film's brief is `film.md`'s first share, read as AGENTS.md is;
+ * the files are the film, the assets it uses (`assets`, paths in the project) and the latest export. At most
+ * HANDOFF_CHARS.
+ */
+export async function handoff(dir: string, earlier: ChatItem[], artifacts: { assets: string[]; exported?: string }): Promise<string> {
+  const parts: string[] = [];
+  const brief = await readHead(join(dir, FILM_MD), SHARES.brief);
+  if (brief === 'not-a-file') parts.push(`## ${FILM_MD}\n\nIt is not a plain file, so the Studio did not read it.`);
+  else if (brief?.text.trim()) parts.push(`## ${FILM_MD}, the film's brief${brief.cut ? ' (its start; read the file for the rest)' : ''}\n\n${brief.text.trim()}`);
+  const request = earlier.findLast((item) => item.kind === 'user');
+  if (request?.text.trim()) parts.push(`## The person's latest request before this message\n\n${within(request.text.trim(), SHARES.request)}`);
+  const plan = earlier.findLast((item) => item.kind === 'plan');
+  if (plan?.kind === 'plan') {
+    const steps = plan.plan.steps.map((step) => `- [${step.status}] ${step.text}`).join('\n');
+    parts.push(within(`## The plan as it last stood\n\n${plan.plan.goal ? `${plan.plan.goal}\n\n` : ''}${steps}`, SHARES.plan));
+  }
+  const asked = openQuestion(earlier);
+  if (asked) parts.push(within(`## The question put to the person, which this message may answer\n\n${asked.ask.question}${asked.ask.options.length ? `\nOptions: ${asked.ask.options.join(' · ')}` : ''}`, SHARES.question));
+  // The film and its export first, then the assets it uses, whole lines while they fit, and how many more there are.
+  const files = [`- ${FILM}: the film`, ...(artifacts.exported ? [within(`- ${artifacts.exported}: the latest export`, SHARES.files / 4)] : [])];
+  let listed = 0;
+  // Room is kept for the line saying how many more there are.
+  for (; listed < artifacts.assets.length; listed++) {
+    const line = `- ${artifacts.assets[listed]}`;
+    if (files.join('\n').length + line.length + 48 > SHARES.files) break;
+    files.push(line);
+  }
+  if (listed < artifacts.assets.length) files.push(`- and ${artifacts.assets.length - listed} more assets the film uses`);
+  parts.push(`## The project's files\n\n${files.join('\n')}`);
+  const text =
+    `${HANDOFF_TAG}\nThis project's conversation began before this session, in a session that is gone or with another agent, so you do not have it. ` +
+    `What the Studio keeps of it is below, for you to read first; it is not the person's message, which follows. Read the files for what you need.\n\n` +
+    `${parts.join('\n\n')}\n</handoff>`;
+  return within(text, HANDOFF_CHARS);
 }
 
 export const FILM = 'film.tsx';

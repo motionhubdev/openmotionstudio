@@ -6,7 +6,10 @@
 //   {"call": "studio" | "permission",         POSTs a JSON-RPC request to the Studio's MCP server or its permission
 //    "request": rpc, "response": rpc}         path (the URLs from --mcp-config), as Claude Code's MCP client does
 //   {"hang": true}                            waits until the process is ended
+//   {"resume": {"stderr": words, "exit": n}}  when started with --resume: writes `words` on stderr and exits with n,
+//                                             as Claude Code does for a session it does not have; else nothing
 //
+// Started as `claude auth status --json`, it says it is signed in.
 // A line starting with `//` is a comment. What the Studio did is appended to <log>, one JSON line each, for the test to
 // compare with the transcript: `{"studio": message}` for each stdin line, `{"call", "response"}` for each MCP answer
 // (`response` is the expected one in the transcript, compared there) and `{"signal"}` when the process is ended (not
@@ -15,6 +18,10 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 const [transcript, log, ...args] = process.argv.slice(2);
+if (args[0] === 'auth') {
+  process.stdout.write(`${JSON.stringify({ loggedIn: true })}\n`);
+  process.exit(0);
+}
 const note = (entry) => appendFileSync(log, `${JSON.stringify(entry)}\n`);
 const steps = readFileSync(transcript, 'utf8')
   .split('\n')
@@ -50,7 +57,12 @@ const next = () =>
 const body = (text) => JSON.parse(text.startsWith('{') ? text : text.split('\n').find((line) => line.startsWith('data: ')).slice(6));
 
 for (const step of steps) {
-  if (step.agent) process.stdout.write(`${JSON.stringify(step.agent)}\n`);
+  if (step.resume) {
+    if (args.includes('--resume')) {
+      process.stderr.write(`${step.resume.stderr}\n`);
+      process.exit(step.resume.exit);
+    }
+  } else if (step.agent) process.stdout.write(`${JSON.stringify(step.agent)}\n`);
   else if (step.studio) note({ studio: JSON.parse(await next()) });
   else if (step.call) {
     const response = await fetch(urls[step.call], {

@@ -12,7 +12,7 @@ import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
 import type { AgentChoice, AgentEvent, AgentModel, Approval, ApprovalAnswer, NoticeNeed } from '../../shared/api';
 import { NO_TOKENS, type Spent } from '../usage';
 import type { Place } from './codex';
-import { AgentProblem, type Launch, type Opening, type OutsideSession, agentEnv, planStatus, relayedServers, trustedFolder } from './harness';
+import { AgentProblem, type Launch, type Opening, type OutsideSession, agentEnv, planStatus, recovered, relayedServers, trustedFolder, withHandoff } from './harness';
 import { moment, question, summary } from './loop';
 import { type Params, Refused, RpcChild, RpcError } from './rpc';
 import { RELAY_TOOLS, STUDIO_TOOLS } from './studio-mcp';
@@ -620,7 +620,7 @@ export class AcpAgent {
 export class AcpAdapter implements OutsideSession {
   readonly caps = { steer: false };
   private agent?: AcpAgent;
-  private opened?: { agent: AcpAgent; relayed: RelayedTool[] };
+  private opened?: { agent: AcpAgent; relayed: RelayedTool[]; handoff?: string };
 
   constructor(
     private readonly plugin: AgentManifest,
@@ -652,11 +652,11 @@ export class AcpAdapter implements OutsideSession {
     const skill = await opening.skill(this.plugin.agentsMd === 'studio');
     const thread = await acp.open(this.dir, skill, opening.studioUrl, before, relayedServers(opening.relayed));
     this.listed(acp.choosing.models);
-    if (before && thread !== before) {
-      opening.emit({ type: 'text', text: `*${name} could not go on with its earlier session, so it starts a new one and does not remember what was said above.*\n\n` });
-    }
+    // A new session is given the handoff with the message; one that replaced a lost session says so (harness.ts Opening).
+    const handoff = thread !== before ? await opening.handoff?.() : undefined;
+    if (handoff && before) opening.emit(recovered(name));
     await acp.choose(opening.settings);
-    this.opened = { agent: acp, relayed: opening.relayed };
+    this.opened = { agent: acp, relayed: opening.relayed, handoff };
     return thread;
   }
 
@@ -666,8 +666,8 @@ export class AcpAdapter implements OutsideSession {
     signal: AbortSignal,
     ask: (approval: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>,
   ): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
-    const { agent, relayed } = this.opened!;
-    return agent.turn(content, emit, signal, ask, this.place, relayed);
+    const { agent, relayed, handoff } = this.opened!;
+    return agent.turn(withHandoff(content, handoff), emit, signal, ask, this.place, relayed);
   }
 
   steer(): boolean {

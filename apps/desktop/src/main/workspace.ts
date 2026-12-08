@@ -33,7 +33,7 @@ import { type StudioMcp, startStudioMcp } from './agent/studio-mcp';
 import { type McpUser, mcpOutcome, mcpServers, modelTools, saveLink, useMcpTool } from './mcp';
 import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
-import { AgentProblem, type AgentSession, type Found, type OutsideSession, type TurnOutcome, claudeSignedIn, findAgent } from './agent/harness';
+import { AgentProblem, type AgentSession, type Found, type OutsideSession, type TurnOutcome, claudeSignedIn, findAgent, recovered, withHandoff } from './agent/harness';
 import { ClaudeAdapter, claudeApproval } from './agent/claude';
 import { AcpAdapter, type FileService } from './agent/acp';
 import { Refused } from './agent/rpc';
@@ -63,7 +63,7 @@ import { addReferences, referenceFile, referenceList, removeReference, removeRef
 import { projectFileToOpen, projectFiles, readProjectFile } from './files';
 import { archiveConversation, pastConversation, pastConversations } from './conversations';
 import { reviewBuild } from './film/review';
-import { FILM, buildDir, filmSkill, skillWithProject, startFilm, watchFilm } from './film/film';
+import { FILM, buildDir, filmSkill, handoff, skillWithProject, startFilm, watchFilm } from './film/film';
 import { type ExportedSpeech, exportedSpeech, writeRemotionProject } from './film/remotion-export';
 import { motionDetail, motionReel, projectMotions, searchMotions, useMotion, removeMotion } from './motions';
 import { STATE_DIR, projectAt, rememberProject } from './project';
@@ -252,6 +252,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     shellAllowed: Set<string>;
     /** The links the person's MCP servers answered with while the project is open, which save_media may fetch. */
     mcpLinks: Set<string>;
+    /** The MP4 the film was last exported to while the project is open, for a handoff (film.ts). */
+    exportedFilm?: string;
     /**
      * While an outside agent's turn runs, the project's motions as they stand published: as they were when the turn
      * began, and each motion the Studio takes for the agent during it as it was taken. What differs at the turn's end
@@ -302,6 +304,29 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       state.agent = { kind: 'built-in', items: [] };
     }
     return state.agent;
+  }
+
+  /**
+   * The conversation the panel shows for the open project: the built-in agent's read from its protocol messages, an
+   * outside agent's as kept in `.oms/agent.json`. Everything that reads the panel's items goes through here.
+   */
+  async function shownItems(state: NonNullable<typeof open>): Promise<ChatItem[]> {
+    const agent = await agentOf(state);
+    return agent.kind === 'built-in' ? transcript(await conversation(state)) : agent.items;
+  }
+
+  /**
+   * The handoff (film.ts) for a new native session, built when it is asked for, from the conversation before this
+   * turn (`earlier`); none when that holds no turn of the person's.
+   */
+  function handoffFor(state: NonNullable<typeof open>, earlier: ChatItem[]): (() => Promise<string>) | undefined {
+    if (!earlier.some((item) => item.kind === 'user')) return undefined;
+    const dir = state.project.path;
+    return async () =>
+      handoff(dir, earlier, {
+        assets: (await projectAssets(dir)).filter((asset) => asset.used).map((asset) => asset.path),
+        ...(state.exportedFilm ? { exported: state.exportedFilm } : {}),
+      });
   }
 
   /** When Codex last said it is signed in; a sign-out is asked again every time, so a new sign-in shows at once. */
@@ -775,6 +800,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       agent.items = applyEvent(agent.items, event);
       if (open === state) send(EVENTS.agent, event);
     };
+    const earlier = await shownItems(state);
     const start = agent.items.length;
     agent.items = [...agent.items, { kind: 'user', text, marks: marks.map(({ t, end, note }) => ({ t, ...(end !== undefined ? { end } : {}), note })), refs }];
     state.lastTurn = undefined;
@@ -825,6 +851,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         relayed: relayedTools.map((t) => ({ server: t.server, tool: t.tool.name })),
         settings,
         emit,
+        handoff: handoffFor(state, earlier),
       });
       await saveAgent(dir, agent);
       const before = await noteFiles(dir);
@@ -833,6 +860,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       state.emit = emit;
       try {
         outcome = await session.turn(content, emit, signal, ask);
+        // A session lost mid-turn went on in a new one, kept for the next turn.
+        if (outcome.thread) agent.thread = outcome.thread;
       } finally {
         delete state.published;
         delete state.ask;
@@ -1254,9 +1283,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       return agents();
     });
     handle(CHANNELS.conversation, async () => {
-      if (!open) return [];
-      const agent = await agentOf(open);
-      return agent.kind === 'built-in' ? transcript(await conversation(open)) : agent.items;
+      return open ? shownItems(open) : [];
     });
     handle(CHANNELS.pastConversations, () => pastConversations(requireOpen().project.path));
     handle(CHANNELS.pastConversation, (_event, id: unknown) => pastConversation(requireOpen().project.path, id));
@@ -1264,8 +1291,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const state = requireOpen();
       if (working || exporting) throw new Error('Finish the current task before starting a new conversation.');
       // The conversation set aside is kept, as it was shown, among the project's past ones.
-      const before = await agentOf(state);
-      await archiveConversation(state.project.path, before.kind === 'built-in' ? transcript(await conversation(state)) : before.items);
+      await archiveConversation(state.project.path, await shownItems(state));
       state.messages = [];
       state.lastTurn = undefined;
       await saveConversation(state.project.path, []);
@@ -1375,8 +1401,14 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           failure: (error) => failure(error, provider.name),
         });
         const began = Date.now();
+        // A conversation the panel holds but the built-in agent's own does not (it was lost, or another agent had it):
+        // the handoff goes first in the message, and a loss is said; a switch of agent has its own marker.
+        const earlier = messages.length ? [] : await shownItems(state);
+        const given = await handoffFor(state, earlier)?.();
+        const last = earlier.at(-1);
+        if (given && !(last?.kind === 'marker' && last.marker === 'switched')) show(recovered('The agent'));
         const outcome = await session.turn(
-          content,
+          withHandoff(content, given),
           (event) => {
             if (event.type === 'tool') toolCalls++;
             show(event);
@@ -1429,7 +1461,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           throw new Error('The film changed before export. Review the latest preview and export again.');
         // Several stages at once, each a window drawing every n-th frame, as `oms render` draws with several browsers.
         await exportFrames(state.project.path, build.version, result.filePath, (done) => send(EVENTS.exportProgress, (exportShare = done)), controller.signal, openStage, ffmpegPath(), { stages: renderStages() });
-        exported = result.filePath;
+        exported = state.exportedFilm = result.filePath;
         // Every stage drew on the one path found for this Chrome (ADR 0022), said with the export.
         const path = await drawPath(await studioChrome(join(app.getAppPath(), 'resources')));
         log('film.exported', { projectPath: state.project.path, gpu: path.gpu, renderer: path.renderer });

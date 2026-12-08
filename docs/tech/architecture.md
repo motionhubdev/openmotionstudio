@@ -443,7 +443,10 @@ its own module: `BuiltInAdapter` (`builtin.ts`), `ClaudeAdapter` (`claude.ts`), 
 message mid-turn through `steer` where its `AgentCaps` say `steer` (the built-in agent and Claude Code), and closes. The person's
 own agent's adapter (`OutsideSession`) also opens or resumes the project's native session before each turn, with an
 `Opening`: the thread `.oms/agent.json` keeps, the skill, the Studio's MCP address, the relayed servers and the
-person's settings; what it does on a new session, a resume, a changed setting or MCP set and an exit is its own. The
+person's settings; what it does on a new session, a resume, a changed setting or MCP set and an exit is its own. A new
+native session opened while the panel holds earlier turns (one lost, or after a switch of agent) is given the
+`Opening`'s handoff (`handoff()` in `film/film.ts`, at most 8 KB from `film.md`, the panel's items and the project's
+paths, never a vendor's transcript) before the person's words, and a lost one shows a `recovered` divider. The
 workspace keeps one such session per open project, ended when the project closes or changes agent, and ends every
 turn, whichever agent ran it, in `finishTurn`: the checkpoint, motionhub's files put back, the usage log, the `end`
 event, the notification and the panel's items saved. The built-in agent's turn keeps a path of its own up to the

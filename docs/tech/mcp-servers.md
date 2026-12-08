@@ -1,6 +1,6 @@
 # MCP servers
 
-> **Status:** Current · **Updated:** 2026-12-07
+> **Status:** Current · **Updated:** 2026-12-08
 
 How the person's MCP servers reach every agent: the built-in one and the coding agents the Studio drives. Covers the
 Studio as the one MCP client and a gateway, the recommended catalogue, custom servers, keys, permissions, and the
@@ -175,7 +175,8 @@ change. What changes:
   Claude Code's process starts again, resumed (as saving its settings already does); Codex's thread is resumed with
   the new set, as every turn's is; an ACP agent's session is reopened with the new `mcpServers` through
   `session/resume` or `session/load`, and where the agent offers neither (or no longer has the session) a new session
-  starts and the panel says the agent does not remember what was said. The built-in agent sees it on the next turn.
+  starts, given the handoff from the project ([the agent harness](agent-harness.md#continuity-across-agents)) under a
+  divider saying so. The built-in agent sees it on the next turn.
 - **Context.** Every tool listed costs tokens on every turn, through either design. Per-tool `off` and the 40-tool cap
   are how the person keeps it down.
 

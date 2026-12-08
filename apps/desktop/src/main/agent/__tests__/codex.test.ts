@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentEvent, AgentModel, Approval } from '../../../shared/api';
 import {
+  CodexAdapter,
   ISOLATION,
   STUDIO_SERVER,
   openThread,
@@ -495,5 +496,58 @@ describe('Codex turns replayed from recorded protocol lines', () => {
     } finally {
       server.close();
     }
+  });
+});
+
+/**
+ * The project's thread lost (fixtures/codex-lost-thread.jsonl) or gone on with (codex-resumed-thread.jsonl), through
+ * the adapter as workspace.ts opens it with the panel's earlier turns.
+ */
+describe('Codex’s lost thread, replayed', () => {
+  const HANDOFF = '<handoff>\nWhat the Studio keeps.\n</handoff>';
+  async function turnOn(name: string) {
+    const launch = { command: process.execPath, prefix: [join(__dirname, 'fixtures', 'fake-codex.mjs'), join(__dirname, 'fixtures', `codex-${name}.jsonl`)] };
+    const adapter = new CodexAdapter(launch, '/project', '0.0.0', () => 'project', async () => []);
+    // Started where the test runs; the transcript names the project /project.
+    adapter.server = await startCodex(launch, __dirname, '0.0.0');
+    const events: AgentEvent[] = [];
+    const handoff = vi.fn(async () => HANDOFF);
+    try {
+      const thread = await adapter.open({
+        thread: 'thr_old',
+        skill: async () => "The film's skill.",
+        studioUrl: 'http://127.0.0.1:5/mcp/x',
+        relayed: [],
+        settings: { model: '', effort: '' },
+        emit: (event) => events.push(event),
+        handoff,
+      });
+      const outcome = await adapter.turn([{ type: 'text', text: 'Make the title bigger' }], (event) => events.push(event), new AbortController().signal, async () => 'deny');
+      const { left } = await adapter.server.request<{ left: number }>('fixture/received');
+      return { thread, outcome, events, handoff, left };
+    } finally {
+      adapter.close();
+    }
+  }
+
+  it('starts a new thread when thread/resume fails, with the handoff before the message and a recovered marker', async () => {
+    const { thread, outcome, events, handoff, left } = await turnOn('lost-thread');
+    expect(thread).toBe('thr_2');
+    expect(outcome).toMatchObject({ ok: true, notice: undefined });
+    expect(events).toEqual([
+      { type: 'marker', marker: 'recovered', text: 'Codex started a new session; it was given the film, the latest request and the plan.' },
+      { type: 'text', text: 'Picking up from film.md.' },
+    ]);
+    expect(handoff).toHaveBeenCalledTimes(1);
+    // Every line the transcript says the Studio sends was sent, the handoff in the turn's one text.
+    expect(left).toBe(0);
+  });
+
+  it('gives a resumed thread no handoff and no marker', async () => {
+    const { thread, events, handoff, left } = await turnOn('resumed-thread');
+    expect(thread).toBe('thr_old');
+    expect(events).toEqual([{ type: 'text', text: 'Going on.' }]);
+    expect(handoff).not.toHaveBeenCalled();
+    expect(left).toBe(0);
   });
 });

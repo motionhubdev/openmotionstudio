@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — An agent that lost its session picks up the film
+
+- **What:** When the next message opens a new session for an agent while the conversation already has turns (Claude Code cannot resume its session, Codex its thread, an ACP agent such as Kimi Code its session; or the built-in agent's own conversation is empty), the agent is given a short handoff from the project before your message: `film.md`'s start, your latest request, the plan as it last stood, the question your message answers, and the paths of the film, the assets it uses and the latest export. A divider says "<agent> started a new session; it was given the film, the latest request and the plan." An ACP agent's old line saying it does not remember what was said is gone. A session that resumes is given nothing.
+- **Why:** A lost session left the agent starting from nothing while the panel still showed the conversation.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/tech/agent-harness.md`, `docs/tech/architecture.md`, `apps/desktop/src/main/film/film.ts`, `apps/desktop/src/main/agent/claude.ts`, `apps/desktop/src/main/agent/codex.ts`, `apps/desktop/src/main/agent/acp.ts`, `apps/desktop/src/main/workspace.ts`.
+
 ## 2026-12-08 — The built-in agent takes a message mid-turn, keeps a plan and reports its context
 
 - **What:** A message you send while the built-in agent works joins its turn at its next step, shown where you sent it and kept in the conversation; a message sent as it finishes is answered before the turn ends. Ctrl+Enter still stops the turn and sends. The composer's hint while a turn runs says Enter adds to the turn, or sends when it ends. On work of several steps the agent writes a plan (`update_plan`), which the Studio emits as the turn's `plan`. After each model call it reports how much of the model's context window the conversation fills (`context`), with the window from the catalogue where it knows the model. Only the latest three stills go to the model whole; older ones are sent as a line naming them, and `.oms/session.json` and the panel keep every still.

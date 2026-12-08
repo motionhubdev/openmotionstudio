@@ -7,7 +7,7 @@ import type { AgentEvent, Approval, ApprovalAnswer } from '../../../shared/api';
 import { NO_TOKENS } from '../../usage';
 import { Refused } from '../rpc';
 import { projectPath } from '../tools';
-import { AcpAgent, type AcpReading, agentCommand, choosingOf, permissionFor, relayedTool, showWaiting, studioTool, translateAcp } from '../acp';
+import { AcpAdapter, AcpAgent, type AcpReading, agentCommand, choosingOf, permissionFor, relayedTool, showWaiting, studioTool, translateAcp } from '../acp';
 import type { Place } from '../codex';
 import { trustedFolder } from '../harness';
 import { agentPlugin } from '../../plugins/registry';
@@ -496,5 +496,70 @@ describe('an agent plugin', () => {
     } finally {
       await rm(home, { recursive: true, force: true });
     }
+  });
+});
+
+/**
+ * A session the agent no longer has (fake-acp.mjs's GONE), or one it goes on with, through the adapter as workspace.ts
+ * opens it with the panel's earlier turns.
+ */
+describe('an ACP agent’s lost session', () => {
+  const HANDOFF = '<handoff>\nWhat the Studio keeps.\n</handoff>';
+  let dir: string;
+  let log: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'oms-acp-lost-'));
+    log = join(dir, '..', `${relative(tmpdir(), dir)}.log`);
+    await writeFile(log, '');
+    process.env.FAKE_ACP_LOG = log;
+  });
+  afterEach(async () => {
+    delete process.env.FAKE_ACP_LOG;
+    await rm(dir, { recursive: true, force: true });
+    await rm(log, { force: true });
+  });
+
+  async function turnOn(thread: string) {
+    const files = { read: async () => '', write: async () => undefined };
+    const adapter = new AcpAdapter(kimi(), { command: process.execPath, prefix: [join(__dirname, 'fixtures', 'fake-acp.mjs')] }, dir, '0.0.0', files, at(dir), () => undefined);
+    const events: AgentEvent[] = [];
+    const handoff = vi.fn(async () => HANDOFF);
+    try {
+      const opened = await adapter.open({
+        thread,
+        skill: async () => 'SKILL TEXT',
+        studioUrl: 'http://127.0.0.1:1/mcp',
+        relayed: [],
+        settings: { model: '', effort: '' },
+        emit: (event) => events.push(event),
+        handoff,
+      });
+      const outcome = await adapter.turn([{ type: 'text', text: 'hello' }], (event) => events.push(event), new AbortController().signal, async () => 'deny');
+      const sent = readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { method?: string; params?: { prompt?: { text?: string }[] } });
+      const prompt = sent.find((m) => m.method === 'session/prompt')!.params!.prompt!.map((block) => block.text);
+      return { opened, outcome, events, handoff, prompt };
+    } finally {
+      adapter.close();
+    }
+  }
+
+  it('opens a new session when the earlier one cannot be loaded, with the handoff before the message and a recovered marker', async () => {
+    const { opened, outcome, events, handoff, prompt } = await turnOn('GONE');
+    expect(opened).toBe('S1');
+    expect(outcome.ok).toBe(true);
+    expect(events[0]).toEqual({ type: 'marker', marker: 'recovered', text: 'Kimi Code started a new session; it was given the film, the latest request and the plan.' });
+    // No word of the old "does not remember" line: the marker says what was handed over.
+    expect(events.some((e) => e.type === 'text' && e.text.includes('could not go on'))).toBe(false);
+    expect(handoff).toHaveBeenCalledTimes(1);
+    // The skill (this agent takes no system prompt), then the handoff, then the person's words, in the prompt's one text.
+    expect(prompt).toEqual([expect.stringMatching(/^Follow these instructions for the whole of this session\.\n\nSKILL TEXT/), `${HANDOFF}\n\nhello`]);
+  });
+
+  it('gives a session it goes on with no handoff and no marker', async () => {
+    const { opened, events, handoff, prompt } = await turnOn('S7');
+    expect(opened).toBe('S7');
+    expect(events.some((e) => e.type === 'marker')).toBe(false);
+    expect(handoff).not.toHaveBeenCalled();
+    expect(prompt).toEqual(['hello']);
   });
 });

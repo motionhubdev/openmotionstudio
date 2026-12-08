@@ -12,7 +12,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import type { AgentChoice, AgentEvent, AgentModel, Approval, ApprovalAnswer } from '../../shared/api';
 import { moment, question, summary } from './loop';
 import { NO_TOKENS, type Spent, addSpent, codexTokens } from '../usage';
-import { type Launch, type Opening, type OutsideSession, COMPACTED, agentEnv, planStatus, relayedServers } from './harness';
+import { type Launch, type Opening, type OutsideSession, COMPACTED, agentEnv, planStatus, recovered, relayedServers, withHandoff } from './harness';
 import { type Params, Refused, RpcChild } from './rpc';
 import { STUDIO_TOOLS } from './studio-mcp';
 
@@ -459,7 +459,7 @@ export class CodexAdapter implements OutsideSession {
   readonly caps = { steer: false };
   /** The app-server, once started: the Studio asks it whether the person is signed in, and signs them in through it. */
   server?: AppServer;
-  private opened?: { thread: string; choice: { model: string; effort?: string }; relayed: string[] };
+  private opened?: { thread: string; choice: { model: string; effort?: string }; relayed: string[]; handoff?: string };
 
   constructor(
     private readonly launch: Launch,
@@ -475,11 +475,14 @@ export class CodexAdapter implements OutsideSession {
     const server = this.server;
     const relayed = relayedServers(opening.relayed);
     const thread = await openThread(server, this.dir, await opening.skill(false), opening.studioUrl, opening.thread, relayed);
+    // A new thread is given the handoff with the message; one that replaced a lost thread says so (harness.ts Opening).
+    const handoff = thread !== opening.thread ? await opening.handoff?.() : undefined;
+    if (handoff && opening.thread) opening.emit(recovered('Codex'));
     const [read, models] = await Promise.all([
       server.request<{ config: Parameters<typeof codexChoice>[1] }>('config/read', { cwd: this.dir }),
       this.models(server),
     ]);
-    this.opened = { thread, choice: codexChoice(opening.settings, read.config, models), relayed };
+    this.opened = { thread, choice: codexChoice(opening.settings, read.config, models), relayed, handoff };
     return thread;
   }
 
@@ -489,8 +492,8 @@ export class CodexAdapter implements OutsideSession {
     signal: AbortSignal,
     ask: (approval: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>,
   ): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
-    const { thread, choice, relayed } = this.opened!;
-    return codexTurn(this.server!, thread, codexInput(content), choice, emit, signal, ask, this.place, relayed);
+    const { thread, choice, relayed, handoff } = this.opened!;
+    return codexTurn(this.server!, thread, codexInput(withHandoff(content, handoff)), choice, emit, signal, ask, this.place, relayed);
   }
 
   steer(): boolean {

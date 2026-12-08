@@ -15,7 +15,7 @@ import type { AgentChoice, AgentEvent, NoticeNeed } from '../../shared/api';
 import type { Approval, ApprovalAnswer } from '../../shared/api';
 import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
 import type { Place } from './codex';
-import { type Launch, type Opening, type OutsideSession, AgentProblem, COMPACTED, claudeEnv, claudeSignedIn, planStatus, relayedServers } from './harness';
+import { type Launch, type Opening, type OutsideSession, type TurnOutcome, AgentProblem, COMPACTED, claudeEnv, claudeSignedIn, planStatus, recovered, relayedServers, withHandoff } from './harness';
 import { protectedPaths } from './shell';
 import { moment, question, summary } from './loop';
 import { NO_TOKENS, type Spent, addSpent, claudeResult } from '../usage';
@@ -157,6 +157,8 @@ export class ClaudeSession {
     this.child.stderr!.on('data', (chunk: Buffer) => (this.stderr = (this.stderr + String(chunk)).slice(-2000)));
     this.ended = new Promise((done) => this.child.on('close', () => done()));
     this.child.on('error', () => undefined);
+    // A process that exits at once (a resume it cannot make) closes its stdin under the message being written.
+    this.child.stdin!.on('error', () => undefined);
   }
 
   /** The last line Claude Code wrote to stderr, for an error that needs it. */
@@ -229,17 +231,25 @@ export class ClaudeSession {
 export const newClaudeSession = () => randomUUID();
 
 /**
+ * What Claude Code says when `--resume` names a session it does not have (its transcript deleted, or kept under
+ * another account or machine): `No conversation found with session ID: <id>` on stderr, and it exits before the turn.
+ * Matched in the turn's notice, which carries that last line, or a result's words, whichever way it says it.
+ */
+export const CLAUDE_LOST = /No conversation found with session ID/i;
+
+/**
  * Claude Code for one project (OutsideSession): its `claude -p` process, started on the project's first message and
  * started again, resumed, for the next message once it ended (Stop, or its own exit) or once what it was started with
- * changed: the person's settings, the servers relayed to it, or the skill (the project's AGENTS.md, say).
+ * changed: the person's settings, the servers relayed to it, or the skill (the project's AGENTS.md, say). A resume
+ * Claude Code cannot make (CLAUDE_LOST) starts a new session in the same turn, given the handoff (harness.ts Opening).
  */
 export class ClaudeAdapter implements OutsideSession {
   readonly caps = { steer: true };
   private session?: ClaudeSession;
   /** What the running process was started with. */
   private startedWith?: string;
-  /** The process the opened turn runs on. */
-  private opened?: ClaudeSession;
+  /** The process the opened turn runs on, and whether it resumes a session; its handoff, for a new one. */
+  private opened?: { session: ClaudeSession; resumed: boolean; handoff?: string; restart(): Promise<{ session: ClaudeSession; thread: string; handoff?: string }> };
 
   constructor(
     private readonly plugin: AgentManifest,
@@ -258,25 +268,44 @@ export class ClaudeAdapter implements OutsideSession {
       this.session.close();
       this.session = undefined;
     }
-    let thread = opening.thread;
-    if (!this.session) {
-      const resume = !!thread;
-      thread ??= newClaudeSession();
+    const start = async (id: string, resume: boolean) => {
       // Its commands write none of what the Studio keeps: the same folders the built-in agent's shell protects.
-      const session = new ClaudeSession(this.launch, this.dir, claudeArgs(skill, opening.studioUrl, { id: thread, resume }, opening.settings, relayed, await protectedPaths(this.dir)));
+      const keep = await protectedPaths(this.dir);
+      const session = new ClaudeSession(this.launch, this.dir, claudeArgs(skill, opening.studioUrl, { id, resume }, opening.settings, relayed, keep));
       this.session = session;
       this.startedWith = startedWith;
       void session.ended.then(() => {
         if (this.session === session) this.session = undefined;
       });
+      return session;
+    };
+    let thread = opening.thread;
+    let resumed = true;
+    if (!this.session) {
+      resumed = !!thread;
+      thread ??= newClaudeSession();
+      await start(thread, resumed);
     }
-    this.opened = this.session;
+    const restart = async () => {
+      const id = newClaudeSession();
+      return { session: await start(id, false), thread: id, handoff: await opening.handoff?.() };
+    };
+    this.opened = { session: this.session!, resumed, ...(resumed ? {} : { handoff: await opening.handoff?.() }), restart };
     return thread;
   }
 
-  /** Its leave is asked through the Studio's permission tool (ADR 0038), not through `ask`. */
-  turn(content: Block[], emit: (event: AgentEvent) => void, signal: AbortSignal): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
-    return this.opened!.turn(content, emit, signal);
+  /**
+   * Its leave is asked through the Studio's permission tool (ADR 0038), not through `ask`. A resumed session Claude
+   * Code no longer has is started anew, the handoff with the message, and the turn says which session it went on in.
+   */
+  async turn(content: Block[], emit: (event: AgentEvent) => void, signal: AbortSignal): Promise<TurnOutcome> {
+    const opened = this.opened!;
+    const outcome = await opened.session.turn(withHandoff(content, opened.handoff), emit, signal);
+    if (!opened.resumed || signal.aborted || !CLAUDE_LOST.test(outcome.notice?.text ?? '')) return outcome;
+    const next = await opened.restart();
+    if (next.handoff) emit(recovered(this.plugin.name));
+    this.opened = { ...opened, session: next.session, resumed: false };
+    return { ...(await next.session.turn(withHandoff(content, next.handoff), emit, signal)), thread: next.thread };
   }
 
   steer(content: Block[]): boolean {

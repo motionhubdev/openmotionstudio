@@ -1,10 +1,9 @@
 import ffmpegStatic from 'ffmpeg-static';
 import { describe, expect, it, vi } from 'vitest';
-import type { AgentEvent } from '../../../shared/api';
+import { type AgentEvent, openQuestion } from '../../../shared/api';
 import { KEEP_STILLS, MAX_CALLS, pruneStills, runTurn, transcript } from '../loop';
 import type { Message, MessageParam } from '../model';
 import type { ToolContext } from '../tools';
-import { openQuestion } from '../../../renderer/src/activity';
 
 vi.mock('electron', () => ({}));
 
@@ -135,6 +134,17 @@ describe('ask_person', () => {
     expect(openQuestion(items)).toMatchObject({ id: 'q1', ask: { question: 'Which look?' } });
     messages.push({ role: 'user', content: 'Calm' });
     expect(openQuestion(transcript(messages))).toBeUndefined();
+  });
+
+  it('never shows the handoff a new session was given as the person’s words', () => {
+    const items = transcript([
+      { role: 'user', content: [{ type: 'text', text: '<handoff>\nWhat the Studio keeps.\n</handoff>' }, { type: 'text', text: 'Make it blue.' }] },
+      { role: 'assistant', content: [{ type: 'text', text: 'Blue it is.' }] },
+    ]);
+    expect(items).toEqual([
+      { kind: 'user', text: 'Make it blue.', marks: [] },
+      { kind: 'assistant', text: 'Blue it is.' },
+    ]);
   });
 
   it('leaves no question open when the turn was stopped as it asked', async () => {
