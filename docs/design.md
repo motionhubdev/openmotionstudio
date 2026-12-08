@@ -313,15 +313,14 @@ window, a window hidden, minimised or closed; going to another application does 
   Stop): what the message goes to sits beside the button that sends it. The assistant's head is hide, then the context
   meter (a 36 px bar, muted, `--accent` from four fifths full, and the tokens used over the model's window in mono; the
   exact count on hover), shown only where the agent says its window, kept until the next turn reports one or the
-  conversation is cleared or switched, or a divider says it was compacted; then Compress, for an agent that compacts
+  agent is reset or switched, or a divider says it was compacted; then Compress, for an agent that compacts
   on request, once the conversation has a message (a fold icon, its tooltip saying a summary takes the place of the
   older turns in what the agent reads and the conversation here stays whole; while it runs the progress card says
-  Compressing the conversation, and its turn ends as any turn, with its divider); then the project's tokens, Past
-  conversations and New conversation as icons. New conversation keeps the one before; Past conversations
-  (`past-conversations.tsx`) shows, in the log's place, those kept, newest first, by when and their first message, and
-  one opened read-only as it was: the person's words, the agent's replies, each tool's line, each turn's plan folded
-  and its dividers. What was done to the
-  film is in Versions; this is what was said. The chip leads with the mark of the
+  Compressing the conversation, and its turn ends as any turn, with its divider); then the project's tokens,
+  then Reset as an icon (a list restarting), its tooltip saying the agent starts afresh, remembering nothing said above,
+  and the conversation here stays; it asks no confirmation, since nothing is lost, and waits while a turn runs or when
+  the conversation's last word is already a reset. The conversation stays in the log, a `reset` divider under it as the
+  other dividers are drawn. What was done to the film is in Versions; this is what was said. The chip leads with the mark of the
   agent or model service in use, a dot on its corner only when it cannot run (`--bad` signed out, too old or no key,
   hollow not installed), or a hollow dot alone when there is none yet; then the built-in agent's model, or the person's
   own agent with the model chosen for it by its name in the agent's list ("Claude Code · Opus 5.5" for `opus`; ADR 0008), the rest on hover. It opens a menu upward,

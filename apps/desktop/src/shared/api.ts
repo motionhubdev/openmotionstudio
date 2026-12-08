@@ -500,14 +500,6 @@ export type ChatItem =
   /** A divider in the conversation, with what the person was told. */
   | { kind: 'marker'; marker: MarkerKind; text: string };
 
-/** A conversation set aside when a new one started: when, its first message, and how many messages it held. */
-export interface PastConversation {
-  id: string;
-  at: number;
-  title: string;
-  messages: number;
-}
-
 /** One step of an agent's plan, and where it stands. */
 export interface PlanStep {
   text: string;
@@ -623,8 +615,8 @@ export function applyEvent(items: ChatItem[], event: AgentEvent): ChatItem[] {
 /**
  * The agent's question still waiting for its answer, known by its call's id: asked, its call not failed or stopped, no
  * message from the person since (their next message is the answer), and no stop since: a notice that is no error, or
- * the panel's own record of a stopped turn. What else the agent said or did after asking leaves it open. A cleared
- * conversation has none. The panel offers its answers; a handoff (film.ts) names it.
+ * the panel's own record of a stopped turn; and no reset since. What else the agent said or did after asking leaves it
+ * open. The panel offers its answers; a handoff (film.ts) names it.
  */
 export function openQuestion<Turn extends { kind: 'turn'; outcome: string }>(
   items: readonly (ChatItem | Turn)[],
@@ -633,6 +625,7 @@ export function openQuestion<Turn extends { kind: 'turn'; outcome: string }>(
     const item = items[i]!;
     if (item.kind === 'user') return undefined;
     if ((item.kind === 'notice' && !item.error) || (item.kind === 'turn' && item.outcome === 'stopped')) return undefined;
+    if (item.kind === 'marker' && item.marker === 'reset') return undefined;
     if (item.kind === 'tool' && item.ask) return item.result?.ok === false ? undefined : { ...item, ask: item.ask };
   }
   return undefined;
@@ -969,12 +962,8 @@ export interface StudioApi {
   compactConversation(): Promise<{ ok: boolean }>;
   /** The open project's turns added up, from its usage log (.oms/usage.jsonl). */
   projectUsage(): Promise<UsageTotals>;
-  /** Starts a new conversation, keeping the one before among the project's past conversations. */
-  clearConversation(): Promise<void>;
-  /** The open project's past conversations, newest first. */
-  pastConversations(): Promise<PastConversation[]>;
-  /** A past conversation's entries, to be shown read-only. */
-  pastConversation(id: string): Promise<ChatItem[]>;
+  /** Starts the agent afresh: the conversation stays in the panel, marked, and the agent's own session goes. */
+  resetConversation(): Promise<void>;
   /** Calls `listener` with what the agent does; returns the unsubscribe. */
   onAgentEvent(listener: (event: AgentEvent) => void): () => void;
 
@@ -1125,9 +1114,7 @@ export const CHANNELS = {
   stopAgent: 'agent:stop',
   steerAgent: 'agent:steer',
   compactConversation: 'agent:compact',
-  clearConversation: 'agent:clear',
-  pastConversations: 'conversations:past',
-  pastConversation: 'conversations:past-one',
+  resetConversation: 'agent:reset',
   projectUsage: 'agent:usage',
   exportFilm: 'film:export',
   cancelExport: 'film:cancel-export',

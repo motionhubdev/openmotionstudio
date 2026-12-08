@@ -109,7 +109,7 @@ apps/cli/
 | Component | Owns | Never does |
 | --- | --- | --- |
 | `workspace` | One project's tasks, conversation, approvals and capture stages; a preview session serving only that project ([ADR 0014](../adr/0014-project-sessions-outlive-editor-windows.md)) | Read another project's files or stop its tasks |
-| `project` | The folder is the truth: files on disk, git if the person uses it. The Studio's own state for a project is `.oms/` (the film's bundle in `build/`, the agent and the conversation the person sees in `agent.json` (ADR 0040), the built-in agent's native session in `native-session.json` (an earlier release's `session.json` is left as it was), the conversations set aside by New conversation in `conversations/<ms>.json` (as shown, without stills), the checkpoints in `history/` (each file's bytes once in `blobs/<sha256>`, the entries naming them in `entries.json`, ADR 0036), the timeline's scene frames in `thumbs/`, each turn's tokens and time in `usage.jsonl` (ADR 0009)), which a new project's `.gitignore` leaves out | Keep a copy of the project elsewhere |
+| `project` | The folder is the truth: files on disk, git if the person uses it. The Studio's own state for a project is `.oms/` (the film's bundle in `build/`, the agent and the conversation the person sees in `agent.json` (ADR 0040), the built-in agent's native session in `native-session.json` (an earlier release's `session.json` is left as it was), an earlier release's past conversations in `conversations/<ms>.json` (left as they were, no longer read), the checkpoints in `history/` (each file's bytes once in `blobs/<sha256>`, the entries naming them in `entries.json`, ADR 0036), the timeline's scene frames in `thumbs/`, each turn's tokens and time in `usage.jsonl` (ADR 0009)), which a new project's `.gitignore` leaves out | Keep a copy of the project elsewhere |
 | `film/*` | Turning `film.tsx` into a playable preview, a still at a time, and an MP4 | Know about the agent or the UI |
 | `agent` | The conversation, the tools, what the agent may do | Hold a key longer than a turn, or write the Studio's state, a motion from motionhub, dependencies or git |
 | `providers` | The providers and the app's preferences (theme, language, first-run state) in `settings.json` (userData); each key sealed with `safeStorage` in `keys.json`, opened for a call | Put a key in a reply to the renderer, a log, an error or a project |
@@ -584,7 +584,7 @@ src/main/agent/
 - **State** in `.oms/agent.json` (ADR 0040): which agent the project uses, its session or thread id, and the
   conversation as the panel showed it, each turn's last plan and its dividers included (the agent keeps its own record
   in its own form). Switching the agent keeps the conversation, adds a `switched` marker and starts the new agent with
-  no thread; switching back starts a new thread too. New conversation and restoring History start a new thread. Nothing of the person's sign-in is kept
+  no thread; switching back starts a new thread too. A reset (which keeps the conversation and marks it) and restoring History start a new thread. Nothing of the person's sign-in is kept
   by the Studio anywhere: Codex says whether there is one through `account/read`.
 
 ## The UI

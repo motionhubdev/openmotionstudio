@@ -7,7 +7,7 @@
 
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { type FormEvent, type KeyboardEvent, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { AlertTriangle, ArrowUp, AtSign, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Settings2, Copy, FoldVertical, History, Loader, PanelLeftClose, Plus, RotateCcw, Square, SquarePen, X } from 'lucide-react';
+import { AlertTriangle, ArrowUp, AtSign, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Settings2, Copy, FoldVertical, ListRestart, Loader, PanelLeftClose, Plus, RotateCcw, Square, X } from 'lucide-react';
 import {
   type AgentEvent,
   type AgentKind,
@@ -27,7 +27,6 @@ import {
   openQuestion,
 } from '../../shared/api';
 import type { FilmInfo } from '../../shared/preview';
-import { PastConversations } from './past-conversations';
 import {
   type Row,
   type Step,
@@ -679,8 +678,6 @@ export function Assistant({
       removeEventListener('keydown', escape);
     };
   }, [adding]);
-  /** The project's past conversations are shown in the log's place. */
-  const [past, setPast] = useState(false);
   /** The project's turns added up, from its usage log, for the header. */
   const [usage, setUsage] = useState<UsageTotals | null>(null);
   const refreshUsage = () =>
@@ -977,12 +974,16 @@ export function Assistant({
   /** The question's options stand in the composer's place, the conversation dimmed behind them. */
   const asking = !!pendingAsk && pendingAsk.tool.ask.options.length > 0 && !ownAnswer;
 
-  async function clear() {
+  /** Whether there is anything for a reset to forget: a conversation with no reset as its last word. */
+  const final = items.at(-1);
+  const resettable = !!final && !(final.kind === 'marker' && final.marker === 'reset');
+
+  async function reset() {
     try {
-      await window.studio.clearConversation();
-      setItems([]);
+      await window.studio.resetConversation();
+      // The main process keeps the items and adds the divider; the panel reads them back as they now stand.
+      setItems(await window.studio.conversation());
       setContext(null);
-      setShowEarlier(false);
     } catch (e) {
       setItems((current) => [...current, { kind: 'notice', text: reason(e), error: true }]);
     }
@@ -1041,27 +1042,15 @@ export function Assistant({
         <button
           type="button"
           className="icon-button"
-          aria-label={tr("Past conversations")}
-          aria-pressed={past}
-          data-tip={tr("Past conversations")}
-          onClick={() => setPast(!past)}
+          aria-label={tr("Reset")}
+          data-tip={tr("Reset: the agent starts afresh, remembering nothing said above. The conversation here stays.")}
+          onClick={reset}
+          disabled={working || !resettable}
         >
-          <History size={15} />
-        </button>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label={tr("New conversation")}
-          data-tip={tr("New conversation")}
-          onClick={clear}
-          disabled={working || items.length === 0}
-        >
-          <SquarePen size={15} />
+          <ListRestart size={15} />
         </button>
       </div>
-      {past && <PastConversations onClose={() => setPast(false)} />}
       <div
-        hidden={past}
         className={`log${asking ? ' dimmed' : ''}`}
         ref={log}
         aria-live="polite"
