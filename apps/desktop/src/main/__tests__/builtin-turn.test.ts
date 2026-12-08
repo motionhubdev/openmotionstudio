@@ -333,6 +333,52 @@ describe('one visible conversation for every agent', () => {
     expect(await onDisk('native-session.json')).toEqual([]);
   });
 
+  it('keeps a turn’s one plan updating in place across words steered into it, and undoes the turn whole', async () => {
+    const w = window();
+    const workspace = createWorkspace(w as never, vi.fn());
+    workspaces.push(workspace);
+    await workspace.open(projectAt(dir));
+    const seen: MessageParam[][] = [];
+    let steer!: () => void;
+    const planned = new Promise<void>((done) => (steer = done));
+    let release!: () => void;
+    mocks.calling = async (messages) => {
+      seen.push(structuredClone(messages));
+      if (seen.length === 1)
+        return reply([
+          { type: 'tool_use', id: 'p1', name: 'update_plan', input: { steps: [{ text: 'Draw', status: 'active' }] } },
+          { type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'note.txt', content: 'hi' } },
+        ], 'tool_use');
+      if (seen.length === 2) {
+        // The first plan is in; the person steers while this call runs.
+        steer();
+        await new Promise<void>((done) => (release = done));
+        return reply([{ type: 'tool_use', id: 'p2', name: 'update_plan', input: { steps: [{ text: 'Draw', status: 'done' }, { text: 'Blue', status: 'active' }] } }], 'tool_use');
+      }
+      return reply([{ type: 'text', text: 'Blue it is.' }]);
+    };
+    const sent = call(workspace, CHANNELS.sendMessage, 'Make a film', [], [], 1);
+    await planned;
+    expect(await call(workspace, CHANNELS.steerAgent, 'make it blue')).toBe(true);
+    release();
+    expect(await sent).toEqual({ ok: true });
+
+    // The step hook joined the words before the third call, after the second plan's result.
+    expect(seen[2]!.at(-1)!.content).toEqual([expect.objectContaining({ type: 'tool_result', tool_use_id: 'p2' }), { type: 'text', text: 'make it blue' }]);
+    const items = await shown(workspace);
+    expect(kinds(items)).toEqual(['user:Make a film', 'plan', 'tool', 'user:make it blue', 'assistant:Blue it is.']);
+    expect(items[3]).toEqual({ kind: 'user', text: 'make it blue', marks: [], steered: true });
+    // One plan for the turn, its second snapshot, where the turn first reported one.
+    expect(items[1]).toMatchObject({ kind: 'plan', plan: { steps: [{ text: 'Draw', status: 'done' }, { text: 'Blue', status: 'active' }] } });
+    expect((await onDisk('agent.json')).items).toEqual(items);
+
+    // Undo takes back the turn from its own message, the steered words with it.
+    const end = w.webContents.send.mock.calls.map(([, e]) => e as AgentEvent).findLast((e) => e.type === 'end') as Extract<AgentEvent, { type: 'end' }>;
+    expect(await call(workspace, CHANNELS.undoTurn, end.checkpoint)).toEqual({ text: 'Make a film' });
+    expect(await shown(workspace)).toEqual([]);
+    expect(await onDisk('native-session.json')).toEqual([]);
+  });
+
   it.each(['built-in', 'codex'])('resets %s: every item kept and marked once, its native session, question, approvals and Undo gone', async (kind) => {
     const workspace = await opened();
     if (kind !== 'built-in') await call(workspace, CHANNELS.useAgent, kind);

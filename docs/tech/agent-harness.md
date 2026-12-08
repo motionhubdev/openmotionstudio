@@ -84,7 +84,9 @@ work from #102 is [Blender and live 3D](blender-and-live-3d.md).
 | `context`: tokens used and the window | the built-in agent, Codex token usage, Claude Code's `result` (for a turn stopped before it, its last call, in the window the last `result` said) | a meter in the panel's head; Compress beside it, where the agent compacts on request |
 | `marker`: compacted, recovered, switched, reset | the pipeline and adapters | a divider in the conversation |
 
-A plan snapshot replaces the visible plan whole; a turn has one source of plans. The activity row is derived from real
+A plan snapshot replaces the visible plan whole; a turn has one source of plans. Words steered into a turn are a
+`user` item marked `steered`: they show where they were sent, and the turn they join keeps its one plan, its work and
+its Undo (`turnStart` in `shared/api.ts`). The activity row is derived from real
 events (the words streaming, the call under way, the plan's step under way), not from a phase an agent reports; a turn
 with no plan shows no checklist. A question
 is pending by its id until answered, stopped or reset, whatever follows it.

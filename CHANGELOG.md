@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — A message sent while the agent works stays in its turn
+
+- **What:** A message you send while the built-in agent or Claude Code is working now stays inside the turn it joins. It shows where you sent it, the turn's plan card keeps updating in place instead of a second card starting, the work before and after it belongs to the same turn, and Undo takes back the whole turn, the message included, returning the turn's first message to the composer. Such a message is kept in `.oms/agent.json` marked `steered`. A handoff to a new session still names it as your latest request.
+- **Why:** The panel took a message sent mid-turn for the start of a new turn, so the next plan snapshot opened a second plan card and the earlier one stopped updating.
+- **Breaking:** None. A message sent mid-turn before this release is still read as the start of a turn of its own.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/tech/agent-harness.md`, `docs/tech/architecture.md`, `docs/design.md`, `apps/desktop/src/shared/api.ts`, `apps/desktop/src/main/workspace.ts`, `apps/desktop/src/renderer/src/activity.ts`, `apps/desktop/src/renderer/src/assistant.tsx`.
+
 ## 2026-12-08 — An ACP agent's refused write names the path in the project, not where the project is
 
 - **What:** When Kimi Code, Antigravity CLI or Gemini CLI writes to a part of the project the Studio keeps (`.oms/`, `.git/`, `node_modules/` or a motion from motionhub), the refusal it is sent, and so what it tells you, now says `motions/@acme/title/index.tsx is kept by the Studio (.oms/, .git/, node_modules/ or a motion from motionhub) and may not be changed.`, as Claude Code's does, instead of the file's full path with your home folder in it. A file it reads that does not exist is named the same way, and the panel's "Editing …" and "Changed …" lines name a file in the project relative to it. A path outside the project is named as the agent gave it. A write through a symbolic link in the project is now refused, as the built-in agent's is, since it would land outside the project.

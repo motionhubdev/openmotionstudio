@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type AgentEvent, type ChatItem, type Plan, applyEvent, openQuestion } from '../../../shared/api';
+import { type AgentEvent, type ChatItem, type Plan, applyEvent, openQuestion, turnStart } from '../../../shared/api';
 import type { FilmInfo } from '../../../shared/preview';
 import { blocks, changeKey, changeLine, failingRun, filmChanges, outcomeOf, turnFacts, turnLine, workedFor } from '../activity';
 
@@ -42,6 +42,17 @@ describe('a turn’s plan and the conversation’s dividers', () => {
     expect(items.filter((item) => item.kind === 'plan').map((item) => item.kind === 'plan' && item.plan.steps[0]!.text)).toEqual(['Draft', 'Recolour']);
   });
 
+  it('keeps the turn’s one plan across words steered into it, updated in place with the later snapshot', () => {
+    const steered: ChatItem = { kind: 'user', text: 'And make it blue', marks: [], steered: true };
+    const first = run([plan(1, { text: 'Draft', status: 'active' })], [{ kind: 'user', text: 'Go', marks: [] }]);
+    const items = run([plan(2, { text: 'Draft', status: 'done' }, { text: 'Blue', status: 'active' }), { type: 'end' }], [...first, steered]);
+    expect(items.map((item) => item.kind)).toEqual(['user', 'plan', 'user']);
+    expect(items[1]).toEqual({ kind: 'plan', plan: { steps: [{ text: 'Draft', status: 'done' }, { text: 'Blue', status: 'active' }], revision: 2 } });
+    // The turn still begins at the message that started it; the steered words are the last thing the person said.
+    expect(turnStart(items)).toBe(1);
+    expect(openQuestion(items)).toBeUndefined();
+  });
+
   it('draws a divider on its own, with what the person was told, and leaves the context out of the conversation', () => {
     const items = run([
       { type: 'context', used: 9000, window: 200000 },
@@ -79,6 +90,23 @@ describe('the conversation as blocks', () => {
     ]);
     const work = drawn[1] as Extract<(typeof drawn)[number], { kind: 'work' }>;
     expect(work.steps.flatMap((s) => (s.kind === 'said' ? [s.text] : []))).toEqual(['Let me look.', 'Now checking.']);
+  });
+
+  it('keeps words steered into a turn inside it, where they were sent between its work, and its facts whole', () => {
+    const items: ChatItem[] = [
+      { kind: 'user', text: 'Go', marks: [] },
+      tool('1', 'check', 'Checking the film', false),
+      { kind: 'plan', plan: { steps: [{ text: 'Fix', status: 'active' }], revision: 2 } },
+      { kind: 'user', text: 'Blue too', marks: [], steered: true },
+      tool('2', 'edit_file', 'Editing film.tsx', true),
+      { kind: 'assistant', text: 'Fixed, and blue.' },
+    ];
+    const drawn = blocks(items);
+    expect(drawn.map((b) => (b.kind === 'work' ? `work:${b.tools.length}` : b.kind === 'item' ? b.item.kind : b.kind))).toEqual([
+      'user', 'work:1', 'plan', 'user', 'work:1', 'assistant',
+    ]);
+    // The turn's facts reach back past the steered words to its own message: its first check counts.
+    expect(turnFacts(items, items.length)).toEqual({ answer: 'Fixed, and blue.', check: false });
   });
 
   it('says what a turn gave: its answer after its last call, and how its last check came out', () => {
