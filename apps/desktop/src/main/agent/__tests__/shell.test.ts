@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApprovalAnswer } from '../../../shared/api';
 import { ProjectHistory, recordAround } from '../../history';
@@ -104,7 +104,7 @@ describe('which command is asked, and how', () => {
   });
 
   it('reads a request: a folder inside the project, a timeout held to its most', () => {
-    expect(readRequest({ command: ' ls ', cwd: 'media', timeout: 9999 }, '/p')).toEqual({ command: 'ls', dir: '/p', cwd: join('/p', 'media'), timeout: 600 });
+    expect(readRequest({ command: ' ls ', cwd: 'media', timeout: 9999 }, '/p')).toEqual({ command: 'ls', dir: '/p', cwd: resolve('/p', 'media'), timeout: 600 });
     expect(() => readRequest({ command: 'ls', cwd: '../elsewhere' }, '/p')).toThrow(/outside the project/);
     expect(() => readRequest({ command: '' }, '/p')).toThrow(/command is needed/);
     expect(() => readRequest({ command: 'ls', beyond: 'root' }, '/p')).toThrow(/beyond/);
@@ -138,7 +138,7 @@ describe('running a program', () => {
     const started = Date.now();
     const ran = await runProgram(
       [process.execPath, '-e', "require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'inherit' }); console.log('up'); setTimeout(() => {}, 30000)"],
-      { cwd: tmpdir(), env: { PATH: process.env.PATH ?? '' }, timeout: 1, signal: new AbortController().signal },
+      { cwd: tmpdir(), env: shellEnv(tmpdir(), []), timeout: 1, signal: new AbortController().signal },
     );
     expect(ran.timedOut).toBe(true);
     expect(ran.output).toContain('up');
@@ -151,7 +151,7 @@ describe('running a program', () => {
     setTimeout(() => controller.abort(), 300);
     const ran = await runProgram([process.execPath, '-e', 'setTimeout(() => {}, 30000)'], {
       cwd: tmpdir(),
-      env: { PATH: process.env.PATH ?? '' },
+      env: shellEnv(tmpdir(), []),
       timeout: 60,
       signal: controller.signal,
     });
@@ -169,7 +169,7 @@ describe('running a program', () => {
   it('caps what the agent reads of a program that writes megabytes', async () => {
     const ran = await runProgram([process.execPath, '-e', "process.stdout.write('x'.repeat(3_000_000))"], {
       cwd: tmpdir(),
-      env: { PATH: process.env.PATH ?? '' },
+      env: shellEnv(tmpdir(), []),
       timeout: 30,
       signal: new AbortController().signal,
     });

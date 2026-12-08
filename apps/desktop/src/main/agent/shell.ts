@@ -366,7 +366,8 @@ export function runProgram(
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: process.platform !== 'win32',
       windowsHide: true,
-      windowsVerbatimArguments: process.platform === 'win32',
+      // cmd's own quoting (`/s /c "…"`, from launch) is passed as written; any other program's arguments Node quotes.
+      windowsVerbatimArguments: process.platform === 'win32' && /(^|[\\/])cmd(\.exe)?$/i.test(argv[0]!),
     });
     const kill = () => child.pid !== undefined && killTree(child.pid);
     const timer = setTimeout(() => {
