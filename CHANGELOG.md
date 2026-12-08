@@ -11,6 +11,14 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 - **Upgrade:** Nothing.
 - **Refs:** `docs/tech/architecture.md`, `apps/desktop/src/main/agent/acp.ts`, `apps/desktop/src/main/workspace.ts`.
 
+## 2026-12-08 — A stopped Claude Code turn keeps its usage
+
+- **What:** When you stop a Claude Code turn, the turn's tokens and model calls are now counted from what Claude Code streamed before the stop, and the context meter shows the last call's context. Its cost is left out of the usage log, since Claude Code says the cost only when a turn ends on its own.
+- **Why:** A stopped turn counted nothing, so the usage and the context meter missed the tokens it had already spent.
+- **Breaking:** None.
+- **Upgrade:** Nothing. Turns stopped before this stay logged with no tokens.
+- **Refs:** `docs/tech/architecture.md`, `docs/tech/agent-harness.md`, `apps/desktop/src/main/agent/claude.ts`.
+
 ## 2026-12-08 — Reset replaces New conversation; past conversations go
 
 - **What:** New conversation is now Reset, in the same place in the assistant's head. A reset keeps the whole conversation in the panel and adds a divider, "Started afresh: the agent no longer remembers what is above."; the agent's own session goes, for every agent (Claude Code's session, Codex's thread, an ACP agent's session, the built-in agent's `.oms/native-session.json`), and with it a question the agent was still waiting on, Undo of the last turn, and the tools and commands you allowed for the session. Your next message starts the agent afresh: it is given nothing from above the divider. Switching agent after a reset hands the new agent only what was said after it. Several resets in a row leave one divider. Past conversations, and the clock icon that opened them, are gone.

@@ -104,7 +104,7 @@ describe('a Claude Code session', () => {
   });
 
   it('reads its stream as the panel events, a Studio tool as the built-in agent would show it', () => {
-    const reading: ClaudeReading = { said: false, tools: new Map(), plans: 0 };
+    const reading: ClaudeReading = { said: false, tools: new Map(), plans: 0, calls: new Map() };
     const events = [
       { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Looking.' } } },
       {
@@ -460,16 +460,30 @@ describe('Claude Code, replayed from its transcripts', () => {
     }
   });
 
-  it('plays Stop while a tool runs: the process is ended, the turn says Stopped., and nothing follows', async () => {
+  it('plays Stop while a tool runs: the process is ended, the turn says Stopped. with the usage of its calls, and nothing follows', async () => {
     const played = await replay('claude-stop');
     try {
+      // A first turn ends with its result, which says the model's window; its call is not counted again below.
+      expect(await played.session.turn(run('Is the film there?'), played.emit, new AbortController().signal)).toMatchObject({
+        ok: true,
+        spent: { tokens: { input: 5, cacheRead: 12000, cacheWrite: 900, output: 20 }, calls: 1, costUsd: 0.0081 },
+      });
+      expect(played.events.at(-1)).toEqual({ type: 'context', used: 12905, window: 200000 });
+      played.events.length = 0;
       const stop = new AbortController();
       const turn = played.session.turn(run('Run the slow check.'), played.emit, stop.signal);
       for (let i = 0; i < 200 && !played.events.some((e) => e.type === 'tool'); i++) await new Promise((done) => setTimeout(done, 10));
       expect(played.events.at(-1)).toEqual({ type: 'tool', id: 'toolu_01', name: 'run_command', summary: 'Running node scripts/slow-check.mjs', at: undefined });
       stop.abort();
-      // Stopped by the person: not an error, and the turn's account is empty, since no result came.
-      expect(await turn).toEqual({ ok: false, notice: { text: 'Stopped.', error: false }, spent: { tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 }, calls: 0 } });
+      // Stopped by the person: not an error. No result came, so the turn's account is its one model call, by the
+      // largest of each count its stream said (message_delta's output), and its cost is unknown, not guessed.
+      expect(await turn).toEqual({
+        ok: false,
+        notice: { text: 'Stopped.', error: false },
+        spent: { tokens: { input: 3, cacheRead: 12905, cacheWrite: 1200, output: 40, reasoning: 0 }, calls: 1, model: 'claude-sonnet-5-5' },
+      });
+      // The meter shows that call's context, in the window the last result said, before the turn ends.
+      expect(played.events.at(-1)).toEqual({ type: 'context', used: 14108, window: 200000 });
       const seen = played.events.length;
       await played.session.ended;
       await new Promise((done) => setTimeout(done, 50));

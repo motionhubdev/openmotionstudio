@@ -81,7 +81,7 @@ work from #102 is [Blender and live 3D](blender-and-live-3d.md).
 | Event | From | Shown as |
 | --- | --- | --- |
 | `plan`: a full snapshot (goal, steps `pending`, `active`, `done`, `blocked`, `skipped`), with a revision | ACP `plan`, Codex `turn/plan/updated`, Claude Code `TodoWrite`, the built-in `update_plan` | a compact card while the turn runs, folded into the turn after |
-| `context`: tokens used and the window | the built-in agent, Codex token usage, Claude Code's `result` | a meter in the panel's head; Compress beside it, where the agent compacts on request |
+| `context`: tokens used and the window | the built-in agent, Codex token usage, Claude Code's `result` (for a turn stopped before it, its last call, in the window the last `result` said) | a meter in the panel's head; Compress beside it, where the agent compacts on request |
 | `marker`: compacted, recovered, switched, reset | the pipeline and adapters | a divider in the conversation |
 
 A plan snapshot replaces the visible plan whole; a turn has one source of plans. The activity row is derived from real
