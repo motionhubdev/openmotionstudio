@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — The built-in agent takes a message mid-turn, keeps a plan and reports its context
+
+- **What:** A message you send while the built-in agent works joins its turn at its next step, shown where you sent it and kept in the conversation; a message sent as it finishes is answered before the turn ends. Ctrl+Enter still stops the turn and sends. The composer's hint while a turn runs says Enter adds to the turn, or sends when it ends. On work of several steps the agent writes a plan (`update_plan`), which the Studio emits as the turn's `plan`. After each model call it reports how much of the model's context window the conversation fills (`context`), with the window from the catalogue where it knows the model. Only the latest three stills go to the model whole; older ones are sent as a line naming them, and `.oms/session.json` and the panel keep every still.
+- **Why:** The built-in agent could not be corrected without being stopped, and every still went again in every request.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/tech/agent-harness.md`, `docs/tech/architecture.md`, `docs/adr/0039-the-built-in-agent-runs-on-the-studios-own-loop.md`, `apps/desktop/src/main/agent/loop.ts`, `apps/desktop/src/main/agent/builtin.ts`, `apps/desktop/src/main/agent/tools.ts`, `apps/desktop/src/main/models/catalogue.ts`.
+
 ## 2026-12-07 — Claude Code runs commands, asking you on the Studio's card
 
 - **What:** Claude Code, driven by the Studio, gets its shell. Its commands run in its own sandbox (macOS, Linux and WSL2) without asking while they stay in it; a command run outside the sandbox (or on Windows), an edit outside the project and any other tool it asks for is a card in the assistant with allow once and deny, never for the session. Edits in the project run as before; edits to `.oms/`, `.git/`, `node_modules/` and motions from motionhub are refused.

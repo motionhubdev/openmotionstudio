@@ -87,3 +87,12 @@ export function wayAt(address: string): { maker: Maker; offering: Offering } | u
   }
   return undefined;
 }
+
+/**
+ * The context window of the model a provider runs, in tokens, as the catalogue's snapshot says, if it knows the model:
+ * found by the provider's way in, or by its address for a provider saved before ADR 0031.
+ */
+export function contextWindow(provider: { offering?: string; baseUrl: string; model: string }): number | undefined {
+  const way = offering(provider.offering) ?? wayAt(provider.baseUrl);
+  return way?.offering.models.find((m) => m.id === provider.model)?.context || undefined;
+}

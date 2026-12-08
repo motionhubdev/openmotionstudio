@@ -40,6 +40,7 @@ import { Refused } from './agent/rpc';
 import type { AgentManifest } from '../../../../plugins/sdk/plugin';
 import { transcript } from './agent/loop';
 import { BuiltInAdapter } from './agent/builtin';
+import { contextWindow } from './models/catalogue';
 import { markedMessage, readMarks } from './agent/marks';
 import { type MessageParam, caller, failure } from './agent/model';
 import { seesPicture, serviceModels, testProvider } from './agent/test-connection';
@@ -235,10 +236,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     /** The project's agent, read from `.oms/agent.json` the first time it is asked for. */
     agent?: AgentState;
     /**
-     * The person's own agent for this project (Claude Code, Codex or an ACP agent: harness.ts), made on its first
-     * message to it and ended when the project closes or changes agent.
+     * The project's agent session (harness.ts): the built-in agent's, or the person's own agent's (Claude Code, Codex
+     * or an ACP agent), made on its first message to it and ended when the project closes or changes agent.
      */
-    session?: OutsideSession;
+    session?: OutsideSession | BuiltInAdapter;
     /** The Studio's tools for the outside agent's session (studio-mcp.ts), ended with it. */
     studioMcp?: StudioMcp;
     /** How the running turn puts a card to the person, while one runs: a relayed MCP call asks through it. */
@@ -812,7 +813,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       // The agent, made for the project if it is not, and the project's session opened for this turn.
       const { plugin, found } = await readyAgent(agent.kind);
       const settings = (await providers().agentSettings())[plugin.id] ?? { model: '', effort: '' };
-      state.session ??= sessionFor(plugin, found, dir);
+      if (!(state.session && !(state.session instanceof BuiltInAdapter))) {
+        state.session?.close();
+        state.session = sessionFor(plugin, found, dir);
+      }
       const session = state.session;
       agent.thread = await session.open({
         thread: agent.thread,
@@ -1279,7 +1283,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (typeof text !== 'string' || !text.trim()) throw new Error('Write a message first.');
       const agent = await agentOf(state);
       if (!working || !state.session?.caps.steer || !state.session.steer([{ type: 'text', text: text.trim() }])) return false;
-      agent.items = [...agent.items, { kind: 'user', text: text.trim(), marks: [] }];
+      // The built-in agent keeps the words in its conversation (`.oms/session.json`), which the panel is read from.
+      if (agent.kind !== 'built-in') agent.items = [...agent.items, { kind: 'user', text: text.trim(), marks: [] }];
       return true;
     });
     handle(CHANNELS.sendMessage, async (_event, text: unknown, rawMarks: unknown, rawRefs: unknown, version: unknown) => {
@@ -1354,17 +1359,21 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const start = messages.length;
         let toolCalls = 0;
         state.lastTurn = undefined;
-        const session: AgentSession = new BuiltInAdapter(
-          {
-            messages,
-            // save_media keeps what an MCP server linked to, so it is offered only beside their tools.
-            call: caller(provider, await skillWithProject(filmSkill(), dir), [...TOOLS.filter((t) => t.name !== 'save_media' || tools.saveMedia), ...(relayed?.offered ?? [])]),
-            tools,
-            save: (messages) => saveConversation(dir, messages),
-          },
-          provider.model,
-          (error) => failure(error, provider.name),
-        );
+        if (!(state.session instanceof BuiltInAdapter)) {
+          state.session?.close();
+          state.session = new BuiltInAdapter();
+        }
+        const session = state.session;
+        session.open({
+          messages,
+          // save_media keeps what an MCP server linked to, so it is offered only beside their tools.
+          call: caller(provider, await skillWithProject(filmSkill(), dir), [...TOOLS.filter((t) => t.name !== 'save_media' || tools.saveMedia), ...(relayed?.offered ?? [])]),
+          tools,
+          save: (messages) => saveConversation(dir, messages),
+          window: contextWindow(provider),
+          model: provider.model,
+          failure: (error) => failure(error, provider.name),
+        });
         const began = Date.now();
         const outcome = await session.turn(
           content,
@@ -1373,7 +1382,6 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
             show(event);
           },
           controller.signal,
-          ask,
         );
         // The message is answered once its turn is finished.
         return await finishTurn(state, {
