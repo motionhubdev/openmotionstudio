@@ -17,6 +17,9 @@ const mocks = vi.hoisted(() => ({
   /** Whether the agent takes a message mid-turn, and the messages it was steered with. */
   steer: false,
   steered: [] as unknown[],
+  /** A card the agent puts to the person during its turn, and the answer it got. */
+  asking: null as null | { title: string; detail: string },
+  answered: [] as string[],
 }));
 vi.mock('electron', () => ({
   app: { getPath: () => mocks.root, getVersion: () => '0.0.0' },
@@ -49,7 +52,8 @@ vi.mock('../agent/codex', async (original) => ({
     async open() {
       return 'thread';
     }
-    async turn() {
+    async turn(_content: unknown, _emit: unknown, _signal: unknown, ask: (asked: { title: string; detail: string }) => Promise<string>) {
+      if (mocks.asking) mocks.answered.push(await ask(mocks.asking));
       await mocks.turn(this.place('.'));
       return { ...mocks.outcome, spent: { tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 }, calls: 1 } };
     }
@@ -92,6 +96,8 @@ afterEach(async () => {
   mocks.outcome = { ok: true };
   mocks.steer = false;
   mocks.steered = [];
+  mocks.asking = null;
+  mocks.answered = [];
   vi.restoreAllMocks();
 });
 
@@ -177,4 +183,21 @@ it.each([
   const kept: { kind: string; text?: string }[] = JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8')).items;
   const turn = kept.slice(kept.findLastIndex((item) => item.kind === 'user' && item.text === 'Make it blue'));
   expect(turn.some((item) => item.kind === 'user' && item.text === 'and red')).toBe(taken);
+});
+
+it.each(['once', 'deny'] as const)("puts an outside agent's card to the person and gives the agent their answer (%s)", async (answer) => {
+  const window = windowStub();
+  const state = createWorkspace(window as never, vi.fn());
+  workspaces.push(state);
+  await state.open(projectAt(project));
+  mocks.asking = { title: 'Run a command', detail: 'npm install' };
+  const sent = state.handlers.get(CHANNELS.sendMessage)!({} as never, 'Install it', [], [], 1);
+  const agentEvents = () => window.webContents.send.mock.calls.filter(([channel]) => channel === EVENTS.agent).map(([, event]) => event as AgentEvent);
+  await vi.waitFor(() => expect(agentEvents().some((e) => e.type === 'approval')).toBe(true));
+  const card = agentEvents().find((e): e is Extract<AgentEvent, { type: 'approval' }> => e.type === 'approval')!;
+  expect(card.approval).toMatchObject({ title: 'Run a command', detail: 'npm install' });
+  await state.handlers.get(CHANNELS.answerApproval)!({} as never, card.approval.id, answer);
+  expect(await sent).toEqual({ ok: true });
+  expect(mocks.answered).toEqual([answer]);
+  expect(agentEvents()).toContainEqual({ type: 'approval-done', id: card.approval.id, answer });
 });
