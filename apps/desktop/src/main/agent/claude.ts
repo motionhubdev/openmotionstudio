@@ -534,6 +534,7 @@ export function claudeApproval(
       ask: {
         title: input.dangerouslyDisableSandbox === true ? 'Claude Code asks to run a command outside its sandbox' : 'Claude Code asks to run a command',
         detail: `${command || 'a command'}${description}`,
+        reason: 'Outside the sandbox it could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.',
         choices: ['once', 'deny'],
       },
       answer: once,

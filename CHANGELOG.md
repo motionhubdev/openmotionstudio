@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — Blender works for one project at a time, in a scene of its own
+
+- **What:** With MCP for Blender turned on, the first project whose agent uses Blender holds it until that project closes. Another project's agent is refused with the name of the project holding it, and during a turn you are asked on a card whether to release Blender to it. Before the agent changes anything in Blender, the Studio asks Blender which file and scene are open and whether they have unsaved changes, and the project works in a scene of its own, `OMS <project name>`, made beside yours and marked with a digest of the project's folder, not the folder. This happens only once you have allowed the agent's call, so a call you deny leaves Blender as it was. If the open file has unsaved work the project did not make, a card asks first: **Bind a new scene**, **Work in the open scene** or Deny, which leaves Blender as it was. Code that would replace the open file (`read_homefile`, `open_mainfile` and the like) is asked every time, and nothing that may change Blender runs while the Studio cannot ask it what is open. The cards that let a command reach the network now say it can also reach programs on this computer, such as Blender, which runs any Python sent to it.
+- **Why:** Every project shares the one Blender, so one project's agent could change another's scene, or a person's unsaved one, without anyone being asked.
+- **Breaking:** None. The hold is kept in memory only, for the app's run.
+- **Upgrade:** Nothing. A scene the Studio makes stays in your `.blend` only if you save it.
+- **Refs:** `docs/tech/blender-and-live-3d.md`, `docs/tech/mcp-servers.md`, `plugins/skill/film/SKILL.md`, `apps/desktop/src/main/blender.ts`, `apps/desktop/src/main/workspace.ts`, `apps/desktop/src/main/agent/shell.ts`, `apps/desktop/src/main/agent/claude.ts`, `apps/desktop/src/shared/api.ts`, `apps/desktop/src/renderer/src/assistant.tsx`.
+
 ## 2026-12-08 — A message sent while the agent works stays in its turn
 
 - **What:** A message you send while the built-in agent or Claude Code is working now stays inside the turn it joins. It shows where you sent it, the turn's plan card keeps updating in place instead of a second card starting, the work before and after it belongs to the same turn, and Undo takes back the whole turn, the message included, returning the turn's first message to the composer. Such a message is kept in `.oms/agent.json` marked `steered`. A handoff to a new session still names it as your latest request.
