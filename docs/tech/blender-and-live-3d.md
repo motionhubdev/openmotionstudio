@@ -172,8 +172,9 @@ one of the built-in agent's tools. The skill runs it after the last edit.
   - the export review (`main/film/review.ts`): build and drawing errors, and the frames drawn again out of order,
     which must match. The drawing errors carry the WebGL errors the stage reports: a lost context, or an error the
     film throws. three.js logs a shader that fails to compile instead of throwing, so that one is not caught yet;
-  - with `loop: true`, the frames at 0 s and at `film.seconds`, where the last scene is still drawn, compared per
-    16-pixel square. It fails when a square's mean colour differs by more than `LOOP_TOLERANCE` (24 of 255) and says by
+  - with `loop: true`, the frame at 0 s and the frame at `film.seconds`, compared per 16-pixel square. An export draws
+    frames 0 to n−1, the last at (n−1)/fps, so the frame at `film.seconds` is the one after it: where a loop wraps back
+    to 0 s. The runtime still draws the last scene at that time, so this is that frame as the film draws it. It fails when a square's mean colour differs by more than `LOOP_TOLERANCE` (24 of 255) and says by
     how much, where, and in how many squares;
   - for live 3D (three.js or a `.glb` among the imports), the film's first second exported to an MP4 through the
     export's own path (`exportFrames`) under `.oms/verify/`, without its sounds, then removed. Without that export the
@@ -196,8 +197,8 @@ one of the built-in agent's tools. The skill runs it after the last edit.
   skill asks the agent to say the same: the work done, the checks passed and whether an export was performed. A plan
   with every step done is not a pass.
 
-How a film declares a loop is still open. Neither motionhub's runtime nor the film's `film` export has a way, so a loop
-is the agent's argument to the tool and not part of the film. A declaration in the film would land in motionhub first.
+**Open point:** how a film declares a loop. Neither motionhub's runtime nor the film's `film` export has a way, so a loop
+is the agent's argument to the tool and not part of the film. A `film.loop` declaration is to be proposed to motionhub, where it would land first.
 A film that fetches a project file by any other path than its sounds and narration is not covered by the revision
 (ADR 0043, "Cost").
 
