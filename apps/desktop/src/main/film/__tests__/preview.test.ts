@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { filmMayNavigate } from '../preview';
-import { filmFile, filmPolicy, safePreviewFile, within } from '../serve';
+import { filmFile, filmPolicy, MODEL_PAGE, safePreviewFile, within } from '../serve';
 
 vi.mock('electron', () => ({ app: {}, protocol: {} }));
 
@@ -71,4 +71,27 @@ it('keeps a film on its own host, where nothing reaches the network', () => {
   // the Studio itself opens a film, and a catalogue frame's own pages
   expect(filmMayNavigate(film, 'about:blank', 'file:///app/index.html')).toBe(true);
   expect(filmMayNavigate('oms-preview://catalogue/play/x/', undefined, 'file:///app/index.html')).toBe(true);
+});
+
+it('serves the model viewer and its script, and the project\'s GLB under the film\'s own policy, and nothing new beyond them', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'oms-preview-'));
+  try {
+    const studio = join(root, 'studio');
+    await mkdir(studio);
+    await writeFile(join(studio, 'model.js'), 'viewer');
+    await mkdir(join(root, 'parts'));
+    await writeFile(join(root, 'parts', 'robot.glb'), 'glTF');
+    await mkdir(join(root, '.oms'));
+    await writeFile(join(root, '.oms', 'session.json'), 'private');
+    const serve = (path: string) => filmFile(root, join(root, '.oms', 'build'), studio, path);
+    expect(await serve('/model')).toEqual({ body: MODEL_PAGE, type: 'text/html' });
+    // the page loads only the Studio's own script, by a path relative to the film's host
+    expect(MODEL_PAGE.match(/src="[^"]*"/g)).toEqual(['src="studio/model.js"']);
+    expect(await serve('/studio/model.js')).toEqual({ body: Buffer.from('viewer'), type: 'text/javascript' });
+    expect(await serve('/project/parts/robot.glb')).toEqual({ body: Buffer.from('glTF'), type: 'model/gltf-binary' });
+    // the viewer is one page, not a folder, and the project's state stays out of it as out of the film
+    for (const path of ['/model/', '/model/parts/robot.glb', '/model.js', '/project/.oms/session.json']) expect(await serve(path)).toBeNull();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

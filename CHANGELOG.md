@@ -3,6 +3,17 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — The Studio shows a 3D model itself, and says when its Blender scene changed
+
+- **What:**
+  - In the Code view, a `.glb` opens across the stage in the Studio's own model viewer instead of whatever program the system chose. It turns until you drag it, and says its size in metres and how many meshes, materials and animations it holds. A model that does not load is named with why.
+  - A model exported by Blender from `blender/<its name>.blend` says so. When that scene was saved after the export, the row says Outdated and the viewer says `Outdated: blender/scene.blend changed after this export`. With MCP for Blender on, the viewer offers to ask the assistant to export it again, as a message put in the composer for you to send.
+  - When the Studio cannot tell where a model came from, it says the source is unknown. That covers another name, another exporter, or no scene of that name.
+- **Why:** A model is often an agent's output, and opening it in an arbitrary program said nothing about whether it loads, what it holds, or whether it still matches the scene it came from.
+- **Breaking:** A `.glb` no longer opens in the system's program from its row; Show in folder still reaches it.
+- **Upgrade:** Nothing. To have a model's source known, export `blender/<name>.blend` as `<name>.glb`, for example `parts/<name>.glb`.
+- **Refs:** `docs/tech/blender-and-live-3d.md` ("File and 3D UI"), `docs/tech/architecture.md`, `docs/design.md`, `apps/desktop/src/preview/model.ts`, `apps/desktop/src/main/film/serve.ts`, `apps/desktop/src/main/files.ts`, `apps/desktop/src/renderer/src/code-view.tsx`.
+
 ## 2026-12-08 — Stills and exports wait for the model a film loads
 
 - **What:**

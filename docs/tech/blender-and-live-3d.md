@@ -71,7 +71,8 @@ Semantics matter more than the folder names. What is built (`fileKind` and `isMa
 
 - `.blend` is editable source and is never bundled into the film. The Code view labels it **Blender source**.
 - A `.py` under `blender/` is a **Blender script**; a `.py` elsewhere is a plain text file. Both read in the Code view.
-- `.glb` is a **3D model**, a generated runtime artifact; its source, export time and freshness are a next slice.
+- `.glb` is a **3D model**, a generated runtime artifact. Its source is `blender/<its name>.blend` when that exists and
+  Blender's exporter wrote it, else unknown; it is outdated when that scene is newer (File and 3D UI).
 - A video (`.mp4`, `.mov`, `.webm`, `.m4v`) is a **Clip**, wherever it is; in `media/` it follows the existing media and
   `<Video>` rules.
 - Frame sequences produced by an OMS job live in `.oms/jobs/`, already outside source History and film exports. Only
@@ -355,10 +356,39 @@ The Code view (`code-view.tsx`, `main/files.ts`) reuses the main process's one p
 Not verified here: opening a `.blend` with Blender installed, the failure text each platform's opener gives, and the
 Electron UI run (`pnpm test:ui`), which could not start in a container that runs as root.
 
+### The model viewer and freshness (built)
+
+- **The Studio's own GLB viewer.** A `.glb` row opens across the stage in the model viewer (`ModelView`), no longer
+  through the system's opener. A model may be an agent's output, so it is drawn as a film is: in a sandboxed frame on
+  `oms-preview:` (ADR 0004), whose one new page, `oms-preview://film/model?file=<path>` (`MODEL_PAGE`, `serve.ts`), runs
+  only `studio/model.js` (`src/preview/model.ts`, built with the preview core) under the film's policy, so it reaches
+  nothing beyond the scheme. The viewer loads `project/<path>` with three.js's GLTFLoader through the runtime's
+  `createAssets`, so it says what loads (`oms:loading`) and why a model did not load (`oms:error`, `parts/x.glb did not
+  load: …`) as a film's asset does, then `oms:model`: its size along x, y and z and its mesh, material and animation
+  counts, which the head shows. It turns on a turntable, lit by three.js's `RoomEnvironment`, until the person drags it
+  (OrbitControls). three.js and its addons are the copy films already bundle: no new dependency. A model that needs
+  Draco or Meshopt decoding, or names textures outside its file, does not load, and the viewer says so.
+- **Knowing the source.** Neither glTF nor Blender's exporter records the `.blend` a GLB came from: its
+  `asset.generator` is `Khronos glTF Blender I/O vX.Y.Z` and its `extras` carry custom properties, not a path. So the
+  source is the project's convention, held honest by the file itself: `blender/<name>.blend` for `<any folder>/<name>.glb`,
+  only when that file exists and the GLB's `asset.generator` names Blender's exporter (`projectFiles`, `main/files.ts`,
+  reads the GLB's JSON chunk). Otherwise the viewer says the source is unknown, never a guess. Nothing new is written
+  to disk, so no ADR.
+- **Freshness** is by modification time: a source written after the GLB makes it outdated. The row says Outdated (its
+  whole sentence on hover) and the viewer `Outdated: blender/scene.blend changed after this export`. A `.blend` saved
+  after an export without a change marks it outdated all the same; exporting again clears it.
+- **Re-export through the connected workflow.** With MCP for Blender on (the catalogue's `blender`, enabled), an
+  outdated model offers Ask the assistant to export it again, which puts a request in the composer, for the person to
+  read and send: export the scene bound to this project, through MCP for Blender, as GLB to the same path, then check
+  the film still loads it. The Studio runs no export itself; that job is a next slice.
+
+The viewer's load, its counts and a corrupt GLB's error are tested in a real headless Chrome (`assets.test.ts`, with a
+GLB three.js's GLTFExporter writes), skipped where none is at hand; freshness in `files.test.ts`. Not verified here: a
+GLB Blender itself exported (the generator string is the one glTF-Blender-IO is known to write, not read from a real export), the re-export by a real agent
+and Blender, and the viewer inside the Electron window.
+
 ### Next slices
 
-- An internal GLB preview with its load error and readiness, rather than relying on an arbitrary system association.
-- Source/export freshness: a newer `.blend` marks the GLB as outdated and offers re-export through the connected workflow.
 - Blender MCP connection, bound scene and unsaved-work state beside the artifact.
 - Render still, export GLB and render animation actions using the same jobs the agent uses.
 - A video/live comparison at the same film time, reusing the existing reference/comparison UI conventions rather than adding a separate player architecture.
@@ -387,7 +417,7 @@ This replaces a growing `style_test1…N.py` collection as the recommended start
 4. **P1 — Real GLB.** Build, serve and load a `.glb` directly (under way); waiting for its readiness in still/check/export, failing rather than silently substituting geometry, is built ([Readiness and failure](#readiness-and-failure)).
 5. **P1 — Long jobs** (built, ADR 0042). Render a short animation with real frame progress, managed intermediates and a final MP4. Stop, explicit Quit, project-scoped job ids and the fresh start after Quit are tested against a fake of the add-on; Kimi's limit bounds `render_status`'s wait rather than shell polling.
 6. **P1 — Final verification** (built: `verify_film`). Run the stronger review after the last edit, compare loop boundaries and complete an MP4 export smoke test. Record the content revision that passed; reopening and editing during verification cannot manufacture a pass.
-7. **P2 — Artifact UI and reusable workflow.** The type-aware open/reveal/reference actions and the folding of `.oms/jobs/` are built (File and 3D UI, First slice); GLB preview/freshness and the parameterized Blender example are next.
+7. **P2 — Artifact UI and reusable workflow.** The type-aware open/reveal/reference actions and the folding of `.oms/jobs/` are built (File and 3D UI, First slice); the GLB viewer and its freshness are built (File and 3D UI); the parameterized Blender example is next.
 
 Every slice runs the repository gate. The slices involving film playback also exercise the desktop preview and `oms` path; a build-only test is not evidence of a rendered 3D frame.
 

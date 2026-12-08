@@ -1,10 +1,11 @@
 // The code view: the project's files as a tree in the project tools, and the one opened across the stage, read-only,
 // its syntax coloured. The film's code is the agent's to write; here it is read, copied, opened in the person's own
 // editor, and pointed at: lines picked go with the next message, and a scene, layer or line of the outline brings
-// the lines that write it into sight. What is shown is read again when the film is rebuilt or the window comes back.
+// the lines that write it into sight. A GLB opens in the Studio's model viewer instead, with whether the Blender scene
+// it was exported from changed since. What is shown is read again when the film is rebuilt or the window comes back.
 
 import { SystemMessage, usePreferences } from './preferences';
-import { ArrowLeft, AtSign, Box, ChevronRight, Clapperboard, Copy, ExternalLink, File, FileCode, Folder, FolderOpen, Quote, Shapes } from 'lucide-react';
+import { ArrowLeft, AtSign, Box, ChevronRight, Clapperboard, Copy, ExternalLink, File, FileCode, Folder, FolderOpen, MessageSquare, Quote, Shapes } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { parse, type TokenType } from 'sugar-high/core';
 import { tokenize as css } from 'sugar-high/lang/css';
@@ -12,6 +13,7 @@ import { tokenize as markdown } from 'sugar-high/lang/markdown';
 import { tokenize as typescript } from 'sugar-high/lang/typescript';
 import { type FileKind, fileKind, isManaged, type ProjectFile, type Reference } from '../../shared/api';
 import { assetReference } from './assets-panel';
+import type { FromPreview } from '../../shared/preview';
 import { filmSpans, spanLines } from '../../shared/spans';
 import { reason } from './reason';
 
@@ -207,6 +209,182 @@ export const CodeView = memo(function CodeView({
   );
 });
 
+/** The model viewer's word once its GLB has loaded: its size and what it holds. */
+type ModelInfo = Extract<FromPreview, { type: 'oms:model' }>;
+
+/** A GLB's entry in the project's files, read again when the film is rebuilt or the window comes back: its freshness. */
+function useListed(path: string, revision: number, onError: (message: string) => void): ProjectFile | null {
+  const [file, setFile] = useState<ProjectFile | null>(null);
+  useEffect(() => {
+    let live = true;
+    const read = () =>
+      window.studio.projectFiles().then(
+        (files) => live && setFile(files.find((f) => f.path === path) ?? null),
+        (e: unknown) => live && onError(reason(e)),
+      );
+    void read();
+    addEventListener('focus', read);
+    return () => {
+      live = false;
+      removeEventListener('focus', read);
+    };
+  }, [path, revision]);
+  return file?.path === path ? file : null;
+}
+
+/** "Outdated: blender/scene.blend changed after this export", for a GLB whose scene was saved after it; else null. */
+const outdated = (file: ProjectFile | null | undefined, tr: ReturnType<typeof usePreferences>['t']): string | null =>
+  file?.model?.outdated && file.model.source ? tr("Outdated: {0} changed after this export", { 0: file.model.source }) : null;
+
+/**
+ * A GLB across the stage, in the Studio's model viewer: a sandboxed frame on the oms-preview: scheme (src/preview/model.ts),
+ * as a film is drawn, since a model may be an agent's output. It turns until the person takes it; the head says what it
+ * holds, or why it did not load, and whether the scene it was exported from changed since, with, while MCP for Blender is
+ * on, a message to the assistant to export it again, put in the composer for the person to send.
+ */
+export const ModelView = memo(function ModelView({
+  path,
+  revision,
+  onClose,
+  onReference,
+  onDraft,
+}: {
+  path: string;
+  revision: number;
+  onClose(): void;
+  onReference(ref: Reference): void;
+  /** Puts words in the composer, for the person to read and send. */
+  onDraft(text: string): void;
+}) {
+  const { t: tr } = usePreferences();
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [problem, setProblem] = useState('');
+  const file = useListed(path, revision, setProblem);
+  const [model, setModel] = useState<ModelInfo | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  /** Whether MCP for Blender (the catalogue's server `blender`) is on, so the agent can export from the bound scene. */
+  const [blender, setBlender] = useState(false);
+  useEffect(() => {
+    window.studio.mcpServers().then(
+      (servers) => setBlender(servers.some((s) => s.id === 'blender' && s.catalogue && s.enabled)),
+      (e: unknown) => setProblem(reason(e)),
+    );
+  }, []);
+  // A new export is a new file: the viewer loads it afresh.
+  const modified = file?.model?.modified ?? 0;
+  useEffect(() => {
+    setModel(null);
+    setLoading(true);
+    setError('');
+  }, [path, modified]);
+  useEffect(() => {
+    const onMessage = (event: MessageEvent<FromPreview>) => {
+      if (event.source !== frame.current?.contentWindow) return;
+      const message = event.data;
+      if (message?.type === 'oms:loading') setLoading(Array.isArray(message.labels) && message.labels.length > 0);
+      else if (message?.type === 'oms:error') {
+        setLoading(false);
+        setError(String(message.message));
+      } else if (message?.type === 'oms:model') {
+        setLoading(false);
+        setModel(message);
+      }
+    };
+    addEventListener('message', onMessage);
+    return () => removeEventListener('message', onMessage);
+  }, []);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.querySelector('.dialog, .menu')) onClose();
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const ref = fileReference(path);
+  const stale = outdated(file, tr);
+  const source = file?.model?.source ?? null;
+  const size = model?.size.map((x) => (Math.round(x * 100) / 100).toString());
+  return (
+    <div className="stage code-view model-view">
+      <div className="code-head">
+        <button type="button" className="button quiet" onClick={onClose} data-tip={tr("Back to the picture")} data-key="Esc">
+          <ArrowLeft size={14} />
+          {tr("Picture")}
+        </button>
+        <h2 className="mono">{path}</h2>
+        {model && size && (
+          <span className="note">
+            {tr("{0} × {1} × {2} m", { 0: size[0]!, 1: size[1]!, 2: size[2]! })} ·{' '}
+            {tr("{0} meshes, {1} materials, {2} animations", { 0: model.meshes, 1: model.materials, 2: model.animations })}
+          </span>
+        )}
+        <span className="spacer" />
+        {ref && (
+          <button type="button" className="icon-button" aria-label={tr("Add to your message")} data-tip={tr("Add to your message")} onClick={() => onReference(ref)}>
+            <AtSign size={14} />
+          </button>
+        )}
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={tr("Show in folder")}
+          data-tip={tr("Show in folder")}
+          onClick={() => void window.studio.showProjectFile(path).catch((e) => setProblem(reason(e)))}
+        >
+          <FolderOpen size={14} />
+        </button>
+      </div>
+      <p className="code-note">
+        {stale ? (
+          <>
+            <strong className="model-outdated">{stale}</strong>
+            {blender && (
+              <>
+                {' '}
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() =>
+                    onDraft(
+                      tr(
+                        "Export {0} again from {1}, which changed after the last export: export the scene bound to this project in Blender, through MCP for Blender, as GLB to {0}, then check that the film still loads it.",
+                        { 0: path, 1: source! },
+                      ),
+                    )
+                  }
+                >
+                  <MessageSquare size={11} /> {tr("Ask the assistant to export it again")}
+                </button>
+              </>
+            )}
+          </>
+        ) : source ? (
+          tr("Exported from {0}. Drag to turn it.", { 0: source })
+        ) : (
+          tr("Source unknown: no Blender scene of its name in blender/. Drag to turn it.")
+        )}
+      </p>
+      {(error || problem) && (
+        <p className="callout" role="alert">
+          {error || <SystemMessage text={problem} error />}
+        </p>
+      )}
+      <div className="model-stage">
+        {loading && !error && <p className="note model-loading">{tr("Loading {0}…", { 0: path })}</p>}
+        <iframe
+          key={`${path}:${modified}`}
+          ref={frame}
+          title={tr("The model {0}", { 0: path })}
+          sandbox="allow-scripts"
+          src={`oms-preview://film/model?file=${encodeURIComponent(path)}&v=${modified}`}
+        />
+      </div>
+    </div>
+  );
+});
+
 type TreeNode = { name: string; path: string; file?: ProjectFile; children: TreeNode[] };
 
 /** Paths as a tree: folders first, then files, each by name. */
@@ -261,8 +439,9 @@ function ShowInFolder({ path, onError }: { path: string; onError(message: string
 }
 
 /**
- * The project's files, in the project tools: a text file opens across the stage, anything else in its own program (a
- * .blend in Blender); each can be shown in its folder, and a model or a clip added to the message.
+ * The project's files, in the project tools: a text file opens across the stage, and a GLB in the model viewer there,
+ * anything else in its own program (a .blend in Blender); each can be shown in its folder, and a model or a clip added
+ * to the message. A GLB whose Blender scene changed after it was exported says it is outdated.
  */
 export function CodeFiles({
   revision,
@@ -340,6 +519,8 @@ export function CodeFiles({
       const kind = fileKind(node.path);
       const Icon = kind ? KINDS[kind].Icon : file.text ? FileCode : File;
       const ref = fileReference(node.path);
+      const inStudio = file.text || kind === 'model';
+      const stale = outdated(file, tr);
       return (
         <li key={node.path} className="code-row">
           <button
@@ -347,12 +528,12 @@ export function CodeFiles({
             className="code-file"
             aria-current={open === node.path ? 'page' : undefined}
             style={{ paddingLeft: 8 + depth * 14 }}
-            data-tip={file.text ? undefined : kind === 'blend' ? tr("Open in Blender") : tr("Opens in its own program")}
-            onClick={() => (file.text ? onOpen(node.path) : openOwn(node.path))}
+            data-tip={stale ?? (inStudio ? undefined : kind === 'blend' ? tr("Open in Blender") : tr("Opens in its own program"))}
+            onClick={() => (inStudio ? onOpen(node.path) : openOwn(node.path))}
           >
             <Icon size={13} />
             <span>{node.name}</span>
-            {kind && <em className="code-kind">{tr(KINDS[kind].label)}</em>}
+            {stale ? <em className="code-kind outdated">{tr("Outdated")}</em> : kind && <em className="code-kind">{tr(KINDS[kind].label)}</em>}
           </button>
           <span className="code-actions">
             {ref && (

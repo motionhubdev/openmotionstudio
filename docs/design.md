@@ -350,7 +350,8 @@ window, a window hidden, minimised or closed; going to another application does 
   line in the lock go). Apply asks first, then takes the motion if the project does not hold it, goes back to the
   picture and asks the agent to restyle the film with it (`applyRequest`), keeping its words, scenes, order and timing.
 - **Code** (`code-view.tsx`): the project's files as a tree (folders first; motions/, media/ and voice/ start folded),
-  each code file opening across the stage in place of the picture, which keeps its film loaded out of sight, the timeline folding to its head while it is open (and opening again after, unless it was folded before); anything
+  each code file opening across the stage in place of the picture, which keeps its film loaded out of sight, the timeline folding to its head while it is open (and opening again after, unless it was folded before), and a `.glb` there
+  in the model viewer; anything
   else opens in its own program, a `.blend` as Open in Blender, a failure to open it shown above the tree with Show in folder beside it (on
   Windows a script or a program is never opened, since Windows would run it). A file the
   Studio recognises carries its Lucide icon and a quiet label at the row's end: Blender source (`.blend`, Shapes),
@@ -363,7 +364,15 @@ window, a window hidden, minimised or closed; going to another application does 
   Copy, and Open in your editor; a line under the head says the assistant writes the code. Line numbers stay at the
   left; syntax is coloured by sugar-high in the Studio's own few colours (cobalt keywords, green strings, muted signs
   and comments), and the lines asked for from the outline are lit in cobalt and brought to the middle. What is shown
-  is read again when the film is rebuilt or the window comes back.
+  is read again when the film is rebuilt or the window comes back. A GLB whose Blender scene changed after it was
+  exported says Outdated in ink, in place of its label, its whole sentence on hover.
+- **Model viewer** (`ModelView` in `code-view.tsx`): a `.glb` across the stage, in the code view's head (its path, its
+  size in metres and its meshes, materials and animations, Add to your message, Show in folder), on the stage's ink
+  below. The model turns slowly, framed whole from a little above, until the person drags it (orbit, scroll to zoom).
+  The line under the head says where it was exported from (`Exported from blender/scene.blend`), that its source is
+  unknown, or, in ink at 500, `Outdated: blender/scene.blend changed after this export`, followed, while MCP for Blender
+  is on, by a link that puts a request to export it again in the composer, for the person to read and send. "Loading
+  parts/scene.glb…" sits muted at the stage's foot while it loads; a load that fails is a callout naming the file.
 - **Assets** (`assets-panel.tsx`): images, fonts and sounds under `media/`, each a card dragged onto the picture (a
   mark where it falls, Put it here, with the asset as a reference) or onto the composer (a reference); @ on its corner
   adds it to the message. A sound plays in place with its length, a typeface shows itself (Aa 永), and a file the

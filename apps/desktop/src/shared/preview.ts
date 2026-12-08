@@ -131,7 +131,9 @@ export type FromPreview =
   /** `levels` is how many elements, the innermost first, a pick at that point can step out through. */
   | { type: 'oms:picked'; element: PickedElement | null; box: Box | null; levels: number }
   /** oms's web player's frame, which loads nothing itself: asks its player for a clip the film carries beside it (clips/…). */
-  | { type: 'oms:clip'; src: string };
+  | { type: 'oms:clip'; src: string }
+  /** The model viewer (src/preview/model.ts), once its GLB has loaded: its size along x, y and z, in metres, and what it holds. */
+  | { type: 'oms:model'; size: [number, number, number]; meshes: number; materials: number; animations: number };
 
 /**
  * The script that moves a render page to `t` and resolves, once its images are decoded and its faces loaded, with the

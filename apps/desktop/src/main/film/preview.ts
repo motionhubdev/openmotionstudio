@@ -4,7 +4,8 @@
 // nothing else (ADR 0004).
 //
 //   oms-preview://film/                  the page (?render=1 for stills and export, ?v= the build)
-//   oms-preview://film/studio/<file>     the Studio's preview scripts (resources/preview/: core.js, pick.js)
+//   oms-preview://film/model?file=<path> the Studio's model viewer: one GLB of the project (model.js)
+//   oms-preview://film/studio/<file>     the Studio's preview scripts (resources/preview/: core.js, pick.js, model.js)
 //   oms-preview://film/build/<file>      the film's bundle and assets, and its motions' faces (fonts.css), from <project>/.oms/build/
 //   oms-preview://film/project/<file>    the project's own files (a motion's poster, previews and faces)
 

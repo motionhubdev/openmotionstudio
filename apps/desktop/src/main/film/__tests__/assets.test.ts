@@ -1,5 +1,5 @@
 // What a frame loads (useAsset, @motionhub/runtime 0.12) and what three.js logs instead of throwing, in the preview core
-// (src/preview/core.tsx) as a still and the player draw it. The pure rules run everywhere; the frames are drawn in a real
+// (src/preview/core.tsx) as a still and the player draw it, and a GLB in the Code view's model viewer (src/preview/model.ts). The pure rules run everywhere; the frames are drawn in a real
 // headless Chrome on the export's own stage (chrome.ts), where one is at hand: OMS_CHROME, or Playwright's on a developer's
 // or a cloud machine. Without one those are skipped, said in the run.
 
@@ -10,6 +10,8 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as THREE from 'three';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BuildResult } from '../../../shared/api';
 import { filmConsoleError, seekScript } from '../../../shared/preview';
@@ -104,7 +106,7 @@ describe.skipIf(!CHROME)('a frame and what it loads, drawn in Chrome', () => {
     // The preview core as scripts/build-preview.mjs builds it, from the sources under test.
     await build({
       absWorkingDir: desktop,
-      entryPoints: { core: 'src/preview/core.tsx', pick: 'src/preview/pick.ts' },
+      entryPoints: { core: 'src/preview/core.tsx', pick: 'src/preview/pick.ts', model: 'src/preview/model.ts' },
       outdir: studio,
       bundle: true,
       format: 'iife',
@@ -197,6 +199,75 @@ function Part() {
   return <div style={{position: 'absolute', inset: 0, background: 'rgb(0, 0, 200)'}} />;
 }`;
     expect(colour(await frame(FILM(said)))).toEqual([0, 0, 200]);
+  }, 60_000);
+
+  /** What the model viewer posts for `file` of the project `dir`, once `done` says it has said enough; Playwright drives it. */
+  async function viewModel(dir: string, file: string, done: string, skip: () => void): Promise<unknown[]> {
+    let playwright: Playwright | undefined;
+    try {
+      playwright = createRequire(import.meta.url)('playwright') as Playwright;
+    } catch {
+      skip();
+    }
+    const browser = await playwright!.chromium.launch({ executablePath: CHROME });
+    try {
+      const page = await browser.newPage({ viewport: { width: 160, height: 120 } });
+      await page.route('https://film.invalid/**', async (route) => {
+        const found = await filmFile(dir, join(dir, '.oms', 'build'), studio, new URL(route.request().url()).pathname);
+        await route.fulfill({ status: found ? 200 : 404, contentType: found?.type ?? 'text/plain', body: found ? Buffer.from(found.body) : 'Not found' });
+      });
+      await page.addInitScript('window.said = []; addEventListener("message", (event) => window.said.push(event.data));');
+      await page.goto(`https://film.invalid/model?file=${encodeURIComponent(file)}`);
+      await expect.poll(() => page.evaluate<boolean>(`window.said.some(${done})`), { timeout: 20_000 }).toBe(true);
+      return await page.evaluate<unknown[]>('window.said');
+    } finally {
+      await browser.close();
+    }
+  }
+
+  it('shows a GLB in the model viewer, saying it loads and then its size and what it holds', async (context) => {
+    // Two meshes of two materials, one animated, exported by three.js itself: a box 2 × 1 × 1 and a ball of radius 0.5 at x = 2.
+    const box = new THREE.Mesh(new THREE.BoxGeometry(2, 1, 1), new THREE.MeshStandardMaterial({ color: 0xff0000 }));
+    box.name = 'box';
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.5), new THREE.MeshStandardMaterial({ color: 0x0000ff }));
+    ball.position.x = 2;
+    const scene = new THREE.Scene();
+    scene.add(box, ball);
+    const turn = new THREE.AnimationClip('turn', 1, [new THREE.NumberKeyframeTrack('box.rotation[y]', [0, 1], [0, Math.PI])]);
+    // GLTFExporter reads its blobs with the browser's FileReader, which Node has not
+    const reader = globalThis as { FileReader?: unknown };
+    reader.FileReader ??= class {
+      result: ArrayBuffer | null = null;
+      onloadend: (() => void) | null = null;
+      readAsArrayBuffer(blob: Blob) {
+        void blob.arrayBuffer().then((bytes) => {
+          this.result = bytes;
+          this.onloadend?.();
+        });
+      }
+    };
+    const bytes: ArrayBuffer = await new GLTFExporter().parseAsync(scene, { binary: true, animations: [turn] });
+    const dir = join(root, `model-${++n}`);
+    await mkdir(join(dir, 'parts'), { recursive: true });
+    await writeFile(join(dir, 'parts', 'robot.glb'), Buffer.from(bytes));
+
+    const said = await viewModel(dir, 'parts/robot.glb', '(m) => m.type === "oms:model" || m.type === "oms:error"', () => context.skip());
+    expect(said.filter((m) => (m as { type: string }).type === 'oms:error')).toEqual([]);
+    const loading = said.filter((m): m is { labels: string[] } => (m as { type: string }).type === 'oms:loading').map((m) => m.labels);
+    expect(loading[0]).toEqual(['parts/robot.glb']);
+    expect(loading.at(-1)).toEqual([]);
+    const model = said.find((m) => (m as { type: string }).type === 'oms:model') as { size: number[]; meshes: number; materials: number; animations: number };
+    expect(model).toMatchObject({ meshes: 2, materials: 2, animations: 1 });
+    expect(model.size.map((x) => Math.round(x * 1000) / 1000)).toEqual([3.5, 1, 1]);
+  }, 60_000);
+
+  it('fails a GLB that is not one, naming the file', async (context) => {
+    const dir = join(root, `model-${++n}`);
+    await mkdir(join(dir, 'parts'), { recursive: true });
+    await writeFile(join(dir, 'parts', 'broken.glb'), 'not a model');
+    const said = await viewModel(dir, 'parts/broken.glb', '(m) => m.type === "oms:model" || m.type === "oms:error"', () => context.skip());
+    expect(said).not.toContainEqual(expect.objectContaining({ type: 'oms:model' }));
+    expect(said).toContainEqual({ type: 'oms:error', message: expect.stringMatching(/^parts\/broken\.glb did not load: /) });
   }, 60_000);
 
   it('plays without waiting: says what still loads, then draws the loaded frame', async (context) => {
