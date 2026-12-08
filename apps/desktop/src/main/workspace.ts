@@ -1414,9 +1414,6 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const start = messages.length;
         let toolCalls = 0;
         state.lastTurn = undefined;
-        const show = (event: AgentEvent) => {
-          if (open === state) send(EVENTS.agent, event);
-        };
         const outcome = await runTurn(
           {
             messages,

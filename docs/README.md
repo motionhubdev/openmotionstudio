@@ -67,5 +67,4 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [0035 A project's Studio state is in .oms/](adr/0035-a-projects-studio-state-is-in-oms.md) — renamed from `.motion-studio/`, which is left in place and no longer read.
 - [0036 History keeps contents as blobs named by their digest](adr/0036-history-keeps-contents-as-blobs-named-by-digest.md) — `.oms/history/blobs/<sha256>` and a small `entries.json`, so a turn of any size keeps its checkpoint.
 - [0037 The built-in agent runs commands in a sandbox, and asks beyond it](adr/0037-the-built-in-agent-runs-commands-in-a-sandbox-and-asks-beyond-it.md) — `shell` in Seatbelt or bubblewrap, writing only the project, no network; the web or the whole computer asked on the approval card, every command asked where there is no sandbox.
-
 - [0039 The built-in agent runs on the Studio's own loop](adr/0039-the-built-in-agent-runs-on-the-studios-own-loop.md) — no agent framework embedded; the contract any implementation keeps; commands in a sandbox that ask beyond it; the project's `AGENTS.md` read.
