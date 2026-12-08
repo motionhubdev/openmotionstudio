@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — Claude Code reads the film skill from a file
+
+- **What:** The Studio gives Claude Code the film skill, with your project's `AGENTS.md`, as a file it writes to `.oms/claude-skill.md` before each start, instead of as text on its command line. A long skill or `AGENTS.md` no longer risks Windows' command-line limit of 32,767 characters.
+- **Why:** The skill and `AGENTS.md` together were within about 140 characters of that limit; a little more would have stopped Claude Code from starting on Windows.
+- **Breaking:** None. Claude Code 2.1.71, the oldest the Studio accepts, already reads `--append-system-prompt-file`.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/agent/claude.ts`, `docs/tech/architecture.md`.
+
 ## 2026-12-08 — A Blender example to start a scene from, and where 3D draws, measured
 
 - **What:**

@@ -38,10 +38,7 @@ export const filmSkill = (): string => skill('film');
 
 /** The project's own instructions to coding agents, at its root, by the convention most of them share. */
 export const AGENTS_MD = 'AGENTS.md';
-/**
- * How much of AGENTS.md an agent is given. Claude Code takes the skill on its command line, which Windows caps at
- * 32,767 characters, and the skill alone is about 19,000.
- */
+/** How much of AGENTS.md an agent is given in its instructions: about 2,000 tokens; it reads the rest when it needs it. */
 export const AGENTS_MD_BYTES = 8 * 1024;
 
 /**

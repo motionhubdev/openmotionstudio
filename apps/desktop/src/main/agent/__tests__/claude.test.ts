@@ -1,9 +1,10 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentEvent, Approval, ApprovalAnswer } from '../../../shared/api';
-import { CLAUDE_DENIED, CLAUDE_TOOLS, ClaudeAdapter, ClaudeSession, claudeApproval, claudeArgs, resultNotice, translateClaude, type ClaudeReading } from '../claude';
+import { CLAUDE_DENIED, CLAUDE_TOOLS, ClaudeAdapter, ClaudeSession, claudeApproval, claudeArgs, claudeSkillFile, resultNotice, writeClaudeSkill, translateClaude, type ClaudeReading } from '../claude';
 import type { Place } from '../codex';
 import { claudeEnv, launchesOf } from '../harness';
 import { agentPlugin } from '../../plugins/registry';
@@ -17,7 +18,7 @@ const DEFAULTS = { model: '', effort: '', fallbackModel: '', budgetUsd: null };
 
 describe('a Claude Code session', () => {
   it('starts with the Studio settings alone: no setting sources, only its MCP server, a fixed set of tools', () => {
-    const args = claudeArgs('THE SKILL', 'http://127.0.0.1:5/mcp/x', { id: 'abc', resume: false }, DEFAULTS, [], ['/p/.oms', '/p/.git', '/p/motions/@acme']);
+    const args = claudeArgs('/p/.oms/claude-skill.md', 'http://127.0.0.1:5/mcp/x', { id: 'abc', resume: false }, DEFAULTS, [], ['/p/.oms', '/p/.git', '/p/motions/@acme']);
     const after = (flag: string) => args[args.indexOf(flag) + 1];
     for (const flag of ['--model', '--effort', '--fallback-model', '--max-budget-usd']) expect(args).not.toContain(flag);
     expect(args[0]).toBe('-p');
@@ -42,29 +43,36 @@ describe('a Claude Code session', () => {
     expect(JSON.parse(after('--settings')!)).toEqual({
       sandbox: { enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: true, filesystem: { denyWrite: ['/p/.oms', '/p/.git', '/p/motions/@acme'] } },
     });
-    expect(after('--append-system-prompt')).toBe('THE SKILL');
+    // The skill is a file it reads at start, never text on the command line.
+    expect(after('--append-system-prompt-file')).toBe('/p/.oms/claude-skill.md');
+    expect(args).not.toContain('--append-system-prompt');
     expect(after('--session-id')).toBe('abc');
     expect(claudeArgs('s', 'u', { id: 'abc', resume: true }, DEFAULTS)).toContain('--resume');
   });
 
-  it("appends the project's AGENTS.md after the skill, when there is one, within Windows' command line", async () => {
+  it("gives the skill with the project's AGENTS.md after it as a file in .oms/, so no AGENTS.md reaches Windows' command-line limit", async () => {
     const dir = await mkdtemp(join(tmpdir(), 'oms-claude-'));
     try {
       const after = async () => {
-        const args = claudeArgs(await skillWithProject(filmSkill(), dir), 'http://127.0.0.1:5/mcp/x', { id: 'abc', resume: false }, DEFAULTS, ['exa']);
-        return { args, prompt: args[args.indexOf('--append-system-prompt') + 1]! };
+        const file = await writeClaudeSkill(dir, await skillWithProject(filmSkill(), dir));
+        const args = claudeArgs(file, 'http://127.0.0.1:5/mcp/x', { id: 'abc', resume: false }, DEFAULTS, ['exa']);
+        return { args, file, prompt: await readFile(args[args.indexOf('--append-system-prompt-file') + 1]!, 'utf8') };
       };
-      expect((await after()).prompt).toBe(filmSkill());
+      const first = await after();
+      expect(first.file).toBe(claudeSkillFile(dir));
+      expect(first.file).toBe(join(dir, '.oms', 'claude-skill.md'));
+      expect(first.prompt).toBe(filmSkill());
       await writeFile(join(dir, 'AGENTS.md'), 'Use the brand blue.');
       const { prompt } = await after();
       expect(prompt.startsWith(filmSkill())).toBe(true);
       expect(prompt).toContain('<agents-md>\nUse the brand blue.\n</agents-md>');
-      // The longest AGENTS.md given, of prose with quotes, which a Windows command line escapes, as the arguments it
-      // makes would be: each quoted, each quote in it doubled, with the path of claude.exe before them.
+      expect(existsSync(`${claudeSkillFile(dir)}.partial`)).toBe(false);
+      // The longest AGENTS.md given, of prose with quotes: the command line, each argument quoted as Windows' would be
+      // with claude.exe's path before them, holds only the file's path, far inside the limit.
       await writeFile(join(dir, 'AGENTS.md'), 'Set every title in the "Display" face. '.repeat(AGENTS_MD_BYTES / 20));
       const { args } = await after();
       const line = args.map((arg) => `"${arg.replaceAll('"', '\\"')}"`).join(' ');
-      expect(line.length + 300).toBeLessThan(32_767);
+      expect(line.length + 300).toBeLessThan(8_192);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

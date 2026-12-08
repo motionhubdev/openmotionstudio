@@ -10,6 +10,8 @@
 
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { AgentChoice, AgentEvent, NoticeNeed } from '../../shared/api';
 import type { Approval, ApprovalAnswer } from '../../shared/api';
@@ -20,6 +22,7 @@ import { protectedPaths } from './shell';
 import { moment, question, summary } from './loop';
 import { NO_TOKENS, type Spent, addSpent, claudeResult, messageTokens } from '../usage';
 import { PERMISSION_PATH } from './studio-mcp';
+import { STATE_DIR } from '../project';
 
 /** How long one Studio tool call may take, for Claude Code (MCP_TOOL_TIMEOUT). */
 const TOOL_MS = 30 * 60_000;
@@ -62,13 +65,28 @@ type Notice = { text: string; error: boolean; need?: NoticeNeed };
 type Event = { type: string; subtype?: string; [key: string]: unknown };
 
 /**
+ * Where a project's Claude Code session reads its skill (with the project's AGENTS.md) at start: a file in `.oms/`,
+ * named on the command line, which Windows caps at 32,767 characters whatever the skill's size.
+ */
+export const claudeSkillFile = (dir: string): string => join(dir, STATE_DIR, 'claude-skill.md');
+
+/** Writes the skill Claude Code is started with, whole, then moved into place; returns where it is. */
+export async function writeClaudeSkill(dir: string, skill: string): Promise<string> {
+  const file = claudeSkillFile(dir);
+  await mkdir(join(dir, STATE_DIR), { recursive: true });
+  await writeFile(`${file}.partial`, skill);
+  await rename(`${file}.partial`, file);
+  return file;
+}
+
+/**
  * The arguments a session starts with: the Studio's settings alone, how the person chose to run it (each left out
  * when it is the CLI's own default), and a new session or the one to go on with. Its models are its plugin's
  * (`plugins/agent/claude/oms.json`): Claude Code's aliases, and any full model name. `keep` are the folders its
- * commands may not write (claudeSettings).
+ * commands may not write (claudeSettings). `skillFile` is where its skill is (writeClaudeSkill).
  */
 export function claudeArgs(
-  skill: string,
+  skillFile: string,
   studioUrl: string,
   session: { id: string; resume: boolean },
   settings: AgentChoice,
@@ -113,8 +131,8 @@ export function claudeArgs(
     'default',
     '--permission-prompt-tool',
     `mcp__${CLAUDE_PERMISSION_SERVER}__${CLAUDE_PERMISSION_TOOL}`,
-    '--append-system-prompt',
-    skill,
+    '--append-system-prompt-file',
+    skillFile,
     ...(session.resume ? ['--resume', session.id] : ['--session-id', session.id]),
   ];
 }
@@ -286,7 +304,9 @@ export class ClaudeAdapter implements OutsideSession {
     const start = async (id: string, resume: boolean) => {
       // Its commands write none of what the Studio keeps: the same folders the built-in agent's shell protects.
       const keep = await protectedPaths(this.dir);
-      const session = new ClaudeSession(this.launch, this.dir, claudeArgs(skill, opening.studioUrl, { id, resume }, opening.settings, relayed, keep));
+      // Read by Claude Code as it starts, so written for each start: a change restarts it (startedWith).
+      const skillFile = await writeClaudeSkill(this.dir, skill);
+      const session = new ClaudeSession(this.launch, this.dir, claudeArgs(skillFile, opening.studioUrl, { id, resume }, opening.settings, relayed, keep));
       this.session = session;
       this.startedWith = startedWith;
       void session.ended.then(() => {

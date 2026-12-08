@@ -533,9 +533,10 @@ src/main/agent/
   own minus anything of the Studio's (no key of a provider reaches it). Claude Code starts with `-p`, stream-json in
   and out, `--strict-mcp-config` and `--mcp-config` naming only the Studio's loopback paths (its own and one per MCP server
   the person turned on) and its permission path, `--setting-sources ""`, its sandbox as inline `--settings`, the skill
-  and the project's `AGENTS.md` as the built-in agent gets them, as `--append-system-prompt` (Claude Code reads only
-  `CLAUDE.md`, and with no setting sources not that; a change to `AGENTS.md` starts it again, resumed, as a change to
-  its settings does; 8 KB keeps the line within Windows' 32,767 characters), its tools and those allowed without
+  and the project's `AGENTS.md` as the built-in agent gets them, written whole to `.oms/claude-skill.md` before each
+  start and named by `--append-system-prompt-file`, so the command line stays within Windows' 32,767 characters
+  whatever their size (Claude Code reads only `CLAUDE.md`, and with no setting sources not that; a change to
+  `AGENTS.md` starts it again, resumed, as a change to its settings does), its tools and those allowed without
   asking, `--permission-mode default` with `--permission-prompt-tool`, and `--session-id` or `--resume`. Codex starts
   `app-server` with `-c` overrides (`ISOLATION` in `codex.ts`) that switch off the person's hooks, `notify` program,
   memories, the list of their skills in the model's context, apps and plugins, and hold web search at Codex's default
