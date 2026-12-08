@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — One conversation for every agent, kept when you switch agent
+
+- **What:** The conversation you see is now kept the same way for every agent, the built-in one included: in `.oms/agent.json`, as the assistant showed it. The built-in agent's dividers, plans and approval cards are still there when the project opens again, and a marked frame can still be opened. Switching agent keeps the conversation and marks the switch ("Now talking to Codex."); the agent you switch to starts with no memory of its own of this project, and so does an agent you switch back to. New conversation sets the conversation aside among past conversations and clears the agent's own session, for every agent. What the built-in agent sends its model is now kept in `.oms/native-session.json`.
+- **Why:** The conversation is the person's, not the agent's: an agent's own session can be lost or replaced without losing what was said.
+- **Breaking:** A project made before this opens with an empty assistant and a fresh built-in agent session: its earlier built-in conversation is no longer read. A switch of agent no longer clears the conversation you see.
+- **Upgrade:** Nothing to do. The earlier built-in conversation stays in `.oms/session.json`, untouched; the Studio never reads or writes that file again.
+- **Refs:** `docs/adr/0040-the-visible-conversation-is-the-projects-and-a-native-session-is-replaceable.md`, `docs/tech/agent-harness.md`, `docs/tech/architecture.md`, `apps/desktop/src/main/workspace.ts`, `apps/desktop/src/main/agent/builtin.ts`, `apps/desktop/src/main/agent/marks.ts`, `apps/desktop/src/main/agent/loop.ts`.
+
 ## 2026-12-08 — The built-in agent takes a message mid-turn, keeps a plan and reports its context
 
 - **What:** A message you send while the built-in agent works joins its turn at its next step, shown where you sent it and kept in the conversation; a message sent as it finishes is answered before the turn ends. Ctrl+Enter still stops the turn and sends. The composer's hint while a turn runs says Enter adds to the turn, or sends when it ends. On work of several steps the agent writes a plan (`update_plan`), which the Studio emits as the turn's `plan`. After each model call it reports how much of the model's context window the conversation fills (`context`), with the window from the catalogue where it knows the model. Only the latest three stills go to the model whole; older ones are sent as a line naming them, and `.oms/session.json` and the panel keep every still.

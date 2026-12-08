@@ -344,7 +344,7 @@ export function askOf(input: unknown): Question {
 const STATUSES: readonly PlanStep['status'][] = ['pending', 'active', 'done', 'blocked', 'skipped'];
 
 /** The plan an update_plan call gives, checked: at most 20 steps of a known status, each a short line. */
-export function planOf(input: unknown): Omit<Plan, 'revision'> {
+function planOf(input: unknown): Omit<Plan, 'revision'> {
   const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
   if (!Array.isArray(raw.steps) || !raw.steps.length) throw new Error('A plan needs its steps.');
   const steps = raw.steps.slice(0, 20).map((step): PlanStep => {

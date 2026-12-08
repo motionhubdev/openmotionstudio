@@ -21,6 +21,7 @@ const systemTemplates = [
   'Not an address: {0}', '{0} takes an effort of {1}.', 'There is already a folder named {0} beside this project.',
   'Stopped after {0} model calls. Send a message to let it go on.',
   'The files are back as they were. {0} still remembers the turn you undid.',
+  'Now talking to {0}.',
   '{0} offers no model by that name that reads images and calls tools.',
   '{0} needs a model that reads images and calls tools: choose one in Models.',
   '{0} could not say what colour a picture is. The Studio needs a model that reads images.',
