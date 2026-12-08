@@ -34,8 +34,8 @@ apps/desktop/
     dev-control.ts     a dev build's control server, for a script to drive the Studio as its UI does (ADR 0023); not in a release
     oms-file.ts        a project as one film file (.oms) and back: `oms pack`, Home's Import and a .oms the system opens (ADR 0019)
     statistics.ts      anonymous usage statistics, a fixed list of events sent to PostHog unless turned off (ADR 0025)
-    history.ts         local checkpoints of the agent's source writes in .oms/history.json, and restoring
-                       one only when no file it touches was changed since (ADR 0007)
+    history.ts         local checkpoints of the agent's source writes in .oms/history/ (blobs named by digest and
+                       entries.json), and restoring one only when no file it touches was changed since (ADR 0007, 0036)
     examples.ts        the bundled starting films, copied into a fresh project in the default workspace on each click
     assets.ts          images, fonts and sounds the person picks, copied into the project's media/ without
                        overwriting, and the list of what media/ holds
@@ -106,7 +106,7 @@ apps/cli/
 | Component | Owns | Never does |
 | --- | --- | --- |
 | `workspace` | One project's tasks, conversation, approvals and capture stages; a preview session serving only that project ([ADR 0014](../adr/0014-project-sessions-outlive-editor-windows.md)) | Read another project's files or stop its tasks |
-| `project` | The folder is the truth: files on disk, git if the person uses it. The Studio's own state for a project is `.oms/` (the film's bundle in `build/`, the conversation in `session.json` and those set aside by New conversation in `conversations/<ms>.json` (as shown, without stills), the checkpoints in `history.json`, the timeline's scene frames in `thumbs/`, each turn's tokens and time in `usage.jsonl` (ADR 0009)), which a new project's `.gitignore` leaves out | Keep a copy of the project elsewhere |
+| `project` | The folder is the truth: files on disk, git if the person uses it. The Studio's own state for a project is `.oms/` (the film's bundle in `build/`, the conversation in `session.json` and those set aside by New conversation in `conversations/<ms>.json` (as shown, without stills), the checkpoints in `history/` (each file's bytes once in `blobs/<sha256>`, the entries naming them in `entries.json`, ADR 0036), the timeline's scene frames in `thumbs/`, each turn's tokens and time in `usage.jsonl` (ADR 0009)), which a new project's `.gitignore` leaves out | Keep a copy of the project elsewhere |
 | `film/*` | Turning `film.tsx` into a playable preview, a still at a time, and an MP4 | Know about the agent or the UI |
 | `agent` | The conversation, the tools, what the agent may do | Hold a key longer than a turn, or write the Studio's state, a motion from motionhub, dependencies or git |
 | `providers` | The providers and the app's preferences (theme, language, first-run state) in `settings.json` (userData); each key sealed with `safeStorage` in `keys.json`, opened for a call | Put a key in a reply to the renderer, a log, an error or a project |
@@ -204,7 +204,11 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   web player carries the Studio's state or a reference
   ([ADR 0027](../adr/0027-a-reference-video-is-studied-never-shown.md)). three.js, which motionhub's spec lets a motion's parts import with
   its subpaths, is the Studio's own copy at the version motionhub's player pins (0.187.0), bundled into a film that
-  imports it; a project's `node_modules/three` does not replace it, and a Remotion export pins the same version. In a
+  imports it; a project's `node_modules/three` does not replace it, and a Remotion export pins the same version. A film
+  imports a 3D model as a `.glb` (served as `model/gltf-binary`), which three.js's `GLTFLoader` fetches from the film's
+  host, or in the web player from its `data:` URL, the one thing that frame may fetch (`connect-src data:` in its policy and in the player's, which a `srcdoc` frame
+  inherits, beside [ADR 0018](../adr/0018-a-film-plays-on-the-web-from-a-static-folder.md)'s policy); a `.gltf` is not taken, since the
+  buffers and textures it names as files of their own are not bundled with it. In a
   packaged app the main process loads esbuild's API from `app.asar.unpacked` as well as unpacking its binary: the API
   resolves the executable relative to its own entry, and child processes cannot execute paths inside the virtual
   archive; three.js is unpacked too, since esbuild's process cannot read the archive.
@@ -374,12 +378,17 @@ address ([model services](model-services.md), [ADR 0031](../adr/0031-a-model-ser
 - **Both protocols are built**, the Studio's own code rather than plugins (ADR 0028). The conversation is kept in the
   Messages shape whatever the provider speaks. A Messages
   server is called through the official SDK pointed at the provider's address; Anthropic's own API also gets
-  server-side refusal fallbacks, `effort: high` and automatic caching of the conversation, and every Messages server
+  server-side refusal fallbacks, `effort: high`, automatic caching of the conversation and the clearing of old tool
+  results (context editing: from half the model's context window, at most 200k tokens, the oldest results go in
+  batches of at least a quarter of that, the last six and the person's answers kept), and every Messages server
   gets its system prompt marked for caching. A Chat Completions server is called with `fetch` at
   `<address>/chat/completions`, streamed (`agent/openai.ts`): each tool use becomes a tool call, each tool result a
   `tool` message, and a still's picture follows those as a user message of its own (a `tool` message carries text only);
   the answer's text and tool-call fragments are assembled back into a message, `finish_reason` mapped to a stop reason
   (tool calls win over a server that says `stop`), and arguments that are not JSON reach the tool, which refuses them.
+  A thinking model's `reasoning_content` (DeepSeek, Kimi) is kept as a thinking block marked with the address that
+  wrote it and sent back to that address on its assistant message, empty included: DeepSeek answers 400 to a tool
+  exchange whose reasoning is missing. Another server never gets it, and a Messages server never sees those blocks.
   No `max_tokens` is sent, since servers' ceilings differ; a reply cut off at the server's is reported.
 - A provider is `{id, name, protocol, baseUrl, model, offering?, pictureChecked?}` in `settings.json` in the app's
   userData, with the active one: `offering` the catalogue's way in it was made from, `pictureChecked` that a model added
