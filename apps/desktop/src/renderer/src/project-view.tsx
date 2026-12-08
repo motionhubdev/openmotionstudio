@@ -1240,7 +1240,12 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
                   onRestored={restored}
                 />
               ) : side === 'code' ? (
-                <CodeFiles revision={build?.version ?? 0} open={code?.path ?? null} onOpen={(path) => setCentre({ kind: 'code', path, focus: null })} />
+                <CodeFiles
+                  revision={build?.version ?? 0}
+                  open={code?.path ?? null}
+                  onOpen={(path) => setCentre({ kind: 'code', path, focus: null })}
+                  onReference={reference}
+                />
               ) : null}
             </div>
           </aside>

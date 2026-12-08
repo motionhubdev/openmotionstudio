@@ -39,6 +39,7 @@ const systemTemplates = [
   "The Studio does not send {0}'s own commands, such as /{1}. Say what you want in words.",
   'The turn stopped at its cap{0}. Raise or remove the cap per turn in Models to go on.',
   '{0} started a new session; it was given the film, the latest request and the plan.',
+  'Blender did not open {0}: {1}. Install Blender, or make it the program that opens .blend files.', 'No program opened {0}: {1}',
 ];
 const patterns = systemTemplates.map(template => {
   const keys: string[] = [];

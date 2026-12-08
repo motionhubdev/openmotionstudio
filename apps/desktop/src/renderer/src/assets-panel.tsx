@@ -15,8 +15,11 @@ const source = (asset: Pick<Asset, 'path'>) => `oms-preview://film/project/${ass
 /** The type a dragged asset travels as, inside the Studio's window only. */
 const ASSET_DRAG = 'application/x-oms-asset';
 
-/** A reference to an asset for the next message, as every way of adding one makes it. */
-export const assetReference = (asset: Pick<Asset, 'path' | 'name' | 'kind'>): Reference => ({
+/**
+ * A reference to an asset for the next message, as every way of adding one makes it: the panel's media, or a model or
+ * a clip from the code view. It names the file by its path in the project; no agent is sent its bytes.
+ */
+export const assetReference = (asset: { path: string; name: string; kind: Asset['kind'] | 'model' | 'clip' }): Reference => ({
   kind: 'asset',
   label: asset.name,
   path: asset.path,

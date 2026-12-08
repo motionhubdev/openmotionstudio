@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { projectFileToOpen, projectFiles, readProjectFile } from '../files';
+import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from '../files';
 
 vi.mock('electron', () => ({}));
 
@@ -40,7 +40,7 @@ it('reads a text file of the project, and nothing outside it, in a dot folder or
   await expect(readProjectFile(dir, 'parts')).rejects.toThrow('not a file');
   await writeFile(join(dir, 'big.json'), 'x'.repeat(1024 * 1024 + 1));
   await expect(readProjectFile(dir, 'big.json')).rejects.toThrow('larger than 1 MB');
-  expect(await projectFileToOpen(dir, 'media/logo.png')).toBe(join(dir, 'media', 'logo.png'));
+  expect(await projectFileToShow(dir, 'media/logo.png')).toBe(join(dir, 'media', 'logo.png'));
 });
 
 it('never reads through a symbolic link', async () => {
@@ -54,4 +54,33 @@ it('never reads through a symbolic link', async () => {
   await expect(readProjectFile(dir, 'linked/secret.ts')).rejects.toThrow('symbolic link');
   expect((await projectFiles(dir)).some((f) => f.path.startsWith('linked'))).toBe(false);
   await rm(outside, { recursive: true, force: true });
+});
+
+it('lists the managed .oms/jobs/ after the person’s files, and opens and shows nothing else of .oms', async () => {
+  await mkdir(join(dir, '.oms', 'jobs', 'a1', '.partial'), { recursive: true });
+  await writeFile(join(dir, '.oms', 'jobs', 'a1', 'f0001.png'), 'png');
+  await writeFile(join(dir, '.oms', 'jobs', 'a1', '.partial', 'f0002.png'), 'png');
+  await writeFile(join(dir, '.oms', 'jobs', 'a1', 'render.txt'), 'log');
+  expect((await projectFiles(dir)).map((f) => f.path)).toEqual(['.oms/jobs/a1/f0001.png', '.oms/jobs/a1/render.txt', 'film.tsx', 'media/logo.png', 'parts/title.tsx']);
+  expect(await readProjectFile(dir, '.oms/jobs/a1/render.txt')).toBe('log');
+  expect(await projectFileToShow(dir, '.oms/jobs/a1/f0001.png')).toBe(join(dir, '.oms', 'jobs', 'a1', 'f0001.png'));
+  await expect(projectFileToShow(dir, '.oms/jobs/a1/.partial/f0002.png')).rejects.toThrow('not one of the project');
+  await expect(projectFileToShow(dir, '.oms/jobs/../session.json')).rejects.toThrow('not one of the project');
+  await expect(projectFileToShow(dir, '.oms/session.json')).rejects.toThrow('not one of the project');
+});
+
+it('opens a file in its own program, and says why when none opens it, naming Blender for a .blend', async () => {
+  await mkdir(join(dir, 'blender'));
+  await writeFile(join(dir, 'blender', 'scene.blend'), 'BLENDER');
+  const opened: string[] = [];
+  await openProjectFile(dir, 'blender/scene.blend', async (full) => (opened.push(full), ''));
+  expect(opened).toEqual([join(dir, 'blender', 'scene.blend')]);
+  const none = async () => 'No application is associated with the specified file for this operation.';
+  await expect(openProjectFile(dir, 'blender/scene.blend', none)).rejects.toThrow(
+    'Blender did not open scene.blend: No application is associated with the specified file for this operation. Install Blender, or make it the program that opens .blend files.',
+  );
+  await expect(openProjectFile(dir, 'media/logo.png', none)).rejects.toThrow('No program opened logo.png: No application is associated');
+  // nothing outside the project reaches the system's opener
+  await expect(openProjectFile(dir, '../scene.blend', none)).rejects.toThrow('outside the project');
+  expect(opened).toHaveLength(1);
 });

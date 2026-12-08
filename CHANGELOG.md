@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — The Code view knows Blender's files, models and clips
+
+- **What:** In the Code view, a `.blend` is labelled Blender source and opens in Blender; when no program opens it, the view says so and why instead of doing nothing. A Python script under `blender/` is a Blender script, read in the Code view, with Open in your editor. A `.glb` is a 3D model and a video a Clip, and either can be added to your next message with @: the agent is given its path in the project. Every file has Show in folder. The frames and logs the Studio keeps for a render in `.oms/jobs/` are listed folded away, with a link to show every file; none of your own files, `previews/` included, is ever folded away.
+- **Why:** Blender's files, the models it exports and the clips it renders were plain rows that opened in whatever the system chose, with a failure lost, and could not be pointed out to the agent.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/tech/blender-and-live-3d.md`, `docs/design.md`, `docs/tech/architecture.md`, `apps/desktop/src/main/files.ts`, `apps/desktop/src/renderer/src/code-view.tsx`, `apps/desktop/src/shared/api.ts`.
+
 ## 2026-12-08 — A message sent while the agent works stays in its turn
 
 - **What:** A message you send while the built-in agent or Claude Code is working now stays inside the turn it joins. It shows where you sent it, the turn's plan card keeps updating in place instead of a second card starting, the work before and after it belongs to the same turn, and Undo takes back the whole turn, the message included, returning the turn's first message to the composer. Such a message is kept in `.oms/agent.json` marked `steered`. A handoff to a new session still names it as your latest request.

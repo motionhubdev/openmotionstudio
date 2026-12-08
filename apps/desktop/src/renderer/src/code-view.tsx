@@ -3,14 +3,15 @@
 // editor, and pointed at: lines picked go with the next message, and a scene, layer or line of the outline brings
 // the lines that write it into sight. What is shown is read again when the film is rebuilt or the window comes back.
 
-import { usePreferences } from './preferences';
-import { ArrowLeft, ChevronRight, Copy, ExternalLink, File, FileCode, Folder, Quote } from 'lucide-react';
+import { SystemMessage, usePreferences } from './preferences';
+import { ArrowLeft, AtSign, Box, ChevronRight, Clapperboard, Copy, ExternalLink, File, FileCode, Folder, FolderOpen, Quote, Shapes } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { parse, type TokenType } from 'sugar-high/core';
 import { tokenize as css } from 'sugar-high/lang/css';
 import { tokenize as markdown } from 'sugar-high/lang/markdown';
 import { tokenize as typescript } from 'sugar-high/lang/typescript';
-import type { ProjectFile, Reference } from '../../shared/api';
+import { type FileKind, fileKind, isManaged, type ProjectFile, type Reference } from '../../shared/api';
+import { assetReference } from './assets-panel';
 import { filmSpans, spanLines } from '../../shared/spans';
 import { reason } from './reason';
 
@@ -214,14 +215,46 @@ export function treeOf(files: ProjectFile[]): TreeNode[] {
   return sort(root);
 }
 
-/** Folders that start folded: what the film takes (its motions) and its media, which are not its own code. */
-const FOLDED = new Set(['motions', 'media', 'voice']);
+/** Folders that start folded: what the film takes (its motions), its media, and the Studio's own (shown on request). */
+const FOLDED = new Set(['motions', 'media', 'voice', '.oms']);
 
-/** The project's files, in the project tools: a text file opens across the stage, anything else in its own program. */
-export function CodeFiles({ revision, open, onOpen }: { revision: number; open: string | null; onOpen(path: string): void }) {
+/** How the code view names each kind of file it recognises, and the icon it draws for it. */
+const KINDS: Record<FileKind, { label: string; Icon: typeof File }> = {
+  blend: { label: 'Blender source', Icon: Shapes },
+  script: { label: 'Blender script', Icon: FileCode },
+  model: { label: '3D model', Icon: Box },
+  clip: { label: 'Clip', Icon: Clapperboard },
+};
+
+/** The files the tree draws: the managed intermediates in .oms/jobs/ only when every file is asked for. */
+export const shownFiles = (files: ProjectFile[], every: boolean): ProjectFile[] => (every ? files : files.filter((f) => !isManaged(f.path)));
+
+/** A model or a clip of the person's, as a reference for the next message; null for any other file. */
+export function fileReference(path: string): Reference | null {
+  const kind = fileKind(path);
+  return (kind === 'model' || kind === 'clip') && !isManaged(path) ? assetReference({ path, name: path.slice(path.lastIndexOf('/') + 1), kind }) : null;
+}
+
+/**
+ * The project's files, in the project tools: a text file opens across the stage, anything else in its own program (a
+ * .blend in Blender); each can be shown in its folder, and a model or a clip added to the message.
+ */
+export function CodeFiles({
+  revision,
+  open,
+  onOpen,
+  onReference,
+}: {
+  revision: number;
+  open: string | null;
+  onOpen(path: string): void;
+  onReference(ref: Reference): void;
+}) {
   const { t: tr } = usePreferences();
   const [files, setFiles] = useState<ProjectFile[] | null>(null);
   const [error, setError] = useState('');
+  /** Whether the managed intermediates are drawn too. */
+  const [every, setEvery] = useState(false);
   /** The folders the person turned from how they start (folded or open). */
   const [turned, setTurned] = useState<Set<string>>(new Set());
   useEffect(() => {
@@ -242,7 +275,8 @@ export function CodeFiles({ revision, open, onOpen }: { revision: number; open: 
       removeEventListener('focus', read);
     };
   }, [revision]);
-  const tree = useMemo(() => treeOf(files ?? []), [files]);
+  const managed = useMemo(() => (files ?? []).filter((f) => isManaged(f.path)).length, [files]);
+  const tree = useMemo(() => treeOf(shownFiles(files ?? [], every)), [files, every]);
   const isOpen = (node: TreeNode) => FOLDED.has(node.path) === turned.has(node.path);
   const toggle = (node: TreeNode) =>
     setTurned((current) => {
@@ -251,39 +285,70 @@ export function CodeFiles({ revision, open, onOpen }: { revision: number; open: 
       else next.add(node.path);
       return next;
     });
+  const failed = (e: unknown) => setError(reason(e));
   const draw = (nodes: TreeNode[], depth: number): React.ReactNode =>
-    nodes.map((node) =>
-      node.file ? (
-        <li key={node.path}>
+    nodes.map((node) => {
+      if (!node.file) {
+        return (
+          <li key={node.path}>
+            <button type="button" className="code-folder" aria-expanded={isOpen(node)} style={{ paddingLeft: 8 + depth * 14 }} onClick={() => toggle(node)}>
+              <ChevronRight size={12} />
+              <Folder size={13} />
+              <span>{node.name}</span>
+            </button>
+            {isOpen(node) && <ul>{draw(node.children, depth + 1)}</ul>}
+          </li>
+        );
+      }
+      const file = node.file;
+      const kind = fileKind(node.path);
+      const Icon = kind ? KINDS[kind].Icon : file.text ? FileCode : File;
+      const ref = fileReference(node.path);
+      return (
+        <li key={node.path} className="code-row">
           <button
             type="button"
             className="code-file"
             aria-current={open === node.path ? 'page' : undefined}
             style={{ paddingLeft: 8 + depth * 14 }}
-            data-tip={node.file.text ? undefined : tr("Opens in its own program")}
-            onClick={() => (node.file!.text ? onOpen(node.path) : void window.studio.openProjectFile(node.path).catch((e) => setError(reason(e))))}
+            data-tip={file.text ? undefined : kind === 'blend' ? tr("Open in Blender") : tr("Opens in its own program")}
+            onClick={() => (file.text ? onOpen(node.path) : void window.studio.openProjectFile(node.path).catch(failed))}
           >
-            {node.file.text ? <FileCode size={13} /> : <File size={13} />}
+            <Icon size={13} />
             <span>{node.name}</span>
+            {kind && <em className="code-kind">{tr(KINDS[kind].label)}</em>}
           </button>
+          <span className="code-actions">
+            {ref && (
+              <button type="button" className="icon-button" aria-label={tr("Add to your message")} data-tip={tr("Add to your message")} onClick={() => onReference(ref)}>
+                <AtSign size={13} />
+              </button>
+            )}
+            {kind === 'script' && (
+              <button type="button" className="icon-button" aria-label={tr("Open in your editor")} data-tip={tr("Open in your editor")} onClick={() => void window.studio.openProjectFile(node.path).catch(failed)}>
+                <ExternalLink size={13} />
+              </button>
+            )}
+            <button type="button" className="icon-button" aria-label={tr("Show in folder")} data-tip={tr("Show in folder")} onClick={() => void window.studio.showProjectFile(node.path).catch(failed)}>
+              <FolderOpen size={13} />
+            </button>
+          </span>
         </li>
-      ) : (
-        <li key={node.path}>
-          <button type="button" className="code-folder" aria-expanded={isOpen(node)} style={{ paddingLeft: 8 + depth * 14 }} onClick={() => toggle(node)}>
-            <ChevronRight size={12} />
-            <Folder size={13} />
-            <span>{node.name}</span>
-          </button>
-          {isOpen(node) && <ul>{draw(node.children, depth + 1)}</ul>}
-        </li>
-      ),
-    );
+      );
+    });
   return (
     <div className="body code-files">
       <p className="note">{tr("The video's code, read-only. Open a file to read it beside the assistant.")}</p>
+      {managed > 0 && (
+        <p className="note">
+          <button type="button" className="link" onClick={() => setEvery(!every)}>
+            {every ? tr("Fold away what the Studio manages ({0})", { 0: managed }) : tr("Show every file, with what the Studio manages ({0})", { 0: managed })}
+          </button>
+        </p>
+      )}
       {error && (
         <p className="callout" role="alert">
-          {error}
+          <SystemMessage text={error} error />
         </p>
       )}
       {files === null ? <p className="note">{tr("Looking for your files…")}</p> : <ul className="code-tree">{draw(tree, 0)}</ul>}
