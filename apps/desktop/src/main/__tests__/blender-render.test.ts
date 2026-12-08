@@ -1,4 +1,5 @@
 import ffmpegStatic from 'ffmpeg-static';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -44,7 +45,7 @@ function turn(run: Run, more: Partial<RenderTurn> = {}): RenderTurn & { events: 
   const controller = new AbortController();
   const events: AgentEvent[] = [];
   const done = vi.fn();
-  return { signal: controller.signal, hold: async () => ({ file: SCENE.file, scene: SCENE.scene, run, done }), approve: async () => true, emit: (e) => events.push(e), wait: 5_000, ...more, events, controller, done };
+  return { signal: controller.signal, hold: async () => ({ file: SCENE.file, scene: SCENE.scene, settle: async () => ({ file: SCENE.file, scene: SCENE.scene }), run, done }), approve: async () => true, emit: (e) => events.push(e), wait: 5_000, ...more, events, controller, done };
 }
 
 const idOf = (said: string) => /job ([0-9a-f]{8})/.exec(said)![1]!;
@@ -81,8 +82,10 @@ describe('a render job in Blender (ADR 0042)', () => {
     renders.begin(turn(async (code, signal) => (codes.push(code), blender.run(code, signal))));
     const id = idOf(await renders.start({ name: 'chrome', frames: [3, 4] }));
     await renders.status(id);
+    // Read for the card, and again once the scene is settled after it.
     expect(argsOf(codes[0]!)).toEqual({ step: 'probe', file: SCENE.file, scene: SCENE.scene });
-    expect(argsOf(codes[1]!)).toEqual({ step: 'frame', file: SCENE.file, scene: SCENE.scene, frame: 3, path: join(dir, '.oms', 'jobs', id, 'frames', '000001.png') });
+    expect(argsOf(codes[1]!)).toEqual({ step: 'probe', file: SCENE.file, scene: SCENE.scene });
+    expect(argsOf(codes[2]!)).toEqual({ step: 'frame', file: SCENE.file, scene: SCENE.scene, frame: 3, path: join(dir, '.oms', 'jobs', id, 'frames', '000001.png') });
     const tricky = { step: 'frame', scene: `a"b\\c'''\n${'\u2028'}é`, path: 'C:\\Users\\x' };
     expect(argsOf(stepCode(tricky))).toEqual(tricky);
     expect(stepCode(tricky)).not.toContain('__OMS_ARGS__');
@@ -111,8 +114,8 @@ describe('a render job in Blender (ADR 0042)', () => {
     const said = await renders.cancel(id);
     expect(said.text).toMatch(/cancelled at \d of 6 frames: The agent cancelled the render\./);
     const asked = blender.frames.length;
-    // The frame in flight was answered before cancel returned, and none was asked after.
-    expect(blender.calls).toBe(asked + 1);
+    // The frame in flight was answered before cancel returned, and none was asked after (two probes besides).
+    expect(blender.calls).toBe(asked + 2);
     await new Promise((done) => setTimeout(done, 120));
     expect(blender.frames.length).toBe(asked);
     expect(await mediaFiles()).toEqual([]);
@@ -274,18 +277,34 @@ describe('a render job in Blender (ADR 0042)', () => {
 
 describe('a render job holds Blender for its project (blender.ts, ADR 0042)', () => {
   const CODE: McpTool = { server: 'blender', serverName: 'MCP for Blender', tool: { name: CODE_TOOL, inputSchema: { type: 'object' } }, choice: 'ask' };
+  const READ: McpTool = { ...CODE, tool: { name: 'get_scene_info', inputSchema: { type: 'object' } } };
   const A = { dir: '/films/a', name: 'Liquid Chrome' };
   const B = { dir: '/films/b', name: 'Other' };
+  /** The mark on A's scene, as the binding makes it: a digest of the folder. */
+  const MARK_A = createHash('sha256').update(A.dir).digest('hex').slice(0, 16);
+  type Scenes = { name: string; project?: string }[];
+  /** Blender with the person's scene active, and A's own scene made by an earlier call. */
+  const withOwn = (dirty = false) => ({ file: SCENE.file, dirty, active: 'Scene', scenes: [{ name: 'Scene' }, { name: 'OMS Liquid Chrome', project: MARK_A }] as Scenes });
 
-  /** A turn whose hold goes through `binding` for `project`, its cards answered by `ask` and recorded in order. */
-  function boundTurn(binding: BlenderBinding, servers: ReturnType<typeof boundBlender>, project: typeof A, ask: (asked: { title: string }) => 'once' | 'session' | 'deny' = () => 'once') {
+  /** A turn whose hold goes through `binding` for `project`, as the workspace makes it, its cards recorded in order. */
+  function boundTurn(binding: BlenderBinding, servers: ReturnType<typeof boundBlender>, project: typeof A, ask: (asked: { title: string }) => 'once' | 'session' | 'deny' = () => 'once', withAsk = true) {
     const asked: string[] = [];
     const card = async (a: { title: string }) => (asked.push(a.title), ask(a));
+    const textOf = (r: { content?: unknown[] }) => String((r.content?.[0] as { text?: string } | undefined)?.text);
     const t = turn(async () => ({ content: [] }), {
       hold: async (signal) => {
-        const held = await binding.hold(servers, project, { ask: card }, CODE, signal);
-        if ('refused' in held) return { refused: String((held.refused.content?.[0] as { text?: string })?.text) };
-        return { file: held.scene.file, scene: held.scene.name, run: (code, s) => servers.call('blender', CODE_TOOL, { code }, s), done: held.done };
+        const held = await binding.hold(servers, project, withAsk ? { ask: card } : {}, CODE, signal);
+        if ('refused' in held) return { refused: textOf(held.refused) };
+        return {
+          file: held.target.file,
+          scene: held.target.name,
+          settle: async (s) => {
+            const settled = await held.settle(s);
+            return 'refused' in settled ? { refused: textOf(settled.refused) } : { file: settled.scene.file, scene: settled.scene.name };
+          },
+          run: (code, s) => servers.call('blender', CODE_TOOL, { code }, s),
+          done: held.done,
+        };
       },
       approve: renderApproval('ask', new Set(), card),
     });
@@ -294,71 +313,110 @@ describe('a render job holds Blender for its project (blender.ts, ADR 0042)', ()
 
   it('is refused, naming the project holding Blender, before any card or Blender call', async () => {
     const binding = new BlenderBinding();
-    const blender = fakeBlender();
-    const state = { file: SCENE.file, dirty: false, active: 'Scene', scenes: [{ name: 'Scene' }] };
-    const servers = boundBlender(blender, state);
-    const call = vi.spyOn(servers, 'call');
-    const other = await binding.hold(servers, B, {}, CODE, new AbortController().signal);
-    expect('scene' in other).toBe(true);
-    call.mockClear();
+    const servers = boundBlender(fakeBlender(), withOwn());
+    await binding.use(servers, B, {}, READ, {}, new AbortController().signal, async () => ({ content: [] }));
     const renders = jobs();
-    // No turn's card to ask with: refused at once, and Blender is never asked anything.
-    const t = turn(async () => ({ content: [] }), { hold: async (signal) => {
-      const held = await binding.hold(servers, A, {}, CODE, signal);
-      return 'refused' in held ? { refused: String((held.refused.content?.[0] as { text?: string })?.text) } : { file: '', scene: '', run: async () => ({ content: [] }), done: held.done };
-    } });
+    const { t, asked } = boundTurn(binding, servers, A, () => 'once', false);
     renders.begin(t);
     await expect(renders.start({ name: 'chrome' })).rejects.toThrow('Blender is in use by the project “Other”');
-    expect(call).not.toHaveBeenCalled();
-    expect(blender.calls).toBe(0);
+    expect(servers.log).toEqual([]);
+    expect(asked).toEqual([]);
   });
 
   it('keeps Blender in use while the job runs, so no other project takes it between frames', async () => {
     const binding = new BlenderBinding();
     const blender = fakeBlender({ ms: 30 });
-    const servers = boundBlender(blender, { file: SCENE.file, dirty: false, active: 'Scene', scenes: [{ name: 'Scene' }] });
+    const servers = boundBlender(blender, withOwn());
     const renders = jobs();
     const { t } = boundTurn(binding, servers, A);
     renders.begin(t);
     const id = idOf(await renders.start({ name: 'chrome' }));
     await vi.waitFor(() => expect(blender.frames.length).toBeGreaterThan(1));
     const release = vi.fn(async () => 'once' as const);
-    const read: McpTool = { ...CODE, tool: { name: 'get_scene_info', inputSchema: { type: 'object' } } };
-    const taken = await binding.use(servers, B, { ask: release }, read, {}, new AbortController().signal, (s) => s.call('blender', 'get_scene_info', {}, new AbortController().signal));
+    const taken = await binding.use(servers, B, { ask: release }, READ, {}, new AbortController().signal, async () => ({ content: [] }));
     expect(taken.isError).toBe(true);
-    expect((taken.content?.[0] as { text: string }).text).toContain('That project’s agent is using Blender now, in a call or a render.'.replace('’', "'"));
+    expect((taken.content?.[0] as { text: string }).text).toContain("That project's agent is using Blender now, in a call or a render.");
     expect(release).not.toHaveBeenCalled();
     expect((await renders.status(id)).text).toContain('done.');
     // The job ended: the hold stays with the project, and the person may release it to another again.
     expect(binding.held()?.dir).toBe(A.dir);
-    expect((await binding.use(servers, B, { ask: release }, read, {}, new AbortController().signal, async () => ({ content: [] }))).isError).toBeFalsy();
+    expect((await binding.use(servers, B, { ask: release }, READ, {}, new AbortController().signal, async () => ({ content: [] }))).isError).toBeFalsy();
     expect(release).toHaveBeenCalledTimes(1);
   });
 
-  it('asks about unsaved work the project did not make before the render’s card, and renders in the project’s own scene', async () => {
+  it('writes nothing to Blender when the person denies the render', async () => {
+    const binding = new BlenderBinding();
+    const state = withOwn(true);
+    const servers = boundBlender(fakeBlender(), state);
+    const renders = jobs();
+    const { t, asked } = boundTurn(binding, servers, A, () => 'deny');
+    renders.begin(t);
+    await expect(renders.start({ name: 'chrome' })).rejects.toThrow('The person did not allow this render');
+    expect(asked).toEqual(['The agent asks to render in Blender']);
+    // Only reads: what is open, and the project's scene's settings for the card. The person's scene stays active.
+    expect(servers.log).toEqual(['look', 'probe']);
+    expect(state.active).toBe('Scene');
+    expect(state.scenes).toEqual(withOwn().scenes);
+    expect(binding.held()?.dir).toBe(A.dir);
+    // The hold's use ended with the refusal: another project's call may be put to the person again.
+    const release = vi.fn(async () => 'deny' as const);
+    await binding.use(servers, B, { ask: release }, READ, {}, new AbortController().signal, async () => ({ content: [] }));
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks the render card first, then about unsaved work the project did not make, and renders in the project’s own scene', async () => {
     const binding = new BlenderBinding();
     const codes: string[] = [];
     const blender = fakeBlender();
-    const state = { file: '/Users/me/robot.blend', dirty: true, active: 'Scene', scenes: [{ name: 'Scene' }] as { name: string; project?: string }[] };
+    const state = withOwn(true);
     const servers = boundBlender({ ...blender, run: (code, signal) => (codes.push(code), blender.run(code, signal)) }, state);
     const renders = jobs();
     const { t, asked } = boundTurn(binding, servers, A, (a) => (a.title.startsWith('Blender has unsaved work') ? 'session' : 'once'));
     renders.begin(t);
     const id = idOf(await renders.start({ name: 'chrome', frames: [1, 2] }));
-    expect(asked).toEqual(['Blender has unsaved work this project did not make', 'The agent asks to render in Blender']);
+    expect(asked).toEqual(['The agent asks to render in Blender', 'Blender has unsaved work this project did not make']);
     await renders.status(id);
-    // The person's scene is left as it was; every step of the job names the project's own.
-    expect(state.scenes.map((s) => s.name)).toEqual(['Scene', 'OMS Liquid Chrome']);
+    expect(servers.log).toEqual(['look', 'probe', 'look', 'bind', 'probe', 'frame', 'frame']);
+    expect(state.active).toBe('OMS Liquid Chrome');
     expect(codes.map((c) => argsOf(c))).toEqual([
-      { step: 'probe', file: '/Users/me/robot.blend', scene: 'OMS Liquid Chrome' },
-      expect.objectContaining({ step: 'frame', file: '/Users/me/robot.blend', scene: 'OMS Liquid Chrome', frame: 1 }),
-      expect.objectContaining({ step: 'frame', file: '/Users/me/robot.blend', scene: 'OMS Liquid Chrome', frame: 2 }),
+      { step: 'probe', file: SCENE.file, scene: 'OMS Liquid Chrome' },
+      { step: 'probe', file: SCENE.file, scene: 'OMS Liquid Chrome' },
+      expect.objectContaining({ step: 'frame', file: SCENE.file, scene: 'OMS Liquid Chrome', frame: 1 }),
+      expect.objectContaining({ step: 'frame', file: SCENE.file, scene: 'OMS Liquid Chrome', frame: 2 }),
     ]);
+  });
+
+  it('refuses a project with no scene in Blender yet, writing nothing', async () => {
+    const binding = new BlenderBinding();
+    const state = { file: SCENE.file, dirty: false, active: 'Scene', scenes: [{ name: 'Scene' }] as Scenes };
+    const servers = boundBlender(fakeBlender(), state);
+    const renders = jobs();
+    const { t, asked } = boundTurn(binding, servers, A);
+    renders.begin(t);
+    await expect(renders.start({ name: 'chrome' })).rejects.toThrow('This project has no scene in Blender yet');
+    expect(servers.log).toEqual(['look']);
+    expect(asked).toEqual([]);
+    expect(state.scenes).toEqual([{ name: 'Scene' }]);
+  });
+
+  it('renders nothing when the scene changed between the card and the render', async () => {
+    const binding = new BlenderBinding();
+    const options: Parameters<typeof fakeBlender>[0] = {};
+    const blender = fakeBlender(options);
+    const servers = boundBlender(blender, withOwn());
+    const renders = jobs();
+    const { t } = boundTurn(binding, servers, A, () => {
+      options.scene = { width: 1920 };
+      return 'once';
+    });
+    renders.begin(t);
+    await expect(renders.start({ name: 'chrome' })).rejects.toThrow('The scene in Blender changed after the person approved the render (width)');
+    expect(blender.frames).toEqual([]);
   });
 
   it('does not start when the binding cannot ask Blender what is open', async () => {
     const binding = new BlenderBinding();
-    const servers = { call: vi.fn(async () => ({ content: [{ type: 'text' as const, text: 'Error executing code: Could not connect to Blender at localhost:9876.' }] })) };
+    const servers = { log: [], call: vi.fn(async () => ({ content: [{ type: 'text' as const, text: 'Error executing code: Could not connect to Blender at localhost:9876.' }] })) };
     const renders = jobs();
     const { t, asked } = boundTurn(binding, servers as never, A);
     renders.begin(t);
@@ -367,4 +425,3 @@ describe('a render job holds Blender for its project (blender.ts, ADR 0042)', ()
     expect(servers.call).toHaveBeenCalledTimes(1);
   });
 });
-

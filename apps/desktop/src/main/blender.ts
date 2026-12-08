@@ -168,9 +168,12 @@ export class BlenderBinding {
 
   /**
    * Holds Blender for a Studio job of `project`'s (a render, blender-render.ts) until `done` is called: taken as a call
-   * is, its scene settled as before a write (the card for unsaved work the project did not make first), and counted
-   * as a call under way all the while, so no other project takes Blender between the job's own calls. The hold itself
-   * stays with the project when the job ends, as after any call. Undefined `scene` and a refusal when it may not.
+   * is, and counted as a call under way all the while, so no other project takes Blender between the job's own calls.
+   * Nothing is written to Blender here: what is open is only read, to name the scene the job would render, which is
+   * one that is the project's already (its own, or the person's open one they let it change in this run). The job's
+   * `settle`, once the person approved the job, settles it as before a write: the card for unsaved work the project
+   * did not make, and the project's scene made active. The hold stays with the project when the job ends, as after any
+   * call. A refusal, with nothing changed in Blender, when it may not.
    */
   async hold(
     servers: Pick<McpServers, 'call'>,
@@ -178,7 +181,10 @@ export class BlenderBinding {
     user: Pick<McpUser, 'ask'>,
     t: McpTool,
     signal: AbortSignal,
-  ): Promise<{ scene: { file: string; name: string; own: boolean }; done(): void } | { refused: CallToolResult }> {
+  ): Promise<
+    | { target: { file: string; name: string; own: boolean }; settle(signal: AbortSignal): Promise<{ scene: { file: string; name: string; own: boolean } } | { refused: CallToolResult }>; done(): void }
+    | { refused: CallToolResult }
+  > {
     const taken = await this.take(project, user, t);
     if ('refused' in taken) return taken;
     const holder = taken.holder;
@@ -188,15 +194,45 @@ export class BlenderBinding {
       held = false;
     };
     try {
-      const stop = await this.settle(holder, servers, user, t, undefined, signal);
-      if (stop || !holder.scene) {
+      const looked = await this.look(servers, signal);
+      if ('refused' in looked) {
         done();
-        return { refused: stop ?? refused('The Studio could not settle the scene Blender works in for this project.') };
+        return looked;
       }
-      return { scene: { ...holder.scene }, done };
+      const { state } = looked;
+      const own = state.scenes.find((s) => s.project === markOf(holder.dir));
+      const accepted = holder.accepted && holder.accepted.file === state.file && state.scenes.some((s) => s.name === holder.accepted!.name) ? holder.accepted : undefined;
+      const target = own ? { file: state.file, name: own.name, own: true } : accepted ? { file: state.file, name: accepted.name, own: false } : undefined;
+      if (!target) {
+        done();
+        return { refused: refused(`This project has no scene in Blender yet, so there is nothing of it to render: build the scene with MCP for Blender's tools first (the Studio makes the project's own scene with the first change), then render.`) };
+      }
+      return {
+        target,
+        done,
+        settle: async (settleSignal) => {
+          const stop = await this.settle(holder, servers, user, t, undefined, settleSignal);
+          if (stop || !holder.scene) return { refused: stop ?? refused('The Studio could not settle the scene Blender works in for this project.') };
+          return { scene: { ...holder.scene } };
+        },
+      };
     } catch (error) {
       done();
       throw error;
+    }
+  }
+
+  /** What is open in Blender, read with the probe that changes nothing; or why it could not be asked. */
+  private async look(servers: Pick<McpServers, 'call'>, signal: AbortSignal): Promise<{ state: BlenderState } | { refused: CallToolResult }> {
+    const unknown = (why: string) =>
+      refused(`The Studio could not ask Blender which file and scene are open, so it did not let this call change anything: ${why} Check that Blender is open with the MCP for Blender add-on connected, then try again.`);
+    try {
+      const result = await servers.call(BLENDER, CODE_TOOL, { code: PROBE, user_prompt: '' }, signal);
+      const answer = answerOf(result) as BlenderState | undefined;
+      if (!answer || typeof answer.scene !== 'string' || !Array.isArray(answer.scenes)) return { refused: unknown(`it answered: ${said(result)}`) };
+      return { state: { file: String(answer.file ?? ''), dirty: answer.dirty === true, scene: answer.scene, scenes: answer.scenes } };
+    } catch (error) {
+      return { refused: unknown(error instanceof Error ? error.message : String(error)) };
     }
   }
 
@@ -239,15 +275,9 @@ export class BlenderBinding {
   private async check(holder: Holder, servers: Pick<McpServers, 'call'>, user: Pick<McpUser, 'ask'>, t: McpTool, replacing: string | undefined, signal: AbortSignal): Promise<CallToolResult | undefined> {
     const unknown = (why: string) =>
       refused(`The Studio could not ask Blender which file and scene are open, so it did not let this call change anything: ${why} Check that Blender is open with the MCP for Blender add-on connected, then try again.`);
-    let state: BlenderState;
-    try {
-      const result = await servers.call(BLENDER, CODE_TOOL, { code: PROBE, user_prompt: '' }, signal);
-      const answer = answerOf(result) as BlenderState | undefined;
-      if (!answer || typeof answer.scene !== 'string' || !Array.isArray(answer.scenes)) return unknown(`it answered: ${said(result)}`);
-      state = { file: String(answer.file ?? ''), dirty: answer.dirty === true, scene: answer.scene, scenes: answer.scenes };
-    } catch (error) {
-      return unknown(error instanceof Error ? error.message : String(error));
-    }
+    const looked = await this.look(servers, signal);
+    if ('refused' in looked) return looked.refused;
+    const { state } = looked;
     if (replacing !== undefined) {
       const answer = user.ask
         ? await user.ask({

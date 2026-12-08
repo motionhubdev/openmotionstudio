@@ -111,9 +111,13 @@ export function fakeBlender(options: { ms?: number; scene?: Partial<typeof SCENE
  * McpServers.call is shaped.
  */
 export function boundBlender(render: FakeBlender, state: { file: string; dirty: boolean; active: string; scenes: { name: string; project?: string }[] }) {
+  /** Each call by what it is: the binding's `look` and `bind` (which writes), and the job's `probe` and `frame`. */
+  const log: string[] = [];
   return {
+    log,
     call: async (_server: string, _tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<CallToolResult> => {
       const code = String(args.code ?? '');
+      log.push(code.includes('bpy.data.is_dirty') ? 'look' : code.includes('bpy.data.scenes.new') ? 'bind' : String(argsOf(code).step));
       if (code.includes('bpy.data.is_dirty')) {
         const answer = { file: state.file, dirty: state.dirty, scene: state.active, scenes: state.scenes.map((s) => ({ name: s.name, project: s.project ?? null })) };
         return said(`Code executed successfully: OMS_BLENDER ${JSON.stringify(answer)}\n`);

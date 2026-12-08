@@ -90,10 +90,21 @@ safety](../tech/blender-and-live-3d.md#scene-ownership-and-safety)), as any of t
 - **Taking the hold.** `render_start` takes Blender's hold for its project (`BlenderBinding.hold`). When another
   project holds Blender, the job is refused, naming that project, before any card of the job's or any call to Blender;
   during a turn the binding's own card offers to release Blender to this project.
-- **The scene.** The binding settles the scene before the render's card, so its card for unsaved work the project did
-  not make comes first. The job renders that scene: the project's own, or the person's open one they let it change.
-  The probe and every frame step carry the binding's file and scene, and `blender-render.py` checks that they are
-  still the ones open. A binding that cannot ask Blender what is open starts no job.
+- **Nothing is written to Blender before the person approves**, as for the agent's own calls. The steps run in this
+  order:
+  1. The hold is taken.
+  2. Read-only looks fill the card: the binding's probe of what is open, and the job's probe of the scene it would
+     render. That scene already belongs to the project: its own scene, or the person's open one they let it change
+     in this run. A project with no scene in Blender yet is refused, since a new scene would be empty.
+  3. The render's card.
+  4. The binding's settle, with its card for unsaved work the project did not make. It makes the project's scene the
+     active one.
+  5. The probe again, on the settled scene. If the file, the scene, its frames, size, fps or engine differ from what
+     the card said, the job renders nothing.
+
+  A denial at 3 or 4 leaves Blender as it was. Every frame step carries the settled file and scene, and
+  `blender-render.py` checks that they are still the ones open. A binding that cannot ask Blender what is open starts
+  no job.
 - **While the job runs**, its hold counts as a call under way, so no other project takes Blender between frames. When
   the job ends, that count goes; the hold stays with the project and is let go when the project closes, as after any
   call.

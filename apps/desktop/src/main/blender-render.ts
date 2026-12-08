@@ -90,11 +90,16 @@ export interface JobRecord {
 
 type Asker = (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>;
 
-/** Blender held for a job (blender.ts): the scene the project works in, how to run code there, and the end of the hold's use. */
+/**
+ * Blender held for a job (blender.ts): the scene it would render, read without writing; how to settle it once the
+ * person approved; how to run code there; and the end of the hold's use.
+ */
 export interface HeldBlender {
-  /** The open file and the scene, the project's own or the person's open one they let it change. */
+  /** The open file and the project's scene in it: its own, or the person's open one they let it change. */
   file: string;
   scene: string;
+  /** Settles the scene as before a write (it may ask about unsaved work, and makes the scene active): where it is. */
+  settle(signal: AbortSignal): Promise<{ file: string; scene: string } | { refused: string }>;
   /** Runs Python in the person's Blender through their MCP for Blender's execute_blender_code. */
   run(code: string, signal: AbortSignal): Promise<CallToolResult>;
   /** The job no longer uses Blender: another project may take it again. The project still holds it. */
@@ -335,8 +340,8 @@ export class RenderJobs {
       // Before the card: a person who approves must not see the job fail at once for a folder it cannot write.
       await writable(join(folder, FRAMES), `.oms/${JOBS}/ in the project`);
       await writable(join(this.dir, 'media'), 'media/ in the project');
-      // Blender for this project, in its settled scene: another project's hold refuses, and a card for unsaved work
-      // the project did not make comes before the render's own.
+      // Blender for this project: another project's hold refuses it, and nothing is written to Blender before the
+      // person approves the render; what the card says is read from the project's scene as it stands.
       const holding = await turn.hold(turn.signal);
       if ('refused' in holding) throw new Error(holding.refused);
       held = holding;
@@ -355,6 +360,18 @@ export class RenderJobs {
       });
       if (!allowed) throw new Error('The person did not allow this render. Do not try it again unless they ask for it.');
       turn.signal.throwIfAborted();
+      // Approved: the scene settled as for any write (its card for unsaved work the project did not make), then read
+      // again, so the job renders what the card said or nothing.
+      const settled = await held.settle(turn.signal);
+      if ('refused' in settled) throw new Error(settled.refused);
+      const again = stepAnswer(await held.run(stepCode({ step: 'probe', file: settled.file, scene: settled.scene }), turn.signal));
+      if ('error' in again) throw new Error(`MCP for Blender could not read the scene: ${again.error}`);
+      const now = again.value as unknown as BlenderScene;
+      const keys = ['file', 'scene', 'fps', 'width', 'height', 'engine'] as const;
+      const changed: string[] = keys.filter((key) => now[key] !== scene[key]);
+      if (!Array.isArray(input.frames) && (now.first !== scene.first || now.last !== scene.last)) changed.push('frames');
+      if (changed.length) throw new Error(`The scene in Blender changed after the person approved the render (${changed.join(', ')}), so nothing was rendered. Start the render again for the scene as it is now.`);
+      held = { ...held, file: settled.file, scene: settled.scene };
       const started = Date.now();
       const record: JobRecord = {
         id, kind: 'animation', name, scene, first, last, total, done: 0, state: 'rendering',

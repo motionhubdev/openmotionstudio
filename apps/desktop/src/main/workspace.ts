@@ -30,6 +30,7 @@ import {
 import type { FilmInfo } from '../shared/preview';
 import { type AppServer, type Place, CodexAdapter, codexModels, signInCodex, signedIn, startCodex } from './agent/codex';
 import { HANDOVER_MS, type StudioMcp, startStudioMcp } from './agent/studio-mcp';
+import type { CallToolResult } from '@modelcontextprotocol/client';
 import { BLENDER, CODE_TOOL, blenderBinding } from './blender';
 import { type McpTool, type McpUser, mcpOutcome, mcpServers, modelTools, saveLink, useMcpTool } from './mcp';
 import { RENDER_TOOLS, RenderJobs, STATUS_WAIT_MS, renderApproval } from './blender-render';
@@ -802,9 +803,14 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       hold: async (holdSignal) => {
         const held = await blenderBinding().hold(mcpServers(), { dir: state.project.path, name: state.project.name }, { ask }, code, holdSignal);
         if ('refused' in held) return { refused: (held.refused.content ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n') };
+        const text = (result: CallToolResult) => (result.content ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
         return {
-          file: held.scene.file,
-          scene: held.scene.name,
+          file: held.target.file,
+          scene: held.target.name,
+          settle: async (settleSignal) => {
+            const settled = await held.settle(settleSignal);
+            return 'refused' in settled ? { refused: text(settled.refused) } : { file: settled.scene.file, scene: settled.scene.name };
+          },
           run: (python, callSignal) => mcpServers().call(BLENDER, CODE_TOOL, { code: python, user_prompt: '' }, callSignal),
           done: held.done,
         };

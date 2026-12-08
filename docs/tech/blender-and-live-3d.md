@@ -195,8 +195,10 @@ render_cancel { job } → stops it, answering once Blender and the encoder have 
 - **Before the card**, the Studio checks that `.oms/jobs/` and `media/` can be written.
 - **The card** is one per job, under the person's choice for the code tool.
 - **Blender's hold.** The job takes the hold through the binding: another project's hold refuses it before any card or
-  Blender call. The binding's dirty-scene card comes before the job's, and the job renders the scene the binding
-  settled. While the job runs, the hold counts as in use, so no other project takes Blender between frames.
+  Blender call. Only reads fill the render's card, and the job renders a scene the project already has. Once the person
+  approves, the binding settles that scene, with its card for unsaved work, and the job reads it again: if it changed
+  from what the card said, the job renders nothing. A denied card leaves Blender as it was. While the job runs, the
+  hold counts as in use, so no other project takes Blender between frames.
 - **Scope and lifetime.** One job runs per project and its id is scoped to the project. Stop and the turn's end cancel
   it, and closing the project and Quit interrupt it; each waits for the job to settle. Nothing resumes after Quit.
 - **The record** (`job.json` and a bounded `log.txt`) stays, the twenty newest kept; frames and a partial MP4 are
