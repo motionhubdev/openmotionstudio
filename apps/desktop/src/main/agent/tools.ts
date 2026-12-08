@@ -6,10 +6,11 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import type { BuildResult, Plan, PlanStep, Question, VoiceChoice, VoicedFilm, VoiceKind } from '../../shared/api';
+import type { BuildResult, Plan, PlanStep, Question, Verification, VoiceChoice, VoicedFilm, VoiceKind } from '../../shared/api';
 import type { FilmInfo, SceneInfo } from '../../shared/preview';
 import type { FilmSound } from '../../shared/sound';
 import type { Stage } from '../film/capture';
+import type { VerifiedRecord } from '../film/verify';
 import { soundFile } from '../film/mix';
 import { STATE_DIR } from '../project';
 import type { RenderJobs } from '../blender-render';
@@ -29,6 +30,8 @@ export interface ToolContext {
   build(): Promise<BuildResult>;
   /** Opens build `version` of the film for photographing. */
   stage(version: number): Promise<Stage>;
+  /** Verifies the film as it is now and keeps the result in `.oms/verified.json` (film/verify.ts); `loop` compares its ends. */
+  verifyFilm(loop: boolean): Promise<VerifiedRecord & { verification: Verification }>;
   searchMotions(words: string): Promise<{ id: string; name: string; line: string; fit: string }[]>;
   useMotion(id: string): Promise<{ id: string; path: string }>;
   /** Takes a face from Google Fonts, cut to the characters the project writes, into media/fonts/ with its licence. */
@@ -107,6 +110,15 @@ export const TOOLS: Tool[] = [
     description:
       "Builds the film and plays it at its start, the middle of each scene and its end. Reports build errors and errors thrown while drawing, or, when it is sound, its length and size, each scene (its span, its layers' boxes and its lines) and each <Sound> (its file, when it plays, how loud); a sound whose file is not in the project fails the check.",
     input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'verify_film',
+    description:
+      "The final gate, slower than check: run it once after your last edit, before you say the film is done. Builds the film, runs the export's review (errors, WebGL errors, frames drawn again out of order must match), with loop compares the film's first frame (0 s) with the frame at its full length (the frame after the last one an export draws, which a loop wraps back to), and for a film with three.js or a .glb model exports its first second to an MP4. Keeps the result against a digest of every file the film is made of: an edit afterwards, or during it, leaves the film unverified until you run it again. Say in your reply what passed and whether an export was performed.",
+    input_schema: {
+      type: 'object',
+      properties: { loop: { type: 'boolean', description: 'The film is meant to loop seamlessly: the frame at its full length must match the frame at 0 s.' } },
+    },
   },
   {
     name: 'still',
@@ -422,6 +434,8 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
       }
       case 'check':
         return await check(ctx);
+      case 'verify_film':
+        return await verify(ctx, input.loop === true);
       case 'still':
         return await still(ctx, input.time);
       case 'study_reference':
@@ -532,6 +546,24 @@ async function check(ctx: ToolContext): Promise<ToolOutcome> {
   } finally {
     stage.close();
   }
+}
+
+/** What `verify_film` reports: the verdict, each check, and whether an MP4 was made. */
+async function verify(ctx: ToolContext, loop: boolean): Promise<ToolOutcome> {
+  const result = await ctx.verifyFilm(loop);
+  const mark = (ok: boolean | null) => (ok === null ? 'not checked' : ok ? 'passed' : 'failed');
+  const verdict =
+    result.verification === 'verified'
+      ? 'Verified: the film as it is now passed every check.'
+      : result.verification === 'stale'
+        ? 'Not verified: the film changed while it was verified. Run verify_film again after your last edit.'
+        : 'Not verified: fix what failed, then run verify_film again.';
+  const exported = result.exported
+    ? 'An MP4 was exported (the first second, to test the export; nothing was saved for the person).'
+    : result.live3d
+      ? 'No MP4 was exported, so this live 3D film is not export-verified.'
+      : 'No MP4 was exported: a film without live 3D is verified without one.';
+  return text([verdict, ...result.checks.map((check) => `${check.name}: ${mark(check.ok)}. ${check.text}`), exported].join('\n'), result.verification === 'verified');
 }
 
 /** One scene as `check` reports it: its span, its layers' boxes, and what it says. */

@@ -111,7 +111,7 @@ const stillRunning = (job: string, label: string): CallToolResult => ({
 export const KEEPALIVE_MS = 15_000;
 
 /** The tools an outside agent gets from the Studio: what only the Studio can do; files it reads and writes itself. */
-export const STUDIO_TOOLS = ['check', 'still', 'study_reference', 'search_motions', 'use_motion', 'use_font', 'search_media', 'use_media', 'ask_person', 'list_voices', 'voice_lines'];
+export const STUDIO_TOOLS = ['check', 'verify_film', 'still', 'study_reference', 'search_motions', 'use_motion', 'use_font', 'search_media', 'use_media', 'ask_person', 'list_voices', 'voice_lines'];
 
 /** The largest request the server reads. */
 const MAX_BODY = 1024 * 1024;
@@ -148,7 +148,7 @@ export async function answer(message: Rpc, tools: ToolContext, version: string, 
         protocolVersion: typeof message.params?.protocolVersion === 'string' ? message.params.protocolVersion : '2025-06-18',
         capabilities: { tools: {} },
         serverInfo: { name: 'open-motion-studio', version },
-        instructions: "The Studio's own tools for this film: check builds and draws it, still shows a frame, the motions come from motionhub, and ask_person puts one question to the person.",
+        instructions: "The Studio's own tools for this film: check builds and draws it, verify_film is the final gate after the last edit, still shows a frame, the motions come from motionhub, and ask_person puts one question to the person.",
       });
     case 'ping':
       return reply({});

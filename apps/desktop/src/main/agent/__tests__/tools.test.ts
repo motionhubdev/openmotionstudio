@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type ToolContext, projectPath, runTool } from '../tools';
+import { STUDIO_TOOLS } from '../studio-mcp';
+import { TOOLS, type ToolContext, projectPath, runTool } from '../tools';
 import { addReferences } from '../../references';
 
 vi.mock('electron', () => ({}));
@@ -26,6 +27,7 @@ beforeEach(async () => {
     voiceKinds: vi.fn(),
     voiceChoices: vi.fn(),
     voiceFilm: vi.fn(),
+    verifyFilm: vi.fn(),
     ffmpeg: () => ffmpegStatic!,
   };
 });
@@ -98,6 +100,36 @@ describe('runTool', () => {
     expect(outcome).toMatchObject({ ok: false });
     expect(outcome.text).toContain('oops');
     expect(ctx.stage).not.toHaveBeenCalled();
+  });
+
+  it('verifies the film for the outside agent and the built-in one, saying what passed and whether it exported', async () => {
+    expect(STUDIO_TOOLS).toContain('verify_film');
+    expect(TOOLS.map((tool) => tool.name)).toContain('verify_film');
+    vi.mocked(ctx.verifyFilm).mockResolvedValue({
+      revision: 'r',
+      at: '2026-12-08T00:00:00.000Z',
+      passed: true,
+      exported: true,
+      live3d: true,
+      files: [],
+      checks: [
+        { name: 'export review', ok: true, text: '4 frames drew.' },
+        { name: 'asset readiness', ok: null, text: 'Not checked.' },
+        { name: 'export smoke test', ok: true, text: 'Exported.' },
+      ],
+      verification: 'verified',
+    });
+    const outcome = await runTool('verify_film', { loop: true }, ctx);
+    expect(ctx.verifyFilm).toHaveBeenCalledWith(true);
+    expect(outcome.ok).toBe(true);
+    expect(outcome.text).toContain('Verified');
+    expect(outcome.text).toContain('asset readiness: not checked.');
+    expect(outcome.text).toContain('An MP4 was exported');
+    vi.mocked(ctx.verifyFilm).mockResolvedValue({ revision: 'r', at: '', passed: true, exported: false, live3d: false, files: [], checks: [], verification: 'stale' });
+    const stale = await runTool('verify_film', {}, ctx);
+    expect(ctx.verifyFilm).toHaveBeenLastCalledWith(false);
+    expect(stale.ok).toBe(false);
+    expect(stale.text).toContain('changed while it was verified');
   });
 
   it('checks a film of scenes in the middle of each, and outlines them', async () => {

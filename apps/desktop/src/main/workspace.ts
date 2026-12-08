@@ -63,6 +63,7 @@ import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset 
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { projectFileToOpen, projectFiles, readProjectFile } from './files';
 import { reviewBuild } from './film/review';
+import { currentVerification, verifyFilm } from './film/verify';
 import { FILM, buildDir, filmSkill, handoff, skillWithProject, startFilm, watchFilm } from './film/film';
 import { type ExportedSpeech, exportedSpeech, writeRemotionProject } from './film/remotion-export';
 import { motionDetail, motionReel, projectMotions, searchMotions, useMotion, removeMotion } from './motions';
@@ -231,6 +232,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     project: Project;
     watcher: BuildContext | null;
     build: BuildResult | null;
+    /** The files the bundler read for `build`: what its content revision is made of (film/verify.ts). */
+    inputs: string[];
     messages: MessageParam[] | null;
     /**
      * The last turn, while it can be taken back: the History entry of what it wrote, where it starts in the panel's
@@ -488,15 +491,17 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       await closeOpen(false);
       if (host.isDestroyed()) throw new Error('The window was closed.');
       await rememberProject(libraryFile(), project);
-      const state: NonNullable<typeof open> = { project, watcher: null, build: null, messages: null, mcpAllowed: new Set(), shellAllowed: new Set(), mcpLinks: new Set(), renders: new RenderJobs(project.path, { ffmpeg: ffmpegPath }) };
+      const state: NonNullable<typeof open> = { project, watcher: null, build: null, inputs: [], messages: null, mcpAllowed: new Set(), shellAllowed: new Set(), mcpLinks: new Set(), renders: new RenderJobs(project.path, { ffmpeg: ffmpegPath }) };
       open = state;
       host.setTitle(`${project.name} — OpenMotionStudio`);
       if (project.film) {
-        const watcher = await watchFilm(project.path, (result) => {
+        const watcher = await watchFilm(project.path, (result, inputs) => {
           if (open !== state) return;
           state.build = result;
+          state.inputs = inputs;
           log(result.ok ? 'film.built' : 'film.build-failed', { projectPath: project.path, version: result.version, errors: result.errors });
-          send(EVENTS.build, result);
+          if (result.ok) void tellBuild(state);
+          else send(EVENTS.build, result);
         });
         if (host.isDestroyed() || open !== state) {
           await watcher.dispose();
@@ -549,6 +554,61 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     }
     if (open === state && state.watcher) await state.watcher.rebuild();
     return voiced;
+  }
+
+  /**
+   * Tells the window of the film's latest build, with where its final verification stands, measured against
+   * `.oms/verified.json`; a build that has been followed by another is not told. One that cannot be measured is told
+   * without it, and the failure logged.
+   */
+  async function tellBuild(state: NonNullable<typeof open>): Promise<void> {
+    const build = state.build;
+    if (!build) return;
+    let verification: BuildResult['verification'];
+    try {
+      verification = await currentVerification(state.project.path, state.inputs, app.getVersion());
+    } catch (error) {
+      logFailure('film.verification-read', error, { projectPath: state.project.path });
+    }
+    if (open !== state || state.build !== build) return;
+    state.build = verification ? { ...build, verification } : build;
+    send(EVENTS.build, state.build);
+  }
+
+  /** Verifies the open film now (film/verify.ts), its review and export drawn on the Studio's stages, and tells the window. */
+  async function verifyOpenFilm(state: NonNullable<typeof open>, loop: boolean) {
+    const dir = state.project.path;
+    const signal = working?.signal ?? new AbortController().signal;
+    const built = async () => {
+      if (open !== state || !state.watcher) throw new Error('The project was closed.');
+      const before = state.build?.version;
+      // A build that fails rejects once the reporter has heard its errors: that result is the one to verify.
+      await state.watcher.rebuild().catch((error) => {
+        if (state.build?.version === before) throw error;
+      });
+      return { result: state.build!, inputs: state.inputs };
+    };
+    const result = await verifyFilm(
+      {
+        dir,
+        engine: app.getVersion(),
+        build: built,
+        review: (build) => reviewBuild(build, openStage, signal, { bundle: join(buildDir(dir), `film-${build.version}.js`), dir }),
+        open: openStage,
+        // The film's start alone, without its sounds: the smoke test is of the picture as an export draws and encodes it.
+        exportSmoke: (version, file, seconds) =>
+          exportFrames(dir, version, file, () => {}, signal, async (v) => {
+            const stage = await openStage(v);
+            return { ...stage, film: { ...stage.film, seconds: Math.min(seconds, stage.film.seconds), sounds: [], narration: [] } };
+          }, ffmpegPath()),
+      },
+      loop,
+    );
+    if (open === state && state.build) {
+      state.build = { ...state.build, verification: result.verification };
+      send(EVENTS.build, state.build);
+    }
+    return result;
   }
 
   function requireOpen(): NonNullable<typeof open> {
@@ -734,6 +794,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         return state.build!;
       },
       stage: (version) => openStage(version),
+      verifyFilm: (loop) => verifyOpenFilm(state, loop),
       searchMotions: (words) => searchMotions(words),
       useMotion: async (id) => {
         const taken = await useMotion(dir, id);

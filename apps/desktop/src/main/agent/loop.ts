@@ -176,6 +176,8 @@ export function summary(name: string, input: unknown): string {
       return `Editing ${String(i.path)}`;
     case 'check':
       return 'Checking the film';
+    case 'verify_film':
+      return 'Verifying the film';
     case 'still':
       return typeof i.time === 'number' ? `Looking at ${i.time.toFixed(1)} s` : 'Looking at a still';
     case 'search_motions':

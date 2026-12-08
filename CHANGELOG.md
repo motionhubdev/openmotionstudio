@@ -3,6 +3,21 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — The agent verifies the film after its last edit
+
+- **What:**
+  - Every agent, the built-in one and the coding agents you connect, now has a `verify_film` tool, the final gate after its last edit:
+    - the export's review, in which frames drawn again out of order must match;
+    - with `loop`, the film's first frame compared with the frame at its end, failing with the difference;
+    - for a film with three.js or a `.glb` model, its first second exported to an MP4.
+  - The result is kept in `.oms/verified.json` against a digest of every file the film imports and plays. Any later edit, a re-exported model for example, makes it stale, and so does an edit made while it runs. Reopening the project keeps a result that still matches.
+  - The review panel says whether the film is verified, stale or not verified.
+  - The agent is asked to end by saying what it did, which checks passed and whether an MP4 was exported.
+- **Why:** A fast `check` followed by more edits was reported as a final check that had passed. Nothing compared a loop's ends or exported a live 3D film before calling it done.
+- **Breaking:** None.
+- **Upgrade:** Nothing. A project has no verification until its agent runs `verify_film`.
+- **Refs:** ADR 0043, `docs/tech/blender-and-live-3d.md`, `docs/tech/architecture.md`, `plugins/skill/film/SKILL.md`, `apps/desktop/src/main/film/verify.ts`, `apps/desktop/src/main/agent/tools.ts`, `apps/desktop/src/main/workspace.ts`, `apps/desktop/src/renderer/src/review-panel.tsx`.
+
 ## 2026-12-08 — A Blender render is a job you can watch and stop
 
 - **What:** With MCP for Blender on, the agent renders an animation in your Blender with the Studio's new `render_start`, `render_status` and `render_cancel` tools, instead of one long script and a shell that waits:

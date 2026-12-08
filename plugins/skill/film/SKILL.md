@@ -79,7 +79,8 @@ import {Heading} from './motions/@motionhub/plumb-line/react/parts/heading.tsx';
 4. Plan the scenes in a few lines by what changes: for each, what the viewer should see change (a thing moving, growing, splitting, becoming another), what it carries over from the scene before, which lines it holds, how long, and in which layers. A line is not a scene: a sentence made a title card over moving decoration is a slide, not a film.
 5. Write the film. Then `check` it: it builds the film, draws each scene, and reports any error, or the scenes with their layers and lines.
 6. Look at your own work with `still` at the moments that matter (each scene's busiest moment, its transitions, the end). Fix what is wrong: overlaps, text off the frame, empty space nobody meant, motion that ends before it is read. Look again after fixing. Ask of your stills, with the captions covered: does the picture still say what the lines say?
-7. End with a short reply: what the film shows now, and what the person might want changed. Do not paste code into the reply.
+7. After your last edit, run `verify_film`, the final gate (`check` is the fast one): it runs the export's review, with `loop: true` compares a looping film's end with its start, and for a film with three.js or a `.glb` exports its first second to an MP4. An edit after it, or during it, leaves the film unverified: verify again. A plan with every step done is not a pass.
+8. End with a short reply: what the film shows now, what you did, which checks passed (or that `verify_film` did not pass, and why), whether an MP4 was exported, and what the person might want changed. Do not paste code into the reply.
 
 When a choice is the person's and guessing would waste their time (a direction among a few, a fact only they know),
 ask with `ask_person`: one short question, up to four answers, the one you recommend first. It ends your turn.

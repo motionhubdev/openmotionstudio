@@ -91,8 +91,9 @@ it('keeps projects, build events and cleanup with the window that opened them', 
   await Promise.all([first.state.open(projectAt(a)), second.state.open(projectAt(b))]);
   expect(first.state.previewSource()).toBe(a);
   expect(second.state.previewSource()).toBe(b);
-  expect(first.window.webContents.send).toHaveBeenCalledExactlyOnceWith(EVENTS.build, { ok: true, version: 1, errors: [] });
-  expect(second.window.webContents.send).toHaveBeenCalledExactlyOnceWith(EVENTS.build, { ok: true, version: 1, errors: [] });
+  // A build is told once, with where its final verification stands, measured after the build.
+  await vi.waitFor(() => expect(first.window.webContents.send).toHaveBeenCalledExactlyOnceWith(EVENTS.build, { ok: true, version: 1, errors: [], verification: 'unverified' }));
+  await vi.waitFor(() => expect(second.window.webContents.send).toHaveBeenCalledExactlyOnceWith(EVENTS.build, { ok: true, version: 1, errors: [], verification: 'unverified' }));
   await first.state.close();
   expect(mocks.watchers.find((w) => w.dir === a).dispose).toHaveBeenCalledOnce();
   expect(mocks.watchers.find((w) => w.dir === b).dispose).not.toHaveBeenCalled();
