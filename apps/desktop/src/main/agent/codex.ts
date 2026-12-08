@@ -12,7 +12,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import type { AgentChoice, AgentEvent, AgentModel, Approval, ApprovalAnswer } from '../../shared/api';
 import { moment, question, summary } from './loop';
 import { NO_TOKENS, type Spent, addSpent, codexTokens } from '../usage';
-import { type Launch, agentEnv } from './harness';
+import { type Launch, type Opening, type OutsideSession, agentEnv, relayedServers } from './harness';
 import { type Params, Refused, RpcChild } from './rpc';
 import { STUDIO_TOOLS } from './studio-mcp';
 
@@ -442,4 +442,56 @@ export async function codexTurn(
   }
   if (signal.aborted && !notice) notice = { text: 'Stopped.', error: false };
   return { ok: !notice?.error && !signal.aborted, notice, spent: { ...spent, model: choice.model } };
+}
+
+/**
+ * Codex for one project (OutsideSession): its app-server, started on the project's first message, and the project's
+ * thread, opened before each turn with the person's MCP servers of the moment and run on the model and effort chosen
+ * from their settings, their own Codex configuration (`config/read`) and the models Codex lists.
+ */
+export class CodexAdapter implements OutsideSession {
+  readonly caps = { steer: false };
+  /** The app-server, once started: the Studio asks it whether the person is signed in, and signs them in through it. */
+  server?: AppServer;
+  private opened?: { thread: string; choice: { model: string; effort?: string }; relayed: string[] };
+
+  constructor(
+    private readonly launch: Launch,
+    private readonly dir: string,
+    private readonly version: string,
+    private readonly place: (path: string) => Place,
+    /** The models Codex offers, which the workspace asks once while the app runs. */
+    private readonly models: (server: AppServer) => Promise<AgentModel[]>,
+  ) {}
+
+  async open(opening: Opening): Promise<string> {
+    this.server ??= await startCodex(this.launch, this.dir, this.version);
+    const server = this.server;
+    const relayed = relayedServers(opening.relayed);
+    const thread = await openThread(server, this.dir, await opening.skill(false), opening.studioUrl, opening.thread, relayed);
+    const [read, models] = await Promise.all([
+      server.request<{ config: Parameters<typeof codexChoice>[1] }>('config/read', { cwd: this.dir }),
+      this.models(server),
+    ]);
+    this.opened = { thread, choice: codexChoice(opening.settings, read.config, models), relayed };
+    return thread;
+  }
+
+  turn(
+    content: Block[],
+    emit: (event: AgentEvent) => void,
+    signal: AbortSignal,
+    ask: (approval: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>,
+  ): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
+    const { thread, choice, relayed } = this.opened!;
+    return codexTurn(this.server!, thread, codexInput(content), choice, emit, signal, ask, this.place, relayed);
+  }
+
+  steer(): boolean {
+    return false;
+  }
+
+  close(): void {
+    this.server?.close();
+  }
 }

@@ -11,9 +11,15 @@ import { ProjectHistory } from '../history';
 // here, through the Studio's tools as the real one reaches them.
 const mocks = vi.hoisted(() => ({
   root: '',
-  tools: null as null | { useMotion(id: string): Promise<{ id: string; path: string }> },
+  tools: null as null | { useMotion(id: string): Promise<{ id: string; path: string }>; saveMedia?: unknown },
   turn: async (_dir: string) => {},
   outcome: { ok: true } as { ok: boolean; notice?: { text: string; error: boolean } },
+  /** Whether the agent takes a message mid-turn, and the messages it was steered with. */
+  steer: false,
+  steered: [] as unknown[],
+  /** A card the agent puts to the person during its turn, and the answer it got. */
+  asking: null as null | { title: string; detail: string },
+  answered: [] as string[],
 }));
 vi.mock('electron', () => ({
   app: { getPath: () => mocks.root, getVersion: () => '0.0.0' },
@@ -40,14 +46,23 @@ vi.mock('../agent/studio-mcp', () => ({
 }));
 vi.mock('../agent/codex', async (original) => ({
   ...(await original<typeof import('../agent/codex')>()),
-  startCodex: vi.fn(async () => ({ request: vi.fn(async () => ({ config: {} })), close: vi.fn() })),
-  openThread: vi.fn(async () => 'thread'),
-  codexModels: vi.fn(async () => []),
-  codexChoice: vi.fn(() => ({})),
-  codexTurn: vi.fn(async (_codex, _thread, _input, _choice, _emit, _signal, _ask, place: (path: string) => string) => {
-    await mocks.turn(place('.'));
-    return { ...mocks.outcome, spent: { tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 }, calls: 1 } };
-  }),
+  CodexAdapter: class {
+    readonly caps = { steer: mocks.steer };
+    constructor(_launch: unknown, _dir: string, _version: string, private readonly place: (path: string) => string) {}
+    async open() {
+      return 'thread';
+    }
+    async turn(_content: unknown, _emit: unknown, _signal: unknown, ask: (asked: { title: string; detail: string }) => Promise<string>) {
+      if (mocks.asking) mocks.answered.push(await ask(mocks.asking));
+      await mocks.turn(this.place('.'));
+      return { ...mocks.outcome, spent: { tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 }, calls: 1 } };
+    }
+    steer(content: unknown) {
+      mocks.steered.push(content);
+      return true;
+    }
+    close() {}
+  },
 }));
 // Taking a motion writes it as @motionhub/cli does, without the network.
 vi.mock('../motions', async (original) => ({
@@ -79,6 +94,10 @@ afterEach(async () => {
   await Promise.all(workspaces.splice(0).map((w) => w.close()));
   mocks.turn = async () => {};
   mocks.outcome = { ok: true };
+  mocks.steer = false;
+  mocks.steered = [];
+  mocks.asking = null;
+  mocks.answered = [];
   vi.restoreAllMocks();
 });
 
@@ -136,4 +155,58 @@ it('still reports a turn the agent failed as failed, finished once', async () =>
   expect(more).toEqual([]);
   expect(end).toMatchObject({ notice: { text: 'Codex lost its connection.', error: true } });
   expect(end!.unsaved).toBeUndefined();
+});
+
+it.each([
+  { steer: true, taken: true },
+  { steer: false, taken: false },
+])('steers the running turn only where the agent says it can (caps.steer: $steer)', async ({ steer, taken }) => {
+  const window = windowStub();
+  const state = createWorkspace(window as never, vi.fn());
+  workspaces.push(state);
+  await state.open(projectAt(project));
+  mocks.steer = steer;
+  let release!: () => void;
+  let running!: () => void;
+  const started = new Promise<void>((done) => (running = done));
+  mocks.turn = () => {
+    running();
+    return new Promise<void>((done) => (release = done));
+  };
+  const sent = state.handlers.get(CHANNELS.sendMessage)!({} as never, 'Make it blue', [], [], 1);
+  await started;
+  expect(await state.handlers.get(CHANNELS.steerAgent)!({} as never, ' and red ')).toBe(taken);
+  expect(mocks.steered).toEqual(taken ? [[{ type: 'text', text: 'and red' }]] : []);
+  release();
+  expect(await sent).toEqual({ ok: true });
+  // A message taken in is the person's, in the conversation as it is kept.
+  const kept: { kind: string; text?: string }[] = JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8')).items;
+  const turn = kept.slice(kept.findLastIndex((item) => item.kind === 'user' && item.text === 'Make it blue'));
+  expect(turn.some((item) => item.kind === 'user' && item.text === 'and red')).toBe(taken);
+});
+
+it.each(['once', 'deny'] as const)("puts an outside agent's card to the person and gives the agent their answer (%s)", async (answer) => {
+  const window = windowStub();
+  const state = createWorkspace(window as never, vi.fn());
+  workspaces.push(state);
+  await state.open(projectAt(project));
+  mocks.asking = { title: 'Run a command', detail: 'npm install' };
+  const sent = state.handlers.get(CHANNELS.sendMessage)!({} as never, 'Install it', [], [], 1);
+  const agentEvents = () => window.webContents.send.mock.calls.filter(([channel]) => channel === EVENTS.agent).map(([, event]) => event as AgentEvent);
+  await vi.waitFor(() => expect(agentEvents().some((e) => e.type === 'approval')).toBe(true));
+  const card = agentEvents().find((e): e is Extract<AgentEvent, { type: 'approval' }> => e.type === 'approval')!;
+  expect(card.approval).toMatchObject({ title: 'Run a command', detail: 'npm install' });
+  await state.handlers.get(CHANNELS.answerApproval)!({} as never, card.approval.id, answer);
+  expect(await sent).toEqual({ ok: true });
+  expect(mocks.answered).toEqual([answer]);
+  expect(agentEvents()).toContainEqual({ type: 'approval-done', id: card.approval.id, answer });
+});
+
+it("gives the Studio's MCP server for an outside agent save_media, for what the person's servers link to", async () => {
+  const state = createWorkspace(windowStub() as never, vi.fn());
+  workspaces.push(state);
+  await state.open(projectAt(project));
+  mocks.tools = null;
+  expect(await state.handlers.get(CHANNELS.sendMessage)!({} as never, 'Keep that picture', [], [], 1)).toEqual({ ok: true });
+  expect(mocks.tools!.saveMedia).toBeTypeOf('function');
 });

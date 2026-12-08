@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-07
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-08
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -64,6 +64,7 @@ apps/desktop/
                        text past the frame's edge and faces never loaded are found
     agent/
       loop.ts          one turn: call the model, run the tools it asks for, until it ends its turn
+      builtin.ts       the loop as an AgentSession (below), made for each turn with the conversation of .oms/session.json
       model.ts         a call to the model: a Messages server through the official SDK, or Chat Completions
       openai.ts        the Chat Completions translation, to and from the Messages shape
       tools.ts         what the agent may do to the project
@@ -426,6 +427,19 @@ Code's stream-json, Codex's app-server, or ACP. Everything the person sees of th
 references, the agent's words, its tool calls folded into lines, the turn's changes and its undo, its questions; what
 changes is who runs the loop.
 
+Every agent, the built-in one too, runs behind one interface, `AgentSession` in `harness.ts`, with one adapter each in
+its own module: `BuiltInAdapter` (`builtin.ts`), `ClaudeAdapter` (`claude.ts`), `CodexAdapter` (`codex.ts`) and
+`AcpAdapter` (`acp.ts`). A session runs a turn into the panel's events and returns `{ ok, notice?, spent }`, takes a
+message mid-turn through `steer` where its `AgentCaps` say `steer` (Claude Code alone today), and closes. The person's
+own agent's adapter (`OutsideSession`) also opens or resumes the project's native session before each turn, with an
+`Opening`: the thread `.oms/agent.json` keeps, the skill, the Studio's MCP address, the relayed servers and the
+person's settings; what it does on a new session, a resume, a changed setting or MCP set and an exit is its own. The
+workspace keeps one such session per open project, ended when the project closes or changes agent, and ends every
+turn, whichever agent ran it, in `finishTurn`: the checkpoint, motionhub's files put back, the usage log, the `end`
+event, the notification and the panel's items saved. The built-in agent's turn keeps a path of its own up to the
+session: it writes through the Studio's tools in-process, recorded as it writes, keeps its conversation as the
+protocol's messages, and offers the person's MCP tools to the model directly, with no Studio MCP server.
+
 ```
 src/main/agent/
   claude.ts          Claude Code: `claude -p` with stream-json in and out, one process per open project, its
@@ -437,9 +451,10 @@ src/main/agent/
   acp.ts             an ACP agent (`kimi acp`, `agy acp`, `gemini --acp`): its session, the Studio's file service,
                      its updates translated into AgentEvent and its permission requests into answers or cards
   rpc.ts             a JSON-RPC child over stdio, one message a line: Codex's app-server and every ACP agent
-  harness.ts         finding each agent where its plugin says its vendor installs it (a program, or an npm install's
-                     script and the node beside it), its version against the plugin's, Claude Code's sign-in, and
-                     the folders an agent's own settings trust
+  harness.ts         AgentSession, the interface every agent's adapter implements; finding each agent where its
+                     plugin says its vendor installs it (a program, or an npm install's script and the node beside
+                     it), its version against the plugin's, Claude Code's sign-in, and the folders an agent's own
+                     settings trust
   studio-mcp.ts      the MCP server one session reaches: check, still, search_motions, use_motion, ask_person,
                      over streamable HTTP on 127.0.0.1 at a random port behind a secret path, refusing any request
                      with an Origin, gone when the session ends; and at /<id> beside it each of the person's MCP

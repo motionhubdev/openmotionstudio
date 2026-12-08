@@ -1,6 +1,6 @@
 # The agent harness
 
-> **Status:** Plan · **Updated:** 2026-12-07
+> **Status:** Plan · **Updated:** 2026-12-08
 
 How every agent the Studio drives (its built-in agent and the person's own coding agents) runs behind one turn
 pipeline with the same habits, while each keeps what it does best, and the order in which that is built.
@@ -43,10 +43,10 @@ work from #102 is [Blender and live 3D](blender-and-live-3d.md).
 | Compaction | none | native | native | the agent's own |
 | Person's configuration | none read | off (`--setting-sources ''`, `--strict-mcp-config`) | MCP, apps and plugins off; global instructions and skills still apply | the agent's own files apply; trust files noticed |
 
-- Each of the two turn paths in `workspace.ts` (the built-in `sendMessage` handler and `outsideTurn`) wires its own
-  checkpoint, motionhub put-back, usage log, `end` event and notification; a History failure turns a finished outside
-  turn into a failed one.
-- Steer is gated on `protocol !== 'claude-stream'`, not on what the agent can do.
+- Every agent runs behind `AgentSession` (`harness.ts`), one adapter each: `builtin.ts`, `claude.ts`, `codex.ts`,
+  `acp.ts`. The workspace keeps one session per open project, and both turn paths (the built-in `sendMessage` handler
+  and `outsideTurn`) end in `finishTurn`, where a finished turn stays finished whatever fails after it.
+- Steer is asked of the session's `caps.steer`, true for Claude Code alone.
 - The built-in agent keeps every still in `.oms/session.json` and sends it in every request.
 
 ## Target design
@@ -141,9 +141,24 @@ ACP reopen, `AGENTS.md`, the built-in shell, Claude Code's `Bash`.
 
 ### Phase 2: M1, after phase 1
 
-`AgentSession` with four adapters over today's code, `finishTurn` as the pipeline's end, steer on `caps.steer`.
+Built: `AgentSession`, `AgentCaps` (`steer` alone) and `TurnOutcome` in `harness.ts`, with four adapters moved from
+`workspace.ts` into each agent's module: `BuiltInAdapter` (`builtin.ts`, beside the loop), `ClaudeAdapter`,
+`CodexAdapter` and `AcpAdapter`. The three outside adapters also implement `OutsideSession.open(opening)`, which opens
+or resumes the native session before a turn as the workspace did: Claude Code started again, resumed, on a changed
+setting, skill or relayed set; ACP reopened on a changed MCP set, with its notice; Codex's `config/read` and model
+list. The workspace keeps one `session` per project in place of `claude`, `codex` and `acp`, both turn paths end in
+`finishTurn`, which now works out the turn's usage from the session's `spent`, and `steerAgent` asks `caps.steer`.
+The Studio's tools are built once (`studioTools`) for both paths.
+
+The two turn paths stay two: the built-in agent writes through the Studio's tools in-process, each write recorded as
+it happens, keeps its conversation as the protocol's messages in `.oms/session.json` and offers the person's MCP tools
+to the model itself, while an outside agent needs the Studio's MCP server, its session opened, the project's files
+noted before the turn and its panel items kept. One path would branch on each of these lines. For the same reason the
+built-in adapter is made for each turn with that turn's conversation and tools, and has no `open`; when the built-in
+agent gains steer (phase 3) it is kept for the project as the others are.
+
 Recorded protocol lines per agent as test fixtures (a plain turn, a question with trailing text, an approval allowed
-and denied, Stop mid-tool). Nothing on disk or on screen changes.
+and denied, Stop mid-tool) are written on their own branches, one per agent. Nothing on disk or on screen changed.
 
 ### Phase 3: M2 and the built-in agent's gains, after M1, in parallel
 

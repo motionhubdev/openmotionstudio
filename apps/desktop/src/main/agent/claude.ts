@@ -13,8 +13,10 @@ import { randomUUID } from 'node:crypto';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { AgentChoice, AgentEvent, NoticeNeed } from '../../shared/api';
 import type { Approval, ApprovalAnswer } from '../../shared/api';
+import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
 import type { Place } from './codex';
-import { type Launch, claudeEnv } from './harness';
+import { type Launch, type Opening, type OutsideSession, AgentProblem, claudeEnv, claudeSignedIn, relayedServers } from './harness';
+import { protectedPaths } from './shell';
 import { moment, question, summary } from './loop';
 import { NO_TOKENS, type Spent, addSpent, claudeResult } from '../usage';
 import { PERMISSION_PATH } from './studio-mcp';
@@ -220,6 +222,66 @@ export class ClaudeSession {
 
 /** A new session id for a project's first message to Claude Code. */
 export const newClaudeSession = () => randomUUID();
+
+/**
+ * Claude Code for one project (OutsideSession): its `claude -p` process, started on the project's first message and
+ * started again, resumed, for the next message once it ended (Stop, or its own exit) or once what it was started with
+ * changed: the person's settings, the servers relayed to it, or the skill (the project's AGENTS.md, say).
+ */
+export class ClaudeAdapter implements OutsideSession {
+  readonly caps = { steer: true };
+  private session?: ClaudeSession;
+  /** What the running process was started with. */
+  private startedWith?: string;
+  /** The process the opened turn runs on. */
+  private opened?: ClaudeSession;
+
+  constructor(
+    private readonly plugin: AgentManifest,
+    private readonly launch: Launch,
+    private readonly dir: string,
+  ) {}
+
+  async open(opening: Opening): Promise<string | undefined> {
+    if (!(await claudeSignedIn(this.launch))) throw new AgentProblem(`${this.plugin.name} is not signed in. Run \`${this.plugin.signIn}\` in a terminal, then send again.`, 'sign-in');
+    // The servers and skill it is given are fixed when it starts, as its settings are: any changing (the project's
+    // AGENTS.md, say) starts it again, resumed. Claude Code reads only CLAUDE.md, and with no setting sources not that.
+    const skill = await opening.skill(true);
+    const relayed = relayedServers(opening.relayed);
+    const startedWith = JSON.stringify({ settings: opening.settings, relayed, skill });
+    if (this.session && this.startedWith !== startedWith) {
+      this.session.close();
+      this.session = undefined;
+    }
+    let thread = opening.thread;
+    if (!this.session) {
+      const resume = !!thread;
+      thread ??= newClaudeSession();
+      // Its commands write none of what the Studio keeps: the same folders the built-in agent's shell protects.
+      const session = new ClaudeSession(this.launch, this.dir, claudeArgs(skill, opening.studioUrl, { id: thread, resume }, opening.settings, relayed, await protectedPaths(this.dir)));
+      this.session = session;
+      this.startedWith = startedWith;
+      void session.ended.then(() => {
+        if (this.session === session) this.session = undefined;
+      });
+    }
+    this.opened = this.session;
+    return thread;
+  }
+
+  /** Its leave is asked through the Studio's permission tool (ADR 0038), not through `ask`. */
+  turn(content: Block[], emit: (event: AgentEvent) => void, signal: AbortSignal): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
+    return this.opened!.turn(content, emit, signal);
+  }
+
+  steer(content: Block[]): boolean {
+    return this.session?.steer(content) ?? false;
+  }
+
+  close(): void {
+    this.session?.close();
+  }
+}
 
 /** Where a turn's translation is: whether text has been said, and each tool call's Studio name by its id. */
 export interface ClaudeReading {

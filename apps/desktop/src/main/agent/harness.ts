@@ -2,14 +2,17 @@
 // installer puts it, which version the Studio was tested with and which protocol it speaks. The Studio looks only in
 // those places, never in a project or along PATH, and never reads the person's sign-in itself: Codex says whether it
 // is signed in through its app-server (codex.ts), Claude Code through `claude auth status`, and an ACP agent by
-// answering, or by failing, a turn (acp.ts).
+// answering, or by failing, a turn (acp.ts). Every agent, the built-in one too, runs behind AgentSession, one adapter
+// each in its own module (builtin.ts, claude.ts, codex.ts, acp.ts).
 
 import { execFile } from 'node:child_process';
 import { access, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
+import type Anthropic from '@anthropic-ai/sdk';
 import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
-import type { HarnessState, NoticeNeed } from '../../shared/api';
+import type { AgentChoice, AgentEvent, Approval, ApprovalAnswer, HarnessState, Notice, NoticeNeed } from '../../shared/api';
+import type { Spent } from '../usage';
 
 /** Why an agent cannot take a message, with what the person needs to do about it. */
 export class AgentProblem extends Error {
@@ -26,6 +29,68 @@ export interface Launch {
   command: string;
   prefix: string[];
 }
+
+/** What the Studio branches on about an agent's session. A field is added only when a caller needs it. */
+export interface AgentCaps {
+  /** It takes the person's message while a turn runs. */
+  steer: boolean;
+}
+
+/** How an agent's turn ended, and what it took. */
+export interface TurnOutcome {
+  ok: boolean;
+  notice?: Notice;
+  spent: Spent;
+}
+
+/**
+ * One agent as the Studio drives it, for one project: its turns, run one at a time into the panel's events, the
+ * person's message taken mid-turn where `caps.steer` says it can be, and the agent ended. The workspace finishes every
+ * turn the same way (`finishTurn`), whichever agent ran it.
+ */
+export interface AgentSession {
+  readonly caps: AgentCaps;
+  /**
+   * Runs one turn: the person's message in, the agent's work out through `emit`, cards put to the person through
+   * `ask`. Stopping is `signal`. Never throws: a failure ends the turn with a notice.
+   */
+  turn(
+    content: Anthropic.Beta.BetaContentBlockParam[],
+    emit: (event: AgentEvent) => void,
+    signal: AbortSignal,
+    ask: (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>,
+  ): Promise<TurnOutcome>;
+  /** Sends the person's message into the running turn; false when it cannot, so the message waits for the next. */
+  steer(content: Anthropic.Beta.BetaContentBlockParam[]): boolean;
+  close(): void;
+}
+
+/** What the person's own agent's session is opened with before a turn. */
+export interface Opening {
+  /** The project's native session as `.oms/agent.json` keeps it; none for a new conversation. */
+  thread?: string;
+  /** The film's skill, with the project's AGENTS.md after it for an agent that reads none itself (ADR 0026). */
+  skill(withProject: boolean): Promise<string>;
+  /** The Studio's MCP server for the session (studio-mcp.ts). */
+  studioUrl: string;
+  /** The tools of the person's MCP servers turned on, relayed through the Studio's server (ADR 0032). */
+  relayed: { server: string; tool: string }[];
+  /** The person's model and effort for the agent. */
+  settings: AgentChoice;
+  /** The panel, for what opening has to tell the person. */
+  emit(event: AgentEvent): void;
+}
+
+/**
+ * The person's own coding agent (ADR 0008): a session the agent keeps itself, opened or resumed before each turn with
+ * the Studio's settings. Opening says which native session it is in, for `.oms/agent.json`.
+ */
+export interface OutsideSession extends AgentSession {
+  open(opening: Opening): Promise<string | undefined>;
+}
+
+/** The person's MCP servers a turn relays, each once. */
+export const relayedServers = (relayed: Opening['relayed']): string[] => [...new Set(relayed.map((t) => t.server))];
 
 /** An environment variable by its name, as Windows reads them: in any case. */
 function variable(env: NodeJS.ProcessEnv, name: string): string | undefined {
