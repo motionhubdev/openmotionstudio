@@ -13,10 +13,9 @@ import { constants } from 'node:fs';
 import { copyFile, link, lstat, mkdir, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { CallToolResult } from '@modelcontextprotocol/client';
-import type { AgentEvent, Approval, ApprovalAnswer } from '../shared/api';
+import { type AgentEvent, type Approval, type ApprovalAnswer, MANAGED_DIR } from '../shared/api';
 import { BLENDER } from './blender';
 import { howToUse } from './media';
-import { STATE_DIR } from './project';
 import SCRIPT from './blender-render.py?raw';
 
 
@@ -40,7 +39,6 @@ const LOG_BYTES = 64 * 1024;
 /** The job records a project keeps, newest first. */
 export const KEPT_RECORDS = 20;
 
-const JOBS = 'jobs';
 const RECORD = 'job.json';
 const LOG = 'log.txt';
 const FRAMES = 'frames';
@@ -165,7 +163,8 @@ export async function wholePng(file: string): Promise<boolean> {
   return bytes.length > 20 && bytes.subarray(0, 8).equals(signature) && bytes.subarray(bytes.length - 8, bytes.length - 4).toString('latin1') === 'IEND';
 }
 
-const jobsDir = (dir: string) => join(dir, STATE_DIR, JOBS);
+/** The jobs' folder, the one the code view folds away as managed (`MANAGED_DIR`). */
+const jobsDir = (dir: string) => join(dir, ...MANAGED_DIR.split('/'));
 const framePath = (folder: string, index: number) => join(folder, FRAMES, `${String(index).padStart(6, '0')}.png`);
 const isId = (id: string) => /^[0-9a-f]{8}$/.test(id);
 
@@ -338,7 +337,7 @@ export class RenderJobs {
     let held: HeldBlender | undefined;
     try {
       // Before the card: a person who approves must not see the job fail at once for a folder it cannot write.
-      await writable(join(folder, FRAMES), `.oms/${JOBS}/ in the project`);
+      await writable(join(folder, FRAMES), `${MANAGED_DIR} in the project`);
       await writable(join(this.dir, 'media'), 'media/ in the project');
       // Blender for this project: another project's hold refuses it, and nothing is written to Blender before the
       // person approves the render; what the card says is read from the project's scene as it stands.

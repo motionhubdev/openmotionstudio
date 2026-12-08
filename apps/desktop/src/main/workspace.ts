@@ -61,7 +61,7 @@ import { pluginInstalls } from './plugins/installs';
 import { EXAMPLES } from './examples';
 import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
-import { projectFileToOpen, projectFiles, readProjectFile } from './files';
+import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { reviewBuild } from './film/review';
 import { currentVerification, verifyFilm } from './film/verify';
 import { FILM, buildDir, filmSkill, handoff, skillWithProject, startFilm, watchFilm } from './film/film';
@@ -1098,10 +1098,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     });
     handle(CHANNELS.projectFiles, () => projectFiles(requireOpen().project.path));
     handle(CHANNELS.readProjectFile, (_event, path: unknown) => readProjectFile(requireOpen().project.path, path));
-    handle(CHANNELS.openProjectFile, async (_event, path: unknown) => {
-      const error = await shell.openPath(await projectFileToOpen(requireOpen().project.path, path));
-      if (error) throw new Error(error);
-    });
+    handle(CHANNELS.openProjectFile, (_event, path: unknown) => openProjectFile(requireOpen().project.path, path, (full) => shell.openPath(full)));
+    handle(CHANNELS.showProjectFile, async (_event, path: unknown) => shell.showItemInFolder(await projectFileToShow(requireOpen().project.path, path)));
     handle(CHANNELS.renameAsset, async (_event, path: unknown, name: unknown) => {
       const state = requireOpen();
       if (working || exporting) throw new Error('Finish the current task before renaming a file.');

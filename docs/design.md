@@ -351,7 +351,14 @@ window, a window hidden, minimised or closed; going to another application does 
   picture and asks the agent to restyle the film with it (`applyRequest`), keeping its words, scenes, order and timing.
 - **Code** (`code-view.tsx`): the project's files as a tree (folders first; motions/, media/ and voice/ start folded),
   each code file opening across the stage in place of the picture, which keeps its film loaded out of sight, the timeline folding to its head while it is open (and opening again after, unless it was folded before); anything
-  else opens in its own program. The code is read-only, on the panels' paper rather than the stage's ink: its path and
+  else opens in its own program, a `.blend` as Open in Blender, a failure to open it shown above the tree with Show in folder beside it (on
+  Windows a script or a program is never opened, since Windows would run it). A file the
+  Studio recognises carries its Lucide icon and a quiet label at the row's end: Blender source (`.blend`, Shapes),
+  Blender script (a `.py` under blender/, FileCode), 3D model (`.glb`, Box) and Clip (a video, Clapperboard). On hover
+  or focus a row shows its actions as small icon buttons: Add to your message (@, a model or a clip), Open in your
+  editor (a Blender script) and Show in folder (every file). The intermediates the Studio manages in `.oms/jobs/` are
+  folded away; when there are some, a link under the note shows every file, with them, and folds them away again. A
+  person's file is never folded away by its name or extension, `previews/` included. The code is read-only, on the panels' paper rather than the stage's ink: its path and
   line count, Picture (or Esc) back, Add lines (the lines selected, as a reference `film.tsx:3-5` with their text),
   Copy, and Open in your editor; a line under the head says the assistant writes the code. Line numbers stay at the
   left; syntax is coloured by sugar-high in the Studio's own few colours (cobalt keywords, green strings, muted signs

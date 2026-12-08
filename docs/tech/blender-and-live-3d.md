@@ -67,13 +67,20 @@ project/
     verified.json               the last final verification and the content revision it ran on
 ```
 
-Semantics matter more than the folder names:
+Semantics matter more than the folder names. What is built (`fileKind` and `isManaged` in `shared/api.ts`):
 
-- `.blend` is editable source and is never bundled into the film.
-- `.glb` is a generated runtime artifact; its source, export time and freshness can be shown.
-- `.mp4` is a generated clip that follows the existing media and `<Video>` rules.
-- Frame sequences produced by an OMS job live in `.oms/jobs/`, already outside source History and film exports. Only the requested final artifact enters the project.
-- A person-created `previews/` folder is not blindly declared disposable. Generated-cache exclusion applies to managed job output, not an arbitrary directory name.
+- `.blend` is editable source and is never bundled into the film. The Code view labels it **Blender source**.
+- A `.py` under `blender/` is a **Blender script**; a `.py` elsewhere is a plain text file. Both read in the Code view.
+- `.glb` is a **3D model**, a generated runtime artifact; its source, export time and freshness are a next slice.
+- A video (`.mp4`, `.mov`, `.webm`, `.m4v`) is a **Clip**, wherever it is; in `media/` it follows the existing media and
+  `<Video>` rules.
+- Frame sequences produced by an OMS job live in `.oms/jobs/`, already outside source History and film exports. Only
+  the requested final artifact enters the project.
+- **Managed is decided by place, never by name or extension.** `.oms/jobs/` is the one managed folder: the Code view
+  lists it after the person's files (so a render's frames never crowd them out of its 3,000-file listing) and folds it
+  away until the person asks to show every file. A person-created `previews/`, `renders/` or `jobs/` folder, and any
+  `.png` or `.mp4` of theirs, is never folded away. No project declares a generated folder of its own yet: that would be
+  a new project format, added with the first workflow that needs one.
 
 Do not introduce a scene manifest until the first real workflow needs relationships that the artifact metadata cannot hold.
 
@@ -309,13 +316,33 @@ A film that fetches a project file by any other path than its sounds and narrati
 
 The Code view already lists non-text files and opens them through `openProjectFile → shell.openPath`. Reuse that main-process path; do not add another program launcher.
 
-### First slice
+### First slice (built)
 
-- Recognize Blender source, Python scene scripts, GLB models and rendered clips with appropriate labels and icons.
-- Offer **Open in Blender** for `.blend`, using the existing system-associated open and surfacing an association failure.
-- Keep **Open in your editor** for scripts and add the existing reveal/show-in-folder action where available.
-- Fold managed or explicitly generated intermediates by default, with a way to show every project file. Never hide a person's only copy through a blanket extension rule.
-- Let a model or clip be attached as a structured reference for the next agent message.
+The Code view (`code-view.tsx`, `main/files.ts`) reuses the main process's one path to the system's programs,
+`openProjectFile → shell.openPath`, and adds no launcher:
+
+- **Recognised files.** Blender source, Blender script, 3D model and Clip carry a Lucide icon (Shapes, FileCode, Box,
+  Clapperboard) and a quiet label at the row's end, in English through `t()` with their Chinese.
+- **Open in Blender.** A `.blend` row opens through the system association. When none opens it, `openProjectFile`
+  refuses with the system's reason and what to do (`Blender did not open scene.blend: … Install Blender, or make it the
+  program that opens .blend files.`), shown above the tree and translated; another file says `No program opened …`.
+- **Open in your editor** stays for scripts: a Blender script reads in the Code view, whose head keeps the action, and
+  its row offers it too. On Windows, `openProjectFile` never hands the system's opener a file it would run rather than
+  open (the default PATHEXT, the machine's own PATHEXT, and the script hosts: PowerShell, HTA, Python's launcher, Java,
+  installers, shortcuts and the like, `runsWhenOpened`): one click would run an agent's code outside every sandbox. It
+  refuses with why, translated, and the view offers Show in folder beside the message, as it does after any failure
+  to open. **Show in folder** is on every row: a new IPC method, `showProjectFile` (`files:show`), takes
+  a project path through the same check as opening (inside the project, no symbolic link, no dot folder but
+  `.oms/jobs/`) and calls `shell.showItemInFolder`; the only reveal before it was the last export's.
+- **Folding.** `.oms/jobs/` is folded away by default; a link under the note shows every file with the count the Studio
+  manages, and folds them again. The rule is by place only (see Artifact model and folders).
+- **Attach as a reference.** A model or a clip of the person's (not one in `.oms/jobs/`) is added to the next message as
+  an `asset` reference with its project path, as an image from the Assets panel is. Every agent receives it inside the
+  message's `<references>` block as that path, never as bytes; `readReferences` refuses an asset path that is absolute,
+  has a drive letter or a backslash, or leaves the project with `..`.
+
+Not verified here: opening a `.blend` with Blender installed, the failure text each platform's opener gives, and the
+Electron UI run (`pnpm test:ui`), which could not start in a container that runs as root.
 
 ### Next slices
 
@@ -349,7 +376,7 @@ This replaces a growing `style_test1…N.py` collection as the recommended start
 4. **P1 — Real GLB.** Build, serve and load a `.glb` directly; wait for its readiness in still/check/export and fail rather than silently substituting geometry.
 5. **P1 — Long jobs** (built, ADR 0042). Render a short animation with real frame progress, managed intermediates and a final MP4. Stop, explicit Quit, project-scoped job ids and the fresh start after Quit are tested against a fake of the add-on; Kimi's limit bounds `render_status`'s wait rather than shell polling.
 6. **P1 — Final verification** (built: `verify_film`). Run the stronger review after the last edit, compare loop boundaries and complete an MP4 export smoke test. Record the content revision that passed; reopening and editing during verification cannot manufacture a pass.
-7. **P2 — Artifact UI and reusable workflow.** Add the type-aware open/reference actions, then GLB preview/freshness and the parameterized Blender example.
+7. **P2 — Artifact UI and reusable workflow.** The type-aware open/reveal/reference actions and the folding of `.oms/jobs/` are built (File and 3D UI, First slice); GLB preview/freshness and the parameterized Blender example are next.
 
 Every slice runs the repository gate. The slices involving film playback also exercise the desktop preview and `oms` path; a build-only test is not evidence of a rendered 3D frame.
 

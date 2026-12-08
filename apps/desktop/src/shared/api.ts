@@ -456,6 +456,24 @@ export interface ProjectFile {
   text: boolean;
 }
 
+/** What the code view recognises a file as, by its name and where it sits, for its label, icon and actions. */
+export type FileKind = 'blend' | 'script' | 'model' | 'clip';
+/** The managed folder whose intermediates (a render's frames, its log) the Studio writes and folds away by default. */
+export const MANAGED_DIR = '.oms/jobs/';
+/** Whether a project file is a managed intermediate: by where it is, never by its extension, so a person's file never is. */
+export const isManaged = (path: string): boolean => path.startsWith(MANAGED_DIR);
+/** A Blender scene, a Python script under blender/, a GLB model or a video clip; null for any other file. */
+export function fileKind(path: string): FileKind | null {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  if (!name.includes('.')) return null;
+  const extension = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+  if (extension === 'blend') return 'blend';
+  if (extension === 'py' && path.startsWith('blender/')) return 'script';
+  if (extension === 'glb') return 'model';
+  if (REFERENCE_EXTENSIONS.includes(extension)) return 'clip';
+  return null;
+}
+
 /** Whether a reference points at the picture (a scene, a layer or a line), so it holds only for the build it was taken from. */
 export const ofPicture = (ref: Reference): boolean => ref.kind === 'scene' || ref.kind === 'layer' || ref.kind === 'line';
 
@@ -845,12 +863,14 @@ export interface StudioApi {
   openExample(id: string): Promise<Project | null>;
   projectAssets(): Promise<Asset[]>;
   importAssets(): Promise<Asset[]>;
-  /** The open project's files for the code view: everything but its dot folders and node_modules. */
+  /** The open project's files for the code view: everything but its dot folders and node_modules, then the managed .oms/jobs/. */
   projectFiles(): Promise<ProjectFile[]>;
   /** A text file of the open project, as it is on disk now. */
   readProjectFile(path: string): Promise<string>;
-  /** Opens a file of the open project in the program the system opens it with. */
+  /** Opens a file of the open project in the program the system opens it with; refuses with why when none does. */
   openProjectFile(path: string): Promise<void>;
+  /** Shows a file of the open project in the system's file manager. */
+  showProjectFile(path: string): Promise<void>;
   /**
    * Imports files the person dropped on the window. The preload reads each path from the dropped File itself (a File
    * the page made has none), so the renderer never names a path.
@@ -1071,6 +1091,7 @@ export const CHANNELS = {
   projectFiles: 'files:list',
   readProjectFile: 'files:read',
   openProjectFile: 'files:open',
+  showProjectFile: 'files:show',
   importDroppedAssets: 'assets:import-dropped',
   renameAsset: 'assets:rename',
   trashAsset: 'assets:trash',

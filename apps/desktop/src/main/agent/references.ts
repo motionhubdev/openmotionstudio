@@ -9,6 +9,9 @@ export function readReferences(value: unknown): Reference[] {
       throw new Error('Not a reference.');
     // a reference video is named by its id, which study_reference takes
     if (raw.kind === 'reference' && (typeof raw.path !== 'string' || !/^[0-9a-f]{16}$/.test(raw.path))) throw new Error('Not a reference video.');
+    // an asset (an image, a model, a clip) reaches every agent as a path inside the project, never as its bytes
+    if (raw.kind === 'asset' && (typeof raw.path !== 'string' || !raw.path || /^[/\\]|^[a-z]:|\\/i.test(raw.path) || raw.path.split('/').includes('..')))
+      throw new Error('An asset is named by its path in the project.');
     const result: Reference = { kind: raw.kind, label: raw.label.slice(0, 200) };
     for (const key of ['scene', 'layer', 'line', 'path', 'detail', 'source'] as const) {
       if (raw[key] !== undefined) {

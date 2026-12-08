@@ -42,6 +42,7 @@ const api: StudioApi = {
   projectFiles: () => ipcRenderer.invoke(CHANNELS.projectFiles),
   readProjectFile: (path) => ipcRenderer.invoke(CHANNELS.readProjectFile, path),
   openProjectFile: (path) => ipcRenderer.invoke(CHANNELS.openProjectFile, path),
+  showProjectFile: (path) => ipcRenderer.invoke(CHANNELS.showProjectFile, path),
   renameAsset: (path, name) => ipcRenderer.invoke(CHANNELS.renameAsset, path, name),
   trashAsset: (path) => ipcRenderer.invoke(CHANNELS.trashAsset, path),
   importDroppedAssets: (files) =>

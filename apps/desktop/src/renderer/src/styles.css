@@ -4328,6 +4328,36 @@ kbd {
   flex: none;
   color: var(--muted);
 }
+/* A file's row: what it is in a quiet label, and its actions (add to the message, open in the editor, show in its
+   folder) on hover or focus. */
+.code-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.code-kind {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font: 11px var(--font-ui);
+  font-style: normal;
+}
+.code-actions {
+  position: absolute;
+  right: 2px;
+  display: none;
+  gap: 2px;
+  padding-left: 4px;
+  background: var(--s2);
+}
+.code-row:hover .code-actions,
+.code-row:focus-within .code-actions {
+  display: flex;
+}
+.code-actions .icon-button {
+  width: 22px;
+  height: 22px;
+}
 
 .picture.dropping,
 .composer.dropping {
