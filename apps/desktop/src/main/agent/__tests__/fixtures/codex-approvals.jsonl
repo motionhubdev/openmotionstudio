@@ -1,0 +1,30 @@
+// A Codex turn that asks leave four times: a command (allowed once), a command (denied), a file change outside the
+// project (allowed for the session), and a file change into a motion taken from the hub (declined by the Studio
+// without a card). Each request names its item, started before it, whose files the Studio reads for a file change.
+// Not captured: written from codex.ts and the app-server protocol (codex-rs/app-server-protocol, v2) as published, since
+// no Codex binary or account was at hand. A capture from a real Codex should check: the ids Codex gives its own
+// requests; the params of item/commandExecution/requestApproval and item/fileChange/requestApproval (reason, command,
+// grantRoot); that item/started comes before the approval request; and the status of an item that was declined.
+{"studio":{"id":1,"method":"initialize","params":{"clientInfo":{"name":"open-motion-studio","title":"OpenMotionStudio","version":"0.0.0"},"capabilities":{"experimentalApi":false,"requestAttestation":false}}}}
+{"codex":{"id":1,"result":{"userAgent":"open-motion-studio/0.167.0 (Linux 6.8; x86_64) codex_cli_rs"}}}
+{"studio":{"method":"initialized"}}
+{"studio":{"id":2,"method":"turn/start","params":{"threadId":"thr_1","input":[{"type":"text","text":"Add GSAP and the brand styles","text_elements":[]}],"model":"gpt-6.1-sol"}}}
+{"codex":{"id":2,"result":{"turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"codex":{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"codex":{"method":"item/started","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"commandExecution","id":"call_1","command":"npm install gsap","cwd":"/project","processId":null,"status":"inProgress","commandActions":[{"type":"unknown","command":"npm install gsap"}],"aggregatedOutput":null,"exitCode":null,"durationMs":null}}}}
+{"codex":{"id":0,"method":"item/commandExecution/requestApproval","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"call_1","reason":"Install gsap from the npm registry","command":"npm install gsap","cwd":"/project"}}}
+{"studio":{"id":0,"result":{"decision":"accept"}}}
+{"codex":{"method":"item/completed","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"commandExecution","id":"call_1","command":"npm install gsap","cwd":"/project","processId":null,"status":"completed","commandActions":[],"aggregatedOutput":"added 1 package\n","exitCode":0,"durationMs":2100}}}}
+{"codex":{"method":"item/started","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"commandExecution","id":"call_2","command":"rm -rf ~/.cache/fonts","cwd":"/project","processId":null,"status":"inProgress","commandActions":[{"type":"unknown","command":"rm -rf ~/.cache/fonts"}],"aggregatedOutput":null,"exitCode":null,"durationMs":null}}}}
+{"codex":{"id":1,"method":"item/commandExecution/requestApproval","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"call_2","command":"rm -rf ~/.cache/fonts","cwd":"/project"}}}
+{"studio":{"id":1,"result":{"decision":"decline"}}}
+{"codex":{"method":"item/completed","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"commandExecution","id":"call_2","command":"rm -rf ~/.cache/fonts","cwd":"/project","processId":null,"status":"declined","commandActions":[],"aggregatedOutput":null,"exitCode":null,"durationMs":null}}}}
+{"codex":{"method":"item/started","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"fileChange","id":"call_3","changes":[{"path":"/shared/brand.css","kind":{"type":"update","move_path":null},"diff":"+.title { font-weight: 800 }\n"}],"status":"inProgress"}}}}
+{"codex":{"id":2,"method":"item/fileChange/requestApproval","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"call_3","reason":"Shared brand styles","grantRoot":"/shared"}}}
+{"studio":{"id":2,"result":{"decision":"acceptForSession"}}}
+{"codex":{"method":"item/completed","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"fileChange","id":"call_3","changes":[{"path":"/shared/brand.css","kind":{"type":"update","move_path":null},"diff":"+.title { font-weight: 800 }\n"}],"status":"completed"}}}}
+{"codex":{"method":"item/started","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"fileChange","id":"call_4","changes":[{"path":"/project/motions/@hub/look/tokens.json","kind":{"type":"update","move_path":null},"diff":"-\"accent\": \"#f40\"\n+\"accent\": \"#0af\"\n"}],"status":"inProgress"}}}}
+{"codex":{"id":3,"method":"item/fileChange/requestApproval","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"call_4","reason":"Change the motion's accent"}}}
+{"studio":{"id":3,"result":{"decision":"decline"}}}
+{"codex":{"method":"item/completed","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"fileChange","id":"call_4","changes":[{"path":"/project/motions/@hub/look/tokens.json","kind":{"type":"update","move_path":null},"diff":"-\"accent\": \"#f40\"\n+\"accent\": \"#0af\"\n"}],"status":"declined"}}}}
+{"codex":{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"completed","error":null}}}}

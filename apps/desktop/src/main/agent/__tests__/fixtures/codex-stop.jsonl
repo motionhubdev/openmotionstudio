@@ -1,0 +1,18 @@
+// A Codex turn stopped while a command runs: the Studio interrupts the turn, Codex answers and says the turn was
+// interrupted; a late delta after that must reach nothing.
+// Not captured: written from codex.ts and the app-server protocol (codex-rs/app-server-protocol, v2) as published, since
+// no Codex binary or account was at hand. A capture from a real Codex should check: what turn/interrupt answers;
+// whether Codex completes the command it was running (and with which status) before turn/completed, which this
+// transcript leaves out, so the tool has no result from Codex; and that turn/completed says "interrupted".
+{"studio":{"id":1,"method":"initialize","params":{"clientInfo":{"name":"open-motion-studio","title":"OpenMotionStudio","version":"0.0.0"},"capabilities":{"experimentalApi":false,"requestAttestation":false}}}}
+{"codex":{"id":1,"result":{"userAgent":"open-motion-studio/0.167.0 (Linux 6.8; x86_64) codex_cli_rs"}}}
+{"studio":{"method":"initialized"}}
+{"studio":{"id":2,"method":"turn/start","params":{"threadId":"thr_1","input":[{"type":"text","text":"Render a test frame","text_elements":[]}],"model":"gpt-6.1-sol"}}}
+{"codex":{"id":2,"result":{"turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"codex":{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"codex":{"method":"item/started","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"commandExecution","id":"call_1","command":"sleep 30","cwd":"/project","processId":"4242","status":"inProgress","commandActions":[{"type":"unknown","command":"sleep 30"}],"aggregatedOutput":null,"exitCode":null,"durationMs":null}}}}
+{"studio":{"id":3,"method":"turn/interrupt","params":{"threadId":"thr_1","turnId":"turn_1"}}}
+{"codex":{"id":3,"result":{}}}
+{"codex":{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"interrupted","error":null}}}}
+{"pause":50}
+{"codex":{"method":"item/agentMessage/delta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"msg_9","delta":"Too late."}}}
