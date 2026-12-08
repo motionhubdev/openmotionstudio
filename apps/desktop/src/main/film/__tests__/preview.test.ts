@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { filmMayNavigate } from '../preview';
-import { filmPolicy, safePreviewFile, within } from '../serve';
+import { filmFile, filmPolicy, safePreviewFile, within } from '../serve';
 
 vi.mock('electron', () => ({ app: {}, protocol: {} }));
 
@@ -40,6 +40,19 @@ it('keeps checkpoint state and external symlinks out of film code', async () => 
     expect(await safePreviewFile(project, '.GIT/config', true)).toBeNull();
     // the file as resolved: on macOS the temporary directory is itself behind a symlink (/var → /private/var)
     expect(await safePreviewFile(project, 'logo.svg', true)).toBe(await realpath(join(project, 'logo.svg')));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('serves a model the film imports as glTF binary, which three.js may fetch from the film\'s own host', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'oms-preview-'));
+  try {
+    const build = join(root, '.oms', 'build');
+    await mkdir(build, { recursive: true });
+    await writeFile(join(build, 'ship-AB12.glb'), 'glTF');
+    expect(await filmFile(root, build, join(root, 'studio'), '/build/ship-AB12.glb')).toEqual({ body: Buffer.from('glTF'), type: 'model/gltf-binary' });
+    expect(filmPolicy('oms-preview://film')).toContain('connect-src oms-preview://film');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
