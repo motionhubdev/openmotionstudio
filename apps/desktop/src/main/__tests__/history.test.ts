@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs/promises';
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -260,9 +260,14 @@ it("records what a command changed in the turn's one entry, beside the agent's o
   await expect(readFile(join(dir, 'clip.txt'))).rejects.toThrow();
 });
 
+/** Sets a file's times an hour back: written long before any note, as most of a project's files are. */
+const settle = (path: string) => utimes(path, new Date(Date.now() - 3_600_000), new Date(Date.now() - 3_600_000));
+
 it('reads again only the files whose stat changed since an earlier note, and still sees a rewrite of the same size', async () => {
   await writeFile(join(dir, 'a.txt'), 'aaaa');
   await writeFile(join(dir, 'b.txt'), 'bbbb');
+  await settle(join(dir, 'a.txt'));
+  await settle(join(dir, 'b.txt'));
   const before = await noteFiles(dir);
   await writeFile(join(dir, 'a.txt'), 'AAAA');
   const read = vi.spyOn(fs, 'readFile');
@@ -272,4 +277,33 @@ it('reads again only the files whose stat changed since an earlier note, and sti
   expect(reads.some((file) => file.endsWith('a.txt'))).toBe(true);
   expect(reads.some((file) => file.endsWith('b.txt'))).toBe(false);
   expect(changesBetween(before, after).map((c) => [c.path, c.after?.toString()])).toEqual([['a.txt', 'AAAA']]);
+});
+
+it('reads again a file written just before the earlier note, even when its stat is just as that note found it', async () => {
+  // A same-size rewrite within one tick of a coarse clock (Windows's 15.6 ms) leaves the whole stat as it was: here lstat
+  // gives the second note exactly what it gave the first, so only when the file was written can tell.
+  await writeFile(join(dir, 'a.txt'), 'aaaa');
+  await writeFile(join(dir, 'b.txt'), 'bbbb');
+  await settle(join(dir, 'b.txt'));
+  const seen = new Map<string, unknown>();
+  const real = fs.lstat;
+  const lstat = vi.spyOn(fs, 'lstat').mockImplementation((async (path: string, options?: unknown) => {
+    const found = seen.get(String(path)) ?? (await (real as (p: string, o?: unknown) => Promise<unknown>)(path, options));
+    seen.set(String(path), found);
+    return found;
+  }) as typeof fs.lstat);
+  try {
+    const before = await noteFiles(dir);
+    await writeFile(join(dir, 'a.txt'), 'AAAA');
+    const read = vi.spyOn(fs, 'readFile');
+    const after = await noteFiles(dir, false, before);
+    const reads = read.mock.calls.map(([file]) => String(file));
+    read.mockRestore();
+    expect(reads.some((file) => file.endsWith('a.txt'))).toBe(true);
+    // a file written long before the note still keeps its bytes from it
+    expect(reads.some((file) => file.endsWith('b.txt'))).toBe(false);
+    expect(changesBetween(before, after).map((c) => [c.path, c.after?.toString()])).toEqual([['a.txt', 'AAAA']]);
+  } finally {
+    lstat.mockRestore();
+  }
 });

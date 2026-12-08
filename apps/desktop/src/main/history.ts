@@ -75,21 +75,30 @@ const NOTE_MAX_BYTES = 2 * 1024 * 1024;
 /** A project with more files than this is noted no further. */
 const NOTE_MAX_FILES = 5000;
 
-/** Each note's files as lstat found them (size, mtime, inode, ctime, to the nanosecond), so a later note can skip reading what did not change. */
-const stamps = new WeakMap<FileNote, Map<string, string>>();
+/**
+ * Each note's files as lstat found them (size, mtime, inode, ctime, to the nanosecond), so a later note can skip reading
+ * what did not change, and when the note was taken, in ns since the epoch.
+ */
+const stamps = new WeakMap<FileNote, { taken: bigint; files: Map<string, string> }>();
+/**
+ * How long before a note a file must have last been written for its stamp to vouch for it. A file system's clock is
+ * coarse (Windows's ticks about every 15.6 ms, FAT's every 2 s), so a same-size rewrite within one tick of a note keeps
+ * every part of its stamp, and would be missed ("racy git"). A file written this close to the earlier note is read again.
+ */
+const RACY_NS = 2_000_000_000n;
 
 /**
  * A note of the project's files, skipping symbolic links and files over NOTE_MAX_BYTES: by default those an agent may
  * write (as writablePath allows: not `.oms/`, `node_modules/`, `.git/` or a motion from motionhub); with
  * `published`, the motions from motionhub alone (`motions/@*`), which a project never changes. Given an earlier note
- * of the same files, a file whose size, mtime, inode and ctime are as that note found them keeps its bytes from it
- * instead of being read again.
+ * of the same files, a file whose size, mtime, inode and ctime are as that note found them, and that was last written
+ * well before that note was taken (RACY_NS), keeps its bytes from it instead of being read again.
  */
 export async function noteFiles(dir: string, published = false, since?: FileNote): Promise<FileNote> {
   const note: FileNote = new Map();
   const stamped = new Map<string, string>();
   const earlier = since && stamps.get(since);
-  stamps.set(note, stamped);
+  stamps.set(note, { taken: BigInt(Date.now()) * 1_000_000n, files: stamped });
   const walk = async (folder: string): Promise<void> => {
     let entries;
     try {
@@ -112,7 +121,8 @@ export async function noteFiles(dir: string, published = false, since?: FileNote
         const stat = await lstat(full, { bigint: true });
         if (stat.size > NOTE_MAX_BYTES) continue;
         const stamp = `${stat.size}:${stat.mtimeNs}:${stat.ino}:${stat.ctimeNs}`;
-        const kept = earlier?.get(path) === stamp ? since!.get(path) : undefined;
+        const settled = !!earlier && stat.mtimeNs < earlier.taken - RACY_NS;
+        const kept = settled && earlier.files.get(path) === stamp ? since!.get(path) : undefined;
         const bytes = kept ?? (await readFile(full));
         if (bytes.length > NOTE_MAX_BYTES) continue;
         note.set(path, bytes);

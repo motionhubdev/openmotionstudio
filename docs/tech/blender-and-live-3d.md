@@ -1,37 +1,55 @@
 # Blender and live 3D
 
-> **Status:** Plan · **Updated:** 2026-12-08
+> **Status:** Current · **Updated:** 2026-12-08
 
 How a project uses Blender for offline clips and portable live 3D without custom socket clients, disguised model files or unverified completion.
 
 ## Conclusion
 
-Support two first-class paths around the Studio's one film engine:
+Two first-class paths around the Studio's one film engine are built:
 
 ```text
-Blender scene → rendered MP4 → <Video>
-Blender scene → exported GLB → three.js driven by useTime()
+Blender scene → rendered MP4 → <Video>        render_start, a Studio job driven frame by frame (ADR 0042)
+Blender scene → exported GLB → three.js       useAsset, driven by useTime(), verified with verify_film (ADR 0043)
 ```
 
-Blender remains an external modeling and rendering tool; it is not another film engine. The existing MCP for Blender plugin, loopback gateway, three.js pinning and system file opening are the foundations. The work is to connect them reliably, not to build a second 3D editor.
+Blender stays an external modelling and rendering tool, reached only through the person's MCP for Blender; it is not
+another film engine and the Studio never starts it. One project at a time holds Blender, in a scene of its own
+(`blender.ts`). An agent starts a scene from the film skill's example (`blender_example`): a scene script run step by
+step, a beat grid the film shares, a style frame to confirm, a `.glb` export, and a three.js layer that loads it. A
+`.glb` is a film asset that stills, `check`, exports and `verify_film` wait for, never a fallback; the Studio shows it
+in its own viewer and says when its Blender scene is newer. `verify_film` is the final gate after the last edit, kept
+against what the film is made of. `blender-acceptance.test.ts` runs the whole route on one project. How every agent
+runs, plans and recovers is [the agent harness](agent-harness.md).
 
-The immediate correctness work is History scalability and truthful turn finalization. The next vertical slices reconnect an ACP agent when Blender is enabled and import GLB without a renamed extension; observable render jobs, final verification and waiting for a model's readiness are built. How every agent runs, plans and recovers is [the agent harness](agent-harness.md), which also orders this work.
+### Not yet
 
-## What the real production session proved
+- **Resume within a run.** `render_start` continuing a job stopped in this app run from its verified frames.
+- **Model export and still render as jobs**, with their artifacts in `parts/` and `previews/`, on the same record and
+  tools; today the agent runs them through `execute_blender_code` (the example's `style` and `export` steps).
+- **Render again** on an interrupted job's record in the panel.
+- **A video/live comparison** at the same film time, on the reference comparison's conventions.
+- **The Blender connection state beside the artifact**: connected, the bound scene and unsaved work, in the viewer.
+- **HyperFrames waiting and reel GLB inlining** (motionhub): `@motionhub/hyperframes` does not wait for `useAsset`, and
+  a reel on motionhub.dev cannot fetch a `.glb`.
+- **Real-binary verification.** Every Blender, Claude Code and ACP agent path here is tested against fakes written from
+  the vendors' published protocols and sources; a run against the real programs should check what each section lists.
 
-The Liquid Chrome project produced a 23.04-second film, a 384-frame Blender clip and a live three.js version. It is evidence that the route can make a real work, not yet evidence that the route is repeatable.
+## What the real session proved, and what answers it
 
-| Observed result | What it proves | Product gap |
-| --- | --- | --- |
-| OMS connected to Blender and listed its MCP tools, but the running Kimi ACP session did not receive them | The plugin and gateway can connect | ACP receives the MCP list at session opening; mid-session enablement did not reach the current agent |
-| The agent wrote `blender/rpc.py` and sent `execute_code` directly to port 9876 | A capable agent can recover by building its own client | The official permission, media and progress path was bypassed after a general Shell approval |
-| Thirteen style-test scripts and repeated image inspection produced a deliberate visual iteration | The model can perform useful render/critique cycles | Version detection, scene setup and export compatibility were rediscovered in the project rather than provided by a reusable workflow |
-| The 384 PNG frames occupied 818.4 MiB; the turn ended with `Invalid string length`, no checkpoint and a failed status despite the completed film | The rendering itself finished | External-turn History converts many small files to base64 and serializes one aggregate JSON value; a recovery failure can misreport the whole turn |
-| GLB would not build until imported as `liquid-chrome.glb.png` | three.js can render the exported geometry | The film bundler has no GLB loader, type or MIME path |
-| The live version added reflections, bloom, beat waves and camera punches | A time-driven WebGL scene is viable | The asynchronous GLB load has no readiness contract, so a procedural fallback can hide a missing or late model |
-| The last live turn ran `check`, then edited twice more before saying final check had passed | Several final keyframes were inspected | The last modification was not rechecked, no loop boundary pixel comparison ran, and no final OMS MP4 export was recorded |
+The Liquid Chrome project produced a 23.04-second film, a 384-frame Blender clip and a live three.js version. It showed the route can make a real work; the acceptance regression below is how it is shown repeatable.
 
-The 191 frame files individually below History's 2 MiB threshold alone account for 517,771,012 base64 characters before existing history, other changed previews and JSON syntax are counted. This closely matches the observed V8 string-length failure. The implementation must still add a focused regression to prove that path; the evidence is strong enough to prioritize it now.
+| Observed result | What it proved | Gap | Built answer |
+| --- | --- | --- | --- |
+| OMS connected to Blender and listed its MCP tools, but the running Kimi ACP session did not receive them | The plugin and gateway can connect | ACP receives the MCP list at session opening; mid-session enablement did not reach the current agent | ACP reopens with the new MCP set, resumed (Enable Blender in a running agent session) |
+| The agent wrote `blender/rpc.py` and sent `execute_code` directly to port 9876 | A capable agent can recover by building its own client | The official permission, media and progress path was bypassed after a general Shell approval | One project's binding and the gateway's card for Blender Python; the sandboxed shell has no loopback |
+| Thirteen style-test scripts and repeated image inspection produced a deliberate visual iteration | The model can perform useful render/critique cycles | Version detection, scene setup and export compatibility were rediscovered in the project rather than provided by a reusable workflow | `blender_example` (Reusable agent workflow) |
+| The 384 PNG frames occupied 818.4 MiB; the turn ended with `Invalid string length`, no checkpoint and a failed status despite the completed film | The rendering itself finished | External-turn History converts many small files to base64 and serializes one aggregate JSON value; a recovery failure can misreport the whole turn | History as blobs (ADR 0036); a History failure no longer fails the turn |
+| GLB would not build until imported as `liquid-chrome.glb.png` | three.js can render the exported geometry | The film bundler has no GLB loader, type or MIME path | `.glb` is a film asset served as `model/gltf-binary` |
+| The live version added reflections, bloom, beat waves and camera punches | A time-driven WebGL scene is viable | The asynchronous GLB load has no readiness contract, so a procedural fallback can hide a missing or late model | `useAsset`; stills, exports and `verify_film` wait (Readiness and failure) |
+| The last live turn ran `check`, then edited twice more before saying final check had passed | Several final keyframes were inspected | The last modification was not rechecked, no loop boundary pixel comparison ran, and no final OMS MP4 export was recorded | `verify_film` against the content revision (ADR 0043) |
+
+The 191 frame files individually below History's 2 MiB threshold alone account for 517,771,012 base64 characters before existing history, other changed previews and JSON syntax are counted. This closely matches the observed V8 string-length failure. History's own test keeps many large binaries as blobs, with no string holding their contents.
 
 ## Non-goals
 
@@ -45,7 +63,7 @@ The 191 frame files individually below History's 2 MiB threshold alone account f
 
 ## Artifact model and folders
 
-Use a small convention before considering a manifest:
+A small convention, no manifest:
 
 ```text
 project/
@@ -71,7 +89,8 @@ Semantics matter more than the folder names. What is built (`fileKind` and `isMa
 
 - `.blend` is editable source and is never bundled into the film. The Code view labels it **Blender source**.
 - A `.py` under `blender/` is a **Blender script**; a `.py` elsewhere is a plain text file. Both read in the Code view.
-- `.glb` is a **3D model**, a generated runtime artifact; its source, export time and freshness are a next slice.
+- `.glb` is a **3D model**, a generated runtime artifact. Its source is `blender/<its name>.blend` when that exists and
+  Blender's exporter wrote it, else unknown; it is outdated when that scene is newer (File and 3D UI).
 - A video (`.mp4`, `.mov`, `.webm`, `.m4v`) is a **Clip**, wherever it is; in `media/` it follows the existing media and
   `<Video>` rules.
 - Frame sequences produced by an OMS job live in `.oms/jobs/`, already outside source History and film exports. Only
@@ -82,27 +101,20 @@ Semantics matter more than the folder names. What is built (`fileKind` and `isMa
   `.png` or `.mp4` of theirs, is never folded away. No project declares a generated folder of its own yet: that would be
   a new project format, added with the first workflow that needs one.
 
-Do not introduce a scene manifest until the first real workflow needs relationships that the artifact metadata cannot hold.
+A scene manifest waits for the first workflow that needs relationships the convention cannot hold.
 
 ## Enable Blender in a running agent session
 
-The recommended server already exists in `plugins/mcp/blender/oms.json`: a pinned `uvx` package, setup guide, telemetry disabled and `execute_blender_code` asking by default. The missing link is session refresh.
+MCP for Blender is the catalogue's plugin (`plugins/mcp/blender/oms.json`): a pinned `uvx` package, a setup guide,
+telemetry off and `execute_blender_code` asking by default. Turning it on reaches the running conversation: Claude Code
+starts again, resumed, on a changed relayed set; an ACP agent such as Kimi Code is reopened with `session/resume` or
+`session/load` and the new set; Codex opens its thread with the set each turn ([agent harness](agent-harness.md)).
+Kimi Code's 60-second MCP limit is met by the relayed call's job and `wait`, and a render's `render_status` waits within
+it, so a long Blender operation never falls back to a shell loop.
 
-### Reconnect, preserving the conversation
+## Scene ownership and safety
 
-When the enabled server set changes:
-
-- Claude Code already restarts on relevant session settings; keep that behavior.
-- Codex and ACP applied the set from the next session. Before the next turn, compare the relayed server set with the one used to open the current session (under way: `claude/m0-acp-mcp-reopen`).
-- If it changed, restart the ACP process and call `session/resume` or `session/load` with the same session id and the new server list. Preserve the OMS panel and the working context described in Project continuity.
-- If the same native session cannot be reopened, say so and use the agent harness's handoff rather than silently starting with no history.
-- Tell the agent which Blender tools are now available. Do not ask a person to restart an unspecified “MCP client” when the Studio is the client.
-
-Kimi Code's 60-second MCP limit continues to use the existing job plus `wait` path for a relayed call; a render is a Studio job whose `render_status` waits within that limit (Observable Blender jobs). A long Blender operation must not fall back to a general Shell command merely because it takes minutes.
-
-### Scene ownership and safety
-
-Built (`apps/desktop/src/main/blender.ts`). Blender is one stateful program and the Studio's one client of MCP for
+`apps/desktop/src/main/blender.ts`. Blender is one stateful program and the Studio's one client of MCP for
 Blender is shared by every open project, so the main process holds it for **one project at a time**, in memory for the
 app run; nothing is written to the Studio's disk, so it needs no ADR. Every call of the catalogue's MCP for Blender
 (server id `blender`), from the built-in agent or relayed to an outside one, passes through it: the hold is checked
@@ -157,22 +169,20 @@ script uses. The add-on refuses `read_factory_settings` itself (it would disable
 `read_homefile(use_empty=True)` instead. Its socket on 9876 takes `{"type": "execute_code", ...}` from any local
 process, with no token.
 
-Not yet done: a server the person adds by hand that runs the same package is not held (only the catalogue's `blender`
+Limits: a server the person adds by hand that runs the same package is not held (only the catalogue's `blender`
 is); a project has no stable id of its own (none in `.oms/`), so `oms_project` is a digest of its folder and a project
 moved to another folder makes a new scene, leaving its old one; and the add-on's answers were taken from its source,
 not a running Blender.
 
 ## First-class GLB assets
 
-### Build and serving
-
-Add `.glb` to the film's file-loader assets with a TypeScript declaration and `model/gltf-binary` serving (under way: `claude/m0-glb-asset`). Test the Studio, `oms still`, `oms render`, the web player, project duplication and `.oms` packaging. The file is copied by content as other imported assets are; no `.glb.png` alias.
-
-Add `.gltf` only with its external `.bin`, texture and relative-path dependencies. A lone `.gltf` file loader that loses those dependencies is not a completed path. HDR, EXR and compressed texture formats are separate decisions, not silently included in this slice.
+A `.glb` is one of the film's imported assets, copied by content and served as `model/gltf-binary`: no `.glb.png`
+alias. A `.gltf` is not, since its buffers and textures are files of their own that a bundled URL loses; HDR, EXR and
+compressed textures are separate decisions.
 
 ### Readiness and failure
 
-Built, on `@motionhub/runtime` 0.12's `useAsset` and `createAssets` ([motionhub#151](https://github.com/motionhubdev/motionhub/pull/151)):
+On `@motionhub/runtime` 0.12's `useAsset` and `createAssets` ([motionhub#151](https://github.com/motionhubdev/motionhub/pull/151)):
 the API is motionhub's, so a film that waits for its model in the Studio waits in Remotion too, and the Studio has no
 private film API.
 
@@ -194,7 +204,7 @@ private film API.
 screenshots, where one is at hand (`OMS_CHROME`, or Playwright's); CI has none before it packages, so there it runs
 the pure rules alone.
 
-Two gaps outside the Studio remain:
+Two gaps outside the Studio remain (Not yet):
 
 - `@motionhub/hyperframes` does not wait for `useAsset` loads (its peer range is still `^0.11.0`). A GLB film exported
   through HyperFrames would be drawn without its model until that binding waits too.
@@ -203,8 +213,8 @@ Two gaps outside the Studio remain:
 
 ## Observable Blender jobs
 
-Built ([ADR 0042](../adr/0042-a-blender-render-is-a-studio-job-driven-frame-by-frame.md), `main/blender-render.ts`).
-While the turn has MCP for Blender's `execute_blender_code` on, the agent gets three Studio tools in place of a
+[ADR 0042](../adr/0042-a-blender-render-is-a-studio-job-driven-frame-by-frame.md), `main/blender-render.ts`.
+While the turn has MCP for Blender's `execute_blender_code` on, the agent gets three job tools (and `blender_example`, Reusable agent workflow) in place of a
 `Start-Sleep` loop:
 
 ```text
@@ -222,7 +232,10 @@ render_cancel { job } → stops it, answering once Blender and the encoder have 
 - **Progress comes from the Studio's own loop**, not the server's event stream: a frame counts once Blender answered
   and its PNG is whole on disk. The panel shows `120 of 384 frames`, and Home's task shows the same.
 - **A frame past the 180 s answer limit fails the job.** The error names the frame and suggests lower samples or
-  resolution, and the frame is never counted.
+  resolution, and the frame is never counted. Before that, the card says when a frame may pass it (`heavyFrame`): a
+  Cycles scene whose samples times pixels are over a rough budget for its device (a 1920×1080 frame at 128 samples on
+  the CPU, 1024 on the GPU), unless its own time limit ends each frame well within 180 s. The agent hears the same in
+  `render_start`'s answer. The Studio never lowers the samples itself.
 - **The Studio's ffmpeg encodes** the frames. Only a finished MP4 enters `media/`, under a name no file has.
 - **Before the card**, the Studio checks that `.oms/jobs/` and `media/` can be written.
 - **The card** is one per job, under the person's choice for the code tool.
@@ -245,36 +258,16 @@ Tested against a fake of the add-on's answers written from its 2.5.0 source
 - one frame's time against 180 s;
 - that Blender answers between frames.
 
-### Next slices
+## History survives binary production
 
-- **Resume within the same app run.** `render_start` continues a job stopped in this run from its complete, verified
-  frames, which a stopped job keeps until Quit. Nothing resumes after Quit (ADR 0014).
-- **Model export and a still render** as jobs, with their artifacts in `parts/` and `previews/`, on the same record and
-  tools.
-- **A "Render again" action** on an interrupted record in the panel, with the artifact UI.
-- **Heavy Cycles frames.** A frame that needs more than the add-on's 180 s answer limit fails the job today; the skill
-  says to keep frames light. Rendering a frame in tiles, or lowering samples to a measured budget, would let a heavy
-  frame through.
-
-## History must survive binary production
-
-External-turn History stored every eligible file's bytes as base64 and serialised all entries as one JSON string; a
-per-file 2 MiB limit did not bound the aggregate, and the render's intermediate files crossed it at turn completion.
-
-- **Storage** (ADR 0036, under way: `claude/history-blobs`): content-addressed blobs under `.oms/history/`, entries
-  holding paths and digests, an entry visible only after it is written and read back. ADR 0007's recovery contract
-  holds: every restore preflights paths and bytes, refuses external edits, discontinuous history and symbolic links,
-  records an inverse entry, and History is never silently pruned. A budget, if one is needed, refuses by path and size.
-  An old `.oms/history.json` is left in place and not read (CLAUDE.md's stage rule).
-- **Failure isolation** (under way: `claude/m0-finalise`): a failure in `history.record` never rewrites a finished run
-  into a failed one. The turn reports what was written and that Undo is unavailable; the error is logged with phase,
-  file count, bytes and stack.
-- Managed job intermediates are not source changes. Large source models and final media still need a recovery policy
-  rather than silent omission.
+History keeps contents as blobs named by digest under `.oms/history/` (ADR 0036), entries naming them, so no string
+holds a turn's bytes; a render's frames stay in `.oms/jobs/`, outside History. A failure to record a turn never turns a
+finished turn into a failed one: it says Undo is unavailable for that turn and logs why. Large source models and final
+media keep the per-file limit's policy; a budget, if one is needed, refuses by path and size.
 
 ## Final verification is a separate gate
 
-Built ([ADR 0043](../adr/0043-a-final-verification-is-kept-against-the-films-content-revision.md)). `check` stays fast:
+[ADR 0043](../adr/0043-a-final-verification-is-kept-against-the-films-content-revision.md). `check` stays fast:
 it builds the film, draws its start, each scene's middle and its end, and reports sound and layout facts. The final gate
 is `verify_film` (`main/film/verify.ts`). It is one of the Studio's tools (`STUDIO_TOOLS`) for every outside agent and
 one of the built-in agent's tools. The skill runs it after the last edit.
@@ -284,7 +277,13 @@ one of the built-in agent's tools. The skill runs it after the last edit.
   - every project file the bundler read for the build (esbuild's metafile inputs: the sources and the binary assets
     they import, a `.glb` among them);
   - the sounds and narration clips the film plays by path;
+  - every project file the film's pages fetched while it was verified (`oms-preview://film/project/…`: a `.glb` loaded
+    through `useAsset`, a picture, a JSON file), as the stage's request handler in the main process served them
+    (`served` in `main/film/chrome.ts`), from the stages the verification opened alone;
   - the motions' faces declared in `.oms/build/fonts.css`.
+
+  The fetched files are kept in `verified.json`'s `files` with the sounds, so a model exported again after a pass makes
+  the result stale. A file the film fetches only in frames the review never drew is not in it.
 
   It is taken before anything is drawn. The imports are hashed again after the review and everything at the end: a
   change between makes the result stale for good, even if the file is put back. `build.version` plays no part.
@@ -325,9 +324,10 @@ A film that fetches a project file by any other path than its sounds and narrati
 
 ## File and 3D UI
 
-The Code view already lists non-text files and opens them through `openProjectFile → shell.openPath`. Reuse that main-process path; do not add another program launcher.
+The Code view reuses the main process's one path to the system's programs (`openProjectFile → shell.openPath`) and adds
+no launcher.
 
-### First slice (built)
+### Recognised files, opening and folding
 
 The Code view (`code-view.tsx`, `main/files.ts`) reuses the main process's one path to the system's programs,
 `openProjectFile → shell.openPath`, and adds no launcher:
@@ -355,21 +355,45 @@ The Code view (`code-view.tsx`, `main/files.ts`) reuses the main process's one p
 Not verified here: opening a `.blend` with Blender installed, the failure text each platform's opener gives, and the
 Electron UI run (`pnpm test:ui`), which could not start in a container that runs as root.
 
-### Next slices
+### The model viewer and freshness
 
-- An internal GLB preview with its load error and readiness, rather than relying on an arbitrary system association.
-- Source/export freshness: a newer `.blend` marks the GLB as outdated and offers re-export through the connected workflow.
-- Blender MCP connection, bound scene and unsaved-work state beside the artifact.
-- Render still, export GLB and render animation actions using the same jobs the agent uses.
-- A video/live comparison at the same film time, reusing the existing reference/comparison UI conventions rather than adding a separate player architecture.
+- **The Studio's own GLB viewer.** A `.glb` row opens across the stage in the model viewer (`ModelView`), no longer
+  through the system's opener. A model may be an agent's output, so it is drawn as a film is: in a sandboxed frame on
+  `oms-preview:` (ADR 0004), whose one new page, `oms-preview://film/model?file=<path>` (`MODEL_PAGE`, `serve.ts`), runs
+  only `studio/model.js` (`src/preview/model.ts`, built with the preview core) under the film's policy, so it reaches
+  nothing beyond the scheme. The viewer loads `project/<path>` with three.js's GLTFLoader through the runtime's
+  `createAssets`, so it says what loads (`oms:loading`) and why a model did not load (`oms:error`, `parts/x.glb did not
+  load: …`) as a film's asset does, then `oms:model`: its size along x, y and z and its mesh, material and animation
+  counts, which the head shows. It turns on a turntable, lit by three.js's `RoomEnvironment`, until the person drags it
+  (OrbitControls). three.js and its addons are the copy films already bundle: no new dependency. A model that needs
+  Draco or Meshopt decoding, or names textures outside its file, does not load, and the viewer says so.
+- **Knowing the source.** Neither glTF nor Blender's exporter records the `.blend` a GLB came from: its
+  `asset.generator` is `Khronos glTF Blender I/O vX.Y.Z` and its `extras` carry custom properties, not a path. So the
+  source is the project's convention, held honest by the file itself: `blender/<name>.blend` for `<any folder>/<name>.glb`,
+  only when that file exists and the GLB's `asset.generator` names Blender's exporter (`projectFiles`, `main/files.ts`,
+  reads the GLB's JSON chunk). Otherwise the viewer says the source is unknown, never a guess. Nothing new is written
+  to disk, so no ADR.
+- **Freshness** is by modification time: a source written after the GLB makes it outdated. The row says Outdated (its
+  whole sentence on hover) and the viewer `Outdated: blender/scene.blend changed after this export`. A `.blend` saved
+  after an export without a change marks it outdated all the same; exporting again clears it.
+- **Re-export through the connected workflow.** With MCP for Blender on (the catalogue's `blender`, enabled), an
+  outdated model offers Ask the assistant to export it again, which puts a request in the composer, for the person to
+  read and send: export the scene bound to this project, through MCP for Blender, as GLB to the same path, then check
+  the film still loads it. The example's `export` step writes `parts/scene.glb` from `blender/scene.blend`, the pair
+  this convention names. The Studio runs no export itself (Not yet).
+
+The viewer's load, its counts and a corrupt GLB's error are tested in a real headless Chrome (`assets.test.ts`, with a
+GLB three.js's GLTFExporter writes), skipped where none is at hand; freshness in `files.test.ts`. Not verified here: a
+GLB Blender itself exported (the generator string is the one glTF-Blender-IO is known to write, not read from a real export), the re-export by a real agent
+and Blender, and the viewer inside the Electron window.
 
 ## Reusable agent workflow
 
-Built. The film skill ships a Blender example beside its text (`plugins/skill/film/blender/`), and the Studio tool
+The film skill ships a Blender example beside its text (`plugins/skill/film/blender/`), and the Studio tool
 `blender_example`, offered with the render tools while MCP for Blender's code tool is on, copies it into the project,
 never over a file the project has, and says how to run it. The skill tells the agent to start a scene from it rather
-than a script of its own. The skill itself is one text in the agent's prompt (Claude Code takes it on a command line
-Windows caps), so the example's files reach the agent through the tool, not the prompt.
+than a script of its own. The skill itself is one text in the agent's instructions, so the example's files reach the agent through the tool,
+not the prompt.
 
 | Project file | What it is |
 | --- | --- |
@@ -393,7 +417,9 @@ Windows caps), so the example's files reach the agent through the tool, not the 
 - **Style frame first.** `style` renders one still into `previews/style.png`; the skill has the agent show it and ask
   the person before `render_start`.
 - **Export.** `export` writes the scene's objects, camera and animation to `parts/scene.export.glb`, reads it back (a
-  whole glTF 2.0 with meshes, a camera and an animation) and moves it over `parts/scene.glb`.
+  whole glTF 2.0 with meshes, a camera and an animation) and moves it over `parts/scene.glb`. That model's source is
+  `blender/scene.blend` by the Studio's convention (The model viewer and freshness): a build after it marks it outdated
+  until it is exported again, which the tool's answer says.
 - **The film side.** `blender-model.tsx` loads the model with `useAsset`, draws it through Blender's camera with one
   renderer for the layer, sets the animation from `useTime()` wrapped on `LOOP_SECONDS` (from the beat grid), and on
   unmount disposes the model's geometries, materials and textures, the renderer and its context. The agent then runs
@@ -402,25 +428,14 @@ Windows caps), so the example's files reach the agent through the tool, not the 
   `drawPath` measured it (the GPU and its renderer, or the CPU's SwiftShader, which draws and exports 3D slowly); the
   skill tells the agent never to guess it from a processor's name.
 
-The acceptance regression below runs this workflow (`main/__tests__/blender-acceptance.test.ts`). Not verified here: the
-script itself in a real Blender (4.2, 4.4's slotted actions, 5's EEVEE id, `libraries.write` and the glTF exporter's
-options), which the test fakes at MCP for Blender's answers.
+The acceptance regression runs this workflow. Not verified: the script itself in a real Blender (4.2, 4.4's slotted
+actions, 5's EEVEE id, `libraries.write` and the glTF exporter's options), which the test fakes at MCP for Blender's
+answers.
 
-## Vertical slices and priorities
+## Acceptance regression
 
-1. **P0 — Recovery correctness** (under way). Fix aggregate History failure, isolate finalization errors and preserve the actual turn outcome. Add aggregate, large-binary and restore/inverse-restore regressions.
-2. **P0 — Scene safety before the first write** (built: [Scene ownership and safety](#scene-ownership-and-safety)). Establish a project binding or single-project ownership lock, detect an unrelated dirty scene and ask before replacing it. Test an existing unsaved scene and two projects connecting at once; neither may overwrite the other's work. Only then enable production modeling.
-3. **P1 — Live MCP enablement.** Enable Blender after a Kimi ACP session has started and use the official tool on the next message, with no custom socket client and no lost OMS conversation.
-4. **P1 — Real GLB.** Build, serve and load a `.glb` directly (under way); waiting for its readiness in still/check/export, failing rather than silently substituting geometry, is built ([Readiness and failure](#readiness-and-failure)).
-5. **P1 — Long jobs** (built, ADR 0042). Render a short animation with real frame progress, managed intermediates and a final MP4. Stop, explicit Quit, project-scoped job ids and the fresh start after Quit are tested against a fake of the add-on; Kimi's limit bounds `render_status`'s wait rather than shell polling.
-6. **P1 — Final verification** (built: `verify_film`). Run the stronger review after the last edit, compare loop boundaries and complete an MP4 export smoke test. Record the content revision that passed; reopening and editing during verification cannot manufacture a pass.
-7. **P2 — Artifact UI and reusable workflow.** The type-aware open/reveal/reference actions and the folding of `.oms/jobs/` are built (File and 3D UI, First slice), and so is the parameterized Blender example (Reusable agent workflow); GLB preview/freshness is next.
-
-Every slice runs the repository gate. The slices involving film playback also exercise the desktop preview and `oms` path; a build-only test is not evidence of a rendered 3D frame.
-
-## Acceptance regression: the same work, without the improvised glue
-
-Repeat a small Liquid Chrome-style project as the end-to-end fixture:
+`main/__tests__/blender-acceptance.test.ts` makes a small Liquid Chrome-style project again, its steps in order on one
+project, each a step of this list:
 
 1. Start with an unrelated unsaved Blender scene and a second OMS project. Prove that ownership and dirty-scene checks prevent either project from overwriting the other's work.
 2. Open the intended project with Kimi Code, bind a new scene, then enable MCP for Blender without clearing the conversation.
@@ -432,12 +447,11 @@ Repeat a small Liquid Chrome-style project as the end-to-end fixture:
 8. Export an MP4, reopen the project and recover the agent conversation and current plan.
 9. Confirm that no custom `rpc.py`, disguised `.glb.png`, stale final check or false successful/failed turn was needed.
 
-That regression, rather than another visually successful demo, is the maturity bar. It is one test,
-`main/__tests__/blender-acceptance.test.ts`, on one project, its steps in order. It runs the Studio's own code: the
+That regression, rather than another visually successful demo, is the maturity bar. It runs the Studio's own code: the
 binding, the example tool, the render jobs with the Studio's ffmpeg, History, the bundler, the preview core in a real
 headless Chrome, `verify_film` and an export. What needs a real program is faked at its protocol boundary and named
 there: MCP for Blender's answers (the example's steps write the files its script would, the `.glb` a real glTF), Kimi
 Code as the fake ACP agent, and no Chrome on CI before it packages, where steps 6 to 8 are skipped. Where it falls
 short of the list: step 5 records the turn's outputs with a render's frames beside them, not 818 MiB of them (History's
-own test keeps many large binaries as blobs); and step 8 resumes the agent's session (step 2), while reopening the
+own test keeps many large binaries as blobs); step 5b checks the model's freshness against its scene; and step 8 resumes the agent's session (step 2), while reopening the
 panel's conversation and plan is the workspace's own tests'.

@@ -5,8 +5,8 @@
 // appended to its system prompt, and a fixed set of tools: reading, searching, editing and writing files, its shell,
 // its to-do list (shown as the panel's plan), and the Studio's. What needs leave is asked through the Studio (ADR 0038): Claude Code calls the Studio's permission
 // tool, which answers at once (an edit in the project, a protected path refused) or puts a card to the person. Its
-// commands run in its own sandbox where the platform has one. It has no web tool. Stop ends the process; the next
-// message resumes the session. Nothing of the person's sign-in passes through here.
+// commands run in its own sandbox where the platform has one. It has no web tool. Stop interrupts the turn and the process goes on;
+// one that does not answer is ended, and the next message resumes the session. Nothing of the person's sign-in passes through here.
 
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -26,6 +26,12 @@ import { STATE_DIR } from '../project';
 
 /** How long one Studio tool call may take, for Claude Code (MCP_TOOL_TIMEOUT). */
 const TOOL_MS = 30 * 60_000;
+
+/**
+ * How long a stopped turn waits for Claude Code's result before its process is ended: long enough for the interrupt
+ * to end a running command and write the result, short enough that Stop still reads as Stop.
+ */
+const STOP_MS = 5_000;
 
 /** The name the Studio's MCP server has in a Claude Code session, and so the prefix of its tools there. */
 export const CLAUDE_STUDIO_SERVER = 'open_motion_studio';
@@ -142,6 +148,10 @@ export function claudeArgs(
  * (steer) goes to Claude Code at once: taken in before the turn's end, it joins that turn; taken in after, Claude Code
  * runs it as a turn of its own, which the Studio counts as the rest of this one. So a turn ends at the first `result`
  * by which every message written has been echoed back (`isReplay`), not merely at the first `result`.
+ *
+ * Stop interrupts the turn through stream-json's `control_request` (`interrupt`), so it ends with its `result`, the
+ * turn's usage and cost included, and the process goes on for the next message. A process that writes no result within
+ * `STOP_MS` of it is ended, and the turn is counted from the calls it streamed.
  */
 export class ClaudeSession {
   private child: ChildProcess;
@@ -152,9 +162,16 @@ export class ClaudeSession {
   private takenIn = 0;
   /** The model's context window, as the session's latest result said it: for the meter of a turn stopped before its result. */
   private window?: number;
+  /** Interrupts sent, for each one's request id. */
+  private interrupts = 0;
   readonly ended: Promise<void>;
 
-  constructor(launch: Launch, dir: string, args: string[]) {
+  constructor(
+    launch: Launch,
+    dir: string,
+    args: string[],
+    private readonly stopMs = STOP_MS,
+  ) {
     // A Studio tool can take minutes (voice_lines speaks every line of a film): give its calls longer than Claude Code's
     // default, so a narration is not cut off part way and asked for again.
     const env = { ...claudeEnv(), MCP_TOOL_TIMEOUT: String(TOOL_MS) };
@@ -206,14 +223,19 @@ export class ClaudeSession {
       if (event.type === 'result') {
         failed = resultNotice(event) ?? failed;
         spent = addSpent(spent, claudeResult(event));
-        if (this.takenIn >= this.written) {
+        // A stopped turn ends at its first result, even with a message written that Claude Code has not taken in.
+        if (this.takenIn >= this.written || signal.aborted) {
           // No more messages join this turn: one sent from here on waits for the next.
           this.listener = null;
           finished(failed);
         }
       }
     };
-    const stop = () => this.close();
+    let fallback: NodeJS.Timeout | undefined;
+    const stop = () => {
+      this.interrupt();
+      fallback = setTimeout(() => this.close(), this.stopMs);
+    };
     signal.addEventListener('abort', stop);
     let notice: Notice | undefined;
     try {
@@ -224,13 +246,20 @@ export class ClaudeSession {
           signal.aborted ? { text: 'Stopped.', error: false } : { text: `Claude Code stopped during the turn. ${this.lastWords()}`.trim(), error: true },
         ),
       ]);
+      // An interrupted turn's result says it did not finish (`error_during_execution`): the person stopped it.
+      if (signal.aborted) notice = { text: 'Stopped.', error: false };
+      // A message steered in but not taken in is still in Claude Code's queue, and would run after the result as a
+      // turn of its own, its events lost and its result ending the next turn early. The process is ended instead, so
+      // the next message resumes the session in a new one.
+      if (signal.aborted && this.takenIn < this.written) this.close();
     } catch (error) {
       notice = { text: error instanceof Error ? error.message : String(error), error: true };
     } finally {
       this.listener = null;
+      clearTimeout(fallback);
       signal.removeEventListener('abort', stop);
     }
-    // Ended before its last result (Stop, or Claude Code's own exit): Claude Code writes the totals and the cost only in
+    // Ended before its last result (a Stop it did not answer, or Claude Code's own exit): Claude Code writes the totals and the cost only in
     // a result, so the turn's account adds the model calls seen since, and its cost stays unknown rather than guessed.
     if (reading.calls.size) {
       for (const call of reading.calls.values()) spent = addSpent(spent, { tokens: messageTokens(call.usage), calls: 1, ...(call.model ? { model: call.model } : {}) });
@@ -244,6 +273,12 @@ export class ClaudeSession {
     if (!this.listener) return false;
     this.write(content);
     return true;
+  }
+
+  /** Asks Claude Code to end the running turn, as the Agent SDK's `interrupt()` does; its answer is a `control_response`. */
+  private interrupt(): void {
+    const request = { type: 'control_request', request_id: `oms-stop-${++this.interrupts}`, request: { subtype: 'interrupt' } };
+    this.child.stdin!.write(`${JSON.stringify(request)}\n`);
   }
 
   private write(content: Block[]): void {
@@ -268,7 +303,7 @@ export const CLAUDE_LOST = /No conversation found with session ID/i;
 
 /**
  * Claude Code for one project (OutsideSession): its `claude -p` process, started on the project's first message and
- * started again, resumed, for the next message once it ended (Stop, or its own exit) or once what it was started with
+ * started again, resumed, for the next message once it ended (its own exit, or a Stop it did not answer) or once what it was started with
  * changed: the person's settings, the servers relayed to it, or the skill (the project's AGENTS.md, say). A resume
  * Claude Code cannot make (CLAUDE_LOST) starts a new session in the same turn, given the handoff (harness.ts Opening).
  */

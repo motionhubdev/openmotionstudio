@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -128,4 +128,47 @@ it('lists a render job’s folder as managed, and the verify scratch not at all;
   const opened: string[] = [];
   await openProjectFile(dir, 'media/orbit.mp4', async (full) => (opened.push(full), ''), 'win32', undefined);
   expect(opened).toEqual([join(dir, 'media', 'orbit.mp4')]);
+});
+
+/** A GLB of a JSON chunk alone (glTF 2.0's binary container), naming `generator` in its asset. */
+function glb(generator?: string): Buffer {
+  const text = Buffer.from(JSON.stringify({ asset: { version: '2.0', ...(generator ? { generator } : {}) } }));
+  const json = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)]);
+  const head = Buffer.alloc(20);
+  head.writeUInt32LE(0x46546c67, 0);
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(20 + json.length, 8);
+  head.writeUInt32LE(json.length, 12);
+  head.writeUInt32LE(0x4e4f534a, 16);
+  return Buffer.concat([head, json]);
+}
+
+it('links a GLB Blender exported to the .blend of its name in blender/, outdated once the scene is newer; else its source is unknown', async () => {
+  await mkdir(join(dir, 'blender'));
+  await writeFile(join(dir, 'blender', 'scene.blend'), 'BLENDER');
+  await writeFile(join(dir, 'blender', 'robot.blend'), 'BLENDER');
+  await writeFile(join(dir, 'parts', 'scene.glb'), glb('Khronos glTF Blender I/O v4.2.70'));
+  // the same name, written by another exporter: not Blender's, so not taken for the scene's
+  await writeFile(join(dir, 'parts', 'robot.glb'), glb('THREE.GLTFExporter r187'));
+  // Blender's, with no scene of its name
+  await writeFile(join(dir, 'media', 'orbit.glb'), glb('Khronos glTF Blender I/O v4.2.70'));
+  // not a GLB at all
+  await writeFile(join(dir, 'blender', 'broken.blend'), 'BLENDER');
+  await writeFile(join(dir, 'parts', 'broken.glb'), 'not a model');
+  const at = (seconds: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, seconds));
+  await utimes(join(dir, 'blender', 'scene.blend'), at(0), at(0));
+  await utimes(join(dir, 'parts', 'scene.glb'), at(10), at(10));
+  const model = async (path: string) => (await projectFiles(dir)).find((f) => f.path === path)?.model;
+
+  expect(await model('parts/scene.glb')).toEqual({ modified: at(10).getTime(), source: 'blender/scene.blend', outdated: false });
+  // the scene saved after the export: the GLB no longer shows it
+  await utimes(join(dir, 'blender', 'scene.blend'), at(20), at(20));
+  expect(await model('parts/scene.glb')).toEqual({ modified: at(10).getTime(), source: 'blender/scene.blend', outdated: true });
+  // exported again
+  await utimes(join(dir, 'parts', 'scene.glb'), at(30), at(30));
+  expect((await model('parts/scene.glb'))?.outdated).toBe(false);
+
+  for (const unknown of ['parts/robot.glb', 'media/orbit.glb', 'parts/broken.glb']) expect(await model(unknown)).toMatchObject({ source: null, outdated: false });
+  // only a GLB carries it
+  expect((await projectFiles(dir)).filter((f) => f.model).map((f) => f.path)).toEqual(['media/orbit.glb', 'parts/broken.glb', 'parts/robot.glb', 'parts/scene.glb']);
 });

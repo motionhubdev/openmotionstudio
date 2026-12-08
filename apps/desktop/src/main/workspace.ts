@@ -588,18 +588,26 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       });
       return { result: state.build!, inputs: state.inputs };
     };
+    // Every stage this verification opens, for the project files its film fetched: they join the content revision.
+    const opened: Stage[] = [];
+    const stage = async (version: number) => {
+      const opening = await openStage(version);
+      opened.push(opening);
+      return opening;
+    };
     const result = await verifyFilm(
       {
         dir,
         engine: app.getVersion(),
         build: built,
-        review: (build) => reviewBuild(build, openStage, signal, { bundle: join(buildDir(dir), `film-${build.version}.js`), dir }),
-        open: openStage,
+        review: (build) => reviewBuild(build, stage, signal, { bundle: join(buildDir(dir), `film-${build.version}.js`), dir }),
+        open: stage,
+        served: () => opened.flatMap((each) => [...each.served]),
         // The film's start alone, without its sounds: the smoke test is of the picture as an export draws and encodes it.
         exportSmoke: (version, file, seconds) =>
           exportFrames(dir, version, file, () => {}, signal, async (v) => {
-            const stage = await openStage(v);
-            return { ...stage, film: { ...stage.film, seconds: Math.min(seconds, stage.film.seconds), sounds: [], narration: [] } };
+            const smoke = await stage(v);
+            return { ...smoke, film: { ...smoke.film, seconds: Math.min(seconds, smoke.film.seconds), sounds: [], narration: [] } };
           }, ffmpegPath()),
       },
       loop,

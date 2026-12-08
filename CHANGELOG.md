@@ -22,6 +22,36 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 - **Upgrade:** Nothing.
 - **Refs:** `docs/tech/blender-and-live-3d.md` ("Reusable agent workflow", "Acceptance regression"), `plugins/skill/film/blender/`, `plugins/skill/film/SKILL.md`, `apps/desktop/src/main/blender-render.ts`, `apps/desktop/src/main/agent/tools.ts`, `apps/desktop/src/main/__tests__/blender-acceptance.test.ts`.
 
+## 2026-12-08 — History no longer misses a file rewritten in the same instant
+
+- **What:** A command that rewrote a file in place, at the same size, right after the Studio noted the project's files could go unrecorded in History, so undoing the turn did not put it back. A file written within 2 s of the earlier note is now always read again.
+- **Why:** The Studio skipped re-reading a file whose size and times were unchanged. A file system's clock is coarse (Windows's ticks about every 15.6 ms), so such a rewrite could keep them all. Windows CI caught it.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/history.ts`.
+
+## 2026-12-08 — The Studio shows a 3D model itself, and says when its Blender scene changed
+
+- **What:**
+  - In the Code view, a `.glb` opens across the stage in the Studio's own model viewer instead of whatever program the system chose. It turns until you drag it, and says its size in metres and how many meshes, materials and animations it holds. A model that does not load is named with why.
+  - A model exported by Blender from `blender/<its name>.blend` says so. When that scene was saved after the export, the row says Outdated and the viewer says `Outdated: blender/scene.blend changed after this export`. With MCP for Blender on, the viewer offers to ask the assistant to export it again, as a message put in the composer for you to send.
+  - When the Studio cannot tell where a model came from, it says the source is unknown. That covers another name, another exporter, or no scene of that name.
+- **Why:** A model is often an agent's output, and opening it in an arbitrary program said nothing about whether it loads, what it holds, or whether it still matches the scene it came from.
+- **Breaking:** A `.glb` no longer opens in the system's program from its row; Show in folder still reaches it.
+- **Upgrade:** Nothing. To have a model's source known, export `blender/<name>.blend` as `<name>.glb`, for example `parts/<name>.glb`.
+- **Refs:** `docs/tech/blender-and-live-3d.md` ("File and 3D UI"), `docs/tech/architecture.md`, `docs/design.md`, `apps/desktop/src/preview/model.ts`, `apps/desktop/src/main/film/serve.ts`, `apps/desktop/src/main/files.ts`, `apps/desktop/src/renderer/src/code-view.tsx`.
+
+## 2026-12-08 — Stop keeps Claude Code's turn account; verification counts what the film fetches; heavy Cycles frames warned
+
+- **What:**
+  - Stop on a Claude Code turn now interrupts it through stream-json's `control_request` instead of ending the process. The turn ends with Claude Code's own result, so its tokens and cost are counted, and the next message goes to the same process. If Claude Code writes no result within 5 s, or a message sent during the turn was still waiting in its queue, the process is ended as before and resumed for the next message.
+  - `verify_film`'s content revision now includes every project file the film fetched while it was verified (a `.glb` loaded through `useAsset`, a picture, a JSON file), as the Studio served them. Exporting such a model again after a pass makes the result stale; before, the pass stood. `.oms/verified.json`'s `files` lists them with the sounds.
+  - The card for a render in Blender now names a Cycles scene's samples, and says when a frame may take longer than MCP for Blender's 180 s answer limit (from the samples, the size and the device, an estimate). `render_start` tells the agent the same. The Studio never lowers the samples itself.
+- **Why:** Stopping Claude Code lost the turn's cost and restarted its process. A model fetched at run time was outside the revision, so re-exporting it left a stale pass. A heavy Cycles frame failed the job only after the person had approved it, with no warning.
+- **Breaking:** None. A verification kept before this release is compared with the files it recorded, which do not include fetched ones: verify again to cover them.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/tech/agent-harness.md`, `docs/tech/architecture.md`, `docs/tech/blender-and-live-3d.md`, `plugins/skill/film/SKILL.md`, `apps/desktop/src/main/agent/claude.ts`, `apps/desktop/src/main/film/chrome.ts`, `apps/desktop/src/main/film/verify.ts`, `apps/desktop/src/main/blender-render.ts`, `apps/desktop/src/main/blender-render.py`.
+
 ## 2026-12-08 — Stills and exports wait for the model a film loads
 
 - **What:**

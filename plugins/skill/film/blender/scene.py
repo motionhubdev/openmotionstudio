@@ -13,6 +13,8 @@
 # - style   renders one still of that scene at its busiest beat into previews/style.png: show it to the person and have
 #           them confirm the look before a long render (render_start).
 # - export  exports the scene's objects, camera and animation to parts/scene.glb, which parts/blender-model.tsx loads.
+#           The Studio pairs parts/scene.glb with blender/scene.blend by name and marks the model outdated once the
+#           scene is newer: export again after a build that changes it.
 #
 # Every path below is relative to the project; OMS_ROOT is the only folder it is given. Each step prints one line,
 # OMS_EXAMPLE and a JSON value, which says what it did.

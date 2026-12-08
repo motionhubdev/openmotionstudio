@@ -15,7 +15,7 @@ import ffmpegStatic from 'ffmpeg-static';
 import { build } from 'esbuild';
 import type { BuildContext } from 'esbuild';
 import { existsSync } from 'node:fs';
-import { appendFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +28,7 @@ import { type RenderTurn, RenderJobs, takeBlenderExample } from '../blender-rend
 import { exportFrames } from '../film/capture';
 import { openChromeStage } from '../film/chrome';
 import { buildDir, watchFilm } from '../film/film';
+import { projectFiles } from '../files';
 import { reviewBuild, pngSquares } from '../film/review';
 import { type BuiltFilm, type VerifyHost, currentVerification, readVerified, verifyFilm } from '../film/verify';
 import { ProjectHistory, changesBetween, noteFiles } from '../history';
@@ -57,7 +58,7 @@ const signal = new AbortController().signal;
 const person = { file: '', dirty: true, active: 'Scene', scenes: [{ name: 'Scene' }] as { name: string; project?: string }[] };
 const script = pluginBytes({ kind: 'skill', id: 'film' }, 'blender/scene.py')!.toString('utf8');
 const example = exampleBlender(script);
-const blender = boundBlender({ run: example.run, frames: [], calls: 0 }, person);
+const blender = boundBlender(example, person);
 const binding = new BlenderBinding();
 const asked: string[] = [];
 /** The person's answer to each card: bind a new scene, never work in their open one. */
@@ -220,12 +221,31 @@ describe('the Liquid Chrome acceptance regression (docs/tech/blender-and-live-3d
     await rm(join(dir, '.oms', 'jobs', 'feedbeef'), { recursive: true });
   });
 
+  it('5b. pairs the exported model with its scene, and says it is outdated once the scene is built again, until it is exported again', async () => {
+    const model = async () => (await projectFiles(dir)).find((f) => f.path === 'parts/scene.glb')!.model!;
+    // blender/scene.blend → parts/scene.glb, written by Blender's exporter: the Studio's convention (files.ts).
+    expect(await model()).toMatchObject({ source: 'blender/scene.blend', outdated: false });
+    expect(first(await use(A, CODE, { code: await stepCode(answer, 'build') }))).toContain('OMS_EXAMPLE {"step":"build"');
+    // The scene written after the model, however coarse the file system's clock.
+    const past = new Date(Date.now() - 60_000);
+    await utimes(join(dir, 'parts', 'scene.glb'), past, past);
+    expect(await model()).toMatchObject({ source: 'blender/scene.blend', outdated: true });
+    expect(first(await use(A, CODE, { code: await stepCode(answer, 'export') }))).toContain('"glb":"parts/scene.glb"');
+    expect(await model()).toMatchObject({ outdated: false });
+  });
+
   describe.skipIf(!CHROME)('drawn in Chrome', () => {
     let studio: string;
     let watcher: BuildContext | undefined;
     let latest: BuiltFilm | undefined;
     let profiles = 0;
-    const open = (version: number) => openChromeStage(CHROME!, dir, buildDir(dir), studio, join(root, `chrome-${++profiles}`), version);
+    /** Every stage opened, for the project files its film fetched (verify.ts counts them into the revision). */
+    const opened: { served: ReadonlySet<string> }[] = [];
+    const open = async (version: number) => {
+      const stage = await openChromeStage(CHROME!, dir, buildDir(dir), studio, join(root, `chrome-${++profiles}`), version);
+      opened.push(stage);
+      return stage;
+    };
     const rebuild = async (): Promise<BuiltFilm> => {
       watcher ??= await watchFilm(dir, (result, inputs) => (latest = { result, inputs }));
       await watcher.rebuild().catch(() => {});
@@ -237,6 +257,7 @@ describe('the Liquid Chrome acceptance regression (docs/tech/blender-and-live-3d
       build: rebuild,
       review: (result: BuildResult) => reviewBuild(result, open, undefined, { bundle: join(buildDir(dir), `film-${result.version}.js`), dir }),
       open,
+      served: () => opened.flatMap((each) => [...each.served]),
       exportSmoke: (version, file, seconds) =>
         exportFrames(dir, version, file, () => {}, signal, async (v) => {
           const stage = await open(v);

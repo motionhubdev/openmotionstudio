@@ -22,6 +22,8 @@ export interface Stage {
   png(t: number): Promise<Buffer>;
   /** What the frame last drawn shows that its picture does not say (shared/preview.ts, Inspection). */
   inspect(): Promise<Inspection>;
+  /** The project's own files the film fetched as it ran, relative to it (chrome.ts). */
+  served: ReadonlySet<string>;
   close(): void;
 }
 
@@ -38,6 +40,7 @@ export function studioStage(stage: ChromeStage): Stage {
     png: (t) => stage.png(t),
     frame: async (t, box) => nativeImage.createFromBuffer(await stage.png(t, box)),
     inspect: () => stage.inspect(),
+    served: stage.served,
     close: () => void stage.close(),
   };
 }

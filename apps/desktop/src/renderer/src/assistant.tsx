@@ -604,6 +604,8 @@ export interface AssistantHandle {
   send(text: string): void;
   /** Sends the composer and its tray, as the send button does. */
   submit(): void;
+  /** Puts words of the workspace's own in the composer, in place of what is there, for the person to read and send. */
+  prefill(text: string): void;
 }
 
 /** The composer grows with its text to about eight lines. */
@@ -903,7 +905,17 @@ export function Assistant({
   }
 
   // Workspace actions use the same conversation, progress and error handling as a message from the composer.
-  useImperativeHandle(ref, () => ({ send: (text: string) => void sendText(text, [], []), submit: () => void send() }));
+  useImperativeHandle(ref, () => ({
+    send: (text: string) => void sendText(text, [], []),
+    submit: () => void send(),
+    prefill: (text: string) => {
+      setDraft(text);
+      requestAnimationFrame(() => {
+        composer.current?.focus();
+        composer.current?.setSelectionRange(text.length, text.length);
+      });
+    },
+  }));
 
   function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (mention && !event.nativeEvent.isComposing) {

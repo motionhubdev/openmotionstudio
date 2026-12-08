@@ -35,6 +35,7 @@ import {
   type AgentSettings,
   type Agents,
   type BuildResult,
+  fileKind,
   MAX_MARKS,
   isReferenceVideo,
   ofPicture,
@@ -50,7 +51,7 @@ import {
 } from '../../shared/api';
 import { Assistant, type AssistantHandle } from './assistant';
 import { AssetsPanel, assetReference } from './assets-panel';
-import { CodeFiles, type CodeFocus, CodeView } from './code-view';
+import { CodeFiles, type CodeFocus, CodeView, ModelView } from './code-view';
 import { ReviewPanel } from './review-panel';
 import { ExportDialog } from './export-dialog';
 import { VoiceView } from './voice-view';
@@ -1067,9 +1068,21 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
               onHide={() => setLayout({ assistant: false })}
             />
           </section>
-          {code && (
-            <CodeView path={code.path} revision={build?.version ?? 0} focus={code.focus} onClose={closeCentre} onReference={reference} />
-          )}
+          {code &&
+            (fileKind(code.path) === 'model' ? (
+              <ModelView
+                path={code.path}
+                revision={build?.version ?? 0}
+                onClose={closeCentre}
+                onReference={reference}
+                onDraft={(text) => {
+                  setLayout({ assistant: true });
+                  assistant.current?.prefill(text);
+                }}
+              />
+            ) : (
+              <CodeView path={code.path} revision={build?.version ?? 0} focus={code.focus} onClose={closeCentre} onReference={reference} />
+            ))}
           {voicing && player.film && (
             <VoiceView
               film={player.film}

@@ -177,9 +177,9 @@ describe('a Claude Code session', () => {
     expect(resultNotice({ type: 'result', is_error: true, errors: ['Overloaded'] })).toEqual({ text: 'Overloaded', error: true });
   });
 
-  it('runs turns one after another on one process, and Stop ends it', async () => {
+  it('runs turns one after another on one process, and ends it when Stop brings no result', async () => {
     const script = join(__dirname, 'fixtures', 'fake-claude.mjs');
-    const session = new ClaudeSession({ command: process.execPath, prefix: [] }, __dirname, [script]);
+    const session = new ClaudeSession({ command: process.execPath, prefix: [] }, __dirname, [script], 100);
     const events: AgentEvent[] = [];
     const first = await session.turn([{ type: 'text', text: 'hello' }], (e) => events.push(e), new AbortController().signal);
     // What the turn took, from its result.
@@ -195,7 +195,10 @@ describe('a Claude Code session', () => {
     const stop = new AbortController();
     const hanging = session.turn([{ type: 'text', text: 'hang' }], () => undefined, stop.signal);
     stop.abort();
+    // It answers no interrupt: the process is ended once the wait for a result is over, and the turn says Stopped.
     expect(await hanging).toMatchObject({ ok: false, notice: { text: 'Stopped.', error: false } });
+    await session.ended;
+    expect(session.steer([{ type: 'text', text: 'too late' }])).toBe(false);
   });
 
   it('takes a message sent mid-turn into the turn, whether Claude Code takes it in before its result or after', async () => {
@@ -468,7 +471,7 @@ describe('Claude Code, replayed from its transcripts', () => {
     }
   });
 
-  it('plays Stop while a tool runs: the process is ended, the turn says Stopped. with the usage of its calls, and nothing follows', async () => {
+  it('plays Stop while a tool runs: an interrupt ends the turn with its result, Stopped., and the process goes on', async () => {
     const played = await replay('claude-stop');
     try {
       // A first turn ends with its result, which says the model's window; its call is not counted again below.
@@ -483,27 +486,47 @@ describe('Claude Code, replayed from its transcripts', () => {
       for (let i = 0; i < 200 && !played.events.some((e) => e.type === 'tool'); i++) await new Promise((done) => setTimeout(done, 10));
       expect(played.events.at(-1)).toEqual({ type: 'tool', id: 'toolu_01', name: 'run_command', summary: 'Running node scripts/slow-check.mjs', at: undefined });
       stop.abort();
-      // Stopped by the person: not an error. No result came, so the turn's account is its one model call, by the
-      // largest of each count its stream said (message_delta's output), and its cost is unknown, not guessed.
+      // Stopped by the person: not an error, though the result says error_during_execution. Its account is the
+      // result's, cost included, and its call is not counted twice from the stream.
       expect(await turn).toEqual({
         ok: false,
         notice: { text: 'Stopped.', error: false },
-        spent: { tokens: { input: 3, cacheRead: 12905, cacheWrite: 1200, output: 40, reasoning: 0 }, calls: 1, model: 'claude-sonnet-5-5' },
+        spent: { tokens: { input: 3, cacheRead: 12905, cacheWrite: 1200, output: 40, reasoning: 0 }, calls: 1, model: 'claude-sonnet-5-5', costUsd: 0.0064 },
       });
-      // The meter shows that call's context, in the window the last result said, before the turn ends.
-      expect(played.events.at(-1)).toEqual({ type: 'context', used: 14108, window: 200000 });
-      const seen = played.events.length;
-      await played.session.ended;
-      await new Promise((done) => setTimeout(done, 50));
-      expect(played.events).toHaveLength(seen);
-      expect(played.events.some((e) => e.type === 'tool-result')).toBe(false);
-      // The Studio sent the message and then nothing on stdin: it ends the process with a signal.
+      expect(played.events.slice(-2)).toEqual([
+        { type: 'tool-result', id: 'toolu_01', ok: false, text: '[Request interrupted by user for tool use]' },
+        { type: 'context', used: 14108, window: 200000 },
+      ]);
+      // The process was not ended: the next message goes to the same session.
+      expect(await played.session.turn(run('Still there?'), played.emit, new AbortController().signal)).toMatchObject({
+        ok: true,
+        spent: { calls: 1, costUsd: 0.0012 },
+      });
       const logged = await played.logged();
-      // On Windows, kill() ends the process at once and runs no signal handler, so the stand-in cannot log it there.
+      expect(logged.some((entry) => entry.signal)).toBe(false);
+      expectTheStudiosSide(played.steps, logged);
+    } finally {
+      await played.close();
+    }
+  });
+  it('plays Stop with a steered message not yet taken in: the turn ends at its result and the process is ended', async () => {
+    const played = await replay('claude-stop-steered');
+    try {
+      const stop = new AbortController();
+      const turn = played.session.turn(run('Draw the title.'), played.emit, stop.signal);
+      for (let i = 0; i < 200 && !played.events.some((e) => e.type === 'text'); i++) await new Promise((done) => setTimeout(done, 10));
+      expect(played.session.steer(run('Make it red.'))).toBe(true);
+      // Written before the interrupt, as the transcript has them.
+      await new Promise((done) => setTimeout(done, 50));
+      stop.abort();
+      expect(await turn).toMatchObject({ ok: false, notice: { text: 'Stopped.', error: false }, spent: { calls: 1, costUsd: 0.002 } });
+      // The steered message would run as a turn of its own, outside any: the process is ended, and the next message
+      // resumes the session in a new one (ClaudeAdapter).
+      await played.session.ended;
+      expect(played.session.steer(run('too late'))).toBe(false);
+      const logged = await played.logged();
       if (process.platform !== 'win32') expect(logged.at(-1)).toEqual({ signal: 'SIGTERM' });
       expectTheStudiosSide(played.steps, logged);
-      // The next message is sent to no process: the session is over, and a new one is started for it (workspace.ts).
-      expect(played.session.steer(run('too late'))).toBe(false);
     } finally {
       await played.close();
     }

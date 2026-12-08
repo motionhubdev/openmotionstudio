@@ -38,6 +38,12 @@ if ARGS["step"] == "probe":
         "width": int(render.resolution_x * share),
         "height": int(render.resolution_y * share),
         "engine": render.engine,
+        # What a Cycles frame costs, for the card's estimate: its samples, where it renders and its own time limit (0: none).
+        **({"cycles": {
+            "samples": scene.cycles.samples,
+            "device": scene.cycles.device,
+            "timeLimit": getattr(scene.cycles, "time_limit", 0),
+        }} if render.engine == "CYCLES" else {}),
     })
 else:
     image = render.image_settings

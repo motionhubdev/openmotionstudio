@@ -68,6 +68,7 @@ export async function takeBlenderExample(dir: string): Promise<{ text: string; t
     '1. build: makes the scene again in the project\'s own scene, saves it into blender/scene.blend, and says Blender\'s version and engines. Run it after every change to the script.',
     '2. style: renders one still into previews/style.png. Look at it, then show the person that file and ask them to confirm the look (ask_person) before a long render.',
     '3. For a clip, render_start; for live 3D, export: writes parts/scene.glb, which parts/blender-model.tsx loads with useAsset. Draw <BlenderModel /> in a layer the size of the frame, in a scene LOOP_SECONDS long, then run verify_film with loop: true.',
+    'parts/scene.glb is exported from blender/scene.blend: the Studio pairs a model with the .blend of its name in blender/, and marks it outdated once that scene is newer. Export again after every build that changes it, and keep the two names together if you rename one.',
   ]
     .filter(Boolean)
     .join('\n');
@@ -113,6 +114,29 @@ export interface BlenderScene {
   width: number;
   height: number;
   engine: string;
+  /** A Cycles scene's samples, its device (CPU or GPU) and its time limit per frame in seconds, 0 for none. */
+  cycles?: { samples: number; device: string; timeLimit: number };
+}
+
+/**
+ * Samples times pixels a Cycles frame may take within the answer limit, by device: a rough budget, not a measurement
+ * (a 1920×1080 frame at 128 samples on a CPU, at 1024 on a GPU). A scene's light, geometry and denoising move it far
+ * either way, so a frame over it may exceed the limit, and one under it may still.
+ */
+const CYCLES_BUDGET: Record<string, number> = { CPU: 128 * 1920 * 1080, GPU: 1024 * 1920 * 1080 };
+
+/**
+ * What the render card says of a heavy frame: a Cycles scene whose samples and size are over its device's budget,
+ * unless its own time limit ends each frame within the answer limit. Null when there is nothing to say.
+ */
+export function heavyFrame(scene: BlenderScene, limitMs = ANSWER_LIMIT_MS): string | null {
+  const cycles = scene.cycles;
+  if (scene.engine !== 'CYCLES' || !cycles) return null;
+  const seconds = Math.round(limitMs / 1000);
+  if (cycles.timeLimit > 0 && cycles.timeLimit < seconds - GRACE_MS / 1000) return null;
+  const device = cycles.device === 'GPU' ? 'GPU' : 'CPU';
+  if (cycles.samples * scene.width * scene.height <= CYCLES_BUDGET[device]!) return null;
+  return `Cycles at ${cycles.samples} samples and ${scene.width}×${scene.height} on the ${device}: a frame may take longer than MCP for Blender's ${seconds} s answer limit, which stops the render. EEVEE, fewer samples or a smaller size keep each frame within it.`;
 }
 
 /** A job's record, `.oms/jobs/<id>/job.json`. */
@@ -404,10 +428,12 @@ export class RenderJobs {
       const total = last - first + 1;
       if (total > MAX_FRAMES) throw new Error(`A render takes at most ${MAX_FRAMES} frames.`);
       if (!(scene.fps > 0)) throw new Error(`Blender says the scene plays at ${scene.fps} frames a second.`);
+      // Said before the person approves, never changed for them: lowering the samples is the agent's to propose.
+      const heavy = heavyFrame(scene, this.options.answerLimit);
       const allowed = await turn.approve({
         title: 'The agent asks to render in Blender',
-        detail: `${scene.scene} in ${scene.file || 'an unsaved Blender file'}\nFrames ${first} to ${last} (${total}) at ${scene.width}×${scene.height}, ${scene.engine}\nInto media/${name}.mp4`,
-        reason: 'The Studio renders each frame with its own script through MCP for Blender, then encodes the MP4 itself.',
+        detail: `${scene.scene} in ${scene.file || 'an unsaved Blender file'}\nFrames ${first} to ${last} (${total}) at ${scene.width}×${scene.height}, ${scene.engine}${scene.cycles ? `, ${scene.cycles.samples} samples` : ''}\nInto media/${name}.mp4`,
+        reason: heavy ?? 'The Studio renders each frame with its own script through MCP for Blender, then encodes the MP4 itself.',
       });
       if (!allowed) throw new Error('The person did not allow this render. Do not try it again unless they ask for it.');
       turn.signal.throwIfAborted();
@@ -421,6 +447,7 @@ export class RenderJobs {
       const keys = ['file', 'scene', 'fps', 'width', 'height', 'engine'] as const;
       const changed: string[] = keys.filter((key) => now[key] !== scene[key]);
       if (!Array.isArray(input.frames) && (now.first !== scene.first || now.last !== scene.last)) changed.push('frames');
+      if (JSON.stringify(now.cycles) !== JSON.stringify(scene.cycles)) changed.push('samples');
       if (changed.length) throw new Error(`The scene in Blender changed after the person approved the render (${changed.join(', ')}), so nothing was rendered. Start the render again for the scene as it is now.`);
       held = { ...held, file: settled.file, scene: settled.scene };
       const started = Date.now();
@@ -432,7 +459,7 @@ export class RenderJobs {
       const job: Running = { record, held, turn, folder, log: [], controller: new AbortController(), now: new AbortController(), settled: Promise.resolve() };
       this.job = job;
       job.settled = this.run(job, turn, minutes * (this.options.minute ?? 60_000));
-      return `Started job ${id}: frames ${first} to ${last} (${total}) of ${scene.scene} at ${scene.width}×${scene.height} with ${scene.engine}, into media/${name}.mp4 once every frame is rendered. Call render_status with job "${id}" until it ends; it waits for the job and says its frames.`;
+      return `Started job ${id}: frames ${first} to ${last} (${total}) of ${scene.scene} at ${scene.width}×${scene.height} with ${scene.engine}, into media/${name}.mp4 once every frame is rendered. Call render_status with job "${id}" until it ends; it waits for the job and says its frames.${heavy ? ` ${heavy}` : ''}`;
     } catch (error) {
       held?.done();
       await rm(folder, { recursive: true, force: true }).catch(() => {});
