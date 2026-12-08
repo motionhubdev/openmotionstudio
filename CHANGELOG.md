@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-07 — Codex runs without the person's hooks, memories and skills list
+
+- **What:** The Studio starts Codex with your own hooks, the program `notify` runs after a turn, memories, the list of your skills in the model's context, apps and plugins switched off, and web search at Codex's default (`cached`) whatever your `config.toml` says. Your global `AGENTS.md`, execution rules and a `model_instructions_file` still reach the Studio's sessions, since Codex has no setting that turns them off; your default model and effort are still used.
+- **Why:** Only the Studio's settings should reach the agent (ADR 0008); a hook or notify program of yours ran on every Studio turn, and Studio turns could read and feed your memories.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/adr/0008-the-persons-own-coding-agent.md`, `docs/tech/architecture.md`, `apps/desktop/src/main/agent/codex.ts`.
+
 ## 2026-12-07 — Long turns on Anthropic's API clear old tool results
 
 - **What:** On Anthropic's own API, the built-in agent asks for old tool results (stills and file reads, mostly) to be cleared once a conversation passes half the model's context window, or 200k tokens if that is less. The oldest go first, in large batches; the last six and your answers to the agent's questions are kept. Nothing in the project's saved conversation changes.
