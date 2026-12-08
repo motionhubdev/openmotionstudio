@@ -11,7 +11,7 @@ import { ProjectHistory } from '../history';
 // here, through the Studio's tools as the real one reaches them.
 const mocks = vi.hoisted(() => ({
   root: '',
-  tools: null as null | { useMotion(id: string): Promise<{ id: string; path: string }> },
+  tools: null as null | { useMotion(id: string): Promise<{ id: string; path: string }>; saveMedia?: unknown },
   turn: async (_dir: string) => {},
   outcome: { ok: true } as { ok: boolean; notice?: { text: string; error: boolean } },
   /** Whether the agent takes a message mid-turn, and the messages it was steered with. */
@@ -200,4 +200,13 @@ it.each(['once', 'deny'] as const)("puts an outside agent's card to the person a
   expect(await sent).toEqual({ ok: true });
   expect(mocks.answered).toEqual([answer]);
   expect(agentEvents()).toContainEqual({ type: 'approval-done', id: card.approval.id, answer });
+});
+
+it("gives the Studio's MCP server for an outside agent save_media, for what the person's servers link to", async () => {
+  const state = createWorkspace(windowStub() as never, vi.fn());
+  workspaces.push(state);
+  await state.open(projectAt(project));
+  mocks.tools = null;
+  expect(await state.handlers.get(CHANNELS.sendMessage)!({} as never, 'Keep that picture', [], [], 1)).toEqual({ ok: true });
+  expect(mocks.tools!.saveMedia).toBeTypeOf('function');
 });

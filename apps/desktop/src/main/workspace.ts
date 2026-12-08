@@ -786,10 +786,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       // The person's MCP servers turned on, relayed beside the Studio's own server (ADR 0032).
       const relayedTools = await mcpServers().tools();
       state.studioMcp ??= await startStudioMcp(
-        studioTools(state, async (taken) => {
-          // Written by the Studio, so published as it is now: the turn's end must not put it back to absent.
-          if (state.published) for (const [path, bytes] of await noteFiles(dir, true)) if (taken(path)) state.published.set(path, bytes);
-        }),
+        {
+          ...studioTools(state, async (taken) => {
+            // Written by the Studio, so published as it is now: the turn's end must not put it back to absent.
+            if (state.published) for (const [path, bytes] of await noteFiles(dir, true)) if (taken(path)) state.published.set(path, bytes);
+          }),
+          saveMedia: (url, file) => saveLink({ dir, links: state.mcpLinks }, url, file),
+        },
         app.getVersion(),
         // A relayed call asks the person through the turn running when it comes; with none running, it is not let run.
         {
