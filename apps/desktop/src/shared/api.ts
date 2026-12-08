@@ -502,6 +502,25 @@ export interface PastConversation {
   messages: number;
 }
 
+/** One step of an agent's plan, and where it stands. */
+export interface PlanStep {
+  text: string;
+  status: 'pending' | 'active' | 'done' | 'blocked' | 'skipped';
+}
+
+/**
+ * An agent's plan as it stands, whole: each snapshot replaces the one before it in the turn. `revision` rises with
+ * each snapshot of a turn, from 1.
+ */
+export interface Plan {
+  goal?: string;
+  steps: PlanStep[];
+  revision: number;
+}
+
+/** A turn in the conversation that is not a message: what was compacted, recovered, switched or reset, said once. */
+export type MarkerKind = 'compacted' | 'recovered' | 'switched' | 'reset';
+
 /** What the agent reports while it works. */
 export type AgentEvent =
   | { type: 'phase'; phase: 'thinking' | 'editing' | 'checking' | 'reviewing' }
@@ -513,6 +532,12 @@ export type AgentEvent =
   | { type: 'approval-done'; id: string; answer: ApprovalAnswer }
   /** A call to one of the person's MCP servers under way (`label`, as `fal: generate_video`) and what it reports; none once it ends. */
   | { type: 'progress'; label?: string; progress?: number; total?: number; message?: string }
+  /** The agent's plan, whole (`Plan`); a turn has one source of plans. */
+  | { type: 'plan'; plan: Plan }
+  /** How much of the model's context window the conversation fills, in tokens, after the latest model call. */
+  | { type: 'context'; used: number; window?: number }
+  /** A divider in the conversation, with what the person is told about it. */
+  | { type: 'marker'; marker: MarkerKind; text: string }
   /**
    * `checkpoint` is the History entry of the files the turn wrote, if it wrote any, and `files` how many it changed;
    * `usage`, what the turn took; `unsaved`, what the Studio could not keep for the turn, which leaves its outcome alone.
