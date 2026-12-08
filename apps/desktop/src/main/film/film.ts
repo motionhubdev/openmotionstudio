@@ -107,7 +107,10 @@ function stateGuard(dir: string): Plugin {
   };
 }
 
-/** The kinds of file a film may import, served beside its bundle. */
+/**
+ * The kinds of file a film may import, served beside its bundle. A model is a .glb, which holds its meshes and textures
+ * in one file; a .gltf is not, since it names its buffers and images as files of their own that a bundled URL loses.
+ */
 const ASSETS = [
   '.png',
   '.jpg',
@@ -127,6 +130,7 @@ const ASSETS = [
   '.wav',
   '.ogg',
   '.m4a',
+  '.glb',
 ];
 
 /** Whether a folder holds a film. */

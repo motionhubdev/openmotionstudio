@@ -1212,7 +1212,9 @@ export function Assistant({
           }
           if (item.kind === 'notice' && item.error) {
             // Only the last turn's failure offers what to do (its outcome card may follow); an earlier one is history.
-            const last = !working && items.slice(i + 1).every((row) => row.kind === 'turn');
+            // What the Studio could not keep after a finished turn is followed by that turn's row: no model or agent to fix.
+            const next = items[i + 1];
+            const last = !working && items.slice(i + 1).every((row) => row.kind === 'turn') && !(next?.kind === 'turn' && next.outcome !== 'failed');
             const returned = last && draft.trim() !== '';
             const models = item.need !== undefined || current === 'built-in';
             return (

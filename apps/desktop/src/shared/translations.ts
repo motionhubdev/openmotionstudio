@@ -1122,4 +1122,8 @@ export const zh: Record<string, string> = {
   "Give {0} a value.": "请为 {0} 填写值。",
   "Give {0} its value again for the new address.": "地址已变更，请重新填写 {0} 的值。",
   "The MCP server {0} is turned off in Settings.": "MCP 服务 {0} 已在设置中关闭。",
+  "The Studio could not keep this turn's changes in History, so Undo is unavailable for this turn.": "Studio 未能将本轮的改动保存到历史记录，因此本轮无法撤销。",
+  "The Studio could not put back the files of a motion from motionhub this turn changed. Take the motion again to restore it.": "本轮改动了来自 motionhub 的动效文件，Studio 未能将其恢复。请重新获取该动效以复原。",
+  "This turn could not be added to the project's usage log.": "本轮未能记入项目的用量记录。",
+  "This turn could not be saved with the conversation, so it will be missing when the project opens again.": "本轮未能随对话保存，重新打开项目时将不会显示。",
 };
