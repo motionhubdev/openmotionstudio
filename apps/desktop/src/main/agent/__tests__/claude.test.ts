@@ -443,7 +443,8 @@ describe('Claude Code, replayed from its transcripts', () => {
       expect(played.events.some((e) => e.type === 'tool-result')).toBe(false);
       // The Studio sent the message and then nothing on stdin: it ends the process with a signal.
       const logged = await played.logged();
-      expect(logged.at(-1)).toEqual({ signal: 'SIGTERM' });
+      // On Windows, kill() ends the process at once and runs no signal handler, so the stand-in cannot log it there.
+      if (process.platform !== 'win32') expect(logged.at(-1)).toEqual({ signal: 'SIGTERM' });
       expectTheStudiosSide(played.steps, logged);
       // The next message is sent to no process: the session is over, and a new one is started for it (workspace.ts).
       expect(played.session.steer(run('too late'))).toBe(false);

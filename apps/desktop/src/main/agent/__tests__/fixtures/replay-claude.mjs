@@ -9,7 +9,8 @@
 //
 // A line starting with `//` is a comment. What the Studio did is appended to <log>, one JSON line each, for the test to
 // compare with the transcript: `{"studio": message}` for each stdin line, `{"call", "response"}` for each MCP answer
-// (`response` is the expected one in the transcript, compared there) and `{"signal"}` when the process is ended.
+// (`response` is the expected one in the transcript, compared there) and `{"signal"}` when the process is ended (not
+// on Windows, where a kill runs no handler).
 import { appendFileSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
