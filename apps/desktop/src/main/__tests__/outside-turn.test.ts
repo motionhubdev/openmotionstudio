@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   /** A card the agent puts to the person during its turn, and the answer it got. */
   asking: null as null | { title: string; detail: string },
   answered: [] as string[],
+  /** What the agent reports during its turn, before its work. */
+  events: [] as unknown[],
 }));
 vi.mock('electron', () => ({
   app: { getPath: () => mocks.root, getVersion: () => '0.0.0' },
@@ -52,7 +54,8 @@ vi.mock('../agent/codex', async (original) => ({
     async open() {
       return 'thread';
     }
-    async turn(_content: unknown, _emit: unknown, _signal: unknown, ask: (asked: { title: string; detail: string }) => Promise<string>) {
+    async turn(_content: unknown, emit: (event: unknown) => void, _signal: unknown, ask: (asked: { title: string; detail: string }) => Promise<string>) {
+      mocks.events.forEach(emit);
       if (mocks.asking) mocks.answered.push(await ask(mocks.asking));
       await mocks.turn(this.place('.'));
       return { ...mocks.outcome, spent: { tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 }, calls: 1 } };
@@ -98,6 +101,7 @@ afterEach(async () => {
   mocks.steered = [];
   mocks.asking = null;
   mocks.answered = [];
+  mocks.events = [];
   vi.restoreAllMocks();
 });
 
@@ -209,4 +213,28 @@ it("gives the Studio's MCP server for an outside agent save_media, for what the 
   mocks.tools = null;
   expect(await state.handlers.get(CHANNELS.sendMessage)!({} as never, 'Keep that picture', [], [], 1)).toEqual({ ok: true });
   expect(mocks.tools!.saveMedia).toBeTypeOf('function');
+});
+
+it("keeps an outside agent's last plan of the turn and its dividers with the conversation, and gives them back", async () => {
+  const state = createWorkspace(windowStub() as never, vi.fn());
+  workspaces.push(state);
+  await state.open(projectAt(project));
+  const last = { goal: 'A title card', steps: [{ text: 'Draft it', status: 'done' }, { text: 'Check it', status: 'active' }], revision: 2 };
+  mocks.events = [
+    { type: 'plan', plan: { steps: [{ text: 'Draft it', status: 'active' }], revision: 1 } },
+    { type: 'text', text: 'On it.' },
+    { type: 'plan', plan: last },
+    { type: 'context', used: 1200, window: 200000 },
+    { type: 'marker', marker: 'compacted', text: 'Earlier turns were summarised to make room.' },
+  ];
+  expect(await state.handlers.get(CHANNELS.sendMessage)!({} as never, 'Make a title card', [], [], 1)).toEqual({ ok: true });
+  const kept: { kind: string; text?: string }[] = JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8')).items;
+  const turn = kept.slice(kept.findLastIndex((item) => item.kind === 'user' && item.text === 'Make a title card') + 1);
+  // One plan for the turn, its last snapshot, where the turn first reported one; the context is not a conversation item.
+  expect(turn).toEqual([
+    { kind: 'plan', plan: last },
+    { kind: 'assistant', text: 'On it.' },
+    { kind: 'marker', marker: 'compacted', text: 'Earlier turns were summarised to make room.' },
+  ]);
+  expect((await state.handlers.get(CHANNELS.conversation)!({} as never)) as unknown[]).toEqual(expect.arrayContaining(turn));
 });

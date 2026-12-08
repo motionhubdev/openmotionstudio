@@ -73,8 +73,9 @@ work from #102 is [Blender and live 3D](blender-and-live-3d.md).
 | `context`: tokens used and the window | the built-in agent, Codex token usage, Claude Code's `result` | a meter in the panel's head; Compress offered near the window |
 | `marker`: compacted, recovered, switched, reset | the pipeline and adapters | a divider in the conversation |
 
-A plan snapshot replaces the visible plan whole; a turn has one source of plans. The fixed Thinking, Editing,
-Checking, Looking row becomes activity derived from real events; a turn with no plan shows no checklist. A question
+A plan snapshot replaces the visible plan whole; a turn has one source of plans. The activity row is derived from real
+events (the words streaming, the call under way, the plan's step under way), not from a phase an agent reports; a turn
+with no plan shows no checklist. A question
 is pending by its id until answered, stopped or reset, whatever follows it.
 
 ### Continuity across agents
@@ -163,7 +164,11 @@ and denied, Stop mid-tool) are written on their own branches, one per agent. Not
 ### Phase 3: M2 and the built-in agent's gains, after M1, in parallel
 
 - **M2**: `plan`, `context` and `marker`; the native plan translations; the plan card and the context meter; the
-  activity row from real events.
+  activity row from real events. Built on `claude/m2-panel`: the events, the `plan` and `marker` items `applyEvent`
+  keeps (one plan per turn, its last snapshot, in `.oms/agent.json` for an outside agent), the plan card while a turn
+  runs and folded after, the context meter in the panel's head without Compress, the divider, the activity row, and the
+  `phase` event deleted with every place that emitted it. The native translations are `claude/m2-native`'s; the
+  built-in agent's `update_plan`, its `context` and its plan in `transcript()` are `claude/builtin-steps`'s.
 - **Built-in**: the step hook, steer, still pruning, `update_plan`, the `context` event; then compaction.
 
 ### Phase 4: continuity, after M2

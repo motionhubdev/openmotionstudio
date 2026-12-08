@@ -293,10 +293,7 @@ function shown(id: string, call: ToolCall, reading: AcpReading): AgentEvent[] {
   const tool = asStudioTool(call, reading.place, reading.relayed);
   reading.tools.set(id, tool.name);
   const ask = question(tool.name, tool.input);
-  return [
-    { type: 'phase', phase: tool.name === 'check' ? 'checking' : tool.name === 'edit_file' ? 'editing' : 'reviewing' },
-    { type: 'tool', id, name: tool.name, summary: tool.summary, at: moment(tool.name, tool.input), ...(ask ? { ask } : {}) },
-  ];
+  return [{ type: 'tool', id, name: tool.name, summary: tool.summary, at: moment(tool.name, tool.input), ...(ask ? { ask } : {}) }];
 }
 
 /** What a later update says of a call, laid over what was known of it. */
@@ -328,9 +325,8 @@ export function translateAcp(update: Params, reading: AcpReading): AgentEvent[] 
   }
   if (kind === 'agent_thought_chunk') {
     reading.heard = true;
-    if (reading.thinking) return [];
     reading.thinking = true;
-    return [{ type: 'phase', phase: 'thinking' }];
+    return [];
   }
   if (kind === 'tool_call') {
     const call = update as ToolCall;
@@ -570,7 +566,6 @@ export class AcpAgent {
     signal.addEventListener('abort', cancel);
     let notice: Notice | undefined;
     try {
-      emit({ type: 'phase', phase: 'thinking' });
       const prompt = acpPrompt(content, (this.caps.promptCapabilities as Params | undefined)?.image === true);
       const skill = this.skillToSend;
       const result = await Promise.race([

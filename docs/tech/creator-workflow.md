@@ -1,6 +1,6 @@
 # The creator's workflow
 
-> **Status:** Current · **Updated:** 2026-12-07
+> **Status:** Current · **Updated:** 2026-12-08
 
 How a creator explores a film, points at a change, checks the result and returns to earlier source.
 
@@ -95,8 +95,9 @@ notice when the agent is not working, and the main process refuses stale picture
 properties in the mark's sheet start from its actual computed styles, and what the creator tries there goes to the agent
 as exact changes. The composer keeps its words and marks when a request is rejected.
 
-The assistant reports thinking, editing, checking and reviewing from actual model/tool events, with elapsed time and
-a stop action. These phases are activities, not a claim of percentage completion or that the model checked every frame.
+The assistant says what the agent is doing from its actual events (writing, the call under way, its plan's step under
+way, else thinking), with its plan where it reported one, elapsed time and a stop action. These are activities, not a
+claim of percentage completion or that the model checked every frame.
 Stopping keeps completed source edits and their checkpoints. Each run of tool calls reads as one line (`Edited
 film.tsx · Checked ×2 · Looked`, or `Now: Checking the film…` while it runs), its steps folded under it and the stills
 it took beside it; when the same tool fails three times in a row, the progress card says so. The stage says the agent

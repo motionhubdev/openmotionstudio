@@ -3725,35 +3725,165 @@ kbd {
   line-height: 1.6;
   margin-top: 8px;
 }
-/* The turn's phases: those it went through ticked, the one it is in inked. */
-.phases {
+/* An agent's plan: the running turn's a card above what it is doing, the step under way inked; an ended turn's folded
+   into one line like its work. */
+.plan-card {
+  font-size: 11px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: var(--r-button);
+  padding: 4px 8px;
+}
+.plan-card.live {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  background: var(--sheet);
+}
+.plan-card.live header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.plan-card.live header .mono {
+  margin-left: auto;
+  font-size: 10px;
+}
+.plan-card.live > p {
+  margin: 4px 0 0;
+  color: var(--text2);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.plan-card summary {
   list-style: none;
-  margin: 0 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  cursor: pointer;
+}
+.plan-card summary::-webkit-details-marker {
+  display: none;
+}
+.plan-card summary b {
+  flex: none;
+  font-weight: 500;
+  color: var(--text2);
+  white-space: nowrap;
+}
+.plan-card .plan-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plan-card summary .work-fold {
+  margin-left: auto;
+  flex: none;
+  transition: transform 0.15s;
+}
+.plan-card[open] summary .work-fold {
+  transform: rotate(180deg);
+}
+.plan-card[open] {
+  padding-bottom: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-card summary .work-fold {
+    transition: none;
+  }
+}
+.plan-steps {
+  list-style: none;
+  margin: 6px 0 0;
   padding: 0;
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.phases li {
-  display: inline-flex;
-  align-items: center;
+  flex-direction: column;
   gap: 3px;
-  padding: 1px 7px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  font-size: 10.5px;
-  color: var(--muted);
 }
-.phases li.done {
+.plan-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.plan-steps li svg {
+  flex: none;
+  margin-top: 2px;
+}
+.plan-steps li.done {
   color: var(--text2);
 }
-.phases li.done svg {
+.plan-steps li.done svg {
   color: var(--good);
 }
-.phases li.on {
-  background: var(--cobalt);
-  border-color: var(--cobalt);
-  color: var(--on-cobalt);
+.plan-steps li.active {
+  color: var(--text);
+  font-weight: 500;
+}
+.plan-steps li.active svg {
+  color: var(--cobalt);
+}
+.plan-steps li.blocked,
+.plan-steps li.blocked svg {
+  color: var(--bad);
+}
+.plan-steps li.skipped span {
+  text-decoration: line-through;
+}
+
+/* A divider in the conversation: a rule, and what the person was told about it in its middle. */
+.marker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+}
+.marker::before,
+.marker::after {
+  content: '';
+  flex: 1 1 16px;
+  border-top: 1px solid var(--line);
+}
+.marker span {
+  flex: 0 1 auto;
+  overflow-wrap: anywhere;
+}
+
+/* How full the model's context window is, in the assistant's head. */
+.context-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.context-meter .meter {
+  display: block;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--s2);
+  overflow: hidden;
+  cursor: help;
+}
+.context-meter .meter > span {
+  display: block;
+  height: 100%;
+  background: var(--muted);
+}
+.context-meter .meter > span.full {
+  background: var(--accent);
+}
+.context-meter .mono {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
 }
 .export-lede {
   color: var(--muted);

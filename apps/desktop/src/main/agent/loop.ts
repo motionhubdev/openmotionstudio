@@ -98,7 +98,6 @@ export async function runTurn(
         notice = { text: `Stopped after ${MAX_CALLS} model calls. Send a message to let it go on.`, error: false };
         break;
       }
-      emit({ type: 'phase', phase: 'thinking' });
       const reply = await turn.call(messages, (text) => emit({ type: 'text', text }), signal);
       tokens = addTokens(tokens, messageTokens(reply.usage));
       made++;
@@ -129,15 +128,6 @@ export async function runTurn(
           results.push({ id: use.id, outcome: { ok: false, content: 'Stopped by the person.', text: 'Stopped.' } });
           continue;
         }
-        emit({
-          type: 'phase',
-          phase:
-            use.name === 'check'
-              ? 'checking'
-              : use.name === 'write_file' || use.name === 'edit_file' || use.name === 'use_motion'
-                ? 'editing'
-                : 'reviewing',
-        });
         emit({
           type: 'tool',
           id: use.id,
