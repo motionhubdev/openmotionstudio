@@ -4,6 +4,6 @@ dist/
 *.log
 .DS_Store
 .oms/
-resources/preview/
+apps/desktop/resources/preview/
 apps/desktop/resources/plugins/
 apps/desktop/resources/chrome/
