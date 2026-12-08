@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalogue, offering, wayAt } from '../catalogue';
+import { catalogue, contextWindow, offering, wayAt } from '../catalogue';
 import overlay from '../overlay.json';
 
 describe('the catalogue of model services (ADR 0031)', () => {
@@ -45,5 +45,15 @@ describe('the catalogue of model services (ADR 0031)', () => {
     expect(wayAt('https://api.moonshot.cn/v1/')?.offering.id).toBe('moonshotai-cn');
     expect(wayAt('https://llm.example.com/v1')).toBeUndefined();
     for (const maker of catalogue()) expect(maker.mark?.url, maker.id).toMatch(/^data:image\/svg\+xml;base64,/);
+  });
+
+  it('says a model’s context window by its way in, or by its address for a provider that names none', () => {
+    const anthropic = offering('anthropic')!.offering;
+    const model = anthropic.models[0]!;
+    expect(contextWindow({ offering: 'anthropic', baseUrl: anthropic.baseUrl, model: model.id })).toBe(model.context);
+    expect(contextWindow({ baseUrl: `${anthropic.baseUrl}/`, model: model.id })).toBe(model.context);
+    // A model the snapshot does not list, and a server on this machine, have no window the Studio knows.
+    expect(contextWindow({ offering: 'anthropic', baseUrl: anthropic.baseUrl, model: 'no-such-model' })).toBeUndefined();
+    expect(contextWindow({ offering: 'ollama', baseUrl: 'http://localhost:11434/v1', model: 'llama' })).toBeUndefined();
   });
 });

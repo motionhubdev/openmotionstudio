@@ -64,7 +64,8 @@ apps/desktop/
                        text past the frame's edge and faces never loaded are found
     agent/
       loop.ts          one turn: call the model, run the tools it asks for, until it ends its turn
-      builtin.ts       the loop as an AgentSession (below), made for each turn with the conversation of .oms/session.json
+      builtin.ts       the loop as an AgentSession (below), kept for the project, opened for each turn with the
+                       conversation of .oms/session.json; its step hook joins steered words and prunes old stills
       model.ts         a call to the model: a Messages server through the official SDK, or Chat Completions
       openai.ts        the Chat Completions translation, to and from the Messages shape
       tools.ts         what the agent may do to the project
@@ -353,7 +354,8 @@ conversation and the tools, tool calls are executed in `main`, their results app
 - **Tools** (built): `list_files`, `read_file`, `write_file`, `edit_file`; `check` (builds the film and draws its start,
   the middle of each scene and its end, reporting any error, or each scene with its span, its layers' boxes and its
   lines); `still(time)` (the frame as a picture); `search_motions`, `use_motion`; `ask_person` (one question with up
-  to four answers, which ends the turn: the person's answer is their next message); and each tool of the MCP servers
+  to four answers, which ends the turn: the person's answer is their next message); `update_plan` (the turn's plan,
+  whole, emitted as a `plan` event with a revision rising from 1, for work of several steps); and each tool of the MCP servers
   the person turned on, as `<id>__<tool>`, allowed, asked on a card or off by the person's choice for each tool, with
   `save_media(url, name)` to fetch a link such a tool answered with into `media/`
   ([MCP servers](mcp-servers.md), [ADR 0032](../adr/0032-the-studio-is-the-only-client-of-the-persons-mcp-servers.md)). A tool's
@@ -369,8 +371,16 @@ conversation and the tools, tool calls are executed in `main`, their results app
   servers, each tool as the person chose, and a command the person allowed beyond the sandbox (once; or, for the
   network alone, its program for the session).
 - **The conversation** is kept in `.oms/session.json` as the protocol's own messages (thinking blocks
-  included), so it reopens with its project and is sent back exactly as it was. A tool call that was cut off or stopped
+  included), so it reopens with its project and is sent back as it was. A tool call that was cut off or stopped
   is answered as not run, so the conversation stays valid.
+- **The step hook** (`Turn.step`, built): before each model call `runTurn` hands the conversation to one function, and
+  sends what it returns. The built-in adapter's joins what the person sent while the turn runs (steer: after the last
+  tool results, or as a message of its own once the model has answered, which then answers it), keeping it in
+  `.oms/session.json` and the panel where it was sent; and replaces every picture in a tool's result but the latest
+  three (`KEEP_STILLS`: a before, an after and one more, about 3,600 tokens) by a line naming it, in what is sent only,
+  so the file and the panel keep every still. Compaction will use the same hook.
+- **Context used** (built): after each model call the loop emits `context`: that call's input, cache read and cache write
+  tokens, against the model's context window where the catalogue's snapshot knows it (`contextWindow`).
 - **A turn ends** with the History entry of what it wrote, if anything. While nothing else has changed, that turn can
   be taken back (`undoTurn`): its files restored and the conversation cut back to before the person's message, whose
   words come back to the composer. When a turn ends while the window is not in front, a notification says so and the
@@ -430,7 +440,7 @@ changes is who runs the loop.
 Every agent, the built-in one too, runs behind one interface, `AgentSession` in `harness.ts`, with one adapter each in
 its own module: `BuiltInAdapter` (`builtin.ts`), `ClaudeAdapter` (`claude.ts`), `CodexAdapter` (`codex.ts`) and
 `AcpAdapter` (`acp.ts`). A session runs a turn into the panel's events and returns `{ ok, notice?, spent }`, takes a
-message mid-turn through `steer` where its `AgentCaps` say `steer` (Claude Code alone today), and closes. The person's
+message mid-turn through `steer` where its `AgentCaps` say `steer` (the built-in agent and Claude Code), and closes. The person's
 own agent's adapter (`OutsideSession`) also opens or resumes the project's native session before each turn, with an
 `Opening`: the thread `.oms/agent.json` keeps, the skill, the Studio's MCP address, the relayed servers and the
 person's settings; what it does on a new session, a resume, a changed setting or MCP set and an exit is its own. The
@@ -505,7 +515,8 @@ src/main/agent/
   as the built-in agent's does; a protected file that changed anyway is put back from the note and reported.
   `undoTurn` restores the files; the agent's memory of the turn stays, and the panel says so.
 - **While it works**: a message sent during a turn goes into it (a further user line for Claude Code, which takes it
-  mid-turn; for Codex, it waits for the turn as for the built-in agent). Claude Code runs with `--replay-user-messages`,
+  mid-turn, as the built-in agent does; for Codex and ACP agents, it waits for the turn). The renderer follows
+  `steerAgent`'s answer, not the agent's name. Claude Code runs with `--replay-user-messages`,
   so each message is echoed (`isReplay`) when it is taken in: one taken in before the turn's `result` joins that turn,
   one taken in after runs as a turn of its own, and the Studio's turn ends at the first `result` by which every message
   written has been echoed. Words only: a message with marks or references waits. Stop interrupts (`turn/interrupt`;

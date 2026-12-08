@@ -38,20 +38,22 @@ work from #102 is [Blender and live 3D](blender-and-live-3d.md).
 | --- | --- | --- | --- | --- |
 | Loop | `loop.ts`; Anthropic Messages (`model.ts`) and Chat Completions (`openai.ts`) | `claude -p` stream-json | `codex app-server` | ACP JSON-RPC |
 | Commands | none | `Bash` in its sandbox, cards beyond it (ADR 0038); `CLAUDE_TOOLS` otherwise reads, writes and has `TodoWrite`, planning only | in its sandbox, cards beyond it | its own shell, cards through `session/request_permission` |
-| Steer | no | yes | no | no |
-| Native plan | none | `TodoWrite` in `--tools`, unasked, as `plan`; it is planning only, writing and running nothing | `turn/plan/updated` as `plan`, its explanation the goal | `plan` as `plan` |
-| Context | none | `context` at each `result`: the last call's input with the cache, the window from `modelUsage` | `context` from `thread/tokenUsage/updated` (`last.inputTokens`, cached included; `modelContextWindow`) | none: ACP's usage is unstable |
-| Compaction | none | native; `compact_boundary` as a `compacted` marker | native; a `contextCompaction` item as a `compacted` marker | the agent's own, not reported |
+| Steer | yes, at the next step | yes | no | no |
+| Native plan | `update_plan`, emitted as `plan` | `TodoWrite` in `--tools`, unasked, as `plan`; it is planning only, writing and running nothing | `turn/plan/updated` as `plan`, its explanation the goal | `plan` as `plan` |
+| Context | `context` after each call: its input with the cache, the window from the catalogue | `context` at each `result`: the last call's input with the cache, the window from `modelUsage` | `context` from `thread/tokenUsage/updated` (`last.inputTokens`, cached included; `modelContextWindow`) | none: ACP's usage is unstable |
+| Compaction | none; old stills pruned from what is sent | native; `compact_boundary` as a `compacted` marker | native; a `contextCompaction` item as a `compacted` marker | the agent's own, not reported |
 | Person's configuration | none read | off (`--setting-sources ''`, `--strict-mcp-config`) | MCP, apps and plugins off; global instructions and skills still apply | the agent's own files apply; trust files noticed |
 
 - Every agent runs behind `AgentSession` (`harness.ts`), one adapter each: `builtin.ts`, `claude.ts`, `codex.ts`,
   `acp.ts`. The workspace keeps one session per open project, and both turn paths (the built-in `sendMessage` handler
   and `outsideTurn`) end in `finishTurn`, where a finished turn stays finished whatever fails after it.
-- Steer is asked of the session's `caps.steer`, true for Claude Code alone.
+- Steer is asked of the session's `caps.steer`, true for the built-in agent and Claude Code; the renderer follows
+  `steerAgent`'s answer rather than the agent's name.
 - Each outside agent's module translates its own plan, context and compaction into `plan`, `context` and `marker`
   (`claude.ts`, `codex.ts`, `acp.ts`), pinned by recorded transcripts written from the vendors' published protocols,
   not yet captured from the agents themselves.
-- The built-in agent keeps every still in `.oms/session.json` and sends it in every request.
+- The built-in agent keeps every still in `.oms/session.json` and sends the latest three (`KEEP_STILLS`); older ones
+  go as a line naming them.
 
 ## Target design
 
@@ -97,13 +99,14 @@ is pending by its id until answered, stopped or reset, whatever follows it.
 
 | Capability | How |
 | --- | --- |
-| A step hook | `runTurn` calls a function before each model call with the conversation; steer, pruning and compaction use it |
-| Steer | a message sent while a turn runs joins at the next step |
-| Still pruning | older stills in tool results become a short placeholder, keeping the latest few |
+| A step hook (built) | `runTurn` calls a function before each model call with the conversation; steer, pruning and compaction use it |
+| Steer (built) | a message sent while a turn runs joins at the next step |
+| Still pruning (built) | older stills in tool results become a short placeholder, keeping the latest three |
 | Anthropic context management | on `api.anthropic.com`, the API clears old tool results past a threshold |
 | Compaction | at a turn boundary, a summary replaces older turns, tool calls kept with their results; thresholds from the catalogue's context window |
 | `reasoning_content` | Chat Completions reasoning returned where a provider requires it |
-| `update_plan` | a Studio tool emitting `plan` |
+| `update_plan` (built) | a Studio tool emitting `plan` |
+| `context` (built) | after each model call: its input and cache tokens, the window from the catalogue |
 | `shell` | ADR 0037 |
 | `AGENTS.md` | read each turn, size-capped, not through a symbolic link |
 
@@ -158,9 +161,9 @@ The Studio's tools are built once (`studioTools`) for both paths.
 The two turn paths stay two: the built-in agent writes through the Studio's tools in-process, each write recorded as
 it happens, keeps its conversation as the protocol's messages in `.oms/session.json` and offers the person's MCP tools
 to the model itself, while an outside agent needs the Studio's MCP server, its session opened, the project's files
-noted before the turn and its panel items kept. One path would branch on each of these lines. For the same reason the
-built-in adapter is made for each turn with that turn's conversation and tools, and has no `open`; when the built-in
-agent gains steer (phase 3) it is kept for the project as the others are.
+noted before the turn and its panel items kept. One path would branch on each of these lines. M1 made the built-in
+adapter for each turn; since phase 3 gave it steer, it is kept for the project as the others are, and its own `open`
+gives it each turn's conversation, call and tools.
 
 Recorded protocol lines per agent as test fixtures (a plain turn, a question with trailing text, an approval allowed
 and denied, Stop mid-tool) are written on their own branches, one per agent. Nothing on disk or on screen changed.
@@ -173,7 +176,14 @@ and denied, Stop mid-tool) are written on their own branches, one per agent. Not
   runs and folded after, the context meter in the panel's head without Compress, the divider, the activity row, and the
   `phase` event deleted with every place that emitted it. The native translations are `claude/m2-native`'s; the
   built-in agent's `update_plan`, its `context` and its plan in `transcript()` are `claude/builtin-steps`'s.
-- **Built-in**: the step hook, steer, still pruning, `update_plan`, the `context` event; then compaction.
+- **Built-in** (`claude/builtin-steps`): built. `runTurn` takes a step hook (`Turn.step`), called before each model
+  call and once more when the model ends its turn, so a message sent during its last call is answered. The built-in
+  adapter is kept for the project in `state.session`, opened for each turn with its conversation, call and tools,
+  and says `caps.steer`; its hook joins steered words (after the last tool results, or as a message of their own)
+  and saves them, and prunes all but the latest three stills from what is sent. Words that arrive after the last
+  step (a Stop, a refusal) are kept in the conversation unanswered. `update_plan` emits `plan`, revision rising
+  from 1 in the turn, and shows no step row of its own; `context` follows each call. A past `update_plan` is the
+  turn's plan item in `transcript()`, its last snapshot where the first stood. Next: compaction on the same hook.
 
 ### Phase 4: continuity, after M2
 

@@ -6,7 +6,7 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import type { Provider } from '../providers';
-import { offering, wayAt } from '../models/catalogue';
+import { contextWindow } from '../models/catalogue';
 import { ProviderError, chatCaller, isChatReasoning } from './openai';
 
 export type Message = Anthropic.Beta.BetaMessage;
@@ -32,8 +32,7 @@ const ASSUMED_WINDOW = 200_000;
  * a large batch at once: clears stay rare and each new cached prefix lasts.
  */
 export function clearing(provider: Pick<Provider, 'offering' | 'baseUrl' | 'model'>): Anthropic.Beta.BetaContextManagementConfig {
-  const way = offering(provider.offering) ?? wayAt(provider.baseUrl);
-  const window = way?.offering.models.find((m) => m.id === provider.model)?.context ?? ASSUMED_WINDOW;
+  const window = contextWindow(provider) ?? ASSUMED_WINDOW;
   const trigger = Math.min(Math.floor(window / 2), 200_000);
   return {
     edits: [

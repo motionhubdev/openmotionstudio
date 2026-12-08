@@ -6,7 +6,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import type { BuildResult, Question, VoiceChoice, VoicedFilm, VoiceKind } from '../../shared/api';
+import type { BuildResult, Plan, PlanStep, Question, VoiceChoice, VoicedFilm, VoiceKind } from '../../shared/api';
 import type { FilmInfo, SceneInfo } from '../../shared/preview';
 import type { FilmSound } from '../../shared/sound';
 import type { Stage } from '../film/capture';
@@ -50,6 +50,8 @@ export interface ToolContext {
   relay?(name: string, input: Record<string, unknown>): Promise<ToolOutcome> | undefined;
   /** What the shell tool runs commands through (shell.ts); the tool is offered only with it. */
   shell?: ShellHost;
+  /** Shows the agent's plan, whole, to the person (`update_plan`): the built-in agent's turn alone gives it. */
+  plan?(plan: Omit<Plan, 'revision'>): void;
 }
 
 export interface ToolOutcome {
@@ -187,6 +189,29 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    name: 'update_plan',
+    description:
+      'Shows the person your plan for this turn, whole: each call replaces the last. Make one when the work takes several steps (a new film, a change across scenes), not for a one-line change. Keep one step active at a time and mark each done as you finish it; send the whole plan every time.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        goal: { type: 'string', description: 'What the turn is for, in one short line.' },
+        steps: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              text: { type: 'string', description: 'One step, a few words.' },
+              status: { type: 'string', enum: ['pending', 'active', 'done', 'blocked', 'skipped'] },
+            },
+            required: ['text', 'status'],
+          },
+        },
+      },
+      required: ['steps'],
+    },
+  },
+  {
     name: 'list_voices',
     description:
       'Lists the voices the film\'s lines can be spoken in, from the voice providers the person has set up, as `provider:name` for <Film voice>. Give a language (as zh, en-US) to narrow a long list.',
@@ -316,6 +341,22 @@ export function askOf(input: unknown): Question {
   return { question: raw.question.trim().slice(0, 300), options: options.slice(0, 4).map((o) => o.trim().slice(0, 120)) };
 }
 
+const STATUSES: readonly PlanStep['status'][] = ['pending', 'active', 'done', 'blocked', 'skipped'];
+
+/** The plan an update_plan call gives, checked: at most 20 steps of a known status, each a short line. */
+export function planOf(input: unknown): Omit<Plan, 'revision'> {
+  const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  if (!Array.isArray(raw.steps) || !raw.steps.length) throw new Error('A plan needs its steps.');
+  const steps = raw.steps.slice(0, 20).map((step): PlanStep => {
+    const { text, status } = (step && typeof step === 'object' ? step : {}) as Record<string, unknown>;
+    if (typeof text !== 'string' || !text.trim()) throw new Error('Each step needs its text.');
+    if (!STATUSES.includes(status as PlanStep['status'])) throw new Error(`A step's status is one of ${STATUSES.join(', ')}.`);
+    return { text: text.trim().slice(0, 200), status: status as PlanStep['status'] };
+  });
+  const goal = typeof raw.goal === 'string' && raw.goal.trim() ? raw.goal.trim().slice(0, 200) : undefined;
+  return { ...(goal ? { goal } : {}), steps };
+}
+
 /** Runs one tool call; an error the model can act on comes back as a failed outcome, not a throw. */
 export async function runTool(name: string, raw: unknown, ctx: ToolContext): Promise<ToolOutcome> {
   const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -380,6 +421,12 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
       case 'ask_person': {
         askOf(input);
         return text('The question is shown to the person. Their answer comes as their next message; end your turn now.');
+      }
+      case 'update_plan': {
+        if (!ctx.plan) return text('Plans are not shown here.', false);
+        const plan = planOf(input);
+        ctx.plan(plan);
+        return text(`The plan is shown to the person: ${plan.steps.filter((s) => s.status === 'done').length} of ${plan.steps.length} steps done.`);
       }
       case 'list_voices':
         return await listVoices(ctx, input.provider, input.language);

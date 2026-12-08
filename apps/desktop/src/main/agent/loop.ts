@@ -4,11 +4,11 @@
 // it can be sent back exactly as it was (thinking blocks included).
 
 import type Anthropic from '@anthropic-ai/sdk';
-import type { AgentEvent, ChatItem, Notice, Question, TurnUsage } from '../../shared/api';
+import { type AgentEvent, type ChatItem, type Notice, type Question, type TurnUsage, applyEvent } from '../../shared/api';
 import { REFERENCES_TAG, transcriptReferences } from './references';
 import { MARKS_TAG, transcriptMarks } from './marks';
 import type { Call, MessageParam } from './model';
-import { type ToolContext, type ToolOutcome, askOf, runTool } from './tools';
+import { type ToolContext, type ToolOutcome, askOf, planOf, runTool } from './tools';
 import { NO_TOKENS, addTokens, messageTokens } from '../usage';
 
 /** Model calls in one turn before the agent is stopped. */
@@ -23,7 +23,63 @@ export interface Turn {
   emit(event: AgentEvent): void;
   /** Called after every step, to keep the conversation on disk. */
   save(messages: MessageParam[]): Promise<void>;
+  /**
+   * The step hook: called before each model call with the conversation, it returns what is sent. It may add to the
+   * conversation itself (a message the person sent mid-turn), keeping what it adds; what it leaves out of what is sent
+   * (an old still) stays in the conversation. Called once more when the model ends its turn: a conversation it grew
+   * then goes to the model, and the turn goes on. None sends the conversation as it is.
+   */
+  step?(messages: MessageParam[]): Promise<MessageParam[]>;
+  /** The model's context window, in tokens, where the catalogue knows it. */
+  window?: number;
   signal: AbortSignal;
+}
+
+/** Stills kept whole in what is sent to the model; older ones become a placeholder (`pruneStills`). */
+export const KEEP_STILLS = 3;
+
+/**
+ * The conversation as it is sent, with every picture in a tool's result but the latest `keep` replaced by a line naming
+ * it: a still is about 1,200 tokens and would otherwise go again in every request. The conversation itself is left as it
+ * is, so `.oms/session.json` and the panel keep every still. A picture the person sent with their words is kept.
+ */
+export function pruneStills(messages: MessageParam[], keep = KEEP_STILLS): MessageParam[] {
+  const named = new Map<string, { name: string; input: unknown }>();
+  const pictures: { message: number; block: number }[] = [];
+  messages.forEach((message, m) => {
+    if (!Array.isArray(message.content)) return;
+    message.content.forEach((block, b) => {
+      if (block.type === 'tool_use') named.set(block.id, { name: block.name, input: block.input });
+      else if (block.type === 'tool_result' && Array.isArray(block.content) && block.content.some((c) => c.type === 'image')) {
+        pictures.push({ message: m, block: b });
+      }
+    });
+  });
+  const dropped = pictures.slice(0, Math.max(0, pictures.length - keep));
+  if (!dropped.length) return messages;
+  const sent = [...messages];
+  for (const { message, block } of dropped) {
+    // A tool's result is only ever in the person's side of the conversation.
+    const original = sent[message] as Extract<MessageParam, { role: 'user' }>;
+    const content = [...(original.content as Anthropic.Beta.BetaContentBlockParam[])];
+    const result = content[block] as Anthropic.Beta.BetaToolResultBlockParam;
+    const use = named.get(result.tool_use_id);
+    content[block] = {
+      ...result,
+      content: (result.content as Exclude<typeof result.content, string | undefined>).map((c) =>
+        c.type === 'image' ? { type: 'text' as const, text: placeholder(use?.name, use?.input) } : c,
+      ),
+    };
+    sent[message] = { ...original, content };
+  }
+  return sent;
+}
+
+/** The line an old picture becomes: what it showed, and how to see it again. */
+function placeholder(name: string | undefined, input: unknown): string {
+  const time = moment(name ?? '', input);
+  if (time !== undefined) return `[The still at ${time.toFixed(2)} s was here, left out to save room. Call still again to see it.]`;
+  return `[A picture from ${name ?? 'a tool'} was here, left out to save room. Call it again to see it.]`;
 }
 
 /** The question an ask_person call puts, or nothing for any other call or one that does not read. */
@@ -86,21 +142,34 @@ export async function runTurn(
   failure: (error: unknown) => string,
 ): Promise<{ ok: boolean; notice?: Notice; usage: TurnUsage }> {
   const { messages, emit, signal } = turn;
+  const step = turn.step ?? (async (conversation: MessageParam[]) => conversation);
   const started = Date.now();
   let tokens = NO_TOKENS;
   let made = 0;
+  // Each plan the agent writes is the turn's next revision, from 1.
+  let revision = 0;
+  const tools: ToolContext = { ...turn.tools, plan: (plan) => emit({ type: 'plan', plan: { ...plan, revision: ++revision } }) };
+  // After words that came too late for the last turn (builtin.ts), this follows another user message: the Messages API
+  // combines consecutive user turns into one, and Chat Completions takes them as two.
   messages.push({ role: 'user', content: turn.content });
   await turn.save(messages);
   let notice: Notice | undefined;
+  /** What the step hook gave when the model ended its turn and the conversation grew, sent next. */
+  let next: MessageParam[] | undefined;
   try {
     for (let calls = 0; ; calls++) {
       if (calls === MAX_CALLS) {
         notice = { text: `Stopped after ${MAX_CALLS} model calls. Send a message to let it go on.`, error: false };
         break;
       }
-      const reply = await turn.call(messages, (text) => emit({ type: 'text', text }), signal);
-      tokens = addTokens(tokens, messageTokens(reply.usage));
+      const sent = next ?? (await step(messages));
+      next = undefined;
+      const reply = await turn.call(sent, (text) => emit({ type: 'text', text }), signal);
+      const spent = messageTokens(reply.usage);
+      tokens = addTokens(tokens, spent);
       made++;
+      // What this call read: its whole prompt, cached or not, against the model's window.
+      emit({ type: 'context', used: spent.input + spent.cacheRead + spent.cacheWrite, ...(turn.window ? { window: turn.window } : {}) });
       messages.push({ role: 'assistant', content: reply.content });
       await turn.save(messages);
 
@@ -119,13 +188,24 @@ export async function runTurn(
           });
           await turn.save(messages);
         }
-        break;
+        if (notice || signal.aborted) break;
+        // A message the person sent while the model wrote its answer joins now, and the model answers it.
+        const length = messages.length;
+        const grown = await step(messages);
+        if (messages.length === length) break;
+        next = grown;
+        continue;
       }
 
       const results: { id: string; outcome: ToolOutcome }[] = [];
       for (const use of uses) {
         if (signal.aborted) {
           results.push({ id: use.id, outcome: { ok: false, content: 'Stopped by the person.', text: 'Stopped.' } });
+          continue;
+        }
+        // A plan is shown as the plan it gives (`plan`), not as a step.
+        if (use.name === 'update_plan') {
+          results.push({ id: use.id, outcome: await runTool(use.name, use.input, tools) });
           continue;
         }
         emit({
@@ -137,7 +217,7 @@ export async function runTurn(
           at: moment(use.name, use.input),
           ask: question(use.name, use.input),
         });
-        const outcome = await runTool(use.name, use.input, turn.tools);
+        const outcome = await runTool(use.name, use.input, tools);
         emit({ type: 'tool-result', id: use.id, ok: outcome.ok, text: outcome.text, image: outcome.image });
         results.push({ id: use.id, outcome });
       }
@@ -161,9 +241,14 @@ export async function runTurn(
   return { ok: !notice?.error && !signal.aborted, notice, usage: { ...tokens, calls: made, seconds: (Date.now() - started) / 1000 } };
 }
 
-/** The conversation as the assistant panel shows it: words, and the tools used between them. */
+/**
+ * The conversation as the assistant panel shows it: words, the tools used between them, and each turn's plan, placed
+ * as the panel placed it while the turn ran (`applyEvent`): its last snapshot where its first stood.
+ */
 export function transcript(messages: MessageParam[]): ChatItem[] {
-  const items: ChatItem[] = [];
+  let items: ChatItem[] = [];
+  /** The plans written since the person's last message, for each plan's revision. */
+  let revision = 0;
   const tools = new Map<string, Extract<ChatItem, { kind: 'tool' }>>();
   for (const message of messages) {
     const blocks = typeof message.content === 'string' ? [{ type: 'text' as const, text: message.content }] : (message.content ?? []);
@@ -180,11 +265,20 @@ export function transcript(messages: MessageParam[]): ChatItem[] {
       const referenced = blocks.find((b) => b.type === 'text' && b.text.startsWith(REFERENCES_TAG));
       const references = referenced?.type === 'text' ? transcriptReferences(referenced.text) : {};
       if (text.trim() || marks.length || references.refs?.length) items.push({ kind: 'user', text, marks, ...references });
+      revision = 0;
       continue;
     }
     for (const block of blocks) {
       if (block.type === 'text' && block.text.trim()) {
         items.push(message.role === 'user' ? { kind: 'user', text: block.text, marks: [] } : { kind: 'assistant', text: block.text });
+      } else if (block.type === 'tool_use' && block.name === 'update_plan') {
+        // A plan that did not read was never shown.
+        try {
+          items = applyEvent(items, { type: 'plan', plan: { ...planOf(block.input), revision: revision + 1 } });
+          revision++;
+        } catch {
+          continue;
+        }
       } else if (block.type === 'tool_use') {
         const item = {
           kind: 'tool' as const,

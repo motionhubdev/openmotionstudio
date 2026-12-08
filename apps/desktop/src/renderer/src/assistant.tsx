@@ -832,8 +832,8 @@ export function Assistant({
       // Marks and references belong to the preview on screen, which the turn is changing.
       if (!text || marks.length || sending.length || queued) return;
       setDraft('');
-      // Claude Code takes words mid-turn: they go in at once, and wait only when its turn has just ended.
-      if (!steer && currentProtocol === 'claude-stream') {
+      // An agent that takes words mid-turn has them at once; with one that does not, or a turn just ended, they wait.
+      if (!steer) {
         try {
           if (await window.studio.steerAgent(text)) {
             setItems((items) => [...items, { kind: 'user', text, marks: [] }]);
@@ -1503,9 +1503,7 @@ export function Assistant({
             working
               ? marks.length || sending.length
                 ? tr("Marks and references wait until the turn ends")
-                : currentProtocol === 'claude-stream'
-                  ? tr("Enter adds to the turn; Ctrl+Enter stops it and sends")
-                  : tr("Enter sends when the turn ends; Ctrl+Enter stops it and sends")
+                : tr("Enter adds to the turn, or sends when it ends; Ctrl+Enter stops it and sends")
               : marks.length
                 ? tr("Anything else? Refer to marks by number (1, 2…)")
                 : tr("Ask for a film, or a change to this one")
