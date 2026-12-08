@@ -199,6 +199,10 @@ one of the built-in agent's tools. The skill runs it after the last edit.
 
 **Open point:** how a film declares a loop. Neither motionhub's runtime nor the film's `film` export has a way, so a loop
 is the agent's argument to the tool and not part of the film. A `film.loop` declaration is to be proposed to motionhub, where it would land first.
+**Open point:** shader compile errors. three.js reports one with `console.error` and does not throw, so neither the
+review nor `verify_film` catches it. Turning it into an `oms:error` belongs to the preview bridge and would change `check`
+and export too, so the session working on runtime readiness takes it up there.
+
 A film that fetches a project file by any other path than its sounds and narration is not covered by the revision
 (ADR 0043, "Cost").
 
