@@ -20,7 +20,12 @@ export interface BuildResult {
   version: number;
   /** The bundler's errors, formatted as it prints them. */
   errors: string[];
+  /** Where the film's final verification stands for this build (film/verify.ts): told by the Studio's main process. */
+  verification?: Verification;
 }
+
+/** A film's final verification: passed at its content revision, stale since it changed, or never passed. */
+export type Verification = 'verified' | 'stale' | 'unverified';
 
 /** A motion in motionhub.dev's catalogue. */
 export interface CatalogueMotion {

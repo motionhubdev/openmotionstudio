@@ -1,6 +1,6 @@
 # Blender and live 3D
 
-> **Status:** Plan · **Updated:** 2026-12-07
+> **Status:** Plan · **Updated:** 2026-12-08
 
 How a project uses Blender for offline clips and portable live 3D without custom socket clients, disguised model files or unverified completion.
 
@@ -154,19 +154,52 @@ per-file 2 MiB limit did not bound the aggregate, and the render's intermediate 
 
 ## Final verification is a separate gate
 
-Keep `check` fast: build, draw the structural sample and report sound/layout facts. Expose the existing export review as a stronger agent-facing verification path instead of letting the skill imply that fast `check` already proves deterministic redraws.
+Built ([ADR 0043](../adr/0043-a-final-verification-is-kept-against-the-films-content-revision.md)). `check` stays fast:
+it builds the film, draws its start, each scene's middle and its end, and reports sound and layout facts. The final gate
+is `verify_film` (`main/film/verify.ts`). It is one of the Studio's tools (`STUDIO_TOOLS`) for every outside agent and
+one of the built-in agent's tools. The skill runs it after the last edit.
 
-A final `verify_film` (or a clearly named equivalent):
+- **The content revision.** It is a SHA-256 of:
+  - the Studio's version;
+  - every project file the bundler read for the build (esbuild's metafile inputs: the sources and the binary assets
+    they import, a `.glb` among them);
+  - the sounds and narration clips the film plays by path;
+  - the motions' faces declared in `.oms/build/fonts.css`.
 
-- runs after the last source or asset change and records a **content revision**, not `build.version`. The revision is a digest of all imported sources, binary assets and render-affecting configuration; watcher and CLI counters are process-local and cannot identify a verified film after reopening;
-- hashes again when verification finishes. An edit during verification, or a different digest on the next open, leaves the candidate result stale rather than verified;
-- includes runtime errors, WebGL/shader errors and required asset readiness;
-- uses the existing repeated/out-of-order frame comparison from export review;
-- marks verification stale when a later source edit or export changes that content revision;
-- for a declared loop, renders both mathematical boundary frames and compares their pixels within a stated tolerance, rather than inspecting only a late frame;
-- for a live 3D route, completes a real MP4 export smoke test before the route is called export-verified.
+  It is taken before anything is drawn. The imports are hashed again after the review and everything at the end: a
+  change between makes the result stale for good, even if the file is put back. `build.version` plays no part.
+- **What it runs:**
+  - the export review (`main/film/review.ts`): build and drawing errors, and the frames drawn again out of order,
+    which must match. The drawing errors carry the WebGL errors the stage reports: a lost context, or an error the
+    film throws. three.js logs a shader that fails to compile instead of throwing, so that one is not caught yet;
+  - with `loop: true`, the frames at 0 s and at `film.seconds`, where the last scene is still drawn, compared per
+    16-pixel square. It fails when a square's mean colour differs by more than `LOOP_TOLERANCE` (24 of 255) and says by
+    how much, where, and in how many squares;
+  - for live 3D (three.js or a `.glb` among the imports), the film's first second exported to an MP4 through the
+    export's own path (`exportFrames`) under `.oms/verify/`, without its sounds, then removed. Without that export the
+    film is not export-verified and does not pass.
 
-The final agent response distinguishes work completed, checks passed and export performed. An all-done plan is not a substitute for this gate. Tests include verification followed by reopening and a source edit made while verification is running.
+  An error, a frame that draws differently when drawn again, a loop that jumps or a failed export fails it. A layout
+  warning is listed for the agent to weigh.
+- **Asset readiness is a seam, not a check.** The runtime cannot yet say that a model is still loading
+  (`motionhubdev/motionhub`, `claude/runtime-ready`). Until it can, a live 3D film's result carries `asset readiness:
+  not checked` (`ok: null`), and the agent is told to look at a still of each model. Once the runtime API lands, that
+  check waits on it in place of the note.
+- **Where its result lives.** `.oms/verified.json` holds the revision, the checks and whether an MP4 was exported.
+  After every successful build the main process hashes the film again and sends the result with the build:
+  - verified while the revision matches and the run passed;
+  - stale once anything in the revision changed, an exported `.glb` replaced or a source edited;
+  - otherwise not verified.
+
+  The review panel says which in one line.
+- **The final reply.** The tool's answer says what passed, what was not checked, and whether an MP4 was exported. The
+  skill asks the agent to say the same: the work done, the checks passed and whether an export was performed. A plan
+  with every step done is not a pass.
+
+How a film declares a loop is still open. Neither motionhub's runtime nor the film's `film` export has a way, so a loop
+is the agent's argument to the tool and not part of the film. A declaration in the film would land in motionhub first.
+A film that fetches a project file by any other path than its sounds and narration is not covered by the revision
+(ADR 0043, "Cost").
 
 ## File and 3D UI
 
@@ -211,7 +244,7 @@ This replaces a growing `style_test1…N.py` collection as the recommended start
 3. **P1 — Live MCP enablement.** Enable Blender after a Kimi ACP session has started and use the official tool on the next message, with no custom socket client and no lost OMS conversation.
 4. **P1 — Real GLB.** Build, serve and load a `.glb` directly; wait for its readiness in still/check/export and fail rather than silently substituting geometry.
 5. **P1 — Long jobs.** Render a short animation with real frame progress, managed intermediates and a final MP4. Test Stop, Explicit Quit, project-scoped job ids and the required fresh start after Quit. Kimi's timeout uses job handover rather than shell polling.
-6. **P1 — Final verification.** Run the stronger review after the last edit, compare loop boundaries and complete an MP4 export smoke test. Record the content revision that passed; reopening and editing during verification cannot manufacture a pass.
+6. **P1 — Final verification** (built: `verify_film`). Run the stronger review after the last edit, compare loop boundaries and complete an MP4 export smoke test. Record the content revision that passed; reopening and editing during verification cannot manufacture a pass.
 7. **P2 — Artifact UI and reusable workflow.** Add the type-aware open/reference actions, then GLB preview/freshness and the parameterized Blender example.
 
 Every slice runs the repository gate. The slices involving film playback also exercise the desktop preview and `oms` path; a build-only test is not evidence of a rendered 3D frame.

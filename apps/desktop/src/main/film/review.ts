@@ -13,7 +13,7 @@ const SQUARE = 16;
 const STEADY = 48;
 
 /** The mean colour of each SQUARE-pixel square of a PNG as Chrome writes one: 8 bits, RGB or RGBA, not interlaced. */
-function squares(png: Buffer): { width: number; height: number; means: Float64Array } {
+export function pngSquares(png: Buffer): { width: number; height: number; means: Float64Array } {
   const width = png.readUInt32BE(16);
   const height = png.readUInt32BE(20);
   const [depth, colour, , , interlace] = png.subarray(24, 29);
@@ -56,7 +56,7 @@ function squares(png: Buffer): { width: number; height: number; means: Float64Ar
 /** Whether two draws of one frame differ where a viewer would see it, not only in how text's edges were rasterised. */
 function differs(a: Buffer, b: Buffer): boolean {
   if (a.equals(b)) return false;
-  const [one, two] = [squares(a), squares(b)];
+  const [one, two] = [pngSquares(a), pngSquares(b)];
   if (one.width !== two.width || one.height !== two.height) return true;
   return one.means.some((mean, i) => Math.abs(mean - two.means[i]!) > STEADY);
 }

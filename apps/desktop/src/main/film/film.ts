@@ -253,8 +253,11 @@ export async function startFilm(dir: string): Promise<void> {
 export const formatted = async (messages: Message[]): Promise<string[]> =>
   messages.length ? await formatMessages(messages, { kind: 'error', color: false }) : [];
 
-/** An esbuild plugin that numbers each build of `dir` into `output` and reports its errors to `onBuilt`. */
-export function reporter(onBuilt: (result: BuildResult) => void, dir: string, output = buildDir(dir)): Plugin {
+/**
+ * An esbuild plugin that numbers each build of `dir` into `output` and reports its errors to `onBuilt`, with the files
+ * the bundler read for it (its metafile's inputs, relative to `dir`; none for a build that failed before reading).
+ */
+export function reporter(onBuilt: (result: BuildResult, inputs: string[]) => void, dir: string, output = buildDir(dir)): Plugin {
   let version = 0;
   return {
     name: 'report',
@@ -269,7 +272,7 @@ export function reporter(onBuilt: (result: BuildResult) => void, dir: string, ou
           for (const reason of faces.skipped) console.warn(`A motion's face was left out: ${reason}`);
           await writeFile(join(output, FACES), faces.css);
         }
-        onBuilt({ ok: errors.length === 0, version, errors });
+        onBuilt({ ok: errors.length === 0, version, errors }, Object.keys(result.metafile?.inputs ?? {}));
       });
     },
   };
@@ -293,6 +296,8 @@ function filmOptions(dir: string, output: string, plugins: Plugin[] = []): Build
     loader: ASSET_LOADERS,
     publicPath: 'build',
     sourcemap: 'inline',
+    // What the build read: the content revision a verification is kept against (verify.ts).
+    metafile: true,
     logLevel: 'silent',
     plugins: [stateGuard(dir), studioThree, ...plugins],
   };
@@ -315,7 +320,7 @@ export async function buildFilmOnce(dir: string, output: string): Promise<BuildR
  * Bundles film.tsx and keeps it bundled: every change to a file it imports rebuilds it,
  * and `onBuilt` hears each result. Returns the context, to dispose when the project closes.
  */
-export async function watchFilm(dir: string, onBuilt: (result: BuildResult) => void): Promise<BuildContext> {
+export async function watchFilm(dir: string, onBuilt: (result: BuildResult, inputs: string[]) => void): Promise<BuildContext> {
   log('film.build-start', { projectPath: dir });
   try {
     const ctx = await context(filmOptions(dir, buildDir(dir), [reporter(onBuilt, dir)]));

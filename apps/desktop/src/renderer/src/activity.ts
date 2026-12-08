@@ -137,7 +137,9 @@ export function turnLine(tools: Tool[], tr: Translator = english): string {
     ...[...counts].map(([name, n]) =>
       name === 'check'
         ? tr('checked {0}', {0: n === 1 ? tr('once') : n === 2 ? tr('twice') : tr('{0} times', {0: n})})
-        : name === 'still'
+        : name === 'verify_film'
+          ? tr('verified the film')
+          : name === 'still'
           ? tr(n === 1 ? 'looked at {0} frame' : 'looked at {0} frames', {0: n})
           : name === 'shell'
             ? tr(n === 1 ? 'ran {0} command' : 'ran {0} commands', {0: n})

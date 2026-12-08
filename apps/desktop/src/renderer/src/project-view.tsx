@@ -1208,6 +1208,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
               ) : side === 'review' ? (
                 <ReviewPanel
                   review={review}
+                  verification={build?.verification}
                   checking={checking}
                   stale={review?.version !== build?.version}
                   disabled={busy || progress !== null}

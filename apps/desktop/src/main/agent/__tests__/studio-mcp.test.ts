@@ -19,6 +19,7 @@ const tools: ToolContext = {
   voiceKinds: vi.fn(),
   voiceChoices: vi.fn(),
   voiceFilm: vi.fn(),
+  verifyFilm: vi.fn(),
   ffmpeg: () => ffmpegStatic!,
 };
 
