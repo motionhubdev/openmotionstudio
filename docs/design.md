@@ -20,7 +20,7 @@ film sits on ink, and each colour has one job. The Studio and its website (openm
   as the website's Download is (`--accent-edge`, `--accent-lift`). At most one on a screen.
 - **Cobalt (`--cobalt`)** is where the person's attention is: what they mark on the picture (a box, its number, its
   flag on the timeline, its chip by the message) and what they select or point at; what is running or playing now (the
-  agent's current phase, a task's progress, the line being said, Pick or Region while on, the play button on a
+  step of the agent's plan under way, a task's progress, the line being said, Pick or Region while on, the play button on a
   template's poster); the keyboard's focus, a 2 px ring; and the second phrase of a headline, as the website's headlines
   have it: Home's, set large and centred on one line, and the first run's, on a line of its own. Never a button's fill but a play button's, never body copy,
   never a result.
@@ -285,8 +285,15 @@ window, a window hidden, minimised or closed; going to another application does 
   green for done, `--bad` for failed and muted for stopped: one line (Done, Stopped or Failed; its time and tokens, the
   parts on hover; the files it changed; its last check's result; the film's new length), what changed as small pills
   (a removed one struck through), and Go back to before this (the last turn's) and Copy (its answer); for turns run
-  while the project is open. While a turn runs, the progress card shows its phases as a row (Thinking, Editing,
-  Checking, Looking; those passed ticked, the current in cobalt), what it is doing and the clock, and Send is a red Stop. A question the agent asks with
+  while the project is open. While a turn runs, the progress card shows the agent's plan when it reported one (a sheet
+  card: "The plan", how many steps are done in mono, the goal, and each step with its mark: a green tick done, a
+  cobalt ring under way and in ink at 500, a hollow ring to do, `--bad` with a warning blocked, a dash and struck
+  through skipped), a later plan replacing it whole; then what the agent is doing, from what it last reported (Writing
+  while its words stream, the summary of the call under way, else the plan's step under way, else Thinking) and the
+  clock; and Send is a red Stop. When the turn ends its plan folds into the turn as a framed line like its work
+  ("The plan · goal · 2 of 4 done", the steps behind it), and a turn without one shows no checklist. A divider (a
+  context compacted, a session recovered, an agent switched, a reset) is a hairline across the log with what the
+  person was told in muted 11 px in its middle. A question the agent asks with
   answers takes the composer's place as a floating sheet with an ink edge, the conversation dimmed to 45% behind it:
   the question, each answer as a row (the first marked Recommended in green), and a dashed "Something else…" that
   brings the composer back; in the conversation it is a dashed card, "Answer below" until answered, then "Answered:"
@@ -303,10 +310,14 @@ window, a window hidden, minimised or closed; going to another application does 
   the stage says the agent is working in a dark pill over its top left. The composer grows with its text up to 180px; Enter
   sends, Shift+Enter breaks the line, + and @ at its start (+ opens, upward, Import files…, From the assets and From
   the motion library, each with a line saying what it does), and at its end its agent as a quiet chip and Send (or
-  Stop): what the message goes to sits beside the button that sends it. The assistant's head is hide, then the project's
-  tokens, Past conversations and New conversation as icons. New conversation keeps the one before; Past conversations
+  Stop): what the message goes to sits beside the button that sends it. The assistant's head is hide, then the context
+  meter (a 36 px bar, muted, `--accent` from four fifths full, and the tokens used over the model's window in mono; the
+  exact count on hover), shown only where the agent says its window, kept until the next turn reports one or the
+  conversation is cleared or switched, and the place a Compress action will join; then the project's tokens, Past
+  conversations and New conversation as icons. New conversation keeps the one before; Past conversations
   (`past-conversations.tsx`) shows, in the log's place, those kept, newest first, by when and their first message, and
-  one opened read-only as it was: the person's words, the agent's replies and each tool's line. What was done to the
+  one opened read-only as it was: the person's words, the agent's replies, each tool's line, each turn's plan folded
+  and its dividers. What was done to the
   film is in Versions; this is what was said. The chip leads with the mark of the
   agent or model service in use, a dot on its corner only when it cannot run (`--bad` signed out, too old or no key,
   hollow not installed), or a hollow dot alone when there is none yet; then the built-in agent's model, or the person's

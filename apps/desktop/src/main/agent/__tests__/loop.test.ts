@@ -242,6 +242,34 @@ describe('update_plan', () => {
     expect(transcript(messages).filter((i) => i.kind === 'tool').map((i) => (i as { name: string }).name)).toEqual(['search_motions']);
   });
 
+  it('is each turn’s plan item in the transcript: its last snapshot, where the panel placed its first', () => {
+    const plan = (done: number) => ({ steps: [{ text: 'Draw', status: done > 0 ? 'done' : 'active' }, { text: 'Check', status: done > 1 ? 'done' : 'pending' }] });
+    const result = (id: string) => ({ type: 'tool_result' as const, tool_use_id: id, content: 'ok' });
+    const messages: MessageParam[] = [
+      { role: 'user', content: 'Make a film' },
+      { role: 'assistant', content: [say('On it.'), use('p1', 'update_plan', plan(0))] as never },
+      { role: 'user', content: [result('p1')] },
+      { role: 'assistant', content: [use('s1', 'search_motions', {}), use('p2', 'update_plan', plan(1))] as never },
+      { role: 'user', content: [result('s1'), result('p2')] },
+      // A plan that does not read was never shown.
+      { role: 'assistant', content: [use('p3', 'update_plan', { steps: [] })] as never },
+      { role: 'user', content: [result('p3')] },
+      { role: 'assistant', content: [say('Done.')] as never },
+      { role: 'user', content: 'Now the end' },
+      { role: 'assistant', content: [use('p4', 'update_plan', plan(2))] as never },
+      { role: 'user', content: [result('p4')] },
+    ];
+    expect(transcript(messages).map((i) => (i.kind === 'plan' ? ['plan', i.plan.revision, i.plan.steps.map((s) => s.status)] : [i.kind]))).toEqual([
+      ['user'],
+      ['assistant'],
+      ['plan', 2, ['done', 'pending']],
+      ['tool'],
+      ['assistant'],
+      ['user'],
+      ['plan', 1, ['done', 'done']],
+    ]);
+  });
+
   it('is refused where no turn shows plans', async () => {
     const { runTool } = await import('../tools');
     const outcome = await runTool('update_plan', { steps: [{ text: 'A', status: 'active' }] }, setup([]).turn.tools);

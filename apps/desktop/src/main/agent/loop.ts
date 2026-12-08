@@ -4,11 +4,11 @@
 // it can be sent back exactly as it was (thinking blocks included).
 
 import type Anthropic from '@anthropic-ai/sdk';
-import type { AgentEvent, ChatItem, Notice, Question, TurnUsage } from '../../shared/api';
+import { type AgentEvent, type ChatItem, type Notice, type Question, type TurnUsage, applyEvent } from '../../shared/api';
 import { REFERENCES_TAG, transcriptReferences } from './references';
 import { MARKS_TAG, transcriptMarks } from './marks';
 import type { Call, MessageParam } from './model';
-import { type ToolContext, type ToolOutcome, askOf, runTool } from './tools';
+import { type ToolContext, type ToolOutcome, askOf, planOf, runTool } from './tools';
 import { NO_TOKENS, addTokens, messageTokens } from '../usage';
 
 /** Model calls in one turn before the agent is stopped. */
@@ -164,7 +164,6 @@ export async function runTurn(
       }
       const sent = next ?? (await step(messages));
       next = undefined;
-      emit({ type: 'phase', phase: 'thinking' });
       const reply = await turn.call(sent, (text) => emit({ type: 'text', text }), signal);
       const spent = messageTokens(reply.usage);
       tokens = addTokens(tokens, spent);
@@ -210,15 +209,6 @@ export async function runTurn(
           continue;
         }
         emit({
-          type: 'phase',
-          phase:
-            use.name === 'check'
-              ? 'checking'
-              : use.name === 'write_file' || use.name === 'edit_file' || use.name === 'use_motion'
-                ? 'editing'
-                : 'reviewing',
-        });
-        emit({
           type: 'tool',
           id: use.id,
           name: use.name,
@@ -251,9 +241,14 @@ export async function runTurn(
   return { ok: !notice?.error && !signal.aborted, notice, usage: { ...tokens, calls: made, seconds: (Date.now() - started) / 1000 } };
 }
 
-/** The conversation as the assistant panel shows it: words, and the tools used between them. */
+/**
+ * The conversation as the assistant panel shows it: words, the tools used between them, and each turn's plan, placed
+ * as the panel placed it while the turn ran (`applyEvent`): its last snapshot where its first stood.
+ */
 export function transcript(messages: MessageParam[]): ChatItem[] {
-  const items: ChatItem[] = [];
+  let items: ChatItem[] = [];
+  /** The plans written since the person's last message, for each plan's revision. */
+  let revision = 0;
   const tools = new Map<string, Extract<ChatItem, { kind: 'tool' }>>();
   for (const message of messages) {
     const blocks = typeof message.content === 'string' ? [{ type: 'text' as const, text: message.content }] : (message.content ?? []);
@@ -270,12 +265,21 @@ export function transcript(messages: MessageParam[]): ChatItem[] {
       const referenced = blocks.find((b) => b.type === 'text' && b.text.startsWith(REFERENCES_TAG));
       const references = referenced?.type === 'text' ? transcriptReferences(referenced.text) : {};
       if (text.trim() || marks.length || references.refs?.length) items.push({ kind: 'user', text, marks, ...references });
+      revision = 0;
       continue;
     }
     for (const block of blocks) {
       if (block.type === 'text' && block.text.trim()) {
         items.push(message.role === 'user' ? { kind: 'user', text: block.text, marks: [] } : { kind: 'assistant', text: block.text });
-      } else if (block.type === 'tool_use' && block.name !== 'update_plan') {
+      } else if (block.type === 'tool_use' && block.name === 'update_plan') {
+        // A plan that did not read was never shown.
+        try {
+          items = applyEvent(items, { type: 'plan', plan: { ...planOf(block.input), revision: revision + 1 } });
+          revision++;
+        } catch {
+          continue;
+        }
+      } else if (block.type === 'tool_use') {
         const item = {
           kind: 'tool' as const,
           id: block.id,

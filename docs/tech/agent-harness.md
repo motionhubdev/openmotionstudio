@@ -76,8 +76,9 @@ work from #102 is [Blender and live 3D](blender-and-live-3d.md).
 | `context`: tokens used and the window | the built-in agent, Codex token usage, Claude Code's `result` | a meter in the panel's head; Compress offered near the window |
 | `marker`: compacted, recovered, switched, reset | the pipeline and adapters | a divider in the conversation |
 
-A plan snapshot replaces the visible plan whole; a turn has one source of plans. The fixed Thinking, Editing,
-Checking, Looking row becomes activity derived from real events; a turn with no plan shows no checklist. A question
+A plan snapshot replaces the visible plan whole; a turn has one source of plans. The activity row is derived from real
+events (the words streaming, the call under way, the plan's step under way), not from a phase an agent reports; a turn
+with no plan shows no checklist. A question
 is pending by its id until answered, stopped or reset, whatever follows it.
 
 ### Continuity across agents
@@ -167,15 +168,19 @@ and denied, Stop mid-tool) are written on their own branches, one per agent. Not
 ### Phase 3: M2 and the built-in agent's gains, after M1, in parallel
 
 - **M2**: `plan`, `context` and `marker`; the native plan translations; the plan card and the context meter; the
-  activity row from real events.
+  activity row from real events. Built on `claude/m2-panel`: the events, the `plan` and `marker` items `applyEvent`
+  keeps (one plan per turn, its last snapshot, in `.oms/agent.json` for an outside agent), the plan card while a turn
+  runs and folded after, the context meter in the panel's head without Compress, the divider, the activity row, and the
+  `phase` event deleted with every place that emitted it. The native translations are `claude/m2-native`'s; the
+  built-in agent's `update_plan`, its `context` and its plan in `transcript()` are `claude/builtin-steps`'s.
 - **Built-in** (`claude/builtin-steps`): built. `runTurn` takes a step hook (`Turn.step`), called before each model
   call and once more when the model ends its turn, so a message sent during its last call is answered. The built-in
   adapter is kept for the project in `state.session`, opened for each turn with its conversation, call and tools,
   and says `caps.steer`; its hook joins steered words (after the last tool results, or as a message of their own)
   and saves them, and prunes all but the latest three stills from what is sent. Words that arrive after the last
   step (a Stop, a refusal) are kept in the conversation unanswered. `update_plan` emits `plan`, revision rising
-  from 1 in the turn, and shows no step row of its own; `context` follows each call. Next: compaction on the same
-  hook, and a past `update_plan` mapped to the panel's plan item in `transcript()` once M2's panel lands.
+  from 1 in the turn, and shows no step row of its own; `context` follows each call. A past `update_plan` is the
+  turn's plan item in `transcript()`, its last snapshot where the first stood. Next: compaction on the same hook.
 
 ### Phase 4: continuity, after M2
 

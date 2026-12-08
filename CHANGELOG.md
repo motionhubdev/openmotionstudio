@@ -11,6 +11,14 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 - **Upgrade:** Nothing.
 - **Refs:** `docs/tech/agent-harness.md`, `docs/tech/architecture.md`, `docs/adr/0039-the-built-in-agent-runs-on-the-studios-own-loop.md`, `apps/desktop/src/main/agent/loop.ts`, `apps/desktop/src/main/agent/builtin.ts`, `apps/desktop/src/main/agent/tools.ts`, `apps/desktop/src/main/models/catalogue.ts`.
 
+## 2026-12-08 — The assistant shows the agent's plan, its context and dividers, and follows what it does
+
+- **What:** While a turn runs, an agent's plan is a card above what it is doing: each step done, under way, to do, blocked or skipped, the one under way inked; a newer plan replaces it whole. When the turn ends the plan folds into the turn as one line, and it stays in the conversation. The assistant's head shows how much of the model's context window the conversation fills, where the agent says its window. A divider marks where a conversation was compacted, recovered, switched or reset. The Thinking, Editing, Checking, Looking row is gone: the progress card says what the agent is doing now (writing, the call under way, its plan's step), from what it reports. Nothing reports a plan, its context or a divider yet; the agents gain them next.
+- **Why:** The fixed row guessed at what the agent did; an agent's own plan and its context tell the person where the turn stands and how much room is left.
+- **Breaking:** None. A conversation kept by an earlier release opens as before.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/tech/agent-harness.md`, `docs/design.md`, `docs/tech/architecture.md`, `apps/desktop/src/shared/api.ts`, `apps/desktop/src/renderer/src/plan.tsx`, `apps/desktop/src/renderer/src/assistant.tsx`.
+
 ## 2026-12-07 — Claude Code runs commands, asking you on the Studio's card
 
 - **What:** Claude Code, driven by the Studio, gets its shell. Its commands run in its own sandbox (macOS, Linux and WSL2) without asking while they stay in it; a command run outside the sandbox (or on Windows), an edit outside the project and any other tool it asks for is a card in the assistant with allow once and deny, never for the session. Edits in the project run as before; edits to `.oms/`, `.git/`, `node_modules/` and motions from motionhub are refused.

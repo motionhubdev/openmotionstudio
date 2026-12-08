@@ -40,12 +40,9 @@ describe('a turn of Codex, as the panel tells it', () => {
       translate('item/completed', { item: { type: 'commandExecution', id: 'x', status: 'failed', exitCode: 2, aggregatedOutput: null } }, reading),
     ].flat();
     expect(events).toEqual([
-      { type: 'phase', phase: 'thinking' },
       { type: 'text', text: 'Looking.' },
-      { type: 'phase', phase: 'reviewing' },
       { type: 'tool', id: 'c', name: 'shell', summary: 'Running rg Scene film.tsx', command: 'rg Scene film.tsx' },
       { type: 'tool-result', id: 'c', ok: true, text: 'film.tsx:7' },
-      { type: 'phase', phase: 'editing' },
       { type: 'tool', id: 'f', name: 'edit_file', summary: 'Editing film.tsx and 1 more' },
       { type: 'tool-result', id: 'f', ok: true, text: 'update film.tsx' },
       { type: 'text', text: '\n\n' },
@@ -57,7 +54,7 @@ describe('a turn of Codex, as the panel tells it', () => {
     const script = 'Get-ChildItem ' + 'x'.repeat(160);
     const command = `"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command ${script}`;
     const events = translate('item/started', { item: { type: 'commandExecution', id: 'c', command } }, { said: false });
-    expect(events[1]).toMatchObject({ summary: `Running ${script.slice(0, 120)}`, command });
+    expect(events[0]).toMatchObject({ summary: `Running ${script.slice(0, 120)}`, command });
   });
 
   it('says how a turn ended', () => {
@@ -165,13 +162,12 @@ describe('a Codex session with the Studio’s tools', () => {
   it('shows a Studio tool as the built-in agent’s, with a still’s picture and a question’s card', () => {
     const reading: Reading = { said: false };
     expect(translate('item/started', { item: { type: 'mcpToolCall', id: 's', server: STUDIO_SERVER, tool: 'still', arguments: { time: 1.5 } } }, reading)).toEqual([
-      { type: 'phase', phase: 'reviewing' },
       { type: 'tool', id: 's', name: 'still', summary: 'Looking at 1.5 s', at: 1.5 },
     ]);
     expect(
       translate('item/completed', { item: { type: 'mcpToolCall', id: 's', status: 'completed', result: { content: [{ type: 'text', text: 'At 1.5 s' }, { type: 'image', data: 'AAAA', mimeType: 'image/jpeg' }] } } }, reading),
     ).toEqual([{ type: 'tool-result', id: 's', ok: true, text: 'At 1.5 s', image: 'data:image/jpeg;base64,AAAA' }]);
-    expect(translate('item/started', { item: { type: 'mcpToolCall', id: 'q', server: STUDIO_SERVER, tool: 'ask_person', arguments: { question: 'Calm or bold?', options: ['Calm', 'Bold'] } } }, reading)[1]).toMatchObject({
+    expect(translate('item/started', { item: { type: 'mcpToolCall', id: 'q', server: STUDIO_SERVER, tool: 'ask_person', arguments: { question: 'Calm or bold?', options: ['Calm', 'Bold'] } } }, reading)[0]).toMatchObject({
       ask: { question: 'Calm or bold?', options: ['Calm', 'Bold'] },
     });
   });
@@ -343,14 +339,10 @@ describe('Codex turns replayed from recorded protocol lines', () => {
       const { events, emit, ask } = panel();
       const outcome = await codexTurn(server, thread, codexInput([{ type: 'text', text: 'Make the title bigger' }]), { model: 'gpt-6.1-sol', effort: 'high' }, emit, new AbortController().signal, ask, place);
       expect(events).toEqual([
-        { type: 'phase', phase: 'thinking' },
-        { type: 'phase', phase: 'thinking' },
         { type: 'text', text: 'Reading ' },
         { type: 'text', text: 'the film.' },
-        { type: 'phase', phase: 'reviewing' },
         { type: 'tool', id: 'call_1', name: 'shell', summary: "Running /bin/bash -lc 'rg -n Title film.tsx'", command: "/bin/bash -lc 'rg -n Title film.tsx'" },
         { type: 'tool-result', id: 'call_1', ok: true, text: '12:  <Title size={48} />\n' },
-        { type: 'phase', phase: 'editing' },
         { type: 'tool', id: 'call_2', name: 'edit_file', summary: 'Editing /project/film.tsx' },
         { type: 'tool-result', id: 'call_2', ok: true, text: 'update /project/film.tsx' },
         { type: 'text', text: '\n\n' },
@@ -375,9 +367,7 @@ describe('Codex turns replayed from recorded protocol lines', () => {
       const { events, cards, emit, ask } = panel();
       const outcome = await codexTurn(server, 'thr_1', codexInput([{ type: 'text', text: 'Restyle the title' }]), { model: 'gpt-6.1-sol' }, emit, new AbortController().signal, ask, place);
       expect(events).toEqual([
-        { type: 'phase', phase: 'thinking' },
         { type: 'text', text: 'Two directions fit this film.' },
-        { type: 'phase', phase: 'reviewing' },
         { type: 'tool', id: 'call_1', name: 'ask_person', summary: 'Asking you', at: undefined, ask: { question: 'Calm or bold?', options: ['Calm', 'Bold'] } },
         {
           type: 'tool-result',
@@ -410,20 +400,15 @@ describe('Codex turns replayed from recorded protocol lines', () => {
         { title: 'Codex asks to change files outside the project', detail: '/shared/brand.css', reason: 'Shared brand styles' },
       ]);
       expect(events).toEqual([
-        { type: 'phase', phase: 'thinking' },
-        { type: 'phase', phase: 'reviewing' },
         { type: 'tool', id: 'call_1', name: 'shell', summary: 'Running npm install gsap', command: 'npm install gsap' },
         { type: 'approval', approval: { id: 'card-1', ...cards[0] } },
         { type: 'tool-result', id: 'call_1', ok: true, text: 'added 1 package\n' },
-        { type: 'phase', phase: 'reviewing' },
         { type: 'tool', id: 'call_2', name: 'shell', summary: 'Running rm -rf ~/.cache/fonts', command: 'rm -rf ~/.cache/fonts' },
         { type: 'approval', approval: { id: 'card-2', ...cards[1] } },
         { type: 'tool-result', id: 'call_2', ok: false, text: 'Declined.' },
-        { type: 'phase', phase: 'editing' },
         { type: 'tool', id: 'call_3', name: 'edit_file', summary: 'Editing /shared/brand.css' },
         { type: 'approval', approval: { id: 'card-3', ...cards[2] } },
         { type: 'tool-result', id: 'call_3', ok: true, text: 'update /shared/brand.css' },
-        { type: 'phase', phase: 'editing' },
         { type: 'tool', id: 'call_4', name: 'edit_file', summary: 'Editing /project/motions/@hub/look/tokens.json' },
         { type: 'tool-result', id: 'call_4', ok: false, text: 'update /project/motions/@hub/look/tokens.json' },
       ]);
@@ -456,8 +441,6 @@ describe('Codex turns replayed from recorded protocol lines', () => {
       expect(outcome).toEqual({ ok: false, notice: { text: 'Stopped.', error: false }, spent: { tokens: NO_TOKENS, calls: 0, model: 'gpt-6.1-sol' } });
       const ended = [...events];
       expect(ended).toEqual([
-        { type: 'phase', phase: 'thinking' },
-        { type: 'phase', phase: 'reviewing' },
         { type: 'tool', id: 'call_1', name: 'shell', summary: 'Running sleep 30', command: 'sleep 30' },
       ]);
       // The transcript's late delta has been written once this answers.

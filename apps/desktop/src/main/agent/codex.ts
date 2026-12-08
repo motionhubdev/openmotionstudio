@@ -242,33 +242,22 @@ export function translate(method: string, params: Params, reading: Reading): Age
     switch (item.type) {
       case 'agentMessage':
         return reading.said ? [{ type: 'text', text: '\n\n' }] : [];
-      case 'reasoning':
-        return [{ type: 'phase', phase: 'thinking' }];
       case 'commandExecution': {
         const command = String(item.command ?? '');
         const script = command.replace(/^(?:"[^"]*[\\/](?:pwsh|powershell)\.exe"|(?:pwsh|powershell)(?:\.exe)?)\s+-Command\s+/i, '');
-        return [
-          { type: 'phase', phase: 'reviewing' },
-          { type: 'tool', id: item.id, name: 'shell', summary: `Running ${script.slice(0, 120)}`, command },
-        ];
+        return [{ type: 'tool', id: item.id, name: 'shell', summary: `Running ${script.slice(0, 120)}`, command }];
       }
       case 'fileChange': {
         const paths = ((item.changes as { path: string }[] | undefined) ?? []).map((c) => c.path);
         const first = paths[0] ?? 'files';
-        return [
-          { type: 'phase', phase: 'editing' },
-          { type: 'tool', id: item.id, name: 'edit_file', summary: `Editing ${first}${paths.length > 1 ? ` and ${paths.length - 1} more` : ''}` },
-        ];
+        return [{ type: 'tool', id: item.id, name: 'edit_file', summary: `Editing ${first}${paths.length > 1 ? ` and ${paths.length - 1} more` : ''}` }];
       }
       case 'mcpToolCall': {
         const tool = String(item.tool);
         // A Studio tool reads as the built-in agent's: its words, a still's moment, a question's card.
         if (item.server === STUDIO_SERVER) {
           const ask = question(tool, item.arguments);
-          return [
-            { type: 'phase', phase: tool === 'check' ? 'checking' : 'reviewing' },
-            { type: 'tool', id: item.id, name: tool, summary: summary(tool, item.arguments), at: moment(tool, item.arguments), ...(ask ? { ask } : {}) },
-          ];
+          return [{ type: 'tool', id: item.id, name: tool, summary: summary(tool, item.arguments), at: moment(tool, item.arguments), ...(ask ? { ask } : {}) }];
         }
         return [{ type: 'tool', id: item.id, name: tool, summary: `${String(item.server)}: ${tool}` }];
       }
@@ -426,7 +415,6 @@ export async function codexTurn(
   signal.addEventListener('abort', interrupt);
   let notice: Notice | undefined;
   try {
-    emit({ type: 'phase', phase: 'thinking' });
     const started = await server.request<{ turn: { id: string } }>('turn/start', { threadId: thread, input, ...choice });
     turnId = started.turn.id;
     if (signal.aborted) interrupt();
