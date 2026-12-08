@@ -571,8 +571,10 @@ src/main/agent/
   `systemPrompt` where the agent offers one, else the first message of a new session. Kimi Code and Antigravity CLI
   read the project's `AGENTS.md` themselves, as Codex does; an agent whose plugin says `"agentsMd": "studio"` (Gemini
   CLI, which reads `GEMINI.md`) gets it after the skill as the built-in agent does, read when its session opens. The
-  file service reads inside
-  the project and writes only its writable files. A permission request is answered at once for a Studio tool or a relayed one (never a command or an edit by that
+  file service (`agentFiles`) reads inside
+  the project and writes only its writable files, through no symbolic link; what it answers, and the panel's tool
+  lines, name a path in the project relative to it and one outside as the agent gave it, never where the project is
+  on disk. A permission request is answered at once for a Studio tool or a relayed one (never a command or an edit by that
   name), a change
   inside the project's writable files and a read in the project, refused for a change elsewhere, and otherwise put to
   the person as a card (allow once, deny, and for the session where the plugin says the agent keeps it only for the

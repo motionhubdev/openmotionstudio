@@ -7,6 +7,8 @@
 // project allowed, one into a protected path or outside the project refused, anything else a card. Nothing of the
 // person's sign-in passes through here.
 
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
 import type { AgentChoice, AgentEvent, AgentModel, Approval, ApprovalAnswer, NoticeNeed } from '../../shared/api';
@@ -16,6 +18,7 @@ import { type AgentCaps, AgentProblem, COMPACTED, type Launch, type Opening, typ
 import { moment, question, summary } from './loop';
 import { type Params, Refused, RpcChild, RpcError } from './rpc';
 import { RELAY_TOOLS, STUDIO_TOOLS } from './studio-mcp';
+import { writablePath } from './tools';
 
 /** The name the Studio's MCP server has in an ACP session. */
 export const ACP_STUDIO_SERVER = 'open_motion_studio';
@@ -25,14 +28,77 @@ const PROTOCOL_VERSION = 1;
 
 /** How long a stopped turn may take to say it stopped before its agent is ended. */
 const STOP_MS = 10_000;
+/** ACP's error code for a resource that does not exist, as a file asked to be read. */
+const RESOURCE_NOT_FOUND = -32002;
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
 type Notice = { text: string; error: boolean; need?: NoticeNeed };
 
-/** What the Studio does with the files an agent asks it to read or write: inside the project only (workspace.ts). */
+/** What the Studio does with the files an agent asks it to read or write: inside the project only (`agentFiles`). */
 export interface FileService {
   read(path: string, line?: number, limit?: number): Promise<string>;
   write(path: string, content: string): Promise<void>;
+}
+
+/**
+ * A path as the person and the agent are told it: relative to the project when it is in it, with forward slashes, so
+ * a message never shows where the project is on disk; one outside (`..`, another drive, a UNC path, the project folder itself) as the agent
+ * gave it, never resolved to a fuller one.
+ */
+export function shownPath(dir: string, path: string): string {
+  const inside = relative(dir, resolve(dir, path));
+  return !inside || inside.startsWith('..') || isAbsolute(inside) ? path : inside.split(sep).join('/');
+}
+
+/** A failed read or write of the file system, said with the path as shown and not the error's absolute one. */
+function fileError(error: unknown, shown: string, doing: 'read' | 'write'): Refused {
+  const code = (error as NodeJS.ErrnoException).code;
+  if (code === 'ENOENT') return new Refused(`${shown} does not exist.`, RESOURCE_NOT_FOUND);
+  return new Refused(`The Studio could not ${doing} ${shown}${code ? ` (${code})` : ''}.`, -32603);
+}
+
+/**
+ * The file work an ACP agent asks of the Studio (ADR 0030): reading anything in the project, writing only its
+ * writable files through no symbolic link, as the built-in agent may. A path elsewhere is refused, and nothing is
+ * written there. Every message names the path as `shownPath` does.
+ */
+export function agentFiles(dir: string, place: (path: string) => Place): FileService {
+  return {
+    async read(path, line, limit) {
+      if (place(path) === 'outside') throw new Refused(`The Studio reads only files in the project, not ${path}.`, -32602);
+      const shown = shownPath(dir, path);
+      let text: string;
+      try {
+        text = await readFile(resolve(dir, path), 'utf8');
+      } catch (error) {
+        throw fileError(error, shown, 'read');
+      }
+      if (line === undefined && limit === undefined) return text;
+      const from = Math.max(0, (line ?? 1) - 1);
+      return text
+        .split('\n')
+        .slice(from, limit === undefined ? undefined : from + limit)
+        .join('\n');
+    },
+    async write(path, content) {
+      const where = place(path);
+      if (where === 'outside') throw new Refused(`The Studio writes only files in the project, not ${path}.`, -32602);
+      const shown = shownPath(dir, path);
+      if (where === 'protected') throw new Refused(`${shown} is kept by the Studio (.oms/, .git/, node_modules/ or a motion from motionhub) and may not be changed.`, -32602);
+      let full: string;
+      try {
+        full = await writablePath(dir, shown);
+      } catch (error) {
+        throw new Refused(error instanceof Error ? error.message : String(error), -32602);
+      }
+      try {
+        await mkdir(dirname(full), { recursive: true });
+        await writeFile(full, content);
+      } catch (error) {
+        throw fileError(error, shown, 'write');
+      }
+    },
+  };
 }
 
 /** An ACP config option, as `session/new` lists it: a select whose options may be grouped. */
@@ -249,6 +315,8 @@ export interface AcpReading {
   waiting: Map<string, ToolCall>;
   /** Where a path is, so a read outside the project says so. */
   place?: (path: string) => Place;
+  /** The project, so a path in it is shown relative to it (`shownPath`). */
+  dir?: string;
   /** The person's MCP servers' tools the session has, so a call to one is named by its server and tool. */
   relayed?: RelayedTool[];
   /** How many plans the turn has shown. */
@@ -267,14 +335,15 @@ function inputInTitle(call: ToolCall): unknown {
 }
 
 /** A tool call as the panel names it, so it folds and reads as the built-in agent's. */
-function asStudioTool(call: ToolCall, place?: (path: string) => Place, relayed: RelayedTool[] = []): { name: string; summary: string; input: unknown } {
+function asStudioTool(call: ToolCall, { place, dir, relayed = [] }: Pick<AcpReading, 'place' | 'dir' | 'relayed'>): { name: string; summary: string; input: unknown } {
   const studio = studioTool(call);
   const input = call.rawInput ?? inputInTitle(call) ?? {};
   if (studio) return { name: studio, summary: summary(studio, input), input };
   // Kimi Code says a relayed tool reads, which would show it as reading a file.
   const mcp = relayedTool(call, relayed);
   if (mcp) return { name: `${mcp.server}__${mcp.tool}`, summary: `${mcp.server}: ${mcp.tool}`, input };
-  const path = pathsOf(call)[0] ?? '';
+  const named = pathsOf(call)[0] ?? '';
+  const path = named && dir ? shownPath(dir, named) : named;
   const title = call.title ?? call.name ?? 'a tool';
   switch (kindOf(call)) {
     case 'read':
@@ -292,7 +361,7 @@ function asStudioTool(call: ToolCall, place?: (path: string) => Place, relayed: 
 
 /** A tool call shown in the panel. */
 function shown(id: string, call: ToolCall, reading: AcpReading): AgentEvent[] {
-  const tool = asStudioTool(call, reading.place, reading.relayed);
+  const tool = asStudioTool(call, reading);
   reading.tools.set(id, tool.name);
   const ask = question(tool.name, tool.input);
   return [{ type: 'tool', id, name: tool.name, summary: tool.summary, at: moment(tool.name, tool.input), ...(ask ? { ask } : {}) }];
@@ -375,7 +444,7 @@ export function translateAcp(update: Params, reading: AcpReading): AgentEvent[] 
 function resultOf(id: string, call: ToolCall, reading: AcpReading): AgentEvent[] {
   reading.tools.delete(id);
   const text = (call.content ?? [])
-    .flatMap((c) => (c.type === 'content' && c.content?.type === 'text' && c.content.text ? [c.content.text] : c.type === 'diff' && c.path ? [`Changed ${c.path}`] : []))
+    .flatMap((c) => (c.type === 'content' && c.content?.type === 'text' && c.content.text ? [c.content.text] : c.type === 'diff' && c.path ? [`Changed ${reading.dir ? shownPath(reading.dir, c.path) : c.path}`] : []))
     .join('\n');
   return [{ type: 'tool-result', id, ok: call.status === 'completed', text: text.slice(0, 2000) }];
 }
@@ -413,6 +482,8 @@ export class AcpAgent {
     readonly rpc: RpcChild,
     readonly plugin: AgentManifest,
     private readonly caps: Params,
+    /** The project the agent works in. */
+    private readonly dir: string,
   ) {
     rpc.on((method, params) => {
       if (method !== 'session/update' || (this.session && params.sessionId !== this.session)) return;
@@ -443,7 +514,7 @@ export class AcpAgent {
         }),
       ]);
       if (init.protocolVersion !== PROTOCOL_VERSION) throw new Error(`${plugin.name} speaks another version of ACP than the Studio.`);
-      const agent = new AcpAgent(rpc, plugin, init.agentCapabilities ?? {});
+      const agent = new AcpAgent(rpc, plugin, init.agentCapabilities ?? {}, dir);
       agent.serve(files);
       return agent;
     } catch (error) {
@@ -554,7 +625,7 @@ export class AcpAgent {
     const words = content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n');
     const command = agentCommand(words, this.commands);
     if (command && command !== allowed) return { ok: false, notice: { text: `The Studio does not send ${name}'s own commands, such as /${command}. Say what you want in words.`, error: true }, spent };
-    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), place, relayed, plans: 0 };
+    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), place, dir: this.dir, relayed, plans: 0 };
     const listener = (update: Params) => {
       for (const event of translateAcp(update, reading)) emit(event);
     };
