@@ -3,6 +3,22 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-07 — Long turns on Anthropic's API clear old tool results
+
+- **What:** On Anthropic's own API, the built-in agent asks for old tool results (stills and file reads, mostly) to be cleared once a conversation passes half the model's context window, or 200k tokens if that is less. The oldest go first, in large batches; the last six and your answers to the agent's questions are kept. Nothing in the project's saved conversation changes.
+- **Why:** Stills sent back as pictures make a long session grow fast; clearing the old ones lets it go on longer and keeps each call cheaper, while batches keep the prompt cache useful.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/tech/architecture.md`, `apps/desktop/src/main/agent/model.ts`.
+
+## 2026-12-07 — Thinking models over Chat Completions keep their reasoning
+
+- **What:** The built-in agent keeps the reasoning a thinking model sends over Chat Completions (DeepSeek's thinking mode, Kimi's thinking models and others that send `reasoning_content`) and sends it back with each of its replies, so a turn of tool calls on such a model no longer fails with "The `reasoning_content` in the thinking mode must be passed back to the API" and the model keeps its train of thought. The reasoning is kept in the project's conversation, and is never sent to another service.
+- **Why:** DeepSeek refuses a tool exchange whose reasoning is not passed back, and Kimi's thinking models expect their reasoning on every earlier reply.
+- **Breaking:** None.
+- **Upgrade:** Nothing. A conversation saved before keeps working; replies from before have no reasoning to send back.
+- **Refs:** `docs/tech/architecture.md`, `apps/desktop/src/main/agent/openai.ts`, `apps/desktop/src/main/agent/model.ts`.
+
 ## 2026-12-07 — History keeps each file's bytes once, as a blob
 
 - **What:** History keeps the bytes of the files a turn changed in `.oms/history/blobs/`, each once and named by its SHA-256, and the list of checkpoints in `.oms/history/entries.json`, which names them. A turn that writes many large binary files keeps its checkpoint, and a restoration checks History's copy of every file before it changes any. A file over 2 MiB is still left out of History, as media.
