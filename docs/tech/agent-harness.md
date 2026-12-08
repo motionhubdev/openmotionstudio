@@ -81,7 +81,7 @@ work from #102 is [Blender and live 3D](blender-and-live-3d.md).
 | Event | From | Shown as |
 | --- | --- | --- |
 | `plan`: a full snapshot (goal, steps `pending`, `active`, `done`, `blocked`, `skipped`), with a revision | ACP `plan`, Codex `turn/plan/updated`, Claude Code `TodoWrite`, the built-in `update_plan` | a compact card while the turn runs, folded into the turn after |
-| `context`: tokens used and the window | the built-in agent, Codex token usage, Claude Code's `result` | a meter in the panel's head; Compress beside it, where the agent compacts on request |
+| `context`: tokens used and the window | the built-in agent, Codex token usage, Claude Code's `result` (for a turn stopped before it, its last call, in the window the last `result` said) | a meter in the panel's head; Compress beside it, where the agent compacts on request |
 | `marker`: compacted, recovered, switched, reset | the pipeline and adapters | a divider in the conversation |
 
 A plan snapshot replaces the visible plan whole; a turn has one source of plans. Words steered into a turn are a
@@ -100,8 +100,17 @@ is pending by its id until answered, stopped or reset, whatever follows it.
   `.oms/native-session.json` (`NATIVE_SESSION`), an earlier release's `.oms/session.json` never read or written, and
   `transcript()` is gone. A switch of agent keeps the items, adds a `switched` marker ("Now
   talking to Codex.") and leaves the new agent with no native session: no thread, an empty `native-session.json`. Switching
-  back opens a new native session too; none is kept per agent. New conversation archives the items and clears the
-  native session, for every agent alike.
+  back opens a new native session too; none is kept per agent.
+- **Reset (built)** replaced New conversation and past conversations: one channel (`resetConversation`) keeps every
+  item, adds one `reset` marker ("Started afresh: the agent no longer remembers what is above.", none after another
+  reset) and clears the native session for every agent alike, as a switch does: no thread, an empty
+  `native-session.json`, `state.session` closed. What pended on that session goes with it: an open question
+  (`openQuestion` stops at a `reset` marker), the last turn's Undo, and the MCP tools and commands the person allowed
+  for the session. It cannot run during a turn. The items after the last `reset` marker are the conversation that
+  counts for a handoff (`handoffFor`): the next message after a reset opens a new native session with no handoff and no
+  `recovered` marker, while a switch after a reset with turns after it hands over those turns only. Compress on a
+  session opened new after a reset says there is nothing to compact yet. The archives an earlier release wrote in
+  `.oms/conversations/<ms>.json` are left on disk and no longer read.
 - When a native session is gone, or the person switches agent, the next turn opens a new session and gives it a
   bounded handoff built from the project, not from a vendor's transcript: `film.md`, the latest request, the current
   plan, open questions and the paths of current artifacts. A `marker` says what was handed over.
@@ -119,8 +128,7 @@ is pending by its id until answered, stopped or reset, whatever follows it.
   agent when `.oms/native-session.json` is empty. A resumed session gets nothing. Where a session was lost, the adapter adds a
   `recovered` marker ("<agent> started a new session; it was given the film, the latest request and the plan.");
   after a switch of agent the switch's own marker stands alone.
-- New conversation stays until compaction and a reset that keeps the visible history both work; then it is replaced.
-  A durable timeline file beside the panel's items is not built until a slice needs what the items cannot hold.
+- A durable timeline file beside the panel's items is not built until a slice needs what the items cannot hold.
 
 ### The built-in agent
 
@@ -242,7 +250,7 @@ and denied, Stop mid-tool) are written on their own branches, one per agent. Not
   (`ThreadCompactStart` and the app-server's own compaction tests), not captured. An ACP agent's `compact` command is
   learned from its session, so Compress appears for it only once the panel reads the agents again after a session
   opened (opening the project, closing Models).
-- Then a reset that keeps the visible history, and New conversation replaced.
+- **A reset that keeps the visible history (built)** replaced New conversation, as Continuity across agents says.
 
 ### Phase 5: Blender, after M1 and GLB
 

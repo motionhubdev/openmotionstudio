@@ -224,12 +224,14 @@ describe('the question waiting for its answer', () => {
     expect(openQuestion([...items, { kind: 'notice', text: 'The model failed.', error: true }])?.id).toBe('call-7');
   });
 
-  it('closes once the person answers, the turn is stopped, or the conversation starts again', () => {
+  it('closes once the person answers, the turn is stopped, or the agent is reset', () => {
     expect(openQuestion([asked, said, { kind: 'user', text: 'Calm', marks: [] }])).toBeUndefined();
     expect(openQuestion([asked, said, { kind: 'notice', text: 'Stopped.', error: false }])).toBeUndefined();
     expect(openQuestion([asked, said, { kind: 'turn', before: null, outcome: 'stopped' }])).toBeUndefined();
     expect(openQuestion([{ ...asked, result: { ok: false, text: 'Stopped.' } }])).toBeUndefined();
     expect(openQuestion([])).toBeUndefined();
+    expect(openQuestion([asked, said, { kind: 'marker', marker: 'reset', text: 'Started afresh.' }])).toBeUndefined();
+    expect(openQuestion([asked, said, { kind: 'marker', marker: 'switched', text: 'Now talking to Codex.' }])?.id).toBe('call-7');
   });
 
   it('is the last question asked, and reads an item written before questions were known', () => {

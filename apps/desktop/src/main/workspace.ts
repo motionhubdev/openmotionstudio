@@ -60,7 +60,6 @@ import { EXAMPLES } from './examples';
 import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { projectFileToOpen, projectFiles, readProjectFile } from './files';
-import { archiveConversation, pastConversation, pastConversations } from './conversations';
 import { reviewBuild } from './film/review';
 import { FILM, buildDir, filmSkill, handoff, skillWithProject, startFilm, watchFilm } from './film/film';
 import { type ExportedSpeech, exportedSpeech, writeRemotionProject } from './film/remotion-export';
@@ -109,6 +108,8 @@ interface AgentState {
 }
 
 const agentFile = (dir: string): string => join(dir, STATE_DIR, 'agent.json');
+/** The divider a reset leaves in the panel's items: what is above it, no native session holds. */
+const RESET: AgentEvent = { type: 'marker', marker: 'reset', text: 'Started afresh: the agent no longer remembers what is above.' };
 
 /** Keeps a project's agent in `.oms/agent.json`: the one it talks to from then on, the next time it opens too. */
 export async function saveAgent(dir: string, agent: AgentState): Promise<void> {
@@ -309,9 +310,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
 
   /**
    * The handoff (film.ts) for a new native session, built when it is asked for, from the conversation before this
-   * turn (`earlier`); none when that holds no turn of the person's.
+   * turn (`earlier`) since its last reset; none when that holds no turn of the person's.
    */
-  function handoffFor(state: NonNullable<typeof open>, earlier: ChatItem[]): (() => Promise<string>) | undefined {
+  function handoffFor(state: NonNullable<typeof open>, before: ChatItem[]): (() => Promise<string>) | undefined {
+    const earlier = before.slice(before.findLastIndex((item) => item.kind === 'marker' && item.marker === 'reset') + 1);
     if (!earlier.some((item) => item.kind === 'user')) return undefined;
     const dir = state.project.path;
     return async () =>
@@ -1323,21 +1325,24 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       return agents();
     });
     handle(CHANNELS.conversation, async () => (open ? (await agentOf(open)).items : []));
-    handle(CHANNELS.pastConversations, () => pastConversations(requireOpen().project.path));
-    handle(CHANNELS.pastConversation, (_event, id: unknown) => pastConversation(requireOpen().project.path, id));
-    handle(CHANNELS.clearConversation, async () => {
+    handle(CHANNELS.resetConversation, async () => {
       const state = requireOpen();
-      if (working || exporting) throw new Error('Finish the current task before starting a new conversation.');
-      // The conversation set aside is kept, as it was shown, among the project's past ones; the native session goes.
+      if (working || exporting) throw new Error('Finish the current task before resetting the agent.');
+      // The conversation the person sees stays, marked once where the agent started afresh; its native session goes
+      // (no thread, an empty built-in session), and with it what pended on that session: the last turn's Undo and what
+      // the person allowed for it. Nothing above the marker is handed to the next session (handoffFor).
       const agent = await agentOf(state);
-      await archiveConversation(state.project.path, agent.items);
+      const last = agent.items.at(-1);
+      const items = !last || (last.kind === 'marker' && last.marker === 'reset') ? agent.items : applyEvent(agent.items, RESET);
+      state.agent = { kind: agent.kind, items };
       state.messages = [];
       state.lastTurn = undefined;
       await saveConversation(state.project.path, []);
-      state.agent = { kind: agent.kind, items: [] };
       // The agent's process goes with it, so none goes on in the old session (Claude Code's would, resumed by itself).
       state.session?.close();
       delete state.session;
+      state.mcpAllowed.clear();
+      state.shellAllowed.clear();
       await saveAgent(state.project.path, state.agent);
     });
     handle(CHANNELS.stopAgent, () => working?.abort());
