@@ -10,6 +10,13 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 - **Breaking:** History from an earlier build in `.oms/history.json` is no longer read: a project opens with an empty History. The file is left where it is.
 - **Upgrade:** To go back to a file in the old History, keep `.oms/history.json` (or a copy of the project) and take the file's bytes from it by hand; nothing else to do.
 - **Refs:** `docs/adr/0036-history-keeps-contents-as-blobs-named-by-digest.md`, `docs/adr/0007-local-checkpoints-track-agent-source-writes.md`, `docs/tech/creator-workflow.md`, `apps/desktop/src/main/history.ts`.
+## 2026-12-07 — A film imports a .glb model
+
+- **What:** A film can import a 3D model as a `.glb` (`import ship from './media/ship.glb'`) and load it with three.js's `GLTFLoader`, in the preview, a still, an MP4 export and the web player `oms player` writes; a film file (`.oms`) keeps it. The web player's frame may now fetch its own `data:` URLs, which is how the loader reads a model there. A `.gltf` is not taken: its buffers and textures are files of their own.
+- **Why:** A 3D film had to disguise a model as an image (`model.glb.png`) for the bundler to take it.
+- **Breaking:** None.
+- **Upgrade:** Nothing. A film that imported a model renamed to `.png` can import it as `.glb` again.
+- **Refs:** `apps/desktop/src/main/film/film.ts`, `apps/desktop/src/main/film/serve.ts`, `apps/cli/web.ts`, `docs/tech/architecture.md`, `plugins/skill/film/SKILL.md`.
 
 ## 2026-12-07 — A project's Studio state is in .oms/
 
