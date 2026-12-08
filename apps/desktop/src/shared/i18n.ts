@@ -15,7 +15,7 @@ const systemTemplates = [
   'Codex asks for {0}', 'Exported {0}', 'Exported a Remotion project to {0}',
   'Imported {0} files; a message carries up to eight references, so {1} wait in Assets.',
   'Listing {0}', 'Looking at {0} s', 'Searching motionhub for "{0}"', 'Taking {0}', 'Reading outside the project: {0}', 'Reading {0}', 'Writing {0}', 'Editing {0}', 'Running {0}', 'Searching for {0}',
-  'Voicing {0} of {1} lines', 'Layer “{0}” extends beyond the frame. This may be intentional.',
+  'Voicing {0} of {1} lines', 'Rendering {0} of {1} frames in Blender', 'Layer “{0}” extends beyond the frame. This may be intentional.',
   '{0} needs its key.', '{0} is not set up: add it in Models, under Voices.',
   "Type {0}'s key to test it.", "Type {0}'s key again for its new address.", '{0} has no key: add one in Settings.',
   'Not an address: {0}', '{0} takes an effort of {1}.', 'There is already a folder named {0} beside this project.',

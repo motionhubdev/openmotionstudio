@@ -3,6 +3,21 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — A Blender render is a job you can watch and stop
+
+- **What:** With MCP for Blender on, the agent renders an animation in your Blender with the Studio's new `render_start`, `render_status` and `render_cancel` tools, instead of one long script and a shell that waits:
+  - You approve each render once, on a card naming the scene, the frames, the resolution, the engine and the MP4 it will write.
+  - The Studio renders it frame by frame through MCP for Blender, so Blender stays usable between frames. The panel shows the real frames done, such as `120 of 384 frames`, and Home's task shows the same.
+  - The Studio's own ffmpeg encodes the MP4 into `media/`, never over a file there: it takes the next free name.
+  - Stop, the end of the turn, closing the project and Quit stop the render. Nothing of a stopped render enters the project, and nothing goes on after Quit.
+  - A frame that takes longer than MCP for Blender's 180 s answer limit stops the render, with a note to lower the samples or resolution.
+  - The frames are kept in `.oms/jobs/<id>/` only while the render runs, beside a small record and log that stay, the twenty newest kept.
+  - A render the Studio closed under is said to the agent once, which offers a fresh one.
+- **Why:** A render polled from a shell showed no progress, could only be stopped by closing Blender, and left hundreds of frames in the project and its History.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/adr/0042-a-blender-render-is-a-studio-job-driven-frame-by-frame.md`, `docs/tech/blender-and-live-3d.md`, `docs/tech/architecture.md`, `apps/desktop/src/main/blender-render.ts`, `apps/desktop/src/main/blender-render.py`, `apps/desktop/src/main/agent/tools.ts`, `apps/desktop/src/main/agent/studio-mcp.ts`, `apps/desktop/src/main/workspace.ts`, `plugins/skill/film/SKILL.md`.
+
 ## 2026-12-08 — A message sent while the agent works stays in its turn
 
 - **What:** A message you send while the built-in agent or Claude Code is working now stays inside the turn it joins. It shows where you sent it, the turn's plan card keeps updating in place instead of a second card starting, the work before and after it belongs to the same turn, and Undo takes back the whole turn, the message included, returning the turn's first message to the composer. Such a message is kept in `.oms/agent.json` marked `steered`. A handoff to a new session still names it as your latest request.

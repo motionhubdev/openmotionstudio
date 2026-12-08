@@ -29,8 +29,9 @@ import {
 } from '../shared/api';
 import type { FilmInfo } from '../shared/preview';
 import { type AppServer, type Place, CodexAdapter, codexModels, signInCodex, signedIn, startCodex } from './agent/codex';
-import { type StudioMcp, startStudioMcp } from './agent/studio-mcp';
-import { type McpUser, mcpOutcome, mcpServers, modelTools, saveLink, useMcpTool } from './mcp';
+import { HANDOVER_MS, type StudioMcp, startStudioMcp } from './agent/studio-mcp';
+import { type McpTool, type McpUser, mcpOutcome, mcpServers, modelTools, saveLink, useMcpTool } from './mcp';
+import { BLENDER_CODE_TOOL, BLENDER_SERVER, RENDER_TOOLS, RenderJobs, STATUS_WAIT_MS, renderApproval } from './blender-render';
 import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
 import { AgentProblem, type AgentSession, type Found, type OutsideSession, type TurnOutcome, claudeSignedIn, findAgent, recovered, withHandoff } from './agent/harness';
@@ -253,6 +254,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     shellAllowed: Set<string>;
     /** The links the person's MCP servers answered with while the project is open, which save_media may fetch. */
     mcpLinks: Set<string>;
+    /** The project's Blender render jobs (blender-render.ts, ADR 0042): one at a time, within the turn that starts it. */
+    renders: RenderJobs;
     /** The MP4 the film was last exported to while the project is open, for a handoff (film.ts). */
     exportedFilm?: string;
     /**
@@ -421,6 +424,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const event = value as AgentEvent;
         if (event.type === 'plan') task.activity = event.plan.steps.find((step) => step.status === 'active')?.text ?? task.activity;
         if (event.type === 'tool') { task.activity = event.summary; if (event.ask) needsInput = true; }
+        if (event.type === 'progress' && event.unit === 'frames' && event.total) {
+          task.progress = (event.progress ?? 0) / event.total;
+          task.activity = `Rendering ${event.progress ?? 0} of ${event.total} frames in Blender`;
+        }
         if (event.type === 'approval') { needsInput = true; task.status = 'waiting'; task.activity = 'Needs your approval'; }
         if (event.type === 'approval-done') { needsInput = approvals.size > 0; task.status = needsInput ? 'waiting' : 'running'; }
         if (event.type === 'end') {
@@ -441,6 +448,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   }
 
   async function closeOpen(release = true): Promise<void> {
+    // A Blender render is interrupted before the turn is stopped, and settled before this returns: nothing of it goes
+    // on once the project closes, and the MCP servers close after it on Quit (ADR 0042).
+    const rendering = open?.renders.close();
     exporting?.abort();
     working?.abort();
     open?.session?.close();
@@ -449,7 +459,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     if (release) releaseProject();
     const watcher = open?.watcher;
     open = null;
-    await watcher?.dispose();
+    await Promise.all([watcher?.dispose(), rendering]);
   }
 
   /** Makes `project` the open one: remembers it and, for a film, starts bundling it. */
@@ -474,7 +484,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       await closeOpen(false);
       if (host.isDestroyed()) throw new Error('The window was closed.');
       await rememberProject(libraryFile(), project);
-      const state: NonNullable<typeof open> = { project, watcher: null, build: null, messages: null, mcpAllowed: new Set(), shellAllowed: new Set(), mcpLinks: new Set() };
+      const state: NonNullable<typeof open> = { project, watcher: null, build: null, messages: null, mcpAllowed: new Set(), shellAllowed: new Set(), mcpLinks: new Set(), renders: new RenderJobs(project.path, { ffmpeg: ffmpegPath }) };
       open = state;
       host.setTitle(`${project.name} — OpenMotionStudio`);
       if (project.film) {
@@ -631,6 +641,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       emit(event: AgentEvent): void;
     },
   ): Promise<{ ok: boolean }> {
+    // A render job lives no longer than its turn: settled before what the turn wrote is recorded (ADR 0042).
+    await state.renders.end();
     const dir = state.project.path;
     const { history, outcome, noted } = turn;
     const spent = outcome.spent ?? { tokens: NO_TOKENS, calls: 0 };
@@ -756,7 +768,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     state.session.open({
       messages: await conversation(state),
       // save_media keeps what an MCP server linked to, so it is offered only beside their tools.
-      call: caller(provider, await skillWithProject(filmSkill(), dir), [...TOOLS.filter((t) => t.name !== 'save_media' || tools.saveMedia), ...relayed]),
+      // The render job tools only with MCP for Blender's code tool on.
+      call: caller(provider, await skillWithProject(filmSkill(), dir), [...TOOLS.filter((t) => (t.name !== 'save_media' || tools.saveMedia) && (!RENDER_TOOLS.includes(t.name) || tools.render)), ...relayed]),
       tools,
       save: (messages) => saveConversation(dir, messages),
       window: contextWindow(provider),
@@ -764,6 +777,30 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       failure: (error) => failure(error, provider.name),
     });
     return state.session;
+  }
+
+  /**
+   * Starts the turn's render jobs when MCP for Blender's code tool is among the person's tools: the job's frames go
+   * through it with no card each, the job itself asked once under the person's choice for it. False without it.
+   */
+  function beginRenders(
+    state: NonNullable<typeof open>,
+    listed: McpTool[],
+    ask: (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>,
+    emit: (event: AgentEvent) => void,
+    signal: AbortSignal,
+    wait: number,
+  ): boolean {
+    const code = listed.find((t) => t.server === BLENDER_SERVER && t.tool.name === BLENDER_CODE_TOOL);
+    if (!code) return false;
+    state.renders.begin({
+      signal,
+      run: (python, callSignal) => mcpServers().call(BLENDER_SERVER, BLENDER_CODE_TOOL, { code: python }, callSignal),
+      approve: renderApproval(code.choice, state.mcpAllowed, ask),
+      emit,
+      wait,
+    });
+    return true;
   }
 
   /** The person's own agent for a project, by the protocol its plugin speaks (ADR 0030). */
@@ -819,6 +856,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
             if (state.published) for (const [path, bytes] of await noteFiles(dir, true)) if (taken(path)) state.published.set(path, bytes);
           }),
           saveMedia: (url, file) => saveLink({ dir, links: state.mcpLinks }, url, file),
+          render: state.renders,
         },
         app.getVersion(),
         // A relayed call asks the person through the turn running when it comes; with none running, it is not let run.
@@ -836,6 +874,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           return decided.answer(await state.ask(decided.ask));
         },
       );
+      // Render jobs while MCP for Blender's code tool is on, before the session opens and lists the Studio's tools.
+      const limit = agentPlugin(agent.kind)?.mcpTimeout;
+      beginRenders(state, relayedTools, ask, emit, signal, limit ? limit * 1000 - HANDOVER_MS : STATUS_WAIT_MS);
       // The agent, made for the project if it is not, and the project's session opened for this turn.
       const { plugin, found } = await readyAgent(agent.kind);
       const settings = (await providers().agentSettings())[plugin.id] ?? { model: '', effort: '' };
@@ -1409,7 +1450,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           path: ffmpegStatic ? [dirname(ffmpegPath())] : [],
         };
         // The person's MCP servers' tools (ADR 0032), offered beside the Studio's and each call put to the person first.
-        const relayed = provider ? modelTools(await mcpServers().tools()) : undefined;
+        const listed = provider ? await mcpServers().tools() : [];
+        const relayed = provider ? modelTools(listed) : undefined;
+        if (provider && beginRenders(state, listed, ask, show, controller.signal, STATUS_WAIT_MS)) tools.render = state.renders;
         if (relayed?.offered.length) {
           const user: McpUser = { dir, allowed: state.mcpAllowed, links: state.mcpLinks, ask, emit: show };
           tools.saveMedia = (url, file) => saveLink(user, url, file);
@@ -1440,6 +1483,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         );
         const sentVersion = typeof version === 'number' ? version : 0;
         if (refs.length) content.push({ type: 'text', text: describeReferences(refs, sentVersion, locate) });
+        // A render the Studio closed under is said once, so the agent offers a fresh one rather than trusting old output.
+        const interrupted = await state.renders.notice();
+        if (interrupted) content.push({ type: 'text', text: interrupted });
         const said: ChatItem = { kind: 'user', text: text.trim(), marks: sentMarks(marks, content), ...(refs.length ? { refs, version: sentVersion } : {}) };
         if (!provider) return await outsideTurn(state, agent, history, { content, said }, controller.signal);
         const messages = await conversation(state);
@@ -1486,6 +1532,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           emit: show,
         });
       } finally {
+        // A turn that failed before its end was recorded leaves no render job running either.
+        await state.renders.end();
         if (working === controller) working = null;
       }
     });

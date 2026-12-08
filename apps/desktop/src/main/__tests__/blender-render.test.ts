@@ -1,0 +1,265 @@
+import ffmpegStatic from 'ffmpeg-static';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AgentEvent } from '../../shared/api';
+import { type JobRecord, type RenderOptions, type RenderTurn, RenderJobs, publish, renderApproval, stepAnswer, stepCode, wholePng } from '../blender-render';
+import { SCENE, TIMEOUT_ANSWER, argsOf, fakeBlender, png } from './fixtures/mcp-for-blender';
+
+let root: string;
+let dir: string;
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'oms-render-'));
+  dir = join(root, 'project');
+  await mkdir(dir);
+});
+// Every job a test starts is settled before its folder goes (Windows refuses to remove a file ffmpeg still holds).
+const made: RenderJobs[] = [];
+afterEach(async () => {
+  await Promise.all(made.splice(0).map((jobs) => jobs.close()));
+  await rm(root, { recursive: true, force: true });
+});
+
+/** A fake encoder: the MP4's bytes are the frames' count, written once every frame is there. */
+const fakeEncode: NonNullable<RenderOptions['encode']> = async (_ffmpeg, folder, _fps, total, signal) => {
+  signal.throwIfAborted();
+  expect((await readdir(join(folder, 'frames'))).length).toBe(total);
+  await writeFile(join(folder, 'out.mp4'), `mp4 of ${total} frames`);
+};
+
+function jobs(options: Partial<RenderOptions> = {}, at = dir): RenderJobs {
+  const made_ = new RenderJobs(at, { ffmpeg: () => ffmpegStatic!, encode: fakeEncode, ...options });
+  made.push(made_);
+  return made_;
+}
+
+function turn(run: RenderTurn['run'], more: Partial<RenderTurn> = {}): RenderTurn & { events: AgentEvent[]; controller: AbortController } {
+  const controller = new AbortController();
+  const events: AgentEvent[] = [];
+  return { signal: controller.signal, run, approve: async () => true, emit: (e) => events.push(e), wait: 5_000, ...more, events, controller };
+}
+
+const idOf = (said: string) => /job ([0-9a-f]{8})/.exec(said)![1]!;
+const record = async (id: string, at = dir): Promise<JobRecord> => JSON.parse(await readFile(join(at, '.oms', 'jobs', id, 'job.json'), 'utf8'));
+const mediaFiles = async () => (existsSync(join(dir, 'media')) ? (await readdir(join(dir, 'media'))).filter((f) => !f.startsWith('.')) : []);
+
+describe('a render job in Blender (ADR 0042)', () => {
+  it('renders frame by frame into .oms/jobs, shows real frames of the total, and puts only the MP4 in media/', async () => {
+    const blender = fakeBlender();
+    const t = turn(blender.run);
+    const renders = jobs();
+    renders.begin(t);
+    const id = idOf(await renders.start({ name: 'chrome' }));
+    const status = await renders.status(id);
+    expect(status.text).toContain('done. 6 frames encoded into media/chrome.mp4');
+    expect(blender.frames).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(t.events.filter((e) => e.type === 'progress' && e.unit === 'frames').map((e) => (e as { progress: number }).progress)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(t.events.at(-1)).toEqual({ type: 'progress' });
+    expect(await mediaFiles()).toEqual(['chrome.mp4']);
+    expect(await readFile(join(dir, 'media', 'chrome.mp4'), 'utf8')).toBe('mp4 of 6 frames');
+    const kept = await record(id);
+    expect(kept).toMatchObject({ state: 'done', done: 6, total: 6, artifact: 'media/chrome.mp4', scene: SCENE });
+    // The record and its bounded log stay; the frames and the partial MP4 go.
+    expect((await readdir(join(dir, '.oms', 'jobs', id))).sort()).toEqual(['job.json', 'log.txt']);
+    expect(await readFile(join(dir, '.oms', 'jobs', id, 'log.txt'), 'utf8')).toContain('frame 6 in');
+  });
+
+  it('asks Blender for each frame with the job’s file, scene and a path in its own folder, and the agent’s values as data', async () => {
+    const codes: string[] = [];
+    const blender = fakeBlender();
+    const renders = jobs();
+    renders.begin(turn(async (code, signal) => (codes.push(code), blender.run(code, signal))));
+    const id = idOf(await renders.start({ name: 'chrome', frames: [3, 4] }));
+    await renders.status(id);
+    expect(argsOf(codes[0]!)).toEqual({ step: 'probe' });
+    expect(argsOf(codes[1]!)).toEqual({ step: 'frame', file: SCENE.file, scene: SCENE.scene, frame: 3, path: join(dir, '.oms', 'jobs', id, 'frames', '000001.png') });
+    const tricky = { step: 'frame', scene: `a"b\\c'''\n${'\u2028'}é`, path: 'C:\\Users\\x' };
+    expect(argsOf(stepCode(tricky))).toEqual(tricky);
+    expect(stepCode(tricky)).not.toContain('__OMS_ARGS__');
+  });
+
+  it('never moves the MP4 over a file in media/: it takes the next free name', async () => {
+    await mkdir(join(dir, 'media'));
+    await writeFile(join(dir, 'media', 'chrome.mp4'), 'the person’s own');
+    const renders = jobs();
+    renders.begin(turn(fakeBlender().run));
+    const id = idOf(await renders.start({ name: 'chrome' }));
+    expect((await renders.status(id)).text).toContain('media/chrome-2.mp4');
+    expect(await readFile(join(dir, 'media', 'chrome.mp4'), 'utf8')).toBe('the person’s own');
+    const from = join(root, 'out.mp4');
+    await writeFile(from, 'again');
+    expect(await publish(dir, from, 'chrome')).toBe('media/chrome-3.mp4');
+    expect(await readFile(join(dir, 'media', 'chrome.mp4'), 'utf8')).toBe('the person’s own');
+  });
+
+  it('cancels: Blender finishes the frame it is on, no other starts, and nothing enters the project', async () => {
+    const blender = fakeBlender({ ms: 40 });
+    const renders = jobs();
+    renders.begin(turn(blender.run));
+    const id = idOf(await renders.start({ name: 'chrome' }));
+    await vi.waitFor(() => expect(blender.frames.length).toBe(2));
+    const said = await renders.cancel(id);
+    expect(said.text).toMatch(/cancelled at \d of 6 frames: The agent cancelled the render\./);
+    const asked = blender.frames.length;
+    // The frame in flight was answered before cancel returned, and none was asked after.
+    expect(blender.calls).toBe(asked + 1);
+    await new Promise((done) => setTimeout(done, 120));
+    expect(blender.frames.length).toBe(asked);
+    expect(await mediaFiles()).toEqual([]);
+    expect((await record(id)).state).toBe('cancelled');
+    expect(existsSync(join(dir, '.oms', 'jobs', id, 'frames'))).toBe(false);
+  });
+
+  it('stops with the turn: Stop and the turn’s end each cancel the job and wait for it to settle', async () => {
+    const renders = jobs();
+    const stopped = turn(fakeBlender({ ms: 30 }).run);
+    renders.begin(stopped);
+    const first = idOf(await renders.start({ name: 'one' }));
+    stopped.controller.abort();
+    await renders.end();
+    expect(await record(first)).toMatchObject({ state: 'cancelled', error: 'The person stopped the turn, so the render stopped.' });
+    const next = turn(fakeBlender({ ms: 30 }).run);
+    renders.begin(next);
+    const second = idOf(await renders.start({ name: 'two' }));
+    await renders.end();
+    expect(await record(second)).toMatchObject({ state: 'cancelled', error: 'The turn ended before the render finished, so the render stopped.' });
+    expect(renders.offered()).toBe(false);
+    expect(await mediaFiles()).toEqual([]);
+  });
+
+  it('fails a frame past MCP for Blender’s 180 s answer limit, naming the frame and a lighter setting, and never counts it', async () => {
+    const renders = jobs();
+    renders.begin(turn(fakeBlender({ frame: (f) => (f === 3 ? 'late' : undefined) }).run));
+    const id = idOf(await renders.start({ name: 'chrome' }));
+    const said = (await renders.status(id)).text;
+    expect(said).toContain("Frame 3 took longer than MCP for Blender's 180 s answer limit, so the render stopped at 2 of 6 frames.");
+    expect(said).toMatch(/samples or resolution/);
+    expect(await record(id)).toMatchObject({ state: 'failed', done: 2 });
+    expect(await mediaFiles()).toEqual([]);
+    expect(stepAnswer({ content: [{ type: 'text', text: TIMEOUT_ANSWER }] })).toMatchObject({ late: true });
+  });
+
+  it('gives up on a frame itself when the server never answers past its limit', async () => {
+    const renders = jobs({ answerLimit: 20, grace: 20 });
+    renders.begin(turn(fakeBlender({ frame: (f) => (f === 2 ? 'hang' : undefined) }).run));
+    const id = idOf(await renders.start({ name: 'chrome' }));
+    expect((await renders.status(id)).text).toContain('Frame 2 took longer than');
+    expect(await record(id)).toMatchObject({ state: 'failed', done: 1 });
+  });
+
+  it('fails at its deadline with what was done', async () => {
+    const renders = jobs({ minute: 60 });
+    renders.begin(turn(fakeBlender({ ms: 25 }).run));
+    const id = idOf(await renders.start({ name: 'chrome', deadline_minutes: 1 }));
+    const said = (await renders.status(id)).text;
+    expect(said).toMatch(/failed at \d of 6 frames: The render passed its deadline of 1 minutes/);
+    expect((await record(id)).done).toBeLessThan(6);
+    expect(await mediaFiles()).toEqual([]);
+  });
+
+  it('fails when Blender raises or writes no whole PNG, with what it said', async () => {
+    const raising = jobs();
+    raising.begin(turn(fakeBlender({ frame: (f) => (f === 2 ? 'raise' : undefined) }).run));
+    const a = idOf(await raising.start({ name: 'a' }));
+    expect((await raising.status(a)).text).toContain('Frame 2 failed in Blender: Exception: The scene Scene is no longer in the open Blender file');
+    const empty = jobs();
+    empty.begin(turn(fakeBlender({ frame: () => 'no-file' }).run));
+    const b = idOf(await empty.start({ name: 'b' }));
+    expect((await empty.status(b)).text).toContain('Blender answered for frame 1 but wrote no whole PNG');
+    expect(await wholePng(join(root, 'none.png'))).toBe(false);
+    await writeFile(join(root, 'half.png'), png().subarray(0, 40));
+    expect(await wholePng(join(root, 'half.png'))).toBe(false);
+  });
+
+  it('on Quit interrupts the job at once, and the reopened project says so once, never going on', async () => {
+    const blender = fakeBlender({ frame: (f) => (f === 2 ? 'hang' : undefined) });
+    const renders = jobs();
+    renders.begin(turn(blender.run));
+    const id = idOf(await renders.start({ name: 'chrome' }));
+    await vi.waitFor(() => expect(blender.frames).toEqual([1, 2]));
+    await renders.close();
+    expect(await record(id)).toMatchObject({ state: 'interrupted', done: 1, told: false });
+    expect(existsSync(join(dir, '.oms', 'jobs', id, 'frames'))).toBe(false);
+    const reopened = jobs();
+    const notice = await reopened.notice();
+    expect(notice).toContain(`job ${id}: 1 of 6 frames of Scene, for media/chrome.mp4`);
+    expect(notice).toContain('offer a fresh render with render_start');
+    expect(await reopened.notice()).toBeUndefined();
+    expect((await reopened.status(id)).text).toContain('interrupted at 1 of 6 frames');
+    await new Promise((done) => setTimeout(done, 30));
+    expect(blender.frames).toEqual([1, 2]);
+  });
+
+  it('marks a record left running by a Studio that ended under it as interrupted, its frames removed', async () => {
+    const folder = join(dir, '.oms', 'jobs', 'abcd1234');
+    await mkdir(join(folder, 'frames'), { recursive: true });
+    await writeFile(join(folder, 'frames', '000001.png'), png());
+    const left: JobRecord = { id: 'abcd1234', kind: 'animation', name: 'old', scene: SCENE, first: 1, last: 6, total: 6, done: 1, state: 'rendering', started: new Date().toISOString(), deadline: new Date().toISOString() };
+    await writeFile(join(folder, 'job.json'), JSON.stringify(left));
+    expect(await jobs().notice()).toContain('job abcd1234: 1 of 6 frames');
+    expect(await record('abcd1234')).toMatchObject({ state: 'interrupted', told: true });
+    expect(existsSync(join(folder, 'frames'))).toBe(false);
+  });
+
+  it('keeps a job to its project: another project cannot see or cancel it, and an id is never a path', async () => {
+    const other = join(root, 'other');
+    await mkdir(other);
+    const renders = jobs();
+    renders.begin(turn(fakeBlender({ ms: 30 }).run));
+    const id = idOf(await renders.start({ name: 'chrome' }));
+    const elsewhere = jobs({}, other);
+    expect(await elsewhere.status(id)).toEqual({ ok: false, text: `There is no job ${id} in this project.` });
+    expect(await elsewhere.cancel(id)).toMatchObject({ ok: false });
+    expect(await renders.status('../../other')).toMatchObject({ ok: false });
+    expect((await renders.status(id)).text).toContain('done.');
+  });
+
+  it('runs one job at a time in a project', async () => {
+    const renders = jobs();
+    renders.begin(turn(fakeBlender({ ms: 30 }).run));
+    const id = idOf(await renders.start({ name: 'one' }));
+    await expect(renders.start({ name: 'two' })).rejects.toThrow(`Job ${id} is still running in this project`);
+  });
+
+  it('checks .oms/jobs and media/ can be written before the card, so an approval never fails at once', async () => {
+    await writeFile(join(dir, 'media'), 'a file, not a folder');
+    const approve = vi.fn(async () => true);
+    const blender = fakeBlender();
+    const renders = jobs();
+    renders.begin(turn(blender.run, { approve }));
+    await expect(renders.start({ name: 'chrome' })).rejects.toThrow(/cannot write media\/ in the project.*Nothing was rendered/);
+    expect(approve).not.toHaveBeenCalled();
+    expect(blender.calls).toBe(0);
+    expect(await readdir(join(dir, '.oms', 'jobs'))).toEqual([]);
+  });
+
+  it('asks once under the person’s choice for execute_blender_code, and renders nothing when denied', async () => {
+    const ask = vi.fn(async () => 'deny' as const);
+    const blender = fakeBlender();
+    const renders = jobs();
+    renders.begin(turn(blender.run, { approve: renderApproval('ask', new Set(), ask) }));
+    await expect(renders.start({ name: 'chrome' })).rejects.toThrow('The person did not allow this render');
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ title: 'The agent asks to render in Blender', detail: expect.stringContaining('Frames 1 to 6 (6) at 64×36, BLENDER_EEVEE_NEXT\nInto media/chrome.mp4') }));
+    expect(blender.frames).toEqual([]);
+    const allowed = new Set<string>();
+    const session = vi.fn(async () => 'session' as const);
+    const approve = renderApproval('ask', allowed, session);
+    expect(await approve({ title: '', detail: '' })).toBe(true);
+    expect(await approve({ title: '', detail: '' })).toBe(true);
+    expect(session).toHaveBeenCalledTimes(1);
+    expect(await renderApproval('allow', new Set(), undefined)({ title: '', detail: '' })).toBe(true);
+    expect(await renderApproval('ask', new Set(), undefined)({ title: '', detail: '' })).toBe(false);
+  });
+
+  it('encodes the frames with the Studio’s ffmpeg into an MP4', async () => {
+    const renders = new RenderJobs(dir, { ffmpeg: () => ffmpegStatic! });
+    made.push(renders);
+    renders.begin(turn(fakeBlender().run));
+    const id = idOf(await renders.start({ name: 'chrome', frames: [1, 3] }));
+    expect((await renders.status(id)).text).toContain('media/chrome.mp4');
+    const mp4 = await readFile(join(dir, 'media', 'chrome.mp4'));
+    expect(mp4.subarray(4, 8).toString('latin1')).toBe('ftyp');
+  });
+});
