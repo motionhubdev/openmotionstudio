@@ -4,6 +4,7 @@ import type { AgentEvent } from '../../../shared/api';
 import { MAX_CALLS, runTurn, transcript } from '../loop';
 import type { Message, MessageParam } from '../model';
 import type { ToolContext } from '../tools';
+import { openQuestion } from '../../../renderer/src/activity';
 
 vi.mock('electron', () => ({}));
 
@@ -121,6 +122,30 @@ describe('ask_person', () => {
       expect.objectContaining({ type: 'tool', name: 'ask_person', ask: { question: 'Which look?', options: ['Calm', 'Bold', 'Playful', 'Dark'] } }),
     );
     expect(transcript(messages).at(-1)).toMatchObject({ kind: 'tool', ask: { question: 'Which look?' }, result: { ok: true } });
+  });
+
+  it('keeps the question open in the transcript when the model says more after it, until the person answers', async () => {
+    const { messages, turn } = setup([
+      reply([use('q1', 'ask_person', { question: 'Which look?', options: ['Calm', 'Bold'] }), say('I will wait for your choice.')], 'tool_use'),
+    ]);
+    await runTurn(turn, String);
+    // The transcript is what a reopened project reads back from its session.
+    const items = transcript(JSON.parse(JSON.stringify(messages)));
+    expect(items.at(-1)).toMatchObject({ kind: 'assistant' });
+    expect(openQuestion(items)).toMatchObject({ id: 'q1', ask: { question: 'Which look?' } });
+    messages.push({ role: 'user', content: 'Calm' });
+    expect(openQuestion(transcript(messages))).toBeUndefined();
+  });
+
+  it('leaves no question open when the turn was stopped as it asked', async () => {
+    const { messages, turn, controller } = setup([reply([use('q1', 'ask_person', { question: 'Which look?', options: ['Calm'] })], 'tool_use')]);
+    turn.call.mockImplementationOnce(async () => {
+      controller.abort();
+      return reply([use('q1', 'ask_person', { question: 'Which look?', options: ['Calm'] })], 'tool_use');
+    });
+    await runTurn(turn, String);
+    expect(transcript(messages).at(-1)).toMatchObject({ kind: 'tool', id: 'q1', result: { ok: false } });
+    expect(openQuestion(transcript(messages))).toBeUndefined();
   });
 
   it('goes on when the question does not read, so the model can ask again', async () => {

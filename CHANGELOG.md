@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-07 — A question stays open until it is answered
+
+- **What:** The agent's question keeps its answers in the composer's place until the person answers it, stops the turn or starts a new conversation, even when the agent says or does more after asking, and after the project is opened again.
+- **Why:** An agent that wrote more after its question (Kimi Code did) took the answers away, and the question could no longer be answered from them.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/activity.ts`, `apps/desktop/src/renderer/src/assistant.tsx`.
+
 ## 2026-12-07 — A finished turn stays finished when the Studio cannot keep part of it
 
 - **What:** When the Studio cannot keep part of a turn the agent finished (the turn's History checkpoint, motionhub's files put back, the usage log, or the conversation), the turn keeps the agent's own outcome, and a notice under it says what was not kept, such as that Undo is unavailable for that turn. Each such failure is written to the app log with the step that failed. Before, a History that could not be saved made a finished turn of Claude Code, Codex or an ACP agent read as failed.
