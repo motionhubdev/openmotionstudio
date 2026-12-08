@@ -356,9 +356,17 @@ conversation and the tools, tool calls are executed in `main`, their results app
   the person turned on, as `<id>__<tool>`, allowed, asked on a card or off by the person's choice for each tool, with
   `save_media(url, name)` to fetch a link such a tool answered with into `media/`
   ([MCP servers](mcp-servers.md), [ADR 0032](../adr/0032-the-studio-is-the-only-client-of-the-persons-mcp-servers.md)). A tool's
-  mistake goes back to the model as a failed result, never as a thrown error. Planned: `shell`, which asks first.
+  mistake goes back to the model as a failed result, never as a thrown error. `shell` (`agent/shell.ts`,
+  [ADR 0037](../adr/0037-the-built-in-agent-runs-commands-in-a-sandbox-and-asks-beyond-it.md)) runs a command in the
+  project in the OS sandbox (Seatbelt on macOS, bubblewrap on Linux): writing only the project and its own temp
+  folder, no network, the person's secrets and userData hidden, a declared environment with no key; `beyond` network or
+  everything asks first on the approval card (only the network, by program, can be allowed for the session; outside
+  the sandbox, once at a time), and with no sandbox (Windows, Linux without bubblewrap) every command asks. Its output streams as
+  progress and reaches the model capped; what it changed joins the turn's History entry.
 - **Permissions**: the agent reads anything in the project and writes anything but `.oms/`, `motions/@*/`,
-  `node_modules/` and `.git/`, without asking; nothing else it has reaches outside the project but the person's MCP servers, each tool as the person chose.
+  `node_modules/` and `.git/`, without asking; nothing else it has reaches outside the project but the person's MCP
+  servers, each tool as the person chose, and a command the person allowed beyond the sandbox (once; or, for the
+  network alone, its program for the session).
 - **The conversation** is kept in `.oms/session.json` as the protocol's own messages (thinking blocks
   included), so it reopens with its project and is sent back exactly as it was. A tool call that was cut off or stopped
   is answered as not run, so the conversation stays valid.

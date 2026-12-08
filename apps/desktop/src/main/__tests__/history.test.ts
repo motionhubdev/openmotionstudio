@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ProjectHistory, changesBetween, noteFiles, putBack } from '../history';
+import { ProjectHistory, changesBetween, noteFiles, putBack, recordAround } from '../history';
 vi.mock('electron', () => ({}));
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof import('node:fs/promises')>();
@@ -239,4 +239,37 @@ describe('History’s storage', () => {
     await h.write('film.tsx', 'new');
     expect(await readFile(join(dir, '.oms', 'history.json'), 'utf8')).toBe('[{"id":"old","label":"Old","changes":[]}]');
   });
+});
+
+it("records what a command changed in the turn's one entry, beside the agent's own writes", async () => {
+  await writeFile(join(dir, 'film.tsx'), 'one');
+  const history = new ProjectHistory(dir, 'Encode it');
+  await history.write('film.tsx', 'two');
+  await recordAround(dir, history, async () => {
+    await writeFile(join(dir, 'film.tsx'), 'three');
+    await writeFile(join(dir, 'clip.txt'), 'new');
+  });
+  const [entry, ...rest] = await history.list();
+  expect(rest).toEqual([]);
+  expect(entry!.id).toBe(history.checkpoint);
+  expect(entry!.files.sort()).toEqual(['clip.txt', 'film.tsx']);
+  // The agent writes on after the command, from what the command left.
+  await history.write('film.tsx', 'four');
+  await history.restore(entry!.id);
+  expect(await readFile(join(dir, 'film.tsx'), 'utf8')).toBe('one');
+  await expect(readFile(join(dir, 'clip.txt'))).rejects.toThrow();
+});
+
+it('reads again only the files whose stat changed since an earlier note, and still sees a rewrite of the same size', async () => {
+  await writeFile(join(dir, 'a.txt'), 'aaaa');
+  await writeFile(join(dir, 'b.txt'), 'bbbb');
+  const before = await noteFiles(dir);
+  await writeFile(join(dir, 'a.txt'), 'AAAA');
+  const read = vi.spyOn(fs, 'readFile');
+  const after = await noteFiles(dir, false, before);
+  const reads = read.mock.calls.map(([file]) => String(file));
+  read.mockRestore();
+  expect(reads.some((file) => file.endsWith('a.txt'))).toBe(true);
+  expect(reads.some((file) => file.endsWith('b.txt'))).toBe(false);
+  expect(changesBetween(before, after).map((c) => [c.path, c.after?.toString()])).toEqual([['a.txt', 'AAAA']]);
 });

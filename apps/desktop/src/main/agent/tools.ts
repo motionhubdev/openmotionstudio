@@ -15,6 +15,7 @@ import { STATE_DIR } from '../project';
 import { voicePlugins } from '../plugins/registry';
 import { describeFind, takenReport, type MediaFind, type MediaKind, type takeMedia } from '../media';
 import { MAX_STUDY_FRAMES, contactSheet, findReference, referenceFile, referenceList, studyTimes } from '../references';
+import { MAX_TIMEOUT, type ShellHost, runShell } from './shell';
 
 type Tool = Anthropic.Beta.BetaTool;
 type Block = Anthropic.Beta.BetaToolResultBlockParam['content'];
@@ -47,6 +48,8 @@ export interface ToolContext {
   saveMedia?(url: string, name: string): Promise<string[]>;
   /** Calls a tool of one of the person's MCP servers by the name the model was offered (mcp.ts), if it is one. */
   relay?(name: string, input: Record<string, unknown>): Promise<ToolOutcome> | undefined;
+  /** What the shell tool runs commands through (shell.ts); the tool is offered only with it. */
+  shell?: ShellHost;
 }
 
 export interface ToolOutcome {
@@ -212,6 +215,21 @@ export const TOOLS: Tool[] = [
         weights: { type: 'array', items: { type: 'integer' }, description: 'The weights to take, as [400, 700].' },
       },
       required: ['family', 'weights'],
+    },
+  },
+  {
+    name: 'shell',
+    description:
+      "Runs a command (sh on macOS and Linux, cmd on Windows) in the project, for what the other tools cannot do: ffmpeg (the Studio's own is first on PATH), Python, Blender, ImageMagick and the like. It runs in a sandbox: it reads the computer, writes only in the project (never .oms/, .git/ or motions/@*/) and its own temp folder ($TMPDIR), and cannot reach the network. Set beyond to \"network\" when it must reach the web, or \"everything\" when it must work outside the sandbox: the person is asked first, and may decline. Where the computer has no sandbox, the person is asked before every command. Keep commands short and non-interactive; write a longer script into the project and run that. Files it changes go into History.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        command: { type: 'string', description: 'The command line.' },
+        cwd: { type: 'string', description: 'A folder of the project to run it in; the project by default.' },
+        timeout: { type: 'number', description: `Seconds before it is stopped, at most ${MAX_TIMEOUT}; 120 if left out.` },
+        beyond: { type: 'string', enum: ['network', 'everything'], description: 'What it needs beyond the sandbox, asked of the person first.' },
+      },
+      required: ['command'],
     },
   },
   {
@@ -389,6 +407,9 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
           ].join('\n'),
         );
       }
+      case 'shell':
+        if (!ctx.shell) return text('The shell is not available here.', false);
+        return await runShell(input, ctx.dir, ctx.shell);
       case 'use_motion': {
         const used = await ctx.useMotion(field(input, 'id'));
         return text(`Took ${used.id} into ${used.path.split(sep).join('/')}/. Read its MOTION.md and tokens.json before drawing in it.`);

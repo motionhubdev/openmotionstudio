@@ -42,6 +42,12 @@ export function moment(name: string, input: unknown): number | undefined {
   return name === 'still' && typeof time === 'number' ? time : undefined;
 }
 
+/** The command line a shell call runs, shown whole under its step. */
+export function commandOf(name: string, input: unknown): string | undefined {
+  const command = (input as { command?: unknown } | null)?.command;
+  return name === 'shell' && typeof command === 'string' ? command : undefined;
+}
+
 export function summary(name: string, input: unknown): string {
   const i = (input ?? {}) as Record<string, unknown>;
   switch (name) {
@@ -63,6 +69,8 @@ export function summary(name: string, input: unknown): string {
       return `Taking ${String(i.id)}`;
     case 'ask_person':
       return 'Asking you';
+    case 'shell':
+      return `Running ${typeof i.command === 'string' ? i.command.split(/\s+/)[0] : 'a command'}`;
     default:
       // A tool of one of the person's MCP servers: the server's id, then the tool's name (mcp.ts).
       return name.includes('__') ? name.replace('__', ': ') : name;
@@ -135,6 +143,7 @@ export async function runTurn(
           id: use.id,
           name: use.name,
           summary: summary(use.name, use.input),
+          command: commandOf(use.name, use.input),
           at: moment(use.name, use.input),
           ask: question(use.name, use.input),
         });
@@ -192,6 +201,7 @@ export function transcript(messages: MessageParam[]): ChatItem[] {
           id: block.id,
           name: block.name,
           summary: summary(block.name, block.input),
+          command: commandOf(block.name, block.input),
           at: moment(block.name, block.input),
           ask: question(block.name, block.input),
         };

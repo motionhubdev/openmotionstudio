@@ -75,13 +75,21 @@ const NOTE_MAX_BYTES = 2 * 1024 * 1024;
 /** A project with more files than this is noted no further. */
 const NOTE_MAX_FILES = 5000;
 
+/** Each note's files as lstat found them (size, mtime, inode, ctime, to the nanosecond), so a later note can skip reading what did not change. */
+const stamps = new WeakMap<FileNote, Map<string, string>>();
+
 /**
  * A note of the project's files, skipping symbolic links and files over NOTE_MAX_BYTES: by default those an agent may
  * write (as writablePath allows: not `.oms/`, `node_modules/`, `.git/` or a motion from motionhub); with
- * `published`, the motions from motionhub alone (`motions/@*`), which a project never changes.
+ * `published`, the motions from motionhub alone (`motions/@*`), which a project never changes. Given an earlier note
+ * of the same files, a file whose size, mtime, inode and ctime are as that note found them keeps its bytes from it
+ * instead of being read again.
  */
-export async function noteFiles(dir: string, published = false): Promise<FileNote> {
+export async function noteFiles(dir: string, published = false, since?: FileNote): Promise<FileNote> {
   const note: FileNote = new Map();
+  const stamped = new Map<string, string>();
+  const earlier = since && stamps.get(since);
+  stamps.set(note, stamped);
   const walk = async (folder: string): Promise<void> => {
     let entries;
     try {
@@ -101,9 +109,14 @@ export async function noteFiles(dir: string, published = false): Promise<FileNot
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) await walk(full);
       else if (entry.isFile() && (!published || isPublished)) {
-        if ((await lstat(full)).size > NOTE_MAX_BYTES) continue;
-        const bytes = await readFile(full);
-        if (bytes.length <= NOTE_MAX_BYTES) note.set(path, bytes);
+        const stat = await lstat(full, { bigint: true });
+        if (stat.size > NOTE_MAX_BYTES) continue;
+        const stamp = `${stat.size}:${stat.mtimeNs}:${stat.ino}:${stat.ctimeNs}`;
+        const kept = earlier?.get(path) === stamp ? since!.get(path) : undefined;
+        const bytes = kept ?? (await readFile(full));
+        if (bytes.length > NOTE_MAX_BYTES) continue;
+        note.set(path, bytes);
+        stamped.set(path, stamp);
       }
     }
   };
@@ -123,6 +136,24 @@ export function inProject(words: string, dir: string): string {
 /** Puts files back as a note had them (changesBetween that note and now): changed ones rewritten, new ones removed. */
 export async function putBack(dir: string, changes: Change[]): Promise<void> {
   for (const change of changes) await replace(join(dir, ...change.path.split('/')), change.before);
+}
+
+/**
+ * Runs `run` and records the writable files it changed in `history`; a motion from motionhub it changed is put back.
+ * Returns what to tell the agent of that.
+ */
+export async function recordAround(dir: string, history: ProjectHistory, run: () => Promise<void>): Promise<string[]> {
+  const before = await noteFiles(dir);
+  const published = await noteFiles(dir, true);
+  try {
+    await run();
+  } finally {
+    await history.record(changesBetween(before, await noteFiles(dir, false, before)));
+  }
+  const touched = changesBetween(published, await noteFiles(dir, true, published));
+  if (!touched.length) return [];
+  await putBack(dir, touched);
+  return [`It changed ${touched.map((c) => c.path).join(', ')}, part of a motion from motionhub, which a project never changes; the Studio put it back.`];
 }
 
 /** What changed between two notes of the same project: each path whose bytes differ, with both, null for absent. */
@@ -282,8 +313,10 @@ export class ProjectHistory {
   }
 
   /**
-   * Records changes an outside agent already made (changesBetween two notes) as one checkpoint, whose id it returns;
-   * nothing is recorded, and nothing returned, when nothing changed.
+   * Records changes already made (changesBetween two notes: an outside agent's turn, or a command the built-in agent
+   * ran) in this history's entry, made if it has none, and returns its id; nothing is recorded, and nothing returned,
+   * when nothing changed. A file the entry already holds keeps its first before, and its after moves on. The bytes go
+   * into History before the entry that names them.
    */
   async record(changes: Change[]): Promise<string | undefined> {
     if (!changes.length) return undefined;
@@ -291,13 +324,18 @@ export class ProjectHistory {
     for (const c of changes)
       recorded.push({ path: c.path.split('/').join(sep), before: await this.keep(c.before), after: await this.keep(c.after) });
     const entries = await this.read();
-    const entry: Entry = {
-      id: randomUUID(),
-      label: this.label.slice(0, 160) || 'Agent changes',
-      createdAt: new Date().toISOString(),
-      changes: recorded,
-    };
-    await this.save([...entries, entry]);
+    let entry = this.entry && entries.find((e) => e.id === this.entry!.id);
+    if (this.entry && !entry) throw new Error('The checkpoint was removed while editing.');
+    if (!entry) {
+      entry = { id: randomUUID(), label: this.label.slice(0, 160) || 'Agent changes', createdAt: new Date().toISOString(), changes: [] };
+      entries.push(entry);
+    }
+    for (const change of recorded) {
+      const held = entry.changes.find((c) => c.path === change.path);
+      if (held) held.after = change.after;
+      else entry.changes.push(change);
+    }
+    await this.save(entries);
     this.entry = entry;
     return entry.id;
   }
