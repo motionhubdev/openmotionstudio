@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentEvent, Approval, ApprovalAnswer } from '../../../shared/api';
-import { CLAUDE_DENIED, CLAUDE_TOOLS, ClaudeSession, claudeApproval, claudeArgs, resultNotice, translateClaude, type ClaudeReading } from '../claude';
+import { CLAUDE_DENIED, CLAUDE_TOOLS, ClaudeAdapter, ClaudeSession, claudeApproval, claudeArgs, resultNotice, translateClaude, type ClaudeReading } from '../claude';
 import type { Place } from '../codex';
 import { claudeEnv, launchesOf } from '../harness';
 import { agentPlugin } from '../../plugins/registry';
@@ -478,6 +478,82 @@ describe('Claude Code, replayed from its transcripts', () => {
       expect(played.session.steer(run('too late'))).toBe(false);
     } finally {
       await played.close();
+    }
+  });
+});
+
+/**
+ * A session Claude Code no longer has (fixtures/claude-lost-session.jsonl): the adapter, as workspace.ts opens it with
+ * the panel's earlier turns, starts a new session in the same turn and gives it the handoff before the person's words.
+ */
+describe('Claude Code’s lost session, replayed', () => {
+  const fixtures = join(__dirname, 'fixtures');
+  const HANDOFF = '<handoff>\nWhat the Studio keeps.\n</handoff>';
+
+  async function opened(name: string, thread: string) {
+    const dir = await mkdtemp(join(tmpdir(), 'oms-claude-lost-'));
+    const log = join(dir, 'log.jsonl');
+    await writeFile(log, '');
+    // The stand-in, started as `node replay-claude.mjs <transcript> <log> …`, for `auth status` and each session.
+    const launch = { command: process.execPath, prefix: [join(fixtures, 'replay-claude.mjs'), join(fixtures, `${name}.jsonl`), log] };
+    const adapter = new ClaudeAdapter(agentPlugin('claude')!, launch, dir);
+    const events: AgentEvent[] = [];
+    const handoff = vi.fn(async () => HANDOFF);
+    const got = await adapter.open({
+      thread,
+      skill: async () => 'THE SKILL',
+      studioUrl: 'http://127.0.0.1:5/mcp/x',
+      relayed: [],
+      settings: DEFAULTS,
+      emit: (event) => events.push(event),
+      handoff,
+    });
+    const logged = async () => (await readFile(log, 'utf8')).split('\n').filter(Boolean).map((line) => JSON.parse(line) as { studio?: unknown });
+    const close = async () => {
+      // The stand-in's process runs in `dir`: Windows removes the folder only once it has exited.
+      const live = (adapter as unknown as { session?: ClaudeSession }).session;
+      adapter.close();
+      await live?.ended;
+      await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    };
+    return { adapter, events, handoff, got, logged, close };
+  }
+
+  it('starts a new session when the resume fails, with the handoff before the message and a recovered marker', async () => {
+    const lost = 'c0ffee00-0000-4000-8000-00000000dead';
+    const run = await opened('claude-lost-session', lost);
+    try {
+      expect(run.got).toBe(lost);
+      const outcome = await run.adapter.turn([{ type: 'text', text: 'Make the title bigger.' }], (e) => run.events.push(e), new AbortController().signal);
+      expect(outcome).toMatchObject({ ok: true, notice: undefined, spent: { costUsd: 0.0051 } });
+      // The new session's id, for `.oms/agent.json`: not the lost one.
+      expect(outcome.thread).toMatch(/^[0-9a-f-]{36}$/);
+      expect(outcome.thread).not.toBe(lost);
+      expect(run.events).toEqual([
+        { type: 'marker', marker: 'recovered', text: 'Claude Code started a new session; it was given the film, the latest request and the plan.' },
+        { type: 'text', text: 'Picking up from film.md.' },
+      ]);
+      // What the new session read: the handoff, then the person's words, as one stream-json message.
+      expect(await run.logged()).toEqual([
+        { studio: { type: 'user', message: { role: 'user', content: [{ type: 'text', text: HANDOFF }, { type: 'text', text: 'Make the title bigger.' }] } } },
+      ]);
+      expect(run.handoff).toHaveBeenCalledTimes(1);
+    } finally {
+      await run.close();
+    }
+  });
+
+  it('gives a resumed session no handoff and no marker', async () => {
+    const run = await opened('claude-plan-and-compaction', 'c0ffee00-0000-4000-8000-000000000001');
+    try {
+      const outcome = await run.adapter.turn([{ type: 'text', text: 'Make the title bigger.' }], (e) => run.events.push(e), new AbortController().signal);
+      expect(outcome).toMatchObject({ ok: true, notice: undefined });
+      expect(outcome.thread).toBeUndefined();
+      expect(run.events.some((e) => e.type === 'marker' && e.marker !== 'compacted')).toBe(false);
+      expect(run.handoff).not.toHaveBeenCalled();
+      expect((await run.logged()).filter((l) => l.studio)).toEqual([{ studio: { type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'Make the title bigger.' }] } } }]);
+    } finally {
+      await run.close();
     }
   });
 });

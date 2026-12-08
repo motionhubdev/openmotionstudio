@@ -41,6 +41,8 @@ export interface TurnOutcome {
   ok: boolean;
   notice?: Notice;
   spent: Spent;
+  /** The native session the turn went on in, when it had to open a new one mid-turn (Claude Code's lost resume). */
+  thread?: string;
 }
 
 /**
@@ -48,6 +50,20 @@ export interface TurnOutcome {
  * by the panel (`translations.ts`).
  */
 export const COMPACTED: AgentEvent = { type: 'marker', marker: 'compacted', text: 'The conversation was compacted to fit the model’s context.' };
+
+/**
+ * The divider shown where an agent lost its native session and started a new one with the handoff (film.ts): the
+ * Studio's words with the agent's name, translated by the panel through `shared/i18n.ts`'s templates.
+ */
+export const recovered = (name: string): AgentEvent => ({
+  type: 'marker',
+  marker: 'recovered',
+  text: `${name} started a new session; it was given the film, the latest request and the plan.`,
+});
+
+/** The person's message with the handoff before it, as a text of its own: what a new native session reads first. */
+export const withHandoff = (content: Anthropic.Beta.BetaContentBlockParam[], handoff: string | undefined): Anthropic.Beta.BetaContentBlockParam[] =>
+  handoff ? [{ type: 'text', text: handoff }, ...content] : content;
 
 /**
  * A step's status as an agent's own plan names it, as the panel's: Claude Code's and ACP's `in_progress`, Codex's
@@ -94,6 +110,13 @@ export interface Opening {
   settings: AgentChoice;
   /** The panel, for what opening has to tell the person. */
   emit(event: AgentEvent): void;
+  /**
+   * The handoff (film.ts) for a new native session, when the panel holds earlier turns: given with the next message
+   * whenever the agent opens a new session rather than going on with `thread`. When `thread` was given and could not
+   * be gone on with, the session was lost and the adapter says so with a `recovered` marker; with no `thread` (after a
+   * switch of agent) it says nothing, the switch having its own marker.
+   */
+  handoff?: () => Promise<string>;
 }
 
 /**

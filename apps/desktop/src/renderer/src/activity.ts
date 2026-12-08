@@ -113,21 +113,6 @@ export function blocks(items: Row[]): Block[] {
   return out;
 }
 
-/**
- * The agent's question still waiting for its answer, known by its call's id: asked, its call not failed or stopped, no
- * message from the person since (their next message is the answer), and no stop since. What else the agent said or did
- * after asking leaves it open. A cleared conversation has none.
- */
-export function openQuestion(items: Row[]): (Tool & { ask: NonNullable<Tool['ask']> }) | undefined {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const item = items[i]!;
-    if (item.kind === 'user') return undefined;
-    if ((item.kind === 'notice' && !item.error) || (item.kind === 'turn' && item.outcome === 'stopped')) return undefined;
-    if (item.kind === 'tool' && item.ask) return item.result?.ok === false ? undefined : { ...item, ask: item.ask };
-  }
-  return undefined;
-}
-
 /** A path a tool call's summary names, for the calls that name one. */
 const pathOf = (tool: Tool) => /^(?:Writing|Editing|Reading) (.+?)(?: and \d+ more)?$/.exec(tool.summary)?.[1];
 

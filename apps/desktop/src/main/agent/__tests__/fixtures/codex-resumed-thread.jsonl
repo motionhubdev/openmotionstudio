@@ -1,0 +1,20 @@
+// A resumed thread: thread/resume answers with the project's thread, so its turn carries the person's words alone, no
+// handoff. Not captured: written from codex.ts and the app-server protocol (v2) as published, as codex-lost-thread.jsonl.
+{"studio":{"id":1,"method":"initialize","params":{"clientInfo":{"name":"open-motion-studio","title":"OpenMotionStudio","version":"0.0.0"},"capabilities":{"experimentalApi":false,"requestAttestation":false}}}}
+{"codex":{"id":1,"result":{"userAgent":"open-motion-studio/0.167.0 (Linux 6.8; x86_64) codex_cli_rs"}}}
+{"studio":{"method":"initialized"}}
+{"studio":{"id":2,"method":"config/read","params":{"cwd":"/project"}}}
+{"codex":{"id":2,"result":{"config":{"model":"gpt-6.1-sol","mcp_servers":{}},"origins":{}}}}
+{"studio":{"id":3,"method":"thread/resume","params":{"threadId":"thr_old","developerInstructions":"The film's skill.","config":{"mcp_servers":{"open_motion_studio":{"url":"http://127.0.0.1:5/mcp/x","enabled":true}}}}}}
+{"codex":{"id":3,"result":{"thread":{"id":"thr_old","preview":"","modelProvider":"openai","createdAt":1765180800,"path":null,"cwd":"/project","cliVersion":"0.167.0","source":"appServer","gitInfo":null,"turns":[]},"model":"gpt-6.1-sol","modelProvider":"openai","cwd":"/project","approvalPolicy":"on-request","sandbox":{"type":"workspaceWrite"},"reasoningEffort":null}}}
+{"studio":{"id":4,"method":"mcpServerStatus/list","params":{"threadId":"thr_old","serverName":"open_motion_studio","detail":"toolsAndAuthOnly"}}}
+{"codex":{"id":4,"result":{"data":[{"name":"open_motion_studio","tools":{"check":{"name":"check"},"still":{"name":"still"},"study_reference":{"name":"study_reference"},"search_motions":{"name":"search_motions"},"use_motion":{"name":"use_motion"},"use_font":{"name":"use_font"},"search_media":{"name":"search_media"},"use_media":{"name":"use_media"},"ask_person":{"name":"ask_person"},"list_voices":{"name":"list_voices"},"voice_lines":{"name":"voice_lines"}},"resources":[],"resourceTemplates":[],"authStatus":"unsupported"}],"nextCursor":null}}}
+{"studio":{"id":5,"method":"config/read","params":{"cwd":"/project"}}}
+{"codex":{"id":5,"result":{"config":{"model":"gpt-6.1-sol","mcp_servers":{}},"origins":{}}}}
+{"studio":{"id":6,"method":"turn/start","params":{"threadId":"thr_old","input":[{"type":"text","text":"Make the title bigger","text_elements":[]}],"model":"gpt-6.1-sol"}}}
+{"codex":{"id":6,"result":{"turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"codex":{"method":"turn/started","params":{"threadId":"thr_old","turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"codex":{"method":"item/started","params":{"threadId":"thr_old","turnId":"turn_1","item":{"type":"agentMessage","id":"msg_1","text":""}}}}
+{"codex":{"method":"item/agentMessage/delta","params":{"threadId":"thr_old","turnId":"turn_1","itemId":"msg_1","delta":"Going on."}}}
+{"codex":{"method":"item/completed","params":{"threadId":"thr_old","turnId":"turn_1","item":{"type":"agentMessage","id":"msg_1","text":"Going on."}}}}
+{"codex":{"method":"turn/completed","params":{"threadId":"thr_old","turn":{"id":"turn_1","items":[],"status":"completed","error":null}}}}

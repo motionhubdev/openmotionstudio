@@ -3,8 +3,8 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BuildResult } from '../../../shared/api';
-import { AGENTS_MD_BYTES, FILM, STATE_IMPORT_ERROR, buildDir, buildFilmOnce, filmSkill, hasFilm, located, skillWithProject, startFilm, watchFilm } from '../film';
+import type { BuildResult, ChatItem } from '../../../shared/api';
+import { AGENTS_MD_BYTES, FILM, HANDOFF_CHARS, HANDOFF_TAG, handoff, STATE_IMPORT_ERROR, buildDir, buildFilmOnce, filmSkill, hasFilm, located, skillWithProject, startFilm, watchFilm } from '../film';
 
 vi.mock('electron', () => ({}));
 
@@ -185,6 +185,78 @@ describe("the agent's skill", () => {
     const told = await skillWithProject('S', project);
     expect(told).not.toContain('SECRET FROM ELSEWHERE');
     expect(told).toContain('is not a plain file');
+  });
+});
+
+describe('the handoff to a new native session', () => {
+  const asked: ChatItem = { kind: 'tool', id: 'call-3', name: 'ask_person', summary: 'Asking you', ask: { question: 'Calm or bold?', options: ['Calm', 'Bold'] }, result: { ok: true, text: 'Shown.' } };
+  const earlier: ChatItem[] = [
+    { kind: 'user', text: 'Make an intro for the launch.', marks: [] },
+    { kind: 'plan', plan: { goal: 'An intro', steps: [{ text: 'Draft', status: 'done' }, { text: 'Colour', status: 'active' }], revision: 2 } },
+    { kind: 'assistant', text: 'Drafted.' },
+    { kind: 'user', text: 'Now the title in blue.', marks: [] },
+    { kind: 'plan', plan: { steps: [{ text: 'Blue title', status: 'pending' }], revision: 1 } },
+    asked,
+    { kind: 'assistant', text: 'Which mood?' },
+  ];
+
+  it('gives film.md, the latest request, the last plan, the open question and the paths of the film, its assets and the export', async () => {
+    await writeFile(join(root, 'film.md'), '# Launch intro\n\nTen seconds, calm, ends on the logo.\n');
+    const text = await handoff(root, earlier, { assets: ['media/logo.svg'], exported: '/Users/me/Movies/intro.mp4' });
+    expect(text.startsWith(`${HANDOFF_TAG}\n`)).toBe(true);
+    expect(text.endsWith('</handoff>')).toBe(true);
+    expect(text).toContain("it is not the person's message");
+    expect(text).toContain('# Launch intro\n\nTen seconds, calm, ends on the logo.');
+    expect(text).toContain("## The person's latest request before this message\n\nNow the title in blue.");
+    expect(text).not.toContain('Make an intro for the launch.');
+    expect(text).toContain('## The plan as it last stood\n\n- [pending] Blue title');
+    expect(text).not.toContain('Colour');
+    expect(text).toContain('Calm or bold?\nOptions: Calm · Bold');
+    expect(text).toContain('- film.tsx: the film\n- /Users/me/Movies/intro.mp4: the latest export\n- media/logo.svg\n</handoff>');
+    // What the agent said is its own transcript's, never handed over.
+    expect(text).not.toContain('Drafted.');
+  });
+
+  it('with none of them, names the film alone; an answered question is no longer open', async () => {
+    const text = await handoff(root, [{ kind: 'user', text: ' ', marks: [] }], { assets: [] });
+    expect(text).not.toMatch(/film\.md|request|plan|question/);
+    expect(text).toContain("## The project's files\n\n- film.tsx: the film\n</handoff>");
+    expect(await handoff(root, [...earlier, { kind: 'user', text: 'Calm', marks: [] }], { assets: [] })).not.toContain('Calm or bold?');
+  });
+
+  it('stays within its bound however long each part is, and reads no more of film.md than its share', async () => {
+    await writeFile(join(root, 'film.md'), 'b'.repeat(64 * 1024) + 'TAIL');
+    const long = 'w'.repeat(20_000);
+    const text = await handoff(
+      root,
+      [
+        { kind: 'user', text: long, marks: [] },
+        { kind: 'plan', plan: { goal: long, steps: Array.from({ length: 200 }, (_, i) => ({ text: `step ${i} ${long}`, status: 'pending' as const })), revision: 1 } },
+        { ...asked, ask: { question: long, options: [long] } },
+      ],
+      { assets: Array.from({ length: 2000 }, (_, i) => `media/clip-${i}.mp4`), exported: `/${long}.mp4` },
+    );
+    expect(text.length).toBeLessThanOrEqual(HANDOFF_CHARS);
+    // Each part keeps its share: the bound is never spent before the files.
+    expect(text).toContain('(its start; read the file for the rest)');
+    expect(text).not.toContain('TAIL');
+    expect(text).toContain("## The project's files\n\n- film.tsx: the film\n- /www");
+    expect(text).toMatch(/- media\/clip-\d+\.mp4\n- and \d+ more assets the film uses\n<\/handoff>$/);
+  });
+
+  it('never follows film.md through a symbolic link', async () => {
+    const outside = join(root, 'outside.md');
+    await writeFile(outside, 'SECRET FROM ELSEWHERE');
+    const project = join(root, 'project');
+    await mkdir(project);
+    try {
+      await symlink(outside, join(project, 'film.md'));
+    } catch {
+      return; // Windows without the right to make links.
+    }
+    const text = await handoff(project, earlier, { assets: [] });
+    expect(text).not.toContain('SECRET FROM ELSEWHERE');
+    expect(text).toContain('It is not a plain file');
   });
 });
 

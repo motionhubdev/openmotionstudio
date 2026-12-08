@@ -38,6 +38,7 @@ const systemTemplates = [
   'npx is not installed: install Node.js ({0}), then try again.', 'uvx is not installed: install uv ({0}), then try again.',
   "The Studio does not send {0}'s own commands, such as /{1}. Say what you want in words.",
   'The turn stopped at its cap{0}. Raise or remove the cap per turn in Models to go on.',
+  '{0} started a new session; it was given the film, the latest request and the plan.',
 ];
 const patterns = systemTemplates.map(template => {
   const keys: string[] = [];

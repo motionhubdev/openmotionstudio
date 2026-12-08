@@ -204,8 +204,10 @@ describe('one visible conversation for every agent', () => {
     await call(workspace, CHANNELS.useAgent, 'built-in');
     expect(await onDisk('agent.json')).not.toHaveProperty('thread');
     await call(workspace, CHANNELS.sendMessage, 'Hello again', [], [], 1);
-    // The built-in agent's native session holds only what was said to it.
-    expect((await onDisk('native-session.json'))[0]).toEqual({ role: 'user', content: [{ type: 'text', text: 'Hello again' }] });
+    // The built-in agent's native session holds only what was said to it: the handoff of what Codex had, then the words.
+    const [first] = (await onDisk('native-session.json'))[0].content;
+    expect(first.text).toMatch(/^<handoff>\n[\s\S]*## The person's latest request before this message\n\nHello Codex\n/);
+    expect((await onDisk('native-session.json'))[0].content.slice(1)).toEqual([{ type: 'text', text: 'Hello again' }]);
     await call(workspace, CHANNELS.useAgent, 'codex');
     expect(await onDisk('native-session.json')).toEqual([]);
     await call(workspace, CHANNELS.sendMessage, 'Back to you', [], [], 1);
