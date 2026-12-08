@@ -106,14 +106,19 @@ describe('a render job in Blender (ADR 0042)', () => {
   });
 
   it('cancels: Blender finishes the frame it is on, no other starts, and nothing enters the project', async () => {
-    const blender = fakeBlender({ ms: 40 });
+    // Frame 3 is held in Blender until the cancel has been asked: the job is surely running, two frames done.
+    const blender = fakeBlender({ hold: 3 });
     const renders = jobs();
     renders.begin(turn(blender.run));
     const id = idOf(await renders.start({ name: 'chrome' }));
-    await vi.waitFor(() => expect(blender.frames.length).toBe(2));
-    const said = await renders.cancel(id);
-    expect(said.text).toMatch(/cancelled at \d of 6 frames: The agent cancelled the render\./);
+    await blender.holding;
+    const cancelling = renders.cancel(id);
+    await new Promise((done) => setTimeout(done, 20));
+    blender.release();
+    const said = await cancelling;
+    expect(said.text).toMatch(/cancelled at 2 of 6 frames: The agent cancelled the render\./);
     const asked = blender.frames.length;
+    expect(asked).toBe(3);
     // The frame in flight was answered before cancel returned, and none was asked after (two probes besides).
     expect(blender.calls).toBe(asked + 2);
     await new Promise((done) => setTimeout(done, 120));
@@ -349,18 +354,20 @@ describe('a render job holds Blender for its project (blender.ts, ADR 0042)', ()
 
   it('keeps Blender in use while the job runs, so no other project takes it between frames', async () => {
     const binding = new BlenderBinding();
-    const blender = fakeBlender({ ms: 30 });
+    // Frame 3 is held in Blender while another project asks: the job is surely running then.
+    const blender = fakeBlender({ hold: 3 });
     const servers = boundBlender(blender, withOwn());
     const renders = jobs();
     const { t } = boundTurn(binding, servers, A);
     renders.begin(t);
     const id = idOf(await renders.start({ name: 'chrome' }));
-    await vi.waitFor(() => expect(blender.frames.length).toBeGreaterThan(1));
+    await blender.holding;
     const release = vi.fn(async () => 'once' as const);
     const taken = await binding.use(servers, B, { ask: release }, READ, {}, new AbortController().signal, async () => ({ content: [] }));
     expect(taken.isError).toBe(true);
     expect((taken.content?.[0] as { text: string }).text).toContain("That project's agent is using Blender now, in a call or a render.");
     expect(release).not.toHaveBeenCalled();
+    blender.release();
     expect((await renders.status(id)).text).toContain('done.');
     // The job ended: the hold stays with the project, and the person may release it to another again.
     expect(binding.held()?.dir).toBe(A.dir);
