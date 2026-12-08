@@ -24,11 +24,12 @@ handoff instead of starting the person's conversation over.
   taken, and saved when the turn starts and by `finishTurn` when it ends. `CHANNELS.conversation` reads them, and
   nothing rebuilds them from a native session.
 - **A native session is the agent's own state, which the Studio may replace**: an outside agent's thread (its record is
-  the vendor's, in its own place), and the built-in agent's `.oms/session.json`, the protocol messages it sends. No
-  thread, or an empty `session.json`, means there is no native session yet.
+  the vendor's, in its own place), and the built-in agent's `.oms/native-session.json` (`NATIVE_SESSION` in
+  `agent/builtin.ts`), the protocol messages it sends. No thread, or no messages in `native-session.json`, means there
+  is no native session yet. An earlier release's `.oms/session.json` is never read or written again.
 - **A switch of agent keeps the items and ends the native session.** A `switched` marker joins the items ("Now talking
   to Codex.", the agent's name as its plugin writes it; for the built-in agent "Now talking to the built-in agent."),
-  the thread is dropped and `session.json` emptied. Switching back to an agent opens a new native session for it too:
+  the thread is dropped and `native-session.json` emptied. Switching back to an agent opens a new native session for it too:
   no per-agent native sessions are kept.
 - **New conversation and a restored checkpoint** set the items aside (New conversation archives them among past
   conversations) and clear the native session, for every agent alike.
@@ -49,9 +50,9 @@ one file is one write for a turn's end.
 
 ## Cost
 
-- A project from before keeps its built-in conversation only in `.oms/session.json`, which is no longer read into the
-  panel: it opens with an empty panel while the built-in agent still has those messages as its native session, until
-  New conversation or a switch empties it. The file is not migrated; the words stay in it.
+- A project from before opens with an empty panel and a fresh built-in session: its built-in conversation stays in
+  `.oms/session.json`, untouched and no longer read. The file is not migrated, so neither the person nor the agent
+  sees those words in the Studio again.
 - After a switch, the new agent knows nothing of the conversation until the handoff lands: the items are the person's,
   not yet the agent's.
 - The built-in agent's stills are kept twice, in its native session and in the items, as an outside agent's are in its

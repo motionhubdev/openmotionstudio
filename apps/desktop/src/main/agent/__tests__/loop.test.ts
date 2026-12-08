@@ -283,7 +283,7 @@ describe('pruneStills', () => {
     expect(parts[2]).toEqual({ type: 'text', text: '[The still at 0.50 s was here, left out to save room. Call still again to see it.]' });
     // Its caption stays beside it.
     expect(parts[1]).toEqual({ type: 'text', text: 'The frame at 0.00 s.' });
-    // The person's own picture goes as it is, and the conversation (what .oms/session.json keeps) is untouched.
+    // The person's own picture goes as it is, and the conversation (what the native session keeps) is untouched.
     expect((sent[0]!.content as { type: string }[])[1]!.type).toBe('image');
     expect(JSON.stringify(messages)).toBe(before);
   });

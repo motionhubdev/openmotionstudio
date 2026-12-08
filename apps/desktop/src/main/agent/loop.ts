@@ -39,7 +39,7 @@ export const KEEP_STILLS = 3;
 /**
  * The conversation as it is sent, with every picture in a tool's result but the latest `keep` replaced by a line naming
  * it: a still is about 1,200 tokens and would otherwise go again in every request. The conversation itself is left as it
- * is, so `.oms/session.json` and the panel keep every still. A picture the person sent with their words is kept.
+ * is, so the native session and the panel keep every still. A picture the person sent with their words is kept.
  */
 export function pruneStills(messages: MessageParam[], keep = KEEP_STILLS): MessageParam[] {
   const named = new Map<string, { name: string; input: unknown }>();

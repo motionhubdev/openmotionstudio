@@ -38,7 +38,7 @@ import { ClaudeAdapter, claudeApproval } from './agent/claude';
 import { AcpAdapter, type FileService } from './agent/acp';
 import { Refused } from './agent/rpc';
 import type { AgentManifest } from '../../../../plugins/sdk/plugin';
-import { BuiltInAdapter } from './agent/builtin';
+import { BuiltInAdapter, NATIVE_SESSION } from './agent/builtin';
 import { contextWindow } from './models/catalogue';
 import { markedMessage, readMarks, sentMarks } from './agent/marks';
 import { type MessageParam, caller, failure } from './agent/model';
@@ -99,7 +99,7 @@ type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown;
 /**
  * Which agent a project talks to, the thread of an outside agent's native session (ADR 0008), and the conversation the
  * person sees, the panel's items, for every agent (ADR 0040). With no thread, an outside agent has no native session
- * yet; the built-in agent's native session is `.oms/session.json`.
+ * yet; the built-in agent's native session is `.oms/native-session.json`.
  */
 interface AgentState {
   kind: AgentKind;
@@ -267,7 +267,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   let exported: string | null = null;
   let working: AbortController | null = null;
 
-  const sessionFile = (dir: string): string => join(dir, STATE_DIR, 'session.json');
+  const sessionFile = (dir: string): string => join(dir, STATE_DIR, NATIVE_SESSION);
 
   /** The built-in agent's native session, the protocol's messages, read from disk the first time it is asked for. */
   async function conversation(state: NonNullable<typeof open>): Promise<MessageParam[]> {

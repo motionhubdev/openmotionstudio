@@ -8,7 +8,7 @@ import { createWorkspace } from '../workspace';
 import { projectAt } from '../project';
 
 // Turns through the workspace with the provider's model and Codex replaced: the person's words sent mid-turn reach the
-// project's built-in session through steerAgent, join at the next step and are kept in .oms/session.json; and the
+// project's built-in session through steerAgent, join at the next step and are kept in .oms/native-session.json; and the
 // conversation the person sees is kept in .oms/agent.json for every agent, across a reload and a switch (ADR 0040).
 const mocks = vi.hoisted(() => ({
   root: '',
@@ -121,7 +121,7 @@ it('takes words mid-turn into the built-in agent’s next step, keeps them, and 
 
   // The model read the words on its next call, after the result it asked for.
   expect(seen[1]!.at(-1)!.content).toEqual([expect.objectContaining({ type: 'tool_result', tool_use_id: 't1' }), { type: 'text', text: 'make it blue' }]);
-  const kept = JSON.parse(await readFile(join(project, '.oms', 'session.json'), 'utf8')) as MessageParam[];
+  const kept = JSON.parse(await readFile(join(project, '.oms', 'native-session.json'), 'utf8')) as MessageParam[];
   expect(kept).toHaveLength(4);
   const items = (await workspace.handlers.get(CHANNELS.conversation)!({} as never)) as { kind: string; text?: string }[];
   expect(items.filter((i) => i.kind === 'user').map((i) => i.text)).toEqual(['Make a film', 'make it blue']);
@@ -174,7 +174,7 @@ describe('one visible conversation for every agent', () => {
     expect(kinds(items)).toEqual(['user:Make a film', 'plan', 'assistant:Drawn.']);
     expect(await onDisk('agent.json')).toEqual({ kind: 'built-in', items });
     // The native session is only the protocol's messages.
-    expect((await onDisk('session.json')).map((m: MessageParam) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
+    expect((await onDisk('native-session.json')).map((m: MessageParam) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
     await first.close();
     expect(await shown(await opened())).toEqual(items);
   });
@@ -185,7 +185,7 @@ describe('one visible conversation for every agent', () => {
     await call(workspace, CHANNELS.useAgent, 'codex');
     expect(kinds(await shown(workspace))).toEqual(['user:Make a film', 'plan', 'assistant:Drawn.', 'marker:Now talking to Codex.']);
     expect(await onDisk('agent.json')).toEqual({ kind: 'codex', items: await shown(workspace) });
-    expect(await onDisk('session.json')).toEqual([]);
+    expect(await onDisk('native-session.json')).toEqual([]);
     // Codex's first turn opens a new thread, and the conversation goes on in the same items.
     await call(workspace, CHANNELS.sendMessage, 'Brighter', [], [], 1);
     expect(mocks.opened).toEqual([undefined]);
@@ -205,9 +205,9 @@ describe('one visible conversation for every agent', () => {
     expect(await onDisk('agent.json')).not.toHaveProperty('thread');
     await call(workspace, CHANNELS.sendMessage, 'Hello again', [], [], 1);
     // The built-in agent's native session holds only what was said to it.
-    expect((await onDisk('session.json'))[0]).toEqual({ role: 'user', content: [{ type: 'text', text: 'Hello again' }] });
+    expect((await onDisk('native-session.json'))[0]).toEqual({ role: 'user', content: [{ type: 'text', text: 'Hello again' }] });
     await call(workspace, CHANNELS.useAgent, 'codex');
-    expect(await onDisk('session.json')).toEqual([]);
+    expect(await onDisk('native-session.json')).toEqual([]);
     await call(workspace, CHANNELS.sendMessage, 'Back to you', [], [], 1);
     expect(mocks.opened).toEqual([undefined, undefined]);
     expect(kinds(await shown(workspace)).filter((k) => k.startsWith('marker') || k.startsWith('user'))).toEqual([
@@ -224,7 +224,7 @@ describe('one visible conversation for every agent', () => {
     await call(workspace, CHANNELS.clearConversation);
     expect(await shown(workspace)).toEqual([]);
     expect(await onDisk('agent.json')).toEqual({ kind, items: [] });
-    expect(await onDisk('session.json')).toEqual([]);
+    expect(await onDisk('native-session.json')).toEqual([]);
     const [archived] = await readdir(join(dir, '.oms', 'conversations'));
     expect((await onDisk(`conversations/${archived}`)).items).toEqual(before);
     if (kind !== 'built-in') {
@@ -232,5 +232,20 @@ describe('one visible conversation for every agent', () => {
       // The thread of the conversation set aside is not opened again.
       expect(mocks.opened).toEqual([undefined, undefined]);
     }
+  });
+
+  it('opens a project of an earlier release with an empty panel and a fresh built-in session, leaving its session.json as it was', async () => {
+    await mkdir(join(dir, '.oms'), { recursive: true });
+    const old = JSON.stringify([{ role: 'user', content: 'An earlier film' }, { role: 'assistant', content: 'Made.' }]);
+    await writeFile(join(dir, '.oms', 'session.json'), old);
+    const workspace = await opened();
+    expect(await shown(workspace)).toEqual([]);
+    let sent: MessageParam[] = [];
+    mocks.calling = async (messages) => ((sent = structuredClone(messages)), reply([{ type: 'text', text: 'Hello.' }]));
+    await call(workspace, CHANNELS.sendMessage, 'A new film', [], [], 1);
+    expect(sent).toHaveLength(1);
+    await call(workspace, CHANNELS.useAgent, 'codex');
+    await call(workspace, CHANNELS.clearConversation);
+    expect(await readFile(join(dir, '.oms', 'session.json'), 'utf8')).toBe(old);
   });
 });

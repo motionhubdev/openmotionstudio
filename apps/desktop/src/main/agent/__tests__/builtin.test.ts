@@ -64,7 +64,7 @@ describe('the built-in agent’s steer', () => {
       { type: 'tool_result', tool_use_id: 't1', content: 'No motion has any of those words. Search with none to list them all.' },
       { type: 'text', text: 'Make it blue.' },
     ]);
-    // Kept in the conversation (.oms/session.json) as they were sent.
+    // Kept in the conversation (.oms/native-session.json) as they were sent.
     expect(JSON.parse(saved.at(-1)!)).toEqual(messages);
     expect(saved.some((s) => s.includes('Make it blue.'))).toBe(true);
   });

@@ -1,7 +1,7 @@
 // The built-in agent as an AgentSession (harness.ts): the Studio's own loop (loop.ts, ADR 0039) on the person's
 // provider, with the Studio's tools in-process. Its native session is the protocol's own messages the workspace keeps
-// in `.oms/session.json`, given with each turn; what the person sees is the panel's items, kept apart (ADR 0040). The adapter is kept for the project, as
-// the person's own agents' are; `open` gives it the turn's conversation, model and tools, which change between turns.
+// in `.oms/native-session.json` (`NATIVE_SESSION`), given with each turn; what the person sees is the panel's items,
+// kept apart (ADR 0040). The adapter is kept for the project, as the person's own agents' are; `open` gives it the turn's conversation, model and tools, which change between turns.
 // Its step hook (loop.ts) joins what the person sends mid-turn (steer) and leaves old stills out of what is sent.
 
 import type Anthropic from '@anthropic-ai/sdk';
@@ -9,6 +9,12 @@ import type { AgentEvent } from '../../shared/api';
 import type { AgentCaps, AgentSession, TurnOutcome } from './harness';
 import { type Turn, pruneStills, runTurn } from './loop';
 import type { MessageParam } from './model';
+
+/**
+ * The built-in agent's native session in a project's `.oms/`: the protocol's messages, which the Studio may replace
+ * (ADR 0040). An earlier release's `session.json` is never read or written.
+ */
+export const NATIVE_SESSION = 'native-session.json';
 
 /** What a built-in turn runs with: the conversation, the model's call, the Studio's tools and the provider's model. */
 export interface BuiltInOpening extends Omit<Turn, 'content' | 'emit' | 'signal' | 'step'> {
