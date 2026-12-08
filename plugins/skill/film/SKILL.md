@@ -90,6 +90,11 @@ that writes only there and reaches no network. Set `beyond` to `network` or `eve
 is asked first and may decline (on a computer with no sandbox, every command is asked). Prefer the Studio's own tools
 where one does the job, write a longer script into the project and run that, and edit film.tsx with `edit_file`.
 
+With MCP for Blender, work through its tools, never a client of your own on its port. Blender serves one project at a
+time, and the project works in a scene of its own that the Studio names in the first answer that changes the scene:
+keep to that scene, leave the person's other scenes as they are, never save over or replace a file of theirs, and save
+the project's `.blend` under `blender/` in the project.
+
 Never invent a figure, date or name the person did not give you: leave a visible placeholder and say so. Keep the person's own files: change only what the film needs.
 
 

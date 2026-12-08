@@ -645,6 +645,8 @@ export interface Approval {
   reason?: string;
   /** The answers offered, where not all three: an agent that keeps no answer for the session is offered once and deny. */
   choices?: ApprovalAnswer[];
+  /** What an answer's button says, where not its usual words: a Blender scene's card offers a new scene as `session`. */
+  labels?: Partial<Record<ApprovalAnswer, string>>;
 }
 
 /** The person's answer to an approval: this once, for the rest of the session, or not. */

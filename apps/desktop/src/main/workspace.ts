@@ -30,6 +30,7 @@ import {
 import type { FilmInfo } from '../shared/preview';
 import { type AppServer, type Place, CodexAdapter, codexModels, signInCodex, signedIn, startCodex } from './agent/codex';
 import { type StudioMcp, startStudioMcp } from './agent/studio-mcp';
+import { blenderBinding } from './blender';
 import { type McpUser, mcpOutcome, mcpServers, modelTools, saveLink, useMcpTool } from './mcp';
 import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
@@ -445,6 +446,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     working?.abort();
     open?.session?.close();
     open?.studioMcp?.close();
+    // Blender goes free with the project that held it.
+    if (open) blenderBinding().release(open.project.path);
     for (const stage of stages) stage.close();
     if (release) releaseProject();
     const watcher = open?.watcher;
@@ -824,7 +827,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // A relayed call asks the person through the turn running when it comes; with none running, it is not let run.
         {
           tools: () => mcpServers().tools(),
-          call: (tool, args, callSignal, onProgress) => useMcpTool(mcpServers(), mcpUser(state, dir, name), tool, args, callSignal, onProgress),
+          call: (tool, args, callSignal, onProgress) => {
+            const user = mcpUser(state, dir, name);
+            // Blender's tools only for the project holding it, and a write only once its scene is settled.
+            return blenderBinding().use(mcpServers(), { dir, name: state.project.name }, user, tool, args, callSignal, () =>
+              useMcpTool(mcpServers(), user, tool, args, callSignal, onProgress),
+            );
+          },
           ...(agentPlugin(agent.kind)?.mcpTimeout ? { limit: agentPlugin(agent.kind)!.mcpTimeout! * 1000 } : {}),
         },
         // Claude Code asks leave here (ADR 0038): answered at once, or on a card through the turn running when it comes.
@@ -1418,7 +1427,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
             if (!tool) return undefined;
             return (async () => {
               try {
-                return mcpOutcome(await useMcpTool(mcpServers(), user, tool, input, controller.signal));
+                return mcpOutcome(
+                  await blenderBinding().use(mcpServers(), { dir, name: state.project.name }, user, tool, input, controller.signal, () =>
+                    useMcpTool(mcpServers(), user, tool, input, controller.signal),
+                  ),
+                );
               } catch (error) {
                 const said = `${tool.serverName} failed: ${error instanceof Error ? error.message : String(error)}`;
                 return { ok: false, content: said, text: said };
