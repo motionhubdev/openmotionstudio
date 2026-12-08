@@ -28,7 +28,7 @@ vi.mock('electron', () => ({}));
 
 describe('a turn of Codex, as the panel tells it', () => {
   it('turns its words, commands, file changes and tool calls into the panel events', () => {
-    const reading: Reading = { said: false };
+    const reading: Reading = { said: false, plans: 0 };
     const events = [
       translate('item/started', { item: { type: 'reasoning', id: 'r' } }, reading),
       translate('item/agentMessage/delta', { delta: 'Looking.' }, reading),
@@ -53,7 +53,7 @@ describe('a turn of Codex, as the panel tells it', () => {
   it('shows the script after a Windows launcher and retains the full command for inspection', () => {
     const script = 'Get-ChildItem ' + 'x'.repeat(160);
     const command = `"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command ${script}`;
-    const events = translate('item/started', { item: { type: 'commandExecution', id: 'c', command } }, { said: false });
+    const events = translate('item/started', { item: { type: 'commandExecution', id: 'c', command } }, { said: false, plans: 0 });
     expect(events[0]).toMatchObject({ summary: `Running ${script.slice(0, 120)}`, command });
   });
 
@@ -160,7 +160,7 @@ describe('a Codex session with the Studio’s tools', () => {
   });
 
   it('shows a Studio tool as the built-in agent’s, with a still’s picture and a question’s card', () => {
-    const reading: Reading = { said: false };
+    const reading: Reading = { said: false, plans: 0 };
     expect(translate('item/started', { item: { type: 'mcpToolCall', id: 's', server: STUDIO_SERVER, tool: 'still', arguments: { time: 1.5 } } }, reading)).toEqual([
       { type: 'tool', id: 's', name: 'still', summary: 'Looking at 1.5 s', at: 1.5 },
     ]);
@@ -341,12 +341,15 @@ describe('Codex turns replayed from recorded protocol lines', () => {
       expect(events).toEqual([
         { type: 'text', text: 'Reading ' },
         { type: 'text', text: 'the film.' },
+        // How full the context is after each model call: its tokens, as Codex counts them, and the model's window.
+        { type: 'context', used: 16784, window: 272000 },
         { type: 'tool', id: 'call_1', name: 'shell', summary: "Running /bin/bash -lc 'rg -n Title film.tsx'", command: "/bin/bash -lc 'rg -n Title film.tsx'" },
         { type: 'tool-result', id: 'call_1', ok: true, text: '12:  <Title size={48} />\n' },
         { type: 'tool', id: 'call_2', name: 'edit_file', summary: 'Editing /project/film.tsx' },
         { type: 'tool-result', id: 'call_2', ok: true, text: 'update /project/film.tsx' },
         { type: 'text', text: '\n\n' },
         { type: 'text', text: 'The title is 64 now.' },
+        { type: 'context', used: 16866, window: 272000 },
       ]);
       expect(outcome).toEqual({
         ok: true,
@@ -356,6 +359,47 @@ describe('Codex turns replayed from recorded protocol lines', () => {
       const { received: sent, left } = await received(server);
       expect(left).toBe(0);
       expect(sent.map((m) => m.method)).toEqual(['initialize', 'initialized', 'config/read', 'thread/start', 'mcpServerStatus/list', 'turn/start']);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('a plan, a compaction and the context: Codex’s own plan whole each time, a divider, and how full it is', async () => {
+    const server = await replay('plan-and-compaction');
+    try {
+      const thread = await openThread(server, '/project', "The film's skill.", 'http://127.0.0.1:5/mcp/x');
+      const { events, emit, ask } = panel();
+      const input = codexInput([{ type: 'text', text: 'Make the title bigger, then fade it in' }]);
+      const outcome = await codexTurn(server, thread, input, { model: 'gpt-6.1-sol', effort: 'high' }, emit, new AbortController().signal, ask, place);
+      expect(outcome).toMatchObject({ ok: true, notice: undefined, spent: { calls: 2 } });
+      expect(events).toEqual([
+        {
+          type: 'plan',
+          plan: {
+            goal: 'Bigger first, then the fade.',
+            steps: [
+              { text: 'Make the title bigger', status: 'active' },
+              { text: 'Fade the title in', status: 'pending' },
+            ],
+            revision: 1,
+          },
+        },
+        { type: 'context', used: 240000, window: 272000 },
+        { type: 'marker', marker: 'compacted', text: 'The conversation was compacted to fit the model’s context.' },
+        {
+          type: 'plan',
+          plan: {
+            steps: [
+              { text: 'Make the title bigger', status: 'done' },
+              { text: 'Fade the title in', status: 'active' },
+            ],
+            revision: 2,
+          },
+        },
+        { type: 'text', text: 'Now the fade.' },
+        { type: 'context', used: 18000, window: 272000 },
+      ]);
+      expect((await received(server)).left).toBe(0);
     } finally {
       server.close();
     }
