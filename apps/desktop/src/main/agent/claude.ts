@@ -3,7 +3,7 @@
 // until a `result` ends the turn. It runs with the Studio's settings alone: no setting sources (so none of the
 // person's hooks, settings or project instructions), the Studio's MCP server as its only one, the film's skill
 // appended to its system prompt, and a fixed set of tools: reading, searching, editing and writing files, its shell,
-// and the Studio's. What needs leave is asked through the Studio (ADR 0038): Claude Code calls the Studio's permission
+// its to-do list (shown as the panel's plan), and the Studio's. What needs leave is asked through the Studio (ADR 0038): Claude Code calls the Studio's permission
 // tool, which answers at once (an edit in the project, a protected path refused) or puts a card to the person. Its
 // commands run in its own sandbox where the platform has one. It has no web tool. Stop ends the process; the next
 // message resumes the session. Nothing of the person's sign-in passes through here.
@@ -15,7 +15,7 @@ import type { AgentChoice, AgentEvent, NoticeNeed } from '../../shared/api';
 import type { Approval, ApprovalAnswer } from '../../shared/api';
 import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
 import type { Place } from './codex';
-import { type Launch, type Opening, type OutsideSession, AgentProblem, claudeEnv, claudeSignedIn, relayedServers } from './harness';
+import { type Launch, type Opening, type OutsideSession, AgentProblem, COMPACTED, claudeEnv, claudeSignedIn, planStatus, relayedServers } from './harness';
 import { protectedPaths } from './shell';
 import { moment, question, summary } from './loop';
 import { NO_TOKENS, type Spent, addSpent, claudeResult } from '../usage';
@@ -28,11 +28,17 @@ const TOOL_MS = 30 * 60_000;
 export const CLAUDE_STUDIO_SERVER = 'open_motion_studio';
 const STUDIO_PREFIX = `mcp__${CLAUDE_STUDIO_SERVER}__`;
 
-/** Claude Code's own tools a session gets: files in the project, read and written, and its shell; no web. */
-export const CLAUDE_TOOLS = ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash'];
+/**
+ * Claude Code's own tools a session gets: files in the project, read and written, its shell, and its to-do list, which
+ * the panel shows as the turn's plan; no web.
+ */
+export const CLAUDE_TOOLS = ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash', 'TodoWrite'];
 
-/** Those of its tools that run without asking: reading and searching. An edit or a command asks the Studio first. */
-const CLAUDE_UNASKED = ['Read', 'Glob', 'Grep'];
+/**
+ * Those of its tools that run without asking: reading, searching and its to-do list, which changes nothing but itself.
+ * An edit or a command asks the Studio first.
+ */
+const CLAUDE_UNASKED = ['Read', 'Glob', 'Grep', 'TodoWrite'];
 
 /**
  * The MCP server Claude Code asks for leave through (`--permission-prompt-tool`), at its own path beside the Studio's,
@@ -160,7 +166,7 @@ export class ClaudeSession {
 
   /** Runs one turn: the person's message in, its events out through `emit`, until the turn's result. Never throws. */
   async turn(content: Block[], emit: (event: AgentEvent) => void, signal: AbortSignal): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
-    const reading: ClaudeReading = { said: false, tools: new Map() };
+    const reading: ClaudeReading = { said: false, tools: new Map(), plans: 0 };
     let finished!: (notice: Notice | undefined) => void;
     const over = new Promise<Notice | undefined>((done) => (finished = done));
     this.written = 0;
@@ -282,11 +288,38 @@ export class ClaudeAdapter implements OutsideSession {
   }
 }
 
-/** Where a turn's translation is: whether text has been said, and each tool call's Studio name by its id. */
+/**
+ * Where a turn's translation is: whether text has been said, each tool call's Studio name by its id, how many plans
+ * the turn has shown, and the latest model call's context (its input with the cache, and its model).
+ */
 export interface ClaudeReading {
   said: boolean;
   tools: Map<string, string>;
+  plans: number;
+  call?: { used: number; model?: string };
 }
+
+/** Claude Code's to-do list, as `TodoWrite` is given it whole each time, as the panel's plan. */
+function todoPlan(input: Record<string, unknown>, revision: number): AgentEvent {
+  const todos = (Array.isArray(input.todos) ? input.todos : []) as { content?: unknown; status?: unknown }[];
+  return { type: 'plan', plan: { steps: todos.map((todo) => ({ text: String(todo.content ?? ''), status: planStatus(todo.status) })), revision } };
+}
+
+/**
+ * How full the context is after the turn's latest model call: what that call took in, cache included, from its
+ * `assistant` message's usage (the result's own usage is the sum over the turn's calls), and the window of its model
+ * from the result's `modelUsage`, where Claude Code says it.
+ */
+function contextAt(result: Event, call: ClaudeReading['call']): AgentEvent[] {
+  if (!call) return [];
+  const models = (result.modelUsage ?? {}) as Record<string, { contextWindow?: unknown }>;
+  const named = call.model ? models[call.model] : undefined;
+  const only = Object.values(models).length === 1 ? Object.values(models)[0] : undefined;
+  const window = (named ?? only)?.contextWindow;
+  return [{ type: 'context', used: call.used, ...(typeof window === 'number' && window > 0 ? { window } : {}) }];
+}
+
+const count = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
 
 /** A Claude Code tool call as the panel names it, so it folds and reads as the built-in agent's. */
 function asStudioTool(name: string, input: Record<string, unknown>): { name: string; summary: string } {
@@ -324,12 +357,22 @@ export function translateClaude(event: Event, reading: ClaudeReading): AgentEven
     }
     return [];
   }
-  const blocks = ((event.message as { content?: unknown } | undefined)?.content ?? []) as { type: string; [key: string]: unknown }[];
+  if (event.type === 'system' && event.subtype === 'compact_boundary') return [COMPACTED];
+  if (event.type === 'result') return contextAt(event, reading.call);
+  const message = event.message as { content?: unknown; model?: unknown; usage?: Record<string, unknown> } | undefined;
+  const blocks = (message?.content ?? []) as { type: string; [key: string]: unknown }[];
   if (event.type === 'assistant' && Array.isArray(blocks)) {
+    const usage = message?.usage;
+    if (usage) {
+      const used = count(usage.input_tokens) + count(usage.cache_read_input_tokens) + count(usage.cache_creation_input_tokens);
+      reading.call = { used, ...(typeof message.model === 'string' ? { model: message.model } : {}) };
+    }
     return blocks.flatMap((block): AgentEvent[] => {
       if (block.type !== 'tool_use') return [];
       const id = String(block.id);
       const input = (block.input ?? {}) as Record<string, unknown>;
+      // Its to-do list is the turn's plan, not a tool line; its result goes back to Claude Code unseen.
+      if (block.name === 'TodoWrite') return [todoPlan(input, ++reading.plans)];
       const tool = asStudioTool(String(block.name), input);
       reading.tools.set(id, tool.name);
       const ask = question(tool.name, input);

@@ -537,7 +537,10 @@ export type AgentEvent =
   | { type: 'progress'; label?: string; progress?: number; total?: number; message?: string }
   /** The agent's plan, whole (`Plan`); a turn has one source of plans. */
   | { type: 'plan'; plan: Plan }
-  /** How much of the model's context window the conversation fills, in tokens, after the latest model call. */
+  /**
+   * How much of the model's context window the conversation fills, in tokens, after the latest model call: what that
+   * call took in, its cached part included and its answer not; `window`, the model's context window, where known.
+   */
   | { type: 'context'; used: number; window?: number }
   /** A divider in the conversation, with what the person is told about it. */
   | { type: 'marker'; marker: MarkerKind; text: string }

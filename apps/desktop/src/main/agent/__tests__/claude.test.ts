@@ -31,11 +31,11 @@ describe('a Claude Code session', () => {
         open_motion_studio_permission: { type: 'http', url: 'http://127.0.0.1:5/mcp/x/_permission' },
       },
     });
-    expect(after('--tools')).toBe('Read,Glob,Grep,Edit,Write,Bash');
+    expect(after('--tools')).toBe('Read,Glob,Grep,Edit,Write,Bash,TodoWrite');
     expect(CLAUDE_TOOLS).not.toContain('WebFetch');
     expect(CLAUDE_TOOLS).not.toContain('WebSearch');
-    // Reading runs unasked; an edit or a command goes to the Studio's permission tool, in the default mode.
-    expect(after('--allowedTools')).toBe('Read,Glob,Grep,mcp__open_motion_studio');
+    // Reading and its to-do list run unasked; an edit or a command goes to the Studio's permission tool, in the default mode.
+    expect(after('--allowedTools')).toBe('Read,Glob,Grep,TodoWrite,mcp__open_motion_studio');
     expect(after('--permission-mode')).toBe('default');
     expect(after('--permission-prompt-tool')).toBe('mcp__open_motion_studio_permission__approve');
     // Its sandbox, given inline since no settings file is read, writing nowhere the Studio keeps.
@@ -104,7 +104,7 @@ describe('a Claude Code session', () => {
   });
 
   it('reads its stream as the panel events, a Studio tool as the built-in agent would show it', () => {
-    const reading: ClaudeReading = { said: false, tools: new Map() };
+    const reading: ClaudeReading = { said: false, tools: new Map(), plans: 0 };
     const events = [
       { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Looking.' } } },
       {
@@ -349,6 +349,44 @@ describe('Claude Code, replayed from its transcripts', () => {
         { type: 'text', text: 'is 96 px now.' },
       ]);
       // The person's message as one stream-json line, and the edit in the project let through without a card.
+      expectTheStudiosSide(played.steps, await played.logged());
+    } finally {
+      await played.close();
+    }
+  });
+
+  it('plays its to-do list as the plan, its own compaction as a divider, and how full the context ends', async () => {
+    const played = await replay('claude-plan-and-compaction');
+    try {
+      const outcome = await played.session.turn(run('Make the title bigger.'), played.emit, new AbortController().signal);
+      expect(outcome).toMatchObject({ ok: true, notice: undefined, spent: { calls: 3, costUsd: 0.1205 } });
+      expect(played.events).toEqual([
+        {
+          type: 'plan',
+          plan: {
+            steps: [
+              { text: 'Read the film', status: 'active' },
+              { text: 'Make the title bigger', status: 'pending' },
+            ],
+            revision: 1,
+          },
+        },
+        { type: 'marker', marker: 'compacted', text: 'The conversation was compacted to fit the model’s context.' },
+        {
+          type: 'plan',
+          plan: {
+            steps: [
+              { text: 'Read the film', status: 'done' },
+              { text: 'Make the title bigger', status: 'active' },
+            ],
+            revision: 2,
+          },
+        },
+        { type: 'text', text: 'Reading the film now.' },
+        // The last call's input with the cache, not the turn's sum; the window from the result's modelUsage.
+        { type: 'context', used: 21183, window: 200000 },
+      ]);
+      // TodoWrite runs unasked: no card, no call to the permission tool, no tool line.
       expectTheStudiosSide(played.steps, await played.logged());
     } finally {
       await played.close();

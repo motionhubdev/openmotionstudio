@@ -4,7 +4,7 @@
 // servers switched off for the session and their hooks, notify program, memories, skills list, apps and plugins for
 // the process (ISOLATION), and runs a turn as the panel's events: the agent's words as
 // text, each command, file change or tool call as a tool line with its result, a Studio tool as the built-in agent's
-// would be. Codex works in its workspace sandbox; what it asks leave to do beyond it is a card the person answers
+// would be, its plan as the panel's plan, how full its context is, and a divider where it compacted the thread. Codex works in its workspace sandbox; what it asks leave to do beyond it is a card the person answers
 // (allow once, for the session, or deny), except an edit inside the project's writable files, allowed, and one into
 // a protected path, refused. Nothing of the person's sign-in passes through here but whether there is one.
 
@@ -12,7 +12,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import type { AgentChoice, AgentEvent, AgentModel, Approval, ApprovalAnswer } from '../../shared/api';
 import { moment, question, summary } from './loop';
 import { NO_TOKENS, type Spent, addSpent, codexTokens } from '../usage';
-import { type Launch, type Opening, type OutsideSession, agentEnv, relayedServers } from './harness';
+import { type Launch, type Opening, type OutsideSession, COMPACTED, agentEnv, planStatus, relayedServers } from './harness';
 import { type Params, Refused, RpcChild } from './rpc';
 import { STUDIO_TOOLS } from './studio-mcp';
 
@@ -226,14 +226,26 @@ const OUTPUT = 2000;
 
 type Item = Params & { type: string; id: string };
 
-/** Where a turn's translation is: whether the agent has said anything yet, so a second message starts on its own. */
+/**
+ * Where a turn's translation is: whether the agent has said anything yet, so a second message starts on its own, and
+ * how many plans the turn has shown.
+ */
 export interface Reading {
   said: boolean;
+  plans: number;
 }
 
 /** What one of Codex's notifications means to the panel, for the turn under way. */
 export function translate(method: string, params: Params, reading: Reading): AgentEvent[] {
   const item = params.item as Item | undefined;
+  if (method === 'turn/plan/updated' && Array.isArray(params.plan)) {
+    // Its plan, whole each time: each step's words and status, and the explanation it gives, as the plan's goal.
+    const steps = (params.plan as { step?: unknown; status?: unknown }[]).map((s) => ({ text: String(s.step ?? ''), status: planStatus(s.status) }));
+    const goal = typeof params.explanation === 'string' && params.explanation.trim() ? params.explanation.trim() : undefined;
+    return [{ type: 'plan', plan: { ...(goal ? { goal } : {}), steps, revision: ++reading.plans } }];
+  }
+  // A compaction is an item of the thread's (`contextCompaction`, which replaced the `thread/compacted` notification).
+  if (method === 'item/completed' && item?.type === 'contextCompaction') return [COMPACTED];
   if (method === 'item/agentMessage/delta' && typeof params.delta === 'string') {
     reading.said = true;
     return [{ type: 'text', text: params.delta }];
@@ -380,7 +392,7 @@ export async function codexTurn(
   place: (path: string) => Place,
   relayed: string[] = [],
 ): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
-  const reading: Reading = { said: false };
+  const reading: Reading = { said: false, plans: 0 };
   // Codex says what each of its model calls took (`last`, under the turn's id); the turn took their sum.
   let spent: Spent = { tokens: NO_TOKENS, calls: 0 };
   /** The files of each file change under way, by item, for the approval it may ask. */
@@ -391,8 +403,14 @@ export async function codexTurn(
   const stop = server.on((method, params) => {
     if (params.threadId !== undefined && params.threadId !== thread) return;
     if (method === 'turn/started') turnId = (params.turn as { id?: string } | undefined)?.id ?? turnId;
-    if (method === 'thread/tokenUsage/updated' && (!turnId || params.turnId === turnId))
-      spent = addSpent(spent, { tokens: codexTokens((params.tokenUsage as { last?: unknown } | undefined)?.last), calls: 1 });
+    if (method === 'thread/tokenUsage/updated' && (!turnId || params.turnId === turnId)) {
+      const usage = params.tokenUsage as { last?: { inputTokens?: unknown }; modelContextWindow?: unknown } | undefined;
+      spent = addSpent(spent, { tokens: codexTokens(usage?.last), calls: 1 });
+      // How full the context is (`context` in api.ts): the latest call's input, whose count includes the cached part.
+      const used = usage?.last?.inputTokens;
+      const window = usage?.modelContextWindow;
+      if (typeof used === 'number') emit({ type: 'context', used, ...(typeof window === 'number' && window > 0 ? { window } : {}) });
+    }
     const item = params.item as Item | undefined;
     if (method === 'item/started' && item?.type === 'fileChange')
       changing.set(item.id, ((item.changes as { path: string }[] | undefined) ?? []).map((c) => c.path));

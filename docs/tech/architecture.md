@@ -643,10 +643,10 @@ Each step is a vertical slice that runs end to end before the next begins.
       steering probed on a signed-in Claude Code 2.1.325, a message written after a tool call answered in the same
       turn and one written during the final answer run as a second turn, both told apart by their echoes; found in
       `~/.local/bin`, its sign-in read from `claude auth status` (signed in only with `claude auth login` in a
-      terminal), one process per project with Read, Glob, Grep, Edit and Write, edits accepted, the Studio's MCP
-      server allowed, and no setting sources; Stop ends the process and the next message resumes the session. Its
-      events are pinned by a test against a stand-in process, and the developer drove it on a signed-in Claude Code;
-      signed out, Models and the agent chip say so. Its shell, asked through the Studio's permission tool and run in
+      terminal), one process per project with Read, Glob, Grep, Edit and Write (since joined by Bash, and by TodoWrite,
+      shown as the panel's plan), edits accepted, the Studio's MCP server allowed, and no setting sources; Stop ends
+      the process and the next message resumes the session. Its events are pinned by a test against a stand-in
+      process, and the developer drove it on a signed-in Claude Code; signed out, Models and the agent chip say so. Its shell, asked through the Studio's permission tool and run in
       its sandbox (ADR 0038), is pinned by tests against the flags and a stand-in for the tool's calls; *not yet* driven
       on a signed-in Claude Code.
       *How each runs* is the person's, in `settings.json` (`agents`, beside the providers) and shown in Models and the
