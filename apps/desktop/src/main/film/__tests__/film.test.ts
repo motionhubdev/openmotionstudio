@@ -87,6 +87,18 @@ export default function Main() { return null; }
     expect(bundle).not.toContain('"project"');
   });
 
+  it('takes a .glb model as a file served beside the bundle, imported by its URL', async () => {
+    await mkdir(join(root, 'media'), { recursive: true });
+    await writeFile(join(root, 'media', 'ship.glb'), 'glTF');
+    await writeFile(join(root, FILM), `import ship from './media/ship.glb';\nexport const model = ship;\nexport default function Main() { return null; }\n`);
+    const [result] = await builds(1);
+    expect(result).toEqual({ ok: true, version: 1, errors: [] });
+    const bundle = await readFile(join(buildDir(root), 'film.js'), 'utf8');
+    const url = /"(build\/ship-[A-Z0-9]+\.glb)"/.exec(bundle)?.[1];
+    expect(url).toBeDefined();
+    expect(await readFile(join(buildDir(root), url!.slice('build/'.length)), 'utf8')).toBe('glTF');
+  });
+
   it('refuses a package it does not provide and the project does not hold', async () => {
     await writeFile(join(root, FILM), "import lodash from 'lodash';\nexport default function Main() { return lodash; }\n");
     const [result] = await builds(1);

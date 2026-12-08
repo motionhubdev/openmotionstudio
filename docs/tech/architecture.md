@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-05
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-07
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -204,7 +204,11 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   web player carries the Studio's state or a reference
   ([ADR 0027](../adr/0027-a-reference-video-is-studied-never-shown.md)). three.js, which motionhub's spec lets a motion's parts import with
   its subpaths, is the Studio's own copy at the version motionhub's player pins (0.187.0), bundled into a film that
-  imports it; a project's `node_modules/three` does not replace it, and a Remotion export pins the same version. In a
+  imports it; a project's `node_modules/three` does not replace it, and a Remotion export pins the same version. A film
+  imports a 3D model as a `.glb` (served as `model/gltf-binary`), which three.js's `GLTFLoader` fetches from the film's
+  host, or in the web player from its `data:` URL, the one thing that frame may fetch (`connect-src data:` in its policy and in the player's, which a `srcdoc` frame
+  inherits, beside [ADR 0018](../adr/0018-a-film-plays-on-the-web-from-a-static-folder.md)'s policy); a `.gltf` is not taken, since the
+  buffers and textures it names as files of their own are not bundled with it. In a
   packaged app the main process loads esbuild's API from `app.asar.unpacked` as well as unpacking its binary: the API
   resolves the executable relative to its own entry, and child processes cannot execute paths inside the virtual
   archive; three.js is unpacked too, since esbuild's process cannot read the archive.
