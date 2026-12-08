@@ -838,10 +838,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         }
         const acp = state.acp;
         // The project's session, gone on with; a new one when the conversation was cleared or a checkpoint restored.
-        if (!agent.thread || agent.thread !== acp.session) {
-          // The servers it is given are fixed for the session: one turned on later is given to the next.
-          agent.thread = await acp.open(dir, filmSkill(), studioUrl, agent.thread, relayed);
-          acpListed.set(plugin.id, acp.choosing.models);
+        // It is reopened with the person's MCP servers whenever they changed, so one turned on mid-conversation reaches
+        // the agent with this message (ADR 0032).
+        const before = agent.thread;
+        agent.thread = await acp.open(dir, filmSkill(), studioUrl, before, relayed);
+        acpListed.set(plugin.id, acp.choosing.models);
+        if (before && agent.thread !== before) {
+          emit({ type: 'text', text: `*${name} could not go on with its earlier session, so it starts a new one and does not remember what was said above.*\n\n` });
         }
         await acp.choose(settings);
         const tools = relayedTools.map((t) => ({ server: t.server, tool: t.tool.name }));

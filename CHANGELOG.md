@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-07 — An MCP server turned on mid-conversation reaches an ACP agent's session
+
+- **What:** Turning an MCP server on or off while talking to an agent speaking ACP (Kimi Code, Gemini CLI, Antigravity) now reaches it with the next message: the Studio reopens the agent's session with the new servers, going on with the same conversation where the agent can resume or load it, and saying so in the panel when it has to start a new session instead. Before, the agent kept the servers its session was opened with until the conversation was cleared.
+- **Why:** An agent that never saw a server turned on mid-conversation (MCP for Blender) worked around the missing tools on its own.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/tech/mcp-servers.md`, `docs/tech/architecture.md`, `apps/desktop/src/main/agent/acp.ts`, `apps/desktop/src/main/workspace.ts`.
+
 ## 2026-12-07 — A question stays open until it is answered
 
 - **What:** The agent's question keeps its answers in the composer's place until the person answers it, stops the turn or starts a new conversation, even when the agent says or does more after asking, and after the project is opened again.
