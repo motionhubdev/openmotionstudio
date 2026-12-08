@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '../../shared/api';
-import { type HeldBlender, type JobRecord, type RenderOptions, type RenderTurn, RenderJobs, publish, renderApproval, stepAnswer, stepCode, wholePng } from '../blender-render';
+import { type HeldBlender, type JobRecord, type RenderOptions, type RenderTurn, RenderJobs, heavyFrame, publish, renderApproval, stepAnswer, stepCode, wholePng } from '../blender-render';
 import { BlenderBinding, CODE_TOOL } from '../blender';
 import type { McpTool } from '../mcp';
 import { SCENE, TIMEOUT_ANSWER, argsOf, boundBlender, fakeBlender, png } from './fixtures/mcp-for-blender';
@@ -232,6 +232,30 @@ describe('a render job in Blender (ADR 0042)', () => {
     renders.begin(turn(fakeBlender({ ms: 30 }).run));
     const id = idOf(await renders.start({ name: 'one' }));
     await expect(renders.start({ name: 'two' })).rejects.toThrow(`Job ${id} is still running in this project`);
+  });
+
+  it('says on the card, before the person approves, that a heavy Cycles frame may pass the answer limit, and changes nothing', async () => {
+    const hd = { ...SCENE, width: 1920, height: 1080, engine: 'CYCLES' };
+    expect(heavyFrame(SCENE)).toBeNull();
+    expect(heavyFrame({ ...hd, cycles: { samples: 64, device: 'CPU', timeLimit: 0 } })).toBeNull();
+    expect(heavyFrame({ ...hd, cycles: { samples: 512, device: 'GPU', timeLimit: 0 } })).toBeNull();
+    expect(heavyFrame({ ...hd, cycles: { samples: 4096, device: 'GPU', timeLimit: 0 } })).toContain('4096 samples and 1920×1080 on the GPU');
+    // Its own time limit ends each frame well within the answer limit.
+    expect(heavyFrame({ ...hd, cycles: { samples: 4096, device: 'CPU', timeLimit: 60 } })).toBeNull();
+    const heavy = heavyFrame({ ...hd, cycles: { samples: 512, device: 'CPU', timeLimit: 0 } });
+    expect(heavy).toBe(
+      "Cycles at 512 samples and 1920×1080 on the CPU: a frame may take longer than MCP for Blender's 180 s answer limit, which stops the render. EEVEE, fewer samples or a smaller size keep each frame within it.",
+    );
+    const ask = vi.fn(async () => 'once' as const);
+    const blender = fakeBlender({ scene: { width: 1920, height: 1080, engine: 'CYCLES', cycles: { samples: 512, device: 'CPU', timeLimit: 0 } } });
+    const renders = jobs();
+    renders.begin(turn(blender.run, { approve: renderApproval('ask', new Set(), ask) }));
+    const said = await renders.start({ name: 'chrome' });
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ detail: expect.stringContaining('at 1920×1080, CYCLES, 512 samples\n'), reason: heavy }));
+    // The agent hears it too, and the scene is rendered as the person approved it: the samples are not lowered.
+    expect(said).toContain(heavy);
+    await renders.status(idOf(said));
+    expect(blender.frames).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
   it('checks .oms/jobs and media/ can be written before the card, so an approval never fails at once', async () => {

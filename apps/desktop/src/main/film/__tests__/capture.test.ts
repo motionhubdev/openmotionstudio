@@ -35,6 +35,7 @@ function fakeStage() {
     },
     png: async () => Buffer.from(''),
     inspect: async () => ({ outside: [], unloaded: [] }),
+    served: new Set(),
     close: vi.fn(),
   };
   return { stage, times, open: vi.fn(async () => stage) };

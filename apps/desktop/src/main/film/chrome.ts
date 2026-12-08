@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises';
 import { homedir, release as osRelease, tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, posix, resolve } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { filmFile, filmPolicy } from './serve';
 import { inspectScript, seekScript, type Box, type FilmInfo, type Inspection } from '../../shared/preview';
@@ -391,6 +391,9 @@ export function timeout<T>(promise: Promise<T>, what: string): Promise<T> {
   ]).finally(() => clearInterval(timer));
 }
 
+/** Where the page is given the project's own files (serve.ts filmFile). */
+const PROJECT = '/project/';
+
 /** The film's origin: `.invalid` never resolves, so the page exists only as Chrome is answered from the film's files. */
 const ORIGIN = 'https://film.invalid';
 
@@ -510,7 +513,11 @@ export function drawPath(binary: string): Promise<DrawPath> {
 export const describePath = (path: DrawPath): string => `${path.gpu ? 'the GPU' : 'the CPU'} (${path.renderer})`;
 
 /** A stage in Chrome: a frame as a PNG, with a box outlined in red where the person marked it (preview/pick.ts). */
-export type ChromeStage = PhotoStage & { png(t: number, box?: Box): Promise<Buffer> };
+export type ChromeStage = PhotoStage & {
+  png(t: number, box?: Box): Promise<Buffer>;
+  /** The project's own files the page was given (`/project/…`), relative to it: what the film fetched as it ran. */
+  served: ReadonlySet<string>;
+};
 
 /**
  * A Chrome for plugin pages (docs/tech/plugins.md, "The host in oms"): on the CPU, not driven, its network shut as a
@@ -574,6 +581,7 @@ async function openIn(binary: string, dir: string, output: string, studio: strin
       if (message.method === 'Target.targetCreated' && info?.openerId) void pipe.send('Target.closeTarget', { targetId: info.targetId }).catch(() => {});
     });
     // Every request the page makes is answered here: the film's files on its origin, nothing anywhere else.
+    const served = new Set<string>();
     pipe.on((message) => {
       if (message.method !== 'Fetch.requestPaused' || message.sessionId !== sessionId) return;
       const { requestId, request } = message.params as { requestId: string; request: { url: string } };
@@ -581,6 +589,7 @@ async function openIn(binary: string, dir: string, output: string, studio: strin
         const url = new URL(request.url);
         if (url.origin !== ORIGIN) return pipe.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }, sessionId);
         const found = await filmFile(dir, output, studio, url.pathname);
+        if (found && url.pathname.startsWith(PROJECT)) served.add(posix.normalize(decodeURIComponent(url.pathname.slice(PROJECT.length))));
         return pipe.send('Fetch.fulfillRequest', {
           requestId,
           responseCode: found ? 200 : 404,
@@ -669,6 +678,7 @@ async function openIn(binary: string, dir: string, output: string, studio: strin
     }
     return {
       film,
+      served,
       inspect: () => timeout(evaluate<Inspection>(inspectScript), 'Inspecting the frame'),
       async png(t: number, box?: Box) {
         const error = await timeout(seekTo(t), `The frame at ${t.toFixed(2)} s`);

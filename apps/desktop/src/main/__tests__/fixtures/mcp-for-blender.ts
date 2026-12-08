@@ -16,6 +16,7 @@
 import { writeFile } from 'node:fs/promises';
 import { deflateSync } from 'node:zlib';
 import type { CallToolResult } from '@modelcontextprotocol/client';
+import type { BlenderScene } from '../../blender-render';
 
 /** The server's TIMEOUT_MESSAGE at 2.5.0, as execute_blender_code answers it. */
 export const TIMEOUT_ANSWER =
@@ -78,7 +79,7 @@ export interface FakeBlender {
  * exception, the timeout, no file, or never). The abort signal is the MCP request's: the fake, like the server, then
  * answers nothing, and Blender is left to finish.
  */
-export function fakeBlender(options: { ms?: number; scene?: Partial<typeof SCENE>; frame?: (frame: number) => 'raise' | 'late' | 'no-file' | 'hang' | undefined } = {}): FakeBlender {
+export function fakeBlender(options: { ms?: number; scene?: Partial<BlenderScene>; frame?: (frame: number) => 'raise' | 'late' | 'no-file' | 'hang' | undefined } = {}): FakeBlender {
   const fake: FakeBlender = {
     frames: [],
     calls: 0,

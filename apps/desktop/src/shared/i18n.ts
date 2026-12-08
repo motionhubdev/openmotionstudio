@@ -42,6 +42,7 @@ const systemTemplates = [
   'Blender did not open {0}: {1}. Install Blender, or make it the program that opens .blend files.', 'No program opened {0}: {1}',
   'Windows would run {0} instead of opening it, so the Studio does not open it. Show it in its folder and open it from your editor.',
   'Blender is in use by the project {0}',
+  "Cycles at {0} samples and {1} on the {2}: a frame may take longer than MCP for Blender's {3} s answer limit, which stops the render. EEVEE, fewer samples or a smaller size keep each frame within it.",
   'Release it to this project? The agent of {0} then cannot use Blender until it is released back. Its scenes stay in Blender as they are.',
 ];
 const patterns = systemTemplates.map(template => {

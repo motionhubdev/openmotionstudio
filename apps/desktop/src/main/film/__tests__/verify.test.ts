@@ -72,6 +72,7 @@ function host(over: Partial<VerifyHost> = {}): VerifyHost {
     review: async (result: BuildResult): Promise<FilmReview> => ({ version: result.version, checkedFrames: 4, issues: [], film: FILM }),
     open: async () => ({ film: FILM, png: async () => png(64, 64, [10, 20, 30]), inspect: vi.fn(), close: () => {} }),
     exportSmoke: async (_version, file) => writeFile(file, 'mp4'),
+    served: () => [],
     ...over,
   };
 }
@@ -181,6 +182,34 @@ describe('verifyFilm', () => {
     );
     expect(waited).toMatchObject({ passed: true, verification: 'verified' });
     expect(waited.checks).toContainEqual({ name: 'asset readiness', ok: true, text: 'Each frame waited for what it loads: assets/scene.glb.' });
+  });
+
+  it('counts what the film fetched from the project as it ran: a model re-exported after a pass makes it stale', async () => {
+    // Loaded at run time (useAsset with a loader's URL), not imported: the bundler never reads it.
+    await mkdir(join(root, 'assets'));
+    await writeFile(join(root, 'assets', 'robot.glb'), 'glTF');
+    await writeFile(join(root, 'assets', 'colours.json'), '{}');
+    // The review's pages fetched the model; the loop's page, after it, a JSON file the review's frames never asked for.
+    const fetched: string[] = [];
+    const result = await verifyFilm(
+      host({
+        review: async (result) => {
+          fetched.push('assets/robot.glb');
+          return { version: result.version, checkedFrames: 4, issues: [], film: FILM };
+        },
+        open: async () => {
+          fetched.push('assets/colours.json');
+          return { film: FILM, png: async () => png(64, 64, [10, 20, 30]), inspect: vi.fn(), close: () => {} };
+        },
+        served: () => [...fetched],
+      }),
+      true,
+    );
+    expect(result).toMatchObject({ passed: true, verification: 'verified', files: ['assets/colours.json', 'assets/robot.glb'] });
+    expect((await readVerified(root))?.files).toEqual(['assets/colours.json', 'assets/robot.glb']);
+    expect(await currentVerification(root, (await build()).inputs, ENGINE)).toBe('verified');
+    await writeFile(join(root, 'assets', 'robot.glb'), 'glTF, exported again from Blender');
+    expect(await currentVerification(root, (await build()).inputs, ENGINE)).toBe('stale');
   });
 
   it('keeps its result in .oms/verified.json and fails a film that does not build', async () => {
