@@ -71,7 +71,8 @@ work block is red only when its last call failed, since a turn that fixed what f
 *Built*, as below; the details are in `architecture.md` (step 7.4). Beyond the plan: Codex is sent its model and
 effort on every turn, the default said outright (its own configuration's, else its default model), since Codex keeps
 a turn's choice for the thread's later turns; a Claude Code turn stopped at its cap says so, and its tokens are read
-from `model_usage_since_last_result`, its `usage` being zero on an error. New conversation became an icon to leave the
+from `model_usage_since_last_result`, its `usage` being zero on an error; a turn stopped before its `result` is
+counted from its model calls' own usage, its cost unknown. New conversation became an icon to leave the
 chip room.
 
 - **Settings**, kept in the app's `settings.json` (userData) per agent and shown in Models under Your coding agents:

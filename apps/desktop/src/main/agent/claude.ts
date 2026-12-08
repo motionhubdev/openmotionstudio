@@ -18,7 +18,7 @@ import type { Place } from './codex';
 import { type Launch, type Opening, type OutsideSession, type TurnOutcome, AgentProblem, COMPACTED, claudeEnv, claudeSignedIn, planStatus, recovered, relayedServers, withHandoff } from './harness';
 import { protectedPaths } from './shell';
 import { moment, question, summary } from './loop';
-import { NO_TOKENS, type Spent, addSpent, claudeResult } from '../usage';
+import { NO_TOKENS, type Spent, addSpent, claudeResult, messageTokens } from '../usage';
 import { PERMISSION_PATH } from './studio-mcp';
 
 /** How long one Studio tool call may take, for Claude Code (MCP_TOOL_TIMEOUT). */
@@ -132,6 +132,8 @@ export class ClaudeSession {
   /** Messages written to Claude Code in the running turn, and how many it has echoed as taken in. */
   private written = 0;
   private takenIn = 0;
+  /** The model's context window, as the session's latest result said it: for the meter of a turn stopped before its result. */
+  private window?: number;
   readonly ended: Promise<void>;
 
   constructor(launch: Launch, dir: string, args: string[]) {
@@ -168,7 +170,7 @@ export class ClaudeSession {
 
   /** Runs one turn: the person's message in, its events out through `emit`, until the turn's result. Never throws. */
   async turn(content: Block[], emit: (event: AgentEvent) => void, signal: AbortSignal): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
-    const reading: ClaudeReading = { said: false, tools: new Map(), plans: 0 };
+    const reading: ClaudeReading = { said: false, tools: new Map(), plans: 0, calls: new Map() };
     let finished!: (notice: Notice | undefined) => void;
     const over = new Promise<Notice | undefined>((done) => (finished = done));
     this.written = 0;
@@ -179,7 +181,10 @@ export class ClaudeSession {
     let spent: Spent = { tokens: NO_TOKENS, calls: 0 };
     this.listener = (event) => {
       if (event.type === 'user' && event.isReplay === true) this.takenIn++;
-      for (const out of translateClaude(event, reading)) emit(out);
+      for (const out of translateClaude(event, reading)) {
+        if (out.type === 'context' && out.window) this.window = out.window;
+        emit(out);
+      }
       if (event.type === 'result') {
         failed = resultNotice(event) ?? failed;
         spent = addSpent(spent, claudeResult(event));
@@ -206,6 +211,12 @@ export class ClaudeSession {
     } finally {
       this.listener = null;
       signal.removeEventListener('abort', stop);
+    }
+    // Ended before its last result (Stop, or Claude Code's own exit): Claude Code writes the totals and the cost only in
+    // a result, so the turn's account adds the model calls seen since, and its cost stays unknown rather than guessed.
+    if (reading.calls.size) {
+      for (const call of reading.calls.values()) spent = addSpent(spent, { tokens: messageTokens(call.usage), calls: 1, ...(call.model ? { model: call.model } : {}) });
+      if (reading.call && this.window) emit({ type: 'context', used: reading.call.used, window: this.window });
     }
     return { ok: !notice?.error && !signal.aborted, notice, spent };
   }
@@ -323,13 +334,27 @@ export class ClaudeAdapter implements OutsideSession {
 
 /**
  * Where a turn's translation is: whether text has been said, each tool call's Studio name by its id, how many plans
- * the turn has shown, and the latest model call's context (its input with the cache, and its model).
+ * the turn has shown, the latest model call's context (its input with the cache, and its model), and the usage of
+ * each model call since the turn's last result, by its message id, with the one streaming now.
  */
 export interface ClaudeReading {
   said: boolean;
   tools: Map<string, string>;
   plans: number;
   call?: { used: number; model?: string };
+  calls: Map<string, { usage: Record<string, number>; model?: string }>;
+  streaming?: string;
+}
+
+/**
+ * Adds what an event says of one model call's usage. Each count only grows during a call, and Claude Code repeats the
+ * usage on each content block's `assistant` message and in the stream's message_start and message_delta, so the
+ * call's account keeps the largest of each.
+ */
+function noteCall(reading: ClaudeReading, id: string, usage: Record<string, unknown>, model?: unknown): void {
+  const known = reading.calls.get(id) ?? { usage: {} };
+  for (const [key, n] of Object.entries(usage)) if (typeof n === 'number' && Number.isFinite(n)) known.usage[key] = Math.max(known.usage[key] ?? 0, n);
+  reading.calls.set(id, { ...known, ...(typeof model === 'string' ? { model } : {}) });
 }
 
 /** Claude Code's to-do list, as `TodoWrite` is given it whole each time, as the panel's plan. */
@@ -382,7 +407,14 @@ function asStudioTool(name: string, input: Record<string, unknown>): { name: str
 /** What one of Claude Code's stream-json events means to the panel. */
 export function translateClaude(event: Event, reading: ClaudeReading): AgentEvent[] {
   if (event.type === 'stream_event') {
-    const inner = event.event as { type?: string; delta?: { type?: string; text?: string }; content_block?: { type?: string } } | undefined;
+    const inner = event.event as
+      | { type?: string; delta?: { type?: string; text?: string }; content_block?: { type?: string }; message?: { id?: unknown; model?: unknown; usage?: Record<string, unknown> }; usage?: Record<string, unknown> }
+      | undefined;
+    if (inner?.type === 'message_start' && typeof inner.message?.id === 'string') {
+      reading.streaming = inner.message.id;
+      noteCall(reading, inner.message.id, inner.message.usage ?? {}, inner.message.model);
+    }
+    if (inner?.type === 'message_delta' && reading.streaming && inner.usage) noteCall(reading, reading.streaming, inner.usage);
     if (inner?.type === 'content_block_start' && inner.content_block?.type === 'text' && reading.said) return [{ type: 'text', text: '\n\n' }];
     if (inner?.type === 'content_block_delta' && inner.delta?.type === 'text_delta' && inner.delta.text) {
       reading.said = true;
@@ -391,12 +423,17 @@ export function translateClaude(event: Event, reading: ClaudeReading): AgentEven
     return [];
   }
   if (event.type === 'system' && event.subtype === 'compact_boundary') return [COMPACTED];
-  if (event.type === 'result') return contextAt(event, reading.call);
-  const message = event.message as { content?: unknown; model?: unknown; usage?: Record<string, unknown> } | undefined;
+  if (event.type === 'result') {
+    // The result accounts for every call before it.
+    reading.calls.clear();
+    return contextAt(event, reading.call);
+  }
+  const message = event.message as { id?: unknown; content?: unknown; model?: unknown; usage?: Record<string, unknown> } | undefined;
   const blocks = (message?.content ?? []) as { type: string; [key: string]: unknown }[];
   if (event.type === 'assistant' && Array.isArray(blocks)) {
     const usage = message?.usage;
     if (usage) {
+      if (typeof message.id === 'string') noteCall(reading, message.id, usage, message.model);
       const used = count(usage.input_tokens) + count(usage.cache_read_input_tokens) + count(usage.cache_creation_input_tokens);
       reading.call = { used, ...(typeof message.model === 'string' ? { model: message.model } : {}) };
     }

@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — A stopped Claude Code turn keeps its usage
+
+- **What:** When you stop a Claude Code turn, the turn's tokens and model calls are now counted from what Claude Code streamed before the stop, and the context meter shows the last call's context. Its cost is left out of the usage log, since Claude Code says the cost only when a turn ends on its own.
+- **Why:** A stopped turn counted nothing, so the usage and the context meter missed the tokens it had already spent.
+- **Breaking:** None.
+- **Upgrade:** Nothing. Turns stopped before this stay logged with no tokens.
+- **Refs:** `docs/tech/architecture.md`, `docs/tech/agent-harness.md`, `apps/desktop/src/main/agent/claude.ts`.
+
 ## 2026-12-08 — The built-in agent compacts a long conversation, and Compress asks any agent that can
 
 - **What:** When the built-in agent's last model call filled three quarters of the model's context window (where the Studio knows the window), its next turn starts by having the model summarise everything before the latest turn; the summary takes the place of those turns in what the model reads and in `.oms/native-session.json`, while the conversation you see keeps every item, and a divider says the conversation was compacted. Tool calls always stay with their results. A summary that fails changes nothing, and the turn's end says so, beside the turn's own notice when it has one. The summary's call counts in the turn's usage. A new Compress button in the assistant's head, beside the context meter, compacts now, as a turn of its own: the built-in agent keeps the latest turn; Codex compacts its thread (`thread/compact/start`); an ACP agent is offered it only where it lists a `compact` command. Claude Code is not offered it, since the Studio starts it with its commands turned off; it still compacts on its own.
