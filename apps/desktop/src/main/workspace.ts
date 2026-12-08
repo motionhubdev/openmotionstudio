@@ -35,8 +35,7 @@ import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
 import { AgentProblem, type AgentSession, type Found, type OutsideSession, type TurnOutcome, claudeSignedIn, findAgent, recovered, withHandoff } from './agent/harness';
 import { ClaudeAdapter, claudeApproval } from './agent/claude';
-import { AcpAdapter, type FileService } from './agent/acp';
-import { Refused } from './agent/rpc';
+import { AcpAdapter, agentFiles } from './agent/acp';
 import type { AgentManifest } from '../../../../plugins/sdk/plugin';
 import { BuiltInAdapter, NATIVE_SESSION } from './agent/builtin';
 import { contextWindow } from './models/catalogue';
@@ -584,32 +583,6 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     }
   }
 
-  /**
-   * The file work an ACP agent asks of the Studio (ADR 0030): reading anything in the project, writing only its
-   * writable files, as the built-in agent may. A path elsewhere is refused, and nothing is written there.
-   */
-  function agentFiles(dir: string): FileService {
-    return {
-      async read(path, line, limit) {
-        if (placeIn(dir, path) === 'outside') throw new Refused(`The Studio reads only files in the project, not ${path}.`, -32602);
-        const text = await readFile(resolve(dir, path), 'utf8');
-        if (line === undefined && limit === undefined) return text;
-        const from = Math.max(0, (line ?? 1) - 1);
-        return text
-          .split('\n')
-          .slice(from, limit === undefined ? undefined : from + limit)
-          .join('\n');
-      },
-      async write(path, content) {
-        const where = placeIn(dir, path);
-        if (where !== 'project') throw new Refused(where === 'outside' ? `The Studio writes only files in the project, not ${path}.` : `${path} is one the agent may not change.`, -32602);
-        const full = resolve(dir, path);
-        await mkdir(dirname(full), { recursive: true });
-        await writeFile(full, content);
-      },
-    };
-  }
-
   /** Adds a turn's account to the project's usage log. */
   async function logTurn(
     dir: string,
@@ -799,7 +772,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     if (plugin.protocol === 'claude-stream') return new ClaudeAdapter(plugin, found, dir);
     if (plugin.protocol === 'codex-app-server')
       return new CodexAdapter(found, dir, app.getVersion(), place, async (server) => codexListed ?? (codexListed = await codexModels(server)));
-    return new AcpAdapter(plugin, found, dir, app.getVersion(), agentFiles(dir), place, (models) => acpListed.set(plugin.id, models));
+    return new AcpAdapter(plugin, found, dir, app.getVersion(), agentFiles(dir, place), place, (models) => acpListed.set(plugin.id, models));
   }
 
   /**

@@ -11,6 +11,14 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 - **Upgrade:** Nothing.
 - **Refs:** `docs/tech/agent-harness.md`, `docs/tech/architecture.md`, `docs/design.md`, `apps/desktop/src/shared/api.ts`, `apps/desktop/src/main/workspace.ts`, `apps/desktop/src/renderer/src/activity.ts`, `apps/desktop/src/renderer/src/assistant.tsx`.
 
+## 2026-12-08 — An ACP agent's refused write names the path in the project, not where the project is
+
+- **What:** When Kimi Code, Antigravity CLI or Gemini CLI writes to a part of the project the Studio keeps (`.oms/`, `.git/`, `node_modules/` or a motion from motionhub), the refusal it is sent, and so what it tells you, now says `motions/@acme/title/index.tsx is kept by the Studio (.oms/, .git/, node_modules/ or a motion from motionhub) and may not be changed.`, as Claude Code's does, instead of the file's full path with your home folder in it. A file it reads that does not exist is named the same way, and the panel's "Editing …" and "Changed …" lines name a file in the project relative to it. A path outside the project is named as the agent gave it. A write through a symbolic link in the project is now refused, as the built-in agent's is, since it would land outside the project.
+- **Why:** The refusal showed where the project and your home folder are on disk, to the agent and in the conversation.
+- **Breaking:** An ACP agent can no longer write a file through a symbolic link in the project.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/tech/architecture.md`, `apps/desktop/src/main/agent/acp.ts`, `apps/desktop/src/main/workspace.ts`.
+
 ## 2026-12-08 — A stopped Claude Code turn keeps its usage
 
 - **What:** When you stop a Claude Code turn, the turn's tokens and model calls are now counted from what Claude Code streamed before the stop, and the context meter shows the last call's context. Its cost is left out of the usage log, since Claude Code says the cost only when a turn ends on its own.
