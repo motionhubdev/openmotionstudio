@@ -1,0 +1,23 @@
+// A Codex turn with a question: the agent says something, asks the person through the Studio's ask_person tool (on the
+// Studio's MCP server, which Codex asks leave to call and the Studio grants at once), then writes more after it.
+// Not captured: written from codex.ts and the app-server protocol (codex-rs/app-server-protocol, v2) as published, since
+// no Codex binary or account was at hand. A capture from a real Codex should check: whether and where Codex sends
+// mcpServer/elicitation/request before a call to a server it was given (its id, and its params' names); the shape of
+// an mcpToolCall item and of its result; and whether a model goes on writing after ask_person's "end your turn now".
+{"studio":{"id":1,"method":"initialize","params":{"clientInfo":{"name":"open-motion-studio","title":"OpenMotionStudio","version":"0.0.0"},"capabilities":{"experimentalApi":false,"requestAttestation":false}}}}
+{"codex":{"id":1,"result":{"userAgent":"open-motion-studio/0.167.0 (Linux 6.8; x86_64) codex_cli_rs"}}}
+{"studio":{"method":"initialized"}}
+{"studio":{"id":2,"method":"turn/start","params":{"threadId":"thr_1","input":[{"type":"text","text":"Restyle the title","text_elements":[]}],"model":"gpt-6.1-sol"}}}
+{"codex":{"id":2,"result":{"turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"codex":{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"codex":{"method":"item/started","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"agentMessage","id":"msg_1","text":""}}}}
+{"codex":{"method":"item/agentMessage/delta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"msg_1","delta":"Two directions fit this film."}}}
+{"codex":{"method":"item/completed","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"agentMessage","id":"msg_1","text":"Two directions fit this film."}}}}
+{"codex":{"id":0,"method":"mcpServer/elicitation/request","params":{"threadId":"thr_1","turnId":"turn_1","serverName":"open_motion_studio","mode":"form","message":"Allow the open_motion_studio MCP server to run tool \"ask_person\"?","requestedSchema":{"type":"object","properties":{}},"_meta":{"codex_approval_kind":"mcp_tool_call"}}}}
+{"studio":{"id":0,"result":{"action":"accept","content":{},"_meta":null}}}
+{"codex":{"method":"item/started","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"mcpToolCall","id":"call_1","server":"open_motion_studio","tool":"ask_person","status":"inProgress","arguments":{"question":"Calm or bold?","options":["Calm","Bold"]},"result":null,"error":null,"durationMs":null}}}}
+{"codex":{"method":"item/completed","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"mcpToolCall","id":"call_1","server":"open_motion_studio","tool":"ask_person","status":"completed","arguments":{"question":"Calm or bold?","options":["Calm","Bold"]},"result":{"content":[{"type":"text","text":"The question is shown to the person. Their answer comes as their next message; end your turn now."}],"structuredContent":null},"error":null,"durationMs":4}}}}
+{"codex":{"method":"item/started","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"agentMessage","id":"msg_2","text":""}}}}
+{"codex":{"method":"item/agentMessage/delta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"msg_2","delta":"I will wait for your answer."}}}
+{"codex":{"method":"item/completed","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"agentMessage","id":"msg_2","text":"I will wait for your answer."}}}}
+{"codex":{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"completed","error":null}}}}
