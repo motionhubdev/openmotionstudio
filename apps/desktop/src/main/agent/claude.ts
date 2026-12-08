@@ -205,7 +205,7 @@ export class ClaudeSession {
       if (event.type === 'result') {
         failed = resultNotice(event) ?? failed;
         spent = addSpent(spent, claudeResult(event));
-        // A stopped turn ends at its first result: a message it had not yet taken in is not run.
+        // A stopped turn ends at its first result, even with a message written that Claude Code has not taken in.
         if (this.takenIn >= this.written || signal.aborted) {
           // No more messages join this turn: one sent from here on waits for the next.
           this.listener = null;
@@ -230,6 +230,10 @@ export class ClaudeSession {
       ]);
       // An interrupted turn's result says it did not finish (`error_during_execution`): the person stopped it.
       if (signal.aborted) notice = { text: 'Stopped.', error: false };
+      // A message steered in but not taken in is still in Claude Code's queue, and would run after the result as a
+      // turn of its own, its events lost and its result ending the next turn early. The process is ended instead, so
+      // the next message resumes the session in a new one.
+      if (signal.aborted && this.takenIn < this.written) this.close();
     } catch (error) {
       notice = { text: error instanceof Error ? error.message : String(error), error: true };
     } finally {

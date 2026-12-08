@@ -501,6 +501,28 @@ describe('Claude Code, replayed from its transcripts', () => {
       await played.close();
     }
   });
+  it('plays Stop with a steered message not yet taken in: the turn ends at its result and the process is ended', async () => {
+    const played = await replay('claude-stop-steered');
+    try {
+      const stop = new AbortController();
+      const turn = played.session.turn(run('Draw the title.'), played.emit, stop.signal);
+      for (let i = 0; i < 200 && !played.events.some((e) => e.type === 'text'); i++) await new Promise((done) => setTimeout(done, 10));
+      expect(played.session.steer(run('Make it red.'))).toBe(true);
+      // Written before the interrupt, as the transcript has them.
+      await new Promise((done) => setTimeout(done, 50));
+      stop.abort();
+      expect(await turn).toMatchObject({ ok: false, notice: { text: 'Stopped.', error: false }, spent: { calls: 1, costUsd: 0.002 } });
+      // The steered message would run as a turn of its own, outside any: the process is ended, and the next message
+      // resumes the session in a new one (ClaudeAdapter).
+      await played.session.ended;
+      expect(played.session.steer(run('too late'))).toBe(false);
+      const logged = await played.logged();
+      if (process.platform !== 'win32') expect(logged.at(-1)).toEqual({ signal: 'SIGTERM' });
+      expectTheStudiosSide(played.steps, logged);
+    } finally {
+      await played.close();
+    }
+  });
 });
 
 /**

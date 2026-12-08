@@ -567,8 +567,8 @@ src/main/agent/
   one taken in after runs as a turn of its own, and the Studio's turn ends at the first `result` by which every message
   written has been echoed. Words only: a message with marks or references waits. Stop interrupts (`turn/interrupt`;
   for Claude Code, stream-json's `control_request` `interrupt`, which ends the turn with its `result`, usage and cost
-  included, and keeps the process; one with no `result` within 5 s is ended and resumed from its session for the next
-  message). Claude Code writes a turn's totals and cost only in its `result`, so a turn ended before it is counted
+  included, and keeps the process; one with no `result` within 5 s, or with a steered message it had not taken in, is
+  ended and resumed from its session for the next message). Claude Code writes a turn's totals and cost only in its `result`, so a turn ended before it is counted
   from the usage of each model call it streamed since (`message_start`, `assistant`, `message_delta`, the largest of each count per message id), its cost
   left unknown, and the meter shows the last call's context in the window the session's last `result` said.
 - **Compress**: where the session says `caps.compact`, the panel offers Compress, run through `compactConversation`

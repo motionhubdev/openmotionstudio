@@ -114,8 +114,9 @@ pending by its id until answered, stopped or reset.
 
 - **Claude Code**: `Bash` and the permission prompt tool on the Studio's MCP server (ADR 0038); `TodoWrite` translated
   to `plan`; the project's `AGENTS.md` appended to its system prompt, since it reads `CLAUDE.md` only. Stop writes the
-  `interrupt` `control_request`; the turn ends at the next `result`, counted from it, and a message it had not yet
-  taken in is not run. With no `result` within `STOP_MS` the process is ended, the turn counted from the calls it
+  `interrupt` `control_request`; the turn ends at the next `result`, counted from it. A message steered in that
+  Claude Code had not yet taken in would run after that result as a turn of its own, so then the process is ended and
+  the next message resumes the session. With no `result` within `STOP_MS` the process is ended, the turn counted from the calls it
   streamed, its cost unknown, and the next message resumes the session.
 - **Codex**: the person's hooks, notify program, memories, skills list, apps and plugins switched off (`ISOLATION`),
   their MCP servers off by name; `turn/plan/updated` translated.
