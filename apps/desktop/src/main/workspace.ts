@@ -389,7 +389,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     if (task) {
       if (channel === EVENTS.agent) {
         const event = value as AgentEvent;
-        if (event.type === 'phase') task.activity = { thinking: 'Thinking', editing: 'Editing', checking: 'Checking', reviewing: 'Reviewing' }[event.phase];
+        if (event.type === 'plan') task.activity = event.plan.steps.find((step) => step.status === 'active')?.text ?? task.activity;
         if (event.type === 'tool') { task.activity = event.summary; if (event.ask) needsInput = true; }
         if (event.type === 'approval') { needsInput = true; task.status = 'waiting'; task.activity = 'Needs your approval'; }
         if (event.type === 'approval-done') { needsInput = approvals.size > 0; task.status = needsInput ? 'waiting' : 'running'; }
@@ -405,7 +405,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         task.activity = `Voicing ${progress.done} of ${progress.of} lines`;
       }
       task.updatedAt = Date.now();
-      if (channel !== EVENTS.build && !(channel === EVENTS.agent && (value as AgentEvent).type === 'text')) changed();
+      if (channel !== EVENTS.build && !(channel === EVENTS.agent && ['text', 'context'].includes((value as AgentEvent).type))) changed();
     }
     if (host && !host.isDestroyed()) host.webContents.send(channel, value);
   }

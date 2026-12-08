@@ -154,8 +154,8 @@ it('keeps a hidden editor’s task running and reports progress without replacin
   const pending = call(editor.state, CHANNELS.sendMessage, 'Keep creating', [], [], 1);
   await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
   editor.window.isVisible.mockReturnValue(false);
-  mocks.turns[0].context.emit({ type: 'phase', phase: 'editing' });
-  expect(editor.state.task()).toMatchObject({ status: 'running', title: 'Keep creating', activity: 'Editing', background: true });
+  mocks.turns[0].context.emit({ type: 'plan', plan: { steps: [{ text: 'Draft the scenes', status: 'done' }, { text: 'Time the captions', status: 'active' }], revision: 1 } });
+  expect(editor.state.task()).toMatchObject({ status: 'running', title: 'Keep creating', activity: 'Time the captions', background: true });
   expect(mocks.turns[0].context.signal.aborted).toBe(false);
   await expect(call(editor.state, CHANNELS.sendMessage, 'A duplicate', [], [], 1)).rejects.toThrow('current task');
   expect(editor.state.task()?.title).toBe('Keep creating');

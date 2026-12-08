@@ -440,6 +440,14 @@ event, the notification and the panel's items saved. The built-in agent's turn k
 session: it writes through the Studio's tools in-process, recorded as it writes, keeps its conversation as the
 protocol's messages, and offers the person's MCP tools to the model directly, with no Studio MCP server.
 
+The panel's events (`AgentEvent`, `shared/api.ts`) are folded into its items by `applyEvent`, in the renderer as they
+arrive and in the main process for an outside agent's `.oms/agent.json`. Besides words, tool calls, approvals and the
+end, an agent reports its `plan` (a whole snapshot, kept as the turn's one `plan` item where the turn first reported
+one, each later snapshot replacing it), a `marker` (a divider, kept as a `marker` item) and its `context` (tokens used
+of the model's window, which the panel's head shows and no item keeps). The panel's activity line is worked out from
+these, not reported: the words streaming, the call under way, the plan's step under way. The built-in agent's items are
+rebuilt from `.oms/session.json` by `transcript()`, where a plan is built from its `update_plan` call.
+
 ```
 src/main/agent/
   claude.ts          Claude Code: `claude -p` with stream-json in and out, one process per open project, its
@@ -538,7 +546,7 @@ src/main/agent/
   or `models` list, kept per agent for Settings. Where the project lies in a folder the agent's own settings trust
   (the plugin's `trust` files), the first turn says so.
 - **State** in `.oms/agent.json`: which agent the project uses, its session or thread id, and the
-  conversation as the panel showed it (the agent keeps its own record in its own form). Switching the agent starts
+  conversation as the panel showed it, each turn's last plan and its dividers included (the agent keeps its own record in its own form). Switching the agent starts
   the new one's conversation afresh; restoring History starts a new thread. Nothing of the person's sign-in is kept
   by the Studio anywhere: Codex says whether there is one through `account/read`.
 
