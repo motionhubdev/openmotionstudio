@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — Claude Code, Codex and ACP agents show their plans and context in the panel
+
+- **What:** The plan card, the context meter and the compaction divider now show what your own coding agents report. Claude Code keeps its to-do list (`TodoWrite`, which runs without asking), shown as the turn's plan rather than as a tool line; its context is read from each turn's result, and its own compaction shows as a divider. Codex's plan (with its explanation as the goal), the tokens of its latest model call against the model's context window, and its compaction show the same way. An ACP agent's (Kimi Code, Gemini CLI, Antigravity) plan shows as the plan; its context does not, since ACP's usage report is not yet stable.
+- **Why:** Each of these agents already plans, counts its context and compacts on its own; the panel now shows it in the same places as for every agent.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/tech/agent-harness.md`, `apps/desktop/src/main/agent/claude.ts`, `apps/desktop/src/main/agent/codex.ts`, `apps/desktop/src/main/agent/acp.ts`.
+
 ## 2026-12-07 — Claude Code runs commands, asking you on the Studio's card
 
 - **What:** Claude Code, driven by the Studio, gets its shell. Its commands run in its own sandbox (macOS, Linux and WSL2) without asking while they stay in it; a command run outside the sandbox (or on Windows), an edit outside the project and any other tool it asks for is a card in the assistant with allow once and deny, never for the session. Edits in the project run as before; edits to `.oms/`, `.git/`, `node_modules/` and motions from motionhub are refused.

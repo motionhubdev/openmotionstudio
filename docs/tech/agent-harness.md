@@ -39,14 +39,18 @@ work from #102 is [Blender and live 3D](blender-and-live-3d.md).
 | Loop | `loop.ts`; Anthropic Messages (`model.ts`) and Chat Completions (`openai.ts`) | `claude -p` stream-json | `codex app-server` | ACP JSON-RPC |
 | Commands | none | none (`CLAUDE_TOOLS`: read and write only) | in its sandbox, cards beyond it | its own shell, cards through `session/request_permission` |
 | Steer | no | yes | no | no |
-| Native plan | none | off: `TodoWrite` is not in `--tools` | `turn/plan/updated`, dropped | `plan`, dropped |
-| Compaction | none | native | native | the agent's own |
+| Native plan | none | `TodoWrite` in `--tools`, unasked, as `plan` | `turn/plan/updated` as `plan`, its explanation the goal | `plan` as `plan` |
+| Context | none | `context` at each `result`: the last call's input with the cache, the window from `modelUsage` | `context` from `thread/tokenUsage/updated` (`last.totalTokens`, `modelContextWindow`) | none: ACP's usage is unstable |
+| Compaction | none | native; `compact_boundary` as a `compacted` marker | native; a `contextCompaction` item as a `compacted` marker | the agent's own, not reported |
 | Person's configuration | none read | off (`--setting-sources ''`, `--strict-mcp-config`) | MCP, apps and plugins off; global instructions and skills still apply | the agent's own files apply; trust files noticed |
 
 - Every agent runs behind `AgentSession` (`harness.ts`), one adapter each: `builtin.ts`, `claude.ts`, `codex.ts`,
   `acp.ts`. The workspace keeps one session per open project, and both turn paths (the built-in `sendMessage` handler
   and `outsideTurn`) end in `finishTurn`, where a finished turn stays finished whatever fails after it.
 - Steer is asked of the session's `caps.steer`, true for Claude Code alone.
+- Each outside agent's module translates its own plan, context and compaction into `plan`, `context` and `marker`
+  (`claude.ts`, `codex.ts`, `acp.ts`), pinned by recorded transcripts written from the vendors' published protocols,
+  not yet captured from the agents themselves.
 - The built-in agent keeps every still in `.oms/session.json` and sends it in every request.
 
 ## Target design

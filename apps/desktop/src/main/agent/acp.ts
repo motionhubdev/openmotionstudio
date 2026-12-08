@@ -12,7 +12,7 @@ import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
 import type { AgentChoice, AgentEvent, AgentModel, Approval, ApprovalAnswer, NoticeNeed } from '../../shared/api';
 import { NO_TOKENS, type Spent } from '../usage';
 import type { Place } from './codex';
-import { AgentProblem, type Launch, type Opening, type OutsideSession, agentEnv, relayedServers, trustedFolder } from './harness';
+import { AgentProblem, type Launch, type Opening, type OutsideSession, agentEnv, planStatus, relayedServers, trustedFolder } from './harness';
 import { moment, question, summary } from './loop';
 import { type Params, Refused, RpcChild, RpcError } from './rpc';
 import { RELAY_TOOLS, STUDIO_TOOLS } from './studio-mcp';
@@ -251,6 +251,8 @@ export interface AcpReading {
   place?: (path: string) => Place;
   /** The person's MCP servers' tools the session has, so a call to one is named by its server and tool. */
   relayed?: RelayedTool[];
+  /** How many plans the turn has shown. */
+  plans: number;
 }
 
 /** A call's input where only its title gives it, as JSON after its name (Kimi Code's `still: {"time":8}`). */
@@ -313,9 +315,18 @@ export function showWaiting(id: string, reading: AcpReading, more: ToolCall = {}
   return shown(id, merged(call, more), reading);
 }
 
-/** What one of an ACP agent's `session/update`s means to the panel. */
+/**
+ * What one of an ACP agent's `session/update`s means to the panel. How full its context is goes untold: ACP's
+ * `usage_update` and a prompt answer's `usage` are still unstable in the protocol, so no `context` comes from here.
+ */
 export function translateAcp(update: Params, reading: AcpReading): AgentEvent[] {
   const kind = update.sessionUpdate;
+  if (kind === 'plan' && Array.isArray(update.entries)) {
+    // Its plan, whole each time: each entry's words and status (its priority has no place in the panel's plan).
+    reading.heard = true;
+    const steps = (update.entries as { content?: unknown; status?: unknown }[]).map((e) => ({ text: String(e.content ?? ''), status: planStatus(e.status) }));
+    return [{ type: 'plan', plan: { steps, revision: ++reading.plans } }];
+  }
   if (kind === 'agent_message_chunk') {
     const text = (update.content as { type?: string; text?: string } | undefined)?.text;
     if (!text) return [];
@@ -545,7 +556,7 @@ export class AcpAgent {
     const words = content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n');
     const command = agentCommand(words, this.commands);
     if (command) return { ok: false, notice: { text: `The Studio does not send ${name}'s own commands, such as /${command}. Say what you want in words.`, error: true }, spent };
-    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), place, relayed };
+    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), place, relayed, plans: 0 };
     const listener = (update: Params) => {
       for (const event of translateAcp(update, reading)) emit(event);
     };

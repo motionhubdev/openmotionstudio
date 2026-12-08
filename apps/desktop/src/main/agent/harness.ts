@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
-import type { AgentChoice, AgentEvent, Approval, ApprovalAnswer, HarnessState, Notice, NoticeNeed } from '../../shared/api';
+import type { AgentChoice, AgentEvent, Approval, ApprovalAnswer, HarnessState, Notice, NoticeNeed, PlanStep } from '../../shared/api';
 import type { Spent } from '../usage';
 
 /** Why an agent cannot take a message, with what the person needs to do about it. */
@@ -41,6 +41,21 @@ export interface TurnOutcome {
   ok: boolean;
   notice?: Notice;
   spent: Spent;
+}
+
+/**
+ * The divider shown where an agent compacted its own conversation: the Studio's words, in English here and translated
+ * by the panel (`translations.ts`).
+ */
+export const COMPACTED: AgentEvent = { type: 'marker', marker: 'compacted', text: 'The conversation was compacted to fit the model’s context.' };
+
+/**
+ * A step's status as an agent's own plan names it, as the panel's: Claude Code's and ACP's `in_progress`, Codex's
+ * `inProgress`, `completed` in all three; anything else is still to do.
+ */
+export function planStatus(status: unknown): PlanStep['status'] {
+  if (status === 'in_progress' || status === 'inProgress') return 'active';
+  return status === 'completed' ? 'done' : 'pending';
 }
 
 /**

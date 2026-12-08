@@ -1,0 +1,13 @@
+// Written by hand from the Studio's code (acp.ts) and the Agent Client Protocol's published schema (the `plan` session
+// update); not captured from a real agent. `agent` lines are what the agent writes, `studio` lines what the Studio is
+// to send (matched as a subset).
+// A turn with a plan: the agent states its plan, says a word, states it again with every entry done, reports its usage
+// (usage_update, unstable in ACP and not read, so no context is shown) and ends.
+// A capture should check: that Kimi Code and Antigravity send `plan` at all, whole each time, with `content`,
+// `priority` and `status` (pending, in_progress, completed) on each entry.
+{"studio":{"jsonrpc":"2.0","method":"session/prompt","params":{"sessionId":"$session"}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"plan","entries":[{"content":"Read the film","priority":"high","status":"in_progress"},{"content":"Fade the title in","priority":"medium","status":"pending"}]}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"The title fades in now."}}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"plan","entries":[{"content":"Read the film","priority":"high","status":"completed"},{"content":"Fade the title in","priority":"medium","status":"completed"}]}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"usage_update","used":5120,"size":262144}}}}
+{"agent":{"jsonrpc":"2.0","id":"$prompt","result":{"stopReason":"end_turn"}}}

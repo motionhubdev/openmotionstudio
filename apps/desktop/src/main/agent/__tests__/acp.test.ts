@@ -48,7 +48,7 @@ describe('what an ACP agent is answered when it asks leave', () => {
     expect(relayedTool({ title: 'fetch' }, relayed)).toBeUndefined();
     expect(relayedTool({ title: 'web_search', kind: 'execute' }, relayed)).toBeUndefined();
     // Kimi Code says a relayed tool reads; the panel names it by its server and tool, not as a file read.
-    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), relayed };
+    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), relayed, plans: 0 };
     expect(translateAcp({ sessionUpdate: 'tool_call', toolCallId: 't1', title: 'web_search: {"q":"cats"}', kind: 'read' }, reading)).toContainEqual(
       expect.objectContaining({ type: 'tool', name: 'exa__web_search', summary: 'exa: web_search' }),
     );
@@ -111,7 +111,7 @@ describe('an ACP session’s models', () => {
 
 describe('an ACP agent’s updates as the panel’s events', () => {
   it('reads words, thoughts, a Studio tool and its result', () => {
-    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map() };
+    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), plans: 0 };
     expect(translateAcp({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'hm' } }, reading)).toEqual([{ type: 'phase', phase: 'thinking' }]);
     expect(translateAcp({ sessionUpdate: 'tool_call', toolCallId: 't', title: 'check', kind: 'other', rawInput: {} }, reading)).toEqual([
       { type: 'phase', phase: 'checking' },
@@ -125,7 +125,7 @@ describe('an ACP agent’s updates as the panel’s events', () => {
   });
 
   it('shows a call begun under a bare name once its title names its file, and says a read outside the project', () => {
-    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), place: at('/p') };
+    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), place: at('/p'), plans: 0 };
     // Kimi Code: `ReadFile`, then its title grows as its input streams in.
     expect(translateAcp({ sessionUpdate: 'tool_call', toolCallId: 'r', title: 'ReadFile', status: 'in_progress' }, reading)).toEqual([]);
     expect(translateAcp({ sessionUpdate: 'tool_call_update', toolCallId: 'r', title: 'ReadFile: fil', status: 'in_progress' }, reading)).toEqual([]);
@@ -347,6 +347,37 @@ describe('an ACP agent through recorded transcripts', () => {
     expect(asked).toEqual([]);
     expect(sent).toMatchObject(expected);
     expect(sent[0]).toMatchObject({ params: { prompt: [{ type: 'text', text: expect.stringContaining('SKILL TEXT') }, { type: 'text', text: 'replay plain-turn' }] } });
+  });
+
+  it('plays a plan, whole each time, and shows no context: ACP’s usage is unstable and not read', async () => {
+    await start();
+    const { result, events, sent, expected } = await replay('plan');
+    expect(events).toEqual([
+      { type: 'phase', phase: 'thinking' },
+      {
+        type: 'plan',
+        plan: {
+          steps: [
+            { text: 'Read the film', status: 'active' },
+            { text: 'Fade the title in', status: 'pending' },
+          ],
+          revision: 1,
+        },
+      },
+      { type: 'text', text: 'The title fades in now.' },
+      {
+        type: 'plan',
+        plan: {
+          steps: [
+            { text: 'Read the film', status: 'done' },
+            { text: 'Fade the title in', status: 'done' },
+          ],
+          revision: 2,
+        },
+      },
+    ]);
+    expect(result).toMatchObject({ ok: true, notice: undefined });
+    expect(sent).toMatchObject(expected);
   });
 
   it('plays a question put through the Studio’s MCP server, with words after it, and ends the turn well', async () => {

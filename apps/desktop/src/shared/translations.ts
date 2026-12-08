@@ -776,6 +776,7 @@ export const zh: Record<string, string> = {
   "Export the film": "导出视频",
   "Ready to create": "准备创作",
   "Stopped.": "已停止。",
+  "The conversation was compacted to fit the model’s context.": "对话已压缩，以容纳在模型的上下文中。",
   "The model declined to go on with this.": "模型拒绝继续处理此请求。",
   "The reply was cut off at its length limit.": "回复因达到长度限制而截断。",
   "Codex could not finish the turn.": "Codex 未能完成本轮任务。",
