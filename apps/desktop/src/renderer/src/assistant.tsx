@@ -24,6 +24,7 @@ import {
   type SentMark,
   type UsageTotals,
   applyEvent,
+  turnStart,
   openQuestion,
 } from '../../shared/api';
 import type { FilmInfo } from '../../shared/preview';
@@ -840,7 +841,7 @@ export function Assistant({
       if (!steer) {
         try {
           if (await window.studio.steerAgent(text)) {
-            setItems((items) => [...items, { kind: 'user', text, marks: [] }]);
+            setItems((items) => [...items, { kind: 'user', text, marks: [], steered: true }]);
             return;
           }
         } catch (e) {
@@ -951,7 +952,7 @@ export function Assistant({
 
   const drawn = blocks(items);
   /** Where the running turn's rows begin: its plan shows as the card in the progress row, not in the log. */
-  const turnFrom = working ? items.findLastIndex((item) => item.kind === 'user') + 1 : items.length;
+  const turnFrom = working ? turnStart(items) : items.length;
   const livePlan = items.slice(turnFrom).find((item) => item.kind === 'plan')?.plan;
   /** What the agent is doing now, from what it last reported: its words, a call under way, its plan's step, or thinking. */
   const lastTool = items.slice(turnFrom).findLast((item) => item.kind === 'tool');
@@ -965,7 +966,7 @@ export function Assistant({
   /** Where the person's last message is drawn: what follows it is the turn that runs while the agent works. */
   const lastAsked = drawn.findLastIndex((block) => block.kind === 'item' && block.item.kind === 'user');
   // The last turns are drawn whole; earlier ones wait behind a button.
-  const asked = drawn.flatMap((block, b) => (block.kind === 'item' && block.item.kind === 'user' ? [b] : []));
+  const asked = drawn.flatMap((block, b) => (block.kind === 'item' && block.item.kind === 'user' && !block.item.steered ? [b] : []));
   const firstShown = showEarlier || asked.length <= RECENT_TURNS ? 0 : asked[asked.length - RECENT_TURNS]!;
   const earlier = asked.filter((b) => b < firstShown).length;
   const failing = working ? failingRun(items) : null;

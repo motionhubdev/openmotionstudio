@@ -479,7 +479,8 @@ export interface Notice {
 
 /** One entry of the conversation, as the assistant panel shows it. */
 export type ChatItem =
-  | { kind: 'user'; text: string; marks: SentMark[]; refs?: Reference[]; version?: number }
+  /** The person's message; `steered`, sent while a turn ran and taken into it, so it starts no turn of its own. */
+  | { kind: 'user'; text: string; marks: SentMark[]; refs?: Reference[]; version?: number; steered?: true }
   | { kind: 'assistant'; text: string }
   | {
       kind: 'tool';
@@ -581,6 +582,10 @@ export interface UsageTotals extends Tokens {
   voicedSeconds: number;
 }
 
+/** Where the latest turn's rows begin: after the person's last message that started a turn, steered words aside. */
+export const turnStart = (items: readonly { kind: string; steered?: true }[]): number =>
+  items.findLastIndex((item) => item.kind === 'user' && !item.steered) + 1;
+
 /**
  * The conversation with one more of the agent's events in it: its words joined, each tool call and then its result,
  * a divider, and the turn's plan, whose later snapshot replaces the earlier in place.
@@ -608,7 +613,7 @@ export function applyEvent(items: ChatItem[], event: AgentEvent): ChatItem[] {
     case 'approval-done':
       return items.map((item) => (item.kind === 'approval' && item.approval.id === event.id ? { ...item, answer: event.answer } : item));
     case 'plan': {
-      const turn = items.findLastIndex((item) => item.kind === 'user') + 1;
+      const turn = turnStart(items);
       const at = items.findIndex((item, i) => i >= turn && item.kind === 'plan');
       const item: ChatItem = { kind: 'plan', plan: event.plan };
       return at < 0 ? [...items, item] : [...items.slice(0, at), item, ...items.slice(at + 1)];

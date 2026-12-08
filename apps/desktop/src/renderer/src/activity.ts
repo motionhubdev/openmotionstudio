@@ -3,7 +3,7 @@
 // the film changed over a turn.
 
 import { translate, type MessageValues } from '../../shared/i18n';
-import type { ChatItem, Reference, Tokens, TurnUsage } from '../../shared/api';
+import { type ChatItem, type Reference, type Tokens, type TurnUsage, turnStart } from '../../shared/api';
 import type { FilmInfo, LayerBox } from '../../shared/preview';
 
 type Translator = (text: string, values?: MessageValues) => string;
@@ -95,7 +95,11 @@ export function blocks(items: Row[]): Block[] {
     };
     for (let index = from; index < to; index++) {
       const item = items[index]!;
-      if (item.kind === 'tool') {
+      // Words steered into the turn show where they were sent, between its work before and after them.
+      if (item.kind === 'user') {
+        out.push({ kind: 'item', item, index });
+        work = null;
+      } else if (item.kind === 'tool') {
         if (item.ask) out.push({ kind: 'ask', tool: { ...item, ask: item.ask }, index });
         else take(item, item);
       } else if (item.kind === 'assistant' && index < last) take({ kind: 'said', text: item.text, index });
@@ -104,7 +108,7 @@ export function blocks(items: Row[]): Block[] {
   };
   let from = 0;
   items.forEach((item, index) => {
-    if (item.kind === 'user' && index > from) {
+    if (item.kind === 'user' && !item.steered && index > from) {
       turn(from, index);
       from = index;
     }
@@ -155,8 +159,7 @@ export function turnLine(tools: Tool[], tr: Translator = english): string {
  * check of the film came out, if it checked.
  */
 export function turnFacts(items: Row[], end: number): { answer: string; check?: boolean } {
-  let from = end;
-  while (from > 0 && items[from - 1]!.kind !== 'user') from--;
+  const from = turnStart(items.slice(0, end));
   let last = from - 1;
   for (let i = from; i < end; i++) if (isWork(items[i]!)) last = i;
   const answer = items

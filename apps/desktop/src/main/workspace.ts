@@ -1388,7 +1388,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (typeof text !== 'string' || !text.trim()) throw new Error('Write a message first.');
       const agent = await agentOf(state);
       if (!working || !state.session?.caps.steer || !state.session.steer([{ type: 'text', text: text.trim() }])) return false;
-      agent.items = [...agent.items, { kind: 'user', text: text.trim(), marks: [] }];
+      // Taken into the turn that runs: the turn's plan, its work and its Undo stay the turn's.
+      agent.items = [...agent.items, { kind: 'user', text: text.trim(), marks: [], steered: true }];
       return true;
     });
     handle(CHANNELS.sendMessage, async (_event, text: unknown, rawMarks: unknown, rawRefs: unknown, version: unknown) => {

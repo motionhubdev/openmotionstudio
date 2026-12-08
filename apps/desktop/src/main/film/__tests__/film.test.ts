@@ -224,6 +224,18 @@ describe('the handoff to a new native session', () => {
     expect(await handoff(root, [...earlier, { kind: 'user', text: 'Calm', marks: [] }], { assets: [] })).not.toContain('Calm or bold?');
   });
 
+  it('takes words steered into the last turn as the latest request, and that turn’s one plan as it last stood', async () => {
+    const steered: ChatItem[] = [
+      { kind: 'user', text: 'Make an intro.', marks: [] },
+      { kind: 'plan', plan: { steps: [{ text: 'Draft', status: 'done' }, { text: 'Blue', status: 'active' }], revision: 2 } },
+      { kind: 'user', text: 'And make it blue.', marks: [], steered: true },
+      { kind: 'assistant', text: 'Blue.' },
+    ];
+    const text = await handoff(root, steered, { assets: [] });
+    expect(text).toContain("## The person's latest request before this message\n\nAnd make it blue.");
+    expect(text).toContain('## The plan as it last stood\n\n- [done] Draft\n- [active] Blue');
+  });
+
   it('stays within its bound however long each part is, and reads no more of film.md than its share', async () => {
     await writeFile(join(root, 'film.md'), 'b'.repeat(64 * 1024) + 'TAIL');
     const long = 'w'.repeat(20_000);

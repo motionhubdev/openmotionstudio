@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — A message sent while the agent works stays in its turn
+
+- **What:** A message you send while the built-in agent or Claude Code is working now stays inside the turn it joins. It shows where you sent it, the turn's plan card keeps updating in place instead of a second card starting, the work before and after it belongs to the same turn, and Undo takes back the whole turn, the message included, returning the turn's first message to the composer. Such a message is kept in `.oms/agent.json` marked `steered`. A handoff to a new session still names it as your latest request.
+- **Why:** The panel took a message sent mid-turn for the start of a new turn, so the next plan snapshot opened a second plan card and the earlier one stopped updating.
+- **Breaking:** None. A message sent mid-turn before this release is still read as the start of a turn of its own.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/tech/agent-harness.md`, `docs/tech/architecture.md`, `docs/design.md`, `apps/desktop/src/shared/api.ts`, `apps/desktop/src/main/workspace.ts`, `apps/desktop/src/renderer/src/activity.ts`, `apps/desktop/src/renderer/src/assistant.tsx`.
+
 ## 2026-12-08 — The built-in agent compacts a long conversation, and Compress asks any agent that can
 
 - **What:** When the built-in agent's last model call filled three quarters of the model's context window (where the Studio knows the window), its next turn starts by having the model summarise everything before the latest turn; the summary takes the place of those turns in what the model reads and in `.oms/native-session.json`, while the conversation you see keeps every item, and a divider says the conversation was compacted. Tool calls always stay with their results. A summary that fails changes nothing, and the turn's end says so, beside the turn's own notice when it has one. The summary's call counts in the turn's usage. A new Compress button in the assistant's head, beside the context meter, compacts now, as a turn of its own: the built-in agent keeps the latest turn; Codex compacts its thread (`thread/compact/start`); an ACP agent is offered it only where it lists a `compact` command. Claude Code is not offered it, since the Studio starts it with its commands turned off; it still compacts on its own.

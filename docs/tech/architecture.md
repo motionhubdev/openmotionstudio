@@ -532,7 +532,8 @@ src/main/agent/
   `undoTurn` restores the files; the agent's memory of the turn stays, and the panel says so.
 - **While it works**: a message sent during a turn goes into it (a further user line for Claude Code, which takes it
   mid-turn, as the built-in agent does; for Codex and ACP agents, it waits for the turn). The renderer follows
-  `steerAgent`'s answer, not the agent's name. Claude Code runs with `--replay-user-messages`,
+  `steerAgent`'s answer, not the agent's name. The message stays inside that turn in the panel's items (`steered`):
+  the turn keeps its one plan card, its work and its Undo. Claude Code runs with `--replay-user-messages`,
   so each message is echoed (`isReplay`) when it is taken in: one taken in before the turn's `result` joins that turn,
   one taken in after runs as a turn of its own, and the Studio's turn ends at the first `result` by which every message
   written has been echoed. Words only: a message with marks or references waits. Stop interrupts (`turn/interrupt`;

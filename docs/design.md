@@ -306,7 +306,7 @@ window, a window hidden, minimised or closed; going to another application does 
   a `--bad` edge: its title, the command or paths in mono, its reason, and Allow once, Allow for this session and Deny,
   Deny primary; once answered, the answer in muted words. A message waiting for the turn sits above the composer on a
   dashed outline; with an agent that takes words mid-turn (the built-in agent, Claude Code), Enter adds a message of
-  words to the turn instead, as a bubble in the conversation where it was sent. Items the last turn changed are ringed in green in the outline and the timeline for four seconds, and
+  words to the turn instead, as a bubble in the conversation where it was sent, inside the turn it joins: the turn's plan card keeps updating in place. Items the last turn changed are ringed in green in the outline and the timeline for four seconds, and
   the stage says the agent is working in a dark pill over its top left. The composer grows with its text up to 180px; Enter
   sends, Shift+Enter breaks the line, + and @ at its start (+ opens, upward, Import files…, From the assets and From
   the motion library, each with a line saying what it does), and at its end its agent as a quiet chip and Send (or
