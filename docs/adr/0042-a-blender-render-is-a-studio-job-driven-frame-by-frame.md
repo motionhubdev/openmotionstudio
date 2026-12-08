@@ -82,9 +82,21 @@ How the job behaves:
 
 **A job belongs to one project.** The registry is per project folder, and an id is eight random hex digits. A call
 from another project does not find it, and an id is never read as a path. One job runs per project at a time; a second
-`render_start` is refused with the running job's id. Scene ownership (ADR 0041, on `claude/blender-scene`) decides whether two
-projects may render in one Blender. The frame step's check of file and scene is one function, and it will read that
-binding when it lands.
+`render_start` is refused with the running job's id.
+
+**A job holds Blender through the Studio's binding** (`main/blender.ts`, [Scene ownership and
+safety](../tech/blender-and-live-3d.md#scene-ownership-and-safety)), as any of the project's calls does:
+
+- **Taking the hold.** `render_start` takes Blender's hold for its project (`BlenderBinding.hold`). When another
+  project holds Blender, the job is refused, naming that project, before any card of the job's or any call to Blender;
+  during a turn the binding's own card offers to release Blender to this project.
+- **The scene.** The binding settles the scene before the render's card, so its card for unsaved work the project did
+  not make comes first. The job renders that scene: the project's own, or the person's open one they let it change.
+  The probe and every frame step carry the binding's file and scene, and `blender-render.py` checks that they are
+  still the ones open. A binding that cannot ask Blender what is open starts no job.
+- **While the job runs**, its hold counts as a call under way, so no other project takes Blender between frames. When
+  the job ends, that count goes; the hold stays with the project and is let go when the project closes, as after any
+  call.
 
 **A job lives no longer than the turn that started it.** Stop and the end of the turn cancel it; closing the project
 and Quit interrupt it, all before the turn's files are recorded and before the MCP servers close (ADR 0014). Each of

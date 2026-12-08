@@ -41,7 +41,8 @@ apps/desktop/
                        overwriting, and the list of what media/ holds
     blender-render.ts  a render in the person's Blender as a job (ADR 0042): frame by frame through their MCP for
                        Blender's execute_blender_code with blender-render.py, the frames in .oms/jobs/<id>/, the MP4
-                       encoded with the Studio's ffmpeg into media/ under a free name, cancelled with its turn
+                       encoded with the Studio's ffmpeg into media/ under a free name, cancelled with its turn;
+                       Blender held for the project, in the scene the binding settled (blender.ts)
     film/
       film.ts          film.tsx: start one, bundle it with esbuild on every change; the agent's skill, read from
                        the film skill plugin (plugins/skill/film/SKILL.md)

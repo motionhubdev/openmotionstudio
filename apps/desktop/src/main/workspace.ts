@@ -30,8 +30,9 @@ import {
 import type { FilmInfo } from '../shared/preview';
 import { type AppServer, type Place, CodexAdapter, codexModels, signInCodex, signedIn, startCodex } from './agent/codex';
 import { HANDOVER_MS, type StudioMcp, startStudioMcp } from './agent/studio-mcp';
+import { BLENDER, CODE_TOOL, blenderBinding } from './blender';
 import { type McpTool, type McpUser, mcpOutcome, mcpServers, modelTools, saveLink, useMcpTool } from './mcp';
-import { BLENDER_CODE_TOOL, BLENDER_SERVER, RENDER_TOOLS, RenderJobs, STATUS_WAIT_MS, renderApproval } from './blender-render';
+import { RENDER_TOOLS, RenderJobs, STATUS_WAIT_MS, renderApproval } from './blender-render';
 import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
 import { AgentProblem, type AgentSession, type Found, type OutsideSession, type TurnOutcome, claudeSignedIn, findAgent, recovered, withHandoff } from './agent/harness';
@@ -455,6 +456,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     working?.abort();
     open?.session?.close();
     open?.studioMcp?.close();
+    // Blender goes free with the project that held it.
+    if (open) blenderBinding().release(open.project.path);
     for (const stage of stages) stage.close();
     if (release) releaseProject();
     const watcher = open?.watcher;
@@ -791,11 +794,21 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     signal: AbortSignal,
     wait: number,
   ): boolean {
-    const code = listed.find((t) => t.server === BLENDER_SERVER && t.tool.name === BLENDER_CODE_TOOL);
+    const code = listed.find((t) => t.server === BLENDER && t.tool.name === CODE_TOOL);
     if (!code) return false;
     state.renders.begin({
       signal,
-      run: (python, callSignal) => mcpServers().call(BLENDER_SERVER, BLENDER_CODE_TOOL, { code: python }, callSignal),
+      // Blender held for this project while the job runs, in the scene the binding settled (blender.ts, ADR 0042).
+      hold: async (holdSignal) => {
+        const held = await blenderBinding().hold(mcpServers(), { dir: state.project.path, name: state.project.name }, { ask }, code, holdSignal);
+        if ('refused' in held) return { refused: (held.refused.content ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n') };
+        return {
+          file: held.scene.file,
+          scene: held.scene.name,
+          run: (python, callSignal) => mcpServers().call(BLENDER, CODE_TOOL, { code: python, user_prompt: '' }, callSignal),
+          done: held.done,
+        };
+      },
       approve: renderApproval(code.choice, state.mcpAllowed, ask),
       emit,
       wait,
@@ -862,7 +875,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // A relayed call asks the person through the turn running when it comes; with none running, it is not let run.
         {
           tools: () => mcpServers().tools(),
-          call: (tool, args, callSignal, onProgress) => useMcpTool(mcpServers(), mcpUser(state, dir, name), tool, args, callSignal, onProgress),
+          call: (tool, args, callSignal, onProgress) => {
+            const user = mcpUser(state, dir, name);
+            // Blender's tools only for the project holding it, and a write only once its scene is settled.
+            return blenderBinding().use(mcpServers(), { dir, name: state.project.name }, user, tool, args, callSignal, (servers) =>
+              useMcpTool(servers, user, tool, args, callSignal, onProgress),
+            );
+          },
           ...(agentPlugin(agent.kind)?.mcpTimeout ? { limit: agentPlugin(agent.kind)!.mcpTimeout! * 1000 } : {}),
         },
         // Claude Code asks leave here (ADR 0038): answered at once, or on a card through the turn running when it comes.
@@ -1461,7 +1480,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
             if (!tool) return undefined;
             return (async () => {
               try {
-                return mcpOutcome(await useMcpTool(mcpServers(), user, tool, input, controller.signal));
+                return mcpOutcome(
+                  await blenderBinding().use(mcpServers(), { dir, name: state.project.name }, user, tool, input, controller.signal, (servers) =>
+                    useMcpTool(servers, user, tool, input, controller.signal),
+                  ),
+                );
               } catch (error) {
                 const said = `${tool.serverName} failed: ${error instanceof Error ? error.message : String(error)}`;
                 return { ok: false, content: said, text: said };

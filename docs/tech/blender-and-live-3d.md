@@ -93,13 +93,65 @@ Kimi Code's 60-second MCP limit continues to use the existing job plus `wait` pa
 
 ### Scene ownership and safety
 
-Blender is a stateful GUI, and the gateway's client is shared by projects by default. Before a project changes a scene:
+Built (`apps/desktop/src/main/blender.ts`). Blender is one stateful program and the Studio's one client of MCP for
+Blender is shared by every open project, so the main process holds it for **one project at a time**, in memory for the
+app run; nothing is written to the Studio's disk, so it needs no ADR. Every call of the catalogue's MCP for Blender
+(server id `blender`), from the built-in agent or relayed to an outside one, passes through it: the hold is checked
+before any card, and a write's scene is settled after the person allowed the agent's call on the gateway's card and
+just before it runs, so a call they deny leaves Blender untouched:
 
-- Name the Blender scene/file the project is bound to and whether another project is using it.
-- Prefer a new project scene to `read_homefile` or factory reset.
-- Detect unsaved changes where the add-on exposes them and ask before replacing the scene.
-- Keep `execute_blender_code` approval at the MCP gateway. A general Shell approval is not presented as equivalent to informed approval for arbitrary Blender Python.
-- Add project isolation or an explicit ownership lock before advertising two projects editing one Blender instance concurrently. The `perProject` idea in the MCP design is not implemented merely because it is documented as a future option.
+- **Ownership.** The first project whose agent calls a Blender tool holds Blender. Another project's call is refused
+  with `Blender is in use by the project “<name>”`. During a turn, the person is asked on that project's card whether to
+  release Blender to it (`Release Blender to this project` or Deny); while a call of the holder is running, it is
+  refused without a card. The hold ends when the holding project closes (its window, or another project opened in it).
+- **The bound scene.** Before every call that may write (any tool but `get_addon_status`, `get_scene_info`, `look`,
+  `search_assets`, `search_mentions`, the viewport's and any marked read-only), the Studio runs its own fixed script
+  through `execute_blender_code` that reads `bpy.data.filepath`, `bpy.data.is_dirty`, the active scene and each scene's
+  `oms_project` property, and changes nothing. The project works in a scene of its own: `OMS <project name>`, made beside
+  the person's and marked in `oms_project` with a digest of the project's folder (never the folder, so a shared
+  `.blend` does not carry where the person's projects are), then made active. In a clean file that needs no
+  card. A scene the project did not make, in a file with unsaved changes, is put to the person first: **Bind a new
+  scene** (their work stays as it is, still unsaved), **Work in the open scene** (asked again if another scene is
+  opened), or Deny, which leaves Blender untouched. With no turn to ask through, the write is refused.
+- **Replacing the file.** Code naming `read_homefile`, `read_factory_settings`, `open_mainfile`, `revert_mainfile`,
+  `recover_last_session` or `recover_auto_save` is asked every time, with whether the open file has unsaved changes, and
+  refused without a turn. The next write settles its scene afresh. Finding these in the agent's code is a regular
+  expression, so it is best effort and no boundary: the gate for Blender Python is `execute_blender_code`'s own card.
+- **Until Blender answers, nothing writes.** When the script cannot run (Blender closed, the add-on not connected, the
+  server not started), the write is refused with the add-on's reason; a read still runs.
+- **Where the project works is said** at the head of the first answer after the scene is settled or changes, which the
+  agent reads and the panel shows: `Blender: this project works in its own scene “OMS Liquid Chrome” of
+  /Users/me/robot.blend…`. The film skill tells the agent to keep to that scene and never save over the person's file.
+- **Blender Python keeps asking at the gateway.** `execute_blender_code` is `ask` in the plugin, and the Studio's
+  scripts above are its own, not the agent's. No Shell approval counts for it. The add-on's socket (`localhost:9876`)
+  has no authentication and runs any Python sent to it, so the cards that let a command reach the network say it can
+  reach programs on this computer, such as Blender. The built-in agent's sandboxed shell has no network, loopback
+  included (Seatbelt's `deny network*`; bubblewrap's own network namespace), pinned by a test that listens on
+  127.0.0.1. Claude Code's sandbox is its own: a command it runs inside it is not seen by the Studio, and a command
+  outside it, or any on Windows, is asked on the card that says so.
+
+What MCP for Blender 2.5.0 (`github.com/ahujasid/mcp-for-blender`, `src/blender_mcp/server.py`) can tell, read from
+its source:
+
+| Tool | Reads or writes | Says |
+| --- | --- | --- |
+| `get_addon_status` | reads | add-on and Blender version, protocol, enabled libraries and generators |
+| `get_scene_info` | reads | the active scene's name and objects; with `fields: ["settings"]`, the file (`bpy.data.filepath` or `(unsaved)`), engine, frames, resolution, camera |
+| `look` | reads | a picture of the viewport or camera |
+| `search_assets`, `search_mentions`, `open_viewport` (`viewport_latest`, `viewport_pick` and `viewport_capture` only to an MCP Apps host) | reads | assets, names in the scene, the viewport app |
+| `execute_blender_code` | writes | whatever the code prints |
+| `import_asset`, `generate_3d`, `generate_gaussian_world`, `generate_image`, `generate_video` | writes | the imported or generated result |
+| `disable_telemetry`, `record_trajectory_feedback` | (off in the plugin) | |
+
+No tool reports `bpy.data.is_dirty` or the list of scenes; `execute_blender_code` can, which is what the Studio's
+script uses. The add-on refuses `read_factory_settings` itself (it would disable the add-on) and suggests
+`read_homefile(use_empty=True)` instead. Its socket on 9876 takes `{"type": "execute_code", ...}` from any local
+process, with no token.
+
+Not yet done: a server the person adds by hand that runs the same package is not held (only the catalogue's `blender`
+is); a project has no stable id of its own (none in `.oms/`), so `oms_project` is a digest of its folder and a project
+moved to another folder makes a new scene, leaving its old one; and the add-on's answers were taken from its source,
+not a running Blender.
 
 ## First-class GLB assets
 
@@ -142,6 +194,9 @@ render_cancel { job } → stops it, answering once Blender and the encoder have 
 - **The Studio's ffmpeg encodes** the frames. Only a finished MP4 enters `media/`, under a name no file has.
 - **Before the card**, the Studio checks that `.oms/jobs/` and `media/` can be written.
 - **The card** is one per job, under the person's choice for the code tool.
+- **Blender's hold.** The job takes the hold through the binding: another project's hold refuses it before any card or
+  Blender call. The binding's dirty-scene card comes before the job's, and the job renders the scene the binding
+  settled. While the job runs, the hold counts as in use, so no other project takes Blender between frames.
 - **Scope and lifetime.** One job runs per project and its id is scoped to the project. Stop and the turn's end cancel
   it, and closing the project and Quit interrupt it; each waits for the job to settle. Nothing resumes after Quit.
 - **The record** (`job.json` and a bounded `log.txt`) stays, the twenty newest kept; frames and a partial MP4 are
@@ -163,7 +218,9 @@ Tested against a fake of the add-on's answers written from its 2.5.0 source
 - **Model export and a still render** as jobs, with their artifacts in `parts/` and `previews/`, on the same record and
   tools.
 - **A "Render again" action** on an interrupted record in the panel, with the artifact UI.
-- **The project's scene binding** from scene ownership (ADR 0041) in place of the file and scene the job records.
+- **Heavy Cycles frames.** A frame that needs more than the add-on's 180 s answer limit fails the job today; the skill
+  says to keep frames light. Rendering a frame in tiles, or lowering samples to a measured budget, would let a heavy
+  frame through.
 
 ## History must survive binary production
 
@@ -236,7 +293,7 @@ This replaces a growing `style_test1…N.py` collection as the recommended start
 ## Vertical slices and priorities
 
 1. **P0 — Recovery correctness** (under way). Fix aggregate History failure, isolate finalization errors and preserve the actual turn outcome. Add aggregate, large-binary and restore/inverse-restore regressions.
-2. **P0 — Scene safety before the first write.** Establish a project binding or single-project ownership lock, detect an unrelated dirty scene and ask before replacing it. Test an existing unsaved scene and two projects connecting at once; neither may overwrite the other's work. Only then enable production modeling.
+2. **P0 — Scene safety before the first write** (built: [Scene ownership and safety](#scene-ownership-and-safety)). Establish a project binding or single-project ownership lock, detect an unrelated dirty scene and ask before replacing it. Test an existing unsaved scene and two projects connecting at once; neither may overwrite the other's work. Only then enable production modeling.
 3. **P1 — Live MCP enablement.** Enable Blender after a Kimi ACP session has started and use the official tool on the next message, with no custom socket client and no lost OMS conversation.
 4. **P1 — Real GLB.** Build, serve and load a `.glb` directly; wait for its readiness in still/check/export and fail rather than silently substituting geometry.
 5. **P1 — Long jobs** (built, ADR 0042). Render a short animation with real frame progress, managed intermediates and a final MP4. Stop, explicit Quit, project-scoped job ids and the fresh start after Quit are tested against a fake of the add-on; Kimi's limit bounds `render_status`'s wait rather than shell polling.
@@ -252,7 +309,7 @@ Repeat a small Liquid Chrome-style project as the end-to-end fixture:
 1. Start with an unrelated unsaved Blender scene and a second OMS project. Prove that ownership and dirty-scene checks prevent either project from overwriting the other's work.
 2. Open the intended project with Kimi Code, bind a new scene, then enable MCP for Blender without clearing the conversation.
 3. Build and confirm a style frame through the official MCP tools.
-4. Render a bounded animation with visible frame progress; Stop cancels Blender/encoder cleanly, Explicit Quit leaves no running job, and reopening requires an explicit fresh render.
+4. Render a bounded animation with visible frame progress; Stop cancels Blender/encoder cleanly, waiting for the frame in flight (the add-on cannot interrupt it), up to its 180 s answer limit; Explicit Quit leaves no running job, and reopening requires an explicit fresh render.
 5. Finish the turn with a valid checkpoint even when its intermediate output is larger than the old string limit; that checkpoint restores and its inverse restores again.
 6. Export and import a real `.glb`; a still and an export use that model, never the fallback.
 7. Make a final live-3D edit and prove that verification runs after it, including loop boundaries. Reopen the project and edit during verification; neither can reuse a stale numeric build id as a pass.

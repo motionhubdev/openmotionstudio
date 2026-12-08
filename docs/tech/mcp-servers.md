@@ -169,8 +169,9 @@ change. What changes:
   person something) becomes a card. Resources, prompts and sampling are not relayed at first, since the coding agents
   use little of them.
 - **State is shared.** A stateful local server (a browser in Playwright, a scene in Blender) is one per app run, so two
-  projects using it at once share it. Passed through, each agent process would have its own. A manifest can say
-  `"perProject": true` to get a client per project instead, once a server needs it.
+  projects using it at once share it. Passed through, each agent process would have its own. MCP for Blender is held
+  by one project at a time, which works in a scene of its own ([Blender and live 3D](blender-and-live-3d.md#scene-ownership-and-safety)).
+  A manifest could say `"perProject": true` to get a client per project instead, once a server needs it; none does yet.
 - **Turning a server on or off mid-conversation** reaches every agent with the next message, on the same conversation:
   Claude Code's process starts again, resumed (as saving its settings already does); Codex's thread is resumed with
   the new set, as every turn's is; an ACP agent's session is reopened with the new `mcpServers` through

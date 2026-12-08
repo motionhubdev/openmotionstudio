@@ -1226,7 +1226,8 @@ export function Assistant({
             );
           if (item.kind === 'approval') {
             const { approval, answer } = item;
-            const answered = answer ? { once: tr("Allowed this once"), session: tr("Allowed for this session"), deny: tr("Denied") }[answer] : null;
+            const labels = approval.labels ?? {};
+            const answered = answer ? (labels[answer] ? tr(labels[answer]) : { once: tr("Allowed this once"), session: tr("Allowed for this session"), deny: tr("Denied") }[answer]) : null;
             return (
               <div key={approval.id} className={`approval-card${answer === 'deny' ? ' denied' : ''}`} role="group" aria-label={tr(approval.title)}>
                 <span className="eyebrow"><SystemMessage text={approval.title} /></span>
@@ -1248,7 +1249,7 @@ export function Assistant({
                             .catch((e) => setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }]))
                         }
                       >
-                        {choice === 'once' ? tr("Allow once") : choice === 'session' ? tr("Allow for this session") : tr("Deny")}
+                        {labels[choice] ? tr(labels[choice]) : choice === 'once' ? tr("Allow once") : choice === 'session' ? tr("Allow for this session") : tr("Deny")}
                       </button>
                     ))}
                   </div>

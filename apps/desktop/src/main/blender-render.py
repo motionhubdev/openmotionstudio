@@ -1,6 +1,7 @@
 # The Studio's render step in the person's Blender (ADR 0042), run through MCP for Blender's execute_blender_code:
 # one call per step, so Blender answers and stays usable between frames. The Studio puts its arguments in ARGS as a
-# JSON string. "probe" reads the scene; "frame" renders one frame to the job's folder and puts back what it changed.
+# JSON string, with the file and scene the project works in (blender.ts settles them). "probe" reads that scene; "frame"
+# renders one frame of it to the job's folder and puts back what it changed.
 # It prints one line, OMS_RENDER and a JSON value, which the Studio reads from the call's answer.
 import json
 
@@ -14,11 +15,9 @@ def say(value):
 
 
 def bound_scene():
-    """The scene the job renders: the one named, in the file the job started with, or the active one for a probe."""
-    if ARGS["step"] == "probe":
-        return bpy.context.scene
+    """The scene the project works in, as the Studio's binding settled it, in the file it was open in."""
     if bpy.data.filepath != ARGS["file"]:
-        raise Exception("Blender has another file open than the one this render started with (" + (ARGS["file"] or "an unsaved file") + "); the render stopped.")
+        raise Exception("Blender has another file open than the one this project works in (" + (ARGS["file"] or "an unsaved file") + "); the render stopped.")
     scene = bpy.data.scenes.get(ARGS["scene"])
     if scene is None:
         raise Exception("The scene " + ARGS["scene"] + " is no longer in the open Blender file; the render stopped.")

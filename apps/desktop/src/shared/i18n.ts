@@ -30,7 +30,7 @@ const systemTemplates = [
   '{0} is not signed in. Run `{1}` in a terminal, then send again.',
   '{0} ended the turn without a word. If its sign-in has lapsed, run `{1}` in a terminal, then send again.',
   '{0} asks to run a command', '{0} asks to reach the web', '{0} asks to use a tool',
-  'It still writes only in the project. For this session would let {0} reach the web each time.',
+  'It still writes only in the project, but reaches the web and programs on this computer, such as Blender, which runs any Python sent to it. For this session would let {0} do so each time.',
   '{0} asks to use {1}', 'The agent asks to use {0}', '{0} may charge your account for this call.', 'Give {0} its key.', '{0} takes no key.', 'Not a key for {0}.', 'Not a header name: {0}', 'The Studio sets {0} itself.', '{0} is given twice.',
   'Not a value for {0}.', 'Give {0} a value.', 'Give {0} its value again for the new address.', 'The MCP server {0} is turned off in Settings.', 'Waiting for {0}', 'An MCP server keeps choices for up to {0} tools.', 'Not a choice for {0}.',
   'Not a variable name: {0}', 'Give {0} its value again for the new arguments.', '{0} did not start: {1}',
@@ -39,6 +39,8 @@ const systemTemplates = [
   "The Studio does not send {0}'s own commands, such as /{1}. Say what you want in words.",
   'The turn stopped at its cap{0}. Raise or remove the cap per turn in Models to go on.',
   '{0} started a new session; it was given the film, the latest request and the plan.',
+  'Blender is in use by the project {0}',
+  'Release it to this project? The agent of {0} then cannot use Blender until it is released back. Its scenes stay in Blender as they are.',
 ];
 const patterns = systemTemplates.map(template => {
   const keys: string[] = [];

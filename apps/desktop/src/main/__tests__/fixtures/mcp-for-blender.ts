@@ -86,7 +86,9 @@ export function fakeBlender(options: { ms?: number; scene?: Partial<typeof SCENE
       const args = argsOf(code);
       if (args.step === 'probe') {
         fake.calls++;
-        return said(`Code executed successfully: OMS_RENDER ${JSON.stringify({ ...SCENE, ...options.scene })}\n`);
+        // The probe reads the scene it was given, as blender-render.py does once it found it.
+        const named = args.file !== undefined ? { file: args.file, scene: args.scene } : {};
+        return said(`Code executed successfully: OMS_RENDER ${JSON.stringify({ ...SCENE, ...named, ...options.scene })}\n`);
       }
       const frame = Number(args.frame);
       fake.frames.push(frame);
@@ -101,4 +103,29 @@ export function fakeBlender(options: { ms?: number; scene?: Partial<typeof SCENE
     },
   };
   return fake;
+}
+
+/**
+ * The Blender a job's binding (blender.ts) also asks: its probe of what is open, answered from `state`, and its script
+ * making the project's scene, which adds and activates one; any other code goes to `render`'s fake. As
+ * McpServers.call is shaped.
+ */
+export function boundBlender(render: FakeBlender, state: { file: string; dirty: boolean; active: string; scenes: { name: string; project?: string }[] }) {
+  return {
+    call: async (_server: string, _tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<CallToolResult> => {
+      const code = String(args.code ?? '');
+      if (code.includes('bpy.data.is_dirty')) {
+        const answer = { file: state.file, dirty: state.dirty, scene: state.active, scenes: state.scenes.map((s) => ({ name: s.name, project: s.project ?? null })) };
+        return said(`Code executed successfully: OMS_BLENDER ${JSON.stringify(answer)}\n`);
+      }
+      if (code.includes('bpy.data.scenes.new')) {
+        const { project, name } = JSON.parse(JSON.parse(/json\.loads\((".*")\)/.exec(code)![1]!)) as { project: string; name: string };
+        let scene = state.scenes.find((s) => s.project === project);
+        if (!scene) state.scenes.push((scene = { name, project }));
+        state.active = scene.name;
+        return said(`Code executed successfully: OMS_BLENDER ${JSON.stringify({ scene: scene.name })}\n`);
+      }
+      return render.run(code, signal);
+    },
+  };
 }

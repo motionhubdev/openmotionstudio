@@ -17,7 +17,10 @@ import {
   RUNS_ANYTHING,
   sessionKey,
   shellEnv,
+  bwrapArgs,
+  seatbeltProfile,
 } from '../shell';
+import { createServer } from 'node:net';
 
 vi.mock('electron', () => ({}));
 
@@ -318,6 +321,26 @@ describe.skipIf(!sandbox)(`the sandbox (${sandbox?.kind ?? 'none on this machine
     expect(outcome.text).not.toContain('hidden');
   });
 
+  it('reaches no program listening on this computer, as Blender\'s add-on does on port 9876, without a card', async () => {
+    // Blender's add-on runs any Python sent to its socket: a command must not get to it past the Studio's card.
+    const reached: unknown[] = [];
+    const listener = createServer((socket) => {
+      reached.push(socket);
+      socket.destroy();
+    });
+    await new Promise<void>((done) => listener.listen(0, '127.0.0.1', done));
+    const { port } = listener.address() as { port: number };
+    try {
+      const outcome = await runShell({ command: `${node} -e "require('net').connect(${port}, '127.0.0.1').on('connect', () => { console.log('reached'); process.exit(0) }).on('error', (e) => { console.log(e.code); process.exit(3) })"` }, dir, host);
+      expect(outcome.text).not.toContain('reached');
+      expect(outcome.ok).toBe(false);
+      expect(reached).toEqual([]);
+      expect(host.ask).not.toHaveBeenCalled();
+    } finally {
+      await new Promise((done) => listener.close(done));
+    }
+  });
+
   it('has no network', async () => {
     const outcome = await runShell({ command: `${node} -e "require('net').connect(443, '1.1.1.1').on('connect', () => { console.log('reached'); process.exit(0) }).on('error', (e) => { console.log(e.code); process.exit(3) })"` }, dir, host);
     expect(outcome.text).not.toContain('reached');
@@ -325,11 +348,25 @@ describe.skipIf(!sandbox)(`the sandbox (${sandbox?.kind ?? 'none on this machine
   });
 });
 
+it('keeps a command off the network, this computer\'s own programs included, unless the person allows it on a card that says so', async () => {
+  // Seatbelt's network* covers loopback; bubblewrap's --unshare-all gives the command a network of its own, with its
+  // own loopback, unless --share-net is passed.
+  expect(seatbeltProfile('/p', '/t', [], [], false)).toContain('(deny network*)');
+  expect(seatbeltProfile('/p', '/t', [], [], true)).not.toContain('network');
+  const args = await bwrapArgs('/p', '/t', [], [], false, '/p');
+  expect(args).toContain('--unshare-all');
+  expect(args).not.toContain('--share-net');
+  expect(await bwrapArgs('/p', '/t', [], [], true, '/p')).toContain('--share-net');
+  expect(decide(request('python3 send.py'), BWRAP)).toEqual({ run: 'sandboxed', network: false });
+  for (const decision of [decide(request('python3 send.py', 'network'), BWRAP), decide(request('python3 send.py', 'everything'), BWRAP), decide(request('python3 send.py'), null, 'darwin')])
+    expect(decision.ask?.reason).toContain('programs on this computer, such as Blender, which runs any Python sent to it');
+});
+
 it('says on the card what allowing it for the session allows, in English and Chinese', async () => {
   const { translateSystem } = await import('../../../shared/i18n');
   const decision = decide(request('curl -O https://example.com/a.png', 'network'), BWRAP);
-  expect(decision.ask?.reason).toBe('It still writes only in the project. For this session would let curl reach the web each time.');
-  expect(translateSystem(decision.ask!.reason!, true)).toBe('它仍然只能写入项目内的文件。选择本次会话允许后，curl 每次都可以访问网络。');
+  expect(decision.ask?.reason).toBe('It still writes only in the project, but reaches the web and programs on this computer, such as Blender, which runs any Python sent to it. For this session would let curl do so each time.');
+  expect(translateSystem(decision.ask!.reason!, true)).toBe('它仍然只能写入项目内的文件，但可以访问网络和本机上的程序，例如会运行收到的任何 Python 代码的 Blender。选择本次会话允许后，curl 每次都可以这样做。');
   for (const command of ['ffmpeg -version', 'a && b']) {
     for (const beyond of [undefined, 'network', 'everything'] as const) {
       for (const platform of ['linux', 'win32'] as const) {

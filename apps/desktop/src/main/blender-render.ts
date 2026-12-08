@@ -14,13 +14,11 @@ import { copyFile, link, lstat, mkdir, readFile, readdir, rename, rm, unlink, wr
 import { join } from 'node:path';
 import type { CallToolResult } from '@modelcontextprotocol/client';
 import type { AgentEvent, Approval, ApprovalAnswer } from '../shared/api';
+import { BLENDER } from './blender';
 import { howToUse } from './media';
 import { STATE_DIR } from './project';
 import SCRIPT from './blender-render.py?raw';
 
-/** The plugin id of MCP for Blender (plugins/mcp/blender), and the one tool of it a job drives. */
-export const BLENDER_SERVER = 'blender';
-export const BLENDER_CODE_TOOL = 'execute_blender_code';
 
 /** The job tools, offered beside the relayed Blender tools while MCP for Blender's code tool is on. */
 export const RENDER_TOOLS = ['render_start', 'render_status', 'render_cancel'];
@@ -49,7 +47,7 @@ const FRAMES = 'frames';
 const OUT = 'out.mp4';
 const PROGRESS_LABEL = 'MCP for Blender: render';
 /** The key a person's "for this session" answer to a render card is kept under, beside the MCP tools' (mcp.ts). */
-export const RENDER_KEY = `${BLENDER_SERVER}/render`;
+export const RENDER_KEY = `${BLENDER}/render`;
 
 export type JobState = 'rendering' | 'encoding' | 'done' | 'failed' | 'cancelled' | 'interrupted';
 const RUNNING: readonly JobState[] = ['rendering', 'encoding'];
@@ -92,12 +90,23 @@ export interface JobRecord {
 
 type Asker = (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>;
 
+/** Blender held for a job (blender.ts): the scene the project works in, how to run code there, and the end of the hold's use. */
+export interface HeldBlender {
+  /** The open file and the scene, the project's own or the person's open one they let it change. */
+  file: string;
+  scene: string;
+  /** Runs Python in the person's Blender through their MCP for Blender's execute_blender_code. */
+  run(code: string, signal: AbortSignal): Promise<CallToolResult>;
+  /** The job no longer uses Blender: another project may take it again. The project still holds it. */
+  done(): void;
+}
+
 /** What the turn running a job gives it: how to reach Blender and the person, and how long a status call may wait. */
 export interface RenderTurn {
   /** The turn's own: Stop aborts it. */
   signal: AbortSignal;
-  /** Runs Python in the person's Blender through their MCP for Blender's execute_blender_code. */
-  run(code: string, signal: AbortSignal): Promise<CallToolResult>;
+  /** Takes Blender for the project and settles its scene, asking what that needs; or why it may not. */
+  hold(signal: AbortSignal): Promise<HeldBlender | { refused: string }>;
   /** Whether the person lets this job run, asked on a card when their choice for the code tool asks. */
   approve(asked: Omit<Approval, 'id'>): Promise<boolean>;
   emit?(event: AgentEvent): void;
@@ -249,6 +258,8 @@ export function encode(ffmpeg: string, folder: string, fps: number, total: numbe
 /** A job running in this app run. */
 interface Running {
   record: JobRecord;
+  /** Blender, held while the job runs. */
+  held: HeldBlender;
   /** The turn that started it. */
   turn: RenderTurn;
   folder: string;
@@ -319,11 +330,17 @@ export class RenderJobs {
     if (!Number.isFinite(minutes) || minutes < 1 || minutes > MAX_DEADLINE_MINUTES) throw new Error(`deadline_minutes is from 1 to ${MAX_DEADLINE_MINUTES}.`);
     const id = randomBytes(4).toString('hex');
     const folder = join(jobsDir(this.dir), id);
+    let held: HeldBlender | undefined;
     try {
       // Before the card: a person who approves must not see the job fail at once for a folder it cannot write.
       await writable(join(folder, FRAMES), `.oms/${JOBS}/ in the project`);
       await writable(join(this.dir, 'media'), 'media/ in the project');
-      const probe = stepAnswer(await turn.run(stepCode({ step: 'probe' }), turn.signal));
+      // Blender for this project, in its settled scene: another project's hold refuses, and a card for unsaved work
+      // the project did not make comes before the render's own.
+      const holding = await turn.hold(turn.signal);
+      if ('refused' in holding) throw new Error(holding.refused);
+      held = holding;
+      const probe = stepAnswer(await held.run(stepCode({ step: 'probe', file: held.file, scene: held.scene }), turn.signal));
       if ('error' in probe) throw new Error(`MCP for Blender could not read the scene: ${probe.error}`);
       const scene = probe.value as unknown as BlenderScene;
       const [first = NaN, last = NaN] = Array.isArray(input.frames) ? input.frames.map(Number) : [scene.first, scene.last];
@@ -344,11 +361,12 @@ export class RenderJobs {
         started: new Date(started).toISOString(), deadline: new Date(started + minutes * 60_000).toISOString(),
       };
       await writeRecord(folder, record);
-      const job: Running = { record, turn, folder, log: [], controller: new AbortController(), now: new AbortController(), settled: Promise.resolve() };
+      const job: Running = { record, held, turn, folder, log: [], controller: new AbortController(), now: new AbortController(), settled: Promise.resolve() };
       this.job = job;
       job.settled = this.run(job, turn, minutes * (this.options.minute ?? 60_000));
       return `Started job ${id}: frames ${first} to ${last} (${total}) of ${scene.scene} at ${scene.width}×${scene.height} with ${scene.engine}, into media/${name}.mp4 once every frame is rendered. Call render_status with job "${id}" until it ends; it waits for the job and says its frames.`;
     } catch (error) {
+      held?.done();
       await rm(folder, { recursive: true, force: true }).catch(() => {});
       throw error;
     }
@@ -424,7 +442,7 @@ export class RenderJobs {
     job.now.signal.addEventListener('abort', drop, { once: true });
     let timer: NodeJS.Timeout | undefined;
     try {
-      const answered = turn.run(stepCode({ step: 'frame', file: job.record.scene.file, scene: job.record.scene.scene, frame, path: framePath(job.folder, index) }), call.signal).then(stepAnswer);
+      const answered = job.held.run(stepCode({ step: 'frame', file: job.held.file, scene: job.held.scene, frame, path: framePath(job.folder, index) }), call.signal).then(stepAnswer);
       answered.catch(() => {});
       const late = new Promise<ReturnType<typeof stepAnswer>>((done) => (timer = setTimeout(() => done({ error: 'no answer', late: true }), limit + (this.options.grace ?? GRACE_MS))));
       const result = await Promise.race([answered, late]);
@@ -499,6 +517,7 @@ export class RenderJobs {
       await this.save(job).catch(() => {});
       await prune(this.dir, record.id).catch(() => {});
       turn.emit?.({ type: 'progress' });
+      job.held.done();
       if (this.job === job) this.job = undefined;
     }
   }
