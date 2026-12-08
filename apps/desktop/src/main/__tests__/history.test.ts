@@ -138,6 +138,7 @@ describe('History’s storage', () => {
   const history = () => join(dir, '.oms', 'history');
   const blobs = async () => (await readdir(join(history(), 'blobs'))).filter((name) => !name.endsWith('.tmp'));
 
+  // Some 50 MB written and fsynced as blobs: seconds on a slow CI disk, so it has a limit of its own.
   it('keeps many binary files across turns as blobs, with no string holding their contents, and restores them', async () => {
     const turns: Buffer[][] = [];
     const stringify = vi.spyOn(JSON, 'stringify');
@@ -161,7 +162,7 @@ describe('History’s storage', () => {
     await list.restore((await list.list()).at(-1)!.id); // back to before any turn
     for (let i = 0; i < 4; i++) await expect(readFile(join(dir, `render-${i}.bin`))).rejects.toMatchObject({ code: 'ENOENT' });
     expect(await blobs()).toHaveLength(12);
-  });
+  }, 30_000);
 
   it('round-trips binary bytes that are not text', async () => {
     const original = Buffer.from([0, 255, 0xc3, 0x28, 10, 13, 0]);
