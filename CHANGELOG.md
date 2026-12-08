@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-07 — A finished turn stays finished when the Studio cannot keep part of it
+
+- **What:** When the Studio cannot keep part of a turn the agent finished (the turn's History checkpoint, motionhub's files put back, the usage log, or the conversation), the turn keeps the agent's own outcome, and a notice under it says what was not kept, such as that Undo is unavailable for that turn. Each such failure is written to the app log with the step that failed. Before, a History that could not be saved made a finished turn of Claude Code, Codex or an ACP agent read as failed.
+- **Why:** A large History failed to save in a real session, and a turn the agent completed was reported as failed.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/workspace.ts` (`finishTurn`), `apps/desktop/src/main/agent/loop.ts`.
+
 ## 2026-12-07 — Codex runs without the person's hooks, memories and skills list
 
 - **What:** The Studio starts Codex with your own hooks, the program `notify` runs after a turn, memories, the list of your skills in the model's context, apps and plugins switched off, and web search at Codex's default (`cached`) whatever your `config.toml` says. Your global `AGENTS.md`, execution rules and a `model_instructions_file` still reach the Studio's sessions, since Codex has no setting that turns them off; your default model and effort are still used.
