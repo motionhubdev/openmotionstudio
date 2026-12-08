@@ -5,6 +5,7 @@
 // - `shell`: asks leave to run a command and says what it was answered;
 // - `silent`: ends the turn having said nothing, as Kimi Code does on a lapsed sign-in;
 // - `hang`: thinks until it is cancelled;
+// - `servers`: says how many times a session was opened, how last and with which MCP servers;
 // anything else is answered with the words it was sent, the first of which the client may have prefixed.
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
@@ -21,6 +22,8 @@ const request = (method, params) =>
 let session = null;
 let cwd = '';
 let cancelled = null;
+let lastOpen = '';
+let opens = 0;
 const update = (update) => out({ method: 'session/update', params: { sessionId: session, update } });
 const say = (text) => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
 const options = [
@@ -32,6 +35,10 @@ const options = [
 async function prompt(id, params) {
   const words = params.prompt.filter((c) => c.type === 'text').map((c) => c.text);
   const last = words.at(-1) ?? '';
+  if (last === 'servers') {
+    say(lastOpen);
+    return out({ id, result: { stopReason: 'end_turn' } });
+  }
   if (last === 'silent') return out({ id, result: { stopReason: 'end_turn' } });
   if (last === 'hang') {
     update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'hmm' } });
@@ -79,14 +86,15 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       id,
       result: {
         protocolVersion: 1,
-        agentCapabilities: { loadSession: true, mcpCapabilities: { http: true }, promptCapabilities: { image: true } },
+        agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} }, mcpCapabilities: { http: true }, promptCapabilities: { image: true } },
         authMethods: [],
       },
     });
   }
-  if (method === 'session/new' || method === 'session/load') {
+  if (method === 'session/new' || method === 'session/load' || method === 'session/resume') {
     cwd = params.cwd;
     session = method === 'session/new' ? 'S1' : params.sessionId;
+    lastOpen = `open ${++opens}, ${method} ${session}: ${params.mcpServers.map((s) => s.name).join(', ')}`;
     out({ id, result: { sessionId: session, models: { availableModels: [{ modelId: 'm-1', name: 'Model One' }, { modelId: 'm-1,thinking', name: 'Model One (thinking)' }], currentModelId: 'm-1' } } });
     update({ sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'yolo', description: 'approve everything' }] });
     return;

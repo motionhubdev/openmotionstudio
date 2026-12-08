@@ -1,6 +1,6 @@
 # MCP servers
 
-> **Status:** Current · **Updated:** 2026-12-05
+> **Status:** Current · **Updated:** 2026-12-07
 
 How the person's MCP servers reach every agent: the built-in one and the coding agents the Studio drives. Covers the
 Studio as the one MCP client and a gateway, the recommended catalogue, custom servers, keys, permissions, and the
@@ -171,8 +171,11 @@ change. What changes:
 - **State is shared.** A stateful local server (a browser in Playwright, a scene in Blender) is one per app run, so two
   projects using it at once share it. Passed through, each agent process would have its own. A manifest can say
   `"perProject": true` to get a client per project instead, once a server needs it.
-- **Turning a server on or off mid-session** restarts Claude Code's process (as saving its settings already does) and
-  applies to Codex and ACP from the next session. The built-in agent sees it on the next turn.
+- **Turning a server on or off mid-conversation** reaches every agent with the next message, on the same conversation:
+  Claude Code's process starts again, resumed (as saving its settings already does); Codex's thread is resumed with
+  the new set, as every turn's is; an ACP agent's session is reopened with the new `mcpServers` through
+  `session/resume` or `session/load`, and where the agent offers neither (or no longer has the session) a new session
+  starts and the panel says the agent does not remember what was said. The built-in agent sees it on the next turn.
 - **Context.** Every tool listed costs tokens on every turn, through either design. Per-tool `off` and the 40-tool cap
   are how the person keeps it down.
 

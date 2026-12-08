@@ -2,9 +2,10 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
-import { CHANNELS } from '../../shared/api';
+import { CHANNELS, EVENTS, type AgentEvent } from '../../shared/api';
 import { createWorkspace } from '../workspace';
 import { projectAt } from '../project';
+import { ProjectHistory } from '../history';
 
 // An outside agent's turn (ADR 0008) with the agent itself replaced: what it does to the project's motions is scripted
 // here, through the Studio's tools as the real one reaches them.
@@ -12,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   root: '',
   tools: null as null | { useMotion(id: string): Promise<{ id: string; path: string }> },
   turn: async (_dir: string) => {},
+  outcome: { ok: true } as { ok: boolean; notice?: { text: string; error: boolean } },
 }));
 vi.mock('electron', () => ({
   app: { getPath: () => mocks.root, getVersion: () => '0.0.0' },
@@ -44,7 +46,7 @@ vi.mock('../agent/codex', async (original) => ({
   codexChoice: vi.fn(() => ({})),
   codexTurn: vi.fn(async (_codex, _thread, _input, _choice, _emit, _signal, _ask, place: (path: string) => string) => {
     await mocks.turn(place('.'));
-    return { ok: true, spent: { tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 }, calls: 1 } };
+    return { ...mocks.outcome, spent: { tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 }, calls: 1 } };
   }),
 }));
 // Taking a motion writes it as @motionhub/cli does, without the network.
@@ -75,7 +77,17 @@ afterAll(async () => {
 });
 afterEach(async () => {
   await Promise.all(workspaces.splice(0).map((w) => w.close()));
+  mocks.turn = async () => {};
+  mocks.outcome = { ok: true };
+  vi.restoreAllMocks();
 });
+
+function windowStub() {
+  return { webContents: { send: vi.fn() }, isDestroyed: () => false, isFocused: () => true, isMinimized: () => false, isVisible: () => true, focus: vi.fn(), setTitle: vi.fn() };
+}
+/** The end events the panel was sent. */
+const ends = (window: ReturnType<typeof windowStub>) =>
+  window.webContents.send.mock.calls.filter(([channel, event]) => channel === EVENTS.agent && (event as AgentEvent).type === 'end').map(([, event]) => event as Extract<AgentEvent, { type: 'end' }>);
 
 it('keeps a motion the Studio takes during the turn, and puts back what the agent changed in one', async () => {
   const window = { webContents: { send: vi.fn() }, isDestroyed: () => false, isFocused: () => true, isMinimized: () => false, isVisible: () => true, focus: vi.fn(), setTitle: vi.fn() };
@@ -91,4 +103,37 @@ it('keeps a motion the Studio takes during the turn, and puts back what the agen
   expect(await readFile(join(project, 'motions', '@scope', 'screen-desk', 'react', 'parts', 'ring.tsx'), 'utf8')).toBe('export const Ring = () => null;');
   expect(await readFile(join(project, 'motions', '@scope', 'screen-desk', 'MOTION.md'), 'utf8')).toBe('# Taken');
   expect(await readFile(join(project, 'motions', '@hub', 'kept', 'MOTION.md'), 'utf8')).toBe('as published');
+});
+
+it('keeps a finished turn ok when History cannot record it, and says Undo is unavailable for it', async () => {
+  const window = windowStub();
+  const state = createWorkspace(window as never, vi.fn());
+  workspaces.push(state);
+  await state.open(projectAt(project));
+  vi.spyOn(ProjectHistory.prototype, 'record').mockRejectedValue(new RangeError('Invalid string length'));
+  mocks.turn = async () => {
+    await writeFile(join(project, 'scene.tsx'), 'export const Scene = () => null;');
+  };
+  expect(await state.handlers.get(CHANNELS.sendMessage)!({} as never, 'Add a scene', [], [], 1)).toEqual({ ok: true });
+  const [end, ...more] = ends(window);
+  expect(more).toEqual([]);
+  expect(end).toMatchObject({ notice: undefined, checkpoint: undefined });
+  expect(end!.unsaved).toEqual(["The Studio could not keep this turn's changes in History, so Undo is unavailable for this turn."]);
+  // The notice is kept with the conversation, as the panel shows it.
+  const kept = JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8'));
+  expect(kept.items.at(-1)).toEqual({ kind: 'notice', text: end!.unsaved![0], error: true });
+  expect(await readFile(join(project, 'scene.tsx'), 'utf8')).toBe('export const Scene = () => null;');
+});
+
+it('still reports a turn the agent failed as failed, finished once', async () => {
+  const window = windowStub();
+  const state = createWorkspace(window as never, vi.fn());
+  workspaces.push(state);
+  await state.open(projectAt(project));
+  mocks.outcome = { ok: false, notice: { text: 'Codex lost its connection.', error: true } };
+  expect(await state.handlers.get(CHANNELS.sendMessage)!({} as never, 'Try again', [], [], 1)).toEqual({ ok: false });
+  const [end, ...more] = ends(window);
+  expect(more).toEqual([]);
+  expect(end).toMatchObject({ notice: { text: 'Codex lost its connection.', error: true } });
+  expect(end!.unsaved).toBeUndefined();
 });

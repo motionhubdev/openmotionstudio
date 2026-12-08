@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentModel } from '../../../shared/api';
 import {
+  ISOLATION,
   STUDIO_SERVER,
   openThread,
   approvalFor,
@@ -11,6 +12,7 @@ import {
   codexTurn,
   sessionConfig,
   signInCodex,
+  startCodex,
   translate,
   turnEnd,
   type Reading,
@@ -124,11 +126,29 @@ describe('a Codex session with the Studio’s tools', () => {
     expect(request.mock.calls.map(([method]) => method)).toEqual(['config/read', 'thread/resume', 'mcpServerStatus/list']);
   });
 
-  it('switches off the person’s own servers, apps and plugins, and adds the Studio’s', () => {
+  it('switches off the person’s own servers and adds the Studio’s', () => {
     expect(sessionConfig(['pencil', 'node_repl'], 'http://127.0.0.1:5/mcp/x')).toEqual({
       mcp_servers: { pencil: { enabled: false }, node_repl: { enabled: false }, [STUDIO_SERVER]: { url: 'http://127.0.0.1:5/mcp/x', enabled: true } },
-      features: { apps: false, plugins: false },
     });
+  });
+
+  it('starts the app-server with the person’s hooks, notify, memories, skills list, apps and plugins switched off', async () => {
+    expect(ISOLATION).toEqual([
+      'features.hooks=false',
+      'notify=[]',
+      'features.memories=false',
+      'skills.include_instructions=false',
+      'features.apps=false',
+      'features.plugins=false',
+      'web_search="cached"',
+    ]);
+    const server = await startCodex({ command: process.execPath, prefix: [join(__dirname, 'fixtures', 'fake-codex.mjs')] }, __dirname, '0.0.0');
+    try {
+      const { argv } = await server.request<{ argv: string[] }>('config/read', {});
+      expect(argv).toEqual([...ISOLATION.flatMap((override) => ['-c', override]), 'app-server']);
+    } finally {
+      server.close();
+    }
   });
 
   it('relays the person’s MCP servers through the Studio’s, waiting long enough for the person’s card', () => {
