@@ -30,6 +30,7 @@
   "install": "https://github.com/google-gemini/gemini-cli",
   "signIn": "gemini",
   "trust": ["~/.gemini/trustedFolders.json"],
+  "agentsMd": "studio",
   "translations": {
     "zh": {
       "Google's open-source coding agent": "Google 的开源编程智能体"

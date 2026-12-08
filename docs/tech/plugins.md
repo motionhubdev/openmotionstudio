@@ -1,6 +1,6 @@
 # Plugins
 
-> **Status:** Current · **Updated:** 2026-12-04
+> **Status:** Current · **Updated:** 2026-12-07
 
 How the Studio's voices, coding agents and skill run as its own plugins, and why its model protocols do not
 ([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)): the design, each kind, what the
@@ -295,7 +295,8 @@ A coding agent the person installed and signed in to themselves (ADR 0008, ADR 0
 A place starts at `~/`, an environment variable (`%LOCALAPPDATA%/agy/bin/agy.exe`) or the root, never goes back up a
 folder, and is passed over when its variable is not set; for an npm install it is a script and the node beside it
 (`{ "node": "%NVM_SYMLINK%/node.exe", "script": "%NVM_SYMLINK%/node_modules/@google/gemini-cli/bundle/gemini.js" }`).
-`args` are words (`acp`, `--acp`). `models` lists the models where the protocol does not (Claude Code's aliases and
+`args` are words (`acp`, `--acp`). `"agentsMd": "studio"` says an ACP agent reads no `AGENTS.md` of its own (Gemini
+CLI reads `GEMINI.md`), so the Studio gives the project's after the skill when its session opens. `models` lists the models where the protocol does not (Claude Code's aliases and
 their efforts). `trust` names the files in which the agent's own settings trust folders (Antigravity CLI and Gemini CLI:
 `~/.gemini/trustedFolders.json`); a project inside one is said in its first turn. The person's settings for each agent
 are kept under its id in `settings.json`'s `agents`, as Claude Code's and Codex's already were. Claude Code and Codex

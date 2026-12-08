@@ -204,7 +204,11 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   web player carries the Studio's state or a reference
   ([ADR 0027](../adr/0027-a-reference-video-is-studied-never-shown.md)). three.js, which motionhub's spec lets a motion's parts import with
   its subpaths, is the Studio's own copy at the version motionhub's player pins (0.187.0), bundled into a film that
-  imports it; a project's `node_modules/three` does not replace it, and a Remotion export pins the same version. In a
+  imports it; a project's `node_modules/three` does not replace it, and a Remotion export pins the same version. A film
+  imports a 3D model as a `.glb` (served as `model/gltf-binary`), which three.js's `GLTFLoader` fetches from the film's
+  host, or in the web player from its `data:` URL, the one thing that frame may fetch (`connect-src data:` in its policy and in the player's, which a `srcdoc` frame
+  inherits, beside [ADR 0018](../adr/0018-a-film-plays-on-the-web-from-a-static-folder.md)'s policy); a `.gltf` is not taken, since the
+  buffers and textures it names as files of their own are not bundled with it. In a
   packaged app the main process loads esbuild's API from `app.asar.unpacked` as well as unpacking its binary: the API
   resolves the executable relative to its own entry, and child processes cannot execute paths inside the virtual
   archive; three.js is unpacked too, since esbuild's process cannot read the archive.
@@ -327,8 +331,11 @@ A loop of our own ([ADR 0003](../adr/0003-a-built-in-agent-on-the-persons-own-mo
 conversation and the tools, tool calls are executed in `main`, their results appended, until the model ends its turn.
 
 - **Context** (built): the skill (the film skill plugin, `plugins/skill/film/SKILL.md`: the film's format, how to draw in a motion, how to work) as the system
-  prompt. The agent finds the project's files and
-  motions with its tools.
+  prompt, followed by the project's own `AGENTS.md` when its root has one (`skillWithProject` in `film/film.ts`): read
+  again at the start of each turn, its first 8 KB (the prompt says when it is cut), never through a symbolic link, and
+  labelled as the person's instructions, which the skill's rules on what a film may claim, what must be readable and
+  flashing come before (ADR 0026). Only the project's file: never one in the home directory. The agent finds the
+  project's files and motions with its tools.
 - **Marks** (built): the person picks an element on the picture, drags out a region, or drags along the timeline's
   Marks lane for a stretch of time, at most five for a message (`MAX_MARKS`). A pick or a region opens a box beside it
   that asks what should change there; a pick can step out to the element around it and back in (`oms:pick`'s `depth`,
@@ -382,12 +389,17 @@ address ([model services](model-services.md), [ADR 0031](../adr/0031-a-model-ser
 - **Both protocols are built**, the Studio's own code rather than plugins (ADR 0028). The conversation is kept in the
   Messages shape whatever the provider speaks. A Messages
   server is called through the official SDK pointed at the provider's address; Anthropic's own API also gets
-  server-side refusal fallbacks, `effort: high` and automatic caching of the conversation, and every Messages server
+  server-side refusal fallbacks, `effort: high`, automatic caching of the conversation and the clearing of old tool
+  results (context editing: from half the model's context window, at most 200k tokens, the oldest results go in
+  batches of at least a quarter of that, the last six and the person's answers kept), and every Messages server
   gets its system prompt marked for caching. A Chat Completions server is called with `fetch` at
   `<address>/chat/completions`, streamed (`agent/openai.ts`): each tool use becomes a tool call, each tool result a
   `tool` message, and a still's picture follows those as a user message of its own (a `tool` message carries text only);
   the answer's text and tool-call fragments are assembled back into a message, `finish_reason` mapped to a stop reason
   (tool calls win over a server that says `stop`), and arguments that are not JSON reach the tool, which refuses them.
+  A thinking model's `reasoning_content` (DeepSeek, Kimi) is kept as a thinking block marked with the address that
+  wrote it and sent back to that address on its assistant message, empty included: DeepSeek answers 400 to a tool
+  exchange whose reasoning is missing. Another server never gets it, and a Messages server never sees those blocks.
   No `max_tokens` is sent, since servers' ceilings differ; a reply cut off at the server's is reported.
 - A provider is `{id, name, protocol, baseUrl, model, offering?, pictureChecked?}` in `settings.json` in the app's
   userData, with the active one: `offering` the catalogue's way in it was made from, `pictureChecked` that a model added
@@ -438,13 +450,27 @@ src/main/agent/
 - **Starting**: the CLI is a child of the main process, its working folder the project, its environment the person's
   own minus anything of the Studio's (no key of a provider reaches it). Claude Code starts with `-p`, stream-json in
   and out, `--strict-mcp-config` and `--mcp-config` naming only the Studio's loopback paths (its own and one per MCP server
-  the person turned on), `--setting-sources ""`, the skill
-  as `--append-system-prompt`, its allowed and disallowed tools, and `--session-id` or `--resume`. Codex starts
-  `app-server`, and the Studio sends `initialize`, then `thread/start` or `thread/resume` with the skill as its
-  instructions, its workspace sandbox and the Studio's loopback paths in session configuration overrides. Each child
+  the person turned on), `--setting-sources ""`, the skill and the project's `AGENTS.md` as the built-in agent gets
+  them, as `--append-system-prompt` (Claude Code reads only `CLAUDE.md`, and with no setting sources not that; a change
+  to `AGENTS.md` starts it again, resumed, as a change to its settings does; 8 KB keeps the line within Windows' 32,767
+  characters), its allowed and disallowed tools, and `--session-id` or `--resume`. Codex starts
+  `app-server` with `-c` overrides (`ISOLATION` in `codex.ts`) that switch off the person's hooks, `notify` program,
+  memories, the list of their skills in the model's context, apps and plugins, and hold web search at Codex's default
+  (`cached`); the Studio sends `initialize`, then `thread/start` or `thread/resume` with the skill as its
+  instructions (Codex reads the project's `AGENTS.md` itself, so the Studio does not give it), its workspace sandbox and
+  the Studio's loopback paths in session configuration overrides. Each child
   agent bypasses proxies for loopback (`NO_PROXY` and `no_proxy`), preserving the person's remote proxy settings.
   Before starting a Codex turn, `mcpServerStatus/list` on that thread must report all Studio tools; a failed
   connection is reported in the assistant before any model call.
+- **What of the person's Codex still reaches a session**, since Codex has no switch for it and the Studio never moves
+  `CODEX_HOME`, where their sign-in is: their global instructions (`~/.codex/AGENTS.md` or `AGENTS.override.md`;
+  `project_doc_max_bytes` limits only a project's files), their execution rules (`~/.codex/rules/*.rules`, which can
+  let a command run without the Studio's card), a `model_instructions_file` replacing Codex's base prompt, their
+  `personality`, `shell_environment_policy` (kept: it can only narrow what a command sees), their model provider, and
+  their chosen model and effort, read through `config/read` as the default the person picked. A skill of theirs is no
+  longer listed to the model but still loads if a message names it (`$name`). A profile applies only when chosen with
+  `--profile`, which the Studio never passes. Sources: Codex's configuration reference, advanced configuration,
+  AGENTS.md, skills, hooks, memories and rules pages on developers.openai.com/codex.
 - **A turn**: the Studio notes the project's writable files (as `ProjectHistory` would write them), sends the person's
   words, the `<marks>` and `<references>` text and each marked frame as an image (a user line on Claude Code's stdin,
   `turn/start` on Codex), and turns the events into the panel's: text deltas into `text`, tool calls and their results
@@ -472,8 +498,12 @@ src/main/agent/
   what the agent changed in it afterwards goes back.
 - **ACP** (`acp.ts`): the Studio starts the agent as its plugin says, sends `initialize` declaring `fs/read_text_file`
   and `fs/write_text_file` and no terminal, then `session/resume` or `session/load` (where the agent offers them) or
-  `session/new`, with the project as `cwd` and the Studio's loopback paths as its only MCP servers. The skill is an appended
-  `systemPrompt` where the agent offers one, else the first message of a new session. The file service reads inside
+  `session/new`, with the project as `cwd` and the Studio's loopback paths as its only MCP servers; the session is
+  opened again the same way when the person's MCP servers turned on change between messages. The skill is an appended
+  `systemPrompt` where the agent offers one, else the first message of a new session. Kimi Code and Antigravity CLI
+  read the project's `AGENTS.md` themselves, as Codex does; an agent whose plugin says `"agentsMd": "studio"` (Gemini
+  CLI, which reads `GEMINI.md`) gets it after the skill as the built-in agent does, read when its session opens. The
+  file service reads inside
   the project and writes only its writable files. A permission request is answered at once for a Studio tool or a relayed one (never a command or an edit by that
   name), a change
   inside the project's writable files and a read in the project, refused for a change elsewhere, and otherwise put to
@@ -561,7 +591,8 @@ Each step is a vertical slice that runs end to end before the next begins.
       instructions, marks and references in the message with their frames. *Built*, and driven on Codex 0.167.0: a
       turn that checked the film and looked at a still through the Studio's tools, the still shown in the panel.
       Codex adds a session's MCP servers to the person's own, so the session switches each of theirs off by name
-      (`config/read`), with apps and plugins; it asks before each MCP tool call, which the Studio grants for its own.
+      (`config/read`), with apps, plugins, hooks, memories and the list of their skills at the process's start
+      (`-c`); it asks before each MCP tool call, which the Studio grants for its own.
    3. *Its work is recoverable*: the turn's checkpoint from the files that changed, the change summary, Undo this turn,
       protected paths declined, approval cards. *Built*, the checkpoint with 7.1; driven on Codex 0.167.0: a command
       that needed the network asked for, shown as a card, denied, and Codex told so.

@@ -6,7 +6,7 @@ import { CHANNELS, EVENTS } from '../../shared/api';
 import { createWorkspace } from '../workspace';
 import { rememberProject, projectAt } from '../project';
 
-const mocks = vi.hoisted(() => ({ root: '', delayAbort: false, turns: [] as any[], watchers: [] as any[] }));
+const mocks = vi.hoisted(() => ({ root: '', delayAbort: false, usageFails: false, turns: [] as any[], watchers: [] as any[] }));
 vi.mock('electron', () => ({
   app: { getPath: () => mocks.root, getVersion: () => '0.0.0' },
   safeStorage: { getSelectedStorageBackend: () => 'gnome_libsecret' },
@@ -24,10 +24,21 @@ vi.mock('../film/film', async (original) => ({
 }));
 vi.mock('../agent/loop', async (original) => ({
   ...await original<typeof import('../agent/loop')>(),
-  runTurn: vi.fn(async (context) => new Promise((done) => {
-    mocks.turns.push({ context, done });
-    context.signal.addEventListener('abort', () => { if (!mocks.delayAbort) done({ ok: false }); }, { once: true });
+  // The loop's outcome, with the account every turn carries.
+  runTurn: vi.fn(async (context) => ({
+    usage: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0, calls: 1, seconds: 1 },
+    ...await new Promise<object>((done) => {
+      mocks.turns.push({ context, done });
+      context.signal.addEventListener('abort', () => { if (!mocks.delayAbort) done({ ok: false, notice: { text: 'Stopped.', error: false } }); }, { once: true });
+    }),
   })),
+}));
+vi.mock('../usage', async (original) => ({
+  ...await original<typeof import('../usage')>(),
+  recordUsage: vi.fn(async (...args: Parameters<typeof import('../usage').recordUsage>) => {
+    if (mocks.usageFails) throw new Error('EACCES: permission denied');
+    return (await original<typeof import('../usage')>()).recordUsage(...args);
+  }),
 }));
 // The local model these tests save is no server: it answers the picture test (ADR 0031) as one that reads images would.
 vi.mock('../agent/test-connection', async (original) => ({
@@ -60,6 +71,7 @@ beforeEach(async () => {
   const folder = await mkdtemp(join(mocks.root, 'case-'));
   mocks.turns.length = 0;
   mocks.delayAbort = false;
+  mocks.usageFails = false;
   mocks.watchers.length = 0;
   a = join(folder, 'a'); b = join(folder, 'b');
   for (const path of [a, b]) {
@@ -152,4 +164,35 @@ it('keeps a hidden editor’s task running and reports progress without replacin
   mocks.turns[0].done({ ok: true });
   await pending;
   expect(editor.state.task()).toMatchObject({ status: 'done', activity: 'Completed' });
+});
+
+it('finishes a built-in turn once, keeping its outcome when the usage log cannot be written', async () => {
+  const { state, window } = workspace();
+  await state.open(projectAt(a));
+  await call(state, CHANNELS.saveProvider, { name: 'Local', protocol: 'openai', baseUrl: 'http://localhost:1234/v1', model: 'qa' });
+  mocks.usageFails = true;
+  window.webContents.send.mockClear();
+  const sent = call(state, CHANNELS.sendMessage, 'A film', [], [], 1);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
+  // The loop itself sends no end: the Studio's finishing of the turn does, once.
+  mocks.turns[0].done({ ok: true });
+  await expect(sent).resolves.toEqual({ ok: true });
+  const ends = window.webContents.send.mock.calls.filter(([channel, event]) => channel === EVENTS.agent && event.type === 'end');
+  expect(ends).toHaveLength(1);
+  expect(ends[0]![1]).toMatchObject({ notice: undefined, usage: { model: 'qa' }, unsaved: ["This turn could not be added to the project's usage log."] });
+});
+
+it('still reports a built-in turn that failed as failed', async () => {
+  const { state, window } = workspace();
+  await state.open(projectAt(a));
+  await call(state, CHANNELS.saveProvider, { name: 'Local', protocol: 'openai', baseUrl: 'http://localhost:1234/v1', model: 'qa' });
+  window.webContents.send.mockClear();
+  const sent = call(state, CHANNELS.sendMessage, 'A film', [], [], 1);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
+  mocks.turns[0].done({ ok: false, notice: { text: 'The provider refused the key.', error: true } });
+  await expect(sent).resolves.toEqual({ ok: false });
+  const ends = window.webContents.send.mock.calls.filter(([channel, event]) => channel === EVENTS.agent && event.type === 'end');
+  expect(ends).toHaveLength(1);
+  expect(ends[0]![1]).toMatchObject({ notice: { error: true } });
+  expect(ends[0]![1].unsaved).toBeUndefined();
 });

@@ -18,6 +18,8 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [Plugins](tech/plugins.md) — the voices, coding agents, recommended MCP servers and the film skill as the Studio's own plugins, installed from its catalogue into userData and checked: voices in sandboxed pages (and oms's Chrome) that reach only their own hosts, keys added outside the page; the model protocols stay its own code.
 - [MCP servers](tech/mcp-servers.md) — the person's MCP servers for every agent through the Studio as the one client and a loopback gateway: custom remote servers with sealed headers, allow, ask or off for each tool, media kept in the project, `save_media`, jobs with `wait` for an agent with a short timeout, recommended servers installed in one click with a cost card, local servers through npx or uvx (added by hand or by pasting a client's configuration), and remote servers signed in to in the browser.
 - [Model services](tech/model-services.md) — the built-in agent's services picked from a catalogue built on models.dev (`pnpm models`), a maker's regions and plans as choices, only models that read images and call tools.
+- [The agent harness](tech/agent-harness.md) — plan: one turn pipeline and session interface for every agent, plans and context as events, the built-in agent on its own loop with steer, pruning, compaction and a sandboxed shell, and the order of work.
+- [Blender and live 3D](tech/blender-and-live-3d.md) — plan: Blender to MP4 or GLB, live MCP enablement, observable render jobs, binary-safe History and final verification.
 
 - [Desktop updates](tech/desktop-updates.md) — proposed update delivery, restart behavior and packaged upgrade tests.
 
@@ -65,3 +67,5 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [0035 A project's Studio state is in .oms/](adr/0035-a-projects-studio-state-is-in-oms.md) — renamed from `.motion-studio/`, which is left in place and no longer read.
 - [0036 History keeps contents as blobs named by their digest](adr/0036-history-keeps-contents-as-blobs-named-by-digest.md) — `.oms/history/blobs/<sha256>` and a small `entries.json`, so a turn of any size keeps its checkpoint.
 - [0037 The built-in agent runs commands in a sandbox, and asks beyond it](adr/0037-the-built-in-agent-runs-commands-in-a-sandbox-and-asks-beyond-it.md) — `shell` in Seatbelt or bubblewrap, writing only the project, no network; the web or the whole computer asked on the approval card, every command asked where there is no sandbox.
+
+- [0039 The built-in agent runs on the Studio's own loop](adr/0039-the-built-in-agent-runs-on-the-studios-own-loop.md) — no agent framework embedded; the contract any implementation keeps; commands in a sandbox that ask beyond it; the project's `AGENTS.md` read.

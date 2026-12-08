@@ -4,7 +4,7 @@
 // it can be sent back exactly as it was (thinking blocks included).
 
 import type Anthropic from '@anthropic-ai/sdk';
-import type { AgentEvent, ChatItem, Question } from '../../shared/api';
+import type { AgentEvent, ChatItem, Notice, Question, TurnUsage } from '../../shared/api';
 import { REFERENCES_TAG, transcriptReferences } from './references';
 import { MARKS_TAG, transcriptMarks } from './marks';
 import type { Call, MessageParam } from './model';
@@ -24,8 +24,6 @@ export interface Turn {
   /** Called after every step, to keep the conversation on disk. */
   save(messages: MessageParam[]): Promise<void>;
   signal: AbortSignal;
-  /** The History entry of the files the turn wrote, if it wrote any. */
-  checkpoint?(): string | undefined;
 }
 
 /** The question an ask_person call puts, or nothing for any other call or one that does not read. */
@@ -79,15 +77,21 @@ export function summary(name: string, input: unknown): string {
   }
 }
 
-/** Runs one turn on `messages`, which it extends in place. Never throws: a failure ends the turn with a notice. */
-export async function runTurn(turn: Turn, failure: (error: unknown) => string): Promise<{ ok: boolean }> {
+/**
+ * Runs one turn on `messages`, which it extends in place, and says how it ended; the Studio's finishing of the turn
+ * (its checkpoint, usage and end event) is the caller's. Never throws: a failure ends the turn with a notice.
+ */
+export async function runTurn(
+  turn: Turn,
+  failure: (error: unknown) => string,
+): Promise<{ ok: boolean; notice?: Notice; usage: TurnUsage }> {
   const { messages, emit, signal } = turn;
   const started = Date.now();
   let tokens = NO_TOKENS;
   let made = 0;
   messages.push({ role: 'user', content: turn.content });
   await turn.save(messages);
-  let notice: { text: string; error: boolean } | undefined;
+  let notice: Notice | undefined;
   try {
     for (let calls = 0; ; calls++) {
       if (calls === MAX_CALLS) {
@@ -164,8 +168,7 @@ export async function runTurn(turn: Turn, failure: (error: unknown) => string): 
     notice = signal.aborted ? { text: 'Stopped.', error: false } : { text: failure(error), error: true };
   }
   if (signal.aborted && !notice) notice = { text: 'Stopped.', error: false };
-  emit({ type: 'end', notice, checkpoint: turn.checkpoint?.(), usage: { ...tokens, calls: made, seconds: (Date.now() - started) / 1000 } });
-  return { ok: !notice?.error && !signal.aborted };
+  return { ok: !notice?.error && !signal.aborted, notice, usage: { ...tokens, calls: made, seconds: (Date.now() - started) / 1000 } };
 }
 
 /** The conversation as the assistant panel shows it: words, and the tools used between them. */
