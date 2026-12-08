@@ -1,0 +1,18 @@
+// Written by hand from the Studio's code (acp.ts) and the Agent Client Protocol's published schema, and from what
+// acp.ts says of Kimi Code's habits (bare tool names, no `kind`, input in a permission's title); not captured from a
+// real agent. `agent` lines are what the agent writes, `studio` lines what the Studio is to send (matched as a subset).
+// A capture should check: the thought and message chunks' shape; whether Kimi Code streams a tool's title
+// (ReadFile, then ReadFile: film.tsx) or sends it whole; whether it reads through fs/read_text_file or its own tool;
+// and whether it sends usage_update and the prompt answer's usage (both unstable in ACP; the Studio reads neither).
+{"studio":{"jsonrpc":"2.0","method":"session/prompt","params":{"sessionId":"$session"}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"The title should fade in."}}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"I'll read "}}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"the film first."}}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"tool_call","toolCallId":"call_1","title":"ReadFile","status":"in_progress"}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"tool_call_update","toolCallId":"call_1","title":"ReadFile: film.tsx","status":"in_progress"}}}}
+{"agent":{"jsonrpc":"2.0","id":2001,"method":"fs/read_text_file","params":{"sessionId":"$session","path":"$cwd/film.tsx"}}}
+{"studio":{"jsonrpc":"2.0","id":2001,"result":{"content":"export default () => null;\n"}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"tool_call_update","toolCallId":"call_1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"export default () => null;"}}]}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"It draws nothing yet."}}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"usage_update","used":5120,"size":262144}}}}
+{"agent":{"jsonrpc":"2.0","id":"$prompt","result":{"stopReason":"end_turn","usage":{"inputTokens":4800,"outputTokens":320,"totalTokens":5120}}}}

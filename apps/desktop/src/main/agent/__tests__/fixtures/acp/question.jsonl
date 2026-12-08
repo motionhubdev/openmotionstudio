@@ -1,0 +1,14 @@
+// Written by hand from the Studio's code (acp.ts) and the Agent Client Protocol's published schema, and from what
+// acp.ts says of Kimi Code's habits (bare tool names, no `kind`, input in a permission's title); not captured from a
+// real agent. `agent` lines are what the agent writes, `studio` lines what the Studio is to send (matched as a subset).
+// The question itself goes to the Studio's MCP server over HTTP, outside this stream: the stream shows only the call.
+// A capture should check: that Kimi Code asks leave for an MCP tool with its input after a colon in the title; the
+// tool's name as it names it (bare, or with the server's prefix); and the MCP result as the call's content.
+{"studio":{"jsonrpc":"2.0","method":"session/prompt","params":{"sessionId":"$session"}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"There are two ways to end it."}}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"tool_call","toolCallId":"call_2","title":"ask_person","status":"pending"}}}}
+{"agent":{"jsonrpc":"2.0","id":2001,"method":"session/request_permission","params":{"sessionId":"$session","toolCall":{"toolCallId":"call_2","title":"ask_person: {\"question\":\"Which ending?\",\"options\":[\"Fade out\",\"Hard cut\"]}"},"options":[{"optionId":"approve","name":"Approve once","kind":"allow_once"},{"optionId":"approve_for_session","name":"Approve for this session","kind":"allow_always"},{"optionId":"reject","name":"Reject","kind":"reject_once"}]}}}
+{"studio":{"jsonrpc":"2.0","id":2001,"result":{"outcome":{"outcome":"selected","optionId":"approve"}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"tool_call_update","toolCallId":"call_2","status":"completed","content":[{"type":"content","content":{"type":"text","text":"The question is shown to the person. Their answer comes as their next message; end your turn now."}}]}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"I'll wait for your answer."}}}}}
+{"agent":{"jsonrpc":"2.0","id":"$prompt","result":{"stopReason":"end_turn"}}}

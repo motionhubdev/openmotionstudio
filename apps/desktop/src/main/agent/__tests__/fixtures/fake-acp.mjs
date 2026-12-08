@@ -6,9 +6,12 @@
 // - `silent`: ends the turn having said nothing, as Kimi Code does on a lapsed sign-in;
 // - `hang`: thinks until it is cancelled;
 // - `servers`: says how many times a session was opened, how last and with which MCP servers;
+// - `replay <name>`: plays the transcript acp/<name>.jsonl (see replay below);
 // anything else is answered with the words it was sent, the first of which the client may have prefixed.
+import { appendFileSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const out = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
 let next = 1000;
@@ -32,9 +35,56 @@ const options = [
   { optionId: 'no', name: 'Reject', kind: 'reject_once' },
 ];
 
+// Every line the Studio sends, appended to the file FAKE_ACP_LOG names, so a test can read what it was sent.
+const log = process.env.FAKE_ACP_LOG;
+// What the Studio sent that a transcript has not taken yet, and the transcript waiting for one.
+const heard = [];
+let hearing = null;
+const take = (want) =>
+  new Promise((done) => {
+    const look = () => {
+      const at = heard.findIndex((m) => (want.id !== undefined ? m.id === want.id && !m.method : m.method === want.method));
+      if (at < 0) return void (hearing = look);
+      hearing = null;
+      done(heard.splice(at, 1)[0]);
+    };
+    look();
+  });
+
+/** A transcript's value with its placeholders filled: `$session`, `$prompt` (the prompt's id) and `$cwd` in a path. */
+function fill(value, given) {
+  if (typeof value === 'string') return value === '$prompt' ? given.prompt : value.replaceAll('$session', given.session).replaceAll('$cwd', given.cwd);
+  if (Array.isArray(value)) return value.map((v) => fill(v, given));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, given)]));
+  return value;
+}
+
+/**
+ * Plays a transcript, one JSON object a line (a line starting with `//` is a comment): `{"agent": m}` is written as
+ * the agent would write it; `{"studio": m}` is what the Studio is to send, waited for (an answer by its id, anything
+ * else by its method) and then gone on from; `{"wait": ms}` lets time pass. Its first `studio` line is the prompt
+ * that started it.
+ */
+async function replay(id, name) {
+  const lines = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'acp', `${name}.jsonl`), 'utf8')
+    .split('\n')
+    .filter((l) => l.trim() && !l.trimStart().startsWith('//'))
+    .map((l) => JSON.parse(l));
+  const given = { session, cwd, prompt: id };
+  heard.length = 0;
+  let prompted = false;
+  for (const line of lines) {
+    if (line.agent) out(fill(line.agent, given));
+    else if (line.wait) await new Promise((done) => setTimeout(done, line.wait));
+    else if (!prompted && line.studio?.method === 'session/prompt') prompted = true;
+    else if (line.studio) await take(fill(line.studio, given));
+  }
+}
+
 async function prompt(id, params) {
   const words = params.prompt.filter((c) => c.type === 'text').map((c) => c.text);
   const last = words.at(-1) ?? '';
+  if (last.startsWith('replay ')) return replay(id, last.slice('replay '.length));
   if (last === 'servers') {
     say(lastOpen);
     return out({ id, result: { stopReason: 'end_turn' } });
@@ -79,7 +129,13 @@ async function prompt(id, params) {
 
 createInterface({ input: process.stdin }).on('line', (line) => {
   const message = JSON.parse(line);
-  if (message.id !== undefined && !message.method) return waiting.get(message.id)?.(message);
+  if (log) appendFileSync(log, `${line}\n`);
+  if (message.id !== undefined && !message.method && waiting.has(message.id)) return waiting.get(message.id)(message);
+  if (message.method !== 'session/prompt') {
+    heard.push(message);
+    hearing?.();
+  }
+  if (message.id !== undefined && !message.method) return;
   const { id, method, params } = message;
   if (method === 'initialize') {
     return out({

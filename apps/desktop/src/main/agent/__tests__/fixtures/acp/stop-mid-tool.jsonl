@@ -1,0 +1,15 @@
+// Written by hand from the Studio's code (acp.ts) and the Agent Client Protocol's published schema, and from what
+// acp.ts says of Kimi Code's habits (bare tool names, no `kind`, input in a permission's title); not captured from a
+// real agent. `agent` lines are what the agent writes, `studio` lines what the Studio is to send (matched as a subset).
+// The person stops while a search runs. ACP says the client sends session/cancel and the agent answers the prompt
+// with stopReason "cancelled"; this agent then writes one more update late, which the Studio must not show.
+// A capture should check: what Kimi Code sends for a call cut short (failed, or nothing), how soon it answers the
+// prompt after session/cancel, and whether anything follows that answer.
+{"studio":{"jsonrpc":"2.0","method":"session/prompt","params":{"sessionId":"$session"}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Looking for scenes."}}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"tool_call","toolCallId":"call_7","title":"Glob: **/*.tsx","status":"in_progress"}}}}
+{"studio":{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"$session"}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"tool_call_update","toolCallId":"call_7","status":"failed"}}}}
+{"agent":{"jsonrpc":"2.0","id":"$prompt","result":{"stopReason":"cancelled"}}}
+{"wait":50}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Too late."}}}}}

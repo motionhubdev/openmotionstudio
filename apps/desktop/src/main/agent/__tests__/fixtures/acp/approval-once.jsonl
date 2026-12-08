@@ -1,0 +1,12 @@
+// Written by hand from the Studio's code (acp.ts) and the Agent Client Protocol's published schema, and from what
+// acp.ts says of Kimi Code's habits (bare tool names, no `kind`, input in a permission's title); not captured from a
+// real agent. `agent` lines are what the agent writes, `studio` lines what the Studio is to send (matched as a subset).
+// A capture should check: the title and kind Kimi Code gives a command that asks leave, the options it offers (their
+// ids and kinds), and what it sends for the call once answered.
+{"studio":{"jsonrpc":"2.0","method":"session/prompt","params":{"sessionId":"$session"}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"tool_call","toolCallId":"call_3","title":"Shell","status":"pending"}}}}
+{"agent":{"jsonrpc":"2.0","id":2001,"method":"session/request_permission","params":{"sessionId":"$session","toolCall":{"toolCallId":"call_3","title":"Shell: ls motions"},"options":[{"optionId":"approve","name":"Approve once","kind":"allow_once"},{"optionId":"approve_for_session","name":"Approve for this session","kind":"allow_always"},{"optionId":"reject","name":"Reject","kind":"reject_once"}]}}}
+{"studio":{"jsonrpc":"2.0","id":2001,"result":{"outcome":{"outcome":"selected","optionId":"approve"}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"tool_call_update","toolCallId":"call_3","status":"completed","content":[{"type":"content","content":{"type":"text","text":"@acme"}}]}}}}
+{"agent":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"One scope: @acme."}}}}}
+{"agent":{"jsonrpc":"2.0","id":"$prompt","result":{"stopReason":"end_turn"}}}
