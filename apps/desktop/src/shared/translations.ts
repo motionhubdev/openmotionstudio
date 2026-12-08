@@ -823,6 +823,7 @@ export const zh: Record<string, string> = {
   "{0} of {1} frames": "{0}/{1} 帧",
   "The agent asks to render in Blender": "智能体请求在 Blender 中渲染",
   "The Studio renders each frame with its own script through MCP for Blender, then encodes the MP4 itself.": "OpenMotionStudio 会通过 MCP for Blender 用自己的脚本逐帧渲染，再自行编码 MP4。",
+  "Cycles at {0} samples and {1} on the {2}: a frame may take longer than MCP for Blender's {3} s answer limit, which stops the render. EEVEE, fewer samples or a smaller size keep each frame within it.": "Cycles 以 {0} 采样、{1} 在 {2} 上渲染：单帧可能超过 MCP for Blender 的 {3} 秒应答上限，渲染会因此停止。改用 EEVEE、减少采样或缩小尺寸，可让每帧在上限内完成。",
   "Layer “{0}” extends beyond the frame. This may be intentional.": "图层“{0}”超出画面边界。这可能是有意设计。",
   "{0} needs its key.": "请填写 {0} 的密钥。",
   "{0} is not set up: add it in Models, under Voices.": "尚未配置 {0}，请在设置页的“语音服务”中添加。",

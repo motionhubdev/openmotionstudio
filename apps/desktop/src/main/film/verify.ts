@@ -44,7 +44,10 @@ export interface VerifiedRecord {
   exported: boolean;
   /** Whether the film draws live 3D (three.js or a .glb), which needs the export smoke test to pass. */
   live3d: boolean;
-  /** Files the film reaches by path while it plays (its sounds and narration), hashed into the revision with its imports. */
+  /**
+   * Files the film reaches by path, hashed into the revision with its imports: its sounds and narration, and every
+   * project file its pages fetched while it was verified (a model through useAsset, a picture, a JSON file).
+   */
   files: string[];
   checks: VerifyCheck[];
 }
@@ -106,6 +109,8 @@ export async function playedFiles(dir: string, film: Pick<FilmInfo, 'sounds' | '
   }
   return [...files].sort();
 }
+
+const merged = (...lists: string[][]): string[] => [...new Set(lists.flat())].sort();
 
 /** The last verification kept for the project, or null when there is none or it does not read as one. */
 export async function readVerified(dir: string): Promise<VerifiedRecord | null> {
@@ -195,6 +200,8 @@ export interface VerifyHost {
   open(version: number): Promise<PhotoStage>;
   /** Encodes the first `seconds` of build `version` as an MP4 at `file`, as an export does. */
   exportSmoke(version: number, file: string, seconds: number): Promise<void>;
+  /** The project's files the film's pages fetched so far in this verification (chrome.ts `served`). */
+  served(): string[];
 }
 
 /**
@@ -218,7 +225,7 @@ export async function verifyFilm(host: VerifyHost, loop: boolean): Promise<Verif
   else {
     const review = await host.review(start.result);
     if (review.film) {
-      files = await playedFiles(dir, review.film);
+      files = merged(await playedFiles(dir, review.film), host.served());
       changed = (await contentRevision(dir, start.inputs, [], host.engine)) !== imported;
       revision = await contentRevision(dir, start.inputs, files, host.engine);
     }
@@ -262,6 +269,12 @@ export async function verifyFilm(host: VerifyHost, loop: boolean): Promise<Verif
       }
       checks.push(assetReadiness(review, smokeError));
     }
+  }
+  // A file first fetched after the review (by the loop's frames or the smoke test's) joins the revision.
+  const fetched = merged(files, host.served());
+  if (fetched.length > files.length) {
+    files = fetched;
+    revision = await contentRevision(dir, start.inputs, files, host.engine);
   }
   const end = await host.build();
   const after = await contentRevision(dir, end.inputs, files, host.engine);
