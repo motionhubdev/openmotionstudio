@@ -33,7 +33,7 @@ import { HANDOVER_MS, type StudioMcp, startStudioMcp } from './agent/studio-mcp'
 import type { CallToolResult } from '@modelcontextprotocol/client';
 import { BLENDER, CODE_TOOL, blenderBinding } from './blender';
 import { type McpTool, type McpUser, mcpOutcome, mcpServers, modelTools, saveLink, useMcpTool } from './mcp';
-import { RENDER_TOOLS, RenderJobs, STATUS_WAIT_MS, renderApproval } from './blender-render';
+import { RENDER_TOOLS, RenderJobs, STATUS_WAIT_MS, renderApproval, takeBlenderExample } from './blender-render';
 import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
 import { AgentProblem, type AgentSession, type Found, type OutsideSession, type TurnOutcome, claudeSignedIn, findAgent, recovered, withHandoff } from './agent/harness';
@@ -49,7 +49,7 @@ import { TOOLS, type ToolContext, projectPath } from './agent/tools';
 import { findSandbox } from './agent/shell';
 import type { BuildContext } from 'esbuild';
 import { exportFrames, renderStages, sceneStills, type Stage } from './film/capture';
-import { drawPath, openChromeStage, studioChrome } from './film/chrome';
+import { describePath, drawPath, openChromeStage, studioChrome } from './film/chrome';
 import { studioStage } from './film/stage';
 import { studioScripts } from './film/preview';
 import ffmpegStatic from 'ffmpeg-static';
@@ -63,7 +63,7 @@ import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset 
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { reviewBuild } from './film/review';
-import { currentVerification, verifyFilm } from './film/verify';
+import { currentVerification, isLive3d, verifyFilm } from './film/verify';
 import { FILM, buildDir, filmSkill, handoff, skillWithProject, startFilm, watchFilm } from './film/film';
 import { type ExportedSpeech, exportedSpeech, writeRemotionProject } from './film/remotion-export';
 import { motionDetail, motionReel, projectMotions, searchMotions, useMotion, removeMotion } from './motions';
@@ -817,6 +817,19 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       voiceChoices: async (kind) => voicesOf(await providers().voiceSetup(kind)),
       voiceFilm: () => voiceOpenFilm(state),
       ffmpeg: ffmpegPath,
+      blenderExample: async () => {
+        const taken = await takeBlenderExample(dir);
+        await took((path) => taken.took.includes(path));
+        return taken.text;
+      },
+      // Measured, never guessed from a processor's name: only a film that draws live 3D is told.
+      webgl: async () => {
+        if (!isLive3d(state.inputs)) return null;
+        const path = await drawPath(await studioChrome(join(app.getAppPath(), 'resources')));
+        return path.gpu
+          ? `WebGL: this computer draws the film's 3D on ${describePath(path)}, measured.`
+          : `WebGL: this computer draws the film's 3D on ${describePath(path)}, measured: it has no GPU Chrome can draw on, so live 3D draws and exports slowly here. Keep its geometry and shaders light, or render the scene in Blender to a clip.`;
+      },
     };
   }
 

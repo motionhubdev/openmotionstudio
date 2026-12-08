@@ -1,6 +1,6 @@
 # Plugins
 
-> **Status:** Current · **Updated:** 2026-12-07
+> **Status:** Current · **Updated:** 2026-12-08
 
 How the Studio's voices, coding agents and skill run as its own plugins, and why its model protocols do not
 ([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)): the design, each kind, what the
@@ -45,7 +45,7 @@ plugins/
   sdk/plugin.ts                                  the manifest, a voice's calls, the bridge's messages, bytes as base64
   sdk/words.ts                                   what the voices share: word grouping, rounding, a provider's JSON answer
   voice/{azure,elevenlabs,minimax,openai}/       oms.json, index.ts
-  skill/film/                                    oms.json, SKILL.md: the agent's skill, read at start
+  skill/film/                                    oms.json, SKILL.md: the agent's skill, read at start; blender/: its example
 apps/desktop/src/main/plugins/
   manifest.ts      reads and checks one oms.json, and a person's settings against it; pure
   registry.ts      the plugins run with, each a manifest and its files held in memory, as they were read and checked
@@ -267,6 +267,9 @@ own. A new protocol is a release of the Studio.
 refuses one whose file is missing, empty or outside its folder. `filmSkill()` (`film/film.ts`) is `skill('film')`,
 given to the built-in agent, Claude Code and Codex as `FILM_SKILL` was. `oms`'s own skill (`apps/cli/skills/oms/`)
 stays where it is; its `film-format.md` is cut from `SKILL.md` when `oms` is packed, as it was from `film.md`.
+`skill/film/blender/` holds the Blender example (a scene script, a beat grid and a three.js layer): files of the
+plugin, never in the prompt, which the Studio tool `blender_example` copies into a project
+([Blender and live 3D](blender-and-live-3d.md), "Reusable agent workflow").
 Choosing among several skills (an explainer, a product demo) is a product decision not taken here: the kind lets it be
 made without moving code.
 

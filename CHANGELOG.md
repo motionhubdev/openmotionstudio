@@ -3,6 +3,17 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — A Blender example to start a scene from, and where 3D draws, measured
+
+- **What:**
+  - With MCP for Blender on, the agent has a new Studio tool, `blender_example`. It copies the film skill's Blender example into the project, never over a file there: `blender/scripts/scene.py`, which builds the project's scene in its own Blender scene again and again, renders a style frame into `previews/style.png` and exports `parts/scene.glb`; `parts/beat.json`, the beat grid the scene and the film share; and `parts/blender-model.tsx`, a three.js layer that loads the model with `useAsset`, plays its animation from the film's time as a loop, and frees what it gave the GPU. The skill tells agents to start from it instead of a growing pile of test scripts, and to confirm a style frame with you before a long render.
+  - The scene script saves only the project's scene into `blender/scene.blend`: your open Blender file and its other scenes are not saved or moved.
+  - For a film with three.js or a `.glb`, `check` now tells the agent whether this computer draws its 3D on the GPU or on the CPU, as the Studio measured it, instead of the agent guessing from the processor's name.
+- **Why:** The real Liquid Chrome session rediscovered Blender's version, its engines and the glTF export in thirteen throwaway scripts, and guessed the export's speed.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/tech/blender-and-live-3d.md` ("Reusable agent workflow", "Acceptance regression"), `plugins/skill/film/blender/`, `plugins/skill/film/SKILL.md`, `apps/desktop/src/main/blender-render.ts`, `apps/desktop/src/main/agent/tools.ts`, `apps/desktop/src/main/__tests__/blender-acceptance.test.ts`.
+
 ## 2026-12-08 — Stills and exports wait for the model a film loads
 
 - **What:**

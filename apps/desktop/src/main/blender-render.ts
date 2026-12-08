@@ -11,16 +11,68 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
 import { copyFile, link, lstat, mkdir, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { CallToolResult } from '@modelcontextprotocol/client';
 import { type AgentEvent, type Approval, type ApprovalAnswer, MANAGED_DIR } from '../shared/api';
 import { BLENDER } from './blender';
 import { howToUse } from './media';
+import { pluginBytes } from './plugins/registry';
 import SCRIPT from './blender-render.py?raw';
 
 
-/** The job tools, offered beside the relayed Blender tools while MCP for Blender's code tool is on. */
-export const RENDER_TOOLS = ['render_start', 'render_status', 'render_cancel'];
+/**
+ * The job tools, and the film skill's Blender example (blender_example), offered beside the relayed Blender tools while
+ * MCP for Blender's code tool is on.
+ */
+export const RENDER_TOOLS = ['blender_example', 'render_start', 'render_status', 'render_cancel'];
+
+/** The film skill's Blender example (plugins/skill/film/blender/): each file, and where a project keeps it. */
+export const EXAMPLE_FILES = [
+  { from: 'blender/scene.py', to: 'blender/scripts/scene.py' },
+  { from: 'blender/beat.json', to: 'parts/beat.json' },
+  { from: 'blender/model.tsx', to: 'parts/blender-model.tsx' },
+];
+
+/**
+ * Copies the film skill's Blender example into the project, never over a file there (a project's own version is kept
+ * and said), and says how to run it: the scene script through execute_blender_code with the project's folder as its
+ * one absolute path, then the live 3D layer that draws what it exports.
+ */
+export async function takeBlenderExample(dir: string): Promise<{ text: string; took: string[] }> {
+  const took: string[] = [];
+  const kept: string[] = [];
+  for (const file of EXAMPLE_FILES) {
+    const bytes = pluginBytes({ kind: 'skill', id: 'film' }, file.from);
+    if (!bytes) throw new Error(`The film skill has no ${file.from}: its plugin is incomplete.`);
+    const target = join(dir, ...file.to.split('/'));
+    await mkdir(dirname(target), { recursive: true });
+    // Its folders are the project's own, never a link out of it.
+    for (let at = dirname(target); at.length > dir.length; at = dirname(at)) {
+      if (!(await lstat(at)).isDirectory()) throw new Error(`${dirname(file.to)} in the project is not a folder of its own (a link, say): the example was not taken.`);
+    }
+    try {
+      await writeFile(target, bytes, { flag: 'wx' });
+      took.push(file.to);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      kept.push(file.to);
+    }
+  }
+  const text = [
+    took.length ? `Took the Studio's Blender example into the project: ${took.join(', ')}.` : '',
+    kept.length ? `Kept the project's own ${kept.join(', ')} as ${kept.length === 1 ? 'it is' : 'they are'}: read ${kept.length === 1 ? 'it' : 'them'} before changing anything.` : '',
+    "blender/scripts/scene.py builds the project's scene: change what it makes for this film, keeping its steps, its seed and its checks. parts/beat.json is the beat grid it keys on, which the film reads too.",
+    'Run a step with execute_blender_code, its code these two lines followed by the whole of blender/scripts/scene.py:',
+    `OMS_ROOT = ${JSON.stringify(dir)}`,
+    'OMS_STEP = "build"',
+    '1. build: makes the scene again in the project\'s own scene, saves it into blender/scene.blend, and says Blender\'s version and engines. Run it after every change to the script.',
+    '2. style: renders one still into previews/style.png. Look at it, then show the person that file and ask them to confirm the look (ask_person) before a long render.',
+    '3. For a clip, render_start; for live 3D, export: writes parts/scene.glb, which parts/blender-model.tsx loads with useAsset. Draw <BlenderModel /> in a layer the size of the frame, in a scene LOOP_SECONDS long, then run verify_film with loop: true.',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  return { text, took };
+}
 
 /** How long MCP for Blender 2.5.0 waits for Blender to answer one call (its RESPONSE_TIMEOUT). */
 export const ANSWER_LIMIT_MS = 180_000;

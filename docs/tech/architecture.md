@@ -378,7 +378,8 @@ conversation and the tools, tool calls are executed in `main`, their results app
   carries where film.tsx writes it (`filmSpans`, by its literal id), so the agent reads those lines first.
 - **Tools** (built): `list_files`, `read_file`, `write_file`, `edit_file`; `check` (builds the film and draws its start,
   the middle of each scene and its end, reporting any error, or each scene with its span, its layers' boxes and its
-  lines); `verify_film(loop?)`, the final gate after the last edit (the export's review with frames drawn again out of
+  lines, and for a film with three.js or a `.glb` where this computer draws its WebGL, measured by `drawPath`);
+  `verify_film(loop?)`, the final gate after the last edit (the export's review with frames drawn again out of
   order, with `loop` the frames at 0 s and at the film's end compared per 16-pixel square within a stated tolerance,
   for a film with three.js or a `.glb` its first second exported to an MP4; kept in `.oms/verified.json` against the
   film's content revision, which every successful build measures again and the review panel shows as verified, stale
@@ -522,8 +523,9 @@ src/main/agent/
                      with an Origin, gone when the session ends; and at /<id> beside it each of the person's MCP
                      servers, relayed from main/mcp.ts as the person chose for each tool, answered as an event
                      stream with progress and a keepalive, with save_media, and for an agent whose plugin names an
-                     mcpTimeout a call handed over as a job before it and the wait tool (ADR 0032); render_start,
-                     render_status and render_cancel while the turn has MCP for Blender's code tool on (ADR 0042); and at
+                     mcpTimeout a call handed over as a job before it and the wait tool (ADR 0032); blender_example,
+                     render_start, render_status and render_cancel while the turn has MCP for Blender's code tool
+                     on (ADR 0042); and at
                      /_permission the tool Claude Code asks leave through (ADR 0038)
 ```
 

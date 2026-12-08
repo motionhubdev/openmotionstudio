@@ -52,10 +52,10 @@ project/
   blender/
     scene.blend                 editable source
     scripts/
-      build.py                  repeatable scene construction
-      animate.py                animation construction
-      export_glb.py             model export
+      scene.py                  repeatable scene construction, style frame and model export (blender_example)
   parts/
+    beat.json                   the beat grid the scene and the film share
+    blender-model.tsx           the live 3D layer that draws scene.glb
     scene.glb                   three.js runtime artifact
   media/
     scene.mp4                   final offline clip for <Video>
@@ -365,19 +365,46 @@ Electron UI run (`pnpm test:ui`), which could not start in a container that runs
 
 ## Reusable agent workflow
 
-The film skill should describe the two supported paths and when to choose them, with measured render capabilities rather than assumptions such as “no GPU” from a CPU name. The Studio already detects the WebGL draw path; make relevant capability facts available to the agent.
+Built. The film skill ships a Blender example beside its text (`plugins/skill/film/blender/`), and the Studio tool
+`blender_example`, offered with the render tools while MCP for Blender's code tool is on, copies it into the project,
+never over a file the project has, and says how to run it. The skill tells the agent to start a scene from it rather
+than a script of its own. The skill itself is one text in the agent's prompt (Claude Code takes it on a command line
+Windows caps), so the example's files reach the agent through the tool, not the prompt.
 
-A reusable Blender example should provide:
+| Project file | What it is |
+| --- | --- |
+| `blender/scripts/scene.py` | The scene, run through `execute_blender_code` one step a call: `build`, `style`, `export` |
+| `parts/beat.json` | The beat grid both sides read: BPM, bars, beats a bar, fps, burst and snap |
+| `parts/blender-model.tsx` | The live 3D layer: the exported `.glb` drawn by three.js from `useTime()` |
 
-- project-relative paths supplied by the caller, never a hard-coded user folder;
-- idempotent scene construction and explicit scene ownership;
-- Blender version/engine enumeration and assertions that required animation channels were actually found and changed;
-- deterministic seeds and one shared beat-grid configuration for BPM, bars, burst and snap;
-- a style-frame confirmation before a long render;
-- model export and final verification through the common tools;
-- complete three.js resource disposal, and every model loaded with `useAsset`.
+- **Paths.** The call's code is two lines and then the script: `OMS_ROOT`, the project's folder as JSON (the one
+  absolute path, given by the tool's answer, never written into the script), and `OMS_STEP`. Every other path is
+  relative to the project, and one that leaves it is refused.
+- **Idempotent, in the project's scene.** `build` refuses a scene without `oms_project` (the one the binding settled and
+  made active), empties only its own collection (`OMS example`) and makes it again. It writes the project's scene alone
+  into `blender/scene.blend` with `bpy.data.libraries.write`, so the person's open file and other scenes are not saved
+  or moved; when the open file is the project's own, it is saved.
+- **Measured, not assumed.** `build` says Blender's version and the render engines it offers, and picks EEVEE by
+  whichever id this version has (`BLENDER_EEVEE_NEXT` in 4.2 to 4.4, `BLENDER_EEVEE` in 5), else Cycles. It asserts
+  that each animation channel it keys (the hero's turn and its scale) was found, on a legacy or a slotted action, and
+  changes over the loop.
+- **Deterministic.** A fixed seed places the scene; the keys fall on the beat grid, frames 0 to n−1 as an export counts
+  them, with the last key equal to the first so the loop has no seam.
+- **Style frame first.** `style` renders one still into `previews/style.png`; the skill has the agent show it and ask
+  the person before `render_start`.
+- **Export.** `export` writes the scene's objects, camera and animation to `parts/scene.export.glb`, reads it back (a
+  whole glTF 2.0 with meshes, a camera and an animation) and moves it over `parts/scene.glb`.
+- **The film side.** `blender-model.tsx` loads the model with `useAsset`, draws it through Blender's camera with one
+  renderer for the layer, sets the animation from `useTime()` wrapped on `LOOP_SECONDS` (from the beat grid), and on
+  unmount disposes the model's geometries, materials and textures, the renderer and its context. The agent then runs
+  `verify_film` with `loop: true`.
+- **Where WebGL draws.** For a film with three.js or a `.glb`, `check` says where this computer draws its WebGL, as
+  `drawPath` measured it (the GPU and its renderer, or the CPU's SwiftShader, which draws and exports 3D slowly); the
+  skill tells the agent never to guess it from a processor's name.
 
-This replaces a growing `style_test1…N.py` collection as the recommended starting point, without preventing an agent from writing a project-specific script.
+The acceptance regression below runs this workflow (`main/__tests__/blender-acceptance.test.ts`). Not verified here: the
+script itself in a real Blender (4.2, 4.4's slotted actions, 5's EEVEE id, `libraries.write` and the glTF exporter's
+options), which the test fakes at MCP for Blender's answers.
 
 ## Vertical slices and priorities
 
@@ -387,7 +414,7 @@ This replaces a growing `style_test1…N.py` collection as the recommended start
 4. **P1 — Real GLB.** Build, serve and load a `.glb` directly (under way); waiting for its readiness in still/check/export, failing rather than silently substituting geometry, is built ([Readiness and failure](#readiness-and-failure)).
 5. **P1 — Long jobs** (built, ADR 0042). Render a short animation with real frame progress, managed intermediates and a final MP4. Stop, explicit Quit, project-scoped job ids and the fresh start after Quit are tested against a fake of the add-on; Kimi's limit bounds `render_status`'s wait rather than shell polling.
 6. **P1 — Final verification** (built: `verify_film`). Run the stronger review after the last edit, compare loop boundaries and complete an MP4 export smoke test. Record the content revision that passed; reopening and editing during verification cannot manufacture a pass.
-7. **P2 — Artifact UI and reusable workflow.** The type-aware open/reveal/reference actions and the folding of `.oms/jobs/` are built (File and 3D UI, First slice); GLB preview/freshness and the parameterized Blender example are next.
+7. **P2 — Artifact UI and reusable workflow.** The type-aware open/reveal/reference actions and the folding of `.oms/jobs/` are built (File and 3D UI, First slice), and so is the parameterized Blender example (Reusable agent workflow); GLB preview/freshness is next.
 
 Every slice runs the repository gate. The slices involving film playback also exercise the desktop preview and `oms` path; a build-only test is not evidence of a rendered 3D frame.
 
@@ -405,4 +432,12 @@ Repeat a small Liquid Chrome-style project as the end-to-end fixture:
 8. Export an MP4, reopen the project and recover the agent conversation and current plan.
 9. Confirm that no custom `rpc.py`, disguised `.glb.png`, stale final check or false successful/failed turn was needed.
 
-That regression, rather than another visually successful demo, is the maturity bar.
+That regression, rather than another visually successful demo, is the maturity bar. It is one test,
+`main/__tests__/blender-acceptance.test.ts`, on one project, its steps in order. It runs the Studio's own code: the
+binding, the example tool, the render jobs with the Studio's ffmpeg, History, the bundler, the preview core in a real
+headless Chrome, `verify_film` and an export. What needs a real program is faked at its protocol boundary and named
+there: MCP for Blender's answers (the example's steps write the files its script would, the `.glb` a real glTF), Kimi
+Code as the fake ACP agent, and no Chrome on CI before it packages, where steps 6 to 8 are skipped. Where it falls
+short of the list: step 5 records the turn's outputs with a render's frames beside them, not 818 MiB of them (History's
+own test keeps many large binaries as blobs); and step 8 resumes the agent's session (step 2), while reopening the
+panel's conversation and plan is the workspace's own tests'.
