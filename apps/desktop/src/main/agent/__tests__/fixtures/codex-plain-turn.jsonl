@@ -1,0 +1,36 @@
+// A plain Codex turn: the Studio opens the project's thread, the agent thinks, says something, runs a command, edits
+// a file in the project (no approval: it is inside the workspace sandbox), says more and ends with its usage.
+// Not captured: written from codex.ts and the app-server protocol (codex-rs/app-server-protocol, v2) as published, since
+// no Codex binary or account was at hand. A capture from a real Codex should check: the shape of initialize's answer;
+// that thread/started and item/commandExecution/outputDelta come where they are here; that a fileChange's path is
+// absolute; and that thread/tokenUsage/updated carries `last` for each model call under the turn's id.
+{"studio":{"id":1,"method":"initialize","params":{"clientInfo":{"name":"open-motion-studio","title":"OpenMotionStudio","version":"0.0.0"},"capabilities":{"experimentalApi":false,"requestAttestation":false}}}}
+{"codex":{"id":1,"result":{"userAgent":"open-motion-studio/0.167.0 (Linux 6.8; x86_64) codex_cli_rs"}}}
+{"studio":{"method":"initialized"}}
+{"studio":{"id":2,"method":"config/read","params":{"cwd":"/project"}}}
+{"codex":{"id":2,"result":{"config":{"model":"gpt-6.1-sol","mcp_servers":{"pencil":{"command":"pencil-mcp","args":[]}}},"origins":{}}}}
+{"studio":{"id":3,"method":"thread/start","params":{"cwd":"/project","sandbox":"workspace-write","approvalPolicy":"on-request","developerInstructions":"The film's skill.","config":{"mcp_servers":{"pencil":{"enabled":false},"open_motion_studio":{"url":"http://127.0.0.1:5/mcp/x","enabled":true}}}}}}
+{"codex":{"id":3,"result":{"thread":{"id":"thr_1","preview":"","modelProvider":"openai","createdAt":1765180800,"path":null,"cwd":"/project","cliVersion":"0.167.0","source":"appServer","gitInfo":null,"turns":[]},"model":"gpt-6.1-sol","modelProvider":"openai","cwd":"/project","approvalPolicy":"on-request","sandbox":{"type":"workspaceWrite"},"reasoningEffort":null}}}
+{"codex":{"method":"thread/started","params":{"thread":{"id":"thr_1","preview":"","modelProvider":"openai","createdAt":1765180800,"cwd":"/project","turns":[]}}}}
+{"studio":{"id":4,"method":"mcpServerStatus/list","params":{"threadId":"thr_1","serverName":"open_motion_studio","detail":"toolsAndAuthOnly"}}}
+{"codex":{"id":4,"result":{"data":[{"name":"open_motion_studio","tools":{"check":{"name":"check"},"still":{"name":"still"},"study_reference":{"name":"study_reference"},"search_motions":{"name":"search_motions"},"use_motion":{"name":"use_motion"},"use_font":{"name":"use_font"},"search_media":{"name":"search_media"},"use_media":{"name":"use_media"},"ask_person":{"name":"ask_person"},"list_voices":{"name":"list_voices"},"voice_lines":{"name":"voice_lines"}},"resources":[],"resourceTemplates":[],"authStatus":"unsupported"}],"nextCursor":null}}}
+{"studio":{"id":5,"method":"turn/start","params":{"threadId":"thr_1","input":[{"type":"text","text":"Make the title bigger","text_elements":[]}],"model":"gpt-6.1-sol","effort":"high"}}}
+{"codex":{"id":5,"result":{"turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"codex":{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
+{"codex":{"method":"item/started","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"reasoning","id":"rs_1","summary":[],"content":[]}}}}
+{"codex":{"method":"item/completed","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"reasoning","id":"rs_1","summary":[],"content":[]}}}}
+{"codex":{"method":"item/started","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"agentMessage","id":"msg_1","text":""}}}}
+{"codex":{"method":"item/agentMessage/delta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"msg_1","delta":"Reading "}}}
+{"codex":{"method":"item/agentMessage/delta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"msg_1","delta":"the film."}}}
+{"codex":{"method":"item/completed","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"agentMessage","id":"msg_1","text":"Reading the film."}}}}
+{"codex":{"method":"thread/tokenUsage/updated","params":{"threadId":"thr_1","turnId":"turn_1","tokenUsage":{"total":{"totalTokens":16838,"inputTokens":16784,"cachedInputTokens":0,"outputTokens":54,"reasoningOutputTokens":0},"last":{"totalTokens":16838,"inputTokens":16784,"cachedInputTokens":0,"outputTokens":54,"reasoningOutputTokens":0},"modelContextWindow":272000}}}}
+{"codex":{"method":"item/started","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"commandExecution","id":"call_1","command":"/bin/bash -lc 'rg -n Title film.tsx'","cwd":"/project","processId":null,"status":"inProgress","commandActions":[{"type":"search","command":"rg -n Title film.tsx","query":"Title","path":"film.tsx"}],"aggregatedOutput":null,"exitCode":null,"durationMs":null}}}}
+{"codex":{"method":"item/commandExecution/outputDelta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"call_1","delta":"12:  <Title size={48} />\n"}}}
+{"codex":{"method":"item/completed","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"commandExecution","id":"call_1","command":"/bin/bash -lc 'rg -n Title film.tsx'","cwd":"/project","processId":null,"status":"completed","commandActions":[],"aggregatedOutput":"12:  <Title size={48} />\n","exitCode":0,"durationMs":31}}}}
+{"codex":{"method":"item/started","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"fileChange","id":"call_2","changes":[{"path":"/project/film.tsx","kind":{"type":"update","move_path":null},"diff":"@@ -12 +12 @@\n-  <Title size={48} />\n+  <Title size={64} />\n"}],"status":"inProgress"}}}}
+{"codex":{"method":"item/completed","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"fileChange","id":"call_2","changes":[{"path":"/project/film.tsx","kind":{"type":"update","move_path":null},"diff":"@@ -12 +12 @@\n-  <Title size={48} />\n+  <Title size={64} />\n"}],"status":"completed"}}}}
+{"codex":{"method":"item/started","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"agentMessage","id":"msg_2","text":""}}}}
+{"codex":{"method":"item/agentMessage/delta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"msg_2","delta":"The title is 64 now."}}}
+{"codex":{"method":"item/completed","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"agentMessage","id":"msg_2","text":"The title is 64 now."}}}}
+{"codex":{"method":"thread/tokenUsage/updated","params":{"threadId":"thr_1","turnId":"turn_1","tokenUsage":{"total":{"totalTokens":33735,"inputTokens":33650,"cachedInputTokens":16640,"outputTokens":85,"reasoningOutputTokens":6},"last":{"totalTokens":16897,"inputTokens":16866,"cachedInputTokens":16640,"outputTokens":31,"reasoningOutputTokens":6},"modelContextWindow":272000}}}}
+{"codex":{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"completed","error":null}}}}

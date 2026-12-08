@@ -1,13 +1,15 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import type { AgentEvent } from '../../../shared/api';
+import type { AgentEvent, Approval, ApprovalAnswer } from '../../../shared/api';
 import { CLAUDE_DENIED, CLAUDE_TOOLS, ClaudeSession, claudeApproval, claudeArgs, resultNotice, translateClaude, type ClaudeReading } from '../claude';
 import type { Place } from '../codex';
 import { claudeEnv, launchesOf } from '../harness';
 import { agentPlugin } from '../../plugins/registry';
 import { AGENTS_MD_BYTES, filmSkill, skillWithProject } from '../../film/film';
+import { type StudioMcp, startStudioMcp } from '../studio-mcp';
+import type { ToolContext } from '../tools';
 
 vi.mock('electron', () => ({}));
 
@@ -263,5 +265,191 @@ describe('what Claude Code asks leave for (ADR 0038)', () => {
     expect(claudeApproval({ tool_name: 'mcp__open_motion_studio__check', input: {} }, place)).toMatchObject({ answer: { behavior: 'allow' } });
     expect(claudeApproval({ tool_name: 'mcp__exa__search', input: {} }, place, ['exa'])).toMatchObject({ answer: { behavior: 'allow' } });
     expect('ask' in claudeApproval({ tool_name: 'WebFetch', input: { url: 'https://x' } }, place)).toBe(true);
+  });
+});
+
+/**
+ * Claude Code driven through recorded transcripts (fixtures/claude-*.jsonl, replayed by replay-claude.mjs): the
+ * Studio's real session, its real MCP server and permission path, wired as workspace.ts wires them for a turn.
+ */
+describe('Claude Code, replayed from its transcripts', () => {
+  const fixtures = join(__dirname, 'fixtures');
+  const place = (path: string): Place => (path.startsWith('/project/.oms/') ? 'protected' : path.startsWith('/project/') ? 'project' : 'outside');
+  const tools = { dir: '/project' } as ToolContext;
+  type Logged = { studio?: unknown; call?: string; status?: number; response?: unknown; signal?: string };
+  type Step = { studio?: unknown; call?: string; request?: unknown; response?: unknown };
+
+  /** One recorded transcript, played against a ClaudeSession; the person answers each card from `choices`. */
+  async function replay(name: string, choices: ApprovalAnswer[] = []) {
+    const dir = await mkdtemp(join(tmpdir(), 'oms-claude-replay-'));
+    const log = join(dir, 'log.jsonl');
+    await writeFile(log, '');
+    const transcript = join(fixtures, `${name}.jsonl`);
+    const steps = (await readFile(transcript, 'utf8'))
+      .split('\n')
+      .filter((line) => line.trim() && !line.startsWith('//'))
+      .map((line) => JSON.parse(line) as Step);
+    const events: AgentEvent[] = [];
+    const emit = (event: AgentEvent) => events.push(event);
+    let cards = 0;
+    // As workspace.ts answers Claude Code's permission tool: at once, or on a card through the running turn's asker.
+    const server: StudioMcp = await startStudioMcp(tools, '1.0.0', undefined, async (asked) => {
+      const decided = claudeApproval(asked, place);
+      if (!('ask' in decided)) return decided.answer;
+      const approval: Approval = { id: `card-${++cards}`, ...decided.ask };
+      emit({ type: 'approval', approval });
+      const choice = choices.shift()!;
+      emit({ type: 'approval-done', id: approval.id, answer: choice });
+      return decided.answer(choice);
+    });
+    const args = claudeArgs('THE SKILL', server.url, { id: 'c0ffee00-0000-4000-8000-000000000001', resume: false }, DEFAULTS);
+    const session = new ClaudeSession({ command: process.execPath, prefix: [join(fixtures, 'replay-claude.mjs'), transcript, log] }, dir, args);
+    const logged = async () =>
+      (await readFile(log, 'utf8'))
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as Logged);
+    const close = async () => {
+      session.close();
+      await session.ended;
+      server.close();
+      await rm(dir, { recursive: true, force: true });
+    };
+    return { session, events, emit, steps, logged, close };
+  }
+
+  /** What the Studio sent and answered, by the log, is what the transcript recorded, in its order. */
+  function expectTheStudiosSide(steps: Step[], logged: Logged[]) {
+    const recorded = steps.flatMap((step): Logged[] =>
+      step.studio ? [{ studio: step.studio }] : step.call ? [{ call: step.call, status: 200, response: step.response }] : [],
+    );
+    expect(logged.filter((entry) => !entry.signal)).toEqual(recorded);
+  }
+
+  const run = (text: string) => [{ type: 'text' as const, text }];
+
+  it('plays a plain turn: its text, a tool call and its result, and the turn’s account', async () => {
+    const played = await replay('claude-plain-turn');
+    try {
+      const outcome = await played.session.turn(run('Make the title bigger.'), played.emit, new AbortController().signal);
+      expect(outcome).toEqual({
+        ok: true,
+        notice: undefined,
+        spent: { tokens: { input: 12, cacheRead: 14336, cacheWrite: 2048, output: 210, reasoning: 0 }, calls: 2, model: 'claude-sonnet-5-5', costUsd: 0.0342 },
+      });
+      expect(played.events).toEqual([
+        { type: 'phase', phase: 'thinking' },
+        { type: 'text', text: "I'll make " },
+        { type: 'text', text: 'the title bigger.' },
+        { type: 'phase', phase: 'editing' },
+        { type: 'tool', id: 'toolu_01', name: 'edit_file', summary: 'Editing /project/film.tsx', at: undefined },
+        {
+          type: 'tool-result',
+          id: 'toolu_01',
+          ok: true,
+          text: "The file /project/film.tsx has been updated. Here's the result of running `cat -n` on a snippet of the edited file:\n    12\t<Title fontSize={96}>",
+        },
+        { type: 'text', text: '\n\n' },
+        { type: 'text', text: 'Done: the title ' },
+        { type: 'text', text: 'is 96 px now.' },
+      ]);
+      // The person's message as one stream-json line, and the edit in the project let through without a card.
+      expectTheStudiosSide(played.steps, await played.logged());
+    } finally {
+      await played.close();
+    }
+  });
+
+  it('plays a question with text after it: the question keeps its ask, and the turn ends well', async () => {
+    const played = await replay('claude-question');
+    try {
+      const outcome = await played.session.turn(run('Make an intro for the launch.'), played.emit, new AbortController().signal);
+      expect(outcome).toMatchObject({ ok: true, notice: undefined, spent: { calls: 2, costUsd: 0.0121 } });
+      const shown = 'The question is shown to the person. Their answer comes as their next message; end your turn now.';
+      expect(played.events).toEqual([
+        { type: 'phase', phase: 'thinking' },
+        { type: 'text', text: 'Before I start: ' },
+        { type: 'phase', phase: 'reviewing' },
+        { type: 'tool', id: 'toolu_01', name: 'ask_person', summary: 'Asking you', at: undefined, ask: { question: 'Calm or bold?', options: ['Calm', 'Bold'] } },
+        { type: 'tool-result', id: 'toolu_01', ok: true, text: shown },
+        { type: 'text', text: '\n\n' },
+        { type: 'text', text: "I'll wait for " },
+        { type: 'text', text: 'your answer.' },
+      ]);
+      expect(played.events.some((e) => e.type === 'approval')).toBe(false);
+      expectTheStudiosSide(played.steps, await played.logged());
+    } finally {
+      await played.close();
+    }
+  });
+
+  it('plays an approval allowed once and one denied, each on a card offering once or deny', async () => {
+    const played = await replay('claude-approvals', ['once', 'deny']);
+    try {
+      const outcome = await played.session.turn(run('Save the notes to my home folder, then build.'), played.emit, new AbortController().signal);
+      expect(outcome).toMatchObject({ ok: true, notice: undefined, spent: { calls: 3 } });
+      const cards = played.events.filter((e) => e.type === 'approval' || e.type === 'approval-done');
+      expect(cards).toEqual([
+        { type: 'approval', approval: { id: 'card-1', title: 'Claude Code asks to change a file outside the project', detail: '/home/me/notes.md', choices: ['once', 'deny'] } },
+        { type: 'approval-done', id: 'card-1', answer: 'once' },
+        {
+          type: 'approval',
+          approval: { id: 'card-2', title: 'Claude Code asks to run a command outside its sandbox', detail: 'npm run build\n# Build the project', choices: ['once', 'deny'] },
+        },
+        { type: 'approval-done', id: 'card-2', answer: 'deny' },
+      ]);
+      // Each card is answered before Claude Code writes its tool's result.
+      const at = (match: (e: AgentEvent) => boolean) => played.events.findIndex(match);
+      expect(at((e) => e.type === 'approval-done' && e.id === 'card-1')).toBeLessThan(at((e) => e.type === 'tool-result' && e.id === 'toolu_01'));
+      expect(at((e) => e.type === 'approval-done' && e.id === 'card-2')).toBeLessThan(at((e) => e.type === 'tool-result' && e.id === 'toolu_02'));
+      expect(played.events.filter((e) => e.type !== 'approval' && e.type !== 'approval-done')).toEqual([
+        { type: 'phase', phase: 'thinking' },
+        { type: 'phase', phase: 'editing' },
+        { type: 'tool', id: 'toolu_01', name: 'write_file', summary: 'Writing /home/me/notes.md', at: undefined },
+        { type: 'tool-result', id: 'toolu_01', ok: true, text: 'File created successfully at: /home/me/notes.md' },
+        { type: 'phase', phase: 'reviewing' },
+        { type: 'tool', id: 'toolu_02', name: 'run_command', summary: 'Running npm run build', at: undefined },
+        { type: 'tool-result', id: 'toolu_02', ok: false, text: CLAUDE_DENIED },
+        { type: 'text', text: 'I saved the notes; ' },
+        { type: 'text', text: 'the build was not allowed.' },
+      ]);
+      // Claude Code got `allow` with its input for "once", and `deny` with the Studio's words for "deny".
+      expectTheStudiosSide(played.steps, await played.logged());
+      // "session" is never offered to Claude Code; were it answered, it would allow this one call, and the same call is asked again.
+      const write = { tool_name: 'Write', input: { file_path: '/home/me/notes.md', content: '# Launch film\n' } };
+      const decided = claudeApproval(write, place);
+      if (!('ask' in decided)) throw new Error('Not asked.');
+      expect(decided.answer('session')).toEqual({ behavior: 'allow', updatedInput: write.input });
+      expect('ask' in claudeApproval(write, place)).toBe(true);
+    } finally {
+      await played.close();
+    }
+  });
+
+  it('plays Stop while a tool runs: the process is ended, the turn says Stopped., and nothing follows', async () => {
+    const played = await replay('claude-stop');
+    try {
+      const stop = new AbortController();
+      const turn = played.session.turn(run('Run the slow check.'), played.emit, stop.signal);
+      for (let i = 0; i < 200 && !played.events.some((e) => e.type === 'tool'); i++) await new Promise((done) => setTimeout(done, 10));
+      expect(played.events.at(-1)).toEqual({ type: 'tool', id: 'toolu_01', name: 'run_command', summary: 'Running node scripts/slow-check.mjs', at: undefined });
+      stop.abort();
+      // Stopped by the person: not an error, and the turn's account is empty, since no result came.
+      expect(await turn).toEqual({ ok: false, notice: { text: 'Stopped.', error: false }, spent: { tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 }, calls: 0 } });
+      const seen = played.events.length;
+      await played.session.ended;
+      await new Promise((done) => setTimeout(done, 50));
+      expect(played.events).toHaveLength(seen);
+      expect(played.events.some((e) => e.type === 'tool-result')).toBe(false);
+      // The Studio sent the message and then nothing on stdin: it ends the process with a signal.
+      const logged = await played.logged();
+      // On Windows, kill() ends the process at once and runs no signal handler, so the stand-in cannot log it there.
+      if (process.platform !== 'win32') expect(logged.at(-1)).toEqual({ signal: 'SIGTERM' });
+      expectTheStudiosSide(played.steps, logged);
+      // The next message is sent to no process: the session is over, and a new one is started for it (workspace.ts).
+      expect(played.session.steer(run('too late'))).toBe(false);
+    } finally {
+      await played.close();
+    }
   });
 });

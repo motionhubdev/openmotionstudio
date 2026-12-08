@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import type { AgentModel } from '../../../shared/api';
+import type { AgentEvent, AgentModel, Approval } from '../../../shared/api';
 import {
   ISOLATION,
   STUDIO_SERVER,
@@ -15,8 +15,11 @@ import {
   startCodex,
   translate,
   turnEnd,
+  type AppServer,
+  type Place,
   type Reading,
 } from '../codex';
+import { NO_TOKENS } from '../../usage';
 import { agentEnv, atLeast, launchesOf, versionOf } from '../harness';
 import { agentPlugin } from '../../plugins/registry';
 import { STUDIO_TOOLS } from '../studio-mcp';
@@ -305,5 +308,165 @@ describe('the model a Codex turn runs on', () => {
       { id: 'sol', name: 'Sol', efforts: ['low'] },
       { id: 'astra', name: 'Astra', efforts: ['high'], effort: 'high' },
     ]);
+  });
+});
+
+describe('Codex turns replayed from recorded protocol lines', () => {
+  type Answer = 'once' | 'session' | 'deny';
+  /** The stand-in Codex replaying `fixtures/codex-<name>.jsonl`, started as the Studio starts Codex. */
+  const replay = (name: string) =>
+    startCodex({ command: process.execPath, prefix: [join(__dirname, 'fixtures', 'fake-codex.mjs'), join(__dirname, 'fixtures', `codex-${name}.jsonl`)] }, __dirname, '0.0.0');
+  /** What the Studio sent the stand-in, and how many transcript lines it left unplayed. */
+  const received = (server: AppServer) => server.request<{ received: Record<string, unknown>[]; left: number }>('fixture/received');
+  /** Where a path is, as the Studio's placeIn tells it for a project at /project. */
+  const place = (path: string): Place => (path.startsWith('/project/motions/@') ? 'protected' : path.startsWith('/project/') ? 'project' : 'outside');
+  /** The panel's events, with each card shown as the Studio's asker shows it, answered from `answers` in turn. */
+  const panel = (answers: Answer[] = []) => {
+    const events: AgentEvent[] = [];
+    const cards: Omit<Approval, 'id'>[] = [];
+    const emit = (event: AgentEvent) => events.push(event);
+    const ask = async (approval: Omit<Approval, 'id'>) => {
+      cards.push(approval);
+      emit({ type: 'approval', approval: { id: `card-${cards.length}`, ...approval } });
+      const answer = answers.shift();
+      if (!answer) throw new Error('A card nobody expected.');
+      return answer;
+    };
+    return { events, cards, emit, ask };
+  };
+
+  it('a plain turn: words, a command and a file change, and what the turn took', async () => {
+    const server = await replay('plain-turn');
+    try {
+      const thread = await openThread(server, '/project', "The film's skill.", 'http://127.0.0.1:5/mcp/x');
+      expect(thread).toBe('thr_1');
+      const { events, emit, ask } = panel();
+      const outcome = await codexTurn(server, thread, codexInput([{ type: 'text', text: 'Make the title bigger' }]), { model: 'gpt-6.1-sol', effort: 'high' }, emit, new AbortController().signal, ask, place);
+      expect(events).toEqual([
+        { type: 'phase', phase: 'thinking' },
+        { type: 'phase', phase: 'thinking' },
+        { type: 'text', text: 'Reading ' },
+        { type: 'text', text: 'the film.' },
+        { type: 'phase', phase: 'reviewing' },
+        { type: 'tool', id: 'call_1', name: 'shell', summary: "Running /bin/bash -lc 'rg -n Title film.tsx'", command: "/bin/bash -lc 'rg -n Title film.tsx'" },
+        { type: 'tool-result', id: 'call_1', ok: true, text: '12:  <Title size={48} />\n' },
+        { type: 'phase', phase: 'editing' },
+        { type: 'tool', id: 'call_2', name: 'edit_file', summary: 'Editing /project/film.tsx' },
+        { type: 'tool-result', id: 'call_2', ok: true, text: 'update /project/film.tsx' },
+        { type: 'text', text: '\n\n' },
+        { type: 'text', text: 'The title is 64 now.' },
+      ]);
+      expect(outcome).toEqual({
+        ok: true,
+        notice: undefined,
+        spent: { tokens: { input: 17010, cacheRead: 16640, cacheWrite: 0, output: 85, reasoning: 6 }, calls: 2, model: 'gpt-6.1-sol' },
+      });
+      const { received: sent, left } = await received(server);
+      expect(left).toBe(0);
+      expect(sent.map((m) => m.method)).toEqual(['initialize', 'initialized', 'config/read', 'thread/start', 'mcpServerStatus/list', 'turn/start']);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('a question with words after it: the question keeps its card and the turn ends ok', async () => {
+    const server = await replay('question');
+    try {
+      const { events, cards, emit, ask } = panel();
+      const outcome = await codexTurn(server, 'thr_1', codexInput([{ type: 'text', text: 'Restyle the title' }]), { model: 'gpt-6.1-sol' }, emit, new AbortController().signal, ask, place);
+      expect(events).toEqual([
+        { type: 'phase', phase: 'thinking' },
+        { type: 'text', text: 'Two directions fit this film.' },
+        { type: 'phase', phase: 'reviewing' },
+        { type: 'tool', id: 'call_1', name: 'ask_person', summary: 'Asking you', at: undefined, ask: { question: 'Calm or bold?', options: ['Calm', 'Bold'] } },
+        {
+          type: 'tool-result',
+          id: 'call_1',
+          ok: true,
+          text: 'The question is shown to the person. Their answer comes as their next message; end your turn now.',
+        },
+        { type: 'text', text: '\n\n' },
+        { type: 'text', text: 'I will wait for your answer.' },
+      ]);
+      // Codex's leave to call the Studio's own tool is granted without a card.
+      expect(cards).toEqual([]);
+      expect(outcome).toEqual({ ok: true, notice: undefined, spent: { tokens: NO_TOKENS, calls: 0, model: 'gpt-6.1-sol' } });
+      const { received: sent, left } = await received(server);
+      expect(left).toBe(0);
+      expect(sent.at(-1)).toEqual({ id: 0, result: { action: 'accept', content: {}, _meta: null } });
+    } finally {
+      server.close();
+    }
+  });
+
+  it('approvals: a command allowed once and one denied, a file change outside allowed for the session, a protected one declined unasked', async () => {
+    const server = await replay('approvals');
+    try {
+      const { events, cards, emit, ask } = panel(['once', 'deny', 'session']);
+      const outcome = await codexTurn(server, 'thr_1', codexInput([{ type: 'text', text: 'Add GSAP and the brand styles' }]), { model: 'gpt-6.1-sol' }, emit, new AbortController().signal, ask, place);
+      expect(cards).toEqual([
+        { title: 'Codex asks to run a command', detail: 'npm install gsap', reason: 'Install gsap from the npm registry' },
+        { title: 'Codex asks to run a command', detail: 'rm -rf ~/.cache/fonts' },
+        { title: 'Codex asks to change files outside the project', detail: '/shared/brand.css', reason: 'Shared brand styles' },
+      ]);
+      expect(events).toEqual([
+        { type: 'phase', phase: 'thinking' },
+        { type: 'phase', phase: 'reviewing' },
+        { type: 'tool', id: 'call_1', name: 'shell', summary: 'Running npm install gsap', command: 'npm install gsap' },
+        { type: 'approval', approval: { id: 'card-1', ...cards[0] } },
+        { type: 'tool-result', id: 'call_1', ok: true, text: 'added 1 package\n' },
+        { type: 'phase', phase: 'reviewing' },
+        { type: 'tool', id: 'call_2', name: 'shell', summary: 'Running rm -rf ~/.cache/fonts', command: 'rm -rf ~/.cache/fonts' },
+        { type: 'approval', approval: { id: 'card-2', ...cards[1] } },
+        { type: 'tool-result', id: 'call_2', ok: false, text: 'Declined.' },
+        { type: 'phase', phase: 'editing' },
+        { type: 'tool', id: 'call_3', name: 'edit_file', summary: 'Editing /shared/brand.css' },
+        { type: 'approval', approval: { id: 'card-3', ...cards[2] } },
+        { type: 'tool-result', id: 'call_3', ok: true, text: 'update /shared/brand.css' },
+        { type: 'phase', phase: 'editing' },
+        { type: 'tool', id: 'call_4', name: 'edit_file', summary: 'Editing /project/motions/@hub/look/tokens.json' },
+        { type: 'tool-result', id: 'call_4', ok: false, text: 'update /project/motions/@hub/look/tokens.json' },
+      ]);
+      expect(outcome).toMatchObject({ ok: true, notice: undefined });
+      const { received: sent, left } = await received(server);
+      expect(left).toBe(0);
+      expect(sent.filter((m) => m.result)).toEqual([
+        { id: 0, result: { decision: 'accept' } },
+        { id: 1, result: { decision: 'decline' } },
+        { id: 2, result: { decision: 'acceptForSession' } },
+        { id: 3, result: { decision: 'decline' } },
+      ]);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('Stop mid-command: interrupts the turn, says Stopped. and lets nothing through after the end', async () => {
+    const server = await replay('stop');
+    try {
+      const { events, emit: show, ask } = panel();
+      const stop = new AbortController();
+      // The person presses Stop as the command shows in the panel: a moment later, as Stop comes over IPC. (Aborted
+      // within emit itself, the Studio sends turn/interrupt twice: once from the abort, again after turn/start's answer.)
+      const emit = (event: AgentEvent) => {
+        show(event);
+        if (event.type === 'tool') setTimeout(() => stop.abort());
+      };
+      const outcome = await codexTurn(server, 'thr_1', codexInput([{ type: 'text', text: 'Render a test frame' }]), { model: 'gpt-6.1-sol' }, emit, stop.signal, ask, place);
+      expect(outcome).toEqual({ ok: false, notice: { text: 'Stopped.', error: false }, spent: { tokens: NO_TOKENS, calls: 0, model: 'gpt-6.1-sol' } });
+      const ended = [...events];
+      expect(ended).toEqual([
+        { type: 'phase', phase: 'thinking' },
+        { type: 'phase', phase: 'reviewing' },
+        { type: 'tool', id: 'call_1', name: 'shell', summary: 'Running sleep 30', command: 'sleep 30' },
+      ]);
+      // The transcript's late delta has been written once this answers.
+      const { received: sent, left } = await received(server);
+      expect(left).toBe(0);
+      expect(sent.at(-1)).toEqual({ id: 3, method: 'turn/interrupt', params: { threadId: 'thr_1', turnId: 'turn_1' } });
+      expect(events).toEqual(ended);
+    } finally {
+      server.close();
+    }
   });
 });

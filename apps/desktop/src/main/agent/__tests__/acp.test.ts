@@ -1,8 +1,12 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { AgentEvent, Approval } from '../../../shared/api';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AgentEvent, Approval, ApprovalAnswer } from '../../../shared/api';
+import { NO_TOKENS } from '../../usage';
+import { Refused } from '../rpc';
+import { projectPath } from '../tools';
 import { AcpAgent, type AcpReading, agentCommand, choosingOf, permissionFor, relayedTool, showWaiting, studioTool, translateAcp } from '../acp';
 import type { Place } from '../codex';
 import { trustedFolder } from '../harness';
@@ -232,6 +236,227 @@ describe('an ACP agent driven over its stdio', () => {
     const hanging = turn('hang', 'once', stop.signal);
     setTimeout(() => stop.abort(), 50);
     expect((await hanging).result).toMatchObject({ ok: false, notice: { text: 'Stopped.', error: false } });
+  });
+});
+
+/** A transcript's lines, its comments left out (fixtures/acp/, played by fake-acp.mjs's `replay`). */
+const transcript = (name: string): { agent?: object; studio?: object; wait?: number }[] =>
+  readFileSync(join(__dirname, 'fixtures', 'acp', `${name}.jsonl`), 'utf8')
+    .split('\n')
+    .filter((l) => l.trim() && !l.trimStart().startsWith('//'))
+    .map((l) => JSON.parse(l));
+
+/** A transcript's value with its placeholders filled, as fake-acp.mjs fills them. */
+const fill = (value: unknown, given: { session: string; cwd: string }): unknown =>
+  typeof value === 'string'
+    ? value.replaceAll('$session', given.session).replaceAll('$cwd', given.cwd)
+    : Array.isArray(value)
+      ? value.map((v) => fill(v, given))
+      : value && typeof value === 'object'
+        ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, given)]))
+        : value;
+
+describe('an ACP agent through recorded transcripts', () => {
+  let dir: string;
+  let log: string;
+  let agent: AcpAgent;
+  const written: string[] = [];
+  /** Where a path is, as workspace.ts's placeIn says: the project's writable files, its protected ones, or outside. */
+  const place = (path: string) => {
+    const inside = relative(dir, resolve(dir, path));
+    if (!inside || inside.startsWith('..')) return 'outside' as const;
+    try {
+      projectPath(dir, inside, true);
+      return 'project' as const;
+    } catch {
+      return 'protected' as const;
+    }
+  };
+
+  const start = async (plugin = kimi()) => {
+    agent = await AcpAgent.start(plugin, { command: process.execPath, prefix: [join(__dirname, 'fixtures', 'fake-acp.mjs')] }, dir, '0.0.0', {
+      // As workspace.ts's agentFiles: reads in the project, writes to its writable files, a refusal as -32602.
+      read: async (path) => {
+        if (place(path) === 'outside') throw new Refused(`The Studio reads only files in the project, not ${path}.`, -32602);
+        return readFile(resolve(dir, path), 'utf8');
+      },
+      write: async (path, content) => {
+        const where = place(path);
+        if (where !== 'project') throw new Refused(where === 'outside' ? `The Studio writes only files in the project, not ${path}.` : `${path} is one the agent may not change.`, -32602);
+        written.push(path);
+        await writeFile(resolve(dir, path), content);
+      },
+    });
+    await agent.open(dir, 'SKILL TEXT', 'http://127.0.0.1:1/mcp');
+  };
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'oms-acp-replay-'));
+    await writeFile(join(dir, 'film.tsx'), 'export default () => null;\n');
+    await mkdir(join(dir, 'motions', '@acme', 'title'), { recursive: true });
+    log = join(dir, '..', `${relative(tmpdir(), dir)}.log`);
+    await writeFile(log, '');
+    process.env.FAKE_ACP_LOG = log;
+    written.length = 0;
+  });
+  afterEach(async () => {
+    delete process.env.FAKE_ACP_LOG;
+    agent?.close();
+    await agent?.rpc.ended;
+    await rm(dir, { recursive: true, force: true });
+    await rm(log, { force: true });
+  });
+
+  /** Plays a transcript as one turn, answering every card with `answer`; `stopAt` aborts once that event is shown. */
+  const replay = async (name: string, answer: ApprovalAnswer = 'once', stopAt?: (event: AgentEvent) => boolean) => {
+    const events: AgentEvent[] = [];
+    const asked: Omit<Approval, 'id'>[] = [];
+    const stop = new AbortController();
+    const result = await agent.turn(
+      [{ type: 'text', text: `replay ${name}` }],
+      (event) => {
+        events.push(event);
+        if (stopAt?.(event)) stop.abort();
+      },
+      stop.signal,
+      async (approval) => (asked.push(approval), answer),
+      place,
+    );
+    // What the Studio sent from this turn's prompt on, against what the transcript says it sends.
+    const lines = readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { method?: string });
+    const sent = lines.slice(lines.findLastIndex((m) => m.method === 'session/prompt'));
+    const expected = transcript(name).flatMap((l) => (l.studio ? [fill(l.studio, { session: agent.session!, cwd: dir })] : []));
+    return { result, events, asked, sent, expected };
+  };
+
+  it('plays a plain turn: words around a read through the Studio, and the turn’s end', async () => {
+    await start();
+    const { result, events, asked, sent, expected } = await replay('plain-turn');
+    expect(events).toEqual([
+      { type: 'phase', phase: 'thinking' },
+      { type: 'phase', phase: 'thinking' },
+      { type: 'text', text: "I'll read " },
+      { type: 'text', text: 'the film first.' },
+      { type: 'phase', phase: 'reviewing' },
+      { type: 'tool', id: 'call_1', name: 'read_file', summary: 'Reading film.tsx', at: undefined },
+      { type: 'tool-result', id: 'call_1', ok: true, text: 'export default () => null;' },
+      { type: 'text', text: '\n\nIt draws nothing yet.' },
+    ]);
+    // The usage the agent reports (usage_update, the prompt answer's usage) is not read today: the turn spends nothing.
+    expect(result).toEqual({ ok: true, notice: undefined, spent: { tokens: NO_TOKENS, calls: 0, model: 'm-1' } });
+    expect(asked).toEqual([]);
+    expect(sent).toMatchObject(expected);
+    expect(sent[0]).toMatchObject({ params: { prompt: [{ type: 'text', text: expect.stringContaining('SKILL TEXT') }, { type: 'text', text: 'replay plain-turn' }] } });
+  });
+
+  it('plays a question put through the Studio’s MCP server, with words after it, and ends the turn well', async () => {
+    await start();
+    const { result, events, asked, sent, expected } = await replay('question');
+    expect(events).toEqual([
+      { type: 'phase', phase: 'thinking' },
+      { type: 'text', text: 'There are two ways to end it.' },
+      { type: 'phase', phase: 'reviewing' },
+      { type: 'tool', id: 'call_2', name: 'ask_person', summary: expect.any(String), at: undefined, ask: { question: 'Which ending?', options: ['Fade out', 'Hard cut'] } },
+      {
+        type: 'tool-result',
+        id: 'call_2',
+        ok: true,
+        text: 'The question is shown to the person. Their answer comes as their next message; end your turn now.',
+      },
+      { type: 'text', text: "\n\nI'll wait for your answer." },
+    ]);
+    expect(result).toMatchObject({ ok: true, notice: undefined });
+    // The Studio's own tool is allowed without a card.
+    expect(asked).toEqual([]);
+    expect(sent).toMatchObject(expected);
+  });
+
+  const command = { title: 'Kimi Code asks to run a command', detail: 'Shell: ls motions' };
+  const commandEvents = [
+    { type: 'phase', phase: 'thinking' },
+    { type: 'phase', phase: 'reviewing' },
+    { type: 'tool', id: 'call_3', name: 'run_command', summary: 'Running Shell: ls motions', at: undefined },
+    { type: 'tool-result', id: 'call_3', ok: true, text: '@acme' },
+    { type: 'text', text: 'One scope: @acme.' },
+  ];
+
+  it('plays a command allowed once: a card, and the agent’s allow_once option', async () => {
+    await start();
+    const { result, events, asked, sent, expected } = await replay('approval-once', 'once');
+    expect(asked).toEqual([command]);
+    expect(events).toEqual(commandEvents);
+    expect(result).toMatchObject({ ok: true, notice: undefined });
+    expect(sent).toMatchObject(expected);
+    expect(sent[1]).toMatchObject({ result: { outcome: { outcome: 'selected', optionId: 'approve' } } });
+  });
+
+  it('plays a command allowed for the session: the agent’s allow_always option, where the plugin offers it', async () => {
+    await start();
+    const { asked, events, sent, expected } = await replay('approval-session', 'session');
+    expect(asked).toEqual([command]);
+    expect(events).toEqual(commandEvents);
+    expect(sent).toMatchObject(expected);
+    expect(sent[1]).toMatchObject({ result: { outcome: { outcome: 'selected', optionId: 'approve_for_session' } } });
+  });
+
+  it('answers “for this session” as once where the plugin does not keep it for the session alone', async () => {
+    await start(antigravity());
+    const { asked, sent, expected } = await replay('approval-once', 'session');
+    expect(asked).toEqual([{ title: 'Antigravity CLI asks to run a command', detail: 'Shell: ls motions', choices: ['once', 'deny'] }]);
+    expect(sent).toMatchObject(expected);
+  });
+
+  it('plays a command denied, and refuses a protected write asked and one sent straight to the file service', async () => {
+    await start();
+    const { result, events, asked, sent, expected } = await replay('approval-denied', 'deny');
+    // One card: the protected write asked leave too, and was refused without one.
+    expect(asked).toEqual([{ title: 'Kimi Code asks to run a command', detail: 'Shell: ls motions' }]);
+    expect(events).toEqual([
+      { type: 'phase', phase: 'thinking' },
+      { type: 'phase', phase: 'reviewing' },
+      { type: 'tool', id: 'call_4', name: 'run_command', summary: 'Running Shell: ls motions', at: undefined },
+      { type: 'tool-result', id: 'call_4', ok: false, text: 'Rejected by the user.' },
+      { type: 'phase', phase: 'editing' },
+      { type: 'tool', id: 'call_5', name: 'edit_file', summary: `Editing ${dir}/motions/@acme/title/MOTION.md`, at: undefined },
+      { type: 'tool-result', id: 'call_5', ok: false, text: '' },
+      { type: 'phase', phase: 'editing' },
+      { type: 'tool', id: 'call_6', name: 'edit_file', summary: 'Editing motions/@acme/title/index.tsx', at: undefined },
+      { type: 'tool-result', id: 'call_6', ok: false, text: 'The write was refused.' },
+      { type: 'text', text: 'I may not change that motion.' },
+    ]);
+    expect(result).toMatchObject({ ok: true, notice: undefined });
+    expect(sent).toMatchObject(expected);
+    expect(sent.slice(1)).toMatchObject([
+      { result: { outcome: { outcome: 'selected', optionId: 'reject' } } },
+      { result: { outcome: { outcome: 'selected', optionId: 'reject' } } },
+      { error: { code: -32602, message: expect.stringContaining('may not change') } },
+    ]);
+    expect(written).toEqual([]);
+    await expect(readFile(join(dir, 'motions', '@acme', 'title', 'index.tsx'), 'utf8')).rejects.toThrow();
+  });
+
+  it('plays a stop while a tool runs: session/cancel, a quiet “Stopped.”, and nothing shown after the end', async () => {
+    await start();
+    const { result, events, sent, expected } = await replay('stop-mid-tool', 'once', (e) => e.type === 'tool' && e.id === 'call_7');
+    expect(result).toEqual({ ok: false, notice: { text: 'Stopped.', error: false }, spent: { tokens: NO_TOKENS, calls: 0, model: 'm-1' } });
+    const shown = events.length;
+    // The agent writes once more after its answer; the Studio no longer listens.
+    await new Promise((done) => setTimeout(done, 200));
+    expect(events.length).toBe(shown);
+    expect(events).toEqual([
+      { type: 'phase', phase: 'thinking' },
+      { type: 'text', text: 'Looking for scenes.' },
+      { type: 'phase', phase: 'reviewing' },
+      { type: 'tool', id: 'call_7', name: 'list_files', summary: 'Searching for Glob: **/*.tsx', at: undefined },
+      { type: 'tool-result', id: 'call_7', ok: false, text: '' },
+    ]);
+    // One session/cancel and nothing else; the agent answered in time, so it is not ended.
+    expect(sent).toMatchObject(expected);
+    expect(sent).toHaveLength(2);
+    let ended = false;
+    void agent.rpc.ended.then(() => (ended = true));
+    await new Promise((done) => setTimeout(done, 50));
+    expect(ended).toBe(false);
   });
 });
 
