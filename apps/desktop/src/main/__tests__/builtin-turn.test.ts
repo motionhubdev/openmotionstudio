@@ -2,7 +2,10 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CHANNELS, EVENTS, type AgentEvent, type ChatItem } from '../../shared/api';
+import { CHANNELS, EVENTS, type AgentEvent, type ChatItem, openQuestion } from '../../shared/api';
+import { BuiltInAdapter } from '../agent/builtin';
+import { CodexAdapter } from '../agent/codex';
+import { ProjectHistory } from '../history';
 import type { Message, MessageParam } from '../agent/model';
 import { createWorkspace } from '../workspace';
 import { projectAt } from '../project';
@@ -16,7 +19,11 @@ const mocks = vi.hoisted(() => ({
   calling: null as null | ((messages: MessageParam[]) => Promise<Message>),
   /** The threads Codex was opened on, and what it says in a turn. */
   opened: [] as (string | undefined)[],
+  /** The handoff each new Codex thread was given, or null for none. */
+  handoffs: [] as (string | null)[],
   said: 'Codex here.',
+  /** What Codex does in a turn before it answers, where a test sets it. */
+  doing: null as null | ((emit: (event: AgentEvent) => void) => Promise<void>),
 }));
 vi.mock('electron', () => ({
   app: { getPath: () => mocks.root, getVersion: () => '0.0.0' },
@@ -55,12 +62,17 @@ vi.mock('../agent/codex', async (original) => ({
   startCodex: vi.fn(async () => ({ close: vi.fn() })),
   signedIn: vi.fn(async () => true),
   CodexAdapter: class {
-    readonly caps = { steer: false };
-    async open({ thread }: { thread?: string }) {
+    readonly caps = { steer: false, compact: true };
+    async compact() {
+      throw new Error('A new thread is not compacted.');
+    }
+    async open({ thread, handoff }: { thread?: string; handoff?: () => Promise<string> }) {
       mocks.opened.push(thread);
+      if (!thread) mocks.handoffs.push(handoff ? await handoff() : null);
       return thread ?? `thread-${mocks.opened.length}`;
     }
     async turn(_content: unknown, emit: (event: AgentEvent) => void) {
+      await mocks.doing?.(emit);
       emit({ type: 'text', text: mocks.said });
       return { ok: true, spent: { tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 }, calls: 1 } };
     }
@@ -213,6 +225,8 @@ describe('one visible conversation for every agent', () => {
     dir = await mkdtemp(join(mocks.root, 'project-'));
     await writeFile(join(dir, 'film.tsx'), 'export default function Film() { return null; }');
     mocks.opened = [];
+    mocks.handoffs = [];
+    mocks.doing = null;
     // The built-in agent plans, then answers.
     let calls = 0;
     mocks.calling = async () =>
@@ -319,22 +333,74 @@ describe('one visible conversation for every agent', () => {
     expect(await onDisk('native-session.json')).toEqual([]);
   });
 
-  it.each(['built-in', 'codex'])('sets the conversation aside on New conversation with %s, and clears its native session', async (kind) => {
+  it.each(['built-in', 'codex'])('resets %s: every item kept and marked once, its native session, question, approvals and Undo gone', async (kind) => {
+    const workspace = await opened();
+    if (kind !== 'built-in') await call(workspace, CHANNELS.useAgent, kind);
+    // A turn that writes a file (so it can be undone) and ends asking the person a question.
+    const asking: AgentEvent = { type: 'tool', id: 'q1', name: 'ask_person', summary: 'Asking you', ask: { question: 'Which look?', options: ['Calm', 'Bold'] } };
+    if (kind === 'built-in') {
+      let calls = 0;
+      mocks.calling = async () =>
+        ++calls === 1
+          ? reply([{ type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'note.txt', content: 'hi' } }], 'tool_use')
+          : reply([{ type: 'tool_use', id: 'q1', name: 'ask_person', input: { question: 'Which look?', options: ['Calm', 'Bold'] } }], 'tool_use');
+    } else {
+      mocks.doing = async (emit) => {
+        await writeFile(join(dir, 'note.txt'), 'hi');
+        emit(asking);
+        emit({ type: 'tool-result', id: 'q1', ok: true, text: 'Asked.' });
+      };
+    }
+    await call(workspace, CHANNELS.sendMessage, 'Make a film', [], [], 1);
+    const before = await shown(workspace);
+    expect(openQuestion(before)?.id).toBe('q1');
+    // The turn's History entry, which Undo would take back.
+    const [entry] = await new ProjectHistory(dir).list();
+    const close = vi.spyOn(kind === 'built-in' ? BuiltInAdapter.prototype : CodexAdapter.prototype, 'close');
+    await call(workspace, CHANNELS.resetConversation);
+    await call(workspace, CHANNELS.resetConversation);
+    const marker: ChatItem = { kind: 'marker', marker: 'reset', text: 'Started afresh: the agent no longer remembers what is above.' };
+    expect(await shown(workspace)).toEqual([...before, marker]);
+    expect(await onDisk('agent.json')).toEqual({ kind, items: [...before, marker] });
+    expect(await onDisk('native-session.json')).toEqual([]);
+    // The session was closed by the first reset; the second had none to close.
+    expect(close).toHaveBeenCalledTimes(1);
+    close.mockRestore();
+    expect(openQuestion(await shown(workspace))).toBeUndefined();
+    await expect(call(workspace, CHANNELS.undoTurn, entry!.id)).rejects.toThrow('Only the last turn can be undone here');
+  });
+
+  it.each(['built-in', 'codex'])('opens a new session for %s after a reset, with no handoff and no recovered divider', async (kind) => {
     const workspace = await opened();
     if (kind !== 'built-in') await call(workspace, CHANNELS.useAgent, kind);
     await call(workspace, CHANNELS.sendMessage, 'Make a film', [], [], 1);
-    const before = await shown(workspace);
-    await call(workspace, CHANNELS.clearConversation);
-    expect(await shown(workspace)).toEqual([]);
-    expect(await onDisk('agent.json')).toEqual({ kind, items: [] });
-    expect(await onDisk('native-session.json')).toEqual([]);
-    const [archived] = await readdir(join(dir, '.oms', 'conversations'));
-    expect((await onDisk(`conversations/${archived}`)).items).toEqual(before);
-    if (kind !== 'built-in') {
-      await call(workspace, CHANNELS.sendMessage, 'Again', [], [], 1);
-      // The thread of the conversation set aside is not opened again.
-      expect(mocks.opened).toEqual([undefined, undefined]);
+    await call(workspace, CHANNELS.resetConversation);
+    // Compress on the session opened new after it has nothing to compact.
+    expect(await call(workspace, CHANNELS.compactConversation)).toEqual({ ok: true });
+    expect((await shown(workspace)).at(-1)).toEqual({ kind: 'notice', text: 'There is nothing to compact yet.', error: false });
+    await call(workspace, CHANNELS.sendMessage, 'Start again', [], [], 1);
+    if (kind === 'built-in') {
+      expect((await onDisk('native-session.json'))[0]).toEqual({ role: 'user', content: [{ type: 'text', text: 'Start again' }] });
+    } else {
+      // Compress opened the new thread, with nothing handed to it, and the message went on in it.
+      expect(mocks.opened).toEqual([undefined, undefined, 'thread-2']);
+      expect(mocks.handoffs).toEqual([null, null]);
     }
+    expect(kinds(await shown(workspace)).filter((k) => k.startsWith('marker'))).toEqual(
+      [...(kind === 'built-in' ? [] : ['marker:Now talking to Codex.']), 'marker:Started afresh: the agent no longer remembers what is above.'],
+    );
+  });
+
+  it('hands over only the turns after a reset on a switch of agent', async () => {
+    const workspace = await opened();
+    await call(workspace, CHANNELS.sendMessage, 'Make a red film', [], [], 1);
+    await call(workspace, CHANNELS.resetConversation);
+    await call(workspace, CHANNELS.sendMessage, 'Make a blue film', [], [], 1);
+    await call(workspace, CHANNELS.useAgent, 'codex');
+    await call(workspace, CHANNELS.sendMessage, 'Brighter', [], [], 1);
+    expect(mocks.handoffs).toHaveLength(1);
+    expect(mocks.handoffs[0]).toContain('Make a blue film');
+    expect(mocks.handoffs[0]).not.toContain('Make a red film');
   });
 
   it('opens a project of an earlier release with an empty panel and a fresh built-in session, leaving its session.json as it was', async () => {
@@ -348,7 +414,7 @@ describe('one visible conversation for every agent', () => {
     await call(workspace, CHANNELS.sendMessage, 'A new film', [], [], 1);
     expect(sent).toHaveLength(1);
     await call(workspace, CHANNELS.useAgent, 'codex');
-    await call(workspace, CHANNELS.clearConversation);
+    await call(workspace, CHANNELS.resetConversation);
     expect(await readFile(join(dir, '.oms', 'session.json'), 'utf8')).toBe(old);
   });
 });
