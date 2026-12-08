@@ -139,11 +139,8 @@ describe('a Claude Code session', () => {
     ].flatMap((event) => translateClaude(event, reading));
     expect(events).toEqual([
       { type: 'text', text: 'Looking.' },
-      { type: 'phase', phase: 'editing' },
       { type: 'tool', id: 'a', name: 'edit_file', summary: 'Editing film.tsx', at: undefined },
-      { type: 'phase', phase: 'reviewing' },
       { type: 'tool', id: 'b', name: 'still', summary: 'Looking at 2.0 s', at: 2 },
-      { type: 'phase', phase: 'reviewing' },
       { type: 'tool', id: 'c', name: 'ask_person', summary: 'Asking you', at: undefined, ask: { question: 'Calm or bold?', options: ['Calm'] } },
       { type: 'tool-result', id: 'a', ok: true, text: 'Edited.' },
       { type: 'tool-result', id: 'b', ok: true, text: 'At 2 s', image: 'data:image/jpeg;base64,AA' },
@@ -338,10 +335,8 @@ describe('Claude Code, replayed from its transcripts', () => {
         spent: { tokens: { input: 12, cacheRead: 14336, cacheWrite: 2048, output: 210, reasoning: 0 }, calls: 2, model: 'claude-sonnet-5-5', costUsd: 0.0342 },
       });
       expect(played.events).toEqual([
-        { type: 'phase', phase: 'thinking' },
         { type: 'text', text: "I'll make " },
         { type: 'text', text: 'the title bigger.' },
-        { type: 'phase', phase: 'editing' },
         { type: 'tool', id: 'toolu_01', name: 'edit_file', summary: 'Editing /project/film.tsx', at: undefined },
         {
           type: 'tool-result',
@@ -366,7 +361,6 @@ describe('Claude Code, replayed from its transcripts', () => {
       const outcome = await played.session.turn(run('Make the title bigger.'), played.emit, new AbortController().signal);
       expect(outcome).toMatchObject({ ok: true, notice: undefined, spent: { calls: 3, costUsd: 0.1205 } });
       expect(played.events).toEqual([
-        { type: 'phase', phase: 'thinking' },
         {
           type: 'plan',
           plan: {
@@ -406,9 +400,7 @@ describe('Claude Code, replayed from its transcripts', () => {
       expect(outcome).toMatchObject({ ok: true, notice: undefined, spent: { calls: 2, costUsd: 0.0121 } });
       const shown = 'The question is shown to the person. Their answer comes as their next message; end your turn now.';
       expect(played.events).toEqual([
-        { type: 'phase', phase: 'thinking' },
         { type: 'text', text: 'Before I start: ' },
-        { type: 'phase', phase: 'reviewing' },
         { type: 'tool', id: 'toolu_01', name: 'ask_person', summary: 'Asking you', at: undefined, ask: { question: 'Calm or bold?', options: ['Calm', 'Bold'] } },
         { type: 'tool-result', id: 'toolu_01', ok: true, text: shown },
         { type: 'text', text: '\n\n' },
@@ -442,11 +434,8 @@ describe('Claude Code, replayed from its transcripts', () => {
       expect(at((e) => e.type === 'approval-done' && e.id === 'card-1')).toBeLessThan(at((e) => e.type === 'tool-result' && e.id === 'toolu_01'));
       expect(at((e) => e.type === 'approval-done' && e.id === 'card-2')).toBeLessThan(at((e) => e.type === 'tool-result' && e.id === 'toolu_02'));
       expect(played.events.filter((e) => e.type !== 'approval' && e.type !== 'approval-done')).toEqual([
-        { type: 'phase', phase: 'thinking' },
-        { type: 'phase', phase: 'editing' },
         { type: 'tool', id: 'toolu_01', name: 'write_file', summary: 'Writing /home/me/notes.md', at: undefined },
         { type: 'tool-result', id: 'toolu_01', ok: true, text: 'File created successfully at: /home/me/notes.md' },
-        { type: 'phase', phase: 'reviewing' },
         { type: 'tool', id: 'toolu_02', name: 'run_command', summary: 'Running npm run build', at: undefined },
         { type: 'tool-result', id: 'toolu_02', ok: false, text: CLAUDE_DENIED },
         { type: 'text', text: 'I saved the notes; ' },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ChatItem } from '../../../shared/api';
+import { type AgentEvent, type ChatItem, type Plan, applyEvent } from '../../../shared/api';
 import type { FilmInfo } from '../../../shared/preview';
 import { blocks, changeKey, changeLine, failingRun, filmChanges, openQuestion, outcomeOf, turnFacts, turnLine, workedFor } from '../activity';
 
@@ -18,6 +18,38 @@ const tool = (id: string, name: string, summary: string, ok?: boolean): ChatItem
   name,
   summary,
   ...(ok === undefined ? {} : { result: { ok, text: '' } }),
+});
+
+describe('a turn’s plan and the conversation’s dividers', () => {
+  const plan = (revision: number, ...steps: Plan['steps']): AgentEvent => ({ type: 'plan', plan: { steps, revision } });
+  const run = (events: AgentEvent[], from: ChatItem[] = []) => events.reduce(applyEvent, from);
+
+  it('keeps one plan for a turn, its last snapshot, where the turn first reported one', () => {
+    const items = run([
+      { type: 'text', text: 'On it.' },
+      plan(1, { text: 'Draft', status: 'active' }, { text: 'Check', status: 'pending' }),
+      { type: 'tool', id: '1', name: 'edit_file', summary: 'Editing film.tsx' },
+      plan(2, { text: 'Draft', status: 'done' }, { text: 'Check', status: 'active' }),
+      { type: 'end' },
+    ], [{ kind: 'user', text: 'Go', marks: [] }]);
+    expect(items.map((item) => item.kind)).toEqual(['user', 'assistant', 'plan', 'tool']);
+    expect(items[2]).toEqual({ kind: 'plan', plan: { steps: [{ text: 'Draft', status: 'done' }, { text: 'Check', status: 'active' }], revision: 2 } });
+  });
+
+  it('starts a new turn’s plan after the person’s next message, leaving the last turn’s as it ended', () => {
+    const first = run([plan(1, { text: 'Draft', status: 'done' })], [{ kind: 'user', text: 'Go', marks: [] }]);
+    const items = run([plan(1, { text: 'Recolour', status: 'active' })], [...first, { kind: 'user', text: 'Again', marks: [] }]);
+    expect(items.filter((item) => item.kind === 'plan').map((item) => item.kind === 'plan' && item.plan.steps[0]!.text)).toEqual(['Draft', 'Recolour']);
+  });
+
+  it('draws a divider on its own, with what the person was told, and leaves the context out of the conversation', () => {
+    const items = run([
+      { type: 'context', used: 9000, window: 200000 },
+      { type: 'marker', marker: 'compacted', text: 'Earlier turns were summarised.' },
+    ], [{ kind: 'user', text: 'Go', marks: [] }]);
+    expect(items).toEqual([{ kind: 'user', text: 'Go', marks: [] }, { kind: 'marker', marker: 'compacted', text: 'Earlier turns were summarised.' }]);
+    expect(blocks(items).map((block) => block.kind === 'item' && block.item.kind)).toEqual(['user', 'marker']);
+  });
 });
 
 describe('the conversation as blocks', () => {

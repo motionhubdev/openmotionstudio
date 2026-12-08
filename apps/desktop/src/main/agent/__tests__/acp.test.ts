@@ -112,9 +112,8 @@ describe('an ACP session’s models', () => {
 describe('an ACP agent’s updates as the panel’s events', () => {
   it('reads words, thoughts, a Studio tool and its result', () => {
     const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), plans: 0 };
-    expect(translateAcp({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'hm' } }, reading)).toEqual([{ type: 'phase', phase: 'thinking' }]);
+    expect(translateAcp({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'hm' } }, reading)).toEqual([]);
     expect(translateAcp({ sessionUpdate: 'tool_call', toolCallId: 't', title: 'check', kind: 'other', rawInput: {} }, reading)).toEqual([
-      { type: 'phase', phase: 'checking' },
       { type: 'tool', id: 't', name: 'check', summary: expect.any(String), at: undefined },
     ]);
     expect(
@@ -131,7 +130,6 @@ describe('an ACP agent’s updates as the panel’s events', () => {
     expect(translateAcp({ sessionUpdate: 'tool_call_update', toolCallId: 'r', title: 'ReadFile: fil', status: 'in_progress' }, reading)).toEqual([]);
     expect(translateAcp({ sessionUpdate: 'tool_call_update', toolCallId: 'r', title: 'ReadFile: film.tsx', status: 'in_progress' }, reading)).toEqual([]);
     expect(translateAcp({ sessionUpdate: 'tool_call_update', toolCallId: 'r', status: 'completed', content: [] }, reading)).toEqual([
-      { type: 'phase', phase: 'reviewing' },
       { type: 'tool', id: 'r', name: 'read_file', summary: 'Reading film.tsx', at: undefined },
       { type: 'tool-result', id: 'r', ok: true, text: '' },
     ]);
@@ -333,11 +331,8 @@ describe('an ACP agent through recorded transcripts', () => {
     await start();
     const { result, events, asked, sent, expected } = await replay('plain-turn');
     expect(events).toEqual([
-      { type: 'phase', phase: 'thinking' },
-      { type: 'phase', phase: 'thinking' },
       { type: 'text', text: "I'll read " },
       { type: 'text', text: 'the film first.' },
-      { type: 'phase', phase: 'reviewing' },
       { type: 'tool', id: 'call_1', name: 'read_file', summary: 'Reading film.tsx', at: undefined },
       { type: 'tool-result', id: 'call_1', ok: true, text: 'export default () => null;' },
       { type: 'text', text: '\n\nIt draws nothing yet.' },
@@ -353,7 +348,6 @@ describe('an ACP agent through recorded transcripts', () => {
     await start();
     const { result, events, sent, expected } = await replay('plan');
     expect(events).toEqual([
-      { type: 'phase', phase: 'thinking' },
       {
         type: 'plan',
         plan: {
@@ -384,9 +378,7 @@ describe('an ACP agent through recorded transcripts', () => {
     await start();
     const { result, events, asked, sent, expected } = await replay('question');
     expect(events).toEqual([
-      { type: 'phase', phase: 'thinking' },
       { type: 'text', text: 'There are two ways to end it.' },
-      { type: 'phase', phase: 'reviewing' },
       { type: 'tool', id: 'call_2', name: 'ask_person', summary: expect.any(String), at: undefined, ask: { question: 'Which ending?', options: ['Fade out', 'Hard cut'] } },
       {
         type: 'tool-result',
@@ -404,8 +396,6 @@ describe('an ACP agent through recorded transcripts', () => {
 
   const command = { title: 'Kimi Code asks to run a command', detail: 'Shell: ls motions' };
   const commandEvents = [
-    { type: 'phase', phase: 'thinking' },
-    { type: 'phase', phase: 'reviewing' },
     { type: 'tool', id: 'call_3', name: 'run_command', summary: 'Running Shell: ls motions', at: undefined },
     { type: 'tool-result', id: 'call_3', ok: true, text: '@acme' },
     { type: 'text', text: 'One scope: @acme.' },
@@ -443,14 +433,10 @@ describe('an ACP agent through recorded transcripts', () => {
     // One card: the protected write asked leave too, and was refused without one.
     expect(asked).toEqual([{ title: 'Kimi Code asks to run a command', detail: 'Shell: ls motions' }]);
     expect(events).toEqual([
-      { type: 'phase', phase: 'thinking' },
-      { type: 'phase', phase: 'reviewing' },
       { type: 'tool', id: 'call_4', name: 'run_command', summary: 'Running Shell: ls motions', at: undefined },
       { type: 'tool-result', id: 'call_4', ok: false, text: 'Rejected by the user.' },
-      { type: 'phase', phase: 'editing' },
       { type: 'tool', id: 'call_5', name: 'edit_file', summary: `Editing ${dir}/motions/@acme/title/MOTION.md`, at: undefined },
       { type: 'tool-result', id: 'call_5', ok: false, text: '' },
-      { type: 'phase', phase: 'editing' },
       { type: 'tool', id: 'call_6', name: 'edit_file', summary: 'Editing motions/@acme/title/index.tsx', at: undefined },
       { type: 'tool-result', id: 'call_6', ok: false, text: 'The write was refused.' },
       { type: 'text', text: 'I may not change that motion.' },
@@ -475,9 +461,7 @@ describe('an ACP agent through recorded transcripts', () => {
     await new Promise((done) => setTimeout(done, 200));
     expect(events.length).toBe(shown);
     expect(events).toEqual([
-      { type: 'phase', phase: 'thinking' },
       { type: 'text', text: 'Looking for scenes.' },
-      { type: 'phase', phase: 'reviewing' },
       { type: 'tool', id: 'call_7', name: 'list_files', summary: 'Searching for Glob: **/*.tsx', at: undefined },
       { type: 'tool-result', id: 'call_7', ok: false, text: '' },
     ]);

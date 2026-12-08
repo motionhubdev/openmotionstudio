@@ -54,6 +54,7 @@ import { type Pickable, ReferencePicker, matchPicks, mentionAt, pickables, usePr
 import { useAgentModels } from './settings';
 import { ServiceMark } from './provider-logo';
 import { ModelList, useServiceModels } from './model-service';
+import { Marker, PlanCard } from './plan';
 
 function apply(items: Row[], event: AgentEvent, before: FilmInfo | null): Row[] {
   // The turn rows stay where they are; the transcript's own items take the event as everywhere else.
@@ -64,6 +65,8 @@ function apply(items: Row[], event: AgentEvent, before: FilmInfo | null): Row[] 
     ];
   if (event.type === 'tool-result' || event.type === 'approval-done')
     return items.map((item) => (item.kind === 'turn' ? item : applyEvent([item], event)[0]!));
+  // A later plan replaces the turn's earlier one where it stands.
+  if (event.type === 'plan') return applyEvent(items as ChatItem[], event);
   const last = items[items.length - 1];
   if (event.type === 'text' && last?.kind === 'assistant') return [...items.slice(0, -1), ...applyEvent([last], event)];
   return [...items, ...applyEvent([], event)];
@@ -211,15 +214,6 @@ function CopyButton({ text }: { text: string }) {
 
 /** How many of the last turns the conversation draws whole. */
 const RECENT_TURNS = 3;
-
-type Phase = 'thinking' | 'editing' | 'checking' | 'reviewing';
-/** The phases a turn goes through, in the order the progress row shows them. */
-const PHASES: [Phase, string][] = [
-  ['thinking', 'Thinking'],
-  ['editing', 'Editing'],
-  ['checking', 'Checking'],
-  ['reviewing', 'Looking'],
-];
 
 /** Ways to begin, for an empty conversation: each puts the start of a message in the box, or opens the brief. */
 const STARTS: { title: string; line: string; draft?: string; panel?: 'motions' }[] = [
@@ -657,7 +651,7 @@ export function Assistant({
   draft: kept,
   onDraft,
 }: Props) {
-  const { t: tr } = usePreferences();
+  const { t: tr, system } = usePreferences();
   const [items, setItems] = useState<Row[]>([]);
   const current: AgentKind = agents?.current ?? 'built-in';
   const currentProtocol = agents?.harnesses.find((h) => h.kind === current)?.protocol;
@@ -730,9 +724,8 @@ export function Assistant({
   }
   const [following, setFollowing] = useState(true);
   const [working, setWorking] = useState(false);
-  const [phase, setPhase] = useState<Phase>('thinking');
-  /** The phases the running turn has been through, ticked in the progress row. */
-  const [seen, setSeen] = useState<Set<Phase>>(new Set(['thinking']));
+  /** How full the model's context window is, as the conversation's latest turn last reported it. */
+  const [context, setContext] = useState<Omit<Extract<AgentEvent, { type: 'context' }>, 'type'> | null>(null);
   const [elapsed, setElapsed] = useState(0);
   /** A call to one of the person's MCP servers under way, and what it last reported. */
   const [calling, setCalling] = useState<Extract<AgentEvent, { type: 'progress' }> | null>(null);
@@ -788,10 +781,7 @@ export function Assistant({
         setCalling(null);
       }
       if (event.type === 'progress') setCalling(event.label ? event : null);
-      if (event.type === 'phase') {
-        setPhase(event.phase);
-        setSeen((now) => (now.has(event.phase) ? now : new Set(now).add(event.phase)));
-      }
+      if (event.type === 'context') setContext({ used: event.used, window: event.window });
     });
     window.studio.conversation().then(
       (items) => {
@@ -870,8 +860,6 @@ export function Assistant({
     const shown: SentMark[] = sent.map(({ t, end, note }) => ({ t, ...(end !== undefined ? { end } : {}), note }));
     filmAtSend.current = film;
     setFollowing(true);
-    setPhase('thinking');
-    setSeen(new Set(['thinking']));
     setWorking(true);
     setItems((current) => [...current, { kind: 'user', text, marks: shown, refs: refsSent, version }]);
     // The composer is free for the next message while the turn runs; a message that fails comes back to it.
@@ -941,6 +929,17 @@ export function Assistant({
   }
 
   const drawn = blocks(items);
+  /** Where the running turn's rows begin: its plan shows as the card in the progress row, not in the log. */
+  const turnFrom = working ? items.findLastIndex((item) => item.kind === 'user') + 1 : items.length;
+  const livePlan = items.slice(turnFrom).find((item) => item.kind === 'plan')?.plan;
+  /** What the agent is doing now, from what it last reported: its words, a call under way, its plan's step, or thinking. */
+  const lastTool = items.slice(turnFrom).findLast((item) => item.kind === 'tool');
+  const activity =
+    items.length > turnFrom && items[items.length - 1]!.kind === 'assistant'
+      ? tr("Writing")
+      : lastTool && !lastTool.result
+        ? system(lastTool.summary)
+        : (livePlan?.steps.find((step) => step.status === 'active')?.text ?? tr("Thinking"));
   /** Where the person's last message is drawn: what follows it is the turn that runs while the agent works. */
   const lastAsked = drawn.findLastIndex((block) => block.kind === 'item' && block.item.kind === 'user');
   // The last turns are drawn whole; earlier ones wait behind a button.
@@ -960,6 +959,7 @@ export function Assistant({
     try {
       await window.studio.clearConversation();
       setItems([]);
+      setContext(null);
       setShowEarlier(false);
     } catch (e) {
       setItems((current) => [...current, { kind: 'notice', text: reason(e), error: true }]);
@@ -974,6 +974,26 @@ export function Assistant({
         </button>
         <h2 className="visually-hidden"><Translated text="Assistant" /></h2>
         <span className="spacer" />
+        {/* The context the conversation fills, where the agent says how much its model holds; a bare count would read as
+            the project's tokens beside it. Compress joins the meter here once compaction is built. */}
+        {context?.window ? (
+          <span className="context-meter">
+            <span
+              className="meter"
+              role="meter"
+              aria-label={tr("Context")}
+              aria-valuemin={0}
+              aria-valuemax={context.window}
+              aria-valuenow={Math.min(context.used, context.window)}
+              title={tr("Context: {0} of the {1} tokens the model holds ({2}%)", {0: context.used.toLocaleString('en'), 1: context.window.toLocaleString('en'), 2: Math.round((context.used / context.window) * 100)})}
+            >
+              <span className={context.used / context.window >= 0.8 ? 'full' : undefined} style={{ width: `${Math.min(100, (context.used / context.window) * 100)}%` }} />
+            </span>
+            <span className="mono">
+              {tokenCount(context.used)}/{tokenCount(context.window)}
+            </span>
+          </span>
+        ) : null}
         {/* An agent that reports no tokens (Kimi Code, Antigravity CLI) leaves nothing to count, not a zero. */}
         {usage && usage.turns > 0 && allTokens(usage) > 0 && (
           <span
@@ -1099,6 +1119,8 @@ export function Assistant({
             );
           }
           const { item, index: i } = block;
+          if (item.kind === 'plan') return i < turnFrom ? <PlanCard key={i} plan={item.plan} /> : null;
+          if (item.kind === 'marker') return <Marker key={i} item={item} />;
           if (item.kind === 'turn') {
             // What this turn changed: the film when its message went against the film when the next one went, or now.
             const nextTurn = items.slice(i + 1).find((row) => row.kind === 'turn');
@@ -1280,25 +1302,10 @@ export function Assistant({
         })}
         {working && (
           <div className="agent-progress" role="status">
-            <ol className="phases" aria-label={tr("Where the turn is")}>
-              {PHASES.map(([key, label]) => (
-                <li key={key} className={key === phase ? 'on' : seen.has(key) ? 'done' : undefined}>
-                  {seen.has(key) && key !== phase && <Check size={11} />}
-                  {tr(label)}
-                </li>
-              ))}
-            </ol>
+            {livePlan && <PlanCard plan={livePlan} live />}
             <div>
               <Loader size={13} className="spin" />
-              <strong>
-                {phase === 'thinking'
-                  ? tr("Working through your idea")
-                  : phase === 'editing'
-                    ? tr("Shaping the film")
-                    : phase === 'checking'
-                      ? tr("Checking the scenes")
-                      : tr("Looking at the details")}
-              </strong>
+              <strong>{activity}</strong>
               <span className="mono">
                 {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')}
               </span>

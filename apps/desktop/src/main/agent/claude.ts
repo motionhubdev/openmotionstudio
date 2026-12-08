@@ -190,7 +190,6 @@ export class ClaudeSession {
     };
     const stop = () => this.close();
     signal.addEventListener('abort', stop);
-    emit({ type: 'phase', phase: 'thinking' });
     let notice: Notice | undefined;
     try {
       this.write(content);
@@ -356,7 +355,6 @@ export function translateClaude(event: Event, reading: ClaudeReading): AgentEven
       reading.said = true;
       return [{ type: 'text', text: inner.delta.text }];
     }
-    if (inner?.type === 'content_block_start' && inner.content_block?.type === 'thinking') return [{ type: 'phase', phase: 'thinking' }];
     return [];
   }
   if (event.type === 'system' && event.subtype === 'compact_boundary') return [COMPACTED];
@@ -378,13 +376,7 @@ export function translateClaude(event: Event, reading: ClaudeReading): AgentEven
       const tool = asStudioTool(String(block.name), input);
       reading.tools.set(id, tool.name);
       const ask = question(tool.name, input);
-      return [
-        {
-          type: 'phase',
-          phase: tool.name === 'check' ? 'checking' : tool.name === 'edit_file' || tool.name === 'write_file' ? 'editing' : 'reviewing',
-        },
-        { type: 'tool', id, name: tool.name, summary: tool.summary, at: moment(tool.name, input), ...(ask ? { ask } : {}) },
-      ];
+      return [{ type: 'tool', id, name: tool.name, summary: tool.summary, at: moment(tool.name, input), ...(ask ? { ask } : {}) }];
     });
   }
   if (event.type === 'user' && Array.isArray(blocks)) {

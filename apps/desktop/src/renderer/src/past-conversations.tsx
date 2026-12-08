@@ -1,6 +1,7 @@
 // The project's past conversations, in the assistant's log's place: each set aside when a new one started, listed by
 // when and its first message, and one opened shown read-only as it was, the person's words and the agent's replies,
-// each run of tools a line. What was done to the film is in Versions; this is what was said.
+// each run of tools a line, a turn's plan folded and its dividers. What was done to the film is in Versions; this is
+// what was said.
 
 import { SystemMessage, usePreferences } from './preferences';
 import { ArrowLeft, MessageSquare, Wrench, X } from 'lucide-react';
@@ -8,6 +9,7 @@ import { useEffect, useState } from 'react';
 import type { ChatItem, PastConversation } from '../../shared/api';
 import { Markdown } from './markdown';
 import { reason } from './reason';
+import { Marker, PlanCard } from './plan';
 
 /** When a conversation was set aside, as the person reads a date and a time. */
 const when = (at: number, chinese: boolean) =>
@@ -71,6 +73,10 @@ export function PastConversations({ onClose }: { onClose(): void }) {
               <p key={i} className="message notice">
                 <SystemMessage text={item.text} />
               </p>
+            ) : item.kind === 'plan' ? (
+              <PlanCard key={i} plan={item.plan} />
+            ) : item.kind === 'marker' ? (
+              <Marker key={i} item={item} />
             ) : null,
           )}
         </>

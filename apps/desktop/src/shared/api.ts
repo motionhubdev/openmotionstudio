@@ -492,7 +492,11 @@ export type ChatItem =
     }
   | ({ kind: 'notice' } & Notice)
   /** What an outside agent asked leave to do, and what the person answered. */
-  | { kind: 'approval'; approval: Approval; answer?: ApprovalAnswer };
+  | { kind: 'approval'; approval: Approval; answer?: ApprovalAnswer }
+  /** A turn's plan, its latest snapshot: one per turn, kept where the turn first reported it. */
+  | { kind: 'plan'; plan: Plan }
+  /** A divider in the conversation, with what the person was told. */
+  | { kind: 'marker'; marker: MarkerKind; text: string };
 
 /** A conversation set aside when a new one started: when, its first message, and how many messages it held. */
 export interface PastConversation {
@@ -523,7 +527,6 @@ export type MarkerKind = 'compacted' | 'recovered' | 'switched' | 'reset';
 
 /** What the agent reports while it works. */
 export type AgentEvent =
-  | { type: 'phase'; phase: 'thinking' | 'editing' | 'checking' | 'reviewing' }
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string; name: string; summary: string; command?: string; at?: number; ask?: Question }
   | { type: 'tool-result'; id: string; ok: boolean; text: string; image?: string }
@@ -576,7 +579,10 @@ export interface UsageTotals extends Tokens {
   voicedSeconds: number;
 }
 
-/** The conversation with one more of the agent's events in it: its words joined, each tool call and then its result. */
+/**
+ * The conversation with one more of the agent's events in it: its words joined, each tool call and then its result,
+ * a divider, and the turn's plan, whose later snapshot replaces the earlier in place.
+ */
 export function applyEvent(items: ChatItem[], event: AgentEvent): ChatItem[] {
   switch (event.type) {
     case 'text': {
@@ -599,6 +605,14 @@ export function applyEvent(items: ChatItem[], event: AgentEvent): ChatItem[] {
       return [...items, { kind: 'approval', approval: event.approval }];
     case 'approval-done':
       return items.map((item) => (item.kind === 'approval' && item.approval.id === event.id ? { ...item, answer: event.answer } : item));
+    case 'plan': {
+      const turn = items.findLastIndex((item) => item.kind === 'user') + 1;
+      const at = items.findIndex((item, i) => i >= turn && item.kind === 'plan');
+      const item: ChatItem = { kind: 'plan', plan: event.plan };
+      return at < 0 ? [...items, item] : [...items.slice(0, at), item, ...items.slice(at + 1)];
+    }
+    case 'marker':
+      return [...items, { kind: 'marker', marker: event.marker, text: event.text }];
     default:
       return items;
   }

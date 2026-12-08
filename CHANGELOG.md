@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — The assistant shows the agent's plan, its context and dividers, and follows what it does
+
+- **What:** While a turn runs, an agent's plan is a card above what it is doing: each step done, under way, to do, blocked or skipped, the one under way inked; a newer plan replaces it whole. When the turn ends the plan folds into the turn as one line, and it stays in the conversation. The assistant's head shows how much of the model's context window the conversation fills, where the agent says its window. A divider marks where a conversation was compacted, recovered, switched or reset. The Thinking, Editing, Checking, Looking row is gone: the progress card says what the agent is doing now (writing, the call under way, its plan's step), from what it reports. Nothing reports a plan, its context or a divider yet; the agents gain them next.
+- **Why:** The fixed row guessed at what the agent did; an agent's own plan and its context tell the person where the turn stands and how much room is left.
+- **Breaking:** None. A conversation kept by an earlier release opens as before.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/tech/agent-harness.md`, `docs/design.md`, `docs/tech/architecture.md`, `apps/desktop/src/shared/api.ts`, `apps/desktop/src/renderer/src/plan.tsx`, `apps/desktop/src/renderer/src/assistant.tsx`.
+
 ## 2026-12-08 — Claude Code, Codex and ACP agents show their plans and context in the panel
 
 - **What:** The plan card, the context meter and the compaction divider now show what your own coding agents report. Claude Code keeps its to-do list (`TodoWrite`, which runs without asking), shown as the turn's plan rather than as a tool line; its context is read from each turn's result, and its own compaction shows as a divider. Codex's plan (with its explanation as the goal), the tokens of its latest model call against the model's context window, and its compaction show the same way. An ACP agent's (Kimi Code, Gemini CLI, Antigravity) plan shows as the plan; its context does not, since ACP's usage report is not yet stable.
