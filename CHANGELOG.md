@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-07 — The agent follows the project's AGENTS.md
+
+- **What:** When a project's folder has an `AGENTS.md` at its root, the built-in agent and Claude Code are given it after the film skill at the start of each turn, and Gemini CLI when its session opens, as the person's instructions for that project (its first 8 KB, never through a symbolic link). The skill's rules on what a film may claim, what must be readable and flashing still come first. An `AGENTS.md` in the home directory is never read.
+- **Why:** `AGENTS.md` is the convention coding agents share for a project's instructions; Codex, Kimi Code and Antigravity CLI already read it, and the agents that did not now get it too.
+- **Breaking:** None.
+- **Upgrade:** Nothing. A project's `AGENTS.md`, including one in an imported film file, now steers the agent: read it before working in a project you did not write.
+- **Refs:** `docs/tech/architecture.md`, `docs/tech/plugins.md`, `apps/desktop/src/main/film/film.ts`, `apps/desktop/src/main/workspace.ts`, `plugins/agent/gemini/oms.json`.
+
 ## 2026-12-07 — An MCP server turned on mid-conversation reaches an ACP agent's session
 
 - **What:** Turning an MCP server on or off while talking to an agent speaking ACP (Kimi Code, Gemini CLI, Antigravity) now reaches it with the next message: the Studio reopens the agent's session with the new servers, going on with the same conversation where the agent can resume or load it, and saying so in the panel when it has to start a new session instead. Before, the agent kept the servers its session was opened with until the conversation was cleared.

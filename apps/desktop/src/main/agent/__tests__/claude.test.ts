@@ -1,9 +1,12 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '../../../shared/api';
 import { CLAUDE_TOOLS, ClaudeSession, claudeArgs, resultNotice, translateClaude, type ClaudeReading } from '../claude';
 import { claudeEnv, launchesOf } from '../harness';
 import { agentPlugin } from '../../plugins/registry';
+import { AGENTS_MD_BYTES, filmSkill, skillWithProject } from '../../film/film';
 
 vi.mock('electron', () => ({}));
 
@@ -26,6 +29,29 @@ describe('a Claude Code session', () => {
     expect(after('--append-system-prompt')).toBe('THE SKILL');
     expect(after('--session-id')).toBe('abc');
     expect(claudeArgs('s', 'u', { id: 'abc', resume: true }, DEFAULTS)).toContain('--resume');
+  });
+
+  it("appends the project's AGENTS.md after the skill, when there is one, within Windows' command line", async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'oms-claude-'));
+    try {
+      const after = async () => {
+        const args = claudeArgs(await skillWithProject(filmSkill(), dir), 'http://127.0.0.1:5/mcp/x', { id: 'abc', resume: false }, DEFAULTS, ['exa']);
+        return { args, prompt: args[args.indexOf('--append-system-prompt') + 1]! };
+      };
+      expect((await after()).prompt).toBe(filmSkill());
+      await writeFile(join(dir, 'AGENTS.md'), 'Use the brand blue.');
+      const { prompt } = await after();
+      expect(prompt.startsWith(filmSkill())).toBe(true);
+      expect(prompt).toContain('<agents-md>\nUse the brand blue.\n</agents-md>');
+      // The longest AGENTS.md given, of prose with quotes, which a Windows command line escapes, as the arguments it
+      // makes would be: each quoted, each quote in it doubled, with the path of claude.exe before them.
+      await writeFile(join(dir, 'AGENTS.md'), 'Set every title in the "Display" face. '.repeat(AGENTS_MD_BYTES / 20));
+      const { args } = await after();
+      const line = args.map((arg) => `"${arg.replaceAll('"', '\\"')}"`).join(' ');
+      expect(line.length + 300).toBeLessThan(32_767);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('relays the person’s MCP servers through the Studio’s, by id, and allows their tools: the Studio asks before each call', () => {
