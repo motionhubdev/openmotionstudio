@@ -190,7 +190,11 @@ The Code view (`code-view.tsx`, `main/files.ts`) reuses the main process's one p
   refuses with the system's reason and what to do (`Blender did not open scene.blend: … Install Blender, or make it the
   program that opens .blend files.`), shown above the tree and translated; another file says `No program opened …`.
 - **Open in your editor** stays for scripts: a Blender script reads in the Code view, whose head keeps the action, and
-  its row offers it too. **Show in folder** is on every row: a new IPC method, `showProjectFile` (`files:show`), takes
+  its row offers it too. On Windows, `openProjectFile` never hands the system's opener a file it would run rather than
+  open (the default PATHEXT, the machine's own PATHEXT, and the script hosts: PowerShell, HTA, Python's launcher, Java,
+  installers, shortcuts and the like, `runsWhenOpened`): one click would run an agent's code outside every sandbox. It
+  refuses with why, translated, and the view offers Show in folder beside the message, as it does after any failure
+  to open. **Show in folder** is on every row: a new IPC method, `showProjectFile` (`files:show`), takes
   a project path through the same check as opening (inside the project, no symbolic link, no dot folder but
   `.oms/jobs/`) and calls `shell.showItemInFolder`; the only reveal before it was the last export's.
 - **Folding.** `.oms/jobs/` is folded away by default; a link under the note shows every file with the count the Studio

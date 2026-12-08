@@ -1153,4 +1153,5 @@ export const zh: Record<string, string> = {
   "Fold away what the Studio manages ({0})": "收起 Studio 管理的文件（{0}）",
   "Blender did not open {0}: {1}. Install Blender, or make it the program that opens .blend files.": "Blender 未能打开 {0}：{1}。请安装 Blender，或将其设为打开 .blend 文件的程序。",
   "No program opened {0}: {1}": "没有程序能打开 {0}：{1}",
+  "Windows would run {0} instead of opening it, so the Studio does not open it. Show it in its folder and open it from your editor.": "Windows 会运行 {0} 而不是打开它，因此 Studio 不会打开它。请在文件夹中找到它，再用你的编辑器打开。",
 };

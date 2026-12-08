@@ -65,11 +65,40 @@ export async function readProjectFile(dir: string, path: unknown): Promise<strin
 }
 
 /**
- * Opens a project file in the system's program for it (`open`, Electron's `shell.openPath`, answering an error or
- * nothing), refusing with why when none opens it: a `.blend` with no Blender set to open it says so.
+ * What Windows runs rather than opens when a file is handed to its opener: the default PATHEXT (programs and the
+ * Windows Script Host's scripts), the other script hosts it ships or that are commonly associated by installers
+ * (PowerShell, HTML applications, Python's launcher, Java), and what it installs, imports or loads by association.
+ * The machine's own PATHEXT is added to these, never taken in their place.
  */
-export async function openProjectFile(dir: string, path: unknown, open: (full: string) => Promise<string>): Promise<void> {
+const WINDOWS_RUNS = [
+  '.com', '.exe', '.bat', '.cmd', '.vbs', '.vbe', '.js', '.jse', '.wsf', '.wsh', '.msc', // the default PATHEXT
+  '.ps1', '.psm1', '.psd1', '.ps1xml', '.hta', '.py', '.pyw', '.pyz', '.jar', // script hosts
+  '.scr', '.pif', '.cpl', '.msi', '.msp', '.mst', '.reg', '.lnk', '.url', '.scf', '.inf', '.application', '.appref-ms', '.gadget', '.diagcab', '.settingcontent-ms',
+];
+
+/** Whether the system's opener would run this file rather than open it: on Windows only, by its extension. */
+export function runsWhenOpened(file: string, platform: NodeJS.Platform = process.platform, pathext: string | undefined = process.env.PATHEXT): boolean {
+  if (platform !== 'win32') return false;
+  const extension = extname(file).toLowerCase();
+  const machine = (pathext ?? '').split(';').map((e) => e.trim().toLowerCase()).filter((e) => e.startsWith('.'));
+  return !!extension && (WINDOWS_RUNS.includes(extension) || machine.includes(extension));
+}
+
+/**
+ * Opens a project file in the system's program for it (`open`, Electron's `shell.openPath`, answering an error or
+ * nothing), refusing with why when none opens it: a `.blend` with no Blender set to open it says so. A file Windows
+ * would run instead (an agent's script, outside every sandbox) is never handed to it: Show in folder is offered instead.
+ */
+export async function openProjectFile(
+  dir: string,
+  path: unknown,
+  open: (full: string) => Promise<string>,
+  platform: NodeJS.Platform = process.platform,
+  pathext: string | undefined = process.env.PATHEXT,
+): Promise<void> {
   const full = await inside(dir, path);
+  if (runsWhenOpened(full, platform, pathext))
+    throw new Error(`Windows would run ${basename(full)} instead of opening it, so the Studio does not open it. Show it in its folder and open it from your editor.`);
   const error = (await open(full)).replace(/\.$/, '');
   if (!error) return;
   const name = basename(full);

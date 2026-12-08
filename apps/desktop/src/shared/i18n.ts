@@ -40,6 +40,7 @@ const systemTemplates = [
   'The turn stopped at its cap{0}. Raise or remove the cap per turn in Models to go on.',
   '{0} started a new session; it was given the film, the latest request and the plan.',
   'Blender did not open {0}: {1}. Install Blender, or make it the program that opens .blend files.', 'No program opened {0}: {1}',
+  'Windows would run {0} instead of opening it, so the Studio does not open it. Show it in its folder and open it from your editor.',
 ];
 const patterns = systemTemplates.map(template => {
   const keys: string[] = [];

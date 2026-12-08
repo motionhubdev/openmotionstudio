@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from '../files';
+import { openProjectFile, projectFiles, projectFileToShow, readProjectFile, runsWhenOpened } from '../files';
 
 vi.mock('electron', () => ({}));
 
@@ -83,4 +83,26 @@ it('opens a file in its own program, and says why when none opens it, naming Ble
   // nothing outside the project reaches the system's opener
   await expect(openProjectFile(dir, '../scene.blend', none)).rejects.toThrow('outside the project');
   expect(opened).toHaveLength(1);
+});
+
+it('never hands Windows a file it would run instead of opening, on every platform the test runs on', async () => {
+  await mkdir(join(dir, 'blender'));
+  for (const name of ['build.py', 'run.js', 'go.cmd', 'go.bat', 'x.vbs', 'x.ps1', 'x.hta', 'x.exe', 'x.lnk', 'x.custom', 'scene.blend'])
+    await writeFile(join(dir, 'blender', name), '');
+  const opened: string[] = [];
+  const open = async (full: string) => (opened.push(full), '');
+  for (const name of ['build.py', 'run.js', 'go.cmd', 'go.bat', 'x.vbs', 'x.ps1', 'x.hta', 'x.exe', 'x.lnk'])
+    await expect(openProjectFile(dir, `blender/${name}`, open, 'win32', undefined)).rejects.toThrow(`Windows would run ${name} instead of opening it`);
+  // the machine's own PATHEXT adds to the list, and its case does not matter
+  await expect(openProjectFile(dir, 'blender/x.custom', open, 'win32', '.COM;.EXE;.CUSTOM')).rejects.toThrow('Windows would run x.custom');
+  expect(opened).toEqual([]);
+  // a scene, media and code Windows does not run still open; elsewhere a script opens as before
+  await openProjectFile(dir, 'blender/scene.blend', open, 'win32', '.COM;.EXE');
+  await openProjectFile(dir, 'media/logo.png', open, 'win32', undefined);
+  await openProjectFile(dir, 'film.tsx', open, 'win32', undefined);
+  await openProjectFile(dir, 'blender/build.py', open, 'darwin', undefined);
+  await openProjectFile(dir, 'blender/run.js', open, 'linux', undefined);
+  expect(opened.map((f) => f.slice(dir.length + 1).replaceAll('\\', '/'))).toEqual(['blender/scene.blend', 'media/logo.png', 'film.tsx', 'blender/build.py', 'blender/run.js']);
+  expect(runsWhenOpened('C:\\p\\scene.mp4', 'win32', undefined)).toBe(false);
+  expect(runsWhenOpened('C:\\p\\README', 'win32', undefined)).toBe(false);
 });

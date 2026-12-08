@@ -81,12 +81,18 @@ export const CodeView = memo(function CodeView({
   const [picked, setPicked] = useState<{ from: number; to: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [problem, setProblem] = useState('');
+  /** The file the system's opener refused or would have run, offered in its folder instead. */
+  const [unopened, setUnopened] = useState<string | null>(null);
   // The lines film.tsx writes the scene, layer or line asked for with, brought to the middle and lit.
   const lit = useMemo(() => (focus && text !== null && path === 'film.tsx' ? spanLines(filmSpans(text)(focus.target)) : null), [focus, text, path]);
   useEffect(() => {
     if (lit) pre.current?.querySelector(`[data-line="${lit.from}"]`)?.scrollIntoView({ block: 'center' });
   }, [lit, focus?.n]);
   useEffect(() => setPicked(null), [path, text]);
+  useEffect(() => {
+    setProblem('');
+    setUnopened(null);
+  }, [path]);
   // Esc goes back to the picture, unless a dialog or a menu is open over it.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -147,7 +153,12 @@ export const CodeView = memo(function CodeView({
           className="icon-button"
           aria-label={tr("Open in your editor")}
           data-tip={tr("Open in your editor")}
-          onClick={() => window.studio.openProjectFile(path).catch((e) => setProblem(reason(e)))}
+          onClick={() =>
+            window.studio.openProjectFile(path).catch((e) => {
+              setProblem(reason(e));
+              setUnopened(path);
+            })
+          }
         >
           <ExternalLink size={14} />
         </button>
@@ -155,7 +166,8 @@ export const CodeView = memo(function CodeView({
       <p className="code-note">{tr("Read only: the assistant writes the code. Select lines to point at them.")}</p>
       {(error || problem) && (
         <p className="callout" role="alert">
-          {error || problem}
+          {error || <SystemMessage text={problem} error />}
+          {!error && unopened && <ShowInFolder path={unopened} onError={setProblem} />}
         </p>
       )}
       {text !== null && (
@@ -235,6 +247,19 @@ export function fileReference(path: string): Reference | null {
   return (kind === 'model' || kind === 'clip') && !isManaged(path) ? assetReference({ path, name: path.slice(path.lastIndexOf('/') + 1), kind }) : null;
 }
 
+/** Show in folder, beside a file the system's opener did not open: where the person opens it themselves. */
+function ShowInFolder({ path, onError }: { path: string; onError(message: string): void }) {
+  const { t: tr } = usePreferences();
+  return (
+    <>
+      {' '}
+      <button type="button" className="link" onClick={() => void window.studio.showProjectFile(path).catch((e) => onError(reason(e)))}>
+        {tr("Show in folder")}
+      </button>
+    </>
+  );
+}
+
 /**
  * The project's files, in the project tools: a text file opens across the stage, anything else in its own program (a
  * .blend in Blender); each can be shown in its folder, and a model or a clip added to the message.
@@ -265,6 +290,7 @@ export function CodeFiles({
           if (!live) return;
           setFiles(found);
           setError('');
+          setUnopened(null);
         },
         (e) => live && setError(reason(e)),
       );
@@ -285,7 +311,17 @@ export function CodeFiles({
       else next.add(node.path);
       return next;
     });
+  /** The file the system's opener refused or would have run, offered in its folder instead. */
+  const [unopened, setUnopened] = useState<string | null>(null);
   const failed = (e: unknown) => setError(reason(e));
+  const openOwn = (path: string) =>
+    void window.studio.openProjectFile(path).then(
+      () => setUnopened(null),
+      (e) => {
+        failed(e);
+        setUnopened(path);
+      },
+    );
   const draw = (nodes: TreeNode[], depth: number): React.ReactNode =>
     nodes.map((node) => {
       if (!node.file) {
@@ -312,7 +348,7 @@ export function CodeFiles({
             aria-current={open === node.path ? 'page' : undefined}
             style={{ paddingLeft: 8 + depth * 14 }}
             data-tip={file.text ? undefined : kind === 'blend' ? tr("Open in Blender") : tr("Opens in its own program")}
-            onClick={() => (file.text ? onOpen(node.path) : void window.studio.openProjectFile(node.path).catch(failed))}
+            onClick={() => (file.text ? onOpen(node.path) : openOwn(node.path))}
           >
             <Icon size={13} />
             <span>{node.name}</span>
@@ -325,7 +361,7 @@ export function CodeFiles({
               </button>
             )}
             {kind === 'script' && (
-              <button type="button" className="icon-button" aria-label={tr("Open in your editor")} data-tip={tr("Open in your editor")} onClick={() => void window.studio.openProjectFile(node.path).catch(failed)}>
+              <button type="button" className="icon-button" aria-label={tr("Open in your editor")} data-tip={tr("Open in your editor")} onClick={() => openOwn(node.path)}>
                 <ExternalLink size={13} />
               </button>
             )}
@@ -349,6 +385,7 @@ export function CodeFiles({
       {error && (
         <p className="callout" role="alert">
           <SystemMessage text={error} error />
+          {unopened && <ShowInFolder path={unopened} onError={setError} />}
         </p>
       )}
       {files === null ? <p className="note">{tr("Looking for your files…")}</p> : <ul className="code-tree">{draw(tree, 0)}</ul>}
