@@ -313,7 +313,10 @@ window, a window hidden, minimised or closed; going to another application does 
   Stop): what the message goes to sits beside the button that sends it. The assistant's head is hide, then the context
   meter (a 36 px bar, muted, `--accent` from four fifths full, and the tokens used over the model's window in mono; the
   exact count on hover), shown only where the agent says its window, kept until the next turn reports one or the
-  conversation is cleared or switched, and the place a Compress action will join; then the project's tokens, Past
+  conversation is cleared or switched, or a divider says it was compacted; then Compress, for an agent that compacts
+  on request, once the conversation has a message (a fold icon, its tooltip saying a summary takes the place of the
+  older turns in what the agent reads and the conversation here stays whole; while it runs the progress card says
+  Compressing the conversation, and its turn ends as any turn, with its divider); then the project's tokens, Past
   conversations and New conversation as icons. New conversation keeps the one before; Past conversations
   (`past-conversations.tsx`) shows, in the log's place, those kept, newest first, by when and their first message, and
   one opened read-only as it was: the person's words, the agent's replies, each tool's line, each turn's plan folded

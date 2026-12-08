@@ -34,6 +34,7 @@ vi.mock('../providers', async (original) => {
     providers: () => ({
       active: async () => ({ name: 'Anthropic', protocol: 'anthropic', offering: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'claude-sonnet-5-5', key: 'k' }),
       mcpConnections: async () => [],
+      agentSettings: async () => ({}),
     }),
   };
 });
@@ -93,5 +94,34 @@ it('takes words mid-turn into the built-in agent’s next step, keeps them, and 
     { type: 'context', used: 2040, window: 1_000_000 },
     { type: 'context', used: 2040, window: 1_000_000 },
   ]);
+  await workspace.close();
+});
+
+it('runs Compress on the built-in agent: a summary in place of the older turns in .oms/session.json, a divider and the turn’s end', async () => {
+  const window = { webContents: { send: vi.fn() }, isDestroyed: () => false, isFocused: () => true, isMinimized: () => false, isVisible: () => true, focus: vi.fn(), setTitle: vi.fn() };
+  const workspace = createWorkspace(window as never, vi.fn());
+  await workspace.open(projectAt(project));
+  // The project's conversation holds the first test's turn; one more, then Compress.
+  const calls: MessageParam[][] = [];
+  mocks.calling = async (messages) => {
+    calls.push(messages);
+    return reply([{ type: 'text', text: calls.length === 1 ? 'Faded.' : 'The film was made, blue.' }]);
+  };
+  expect(((await workspace.handlers.get(CHANNELS.agents)!({} as never)) as { compact: boolean }).compact).toBe(true);
+  expect(await workspace.handlers.get(CHANNELS.sendMessage)!({} as never, 'Now fade it in', [], [], 1)).toEqual({ ok: true });
+  expect(await workspace.handlers.get(CHANNELS.compactConversation)!({} as never)).toEqual({ ok: true });
+  expect(calls).toHaveLength(2);
+  const kept = JSON.parse(await readFile(join(project, '.oms', 'session.json'), 'utf8')) as MessageParam[];
+  // The summary, then the latest turn as it was.
+  expect(kept).toHaveLength(3);
+  expect(JSON.stringify(kept[0])).toContain('The film was made, blue.');
+  expect(kept.slice(1)).toEqual([
+    { role: 'user', content: [{ type: 'text', text: 'Now fade it in' }] },
+    expect.objectContaining({ role: 'assistant' }),
+  ]);
+  const events = window.webContents.send.mock.calls.filter(([channel]) => channel === EVENTS.agent).map(([, event]) => event as AgentEvent);
+  const compacted = events.slice(events.findLastIndex((e) => e.type === 'end' && e !== events.at(-1)) + 1);
+  expect(compacted.map((e) => e.type)).toEqual(['marker', 'end']);
+  expect(compacted.at(-1)).toMatchObject({ usage: { input: 40, cacheRead: 2000, calls: 1 } });
   await workspace.close();
 });

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentEvent, Approval, ApprovalAnswer } from '../../../shared/api';
-import { CLAUDE_DENIED, CLAUDE_TOOLS, ClaudeSession, claudeApproval, claudeArgs, resultNotice, translateClaude, type ClaudeReading } from '../claude';
+import { CLAUDE_DENIED, CLAUDE_TOOLS, ClaudeAdapter, ClaudeSession, claudeApproval, claudeArgs, resultNotice, translateClaude, type ClaudeReading } from '../claude';
 import type { Place } from '../codex';
 import { claudeEnv, launchesOf } from '../harness';
 import { agentPlugin } from '../../plugins/registry';
@@ -449,6 +449,43 @@ describe('Claude Code, replayed from its transcripts', () => {
       if (!('ask' in decided)) throw new Error('Not asked.');
       expect(decided.answer('session')).toEqual({ behavior: 'allow', updatedInput: write.input });
       expect('ask' in claudeApproval(write, place)).toBe(true);
+    } finally {
+      await played.close();
+    }
+  });
+
+  /** Claude Code for a project, its turn run on the replayed session, as `open` would leave it. */
+  const adapterOn = (session: ClaudeSession) => {
+    const adapter = new ClaudeAdapter(agentPlugin('claude')!, { command: process.execPath, prefix: [] }, '/project');
+    Object.assign(adapter, { session, opened: session });
+    return adapter;
+  };
+
+  it('plays Compress: /compact sent as a message, its boundary the divider, and what the summary took', async () => {
+    const played = await replay('claude-compact');
+    try {
+      const adapter = adapterOn(played.session);
+      expect(adapter.caps).toEqual({ steer: true, compact: true });
+      const outcome = await adapter.compact(played.emit, new AbortController().signal);
+      expect(outcome).toEqual({
+        ok: true,
+        notice: undefined,
+        spent: { tokens: { input: 61842, cacheRead: 0, cacheWrite: 0, output: 900, reasoning: 0 }, calls: 1, model: 'claude-sonnet-5-5', costUsd: 0.0412 },
+      });
+      expect(played.events).toEqual([{ type: 'marker', marker: 'compacted', text: 'The conversation was compacted to fit the model’s context.' }]);
+      expectTheStudiosSide(played.steps, await played.logged());
+    } finally {
+      await played.close();
+    }
+  });
+
+  it('plays Compress with too little to compact: no divider, and the person told it did not compact', async () => {
+    const played = await replay('claude-compact-nothing');
+    try {
+      const outcome = await adapterOn(played.session).compact(played.emit, new AbortController().signal);
+      expect(outcome).toMatchObject({ ok: true, notice: { text: 'Claude Code did not compact the conversation. There may be too little to compact yet.', error: false } });
+      expect(played.events).toEqual([]);
+      expectTheStudiosSide(played.steps, await played.logged());
     } finally {
       await played.close();
     }

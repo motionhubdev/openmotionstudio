@@ -152,7 +152,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     session = method === 'session/new' ? 'S1' : params.sessionId;
     lastOpen = `open ${++opens}, ${method} ${session}: ${params.mcpServers.map((s) => s.name).join(', ')}`;
     out({ id, result: { sessionId: session, models: { availableModels: [{ modelId: 'm-1', name: 'Model One' }, { modelId: 'm-1,thinking', name: 'Model One (thinking)' }], currentModelId: 'm-1' } } });
-    update({ sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'yolo', description: 'approve everything' }] });
+    update({ sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'yolo', description: 'approve everything' }, { name: 'compact', description: 'summarise the session' }] });
     return;
   }
   if (method === 'session/set_model') return out({ id, result: {} });

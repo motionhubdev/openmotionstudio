@@ -97,6 +97,7 @@ const api: StudioApi = {
   sendMessage: (text, marks, refs, version) => ipcRenderer.invoke(CHANNELS.sendMessage, text, marks, refs, version),
   stopAgent: () => ipcRenderer.invoke(CHANNELS.stopAgent),
   steerAgent: (text) => ipcRenderer.invoke(CHANNELS.steerAgent, text),
+  compactConversation: () => ipcRenderer.invoke(CHANNELS.compactConversation),
   clearConversation: () => ipcRenderer.invoke(CHANNELS.clearConversation),
   pastConversations: () => ipcRenderer.invoke(CHANNELS.pastConversations),
   pastConversation: (id) => ipcRenderer.invoke(CHANNELS.pastConversation, id),

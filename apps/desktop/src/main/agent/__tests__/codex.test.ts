@@ -405,6 +405,29 @@ describe('Codex turns replayed from recorded protocol lines', () => {
     }
   });
 
+  it('Compress: the thread compacted on request, as a turn of its own Codex names, with its divider and tokens', async () => {
+    const server = await replay('compact');
+    try {
+      const thread = await openThread(server, '/project', "The film's skill.", 'http://127.0.0.1:5/mcp/x');
+      const { events, emit, ask } = panel();
+      const outcome = await codexTurn(server, thread, null, { model: 'gpt-6.1-sol', effort: 'high' }, emit, new AbortController().signal, ask, place);
+      expect(outcome).toEqual({
+        ok: true,
+        notice: undefined,
+        spent: { tokens: { input: 20000, cacheRead: 100000, cacheWrite: 0, output: 400, reasoning: 0 }, calls: 1, model: 'gpt-6.1-sol' },
+      });
+      expect(events).toEqual([
+        { type: 'marker', marker: 'compacted', text: 'The conversation was compacted to fit the model’s context.' },
+        { type: 'context', used: 120000, window: 272000 },
+      ]);
+      const { received: sent, left } = await received(server);
+      expect(left).toBe(0);
+      expect(sent.at(-1)).toEqual({ id: 5, method: 'thread/compact/start', params: { threadId: 'thr_1' } });
+    } finally {
+      server.close();
+    }
+  });
+
   it('a question with words after it: the question keeps its card and the turn ends ok', async () => {
     const server = await replay('question');
     try {

@@ -101,3 +101,126 @@ describe('the built-in agent’s steer', () => {
     expect(adapter.steer(words('After.'))).toBe(false);
   });
 });
+
+describe('the built-in agent’s compaction', () => {
+  const summary = reply([say('Earlier: a film was made.')]);
+  /** An adapter on a conversation of one finished turn, its model's window 1,000 tokens, answering `replies` in order. */
+  function compacting(replies: Message[], window: number | null = 1000) {
+    const messages: MessageParam[] = [
+      { role: 'user', content: words('Make a film') },
+      { role: 'assistant', content: [say('Made.')] },
+    ] as MessageParam[];
+    const saved: MessageParam[][] = [];
+    const sent: MessageParam[][] = [];
+    const call = vi.fn(async (m: MessageParam[]) => {
+      sent.push(structuredClone(m));
+      const next = replies.shift();
+      if (!next) throw new Error('no more replies');
+      return next;
+    });
+    const adapter = new BuiltInAdapter();
+    const save = vi.fn(async (m: MessageParam[]) => void saved.push(structuredClone(m)));
+    adapter.open({ messages, call, tools: { dir: '/nowhere' } as unknown as ToolContext, save, model: 'm', failure: (e) => `Failed: ${String(e)}`, window: window ?? undefined });
+    const turn = async (text: string) => {
+      const events: AgentEvent[] = [];
+      const outcome = await adapter.turn(words(text), (e) => events.push(e), new AbortController().signal);
+      return { events, outcome };
+    };
+    return { adapter, messages, saved, sent, call, save, turn };
+  }
+  /** A reply whose call read `used` tokens. */
+  const reading = (used: number, text = 'Done.') => ({ ...reply([say(text)]), usage: { input_tokens: used, output_tokens: 5 } }) as unknown as Message;
+  const marker = { type: 'marker', marker: 'compacted', text: 'The conversation was compacted to fit the model’s context.' };
+
+  it('says it compacts on request', () => {
+    expect(new BuiltInAdapter().caps).toEqual({ steer: true, compact: true });
+  });
+
+  it('compacts at the start of the turn after one that filled three quarters of the window, keeping the latest turn and the new message', async () => {
+    const { messages, saved, sent, turn } = compacting([reading(750), { ...summary, usage: { input_tokens: 700, output_tokens: 20 } } as unknown as Message, reading(300, 'Faded.')]);
+    await turn('Make it blue');
+    const { events, outcome } = await turn('Now fade it in');
+    // The summary call read the turn before the latest, and nothing of what is kept.
+    expect(sent[1]!.slice(0, 2)).toEqual([
+      { role: 'user', content: words('Make a film') },
+      { role: 'assistant', content: [say('Made.')] },
+    ]);
+    // The model went on from the summary, the latest finished turn and the message, as they were.
+    expect(sent[2]!.slice(1)).toEqual([
+      { role: 'user', content: words('Make it blue') },
+      { role: 'assistant', content: [say('Done.')] },
+      { role: 'user', content: words('Now fade it in') },
+    ]);
+    expect(JSON.stringify(sent[2]![0])).toContain('Earlier: a film was made.');
+    // Saved as the model reads it, the summary in the place of the older turn.
+    expect(saved.at(-1)).toEqual(messages);
+    expect(messages).toHaveLength(5);
+    expect(transcript(messages)[0]).toEqual({ kind: 'marker', marker: 'compacted', text: marker.text });
+    // One divider, before the turn's own work; the summary call counts in the turn's usage.
+    expect(events.filter((e) => e.type === 'marker')).toEqual([marker]);
+    expect(outcome).toMatchObject({ ok: true, notice: undefined, spent: { calls: 2, tokens: { input: 1000, output: 25 } } });
+  });
+
+  it.each([
+    ['below three quarters of the window', 749, 1000],
+    ['with no window from the catalogue', 1_000_000, null],
+  ])('does not compact %s', async (_name, used, window) => {
+    const { sent, turn, messages } = compacting([reading(used), reading(100, 'Faded.')], window);
+    await turn('Make it blue');
+    const { events } = await turn('Now fade it in');
+    expect(sent).toHaveLength(2);
+    expect(events.some((e) => e.type === 'marker')).toBe(false);
+    expect(messages).toHaveLength(6);
+  });
+
+  it('goes on as it was when the summary fails, and says so at the turn’s end', async () => {
+    const { messages, turn } = compacting([reading(900), reply([use('t1', 'check', {})], 'tool_use'), reading(100, 'Faded.')]);
+    await turn('Make it blue');
+    const before = structuredClone(messages);
+    const { events, outcome } = await turn('Now fade it in');
+    // Nothing was lost: the conversation is what it was, with the new turn after it.
+    expect(messages.slice(0, 4)).toEqual(before);
+    expect(messages).toHaveLength(6);
+    expect(events.some((e) => e.type === 'marker')).toBe(false);
+    expect(outcome).toMatchObject({
+      ok: true,
+      notice: { text: 'The conversation could not be compacted: The model did not write a summary. It goes on as it was.', error: false },
+      spent: { calls: 2 },
+    });
+  });
+
+  it('keeps the conversation when the compacted one cannot be saved', async () => {
+    const { messages, save, turn } = compacting([reading(900), summary, reading(100, 'Faded.')]);
+    await turn('Make it blue');
+    const before = structuredClone(messages);
+    save.mockImplementationOnce(async () => void 0).mockRejectedValueOnce(new Error('disk full'));
+    const { outcome } = await turn('Now fade it in');
+    expect(messages.slice(0, 4)).toEqual(before);
+    expect(outcome.notice).toEqual({ text: 'The compacted conversation could not be kept: disk full It goes on as it was.', error: false });
+  });
+
+  it('compacts on request between turns, keeping the latest turn, and counts the call', async () => {
+    const { adapter, messages, saved, turn } = compacting([reading(100), { ...summary, usage: { input_tokens: 400, output_tokens: 20 } } as unknown as Message]);
+    await turn('Make it blue');
+    const events: AgentEvent[] = [];
+    const outcome = await adapter.compact((e) => events.push(e), new AbortController().signal);
+    expect(outcome).toEqual({ ok: true, spent: { tokens: { input: 400, cacheRead: 0, cacheWrite: 0, output: 20, reasoning: 0 }, calls: 1, model: 'm' } });
+    expect(events).toEqual([marker]);
+    expect(messages.slice(1)).toEqual([
+      { role: 'user', content: words('Make it blue') },
+      { role: 'assistant', content: [say('Done.')] },
+    ]);
+    expect(saved.at(-1)).toEqual(messages);
+  });
+
+  it('on request, says there is nothing to compact yet, and says a failed summary as an error', async () => {
+    const { adapter, messages } = compacting([reply([say('')])]);
+    const quiet = await adapter.compact(() => {}, new AbortController().signal);
+    expect(quiet).toMatchObject({ ok: true, notice: { text: 'There is nothing to compact yet.', error: false }, spent: { calls: 0 } });
+    messages.push({ role: 'user', content: words('Make it blue') }, { role: 'assistant', content: [say('Done.')] } as MessageParam);
+    const before = structuredClone(messages);
+    const failed = await adapter.compact(() => {}, new AbortController().signal);
+    expect(failed).toMatchObject({ ok: false, notice: { text: 'The conversation could not be compacted: The model did not write a summary. It goes on as it was.', error: true }, spent: { calls: 1 } });
+    expect(messages).toEqual(before);
+  });
+});

@@ -1137,4 +1137,13 @@ export const zh: Record<string, string> = {
   "The Studio could not put back the files of a motion from motionhub this turn changed. Take the motion again to restore it.": "本轮改动了来自 motionhub 的动效文件，Studio 未能将其恢复。请重新获取该动效以复原。",
   "This turn could not be added to the project's usage log.": "本轮未能记入项目的用量记录。",
   "This turn could not be saved with the conversation, so it will be missing when the project opens again.": "本轮未能随对话保存，重新打开项目时将不会显示。",
+  "Compress": "压缩",
+  "Compress: a summary takes the place of the older turns in what the agent reads, freeing its context. The conversation here stays whole.": "压缩：用摘要替代代理所读内容中较早的轮次，腾出其上下文。此处的对话保持完整。",
+  "Compressing the conversation": "正在压缩对话",
+  "There is nothing to compact yet.": "目前还没有可压缩的内容。",
+  "The model did not write a summary.": "模型未写出摘要。",
+  "The conversation could not be compacted: {0} It goes on as it was.": "对话未能压缩：{0} 对话照原样继续。",
+  "The compacted conversation could not be kept: {0} It goes on as it was.": "压缩后的对话未能保存：{0} 对话照原样继续。",
+  "{0} did not compact the conversation. There may be too little to compact yet.": "{0} 未压缩对话，可能是可压缩的内容还太少。",
+  "{0} cannot compact its conversation on request.": "{0} 无法按请求压缩其对话。",
 };

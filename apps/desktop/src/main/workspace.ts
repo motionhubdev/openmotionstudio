@@ -74,7 +74,8 @@ import { NO_TOKENS, type Spent, readUsage, recordUsage, totals } from './usage';
 import { count } from './statistics';
 import { randomUUID } from 'node:crypto';
 import { isAbsolute, relative, resolve } from 'node:path';
-import { ProviderStore, providers, vouched } from './providers';
+import { type Provider, ProviderStore, providers, vouched } from './providers';
+import type Anthropic from '@anthropic-ai/sdk';
 import { packProject } from './oms-file';
 import { takeFont } from './font';
 import { CREDITS, searchMedia, takeMedia } from './media';
@@ -363,7 +364,17 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       pendingChecks = undefined;
     });
     const checked = await pendingChecks;
-    return { current: open ? (await agentOf(open)).kind : 'built-in', harnesses: checked, settings: await providers().agentSettings() };
+    const current = open ? (await agentOf(open)).kind : 'built-in';
+    return { current, harnesses: checked, settings: await providers().agentSettings(), compact: compactable(current) };
+  }
+
+  /**
+   * Whether the project's agent compacts on request (`AgentCaps.compact`): its session's word once it has one, else
+   * its kind's, the built-in agent, Claude Code and Codex always; an ACP agent only once its session lists `compact`.
+   */
+  function compactable(kind: AgentKind): boolean {
+    if (open?.session && (kind === 'built-in') === open.session instanceof BuiltInAdapter) return open.session.caps.compact;
+    return kind === 'built-in' || agentPlugin(kind)?.protocol !== 'acp';
   }
 
   /** The installed agent `kind`, found ready to start, or what the person needs to do first. */
@@ -739,6 +750,29 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     };
   }
 
+  /**
+   * The project's built-in agent, made if it is not, opened for a turn on `provider` with the Studio's tools and the
+   * person's MCP tools `relayed` beside them.
+   */
+  async function builtInSession(state: NonNullable<typeof open>, provider: Provider, tools: ToolContext, relayed: Anthropic.Beta.BetaTool[]): Promise<BuiltInAdapter> {
+    const dir = state.project.path;
+    if (!(state.session instanceof BuiltInAdapter)) {
+      state.session?.close();
+      state.session = new BuiltInAdapter();
+    }
+    state.session.open({
+      messages: await conversation(state),
+      // save_media keeps what an MCP server linked to, so it is offered only beside their tools.
+      call: caller(provider, await skillWithProject(filmSkill(), dir), [...TOOLS.filter((t) => t.name !== 'save_media' || tools.saveMedia), ...relayed]),
+      tools,
+      save: (messages) => saveConversation(dir, messages),
+      window: contextWindow(provider),
+      model: provider.model,
+      failure: (error) => failure(error, provider.name),
+    });
+    return state.session;
+  }
+
   /** The person's own agent for a project, by the protocol its plugin speaks (ADR 0030). */
   function sessionFor(plugin: AgentManifest, found: Extract<Found, { state: 'found' }>, dir: string): OutsideSession {
     const place = (path: string) => placeIn(dir, path);
@@ -751,16 +785,19 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   /**
    * A turn on the person's own agent (ADR 0008): the agent made for the project if it is not, its session opened, the
    * turn run with its events sent to the panel and kept as the panel's items, and the files that changed recorded as
-   * the turn's checkpoint, since the agent writes them itself.
+   * the turn's checkpoint, since the agent writes them itself. With no message, the turn is the person's Compress: the
+   * agent compacts its session, where it can.
    */
   async function outsideTurn(
     state: NonNullable<typeof open>,
     agent: AgentState,
     history: ProjectHistory,
-    content: Parameters<AgentSession['turn']>[0],
-    text: string,
-    marks: ReturnType<typeof readMarks>,
-    refs: ReturnType<typeof readReferences>,
+    message: {
+      content: Parameters<AgentSession['turn']>[0];
+      text: string;
+      marks: ReturnType<typeof readMarks>;
+      refs: ReturnType<typeof readReferences>;
+    } | null,
     signal: AbortSignal,
   ): Promise<{ ok: boolean }> {
     const dir = state.project.path;
@@ -776,7 +813,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (open === state) send(EVENTS.agent, event);
     };
     const start = agent.items.length;
-    agent.items = [...agent.items, { kind: 'user', text, marks: marks.map(({ t, end, note }) => ({ t, ...(end !== undefined ? { end } : {}), note })), refs }];
+    if (message) {
+      const { text, marks, refs } = message;
+      agent.items = [...agent.items, { kind: 'user', text, marks: marks.map(({ t, end, note }) => ({ t, ...(end !== undefined ? { end } : {}), note })), refs }];
+    }
     state.lastTurn = undefined;
     let outcome: Omit<TurnOutcome, 'spent'> & { spent?: Spent };
     let noted: { before: FileNote; published: FileNote } | undefined;
@@ -832,7 +872,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       state.ask = ask;
       state.emit = emit;
       try {
-        outcome = await session.turn(content, emit, signal, ask);
+        if (message) outcome = await session.turn(message.content, emit, signal, ask);
+        // An ACP agent says in its session whether it has a compact command: known only once the session is open.
+        else if (!session.caps.compact) outcome = { ok: false, notice: { text: `${name} cannot compact its conversation on request.`, error: true } };
+        else outcome = await session.compact(emit, signal);
       } finally {
         delete state.published;
         delete state.ask;
@@ -1276,6 +1319,42 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
     });
     handle(CHANNELS.stopAgent, () => working?.abort());
+    // The person's Compress: the project's agent compacts its conversation now, as a turn of its own with no message,
+    // finished as every turn is. Its marker goes to the panel as the agent's event; only the native session changes.
+    handle(CHANNELS.compactConversation, async () => {
+      const state = requireOpen();
+      if (!state.project.film) throw new Error('Start a film in this folder first.');
+      if (working || exporting) throw new Error('Wait for the current task to finish.');
+      const controller = new AbortController();
+      working = controller;
+      try {
+        const agent = await agentOf(state);
+        const history = new ProjectHistory(state.project.path, 'Compress');
+        // The last turn's place in the conversation moves with what is compacted: it is no longer taken back here.
+        state.lastTurn = undefined;
+        if (agent.kind !== 'built-in') return await outsideTurn(state, agent, history, null, controller.signal);
+        const provider = await providers().active();
+        const show = (event: AgentEvent) => {
+          if (open === state) send(EVENTS.agent, event);
+        };
+        const session = await builtInSession(state, provider, studioTools(state), []);
+        const began = Date.now();
+        const outcome = await session.compact(show, controller.signal);
+        return await finishTurn(state, {
+          agent: 'built-in',
+          name: 'The agent',
+          outcome,
+          began,
+          stopped: controller.signal.aborted,
+          tools: 0,
+          history,
+          start: state.messages?.length ?? 0,
+          emit: show,
+        });
+      } finally {
+        if (working === controller) working = null;
+      }
+    });
     handle(CHANNELS.projectUsage, async () => totals(await readUsage(requireOpen().project.path)));
     // Words into the turn that runs, for an agent that takes a message mid-turn (`caps.steer`); else they wait for its end.
     handle(CHANNELS.steerAgent, async (_event, text: unknown) => {
@@ -1354,26 +1433,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           locate,
         );
         if (refs.length) content.push({ type: 'text', text: describeReferences(refs, typeof version === 'number' ? version : 0, locate) });
-        if (!provider) return await outsideTurn(state, agent, history, content, text.trim(), marks, refs, controller.signal);
+        if (!provider) return await outsideTurn(state, agent, history, { content, text: text.trim(), marks, refs }, controller.signal);
         const messages = await conversation(state);
-        const start = messages.length;
         let toolCalls = 0;
         state.lastTurn = undefined;
-        if (!(state.session instanceof BuiltInAdapter)) {
-          state.session?.close();
-          state.session = new BuiltInAdapter();
-        }
-        const session = state.session;
-        session.open({
-          messages,
-          // save_media keeps what an MCP server linked to, so it is offered only beside their tools.
-          call: caller(provider, await skillWithProject(filmSkill(), dir), [...TOOLS.filter((t) => t.name !== 'save_media' || tools.saveMedia), ...(relayed?.offered ?? [])]),
-          tools,
-          save: (messages) => saveConversation(dir, messages),
-          window: contextWindow(provider),
-          model: provider.model,
-          failure: (error) => failure(error, provider.name),
-        });
+        const session = await builtInSession(state, provider, tools, relayed?.offered ?? []);
         const began = Date.now();
         const outcome = await session.turn(
           content,
@@ -1383,7 +1447,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           },
           controller.signal,
         );
-        // The message is answered once its turn is finished.
+        // The message is answered once its turn is finished. Where the turn begins is found after it, by the message
+        // itself: a compaction at its start moved it.
         return await finishTurn(state, {
           agent: 'built-in',
           name: 'The agent',
@@ -1392,7 +1457,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           stopped: controller.signal.aborted,
           tools: toolCalls,
           history,
-          start,
+          start: Math.max(0, messages.findLastIndex((m) => m.content === content)),
           emit: show,
         });
       } finally {

@@ -40,15 +40,17 @@ work from #102 is [Blender and live 3D](blender-and-live-3d.md).
 | Commands | none | `Bash` in its sandbox, cards beyond it (ADR 0038); `CLAUDE_TOOLS` otherwise reads, writes and has `TodoWrite`, planning only | in its sandbox, cards beyond it | its own shell, cards through `session/request_permission` |
 | Steer | yes, at the next step | yes | no | no |
 | Native plan | `update_plan`, emitted as `plan` | `TodoWrite` in `--tools`, unasked, as `plan`; it is planning only, writing and running nothing | `turn/plan/updated` as `plan`, its explanation the goal | `plan` as `plan` |
-| Context | `context` after each call: its input with the cache, the window from the catalogue | `context` at each `result`: the last call's input with the cache, the window from `modelUsage` | `context` from `thread/tokenUsage/updated` (`last.inputTokens`, cached included; `modelContextWindow`) | none: ACP's usage is unstable |
-| Compaction | none; old stills pruned from what is sent | native; `compact_boundary` as a `compacted` marker | native; a `contextCompaction` item as a `compacted` marker | the agent's own, not reported |
+| Context | `context` after each call: its input with the cache, the window from the catalogue; the last one decides compaction at the next turn's start | `context` at each `result`: the last call's input with the cache, the window from `modelUsage` | `context` from `thread/tokenUsage/updated` (`last.inputTokens`, cached included; `modelContextWindow`) | none: ACP's usage is unstable |
+| Compaction | at a turn's start past 75% of the window, a summary in place of all but the latest turn; old stills pruned from what is sent | native; `compact_boundary` as a `compacted` marker | native; a `contextCompaction` item as a `compacted` marker | the agent's own, not reported |
+| Compress (on request) | the same summary, keeping the latest turn | `/compact` as a stream-json message | `thread/compact/start` | the agent's own `/compact`, only where its session lists it; the divider the Studio's |
 | Person's configuration | none read | off (`--setting-sources ''`, `--strict-mcp-config`) | MCP, apps and plugins off; global instructions and skills still apply | the agent's own files apply; trust files noticed |
 
 - Every agent runs behind `AgentSession` (`harness.ts`), one adapter each: `builtin.ts`, `claude.ts`, `codex.ts`,
   `acp.ts`. The workspace keeps one session per open project, and both turn paths (the built-in `sendMessage` handler
   and `outsideTurn`) end in `finishTurn`, where a finished turn stays finished whatever fails after it.
 - Steer is asked of the session's `caps.steer`, true for the built-in agent and Claude Code; the renderer follows
-  `steerAgent`'s answer rather than the agent's name.
+  `steerAgent`'s answer rather than the agent's name. Compress is offered by `caps.compact`, which the renderer reads
+  as `Agents.compact`, and runs through `compactConversation` as a turn with no message, ended by `finishTurn`.
 - Each outside agent's module translates its own plan, context and compaction into `plan`, `context` and `marker`
   (`claude.ts`, `codex.ts`, `acp.ts`), pinned by recorded transcripts written from the vendors' published protocols,
   not yet captured from the agents themselves.
@@ -64,8 +66,8 @@ work from #102 is [Blender and live 3D](blender-and-live-3d.md).
   name and reported as itself; a finished run stays finished.
 - **`AgentSession`** (M1) is implemented by four adapters (built-in, Claude Code, Codex, ACP), so it is not an
   interface with one implementation. It opens or resumes the project's native session, runs a turn into an event
-  sink, steers when it can, and closes. `AgentCaps` starts with the one capability something branches on, `steer`,
-  and grows only when a caller needs a field.
+  sink, steers when it can, compacts on request when it can, and closes. `AgentCaps` holds the capabilities something
+  branches on, `steer` and `compact`, and grows only when a caller needs a field.
 - The binding in `.oms/agent.json` holds the agent, its native session and the relayed MCP set it was opened with, so
   a changed set reopens the session (`session/resume` or `session/load` for ACP).
 
@@ -76,7 +78,7 @@ work from #102 is [Blender and live 3D](blender-and-live-3d.md).
 | Event | From | Shown as |
 | --- | --- | --- |
 | `plan`: a full snapshot (goal, steps `pending`, `active`, `done`, `blocked`, `skipped`), with a revision | ACP `plan`, Codex `turn/plan/updated`, Claude Code `TodoWrite`, the built-in `update_plan` | a compact card while the turn runs, folded into the turn after |
-| `context`: tokens used and the window | the built-in agent, Codex token usage, Claude Code's `result` | a meter in the panel's head; Compress offered near the window |
+| `context`: tokens used and the window | the built-in agent, Codex token usage, Claude Code's `result` | a meter in the panel's head; Compress beside it, where the agent compacts on request |
 | `marker`: compacted, recovered, switched, reset | the pipeline and adapters | a divider in the conversation |
 
 A plan snapshot replaces the visible plan whole; a turn has one source of plans. The activity row is derived from real
@@ -103,10 +105,10 @@ is pending by its id until answered, stopped or reset, whatever follows it.
 | Steer (built) | a message sent while a turn runs joins at the next step |
 | Still pruning (built) | older stills in tool results become a short placeholder, keeping the latest three |
 | Anthropic context management | on `api.anthropic.com`, the API clears old tool results past a threshold |
-| Compaction | at a turn boundary, a summary replaces older turns, tool calls kept with their results; thresholds from the catalogue's context window |
+| Compaction (built) | at a turn's first step, when the last call read 75% of the catalogue's window or more (none without a window), a model call summarises all but the latest finished turn and the new message, and the summary takes their place in `.oms/session.json`; cut only at a message of the person's, so tool calls stay with their results; a failed summary changes nothing and is said at the turn's end; its usage counts in the turn's; a `compacted` marker. Compress does the same between turns, keeping the latest turn |
 | `reasoning_content` | Chat Completions reasoning returned where a provider requires it |
 | `update_plan` (built) | a Studio tool emitting `plan` |
-| `context` (built) | after each model call: its input and cache tokens, the window from the catalogue |
+| `context` (built) | after each model call: its input and cache tokens, the window from the catalogue; the last one, against the window, decides compaction |
 | `shell` | ADR 0037 |
 | `AGENTS.md` | read each turn, size-capped, not through a symbolic link |
 
@@ -189,6 +191,22 @@ and denied, Stop mid-tool) are written on their own branches, one per agent. Not
 
 The handoff on a lost session and on a switch of agent; compaction controls; a reset that keeps the visible history;
 then New conversation replaced.
+
+- **Compaction** (`claude/compaction`): built. The built-in agent compacts at a turn's first step on its step hook.
+  The threshold is 75% of the window (`COMPACT_AT`): what the turn about to run needs (the message with its stills, a
+  film read whole, a few checks) and the summary call itself, which reads the conversation once more and writes a few
+  thousand tokens, still fit, 50k tokens of a 200k window and 8k of a 32k one. Kept as it was: the latest finished turn
+  and the new message, so the model still has the exchange it is answering in its own words; the rest becomes the
+  summary, which the model writes on the turn's own system prompt (the prompt cache holds) and is asked to keep paths,
+  names, times and what is open. Compress is a capability (`AgentCaps.compact`, `Agents.compact` for the renderer) and
+  one channel (`compactConversation`): the built-in agent keeps the latest turn; Codex `thread/compact/start`; Claude
+  Code `/compact` as a message; an ACP agent only where it lists a `compact` command. The marker is an event, so it
+  reaches whichever store keeps the panel's items; nothing of the panel is persisted by compaction.
+- **Not verified live**: Codex's and Claude Code's compaction on request are pinned by transcripts written from the
+  published protocol and documentation, not captured; whether Claude Code takes `/compact` while started with
+  `--disable-slash-commands` is undocumented. An ACP agent's `compact` command is learned from its session, so Compress
+  appears for it only once the panel reads the agents again after a session opened (opening the project, closing
+  Models).
 
 ### Phase 5: Blender, after M1 and GLB
 

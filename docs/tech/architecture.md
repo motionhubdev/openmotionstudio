@@ -65,7 +65,8 @@ apps/desktop/
     agent/
       loop.ts          one turn: call the model, run the tools it asks for, until it ends its turn
       builtin.ts       the loop as an AgentSession (below), kept for the project, opened for each turn with the
-                       conversation of .oms/session.json; its step hook joins steered words and prunes old stills
+                       conversation of .oms/session.json; its step hook joins steered words, prunes old stills and
+                       compacts a conversation that filled most of the model's window
       model.ts         a call to the model: a Messages server through the official SDK, or Chat Completions
       openai.ts        the Chat Completions translation, to and from the Messages shape
       tools.ts         what the agent may do to the project
@@ -378,9 +379,19 @@ conversation and the tools, tool calls are executed in `main`, their results app
   tool results, or as a message of its own once the model has answered, which then answers it), keeping it in
   `.oms/session.json` and the panel where it was sent; and replaces every picture in a tool's result but the latest
   three (`KEEP_STILLS`: a before, an after and one more, about 3,600 tokens) by a line naming it, in what is sent only,
-  so the file and the panel keep every still. Compaction will use the same hook.
+  so the file and the panel keep every still. At a turn's first step it also compacts (below).
 - **Context used** (built): after each model call the loop emits `context`: that call's input, cache read and cache write
   tokens, against the model's context window where the catalogue's snapshot knows it (`contextWindow`).
+- **Compaction** (built): at a turn's first step, when the conversation's last model call read at least three quarters
+  of the model's context window (`COMPACT_AT`; never with no window from the catalogue), a model call on the same
+  system prompt writes a summary of everything before the latest finished turn, and the summary (a user message opening
+  `<oms-summary>`) takes its place; that turn and the new message are kept as they were. The cut is always at a message
+  of the person's, so no tool call is parted from its result. The compacted conversation is saved to
+  `.oms/session.json` before the one in hand changes; a summary that fails or cannot be saved leaves both as they were,
+  the turn goes on, and its end says so. The summary call counts in the turn's usage, and a `compacted` marker is
+  emitted. The person's Compress (`compactConversation`) does the same between turns, keeping the latest turn, as a turn
+  of its own ended by `finishTurn`. `transcript()` shows a summary as the divider; until the panel's items are kept
+  apart from `.oms/session.json`, the items it replaced are not shown again after the project reopens.
 - **A turn ends** with the History entry of what it wrote, if anything. While nothing else has changed, that turn can
   be taken back (`undoTurn`): its files restored and the conversation cut back to before the person's message, whose
   words come back to the composer. When a turn ends while the window is not in front, a notification says so and the
@@ -521,6 +532,12 @@ src/main/agent/
   one taken in after runs as a turn of its own, and the Studio's turn ends at the first `result` by which every message
   written has been echoed. Words only: a message with marks or references waits. Stop interrupts (`turn/interrupt`;
   Claude Code's process is ended and resumed from its session for the next message).
+- **Compress**: where the session says `caps.compact`, the panel offers Compress, run through `compactConversation`
+  as a turn with no message and finished as any turn: Codex's `thread/compact/start`, which Codex runs as a turn of its
+  own ending in a `contextCompaction` item and `turn/completed`; Claude Code's `/compact` sent as a stream-json message,
+  as the Agent SDK documents it, its `compact_boundary` the divider (without one, it says it did not compact); an ACP
+  agent's own `/compact`, only where its session lists that command, the divider the Studio's since ACP reports none.
+  `Agents.compact` tells the renderer, from the session once there is one, else by the agent's kind.
 - **Permissions**: Claude Code's tools are fixed at start: reading, searching, editing, writing, its shell (`Bash`)
   and the Studio's MCP tools, no web tool ([ADR 0038](../adr/0038-claude-code-asks-through-the-studio-and-has-a-shell.md)).
   Reading, searching and the Studio's tools run unasked; anything else Claude Code asks through the Studio's permission
