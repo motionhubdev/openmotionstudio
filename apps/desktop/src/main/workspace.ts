@@ -18,7 +18,6 @@ import {
   type BuildResult,
   type ChatItem,
   type HarnessView,
-  type Notice,
   type Project,
   type ProjectTask,
   type TurnUsage,
@@ -29,33 +28,23 @@ import {
   REFERENCE_EXTENSIONS,
 } from '../shared/api';
 import type { FilmInfo } from '../shared/preview';
-import {
-  type AppServer,
-  type Place,
-  codexChoice,
-  codexInput,
-  codexModels,
-  codexTurn,
-  openThread,
-  signInCodex,
-  signedIn,
-  startCodex,
-} from './agent/codex';
+import { type AppServer, type Place, CodexAdapter, codexModels, signInCodex, signedIn, startCodex } from './agent/codex';
 import { type StudioMcp, startStudioMcp } from './agent/studio-mcp';
 import { type McpUser, mcpOutcome, mcpServers, modelTools, saveLink, useMcpTool } from './mcp';
 import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
-import { AgentProblem, type Found, claudeSignedIn, findAgent, trustedFolder } from './agent/harness';
-import { ClaudeSession, claudeApproval, claudeArgs, newClaudeSession } from './agent/claude';
-import { AcpAgent, type FileService } from './agent/acp';
+import { AgentProblem, type AgentSession, type Found, type OutsideSession, type TurnOutcome, claudeSignedIn, findAgent } from './agent/harness';
+import { ClaudeAdapter, claudeApproval } from './agent/claude';
+import { AcpAdapter, type FileService } from './agent/acp';
 import { Refused } from './agent/rpc';
 import type { AgentManifest } from '../../../../plugins/sdk/plugin';
-import { runTurn, transcript } from './agent/loop';
+import { transcript } from './agent/loop';
+import { BuiltInAdapter } from './agent/builtin';
 import { markedMessage, readMarks } from './agent/marks';
 import { type MessageParam, caller, failure } from './agent/model';
 import { seesPicture, serviceModels, testProvider } from './agent/test-connection';
 import { TOOLS, type ToolContext, projectPath } from './agent/tools';
-import { findSandbox, protectedPaths } from './agent/shell';
+import { findSandbox } from './agent/shell';
 import type { BuildContext } from 'esbuild';
 import { exportFrames, renderStages, sceneStills, type Stage } from './film/capture';
 import { drawPath, openChromeStage, studioChrome } from './film/chrome';
@@ -245,13 +234,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     lastTurn?: { checkpoint: string; start: number };
     /** The project's agent, read from `.oms/agent.json` the first time it is asked for. */
     agent?: AgentState;
-    /** The person's own Codex, started for this project on its first message to it. */
-    codex?: AppServer;
-    /** The person's own Claude Code, started for this project on its first message to it, ended by Stop. */
-    claude?: ClaudeSession;
-    claudeSettings?: string;
-    /** The person's own ACP agent (ADR 0030), started for this project on its first message to it. */
-    acp?: AcpAgent;
+    /**
+     * The person's own agent for this project (Claude Code, Codex or an ACP agent: harness.ts), made on its first
+     * message to it and ended when the project closes or changes agent.
+     */
+    session?: OutsideSession;
     /** The Studio's tools for the outside agent's session (studio-mcp.ts), ended with it. */
     studioMcp?: StudioMcp;
     /** How the running turn puts a card to the person, while one runs: a relayed MCP call asks through it. */
@@ -326,14 +313,17 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   /** An agent plugin's view, before it is checked: its name, protocol and mark. */
   const viewOf = (plugin: AgentManifest): Omit<HarnessView, 'state'> => ({ kind: plugin.id, name: plugin.name, protocol: plugin.protocol, mark: pluginMark(plugin) });
 
+  /** The open project's Codex app-server, while it runs: asked instead of starting another. */
+  const runningCodex = (): AppServer | undefined => (open?.session instanceof CodexAdapter ? open.session.server : undefined);
+
   /** Codex found, and whether it is signed in, asked of a short-lived app-server in the home folder. */
   async function codexReady(found: Extract<Found, { state: 'found' }>): Promise<boolean> {
     if (Date.now() - codexSignedInAt > 60_000) {
-      const server = open?.codex ?? (await startCodex(found, app.getPath('home'), app.getVersion()));
+      const server = runningCodex() ?? (await startCodex(found, app.getPath('home'), app.getVersion()));
       try {
         if (await signedIn(server)) codexSignedInAt = Date.now();
       } finally {
-        if (server !== open?.codex) server.close();
+        if (server !== runningCodex()) server.close();
       }
     }
     return Date.now() - codexSignedInAt <= 60_000;
@@ -423,9 +413,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   async function closeOpen(release = true): Promise<void> {
     exporting?.abort();
     working?.abort();
-    open?.codex?.close();
-    open?.claude?.close();
-    open?.acp?.close();
+    open?.session?.close();
     open?.studioMcp?.close();
     for (const stage of stages) stage.close();
     if (release) releaseProject();
@@ -622,7 +610,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       agent: AgentKind;
       /** The agent as the person knows it, for what the Studio says about the turn. */
       name: string;
-      outcome: { ok: boolean; notice?: Notice; usage: TurnUsage; costUsd?: number };
+      /** How the agent's turn ended; what it took is unknown for a turn that failed before the agent ran it. */
+      outcome: Omit<TurnOutcome, 'spent'> & { spent?: Spent };
+      /** When the person's message was taken, for the turn's time. */
+      began: number;
       stopped: boolean;
       tools: number;
       history: ProjectHistory;
@@ -637,6 +628,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   ): Promise<{ ok: boolean }> {
     const dir = state.project.path;
     const { history, outcome, noted } = turn;
+    const spent = outcome.spent ?? { tokens: NO_TOKENS, calls: 0 };
+    const usage: TurnUsage = { ...spent.tokens, calls: spent.calls, seconds: (Date.now() - turn.began) / 1000, ...(spent.model ? { model: spent.model } : {}) };
     const unsaved: string[] = [];
     const failed = (phase: string, said: string, error: unknown, fields: Record<string, unknown> = {}) => {
       logFailure('agent.turn-finish', error, { phase, projectPath: dir, agent: turn.agent, ...fields });
@@ -675,7 +668,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
 
     try {
       // Logged before the turn ends, so the panel reads it with the turn.
-      await logTurn(dir, { agent: turn.agent, usage: outcome.usage, notice: outcome.notice, stopped: turn.stopped, tools: turn.tools, checkpoint, costUsd: outcome.costUsd });
+      await logTurn(dir, { agent: turn.agent, usage, notice: outcome.notice, stopped: turn.stopped, tools: turn.tools, checkpoint, costUsd: spent.costUsd });
     } catch (error) {
       failed('usage', "This turn could not be added to the project's usage log.", error);
     }
@@ -685,7 +678,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       notice: outcome.notice,
       checkpoint,
       files: history.files,
-      usage: outcome.usage,
+      usage,
       ...(unsaved.length ? { unsaved: [...unsaved] } : {}),
     });
     if (turn.kept) {
@@ -706,15 +699,64 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   }
 
   /**
-   * A turn on the person's own Codex (ADR 0008): its app-server started for the project if it is not, the project's
-   * thread opened, the turn run with its events sent to the panel and kept as the panel's items, and the files that
-   * changed recorded as the turn's checkpoint, since Codex writes them itself.
+   * The Studio's own tools on the open project, for either kind of agent: run in-process by the built-in one, served
+   * through the Studio's MCP server to the person's own. `took` is told of the files the Studio wrote itself taking a
+   * motion, a font or a file of media, by a test of their paths.
+   */
+  function studioTools(state: NonNullable<typeof open>, took: (taken: (path: string) => boolean) => Promise<void> = async () => {}): ToolContext {
+    const dir = state.project.path;
+    return {
+      dir,
+      build: async () => {
+        if (open !== state || !state.watcher) throw new Error('The project was closed.');
+        await state.watcher.rebuild();
+        return state.build!;
+      },
+      stage: (version) => openStage(version),
+      searchMotions: (words) => searchMotions(words),
+      useMotion: async (id) => {
+        const taken = await useMotion(dir, id);
+        const folder = taken.path.split(sep).join('/') + '/';
+        await took((path) => path.startsWith(folder));
+        return taken;
+      },
+      useFont: async (family, weights) => {
+        const taken = await takeFont(dir, family, weights, OFL);
+        await took((path) => taken.files.includes(path));
+        return taken;
+      },
+      searchMedia: (kind, words) => searchMedia(kind, words),
+      useMedia: async (id, name, cut) => {
+        const taken = await takeMedia(dir, id, name, cut, ffmpegPath());
+        await took((path) => path === taken.file || path === CREDITS);
+        return taken;
+      },
+      voiceKinds: async () => (await providers().voices()).map((v) => v.kind),
+      voiceChoices: async (kind) => voicesOf(await providers().voiceSetup(kind)),
+      voiceFilm: () => voiceOpenFilm(state),
+      ffmpeg: ffmpegPath,
+    };
+  }
+
+  /** The person's own agent for a project, by the protocol its plugin speaks (ADR 0030). */
+  function sessionFor(plugin: AgentManifest, found: Extract<Found, { state: 'found' }>, dir: string): OutsideSession {
+    const place = (path: string) => placeIn(dir, path);
+    if (plugin.protocol === 'claude-stream') return new ClaudeAdapter(plugin, found, dir);
+    if (plugin.protocol === 'codex-app-server')
+      return new CodexAdapter(found, dir, app.getVersion(), place, async (server) => codexListed ?? (codexListed = await codexModels(server)));
+    return new AcpAdapter(plugin, found, dir, app.getVersion(), agentFiles(dir), place, (models) => acpListed.set(plugin.id, models));
+  }
+
+  /**
+   * A turn on the person's own agent (ADR 0008): the agent made for the project if it is not, its session opened, the
+   * turn run with its events sent to the panel and kept as the panel's items, and the files that changed recorded as
+   * the turn's checkpoint, since the agent writes them itself.
    */
   async function outsideTurn(
     state: NonNullable<typeof open>,
     agent: AgentState,
     history: ProjectHistory,
-    content: Parameters<typeof codexInput>[0],
+    content: Parameters<AgentSession['turn']>[0],
     text: string,
     marks: ReturnType<typeof readMarks>,
     refs: ReturnType<typeof readReferences>,
@@ -735,7 +777,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     const start = agent.items.length;
     agent.items = [...agent.items, { kind: 'user', text, marks: marks.map(({ t, end, note }) => ({ t, ...(end !== undefined ? { end } : {}), note })), refs }];
     state.lastTurn = undefined;
-    let outcome: { ok: boolean; notice?: Notice; spent?: Spent };
+    let outcome: Omit<TurnOutcome, 'spent'> & { spent?: Spent };
     let noted: { before: FileNote; published: FileNote } | undefined;
     const name = agentPlugin(agent.kind)?.name ?? agent.kind;
     // What the agent asks leave to do is a card in the panel; its answer comes back through answerApproval.
@@ -743,45 +785,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     try {
       // The person's MCP servers turned on, relayed beside the Studio's own server (ADR 0032).
       const relayedTools = await mcpServers().tools();
-      const relayed = [...new Set(relayedTools.map((t) => t.server))];
       state.studioMcp ??= await startStudioMcp(
-        {
-          dir,
-          build: async () => {
-            if (open !== state || !state.watcher) throw new Error('The project was closed.');
-            await state.watcher.rebuild();
-            return state.build!;
-          },
-          stage: (version) => openStage(version),
-          searchMotions: (words) => searchMotions(words),
-          useMotion: async (id) => {
-            const taken = await useMotion(dir, id);
-            // Taken by the Studio, so published as it is now: the turn's end must not put it back to absent.
-            if (state.published) {
-              const folder = taken.path.split(sep).join('/') + '/';
-              for (const [path, bytes] of await noteFiles(dir, true)) if (path.startsWith(folder)) state.published.set(path, bytes);
-            }
-            return taken;
-          },
-          useFont: async (family, weights) => {
-            const taken = await takeFont(dir, family, weights, OFL);
-            // Written by the Studio, as a motion it takes is: published as they are now.
-            if (state.published) for (const [path, bytes] of await noteFiles(dir, true)) if (taken.files.includes(path)) state.published.set(path, bytes);
-            return taken;
-          },
-          searchMedia: (kind, words) => searchMedia(kind, words),
-          useMedia: async (id, name, cut) => {
-            const taken = await takeMedia(dir, id, name, cut, ffmpegPath());
-            // Written by the Studio, as a font it takes is: published as they are now.
-            if (state.published) for (const [path, bytes] of await noteFiles(dir, true)) if (path === taken.file || path === CREDITS) state.published.set(path, bytes);
-            return taken;
-          },
-          voiceKinds: async () => (await providers().voices()).map((v) => v.kind),
-          voiceChoices: async (kind) => voicesOf(await providers().voiceSetup(kind)),
-          voiceFilm: () => voiceOpenFilm(state),
-          ffmpeg: ffmpegPath,
-          saveMedia: (url, file) => saveLink({ dir, links: state.mcpLinks }, url, file),
-        },
+        studioTools(state, async (taken) => {
+          // Written by the Studio, so published as it is now: the turn's end must not put it back to absent.
+          if (state.published) for (const [path, bytes] of await noteFiles(dir, true)) if (taken(path)) state.published.set(path, bytes);
+        }),
         app.getVersion(),
         // A relayed call asks the person through the turn running when it comes; with none running, it is not let run.
         {
@@ -798,81 +806,26 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           return decided.answer(await state.ask(decided.ask));
         },
       );
-      const studioUrl = state.studioMcp.url;
-      // The agent, started for the project if it is not: its session, and how a turn of it runs.
-      let run: (signal: AbortSignal) => Promise<{ ok: boolean; notice?: Notice; spent: Spent }>;
+      // The agent, made for the project if it is not, and the project's session opened for this turn.
       const { plugin, found } = await readyAgent(agent.kind);
       const settings = (await providers().agentSettings())[plugin.id] ?? { model: '', effort: '' };
-      if (plugin.protocol === 'claude-stream') {
-        if (!(await claudeSignedIn(found))) throw new AgentProblem(`${name} is not signed in. Run \`${plugin.signIn}\` in a terminal, then send again.`, 'sign-in');
-        // The servers and skill it is given are fixed when it starts, as its settings are: any changing (the project's
-        // AGENTS.md, say) starts it again, resumed. Claude Code reads only CLAUDE.md, and with no setting sources not that.
-        const skill = await skillWithProject(filmSkill(), dir);
-        const savedSettings = JSON.stringify({ settings, relayed, skill });
-        if (state.claude && state.claudeSettings !== savedSettings) {
-          state.claude.close();
-          delete state.claude;
-        }
-        if (!state.claude) {
-          const resume = !!agent.thread;
-          agent.thread ??= newClaudeSession();
-          // Its commands write none of what the Studio keeps: the same folders the built-in agent's shell protects.
-          const session = new ClaudeSession(found, dir, claudeArgs(skill, studioUrl, { id: agent.thread, resume }, settings, relayed, await protectedPaths(dir)));
-          state.claude = session;
-          state.claudeSettings = savedSettings;
-          // A session that ends (Stop, or Claude Code's own exit) is started again, resumed, for the next message.
-          void session.ended.then(() => {
-            if (state.claude === session) delete state.claude;
-          });
-        }
-        const session = state.claude;
-        run = (signal) => session.turn(content, emit, signal);
-      } else if (plugin.protocol === 'codex-app-server') {
-        state.codex ??= await startCodex(found, dir, app.getVersion());
-        const thread = (agent.thread = await openThread(state.codex, dir, filmSkill(), studioUrl, agent.thread, relayed));
-        const codex = state.codex;
-        const [read, models] = await Promise.all([
-          codex.request<{ config: Parameters<typeof codexChoice>[1] }>('config/read', { cwd: dir }),
-          codexListed ?? codexModels(codex).then((listed) => (codexListed = listed)),
-        ]);
-        const choice = codexChoice(settings, read.config, models);
-        run = (signal) => codexTurn(codex, thread, codexInput(content), choice, emit, signal, ask, (path) => placeIn(dir, path), relayed);
-      } else {
-        if (!state.acp || state.acp.plugin.id !== plugin.id) {
-          state.acp?.close();
-          const started = await AcpAgent.start(plugin, found, dir, app.getVersion(), agentFiles(dir));
-          state.acp = started;
-          // An agent that ends (its own exit, or a stop it did not answer) is started again for the next message.
-          void started.rpc.ended.then(() => {
-            if (state.acp === started) delete state.acp;
-          });
-          // Its own settings may trust a folder holding the project, where it writes without asking (ADR 0030).
-          const trusted = await trustedFolder(plugin, dir);
-          if (trusted) emit({ type: 'text', text: `*${name} trusts ${trusted} in its own settings, so it may write files there without asking the Studio.*\n\n` });
-        }
-        const acp = state.acp;
-        // The project's session, gone on with; a new one when the conversation was cleared or a checkpoint restored.
-        // It is reopened with the person's MCP servers whenever they changed, so one turned on mid-conversation reaches
-        // the agent with this message (ADR 0032).
-        const before = agent.thread;
-        // An agent that reads no AGENTS.md of its own (Gemini CLI reads GEMINI.md) is given the project's as it opens.
-        const skill = plugin.agentsMd === 'studio' ? await skillWithProject(filmSkill(), dir) : filmSkill();
-        agent.thread = await acp.open(dir, skill, studioUrl, before, relayed);
-        acpListed.set(plugin.id, acp.choosing.models);
-        if (before && agent.thread !== before) {
-          emit({ type: 'text', text: `*${name} could not go on with its earlier session, so it starts a new one and does not remember what was said above.*\n\n` });
-        }
-        await acp.choose(settings);
-        const tools = relayedTools.map((t) => ({ server: t.server, tool: t.tool.name }));
-        run = (signal) => acp.turn(content, emit, signal, ask, (path) => placeIn(dir, path), tools);
-      }
+      state.session ??= sessionFor(plugin, found, dir);
+      const session = state.session;
+      agent.thread = await session.open({
+        thread: agent.thread,
+        skill: async (withProject) => (withProject ? skillWithProject(filmSkill(), dir) : filmSkill()),
+        studioUrl: state.studioMcp.url,
+        relayed: relayedTools.map((t) => ({ server: t.server, tool: t.tool.name })),
+        settings,
+        emit,
+      });
       await saveAgent(dir, agent);
       const before = await noteFiles(dir);
       noted = { before, published: (state.published = await noteFiles(dir, true)) };
       state.ask = ask;
       state.emit = emit;
       try {
-        outcome = await run(signal);
+        outcome = await session.turn(content, emit, signal, ask);
       } finally {
         delete state.published;
         delete state.ask;
@@ -882,12 +835,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const text = error instanceof Error ? error.message : String(error);
       outcome = { ok: false, notice: { text, error: true, ...(error instanceof AgentProblem ? { need: error.need } : {}) } };
     }
-    const spent = outcome.spent ?? { tokens: NO_TOKENS, calls: 0 };
-    const usage: TurnUsage = { ...spent.tokens, calls: spent.calls, seconds: (Date.now() - began) / 1000, ...(spent.model ? { model: spent.model } : {}) };
     return finishTurn(state, {
       agent: agent.kind,
       name,
-      outcome: { ok: outcome.ok, notice: outcome.notice, usage, costUsd: spent.costUsd },
+      outcome,
+      began,
       stopped: signal.aborted,
       tools: toolCalls,
       history,
@@ -1208,12 +1160,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const found = await findAgent(plugin);
       if (found.state !== 'found') throw new Error(`${plugin.name} is not ready to sign in: Models says what it needs first.`);
       // Codex's own sign-in, in the person's browser; its server stays up until Codex says it is done.
-      const server = open?.codex ?? (await startCodex(found, app.getPath('home'), app.getVersion()));
+      const server = runningCodex() ?? (await startCodex(found, app.getPath('home'), app.getVersion()));
       try {
         await signInCodex(server, (url) => void shell.openExternal(url));
         codexSignedInAt = 0;
       } finally {
-        if (server !== open?.codex) server.close();
+        if (server !== runningCodex()) server.close();
       }
       return agents();
     });
@@ -1226,18 +1178,16 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (codexListed) return codexListed;
       const found = await findAgent(plugin);
       if (found.state !== 'found') throw new Error(`${plugin.name} is not ready: Models says what it needs first.`);
-      const server = open?.codex ?? (await startCodex(found, app.getPath('home'), app.getVersion()));
+      const server = runningCodex() ?? (await startCodex(found, app.getPath('home'), app.getVersion()));
       try {
         return (codexListed = await codexModels(server));
       } finally {
-        if (server !== open?.codex) server.close();
+        if (server !== runningCodex()) server.close();
       }
     });
     handle(CHANNELS.saveAgentSettings, async (_event, kind: unknown, settings: unknown) => {
       if (working) throw new Error('Finish the current turn before changing how the agent runs.');
       await providers().saveAgentSettings(kind, settings);
-      // Claude Code takes its settings when it starts: the next message starts it again, resuming the session.
-      if (agentPlugin(kind)?.protocol === 'claude-stream') open?.claude?.close();
       return agents();
     });
     handle(CHANNELS.mcpServers, () => providers().mcpServers());
@@ -1286,13 +1236,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // Each agent has its own conversation; switching starts the new one's afresh.
         state.agent = { kind, items: [] };
         state.lastTurn = undefined;
-        state.codex?.close();
-        state.claude?.close();
-        state.acp?.close();
+        state.session?.close();
         state.studioMcp?.close();
-        delete state.codex;
-        delete state.claude;
-        delete state.acp;
+        delete state.session;
         delete state.studioMcp;
         state.mcpAllowed.clear();
         state.shellAllowed.clear();
@@ -1324,12 +1270,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     });
     handle(CHANNELS.stopAgent, () => working?.abort());
     handle(CHANNELS.projectUsage, async () => totals(await readUsage(requireOpen().project.path)));
-    // Words into the turn that runs, for Claude Code alone, which takes a message mid-turn; else they wait for its end.
+    // Words into the turn that runs, for an agent that takes a message mid-turn (`caps.steer`); else they wait for its end.
     handle(CHANNELS.steerAgent, async (_event, text: unknown) => {
       const state = requireOpen();
       if (typeof text !== 'string' || !text.trim()) throw new Error('Write a message first.');
       const agent = await agentOf(state);
-      if (!working || agentPlugin(agent.kind)?.protocol !== 'claude-stream' || !state.claude?.steer([{ type: 'text', text: text.trim() }])) return false;
+      if (!working || !state.session?.caps.steer || !state.session.steer([{ type: 'text', text: text.trim() }])) return false;
       agent.items = [...agent.items, { kind: 'user', text: text.trim(), marks: [] }];
       return true;
     });
@@ -1353,25 +1299,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const provider = agent.kind === 'built-in' ? await providers().active() : null;
         const dir = state.project.path;
         const history = new ProjectHistory(dir, text.trim());
-        const tools: ToolContext = {
-          dir,
-          write: (path, content, expected) => history.write(path, content, expected),
-          build: async () => {
-            if (open !== state || !state.watcher) throw new Error('The project was closed.');
-            await state.watcher.rebuild();
-            return state.build!;
-          },
-          stage: (version) => openStage(version),
-          searchMotions: (words) => searchMotions(words),
-          useMotion: (id) => useMotion(dir, id),
-          useFont: (family, weights) => takeFont(dir, family, weights, OFL),
-          searchMedia: (kind, words) => searchMedia(kind, words),
-          useMedia: (id, name, cut) => takeMedia(dir, id, name, cut, ffmpegPath()),
-          voiceKinds: async () => (await providers().voices()).map((v) => v.kind),
-          voiceChoices: async (kind) => voicesOf(await providers().voiceSetup(kind)),
-          voiceFilm: () => voiceOpenFilm(state),
-          ffmpeg: ffmpegPath,
-        };
+        const tools: ToolContext = { ...studioTools(state), write: (path, content, expected) => history.write(path, content, expected) };
         const show = (event: AgentEvent) => {
           if (open === state) send(EVENTS.agent, event);
         };
@@ -1423,27 +1351,33 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const start = messages.length;
         let toolCalls = 0;
         state.lastTurn = undefined;
-        const outcome = await runTurn(
+        const session: AgentSession = new BuiltInAdapter(
           {
             messages,
-            content,
             // save_media keeps what an MCP server linked to, so it is offered only beside their tools.
             call: caller(provider, await skillWithProject(filmSkill(), dir), [...TOOLS.filter((t) => t.name !== 'save_media' || tools.saveMedia), ...(relayed?.offered ?? [])]),
             tools,
-            emit: (event: AgentEvent) => {
-              if (event.type === 'tool') toolCalls++;
-              show(event);
-            },
             save: (messages) => saveConversation(dir, messages),
-            signal: controller.signal,
           },
+          provider.model,
           (error) => failure(error, provider.name),
         );
-        // The model is the provider's; the message is answered once its turn is finished.
+        const began = Date.now();
+        const outcome = await session.turn(
+          content,
+          (event) => {
+            if (event.type === 'tool') toolCalls++;
+            show(event);
+          },
+          controller.signal,
+          ask,
+        );
+        // The message is answered once its turn is finished.
         return await finishTurn(state, {
           agent: 'built-in',
           name: 'The agent',
-          outcome: { ...outcome, usage: { ...outcome.usage, model: provider.model } },
+          outcome,
+          began,
           stopped: controller.signal.aborted,
           tools: toolCalls,
           history,

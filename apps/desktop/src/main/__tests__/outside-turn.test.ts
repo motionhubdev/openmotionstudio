@@ -14,6 +14,9 @@ const mocks = vi.hoisted(() => ({
   tools: null as null | { useMotion(id: string): Promise<{ id: string; path: string }> },
   turn: async (_dir: string) => {},
   outcome: { ok: true } as { ok: boolean; notice?: { text: string; error: boolean } },
+  /** Whether the agent takes a message mid-turn, and the messages it was steered with. */
+  steer: false,
+  steered: [] as unknown[],
 }));
 vi.mock('electron', () => ({
   app: { getPath: () => mocks.root, getVersion: () => '0.0.0' },
@@ -40,14 +43,22 @@ vi.mock('../agent/studio-mcp', () => ({
 }));
 vi.mock('../agent/codex', async (original) => ({
   ...(await original<typeof import('../agent/codex')>()),
-  startCodex: vi.fn(async () => ({ request: vi.fn(async () => ({ config: {} })), close: vi.fn() })),
-  openThread: vi.fn(async () => 'thread'),
-  codexModels: vi.fn(async () => []),
-  codexChoice: vi.fn(() => ({})),
-  codexTurn: vi.fn(async (_codex, _thread, _input, _choice, _emit, _signal, _ask, place: (path: string) => string) => {
-    await mocks.turn(place('.'));
-    return { ...mocks.outcome, spent: { tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 }, calls: 1 } };
-  }),
+  CodexAdapter: class {
+    readonly caps = { steer: mocks.steer };
+    constructor(_launch: unknown, _dir: string, _version: string, private readonly place: (path: string) => string) {}
+    async open() {
+      return 'thread';
+    }
+    async turn() {
+      await mocks.turn(this.place('.'));
+      return { ...mocks.outcome, spent: { tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 }, calls: 1 } };
+    }
+    steer(content: unknown) {
+      mocks.steered.push(content);
+      return true;
+    }
+    close() {}
+  },
 }));
 // Taking a motion writes it as @motionhub/cli does, without the network.
 vi.mock('../motions', async (original) => ({
@@ -79,6 +90,8 @@ afterEach(async () => {
   await Promise.all(workspaces.splice(0).map((w) => w.close()));
   mocks.turn = async () => {};
   mocks.outcome = { ok: true };
+  mocks.steer = false;
+  mocks.steered = [];
   vi.restoreAllMocks();
 });
 
@@ -136,4 +149,32 @@ it('still reports a turn the agent failed as failed, finished once', async () =>
   expect(more).toEqual([]);
   expect(end).toMatchObject({ notice: { text: 'Codex lost its connection.', error: true } });
   expect(end!.unsaved).toBeUndefined();
+});
+
+it.each([
+  { steer: true, taken: true },
+  { steer: false, taken: false },
+])('steers the running turn only where the agent says it can (caps.steer: $steer)', async ({ steer, taken }) => {
+  const window = windowStub();
+  const state = createWorkspace(window as never, vi.fn());
+  workspaces.push(state);
+  await state.open(projectAt(project));
+  mocks.steer = steer;
+  let release!: () => void;
+  let running!: () => void;
+  const started = new Promise<void>((done) => (running = done));
+  mocks.turn = () => {
+    running();
+    return new Promise<void>((done) => (release = done));
+  };
+  const sent = state.handlers.get(CHANNELS.sendMessage)!({} as never, 'Make it blue', [], [], 1);
+  await started;
+  expect(await state.handlers.get(CHANNELS.steerAgent)!({} as never, ' and red ')).toBe(taken);
+  expect(mocks.steered).toEqual(taken ? [[{ type: 'text', text: 'and red' }]] : []);
+  release();
+  expect(await sent).toEqual({ ok: true });
+  // A message taken in is the person's, in the conversation as it is kept.
+  const kept: { kind: string; text?: string }[] = JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8')).items;
+  const turn = kept.slice(kept.findLastIndex((item) => item.kind === 'user' && item.text === 'Make it blue'));
+  expect(turn.some((item) => item.kind === 'user' && item.text === 'and red')).toBe(taken);
 });

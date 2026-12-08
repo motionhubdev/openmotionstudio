@@ -12,7 +12,7 @@ import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
 import type { AgentChoice, AgentEvent, AgentModel, Approval, ApprovalAnswer, NoticeNeed } from '../../shared/api';
 import { NO_TOKENS, type Spent } from '../usage';
 import type { Place } from './codex';
-import { AgentProblem, type Launch, agentEnv } from './harness';
+import { AgentProblem, type Launch, type Opening, type OutsideSession, agentEnv, relayedServers, trustedFolder } from './harness';
 import { moment, question, summary } from './loop';
 import { type Params, Refused, RpcChild, RpcError } from './rpc';
 import { RELAY_TOOLS, STUDIO_TOOLS } from './studio-mcp';
@@ -602,5 +602,73 @@ export class AcpAgent {
 
   close(): void {
     this.rpc.close();
+  }
+}
+
+/**
+ * An ACP agent for one project (OutsideSession): started on the project's first message, and again for the next
+ * message once it ended (its own exit, or a stop it did not answer); its session opened before each turn, reopened
+ * whenever the person's MCP servers changed, so one turned on mid-conversation reaches the agent with this message
+ * (ADR 0032); and run on the person's model and effort.
+ */
+export class AcpAdapter implements OutsideSession {
+  readonly caps = { steer: false };
+  private agent?: AcpAgent;
+  private opened?: { agent: AcpAgent; relayed: RelayedTool[] };
+
+  constructor(
+    private readonly plugin: AgentManifest,
+    private readonly launch: Launch,
+    private readonly dir: string,
+    private readonly version: string,
+    private readonly files: FileService,
+    private readonly place: (path: string) => Place,
+    /** Told the models the agent offers in each session it opens: an agent lists them only in a session. */
+    private readonly listed: (models: AgentModel[]) => void,
+  ) {}
+
+  async open(opening: Opening): Promise<string> {
+    const name = this.plugin.name;
+    if (!this.agent) {
+      const started = await AcpAgent.start(this.plugin, this.launch, this.dir, this.version, this.files);
+      this.agent = started;
+      void started.rpc.ended.then(() => {
+        if (this.agent === started) this.agent = undefined;
+      });
+      // Its own settings may trust a folder holding the project, where it writes without asking (ADR 0030).
+      const trusted = await trustedFolder(this.plugin, this.dir);
+      if (trusted) opening.emit({ type: 'text', text: `*${name} trusts ${trusted} in its own settings, so it may write files there without asking the Studio.*\n\n` });
+    }
+    const acp = this.agent;
+    // The project's session, gone on with; a new one when the conversation was cleared or a checkpoint restored.
+    const before = opening.thread;
+    // An agent that reads no AGENTS.md of its own (Gemini CLI reads GEMINI.md) is given the project's as it opens.
+    const skill = await opening.skill(this.plugin.agentsMd === 'studio');
+    const thread = await acp.open(this.dir, skill, opening.studioUrl, before, relayedServers(opening.relayed));
+    this.listed(acp.choosing.models);
+    if (before && thread !== before) {
+      opening.emit({ type: 'text', text: `*${name} could not go on with its earlier session, so it starts a new one and does not remember what was said above.*\n\n` });
+    }
+    await acp.choose(opening.settings);
+    this.opened = { agent: acp, relayed: opening.relayed };
+    return thread;
+  }
+
+  turn(
+    content: Block[],
+    emit: (event: AgentEvent) => void,
+    signal: AbortSignal,
+    ask: (approval: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>,
+  ): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
+    const { agent, relayed } = this.opened!;
+    return agent.turn(content, emit, signal, ask, this.place, relayed);
+  }
+
+  steer(): boolean {
+    return false;
+  }
+
+  close(): void {
+    this.agent?.close();
   }
 }
