@@ -6,6 +6,7 @@ import { CHANNELS, EVENTS } from '../../shared/api';
 import { createWorkspace } from '../workspace';
 import { BuiltInAdapter, NATIVE_SESSION } from '../agent/builtin';
 import { rememberProject, projectAt } from '../project';
+import { BLENDER, blenderBinding } from '../blender';
 
 const mocks = vi.hoisted(() => ({ root: '', delayAbort: false, usageFails: false, turns: [] as any[], watchers: [] as any[] }));
 vi.mock('electron', () => ({
@@ -264,4 +265,18 @@ it('ends the agent’s session with a reset, so none goes on in the old one', as
   await call(state, CHANNELS.resetConversation);
   expect(close).toHaveBeenCalledTimes(1);
   close.mockRestore();
+});
+
+it('lets Blender go when the project holding it closes, and not when another one does', async () => {
+  const first = workspace(); const second = workspace();
+  await first.state.open(projectAt(a));
+  await second.state.open(projectAt(b));
+  const read = { server: BLENDER, serverName: 'MCP for Blender', tool: { name: 'get_scene_info', inputSchema: { type: 'object' as const } }, choice: 'allow' as const };
+  const run = async () => ({ content: [] as never[] });
+  await blenderBinding().use({ call: vi.fn() }, { dir: projectAt(a).path, name: 'a' }, {}, read, {}, new AbortController().signal, run);
+  expect(blenderBinding().held()?.dir).toBe(projectAt(a).path);
+  await second.state.close();
+  expect(blenderBinding().held()?.dir).toBe(projectAt(a).path);
+  await first.state.close();
+  expect(blenderBinding().held()).toBeNull();
 });

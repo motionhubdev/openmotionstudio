@@ -157,8 +157,8 @@ export function decide(request: ShellRequest, sandbox: Sandbox, platform: NodeJS
         detail: request.command,
         reason:
           platform === 'linux'
-            ? 'This computer has no sandbox the Studio can use, so the command could change any of your files and reach the web. Install bubblewrap and the Studio stops asking before each command.'
-            : 'This computer has no sandbox the Studio can use, so the command could change any of your files and reach the web.',
+            ? 'This computer has no sandbox the Studio can use, so the command could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it. Install bubblewrap and the Studio stops asking before each command.'
+            : 'This computer has no sandbox the Studio can use, so the command could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.',
         choices: once,
       },
     };
@@ -171,7 +171,7 @@ export function decide(request: ShellRequest, sandbox: Sandbox, platform: NodeJS
       ask: {
         title: 'The agent asks to run a command outside the sandbox',
         detail: request.command,
-        reason: 'It could change any of your files and reach the web.',
+        reason: 'It could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.',
         choices: once,
       },
     };
@@ -185,8 +185,8 @@ export function decide(request: ShellRequest, sandbox: Sandbox, platform: NodeJS
       title: 'The agent asks to reach the web from a command',
       detail: request.command,
       ...(program
-        ? { reason: `It still writes only in the project. For this session would let ${program} reach the web each time.` }
-        : { reason: 'It still writes only in the project.', choices: once }),
+        ? { reason: `It still writes only in the project, but reaches the web and programs on this computer, such as Blender, which runs any Python sent to it. For this session would let ${program} do so each time.` }
+        : { reason: 'It still writes only in the project, but reaches the web and programs on this computer, such as Blender, which runs any Python sent to it.', choices: once }),
     },
     ...(program ? { key: `network:${program}` } : {}),
   };

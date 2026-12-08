@@ -259,7 +259,7 @@ describe('what Claude Code asks leave for (ADR 0038)', () => {
       expect(decided.answer('deny')).toEqual({ behavior: 'deny', message: CLAUDE_DENIED });
     }
     const outside = claudeApproval({ tool_name: 'Bash', input: { command: 'npm run build', description: 'Build it', dangerouslyDisableSandbox: true } }, place);
-    expect('ask' in outside && outside.ask).toEqual({ title: 'Claude Code asks to run a command outside its sandbox', detail: 'npm run build\n# Build it', choices: ['once', 'deny'] });
+    expect('ask' in outside && outside.ask).toEqual({ title: 'Claude Code asks to run a command outside its sandbox', detail: 'npm run build\n# Build it', reason: 'Outside the sandbox it could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.', choices: ['once', 'deny'] });
     // Allowed once, the next command is asked again.
     expect('ask' in claudeApproval({ tool_name: 'Bash', input: { command: 'npm run build' } }, place)).toBe(true);
   });
@@ -431,7 +431,7 @@ describe('Claude Code, replayed from its transcripts', () => {
         { type: 'approval-done', id: 'card-1', answer: 'once' },
         {
           type: 'approval',
-          approval: { id: 'card-2', title: 'Claude Code asks to run a command outside its sandbox', detail: 'npm run build\n# Build the project', choices: ['once', 'deny'] },
+          approval: { id: 'card-2', title: 'Claude Code asks to run a command outside its sandbox', detail: 'npm run build\n# Build the project', reason: 'Outside the sandbox it could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.', choices: ['once', 'deny'] },
         },
         { type: 'approval-done', id: 'card-2', answer: 'deny' },
       ]);
