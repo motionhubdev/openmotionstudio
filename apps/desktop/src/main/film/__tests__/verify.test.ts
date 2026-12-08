@@ -160,6 +160,29 @@ describe('verifyFilm', () => {
     expect(await currentVerification(root, (await build()).inputs, ENGINE)).toBe('stale');
   });
 
+  it('fails a live 3D film whose model does not load, naming it, and passes one each frame waited for', async () => {
+    await writeFile(join(root, 'scene.glb'), 'glTF');
+    await writeFile(join(root, 'film.tsx'), "import model from './scene.glb';\nexport default function Main() { return model; }\n");
+    const failed = 'Error: assets/scene.glb did not load: Unexpected token in JSON\n    at film.tsx:4:9';
+    const broken = await verifyFilm(
+      host({
+        review: async (result) => ({ version: result.version, checkedFrames: 1, film: FILM, issues: [{ id: 'drawing', kind: 'runtime', severity: 'error', text: failed }] }),
+        exportSmoke: async () => Promise.reject(new Error('assets/scene.glb did not load: Unexpected token in JSON')),
+      }),
+      false,
+    );
+    expect(broken).toMatchObject({ passed: false, verification: 'unverified' });
+    expect(broken.checks).toContainEqual({ name: 'asset readiness', ok: false, text: 'What the film loads did not arrive: assets/scene.glb did not load: Unexpected token in JSON' });
+    const late = await verifyFilm(host({ exportSmoke: async () => Promise.reject(new Error('still loading after 45 s: assets/scene.glb')) }), false);
+    expect(late.checks).toContainEqual(expect.objectContaining({ name: 'asset readiness', ok: false, text: expect.stringContaining('still loading after 45 s: assets/scene.glb') }));
+    const waited = await verifyFilm(
+      host({ review: async (result) => ({ version: result.version, checkedFrames: 4, issues: [], film: FILM, assets: ['assets/scene.glb'] }) }),
+      false,
+    );
+    expect(waited).toMatchObject({ passed: true, verification: 'verified' });
+    expect(waited.checks).toContainEqual({ name: 'asset readiness', ok: true, text: 'Each frame waited for what it loads: assets/scene.glb.' });
+  });
+
   it('keeps its result in .oms/verified.json and fails a film that does not build', async () => {
     await writeFile(join(root, 'film.tsx'), 'export default function Main( {');
     const result = await verifyFilm(host(), false);

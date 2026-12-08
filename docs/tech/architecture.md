@@ -52,7 +52,7 @@ apps/desktop/
       chrome.ts        headless Chrome at the pinned build (shipped, or found as oms finds it) that draws a still or an export
       stage.ts         a stage as the Studio uses it: Chrome's PNG, also decoded
       capture.ts       stills, the timeline's scene frames, and export through ffmpeg, from a stage
-      effects.ts       a film's sound effects: its motion's sound.json, or oms's own, rendered for cues into a WAV (oms sound)
+      effects.ts       a film's sound effects: its motion's sound.json and recordings, or oms's own, rendered for cues into a WAV (oms sound)
       mix.ts           a film's sounds for the export: each <Sound>'s file found in the project, decoded by ffmpeg
                        and mixed in blocks (ADR 0010, 0017); and each file's waveform for the timeline
       remotion-export.ts  the film written as a Remotion project
@@ -242,6 +242,20 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   export pipes the frames to ffmpeg (shipped with the app) as H.264 High at level 4.1, BT.709, a key frame every two
   seconds, faststart, in segments joined as they are, with the sound mixed in blocks and added after
   ([ADR 0017](../adr/0017-an-export-is-encoded-in-segments-and-mixed-in-blocks.md)).
+- **What a frame loads**: a film loads a model, or anything a frame needs, with `@motionhub/runtime`'s
+  `useAsset(label, load)`, labelled by its path. The still page gives the runtime an `assets` (`createAssets()`), and
+  `seek(t)` resolves only once the frame is committed, its clips are on their frame and `assets.settle(45)` says
+  nothing loads, painting two frames and settling again each time something has loaded (what loaded can load more). A
+  frame that loads nothing is not waited on. 45 s is below the 60 s a frame may take (`chrome.ts` `FRAME_MS`), so the
+  error given is the runtime's, naming the asset: `<label> did not load: …` or `still loading after 45 s: <labels>`.
+  The seek is refused with it, which `seekScript` turns into the page's error, so a still, `check`, an export and
+  `verify_film` fail with it and never photograph the fallback; a page that failed refuses every later seek at once.
+  `oms:time` counts an asset still loading as `loading`. Playing does not wait: the core gives the player its own
+  `assets` and says what still loads (`oms:loading`, with the labels), and the stage marks the frame drawn without it
+  ("Loading …") until the list is empty.
+- **three.js's logged errors**: three.js logs a shader that does not compile, and a WebGL context it cannot make, with
+  `console.error` and draws on without them. The core turns those two (`filmConsoleError` in `shared/preview.ts`) into
+  the page's error, as a film's throw is; its other errors, its warnings and the film's own logging stay in the console.
 - **Sound** ([ADR 0010](../adr/0010-a-films-sound-is-sound-elements-mixed-on-export.md)): `<Film>` reports each
   `<Sound>` with the scenes, in the film's seconds (`FilmInfo.sounds`); `shared/sound.ts` says, once for the preview, the
   export and the timeline, where its file is (a path in the project, or a file the film imported, under `build/`), how
@@ -254,7 +268,7 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   lists every sound and fails on a file the project does not have. The timeline draws each sound on a Sound row
   (overlapping ones on rows of their own), its waveform read once by ffmpeg (50 peaks a second, kept in
   `.oms/peaks/`) and drawn on a decibel scale through its volume and fades. A Remotion project exported from
-  the Studio plays the sounds through `@motionhub/remotion` 0.6's `<FilmAudio>` in its `Root.tsx`, on runtime 0.8, each
+  the Studio plays the sounds through `@motionhub/remotion` 0.8's `<FilmAudio>` in its `Root.tsx`, on runtime 0.12, each
   file copied into its `public/` under its path in the film. A narrated film's speech (each voiced line's length, words
   and clip) is its `src/voice.json`, given to the provider and the film, so Remotion times the lines as the Studio does,
   plays the clips from `public/voice/` and ducks under them; rendered by Remotion, its sound matches the Studio's own
@@ -331,6 +345,10 @@ Two ways out, both from the top bar's Export: an MP4 (above), and, from the menu
   written, so made in a loop they would show as one row. Each scene's length comes from `film.tsx` (`sceneFrames`), and
   so does the composition's (`calculateMetadata` with `filmMetadata`); the scenes listed are the ones the film had when
   it was exported, from the build on screen, and `filmMetadata` names any the film has added, taken out or moved since.
+- **What the film loads holds the render**: `@motionhub/remotion` 0.8's `<MotionProvider>` gives the film an `assets` of
+  its own and holds Remotion's render (`delayRender`) while a `useAsset` load runs, and cancels it with a failed load's
+  error, so Remotion photographs no frame without its model either. It needs runtime 0.12, the version the Studio draws
+  with, which the export pins.
 - **Nothing is run**: the person runs npm and Remotion themselves. Remotion's licence is theirs and Remotion's; the
   README says so.
 

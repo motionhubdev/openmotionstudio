@@ -157,6 +157,29 @@ export function loopSeam(first: Buffer, last: Buffer, seconds: number): VerifyCh
   };
 }
 
+/** A load that failed or ran out of time, as the runtime says it: "<label> did not load: …", "still loading after <s> s: <labels>". */
+const ASSET_FAILURE = /\bdid not load: |\bstill loading after \d+(\.\d+)? s: /;
+
+/**
+ * Whether what a live 3D film loads (useAsset) was there before each frame was photographed: every still and export waits
+ * for it, so a load that failed or ran out of time is a drawing error of the review or the export, which names the asset.
+ * A film that loaded nothing through useAsset cannot be told to have waited: a model it loads otherwise is not checked.
+ */
+export function assetReadiness(review: Pick<FilmReview, 'issues' | 'assets'>, smokeError: string | null): VerifyCheck {
+  const name = 'asset readiness';
+  const failures = [...review.issues.filter((issue) => issue.severity === 'error').map((issue) => issue.text), ...(smokeError ? [smokeError] : [])]
+    .map((text) => text.split('\n').find((line) => ASSET_FAILURE.test(line))?.replace(/^\w*Error: /, '').trim())
+    .filter((line): line is string => !!line);
+  if (failures.length) return { name, ok: false, text: `What the film loads did not arrive: ${[...new Set(failures)].join('; ')}` };
+  const assets = review.assets ?? [];
+  if (assets.length) return { name, ok: true, text: `Each frame waited for what it loads: ${assets.join(', ')}.` };
+  return {
+    name,
+    ok: null,
+    text: 'Not checked: the film loads nothing through useAsset, so a model it loads another way may be photographed before it arrives. Load each model with useAsset.',
+  };
+}
+
 /** The check that says the film changed while it was verified. */
 const CHANGED = 'unchanged during verification';
 
@@ -222,14 +245,8 @@ export async function verifyFilm(host: VerifyHost, loop: boolean): Promise<Verif
       }
     }
     if (live3d) {
-      // Asset readiness: a film cannot yet say a model is still loading (motionhub is designing that runtime API), so a
-      // frame drawn before its .glb arrived cannot be told from one drawn after. Said, not passed.
-      checks.push({
-        name: 'asset readiness',
-        ok: null,
-        text: 'Not checked: the runtime cannot yet say when a model has loaded. Look at a still of each model to see it drawn.',
-      });
       const file = join(dir, STATE_DIR, 'verify', 'smoke.mp4');
+      let smokeError: string | null = null;
       try {
         await mkdir(join(dir, STATE_DIR, 'verify'), { recursive: true });
         await host.exportSmoke(start.result.version, file, SMOKE_SECONDS);
@@ -237,11 +254,13 @@ export async function verifyFilm(host: VerifyHost, loop: boolean): Promise<Verif
         exported = true;
         checks.push({ name: 'export smoke test', ok: true, text: `The film's first ${SMOKE_SECONDS} s exported to an MP4 as an export draws it.` });
       } catch (error) {
-        checks.push({ name: 'export smoke test', ok: false, text: `Exporting the film's first ${SMOKE_SECONDS} s failed: ${error instanceof Error ? error.message : String(error)}` });
+        smokeError = error instanceof Error ? error.message : String(error);
+        checks.push({ name: 'export smoke test', ok: false, text: `Exporting the film's first ${SMOKE_SECONDS} s failed: ${smokeError}` });
       } finally {
         await rm(file, { force: true });
         await rm(subtitlesFile(file), { force: true });
       }
+      checks.push(assetReadiness(review, smokeError));
     }
   }
   const end = await host.build();

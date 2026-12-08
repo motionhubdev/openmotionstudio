@@ -6,10 +6,14 @@
 //
 //   - In the Studio's preview it plays on its own clock and obeys play, pause and seek.
 //   - With ?render=1 it holds still and exposes window.__oms.seek(t) for the exporter and
-//     for stills, which resolves once the frame at t is committed and each <Video> shows its
-//     frame of t (footage.tsx); a DevTools screenshot then draws it. Its parent may move it
-//     too (oms:seek), and hears each frame drawn (oms:time) and whether an image it shows is
-//     still loading or a clip still moving to its frame.
+//     for stills, which resolves once the frame at t is committed, each <Video> shows its
+//     frame of t (footage.tsx) and what the frame loads (useAsset) has loaded and is painted;
+//     a DevTools screenshot then draws it. A load that fails, or still runs after ASSET_SECONDS,
+//     rejects it, naming the asset. Its parent may move it too (oms:seek), and hears each frame
+//     drawn (oms:time) and whether an image it shows is still loading, an asset still loading
+//     or a clip still moving to its frame.
+//   - Playing, it does not wait for an asset: it says what still loads (oms:loading), and the
+//     Studio marks the frame drawn without it.
 //   - In oms's web player (apps/cli/web.ts) the page is a document of its own, written into a
 //     sandboxed frame whole: the film comes in it (window.__omsInline), and it is a still the player moves.
 //     While the player plays, its clips play beside the film's time as in the Studio's preview, rather than
@@ -19,13 +23,13 @@
 // Built by scripts/build-preview.mjs into resources/preview/core.js.
 
 import * as runtime from '@motionhub/runtime';
-import { type FilmOutline, MotionRuntimeProvider } from '@motionhub/runtime';
+import { type Assets, createAssets, type FilmOutline, MotionRuntimeProvider } from '@motionhub/runtime';
 import * as React from 'react';
 import { type ComponentType, useEffect, useMemo, useRef, useState } from 'react';
 import * as jsxRuntime from 'react/jsx-runtime';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import type { FilmInfo, FromPreview, ToPreview } from '../shared/preview';
+import { filmConsoleError, type FilmInfo, type FromPreview, type ToPreview } from '../shared/preview';
 import { Footage, FootageClockContext, type FootageClock, footageLoading, footageSettled } from './footage';
 import { FilmAudio } from './sound';
 
@@ -33,10 +37,11 @@ declare global {
   interface Window {
     /**
      * In a render (?render=1): the film's size and length; seek(t), resolved once the frame at t is committed (a DevTools
-     * screenshot then draws it); and moving(), whether a clip is still on its way to its frame, which, where oms drives
-     * Chrome's frames, only a drawn frame brings it (oms draws frames while it is).
+     * screenshot then draws it), rejected when what it loads fails; and moving(), whether a clip is still on its way to its
+     * frame or the frame waits to be painted, which, where oms drives Chrome's frames, only a drawn frame brings it (oms
+     * draws frames while it is).
      */
-    __oms?: FilmInfo & { seek(t: number): Promise<number>; moving(): boolean };
+    __oms?: FilmInfo & { seek(t: number): Promise<number>; moving(): boolean; assets(): string[] };
     /** In a render: the first error the page met, for the main process to report. */
     __omsError?: string;
     /** The film's bundle, carried in the page by oms's web player: run once React and the runtime are provided. */
@@ -66,7 +71,25 @@ const post = (message: FromPreview) => {
 function reportErrors(): void {
   addEventListener('error', (event) => post({ type: 'oms:error', message: String(event.error?.stack ?? event.message) }));
   addEventListener('unhandledrejection', (event) => post({ type: 'oms:error', message: String(event.reason?.stack ?? event.reason) }));
+  // three.js logs a shader that does not compile, or a context it could not make, rather than throwing: the frame draws
+  // without it, so it is the film's error all the same (filmConsoleError says which messages count).
+  const logError = console.error.bind(console);
+  console.error = (...args: unknown[]) => {
+    logError(...args);
+    const failure = filmConsoleError(args);
+    if (failure) post({ type: 'oms:error', message: failure });
+  };
 }
+
+/**
+ * How long a still waits for what a frame loads (useAsset), in seconds. A frame may take 60 s in all (chrome.ts FRAME_MS);
+ * waiting less leaves the clips and the paint their time, so the error given is the runtime's, naming what still loads,
+ * not a frame that took too long.
+ */
+const ASSET_SECONDS = 45;
+
+/** Resolves once the page has painted what it now holds: two frames, so the first is drawn whole. */
+const painted = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 
 interface FilmModule {
   default: ComponentType;
@@ -159,6 +182,7 @@ function outlineOf(Film: ComponentType, frame: { width: number; height: number; 
   let failure: unknown = null;
   const root = createRoot(document.createElement('div'), { onUncaughtError: (error) => (failure ??= error) });
   // Drawn off the page only to learn the film's structure: a clip has nothing to say to it.
+  // No `assets`: an asset asked for here is loaded where the film is drawn, which waits for it.
   const value = { useTime: () => 0, useCompositionTime: () => 0, ...frame, Video: () => null, voice, onFilm: (o: FilmOutline) => (outline = o) };
   flushSync(() =>
     root.render(
@@ -172,8 +196,9 @@ function outlineOf(Film: ComponentType, frame: { width: number; height: number; 
   return outline;
 }
 
-function Frame({ Film, film, t, scale, clock }: { Film: ComponentType; film: FilmInfo; t: number; scale: number; clock: FootageClock }) {
+function Frame({ Film, film, t, scale, clock, assets }: { Film: ComponentType; film: FilmInfo; t: number; scale: number; clock: FootageClock; assets: Assets }) {
   const value = {
+    assets,
     useTime: () => t,
     useCompositionTime: () => t,
     fps: film.fps,
@@ -213,6 +238,20 @@ function Player({ Film, film }: { Film: ComponentType; film: FilmInfo }) {
   // The film's sounds; while they play, the audio clock is the preview's. A seek while playing starts them again there.
   const audio = useMemo(() => new FilmAudio(film.sounds, film.narration), [film]);
   const [from, setFrom] = useState(0);
+  // What the film loads, not waited for while it plays: what still loads is said, for the Studio to mark the frame.
+  const [assets] = useState(createAssets);
+  useEffect(() => {
+    let said = '';
+    const say = () => {
+      const labels = assets.pending();
+      if (labels.join('\n') === said) return;
+      said = labels.join('\n');
+      post({ type: 'oms:loading', labels });
+    };
+    // Said once now too: a load the first drawing asked for may have been announced before this listened.
+    say();
+    return assets.subscribe(say);
+  }, [assets]);
 
   useEffect(() => {
     const fit = () => setScale(Math.min(innerWidth / film.width, innerHeight / film.height));
@@ -283,15 +322,32 @@ function Player({ Film, film }: { Film: ComponentType; film: FilmInfo }) {
   useEffect(() => post({ type: 'oms:time', t, playing }), [t, playing]);
   const clock = useMemo(() => ({ playing }), [playing]);
 
-  return <Frame Film={Film} film={film} t={t} scale={scale} clock={clock} />;
+  return <Frame Film={Film} film={film} t={t} scale={scale} clock={clock} assets={assets} />;
 }
 
-/** Whether an image the page shows has not loaded yet, or a clip has not reached its frame. */
-const loading = () => [...document.images].some((image) => !image.complete) || footageLoading();
+/** Whether an image the page shows has not loaded yet, an asset the film loads has not, or a clip has not reached its frame. */
+const loading = (assets: Assets) => [...document.images].some((image) => !image.complete) || assets.pending().length > 0 || footageLoading();
+
+/** The assets a still waits for, which also names every label the film has asked for, for its inspection. */
+function waitedAssets(): Assets & { labels(): string[] } {
+  const assets = createAssets();
+  const labels = new Set<string>();
+  return {
+    ...assets,
+    state: (label, load) => {
+      labels.add(label);
+      return assets.state(label, load);
+    },
+    labels: () => [...labels],
+  };
+}
 
 function Still({ Film, film }: { Film: ComponentType; film: FilmInfo }) {
   const [at, setAt] = useState({ t: 0, n: 0, told: false, playing: false });
-  const painted = useRef<((t: number) => void) | null>(null);
+  const asked = useRef<{ done(t: number): void; fail(error: unknown): void } | null>(null);
+  const [assets] = useState(waitedAssets);
+  // While the frame waits to be painted: where oms drives Chrome's frames, only a drawn frame paints it.
+  const painting = useRef(false);
   useEffect(() => {
     const onMessage = (event: MessageEvent<ToPreview>) => {
       if (event.source !== parent || parent === window || event.data?.type !== 'oms:seek' || !Number.isFinite(event.data.t)) return;
@@ -300,7 +356,7 @@ function Still({ Film, film }: { Film: ComponentType; film: FilmInfo }) {
     };
     // An image that finishes loading may be the last one the frame waits for.
     const onLoad = (event: Event) => {
-      if (parent !== window && event.target instanceof HTMLImageElement && !loading()) post({ type: 'oms:time', t: atRef.current, playing: false, loading: false });
+      if (parent !== window && event.target instanceof HTMLImageElement && !loading(assets)) post({ type: 'oms:time', t: atRef.current, playing: false, loading: false });
     };
     addEventListener('message', onMessage);
     addEventListener('load', onLoad, true);
@@ -310,36 +366,57 @@ function Still({ Film, film }: { Film: ComponentType; film: FilmInfo }) {
       removeEventListener('load', onLoad, true);
       removeEventListener('error', onLoad, true);
     };
-  }, [film]);
+  }, [film, assets]);
   const atRef = useRef(0);
   atRef.current = at.t;
   useEffect(() => {
     window.__oms = {
       ...film,
-      moving: footageLoading,
+      moving: () => footageLoading() || painting.current,
+      assets: () => assets.labels(),
       seek: (t) =>
-        new Promise((done) => {
-          painted.current = done;
+        new Promise((done, fail) => {
+          // A page that failed (a load, a render) draws nothing more: said at once rather than waited for.
+          if (window.__omsError) return fail(new Error(window.__omsError));
+          asked.current = { done, fail };
           setAt((a) => ({ t, n: a.n + 1, told: false, playing: false }));
         }),
     };
   }, [film]);
   useEffect(() => {
-    const done = painted.current;
-    painted.current = null;
-    // Committed, and each clip on its frame: the DevTools screenshot that follows draws a frame from the page as it now is.
+    const seek = asked.current;
+    asked.current = null;
     // A playing clip has no frame to wait for: the next frame is asked for at once.
     if (at.playing) {
-      post({ type: 'oms:time', t: at.t, playing: false, loading: loading() });
+      post({ type: 'oms:time', t: at.t, playing: false, loading: loading(assets) });
       return;
     }
-    void footageSettled().then(() => {
-      if (at.told) post({ type: 'oms:time', t: at.t, playing: false, loading: loading() });
-      done?.(at.t);
-    });
-  }, [at]);
+    // Committed, each clip on its frame, and what the frame loads loaded and painted, again while what loaded asks for
+    // more: the DevTools screenshot that follows draws a frame from the page as it now is. A frame that loads nothing is
+    // not waited on.
+    void (async () => {
+      await footageSettled();
+      while (await assets.settle(ASSET_SECONDS)) {
+        painting.current = true;
+        try {
+          await painted();
+        } finally {
+          painting.current = false;
+        }
+      }
+    })().then(
+      () => {
+        if (at.told) post({ type: 'oms:time', t: at.t, playing: false, loading: loading(assets) });
+        seek?.done(at.t);
+      },
+      (error: unknown) => {
+        post({ type: 'oms:error', message: error instanceof Error ? error.message : String(error) });
+        seek?.fail(error);
+      },
+    );
+  }, [at, assets]);
   const playing = useMemo<FootageClock>(() => ({ playing: true }), []);
-  return <Frame Film={Film} film={film} t={at.t} scale={1} clock={at.playing ? playing : 'still'} />;
+  return <Frame Film={Film} film={film} t={at.t} scale={1} clock={at.playing ? playing : 'still'} assets={assets} />;
 }
 
 function load(src: string): Promise<void> {

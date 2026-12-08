@@ -4818,6 +4818,22 @@ kbd {
   letter-spacing: 0.06em;
 }
 
+/* While the film still loads an asset (useAsset), the stage marks the frame drawn without it, over its bottom left. */
+.stage-loading {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--overlay);
+  color: rgb(255 255 255 / 0.85);
+  font-size: 11px;
+}
+
 /* While the agent works, the stage says so over its top left. */
 .stage-working {
   position: absolute;

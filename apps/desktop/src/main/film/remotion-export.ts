@@ -17,8 +17,8 @@ import { STATE_DIR, ignore, requireEmpty } from '../project';
 
 /** The versions an exported project starts from: Remotion 4, and the motionhub packages whose <Film> draws in its <Sequence>s. */
 export const REMOTION_DEPENDENCIES: Record<string, string> = {
-  '@motionhub/remotion': '0.6.0',
-  '@motionhub/runtime': '0.8.1',
+  '@motionhub/remotion': '0.8.0',
+  '@motionhub/runtime': '0.12.0',
   '@remotion/cli': '4.0.542',
   react: '19.3.1',
   'react-dom': '19.3.1',
@@ -120,6 +120,8 @@ npx remotion render ${id} out/${id}.mp4
 The film is \`film.tsx\`, unchanged: a \`<Film>\` of \`<Scene>\`s from \`@motionhub/runtime\`. \`src/Root.tsx\` draws each scene in a
 \`Series.Sequence\` of its own and takes every length from \`film.tsx\`. A scene added to, taken out of or moved in \`film.tsx\` is
 added, taken out or moved in \`SCENES\` and the \`Series\` in \`src/Root.tsx\` too; until it is, Remotion says which.
+What the film loads with \`useAsset\` (a model) holds Remotion's render until it has loaded, so no frame is rendered without it; a
+load that fails or still runs after 60 s stops the render with an error naming it.
 
 Remotion has its own licence: free for individuals and for companies of up to three people, a company licence beyond
 (https://remotion.dev/license).

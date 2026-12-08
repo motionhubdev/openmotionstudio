@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { encodeWav } from '@motionhub/runtime/sound';
 import { effectsTrack, motionSounds, parseCues } from '../effects';
 
 /** A motion's sound as @iamsuosi/night-diagram ships it. */
@@ -68,6 +69,15 @@ describe('the sound effects of a film', () => {
     expect(loudest(pcm.slice(0.5 * 44100, 0.8 * 44100))).toBeGreaterThan(0.01);
     expect(loudest(pcm)).toBeLessThanOrEqual(1);
     expect((await effectsTrack(dir, cues, 3)).wav.equals(wav)).toBe(true);
+  });
+
+  it('plays the recordings a motion brings in react/sounds/ for its sample voices', async () => {
+    await motion('@a/bell', { roles: { land: { voice: 'sample', src: 'sounds/bell.wav' } } });
+    const tone = new Float32Array(4410).map((_, i) => 0.5 * Math.sin((2 * Math.PI * 440 * i) / 44100));
+    await mkdir(join(dir, 'motions', '@a/bell', 'react', 'sounds'), { recursive: true });
+    await writeFile(join(dir, 'motions', '@a/bell', 'react', 'sounds', 'bell.wav'), encodeWav(tone, 44100));
+    const { report } = await effectsTrack(dir, parseCues('0.5:land'), 2);
+    expect(report.cues[0]!.silent).toBe(false);
   });
 
   it('refuses a cue whose role the sound does not know, naming the roles it does', async () => {

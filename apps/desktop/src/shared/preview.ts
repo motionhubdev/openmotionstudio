@@ -126,6 +126,8 @@ export type FromPreview =
   /** Where the picture is; from a still (?render=1) told where by its parent, with whether an image it shows is still loading. */
   | { type: 'oms:time'; t: number; playing: boolean; loading?: boolean }
   | { type: 'oms:error'; message: string }
+  /** Playing, what the film still loads (useAsset), by label: the frame drawn now is drawn without it. Empty once it has loaded. */
+  | { type: 'oms:loading'; labels: string[] }
   /** `levels` is how many elements, the innermost first, a pick at that point can step out through. */
   | { type: 'oms:picked'; element: PickedElement | null; box: Box | null; levels: number }
   /** oms's web player's frame, which loads nothing itself: asks its player for a clip the film carries beside it (clips/…). */
@@ -133,10 +135,23 @@ export type FromPreview =
 
 /**
  * The script that moves a render page to `t` and resolves, once its images are decoded and its faces loaded, with the
- * page's own error or null: one round trip a frame. A DevTools screenshot after it draws the page as it now is.
+ * page's own error or null: one round trip a frame. A seek the page refuses (an asset that did not load) resolves with
+ * the page's first error, else the refusal's. A DevTools screenshot after it draws the page as it now is.
  */
 export const seekScript = (t: number): string =>
-  `window.__oms.seek(${Number(t)}).then(() => Promise.all([...document.images].map(image => image.decode()).concat(document.fonts.ready))).then(() => window.__omsError ?? null)`;
+  `window.__oms.seek(${Number(t)}).then(() => Promise.all([...document.images].map(image => image.decode()).concat(document.fonts.ready))).then(() => window.__omsError ?? null, (error) => window.__omsError ?? String(error?.message ?? error))`;
+
+/**
+ * What three.js logs with console.error that leaves the picture wrong without throwing, so the film's error: a shader that
+ * did not compile (the material draws nothing) and a WebGL context it could not make. Its other errors (an animation
+ * track it cannot bind, a geometry's bounds that are NaN) and every warning are left in the console. The message, or null.
+ */
+export function filmConsoleError(args: unknown[]): string | null {
+  const first = args[0] instanceof Error ? args[0].message : args[0];
+  if (typeof first !== 'string') return null;
+  if (!/^THREE\.WebGLProgram: Shader Error\b|^THREE\.WebGLRenderer: A WebGL context could not be created\b/.test(first)) return null;
+  return [first, ...args.slice(1).map((arg) => (arg instanceof Error ? arg.message : typeof arg === 'string' ? arg : ''))].filter(Boolean).join(' ');
+}
 
 /** What a frame shows that a picture alone does not say: text past the frame's edge, and faces that never loaded. */
 export interface Inspection {
@@ -150,6 +165,8 @@ export interface Inspection {
   unloaded: { layer: string; family: string; chars: string }[];
   /** The layers that draw anything visible now: text, a picture, a shape, a ground or a border. */
   shown?: string[];
+  /** Every asset the film has loaded (useAsset) by now, by label: each was waited for before a frame that asked for it. */
+  assets?: string[];
 }
 
 /** The script that inspects a render page as it now is (after a seek), giving an Inspection. */
@@ -247,5 +264,5 @@ export const inspectScript = `(() => {
       if (painted) { shown.add(id); break; }
     }
   }
-  return { outside: [...outside.values()], unloaded: [...unloaded.values()], shown: [...shown] };
+  return { outside: [...outside.values()], unloaded: [...unloaded.values()], shown: [...shown], assets: window.__oms?.assets?.() ?? [] };
 })()`;

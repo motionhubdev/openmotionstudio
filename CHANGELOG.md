@@ -3,6 +3,25 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — Stills and exports wait for the model a film loads
+
+- **What:**
+  - The Studio draws with `@motionhub/runtime` 0.12.0, up from 0.8.1. A film loads a model with `useAsset('assets/robot.glb', () => new GLTFLoader().loadAsync(url))`, and the film skill teaches agents to.
+  - A still, `check`, an export and `verify_film` wait for what each frame loads before photographing it, for up to 45 s. A model that does not load, or is still loading then, fails them with an error naming it, never a frame drawn without it.
+  - While the preview plays it does not wait. The stage says "Loading assets/robot.glb" over a frame drawn without the model, until it has loaded.
+  - A shader three.js could not compile, or a WebGL context it could not make, is now the film's error in the preview, `check`, an export and `verify_film`. Before, three.js only logged it and the frame drew without it. Its other logged errors and its warnings are not.
+  - For a film with three.js or a `.glb`, `verify_film`'s asset readiness check is now real. It fails naming a model that did not arrive and passes naming each one the frames waited for. For a film that loads nothing with `useAsset` it is still not checked.
+  - A motion's sound that plays its own recordings (runtime 0.10's `sample` voice) now renders in the Studio's sound effects instead of failing. A cue's `pitch` and `gain` (0.9) and `synth` voices (0.10) need nothing of the Studio.
+  - An exported Remotion project pins `@motionhub/remotion` 0.8.0 (up from 0.6.0) and `@motionhub/runtime` 0.12.0. Its `<MotionProvider>` holds Remotion's render while a model loads.
+- **Why:** A live 3D film loaded its `.glb` in a bare effect, so a still or an export could photograph the procedural fallback and present it as the model. A broken shader passed every check unseen.
+- **Breaking:**
+  - A film whose shader does not compile, or whose `useAsset` load fails, no longer exports; before, it exported without them.
+  - A Remotion project exported earlier keeps the versions it pinned (`@motionhub/remotion` 0.6.0, runtime 0.8.1). It renders as before but cannot use `useAsset` and does not wait for a model.
+- **Upgrade:**
+  - Fix a shader or a model the export now names.
+  - To keep an older Remotion export as it is, leave its `package.json` alone. To have it wait for models, export the film again into a new folder, or set `@motionhub/remotion` to `0.8.0` and `@motionhub/runtime` to `0.12.0` in its `package.json` and run `npm install`.
+- **Refs:** [motionhub#151](https://github.com/motionhubdev/motionhub/pull/151), `docs/tech/blender-and-live-3d.md`, `docs/tech/architecture.md`, `plugins/skill/film/SKILL.md`, `apps/desktop/src/preview/core.tsx`, `apps/desktop/src/shared/preview.ts`, `apps/desktop/src/main/film/chrome.ts`, `apps/desktop/src/main/film/verify.ts`, `apps/desktop/src/main/film/remotion-export.ts`, `apps/desktop/src/main/film/effects.ts`.
+
 ## 2026-12-08 — The Code view knows Blender's files, models and clips
 
 - **What:** In the Code view, a `.blend` is labelled Blender source and opens in Blender; when no program opens it, the view says so and why instead of doing nothing. A Python script under `blender/` is a Blender script, read in the Code view, with Open in your editor. A `.glb` is a 3D model and a video a Clip, and either can be added to your next message with @: the agent is given its path in the project. Every file has Show in folder. On Windows, the Studio no longer hands the system a script or a program it would run instead of open (`.py`, `.js`, `.vbs`, `.bat`, `.cmd`, `.ps1`, `.exe` and the rest of PATHEXT and the script hosts): Open in your editor says why and offers Show in folder. The frames and logs the Studio keeps for a render in `.oms/jobs/` are listed folded away, with a link to show every file; none of your own files, `previews/` included, is ever folded away.

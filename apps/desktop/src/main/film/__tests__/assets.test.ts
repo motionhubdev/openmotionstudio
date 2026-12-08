@@ -1,0 +1,230 @@
+// What a frame loads (useAsset, @motionhub/runtime 0.12) and what three.js logs instead of throwing, in the preview core
+// (src/preview/core.tsx) as a still and the player draw it. The pure rules run everywhere; the frames are drawn in a real
+// headless Chrome on the export's own stage (chrome.ts), where one is at hand: OMS_CHROME, or Playwright's on a developer's
+// or a cloud machine. Without one those are skipped, said in the run.
+
+import { build } from 'esbuild';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { BuildResult } from '../../../shared/api';
+import { filmConsoleError, seekScript } from '../../../shared/preview';
+import { openChromeStage } from '../chrome';
+import { buildFilmOnce } from '../film';
+import { pngSquares, reviewBuild } from '../review';
+import { filmFile } from '../serve';
+
+describe('filmConsoleError', () => {
+  it("fails a frame on a shader three.js could not compile and a context it could not make, with three.js's words", () => {
+    const shader = 'THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false\n\nMaterial Name: \nMaterial Type: ShaderMaterial';
+    expect(filmConsoleError([shader])).toBe(shader);
+    expect(filmConsoleError([new Error('THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false')])).toContain('Shader Error 0');
+    expect(filmConsoleError(['THREE.WebGLRenderer: A WebGL context could not be created. Reason: ', 'no GPU'])).toBe(
+      'THREE.WebGLRenderer: A WebGL context could not be created. Reason:  no GPU',
+    );
+  });
+
+  it("leaves three.js's other errors, its warnings and the film's own logging in the console", () => {
+    expect(filmConsoleError(['THREE.WebGLProgram: Program Info Log:', 'warning X3557'])).toBeNull();
+    expect(filmConsoleError(['THREE.PropertyBinding: Trying to update property for track: Bone.position but it wasn\'t found.'])).toBeNull();
+    expect(filmConsoleError(['THREE.BufferGeometry.computeBoundingSphere(): Computed radius is NaN.'])).toBeNull();
+    expect(filmConsoleError(['THREE.WebGLState: Invalid blending: ', 7])).toBeNull();
+    expect(filmConsoleError(['debug', 'THREE.WebGLProgram: Shader Error'])).toBeNull();
+    expect(filmConsoleError([{ message: 'THREE.WebGLProgram: Shader Error' }])).toBeNull();
+  });
+});
+
+describe('seekScript', () => {
+  it("resolves a refused seek with the page's first error, else the refusal's, never throwing past the frame", async () => {
+    const run = (page: Record<string, unknown>) => new Function('window', 'document', `return ${seekScript(1)}`)(page, { images: [], fonts: { ready: Promise.resolve() } });
+    const refused = { __oms: { seek: () => Promise.reject(new Error('assets/a.glb did not load: 404')) } };
+    expect(await run(refused)).toBe('assets/a.glb did not load: 404');
+    expect(await run({ ...refused, __omsError: 'Error: assets/a.glb did not load: 404\n    at film.tsx:3' })).toContain('at film.tsx:3');
+    expect(await run({ __oms: { seek: () => Promise.resolve(1) } })).toBeNull();
+  });
+});
+
+/** A Chrome to draw in: OMS_CHROME, else the headless shell Playwright keeps where it is installed. */
+const CHROME = [process.env.OMS_CHROME, '/opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell'].find(
+  (path): path is string => !!path && existsSync(path),
+);
+const desktop = fileURLToPath(new URL('../../../../', import.meta.url));
+
+/** A film of one 64-pixel square scene, whose part is `part` (a component named Part, with what it imports above it). */
+const FILM = (part: string) => `import {Film, Scene, useAsset} from '@motionhub/runtime';
+${part}
+export const film = {width: 64, height: 64, fps: 30};
+export default function Main() {
+  return <Film><Scene id="one" duration={1}><Part /></Scene></Film>;
+}
+`;
+
+/** A part that loads its colour 300 ms on and draws red until then. */
+const LATER = `const later = () => new Promise((done) => setTimeout(() => done('rgb(0, 200, 0)'), 300));
+function Part() {
+  const colour = useAsset('assets/colour.bin', later);
+  return <div style={{position: 'absolute', inset: 0, background: colour ?? 'rgb(200, 0, 0)'}} />;
+}`;
+
+/** The mean colour of the whole frame. */
+const colour = (png: Buffer) => {
+  const { means } = pngSquares(png);
+  const squares = means.length / 3;
+  return [0, 1, 2].map((c) => Math.round(Array.from({ length: squares }, (_, i) => means[i * 3 + c]!).reduce((a, b) => a + b, 0) / squares));
+};
+
+/** What of Playwright the player's test uses: it is not one of the Studio's packages, only found where it is installed. */
+interface Playwright {
+  chromium: {
+    launch(options: { executablePath?: string }): Promise<{
+      newPage(options: { viewport: { width: number; height: number } }): Promise<{
+        route(url: string, handler: (route: { request(): { url(): string }; fulfill(response: { status: number; contentType: string; body: Buffer | string }): Promise<void> }) => Promise<void>): Promise<void>;
+        addInitScript(script: string): Promise<void>;
+        goto(url: string): Promise<unknown>;
+        evaluate<T>(expression: string): Promise<T>;
+        screenshot(): Promise<Buffer>;
+      }>;
+      close(): Promise<void>;
+    }>;
+  };
+}
+
+describe.skipIf(!CHROME)('a frame and what it loads, drawn in Chrome', () => {
+  let root: string;
+  let studio: string;
+  let n = 0;
+
+  beforeAll(async () => {
+    root = await mkdtemp(join(tmpdir(), 'oms-assets-'));
+    studio = join(root, 'studio');
+    // The preview core as scripts/build-preview.mjs builds it, from the sources under test.
+    await build({
+      absWorkingDir: desktop,
+      entryPoints: { core: 'src/preview/core.tsx', pick: 'src/preview/pick.ts' },
+      outdir: studio,
+      bundle: true,
+      format: 'iife',
+      platform: 'browser',
+      target: 'chrome130',
+      jsx: 'automatic',
+      define: { 'process.env.NODE_ENV': '"production"' },
+      logLevel: 'warning',
+    });
+  }, 60_000);
+  afterAll(() => rm(root, { recursive: true, force: true, maxRetries: 5 }));
+
+  /** The film `source` in a project of its own, built: where it is, and where its build is. */
+  async function project(source: string): Promise<{ dir: string; output: string }> {
+    const dir = join(root, `film-${++n}`);
+    const output = join(dir, '.oms', 'build');
+    await mkdir(output, { recursive: true });
+    await writeFile(join(dir, 'film.tsx'), source);
+    const built = await buildFilmOnce(dir, output);
+    if (!built.ok) throw new Error(built.errors.join('\n'));
+    return { dir, output };
+  }
+
+  /** Each stage closed once its frames are drawn, as the export closes its own. */
+  async function frame(source: string, t = 0): Promise<Buffer> {
+    const { dir, output } = await project(source);
+    const stage = await openChromeStage(CHROME!, dir, output, studio, join(dir, '.oms', 'chrome'));
+    try {
+      return await stage.png(t);
+    } finally {
+      await stage.close();
+    }
+  }
+
+  it('photographs a frame only once what it loads has loaded, never the fallback', async () => {
+    expect(colour(await frame(FILM(LATER)))).toEqual([0, 200, 0]);
+  }, 60_000);
+
+  it('fails a frame whose load fails, naming what it loads', async () => {
+    const failing = `function Part() {
+  const model = useAsset('assets/model.glb', () => new Promise((_, fail) => setTimeout(() => fail(new Error('404 Not Found')), 100)));
+  return <div style={{position: 'absolute', inset: 0, background: model ? 'green' : 'red'}} />;
+}`;
+    const said = vi.spyOn(console, 'error');
+    await expect(frame(FILM(failing))).rejects.toThrow('assets/model.glb did not load: 404 Not Found');
+    // The film failed, not Chrome's driving: the stage does not fall back to screenshots for it.
+    expect(said).not.toHaveBeenCalledWith(expect.stringContaining('could not draw frames on demand'));
+    said.mockRestore();
+    // `check`: the review of the build on the same stage says it as the frame's error.
+    const { dir, output } = await project(FILM(failing));
+    const review = await reviewBuild({ ok: true, version: 1, errors: [] } satisfies BuildResult, () =>
+      openChromeStage(CHROME!, dir, output, studio, join(dir, '.oms', 'chrome')),
+    );
+    expect(review.issues).toContainEqual(expect.objectContaining({ severity: 'error', text: expect.stringContaining('assets/model.glb did not load: 404 Not Found') }));
+  }, 60_000);
+
+  it('fails a frame whose load never ends at the still’s timeout, naming what still loads', async () => {
+    // The page's 45 s, made 50 ms here: only a timer of exactly that length is shortened.
+    const never = `const wait = window.setTimeout;
+window.setTimeout = ((fn, ms, ...rest) => wait(fn, ms === 45000 ? 50 : ms, ...rest)) as typeof window.setTimeout;
+function Part() {
+  useAsset('assets/never.glb', () => new Promise(() => {}));
+  return null;
+}`;
+    await expect(frame(FILM(never))).rejects.toThrow('still loading after 45 s: assets/never.glb');
+  }, 60_000);
+
+  it('fails a frame on a shader three.js could not compile, and not on a message it may log', async () => {
+    const broken = `import * as THREE from 'three';
+import {useLayoutEffect, useRef} from 'react';
+function Part() {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const renderer = new THREE.WebGLRenderer({canvas: canvas.current!});
+    const material = new THREE.ShaderMaterial({fragmentShader: 'void main() { gl_FragColor = vec4(nope, 1.0); }'});
+    const scene = new THREE.Scene();
+    scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
+    renderer.render(scene, new THREE.Camera());
+    return () => { renderer.dispose(); renderer.forceContextLoss(); };
+  }, []);
+  return <canvas ref={canvas} width={64} height={64} />;
+}`;
+    await expect(frame(FILM(broken))).rejects.toThrow('THREE.WebGLProgram: Shader Error');
+    const said = `import {useEffect} from 'react';
+function Part() {
+  useEffect(() => {
+    console.error('THREE.PropertyBinding: Trying to update property for track: Bone.position but it wasn\\'t found.');
+    console.warn('THREE.WebGLProgram: Program Info Log:', 'warning');
+  }, []);
+  return <div style={{position: 'absolute', inset: 0, background: 'rgb(0, 0, 200)'}} />;
+}`;
+    expect(colour(await frame(FILM(said)))).toEqual([0, 0, 200]);
+  }, 60_000);
+
+  it('plays without waiting: says what still loads, then draws the loaded frame', async (context) => {
+    // The player is driven by the Studio's frame, not a stage: Playwright stands in for it, where it is installed.
+    let playwright: Playwright | undefined;
+    try {
+      playwright = createRequire(import.meta.url)('playwright') as Playwright;
+    } catch {
+      context.skip();
+    }
+    const { dir, output } = await project(FILM(LATER));
+    const browser = await playwright!.chromium.launch({ executablePath: CHROME });
+    try {
+      const page = await browser.newPage({ viewport: { width: 64, height: 64 } });
+      await page.route('https://film.invalid/**', async (route) => {
+        const found = await filmFile(dir, output, studio, new URL(route.request().url()).pathname);
+        await route.fulfill({ status: found ? 200 : 404, contentType: found?.type ?? 'text/plain', body: found ? Buffer.from(found.body) : 'Not found' });
+      });
+      // The frame posts to its parent, which is itself here: what it says is kept as it says it.
+      await page.addInitScript('window.said = []; addEventListener("message", (event) => window.said.push(event.data));');
+      await page.goto('https://film.invalid/?v=1');
+      const loading = () => page.evaluate<string[][]>('window.said.filter((m) => m.type === "oms:loading").map((m) => m.labels)');
+      await expect.poll(loading).toEqual([['assets/colour.bin']]);
+      expect(colour(await page.screenshot())).toEqual([200, 0, 0]);
+      await expect.poll(loading).toEqual([['assets/colour.bin'], []]);
+      await expect.poll(async () => colour(await page.screenshot())).toEqual([0, 200, 0]);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});

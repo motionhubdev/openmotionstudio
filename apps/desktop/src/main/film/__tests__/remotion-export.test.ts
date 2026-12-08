@@ -6,6 +6,8 @@ import { REMOTION_DEPENDENCIES, compositionId, exportedSpeech, writeRemotionProj
 
 vi.mock('electron', () => ({}));
 
+const studio = JSON.parse(await readFile(new URL('../../../../package.json', import.meta.url), 'utf8')) as { devDependencies: Record<string, string> };
+
 let root: string;
 let film: string;
 
@@ -43,6 +45,11 @@ describe('writeRemotionProject', () => {
     expect(await readFile(join(out, 'src', 'index.ts'), 'utf8')).toContain('registerRoot(Root)');
     const manifest = JSON.parse(await readFile(join(out, 'package.json'), 'utf8'));
     expect(manifest.dependencies).toEqual(REMOTION_DEPENDENCIES);
+    // The binding that holds Remotion's render while the film loads an asset (useAsset), on the runtime it needs and the
+    // Studio draws with: an export never photographs a frame before its model arrives.
+    expect(manifest.dependencies['@motionhub/remotion']).toBe('0.8.0');
+    expect(manifest.dependencies['@motionhub/runtime']).toBe('0.12.0');
+    expect(manifest.dependencies['@motionhub/runtime']).toBe(studio.devDependencies['@motionhub/runtime']);
     expect(manifest.scripts.render).toBe('remotion render heat-pump');
     expect(await readFile(join(out, '.gitignore'), 'utf8')).toBe('.oms/\nnode_modules/\nout/\n');
   });

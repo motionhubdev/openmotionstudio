@@ -114,7 +114,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'verify_film',
     description:
-      "The final gate, slower than check: run it once after your last edit, before you say the film is done. Builds the film, runs the export's review (errors, WebGL errors, frames drawn again out of order must match), with loop compares the film's first frame (0 s) with the frame at its full length (the frame after the last one an export draws, which a loop wraps back to), and for a film with three.js or a .glb model exports its first second to an MP4. Keeps the result against a digest of every file the film is made of: an edit afterwards, or during it, leaves the film unverified until you run it again. Say in your reply what passed and whether an export was performed.",
+      "The final gate, slower than check: run it once after your last edit, before you say the film is done. Builds the film, runs the export's review (errors, WebGL and shader errors, an asset loaded with useAsset that did not arrive, frames drawn again out of order must match), with loop compares the film's first frame (0 s) with the frame at its full length (the frame after the last one an export draws, which a loop wraps back to), and for a film with three.js or a .glb model exports its first second to an MP4. Keeps the result against a digest of every file the film is made of: an edit afterwards, or during it, leaves the film unverified until you run it again. Say in your reply what passed and whether an export was performed.",
     input_schema: {
       type: 'object',
       properties: { loop: { type: 'boolean', description: 'The film is meant to loop seamlessly: the frame at its full length must match the frame at 0 s.' } },

@@ -4,9 +4,10 @@
 // in the project that a <Sound> plays.
 
 import { existsSync } from 'node:fs';
-import { readFile, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readdir } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { ROLES, renderSound, soundIssues, type Cue, type Role, type Sound } from '@motionhub/runtime/sound';
+import { readMotionSound } from '@motionhub/runtime/sound-file';
 
 /** The rate the synth renders at. */
 const RATE = 44100;
@@ -100,7 +101,8 @@ export async function effectsTrack(dir: string, cues: Cue[], seconds: number, id
     const have = sounds.map((s) => s.id).join(', ') || 'none';
     throw new Error(id ? `The project holds no motion ${id} with a sound (react/sound.json); those with one: ${have}.` : `Name the motion whose sound to use: ${have}.`);
   }
-  const sound = chosen.file ? (JSON.parse(await readFile(chosen.file, 'utf8')) as Sound) : DEFAULT_SOUND;
+  // A motion's sound with the recordings its `sample` voices play (react/sounds/*.wav).
+  const { sound, samples: recordings } = chosen.file ? readMotionSound(dirname(dirname(chosen.file))) : { sound: DEFAULT_SOUND, samples: {} };
   const issues = soundIssues(sound);
   if (issues.length) throw new Error(`${chosen.id}'s sound.json: ${issues.join('; ')}`);
   const late = cues.filter((cue) => cue.at >= seconds);
@@ -109,10 +111,10 @@ export async function effectsTrack(dir: string, cues: Cue[], seconds: number, id
   const unknown = cues.filter((cue) => !sound.roles[cue.role]);
   if (unknown.length)
     throw new Error(`${chosen.id}'s sound has no ${[...new Set(unknown.map((cue) => cue.role))].join(', ')}: its roles are ${roles.join(', ')}. Use one of them for ${unknown.map((cue) => `${cue.at}:${cue.role}`).join(', ')}.`);
-  const samples = renderSound({ seconds, cues, sound, rate: RATE });
+  const samples = renderSound({ seconds, cues, sound, rate: RATE, samples: recordings });
   // Each cue's own peak: in the same track rendered without its bed, over the cue's span (at least a third of a second)
   // but not past the next cue's start, so neither the bed nor a neighbour is counted as the cue.
-  const hits = sound.bed ? renderSound({ seconds, cues, sound: { ...sound, bed: 0 }, rate: RATE }) : samples;
+  const hits = sound.bed ? renderSound({ seconds, cues, sound: { ...sound, bed: 0 }, rate: RATE, samples: recordings }) : samples;
   const starts = [...new Set(cues.map((cue) => cue.at))].sort((x, y) => x - y);
   const window = (cue: Cue) => {
     const next = starts.find((at) => at > cue.at) ?? Infinity;
