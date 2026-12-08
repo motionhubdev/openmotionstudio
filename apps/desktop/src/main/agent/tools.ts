@@ -56,6 +56,10 @@ export interface ToolContext {
   shell?: ShellHost;
   /** The project's Blender render jobs (blender-render.ts); the job tools are offered while it says so. */
   render?: Pick<RenderJobs, 'offered' | 'start' | 'status' | 'cancel'>;
+  /** Takes the film skill's Blender example into the project (blender-render.ts takeBlenderExample) and says how to run it. */
+  blenderExample?(): Promise<string>;
+  /** Where this computer draws the film's WebGL, measured (film/chrome.ts drawPath), when the film draws live 3D; else null. */
+  webgl?(): Promise<string | null>;
   /** Shows the agent's plan, whole, to the person (`update_plan`): the built-in agent's turn alone gives it. */
   plan?(plan: Omit<Plan, 'revision'>): void;
 }
@@ -271,6 +275,12 @@ export const TOOLS: Tool[] = [
       },
       required: ['command'],
     },
+  },
+  {
+    name: 'blender_example',
+    description:
+      "Takes the Studio's Blender example into the project, the starting point for a scene made in the person's Blender through MCP for Blender: a scene script that builds in the project's own scene again and again, keys a beat grid the film shares, renders a style frame and exports a .glb, and a three.js layer that draws that .glb from the film's time. Never replaces a file the project has. Says how to run each step.",
+    input_schema: { type: 'object', properties: {} },
   },
   {
     name: 'render_start',
@@ -499,6 +509,9 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
       case 'shell':
         if (!ctx.shell) return text('The shell is not available here.', false);
         return await runShell(input, ctx.dir, ctx.shell);
+      case 'blender_example':
+        if (!ctx.render?.offered() || !ctx.blenderExample) return text('MCP for Blender is not on, or its execute_blender_code is turned off, so there is no Blender to run the example in.', false);
+        return text(await ctx.blenderExample());
       case 'render_start':
         if (!ctx.render?.offered()) return text('MCP for Blender is not on, or its execute_blender_code is turned off, so the Studio cannot render in Blender.', false);
         return text(await ctx.render.start(input));
@@ -541,6 +554,8 @@ async function check(ctx: ToolContext): Promise<ToolOutcome> {
     for (const sound of sounds) await soundFile(ctx.dir, sound.src).catch((error: Error) => missing.push(error.message));
     const heard = sounds.length ? ['Sounds:', ...sounds.map(soundLine)] : [];
     const said = narrationNotes(stage.film);
+    const webgl = await ctx.webgl?.();
+    if (webgl) said.push(webgl);
     if (missing.length) return text([summary, ...scenes.map(outlineLine), ...heard, ...said, 'But:', ...missing].join('\n'), false);
     return text([summary, ...scenes.map(outlineLine), ...heard, ...said].join('\n'));
   } finally {

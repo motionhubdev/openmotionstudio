@@ -382,7 +382,8 @@ conversation and the tools, tool calls are executed in `main`, their results app
   carries where film.tsx writes it (`filmSpans`, by its literal id), so the agent reads those lines first.
 - **Tools** (built): `list_files`, `read_file`, `write_file`, `edit_file`; `check` (builds the film and draws its start,
   the middle of each scene and its end, reporting any error, or each scene with its span, its layers' boxes and its
-  lines); `verify_film(loop?)`, the final gate after the last edit (the export's review with frames drawn again out of
+  lines, and for a film with three.js or a `.glb` where this computer draws its WebGL, measured by `drawPath`);
+  `verify_film(loop?)`, the final gate after the last edit (the export's review with frames drawn again out of
   order, with `loop` the frames at 0 s and at the film's end compared per 16-pixel square within a stated tolerance,
   for a film with three.js or a `.glb` its first second exported to an MP4; kept in `.oms/verified.json` against the
   film's content revision, which every successful build measures again and the review panel shows as verified, stale
@@ -526,8 +527,9 @@ src/main/agent/
                      with an Origin, gone when the session ends; and at /<id> beside it each of the person's MCP
                      servers, relayed from main/mcp.ts as the person chose for each tool, answered as an event
                      stream with progress and a keepalive, with save_media, and for an agent whose plugin names an
-                     mcpTimeout a call handed over as a job before it and the wait tool (ADR 0032); render_start,
-                     render_status and render_cancel while the turn has MCP for Blender's code tool on (ADR 0042); and at
+                     mcpTimeout a call handed over as a job before it and the wait tool (ADR 0032); blender_example,
+                     render_start, render_status and render_cancel while the turn has MCP for Blender's code tool
+                     on (ADR 0042); and at
                      /_permission the tool Claude Code asks leave through (ADR 0038)
 ```
 
@@ -535,9 +537,10 @@ src/main/agent/
   own minus anything of the Studio's (no key of a provider reaches it). Claude Code starts with `-p`, stream-json in
   and out, `--strict-mcp-config` and `--mcp-config` naming only the Studio's loopback paths (its own and one per MCP server
   the person turned on) and its permission path, `--setting-sources ""`, its sandbox as inline `--settings`, the skill
-  and the project's `AGENTS.md` as the built-in agent gets them, as `--append-system-prompt` (Claude Code reads only
-  `CLAUDE.md`, and with no setting sources not that; a change to `AGENTS.md` starts it again, resumed, as a change to
-  its settings does; 8 KB keeps the line within Windows' 32,767 characters), its tools and those allowed without
+  and the project's `AGENTS.md` as the built-in agent gets them, written whole to `.oms/claude-skill.md` before each
+  start and named by `--append-system-prompt-file`, so the command line stays within Windows' 32,767 characters
+  whatever their size (Claude Code reads only `CLAUDE.md`, and with no setting sources not that; a change to
+  `AGENTS.md` starts it again, resumed, as a change to its settings does), its tools and those allowed without
   asking, `--permission-mode default` with `--permission-prompt-tool`, and `--session-id` or `--resume`. Codex starts
   `app-server` with `-c` overrides (`ISOLATION` in `codex.ts`) that switch off the person's hooks, `notify` program,
   memories, the list of their skills in the model's context, apps and plugins, and hold web search at Codex's default

@@ -1,0 +1,8 @@
+{
+  "bpm": 120,
+  "bars": 4,
+  "beatsPerBar": 4,
+  "fps": 30,
+  "burst": 0.25,
+  "snap": true
+}

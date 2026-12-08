@@ -13,7 +13,8 @@
 // script's finally puts back the scene's filepath, format, colour mode and current frame; how long one frame takes
 // against the 180 s limit; and that Blender's interface answers between frames.
 
-import { writeFile } from 'node:fs/promises';
+import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import type { CallToolResult } from '@modelcontextprotocol/client';
 import type { BlenderScene } from '../../blender-render';
@@ -127,14 +128,14 @@ export function fakeBlender(
  * making the project's scene, which adds and activates one; any other code goes to `render`'s fake. As
  * McpServers.call is shaped.
  */
-export function boundBlender(render: FakeBlender, state: { file: string; dirty: boolean; active: string; scenes: { name: string; project?: string }[] }) {
-  /** Each call by what it is: the binding's `look` and `bind` (which writes), and the job's `probe` and `frame`. */
+export function boundBlender(render: Pick<FakeBlender, 'run'>, state: { file: string; dirty: boolean; active: string; scenes: { name: string; project?: string }[] }) {
+  /** Each call by what it is: the binding's `look` and `bind` (which writes), the job's `probe` and `frame`, the example's steps, and other `code`. */
   const log: string[] = [];
   return {
     log,
     call: async (_server: string, _tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<CallToolResult> => {
       const code = String(args.code ?? '');
-      log.push(code.includes('bpy.data.is_dirty') ? 'look' : code.includes('bpy.data.scenes.new') ? 'bind' : String(argsOf(code).step));
+      log.push(code.includes('bpy.data.is_dirty') ? 'look' : code.includes('bpy.data.scenes.new') ? 'bind' : String(exampleCall(code)?.step ?? (code.includes('json.loads(') ? argsOf(code).step : 'code')));
       if (code.includes('bpy.data.is_dirty')) {
         const answer = { file: state.file, dirty: state.dirty, scene: state.active, scenes: state.scenes.map((s) => ({ name: s.name, project: s.project ?? null })) };
         return said(`Code executed successfully: OMS_BLENDER ${JSON.stringify(answer)}\n`);
@@ -147,6 +148,113 @@ export function boundBlender(render: FakeBlender, state: { file: string; dirty: 
         return said(`Code executed successfully: OMS_BLENDER ${JSON.stringify({ scene: scene.name })}\n`);
       }
       return render.run(code, signal);
+    },
+  };
+}
+
+/**
+ * A real binary glTF 2.0, as the example's export step makes one: a cube of side 2 in `colour` at the origin, a camera 5
+ * units back looking at it, and one animation turning the cube once about its vertical axis over `seconds`, its last
+ * key equal to its first, so the loop has no seam. three.js's GLTFLoader reads it.
+ */
+export function glb(seconds = 1, colour: [number, number, number] = [1, 0.4, 0.1]): Buffer {
+  // Each face's four corners and normal, so the cube shades flat.
+  const faces: [number[], number[][]][] = [
+    [[1, 0, 0], [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1]]],
+    [[-1, 0, 0], [[-1, -1, 1], [-1, 1, 1], [-1, 1, -1], [-1, -1, -1]]],
+    [[0, 1, 0], [[-1, 1, -1], [-1, 1, 1], [1, 1, 1], [1, 1, -1]]],
+    [[0, -1, 0], [[-1, -1, 1], [-1, -1, -1], [1, -1, -1], [1, -1, 1]]],
+    [[0, 0, 1], [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]],
+    [[0, 0, -1], [[1, -1, -1], [-1, -1, -1], [-1, 1, -1], [1, 1, -1]]],
+  ];
+  const positions = faces.flatMap(([, corners]) => corners.flat());
+  const normals = faces.flatMap(([normal]) => [normal, normal, normal, normal].flat());
+  const indices = faces.flatMap((_, f) => [0, 1, 2, 0, 2, 3].map((i) => f * 4 + i));
+  const times = [0, seconds / 2, seconds];
+  // About y: none, half a turn, a whole turn (as a quaternion, -1 is the identity's other sign).
+  const turns = [0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, -1];
+  const parts = [new Float32Array(positions), new Float32Array(normals), new Uint16Array(indices), new Float32Array(times), new Float32Array(turns)].map((a) => Buffer.from(a.buffer));
+  const views: { buffer: 0; byteOffset: number; byteLength: number }[] = [];
+  let offset = 0;
+  for (const part of parts) {
+    views.push({ buffer: 0, byteOffset: offset, byteLength: part.length });
+    offset += Math.ceil(part.length / 4) * 4;
+  }
+  const bin = Buffer.alloc(offset);
+  parts.forEach((part, i) => part.copy(bin, views[i]!.byteOffset));
+  const json = {
+    asset: { version: '2.0', generator: 'Khronos glTF Blender I/O v4.2.70' },
+    scene: 0,
+    scenes: [{ nodes: [0, 1] }],
+    nodes: [{ name: 'hero', mesh: 0 }, { name: 'camera', camera: 0, translation: [0, 0, 5] }],
+    cameras: [{ type: 'perspective', perspective: { yfov: 0.8, znear: 0.1, zfar: 100, aspectRatio: 16 / 9 } }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2, material: 0 }] }],
+    materials: [{ pbrMetallicRoughness: { baseColorFactor: [...colour, 1], metallicFactor: 0, roughnessFactor: 0.6 } }],
+    animations: [{ name: 'loop', channels: [{ sampler: 0, target: { node: 0, path: 'rotation' } }], samplers: [{ input: 3, output: 4, interpolation: 'LINEAR' }] }],
+    buffers: [{ byteLength: bin.length }],
+    bufferViews: views,
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: positions.length / 3, type: 'VEC3', min: [-1, -1, -1], max: [1, 1, 1] },
+      { bufferView: 1, componentType: 5126, count: normals.length / 3, type: 'VEC3' },
+      { bufferView: 2, componentType: 5123, count: indices.length, type: 'SCALAR' },
+      { bufferView: 3, componentType: 5126, count: times.length, type: 'SCALAR', min: [0], max: [seconds] },
+      { bufferView: 4, componentType: 5126, count: times.length, type: 'VEC4' },
+    ],
+  };
+  let text = Buffer.from(JSON.stringify(json));
+  text = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)]);
+  const chunk = (type: string, data: Buffer) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32LE(data.length, 0);
+    head.write(type, 4, 'latin1');
+    return Buffer.concat([head, data]);
+  };
+  const body = Buffer.concat([chunk('JSON', text), chunk('BIN\0', bin)]);
+  const header = Buffer.alloc(12);
+  header.write('glTF', 0, 'latin1');
+  header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(12 + body.length, 8);
+  return Buffer.concat([header, body]);
+}
+
+/** The project folder and step a call of the film skill's example (plugins/skill/film/blender/scene.py) was given. */
+export function exampleCall(code: string): { root: string; step: string; script: string } | null {
+  const found = /^OMS_ROOT = ("(?:[^"\\]|\\.)*")\nOMS_STEP = "(\w+)"\n([\s\S]*)$/.exec(code);
+  return found ? { root: JSON.parse(found[1]!), step: found[2]!, script: found[3]! } : null;
+}
+
+/**
+ * MCP for Blender running the film skill's example as its script would in Blender 4.2: `build` saves the project's
+ * scene into blender/scene.blend, `style` writes previews/style.png, `export` writes parts/scene.glb whole (beside it
+ * first, then moved over it), each answering the line the script prints. The script itself is not run: that needs a
+ * real Blender. Any other code goes to `other`.
+ */
+export function exampleBlender(script: string, other: FakeBlender['run'] = async () => said('Code executed successfully: \n'), seconds = 1) {
+  const steps: string[] = [];
+  return {
+    steps,
+    run: async (code: string, signal: AbortSignal): Promise<CallToolResult> => {
+      const call = exampleCall(code);
+      if (!call) return other(code, signal);
+      // The agent sends the whole of the script the Studio gave, after its two lines.
+      if (call.script !== script) return raised('NameError: the code is not the example script');
+      steps.push(call.step);
+      const at = (path: string) => join(call.root, ...path.split('/'));
+      const line = (value: Record<string, unknown>) => said(`Code executed successfully: OMS_EXAMPLE ${JSON.stringify({ step: call.step, ...value })}\n`);
+      if (call.step === 'build') {
+        await mkdir(at('blender'), { recursive: true });
+        await writeFile(at('blender/scene.blend'), Buffer.concat([Buffer.from('BLENDER-v402'), Buffer.alloc(4096)]));
+        return line({ blender: '4.2.3 LTS', engines: ['BLENDER_EEVEE_NEXT', 'BLENDER_WORKBENCH', 'CYCLES'], engine: 'BLENDER_EEVEE_NEXT', scene: 'OMS Liquid Chrome', objects: 15, blend: 'blender/scene.blend' });
+      }
+      if (call.step === 'style') {
+        await mkdir(at('previews'), { recursive: true });
+        await writeFile(at('previews/style.png'), png());
+        return line({ frame: 2, engine: 'BLENDER_EEVEE_NEXT', still: 'previews/style.png' });
+      }
+      await mkdir(at('parts'), { recursive: true });
+      await writeFile(at('parts/scene.export.glb'), glb(seconds));
+      await rename(at('parts/scene.export.glb'), at('parts/scene.glb'));
+      return line({ glb: 'parts/scene.glb', meshes: 1, animations: 1 });
     },
   };
 }
