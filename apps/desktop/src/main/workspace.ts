@@ -830,8 +830,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           call: (tool, args, callSignal, onProgress) => {
             const user = mcpUser(state, dir, name);
             // Blender's tools only for the project holding it, and a write only once its scene is settled.
-            return blenderBinding().use(mcpServers(), { dir, name: state.project.name }, user, tool, args, callSignal, () =>
-              useMcpTool(mcpServers(), user, tool, args, callSignal, onProgress),
+            return blenderBinding().use(mcpServers(), { dir, name: state.project.name }, user, tool, args, callSignal, (servers) =>
+              useMcpTool(servers, user, tool, args, callSignal, onProgress),
             );
           },
           ...(agentPlugin(agent.kind)?.mcpTimeout ? { limit: agentPlugin(agent.kind)!.mcpTimeout! * 1000 } : {}),
@@ -1428,8 +1428,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
             return (async () => {
               try {
                 return mcpOutcome(
-                  await blenderBinding().use(mcpServers(), { dir, name: state.project.name }, user, tool, input, controller.signal, () =>
-                    useMcpTool(mcpServers(), user, tool, input, controller.signal),
+                  await blenderBinding().use(mcpServers(), { dir, name: state.project.name }, user, tool, input, controller.signal, (servers) =>
+                    useMcpTool(servers, user, tool, input, controller.signal),
                   ),
                 );
               } catch (error) {

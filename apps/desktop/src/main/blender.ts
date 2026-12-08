@@ -7,10 +7,13 @@
 // Before every call that may change the scene, the Studio asks Blender itself, through the add-on's code tool and a
 // fixed script that changes nothing, which file and scene are open and whether the file has unsaved changes
 // (`bpy.data.is_dirty`): MCP for Blender 2.5.0 has no tool that says so. The project works in a scene of its own, made
-// for it and marked with its folder (`oms_project`); a scene it did not make, with unsaved changes, is put to the person
+// for it and marked with a digest of its folder (`oms_project`); a scene it did not make, with unsaved changes, is put to the person
 // first, with a new scene for the project as the other way. Code that would replace the open file (read_homefile,
-// open_mainfile and the like) is asked every time. When Blender cannot be asked, nothing that may write runs.
+// open_mainfile and the like) is asked every time, though finding it in the agent's code is best effort: the gate is
+// execute_blender_code's own card. When Blender cannot be asked, nothing that may write runs. All of it happens after
+// the person allowed the agent's call and before it runs: a call denied leaves Blender as it was.
 
+import { createHash } from 'node:crypto';
 import type { CallToolResult } from '@modelcontextprotocol/client';
 import { type McpServers, type McpTool, type McpUser } from './mcp';
 
@@ -29,8 +32,14 @@ const REPLACES = /\b(read_homefile|read_factory_settings|open_mainfile|revert_ma
 /** What the Studio's scripts print before their answer, so it is found in what else the code printed. */
 const MARK = 'OMS_BLENDER ';
 
-/** The custom property marking a scene made for a project, holding the project's folder. */
+/** The custom property marking a scene made for a project, holding its mark. */
 const OWNER_PROPERTY = 'oms_project';
+
+/**
+ * A project's mark on its scene: a digest of its folder, so a .blend the person shares does not carry where their
+ * projects are. A project moved to another folder is another mark, and makes a scene of its own again.
+ */
+const markOf = (dir: string) => createHash('sha256').update(dir).digest('hex').slice(0, 16);
 
 /** Python reading what is open: the file, whether it has unsaved changes, the active scene and each scene's project. */
 const PROBE = `import bpy, json
@@ -115,8 +124,10 @@ export class BlenderBinding {
 
   /**
    * Runs `run`, a call of the person's MCP server `t` for `project`'s agent, when the project may make it: any server
-   * but Blender at once; Blender's when this project holds it or takes it, and, for a call that may write, once its
-   * scene is settled. Otherwise the call's answer says why it did not run, and nothing in Blender changed.
+   * but Blender at once; Blender's when this project holds it or takes it. `run` gets the servers to call through:
+   * for a call that may write, they settle its scene first, so it is settled only once the person allowed the call
+   * (useMcpTool asks before it calls) and nothing changes in Blender for a call they denied. Otherwise the call's answer
+   * says why it did not run, and nothing in Blender changed.
    */
   async use(
     servers: Pick<McpServers, 'call'>,
@@ -125,9 +136,9 @@ export class BlenderBinding {
     t: McpTool,
     args: Record<string, unknown>,
     signal: AbortSignal,
-    run: () => Promise<CallToolResult>,
+    run: (servers: Pick<McpServers, 'call'>) => Promise<CallToolResult>,
   ): Promise<CallToolResult> {
-    if (t.server !== BLENDER) return run();
+    if (t.server !== BLENDER) return run(servers);
     const other = this.holder && this.holder.dir !== project.dir ? this.holder : null;
     if (other) {
       const why = `Blender is in use by the project “${other.name}”: one project at a time works in Blender, so this call did not run.`;
@@ -148,21 +159,24 @@ export class BlenderBinding {
     const holder = (this.holder ??= { dir: project.dir, name: project.name, calls: 0 });
     holder.calls++;
     try {
-      if (!mayWrite(t)) return await run();
+      if (!mayWrite(t)) return await run(servers);
       const code = t.tool.name === CODE_TOOL && typeof args.code === 'string' ? args.code : '';
-      const before = holder.scene;
       const replacing = REPLACES.test(code);
-      const stop = await this.settle(holder, servers, user, t, replacing ? code : undefined, signal);
-      if (stop) return stop;
-      if (replacing) return await run();
-      const result = await run();
-      const bound = holder.scene;
-      if (!bound || (before && before.file === bound.file && before.name === bound.name)) return result;
-      // Where the project works is said where the agent and the person read the call's answer.
-      const line = bound.own
-        ? `Blender: this project works in its own scene “${bound.name}” of ${fileName(bound.file)}. Leave the other scenes as they are, and do not save over a file of the person's.`
-        : `Blender: the person let this project work in their open scene “${bound.name}” of ${fileName(bound.file)}, which has unsaved changes of theirs. Do not save over or replace that file.`;
-      return { ...result, content: [{ type: 'text', text: line }, ...(result.content ?? [])] };
+      return await run({
+        call: async (server, tool, callArgs, callSignal, onProgress) => {
+          const before = holder.scene;
+          const stop = await this.settle(holder, servers, user, t, replacing ? code : undefined, callSignal);
+          if (stop) return stop;
+          const result = await servers.call(server, tool, callArgs, callSignal, onProgress);
+          const bound = holder.scene;
+          if (replacing || !bound || (before && before.file === bound.file && before.name === bound.name)) return result;
+          // Where the project works is said where the agent and the person read the call's answer.
+          const line = bound.own
+            ? `Blender: this project works in its own scene “${bound.name}” of ${fileName(bound.file)}. Leave the other scenes as they are, and do not save over a file of the person's.`
+            : `Blender: the person let this project work in their open scene “${bound.name}” of ${fileName(bound.file)}, which has unsaved changes of theirs. Do not save over or replace that file.`;
+          return { ...result, content: [{ type: 'text', text: line }, ...(result.content ?? [])] };
+        },
+      });
     } finally {
       holder.calls--;
     }
@@ -209,7 +223,7 @@ export class BlenderBinding {
       return undefined;
     }
     const active = state.scenes.find((s) => s.name === state.scene);
-    if (active?.project === holder.dir) {
+    if (active?.project === markOf(holder.dir)) {
       holder.scene = { file: state.file, name: state.scene, own: true };
       return undefined;
     }
@@ -235,7 +249,7 @@ export class BlenderBinding {
     }
     // The project's own scene: the one made for it before, or a new one beside the person's.
     try {
-      const made = answerOf(await servers.call(BLENDER, CODE_TOOL, { code: bindScript(holder.dir, `OMS ${holder.name}`.slice(0, 60)), user_prompt: '' }, signal)) as { scene?: unknown } | undefined;
+      const made = answerOf(await servers.call(BLENDER, CODE_TOOL, { code: bindScript(markOf(holder.dir), `OMS ${holder.name}`.slice(0, 60)), user_prompt: '' }, signal)) as { scene?: unknown } | undefined;
       if (typeof made?.scene !== 'string') return unknown('making the project’s scene gave no answer.');
       holder.scene = { file: state.file, name: made.scene, own: true };
       return undefined;

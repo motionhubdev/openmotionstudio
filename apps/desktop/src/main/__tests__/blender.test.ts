@@ -1,8 +1,11 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { CallToolResult } from '@modelcontextprotocol/client';
 import type { Approval, ApprovalAnswer } from '../../shared/api';
 import { BLENDER, BlenderBinding } from '../blender';
-import type { McpTool } from '../mcp';
+import { DENIED, type McpTool, useMcpTool } from '../mcp';
+
+vi.mock('electron', () => ({ app: { getVersion: () => '0.0.0' } }));
 
 const text = (said: string): CallToolResult => ({ content: [{ type: 'text', text: said }] });
 
@@ -57,12 +60,14 @@ const READ = tool('get_scene_info');
 const CODE = tool('execute_blender_code');
 
 const A = { dir: '/films/liquid-chrome', name: 'Liquid Chrome' };
+/** The mark on A's scene: a digest of its folder, never the folder. */
+const MARK_A = createHash('sha256').update(A.dir).digest('hex').slice(0, 16);
 const B = { dir: '/films/other', name: 'Other' };
 
 /** One project's call, as the workspace makes it: what reaches Blender is the fake's. */
 function caller(binding: BlenderBinding, blender: FakeBlender) {
   return (project: typeof A, t: McpTool, args: Record<string, unknown> = {}, ask?: (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>, run?: () => Promise<CallToolResult>) =>
-    binding.use(blender, project, { ask }, t, args, new AbortController().signal, run ?? (() => blender.call(t.server, t.tool.name, args)));
+    binding.use(blender, project, { ask }, t, args, new AbortController().signal, run ?? ((servers) => servers.call(t.server, t.tool.name, args, new AbortController().signal)));
 }
 
 /** A card's answer, and what each card asked. */
@@ -140,13 +145,38 @@ describe('one project at a time in Blender', () => {
 });
 
 describe('the scene a project writes to', () => {
+  it('settles the scene only once the person allowed the agent’s call: one denied leaves Blender untouched', async () => {
+    const blender = new FakeBlender();
+    blender.dirty = true;
+    const binding = new BlenderBinding();
+    const ask = answering('deny');
+    const user = { dir: A.dir, allowed: new Set<string>(), links: new Set<string>(), ask };
+    const signal = new AbortController().signal;
+    const args = { code: 'bpy.ops.mesh.primitive_cube_add()' };
+    const result = await binding.use(blender, A, user, CODE, args, signal, (servers) => useMcpTool(servers, user, CODE, args, signal));
+    expect(first(result)).toBe(DENIED);
+    // Only the gateway's own card was put: no probe, no scene, nothing else reached Blender.
+    expect(ask).toHaveBeenCalledOnce();
+    expect(ask.mock.calls[0]![0]!.title).toBe('The agent asks to use MCP for Blender');
+    expect(blender.call).not.toHaveBeenCalled();
+    expect(blender.scenes).toEqual([{ name: 'Scene' }]);
+    expect(blender.active).toBe('Scene');
+    // Allowed, the scene is settled before the call runs: the gateway's card, then the scene's.
+    const allow = vi.fn(async (asked: Omit<Approval, 'id'>) => (asked.title.startsWith('Blender has') ? 'session' as const : 'once' as const));
+    const allowed = { ...user, ask: allow };
+    await binding.use(blender, A, allowed, CODE, args, signal, (servers) => useMcpTool(servers, allowed, CODE, args, signal));
+    expect(allow.mock.calls.map(([asked]) => asked.title)).toEqual(['The agent asks to use MCP for Blender', 'Blender has unsaved work this project did not make']);
+    expect(blender.active).toBe('OMS Liquid Chrome');
+    expect(blender.ran).toEqual([{ tool: 'execute_blender_code', args }]);
+  });
+
   it('works in a scene of its own beside a clean one of the person’s, and says which, once', async () => {
     const blender = new FakeBlender();
     const use = caller(new BlenderBinding(), blender);
     const ask = answering('deny');
     const result = await use(A, CODE, { code: 'bpy.ops.mesh.primitive_cube_add()' }, ask);
     expect(ask).not.toHaveBeenCalled();
-    expect(blender.scenes).toEqual([{ name: 'Scene' }, { name: 'OMS Liquid Chrome', project: A.dir }]);
+    expect(blender.scenes).toEqual([{ name: 'Scene' }, { name: 'OMS Liquid Chrome', project: MARK_A }]);
     expect(blender.active).toBe('OMS Liquid Chrome');
     expect(first(result)).toBe('Blender: this project works in its own scene “OMS Liquid Chrome” of /Users/me/robot.blend. Leave the other scenes as they are, and do not save over a file of the person\'s.');
     expect(blender.ran).toEqual([{ tool: 'execute_blender_code', args: { code: 'bpy.ops.mesh.primitive_cube_add()' } }]);
@@ -189,7 +219,7 @@ describe('the scene a project writes to', () => {
     const ask = answering('session');
     const result = await use(A, CODE, { code: 'print(1)' }, ask);
     expect(ask.mock.calls[0]![0]!.detail).toContain('File: a new file, never saved');
-    expect(blender.scenes).toEqual([{ name: 'Scene' }, { name: 'OMS Liquid Chrome', project: A.dir }]);
+    expect(blender.scenes).toEqual([{ name: 'Scene' }, { name: 'OMS Liquid Chrome', project: MARK_A }]);
     expect(blender.active).toBe('OMS Liquid Chrome');
     expect(first(result)).toContain('its own scene “OMS Liquid Chrome” of a new file, never saved');
     expect(blender.ran).toHaveLength(1);

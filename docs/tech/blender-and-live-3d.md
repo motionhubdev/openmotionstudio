@@ -96,7 +96,9 @@ Kimi Code's 60-second MCP limit continues to use the existing job plus `wait` pa
 Built (`apps/desktop/src/main/blender.ts`). Blender is one stateful program and the Studio's one client of MCP for
 Blender is shared by every open project, so the main process holds it for **one project at a time**, in memory for the
 app run; nothing is written to the Studio's disk, so it needs no ADR. Every call of the catalogue's MCP for Blender
-(server id `blender`), from the built-in agent or relayed to an outside one, passes through it before `useMcpTool`:
+(server id `blender`), from the built-in agent or relayed to an outside one, passes through it: the hold is checked
+before any card, and a write's scene is settled after the person allowed the agent's call on the gateway's card and
+just before it runs, so a call they deny leaves Blender untouched:
 
 - **Ownership.** The first project whose agent calls a Blender tool holds Blender. Another project's call is refused
   with `Blender is in use by the project “<name>”`. During a turn, the person is asked on that project's card whether to
@@ -106,13 +108,15 @@ app run; nothing is written to the Studio's disk, so it needs no ADR. Every call
   `search_assets`, `search_mentions`, the viewport's and any marked read-only), the Studio runs its own fixed script
   through `execute_blender_code` that reads `bpy.data.filepath`, `bpy.data.is_dirty`, the active scene and each scene's
   `oms_project` property, and changes nothing. The project works in a scene of its own: `OMS <project name>`, made beside
-  the person's and marked with the project's folder in `oms_project`, then made active. In a clean file that needs no
+  the person's and marked in `oms_project` with a digest of the project's folder (never the folder, so a shared
+  `.blend` does not carry where the person's projects are), then made active. In a clean file that needs no
   card. A scene the project did not make, in a file with unsaved changes, is put to the person first: **Bind a new
   scene** (their work stays as it is, still unsaved), **Work in the open scene** (asked again if another scene is
   opened), or Deny, which leaves Blender untouched. With no turn to ask through, the write is refused.
 - **Replacing the file.** Code naming `read_homefile`, `read_factory_settings`, `open_mainfile`, `revert_mainfile`,
   `recover_last_session` or `recover_auto_save` is asked every time, with whether the open file has unsaved changes, and
-  refused without a turn. The next write settles its scene afresh.
+  refused without a turn. The next write settles its scene afresh. Finding these in the agent's code is a regular
+  expression, so it is best effort and no boundary: the gate for Blender Python is `execute_blender_code`'s own card.
 - **Until Blender answers, nothing writes.** When the script cannot run (Blender closed, the add-on not connected, the
   server not started), the write is refused with the add-on's reason; a read still runs.
 - **Where the project works is said** at the head of the first answer after the scene is settled or changes, which the
@@ -145,8 +149,9 @@ script uses. The add-on refuses `read_factory_settings` itself (it would disable
 process, with no token.
 
 Not yet done: a server the person adds by hand that runs the same package is not held (only the catalogue's `blender`
-is); a scene's `oms_project` is the project's folder, so a moved project makes a new scene; and the add-on's answers
-were taken from its source, not a running Blender.
+is); a project has no stable id of its own (none in `.oms/`), so `oms_project` is a digest of its folder and a project
+moved to another folder makes a new scene, leaving its old one; and the add-on's answers were taken from its source,
+not a running Blender.
 
 ## First-class GLB assets
 

@@ -271,7 +271,7 @@ it('lets Blender go when the project holding it closes, and not when another one
   await first.state.open(projectAt(a));
   await second.state.open(projectAt(b));
   const read = { server: BLENDER, serverName: 'MCP for Blender', tool: { name: 'get_scene_info', inputSchema: { type: 'object' as const } }, choice: 'allow' as const };
-  const run = async () => ({ content: [] });
+  const run = async () => ({ content: [] as never[] });
   await blenderBinding().use({ call: vi.fn() }, { dir: projectAt(a).path, name: 'a' }, {}, read, {}, new AbortController().signal, run);
   expect(blenderBinding().held()?.dir).toBe(projectAt(a).path);
   await second.state.close();
