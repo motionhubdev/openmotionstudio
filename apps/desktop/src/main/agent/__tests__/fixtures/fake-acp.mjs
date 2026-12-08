@@ -8,6 +8,7 @@
 // - `servers`: says how many times a session was opened, how last and with which MCP servers;
 // - `replay <name>`: plays the transcript acp/<name>.jsonl (see replay below);
 // anything else is answered with the words it was sent, the first of which the client may have prefixed.
+// A session named GONE is one it no longer has: loading or resuming it fails, as an agent does for a session it lost.
 import { appendFileSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { dirname, join } from 'node:path';
@@ -146,6 +147,9 @@ createInterface({ input: process.stdin }).on('line', (line) => {
         authMethods: [],
       },
     });
+  }
+  if ((method === 'session/load' || method === 'session/resume') && params.sessionId === 'GONE') {
+    return out({ id, error: { code: -32603, message: 'Internal error', data: { details: 'Session not found: GONE' } } });
   }
   if (method === 'session/new' || method === 'session/load' || method === 'session/resume') {
     cwd = params.cwd;

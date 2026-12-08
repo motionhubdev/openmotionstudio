@@ -24,6 +24,7 @@ import {
   type SentMark,
   type UsageTotals,
   applyEvent,
+  openQuestion,
 } from '../../shared/api';
 import type { FilmInfo } from '../../shared/preview';
 import { PastConversations } from './past-conversations';
@@ -36,7 +37,6 @@ import {
   changeLine,
   failingRun,
   filmChanges,
-  openQuestion,
   outcomeOf,
   running,
   tokenCount,

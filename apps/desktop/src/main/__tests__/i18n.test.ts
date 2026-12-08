@@ -16,6 +16,8 @@ describe('Chinese interface', () => {
     expect(translateSystem('Layer “English {0}” extends beyond the frame. This may be intentional.', true)).toBe('图层“English {0}”超出画面边界。这可能是有意设计。');
     expect(translate('User-authored English script', true)).toBe('User-authored English script');
     expect(translateSystem('Third-party diagnostic: E123', true)).toBe('Third-party diagnostic: E123');
+    // A recovered session's divider names the agent, untranslated.
+    expect(translateSystem('Claude Code started a new session; it was given the film, the latest request and the plan.', true)).toBe('Claude Code 开启了新的会话，并已获得影片、最近的请求和计划。');
   });
   it('localizes numeric activity without changing English output', () => {
     expect(workedFor(72, tr)).toBe('耗时 1 分 12 秒');

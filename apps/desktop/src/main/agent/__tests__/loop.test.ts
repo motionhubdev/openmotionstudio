@@ -1,10 +1,9 @@
 import ffmpegStatic from 'ffmpeg-static';
 import { describe, expect, it, vi } from 'vitest';
-import { type AgentEvent, type ChatItem, applyEvent } from '../../../shared/api';
+import { type AgentEvent, type ChatItem, applyEvent, openQuestion } from '../../../shared/api';
 import { KEEP_STILLS, MAX_CALLS, SUMMARY_TAG, compact, compactionCut, pruneStills, runTurn } from '../loop';
 import type { Message, MessageParam } from '../model';
 import type { ToolContext } from '../tools';
-import { openQuestion } from '../../../renderer/src/activity';
 
 vi.mock('electron', () => ({}));
 

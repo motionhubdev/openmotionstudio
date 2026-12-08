@@ -261,8 +261,10 @@ describe('one visible conversation for every agent', () => {
     await call(workspace, CHANNELS.useAgent, 'built-in');
     expect(await onDisk('agent.json')).not.toHaveProperty('thread');
     await call(workspace, CHANNELS.sendMessage, 'Hello again', [], [], 1);
-    // The built-in agent's native session holds only what was said to it.
-    expect((await onDisk('native-session.json'))[0]).toEqual({ role: 'user', content: [{ type: 'text', text: 'Hello again' }] });
+    // The built-in agent's native session holds only what was said to it: the handoff of what Codex had, then the words.
+    const [first] = (await onDisk('native-session.json'))[0].content;
+    expect(first.text).toMatch(/^<handoff>\n[\s\S]*## The person's latest request before this message\n\nHello Codex\n/);
+    expect((await onDisk('native-session.json'))[0].content.slice(1)).toEqual([{ type: 'text', text: 'Hello again' }]);
     await call(workspace, CHANNELS.useAgent, 'codex');
     expect(await onDisk('native-session.json')).toEqual([]);
     await call(workspace, CHANNELS.sendMessage, 'Back to you', [], [], 1);
@@ -271,6 +273,50 @@ describe('one visible conversation for every agent', () => {
       'marker:Now talking to Codex.', 'user:Hello Codex', 'marker:Now talking to the built-in agent.', 'user:Hello again',
       'marker:Now talking to Codex.', 'user:Back to you',
     ]);
+  });
+
+  it('takes a compacted native session for what it is: never lost, so no handoff and no recovered divider', async () => {
+    let calls = 0;
+    mocks.calling = async () => {
+      calls++;
+      // The third call is Compress's summary; every other answers.
+      return reply([{ type: 'text', text: calls === 3 ? 'Earlier: a film, then brighter.' : `Answer ${calls}.` }]);
+    };
+    const workspace = await opened();
+    await call(workspace, CHANNELS.sendMessage, 'Make a film', [], [], 1);
+    await call(workspace, CHANNELS.sendMessage, 'Brighter', [], [], 1);
+    expect(await call(workspace, CHANNELS.compactConversation)).toEqual({ ok: true });
+    await call(workspace, CHANNELS.sendMessage, 'Slower', [], [], 1);
+    const native = (await onDisk('native-session.json')) as MessageParam[];
+    expect(JSON.stringify(native[0])).toContain('Earlier: a film, then brighter.');
+    expect(JSON.stringify(native)).not.toContain('<handoff>');
+    expect(native.at(-2)).toEqual({ role: 'user', content: [{ type: 'text', text: 'Slower' }] });
+    expect(kinds(await shown(workspace)).filter((k) => k.startsWith('marker'))).toEqual(['marker:The conversation was compacted to fit the model’s context.']);
+  });
+
+  it('undoes a built-in turn that began with a handoff back to before its message, as the native session holds it', async () => {
+    const workspace = await opened();
+    await call(workspace, CHANNELS.useAgent, 'codex');
+    await call(workspace, CHANNELS.sendMessage, 'Hello Codex', [], [], 1);
+    await call(workspace, CHANNELS.useAgent, 'built-in');
+    let calls = 0;
+    mocks.calling = async () =>
+      ++calls === 1
+        ? reply([{ type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'note.txt', content: 'hi' } }], 'tool_use')
+        : reply([{ type: 'text', text: 'Written.' }]);
+    // Opened again with a window whose events the test reads.
+    const w = window();
+    const sent = createWorkspace(w as never, vi.fn());
+    workspaces.push(sent);
+    await workspace.close();
+    await sent.open(projectAt(dir));
+    expect(await call(sent, CHANNELS.sendMessage, 'Write a note', [], [], 1)).toEqual({ ok: true });
+    // The message as the native session holds it: the handoff first, then the words.
+    expect(JSON.stringify((await onDisk('native-session.json'))[0])).toContain('<handoff>');
+    const end = w.webContents.send.mock.calls.map(([, e]) => e as AgentEvent).findLast((e) => e.type === 'end') as Extract<AgentEvent, { type: 'end' }>;
+    expect(end.checkpoint).toBeTruthy();
+    expect(await call(sent, CHANNELS.undoTurn, end.checkpoint)).toEqual({ text: 'Write a note' });
+    expect(await onDisk('native-session.json')).toEqual([]);
   });
 
   it.each(['built-in', 'codex'])('sets the conversation aside on New conversation with %s, and clears its native session', async (kind) => {

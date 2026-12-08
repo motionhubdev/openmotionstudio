@@ -620,6 +620,24 @@ export function applyEvent(items: ChatItem[], event: AgentEvent): ChatItem[] {
   }
 }
 
+/**
+ * The agent's question still waiting for its answer, known by its call's id: asked, its call not failed or stopped, no
+ * message from the person since (their next message is the answer), and no stop since: a notice that is no error, or
+ * the panel's own record of a stopped turn. What else the agent said or did after asking leaves it open. A cleared
+ * conversation has none. The panel offers its answers; a handoff (film.ts) names it.
+ */
+export function openQuestion<Turn extends { kind: 'turn'; outcome: string }>(
+  items: readonly (ChatItem | Turn)[],
+): (Extract<ChatItem, { kind: 'tool' }> & { ask: Question }) | undefined {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i]!;
+    if (item.kind === 'user') return undefined;
+    if ((item.kind === 'notice' && !item.error) || (item.kind === 'turn' && item.outcome === 'stopped')) return undefined;
+    if (item.kind === 'tool' && item.ask) return item.result?.ok === false ? undefined : { ...item, ask: item.ask };
+  }
+  return undefined;
+}
+
 /** Something an outside agent (ADR 0008) asks leave to do beyond its sandbox: a command, files elsewhere, the network. */
 export interface Approval {
   id: string;
