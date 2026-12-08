@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { CHANNELS, EVENTS } from '../../shared/api';
 import { createWorkspace } from '../workspace';
+import { BuiltInAdapter, NATIVE_SESSION } from '../agent/builtin';
 import { rememberProject, projectAt } from '../project';
 
 const mocks = vi.hoisted(() => ({ root: '', delayAbort: false, usageFails: false, turns: [] as any[], watchers: [] as any[] }));
@@ -197,19 +198,69 @@ it('still reports a built-in turn that failed as failed', async () => {
   expect(ends[0]![1].unsaved).toBeUndefined();
 });
 
-it('gives a built-in turn that goes on with its own conversation no handoff', async () => {
-  // The project's conversation as the built-in agent kept it: the panel's turns and the agent's own are the same.
+/** A project whose panel holds a turn of the built-in agent's, with its own session holding `native` messages. */
+async function seeded(native: unknown[], last?: object) {
   await mkdir(join(a, '.oms'), { recursive: true });
-  await writeFile(join(a, '.oms', 'session.json'), JSON.stringify([{ role: 'user', content: 'A film' }, { role: 'assistant', content: [{ type: 'text', text: 'Made.' }] }]));
+  const items = [{ kind: 'user', text: 'A film', marks: [] }, { kind: 'assistant', text: 'Made.' }, ...(last ? [last] : [])];
+  await writeFile(join(a, '.oms', 'agent.json'), JSON.stringify({ kind: 'built-in', items }));
+  await writeFile(join(a, '.oms', NATIVE_SESSION), JSON.stringify(native));
   await writeFile(join(a, 'film.md'), '# A film');
   const { state, window } = workspace();
   await state.open(projectAt(a));
   await call(state, CHANNELS.saveProvider, { name: 'Local', protocol: 'openai', baseUrl: 'http://localhost:1234/v1', model: 'qa' });
   window.webContents.send.mockClear();
+  const markers = () => window.webContents.send.mock.calls.filter(([channel, event]) => channel === EVENTS.agent && event.type === 'marker').map(([, event]) => event);
+  return { state, markers };
+}
+
+it('gives a built-in turn that goes on with its own session no handoff', async () => {
+  const { state, markers } = await seeded([{ role: 'user', content: 'A film' }, { role: 'assistant', content: [{ type: 'text', text: 'Made.' }] }]);
   const sent = call(state, CHANNELS.sendMessage, 'Make it blue', [], [], 1);
   await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
   expect(mocks.turns[0].context.content).toEqual([{ type: 'text', text: 'Make it blue' }]);
   mocks.turns[0].done({ ok: true });
   await sent;
-  expect(window.webContents.send.mock.calls.some(([channel, event]) => channel === EVENTS.agent && event.type === 'marker')).toBe(false);
+  expect(markers()).toEqual([]);
+});
+
+it('hands a lost built-in session the film before the message, keeping the person’s item their own words', async () => {
+  const { state, markers } = await seeded([]);
+  const sent = call(state, CHANNELS.sendMessage, 'Make it blue', [], [], 1);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
+  const content = mocks.turns[0].context.content as { type: string; text: string }[];
+  expect(content[0]!.text).toMatch(/^<handoff>\n/);
+  expect(content[0]!.text).toContain('# A film');
+  expect(content[0]!.text).toContain("## The person's latest request before this message\n\nA film");
+  expect(content.slice(1)).toEqual([{ type: 'text', text: 'Make it blue' }]);
+  mocks.turns[0].done({ ok: true });
+  await sent;
+  const recovered = { type: 'marker', marker: 'recovered', text: 'The agent started a new session; it was given the film, the latest request and the plan.' };
+  expect(markers()).toEqual([recovered]);
+  // The panel keeps the divider and the person's words, never the handoff.
+  const items = (await call(state, CHANNELS.conversation)) as { kind: string; text?: string }[];
+  expect(items.slice(2)).toEqual([{ kind: 'user', text: 'Make it blue', marks: [] }, { kind: 'marker', marker: 'recovered', text: recovered.text }]);
+  expect(JSON.stringify(items)).not.toContain('<handoff>');
+});
+
+it('adds no recovered divider after a switch of agent, which has its own', async () => {
+  const { state, markers } = await seeded([], { kind: 'marker', marker: 'switched', text: 'Now talking to the built-in agent.' });
+  const sent = call(state, CHANNELS.sendMessage, 'Make it blue', [], [], 1);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
+  expect(mocks.turns[0].context.content[0].text).toMatch(/^<handoff>\n/);
+  mocks.turns[0].done({ ok: true });
+  await sent;
+  expect(markers()).toEqual([]);
+});
+
+it('ends the agent’s session with New conversation, so none goes on in the old one', async () => {
+  const close = vi.spyOn(BuiltInAdapter.prototype, 'close');
+  const { state } = await seeded([{ role: 'user', content: 'A film' }]);
+  const sent = call(state, CHANNELS.sendMessage, 'Make it blue', [], [], 1);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
+  mocks.turns[0].done({ ok: true });
+  await sent;
+  close.mockClear();
+  await call(state, CHANNELS.clearConversation);
+  expect(close).toHaveBeenCalledTimes(1);
+  close.mockRestore();
 });

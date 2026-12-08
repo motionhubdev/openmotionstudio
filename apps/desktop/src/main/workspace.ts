@@ -38,10 +38,9 @@ import { ClaudeAdapter, claudeApproval } from './agent/claude';
 import { AcpAdapter, type FileService } from './agent/acp';
 import { Refused } from './agent/rpc';
 import type { AgentManifest } from '../../../../plugins/sdk/plugin';
-import { transcript } from './agent/loop';
-import { BuiltInAdapter } from './agent/builtin';
+import { BuiltInAdapter, NATIVE_SESSION } from './agent/builtin';
 import { contextWindow } from './models/catalogue';
-import { markedMessage, readMarks } from './agent/marks';
+import { markedMessage, readMarks, sentMarks } from './agent/marks';
 import { type MessageParam, caller, failure } from './agent/model';
 import { seesPicture, serviceModels, testProvider } from './agent/test-connection';
 import { TOOLS, type ToolContext, projectPath } from './agent/tools';
@@ -98,8 +97,9 @@ const projectOwners = new Map<string, WorkspaceHost>();
 type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown;
 
 /**
- * Which agent a project talks to and, for an outside agent (ADR 0008), its thread and the conversation as the panel
- * showed it, since the agent keeps its own record in its own form.
+ * Which agent a project talks to, the thread of an outside agent's native session (ADR 0008), and the conversation the
+ * person sees, the panel's items, for every agent (ADR 0040). With no thread, an outside agent has no native session
+ * yet; the built-in agent's native session is `.oms/native-session.json`.
  */
 interface AgentState {
   kind: AgentKind;
@@ -229,10 +229,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     build: BuildResult | null;
     messages: MessageParam[] | null;
     /**
-     * The last turn, while it can be taken back: the History entry of what it wrote, and where it starts in `messages`
-     * (or, for an outside agent, in its panel items).
+     * The last turn, while it can be taken back: the History entry of what it wrote, where it starts in the panel's
+     * items, and for the built-in agent where it starts in its native session, `messages`.
      */
-    lastTurn?: { checkpoint: string; start: number };
+    lastTurn?: { checkpoint: string; start: number; native?: number };
     /** The project's agent, read from `.oms/agent.json` the first time it is asked for. */
     agent?: AgentState;
     /**
@@ -269,9 +269,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   let exported: string | null = null;
   let working: AbortController | null = null;
 
-  const sessionFile = (dir: string): string => join(dir, STATE_DIR, 'session.json');
+  const sessionFile = (dir: string): string => join(dir, STATE_DIR, NATIVE_SESSION);
 
-  /** The open project's conversation, read from disk the first time it is asked for. */
+  /** The built-in agent's native session, the protocol's messages, read from disk the first time it is asked for. */
   async function conversation(state: NonNullable<typeof open>): Promise<MessageParam[]> {
     if (state.messages) return state.messages;
     try {
@@ -304,15 +304,6 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       state.agent = { kind: 'built-in', items: [] };
     }
     return state.agent;
-  }
-
-  /**
-   * The conversation the panel shows for the open project: the built-in agent's read from its protocol messages, an
-   * outside agent's as kept in `.oms/agent.json`. Everything that reads the panel's items goes through here.
-   */
-  async function shownItems(state: NonNullable<typeof open>): Promise<ChatItem[]> {
-    const agent = await agentOf(state);
-    return agent.kind === 'built-in' ? transcript(await conversation(state)) : agent.items;
   }
 
   /**
@@ -643,12 +634,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       stopped: boolean;
       tools: number;
       history: ProjectHistory;
-      /** Where the turn begins in the conversation, for Undo. */
+      /** Where the turn begins in the panel's items, and for the built-in agent in its native session: for Undo. */
       start: number;
+      native?: number;
       /** An outside agent's: the project's files and its motions' as they were before it ran, once they were noted. */
       noted?: { before: FileNote; published: FileNote };
-      /** An outside agent's: kept with the end in `.oms/agent.json`. */
-      kept?: AgentState;
+      /** The agent and its conversation, kept with the end in `.oms/agent.json`. */
+      kept: AgentState;
       emit(event: AgentEvent): void;
     },
   ): Promise<{ ok: boolean }> {
@@ -690,7 +682,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         failed('put-back', 'The Studio could not put back the files of a motion from motionhub this turn changed. Take the motion again to restore it.', error, sizeOf(touched));
       }
     }
-    if (checkpoint) state.lastTurn = { checkpoint, start: turn.start };
+    if (checkpoint) state.lastTurn = { checkpoint, start: turn.start, ...(turn.native !== undefined ? { native: turn.native } : {}) };
 
     try {
       // Logged before the turn ends, so the panel reads it with the turn.
@@ -707,12 +699,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       usage,
       ...(unsaved.length ? { unsaved: [...unsaved] } : {}),
     });
-    if (turn.kept) {
-      try {
-        await saveAgent(dir, { ...turn.kept, items: applyEvent(turn.kept.items, end()) });
-      } catch (error) {
-        failed('conversation', 'This turn could not be saved with the conversation, so it will be missing when the project opens again.', error, { items: turn.kept.items.length });
-      }
+    try {
+      await saveAgent(dir, { ...turn.kept, items: applyEvent(turn.kept.items, end()) });
+    } catch (error) {
+      failed('conversation', 'This turn could not be saved with the conversation, so it will be missing when the project opens again.', error, { items: turn.kept.items.length });
     }
     turn.emit(end());
 
@@ -783,9 +773,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     agent: AgentState,
     history: ProjectHistory,
     content: Parameters<AgentSession['turn']>[0],
-    text: string,
-    marks: ReturnType<typeof readMarks>,
-    refs: ReturnType<typeof readReferences>,
+    said: ChatItem,
     signal: AbortSignal,
   ): Promise<{ ok: boolean }> {
     const dir = state.project.path;
@@ -800,9 +788,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       agent.items = applyEvent(agent.items, event);
       if (open === state) send(EVENTS.agent, event);
     };
-    const earlier = await shownItems(state);
+    const earlier = agent.items;
     const start = agent.items.length;
-    agent.items = [...agent.items, { kind: 'user', text, marks: marks.map(({ t, end, note }) => ({ t, ...(end !== undefined ? { end } : {}), note })), refs }];
+    agent.items = [...agent.items, said];
     state.lastTurn = undefined;
     let outcome: Omit<TurnOutcome, 'spent'> & { spent?: Spent };
     let noted: { before: FileNote; published: FileNote } | undefined;
@@ -1022,16 +1010,18 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         throw new Error('Only the last turn can be undone here, before anything else changes. Use History for earlier changes.');
       const agent = await agentOf(state);
       const messages = await conversation(state);
-      const said = agent.kind === 'built-in' ? transcript(messages.slice(turn.start, turn.start + 1))[0] : agent.items[turn.start];
+      const said = agent.items[turn.start];
       const controller = new AbortController();
       working = controller;
       try {
         await history.restore(checkpoint);
         await state.watcher?.rebuild();
         state.lastTurn = undefined;
-        if (agent.kind === 'built-in') {
-          state.messages = messages.slice(0, turn.start);
+        if (turn.native !== undefined) {
+          state.messages = messages.slice(0, turn.native);
           await saveConversation(state.project.path, state.messages);
+          agent.items = agent.items.slice(0, turn.start);
+          await saveAgent(state.project.path, agent);
         } else {
           // The files go back; an outside agent's own record of the turn stays, and the panel says so.
           agent.items = [
@@ -1061,10 +1051,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         state.messages = [];
         state.lastTurn = undefined;
         await saveConversation(state.project.path, []);
-        // A restored project starts a fresh conversation with an outside agent too, on a new thread.
+        // A restored project starts a fresh conversation, and a new native session, with any agent.
         const agent = await agentOf(state);
-        if (agent.kind !== 'built-in') await saveAgent(state.project.path, { kind: agent.kind, items: (agent.items = []) });
-        delete agent.thread;
+        state.agent = { kind: agent.kind, items: [] };
+        await saveAgent(state.project.path, state.agent);
       } finally {
         if (working === controller) working = null;
       }
@@ -1269,8 +1259,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (outside && outside.state !== 'ready') throw new Error(`${outside.name} is not ready on this computer. Models says what it needs.`);
       const agent = await agentOf(state);
       if (agent.kind !== kind) {
-        // Each agent has its own conversation; switching starts the new one's afresh.
-        state.agent = { kind, items: [] };
+        // The conversation the person sees stays, marked where the agent changed; the new agent starts with no native
+        // session (no thread, an empty built-in session), as does an agent switched back to (ADR 0040).
+        const text = kind === 'built-in' ? 'Now talking to the built-in agent.' : `Now talking to ${agentPlugin(kind)!.name}.`;
+        state.agent = { kind, items: applyEvent(agent.items, { type: 'marker', marker: 'switched', text }) };
+        state.messages = [];
+        await saveConversation(state.project.path, []);
         state.lastTurn = undefined;
         state.session?.close();
         state.studioMcp?.close();
@@ -1282,24 +1276,23 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
       return agents();
     });
-    handle(CHANNELS.conversation, async () => {
-      return open ? shownItems(open) : [];
-    });
+    handle(CHANNELS.conversation, async () => (open ? (await agentOf(open)).items : []));
     handle(CHANNELS.pastConversations, () => pastConversations(requireOpen().project.path));
     handle(CHANNELS.pastConversation, (_event, id: unknown) => pastConversation(requireOpen().project.path, id));
     handle(CHANNELS.clearConversation, async () => {
       const state = requireOpen();
       if (working || exporting) throw new Error('Finish the current task before starting a new conversation.');
-      // The conversation set aside is kept, as it was shown, among the project's past ones.
-      await archiveConversation(state.project.path, await shownItems(state));
+      // The conversation set aside is kept, as it was shown, among the project's past ones; the native session goes.
+      const agent = await agentOf(state);
+      await archiveConversation(state.project.path, agent.items);
       state.messages = [];
       state.lastTurn = undefined;
       await saveConversation(state.project.path, []);
-      const agent = await agentOf(state);
-      if (agent.kind !== 'built-in') {
-        state.agent = { kind: agent.kind, items: [] };
-        await saveAgent(state.project.path, state.agent);
-      }
+      state.agent = { kind: agent.kind, items: [] };
+      // The agent's process goes with it, so none goes on in the old session (Claude Code's would, resumed by itself).
+      state.session?.close();
+      delete state.session;
+      await saveAgent(state.project.path, state.agent);
     });
     handle(CHANNELS.stopAgent, () => working?.abort());
     handle(CHANNELS.projectUsage, async () => totals(await readUsage(requireOpen().project.path)));
@@ -1309,8 +1302,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (typeof text !== 'string' || !text.trim()) throw new Error('Write a message first.');
       const agent = await agentOf(state);
       if (!working || !state.session?.caps.steer || !state.session.steer([{ type: 'text', text: text.trim() }])) return false;
-      // The built-in agent keeps the words in its conversation (`.oms/session.json`), which the panel is read from.
-      if (agent.kind !== 'built-in') agent.items = [...agent.items, { kind: 'user', text: text.trim(), marks: [] }];
+      agent.items = [...agent.items, { kind: 'user', text: text.trim(), marks: [] }];
       return true;
     });
     handle(CHANNELS.sendMessage, async (_event, text: unknown, rawMarks: unknown, rawRefs: unknown, version: unknown) => {
@@ -1334,7 +1326,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const dir = state.project.path;
         const history = new ProjectHistory(dir, text.trim());
         const tools: ToolContext = { ...studioTools(state), write: (path, content, expected) => history.write(path, content, expected) };
+        // What the built-in agent's turn shows is kept as the panel's items; an outside turn keeps its own (outsideTurn).
         const show = (event: AgentEvent) => {
+          agent.items = applyEvent(agent.items, event);
           if (open === state) send(EVENTS.agent, event);
         };
         const ask = asker(show, controller.signal);
@@ -1379,10 +1373,17 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           },
           locate,
         );
-        if (refs.length) content.push({ type: 'text', text: describeReferences(refs, typeof version === 'number' ? version : 0, locate) });
-        if (!provider) return await outsideTurn(state, agent, history, content, text.trim(), marks, refs, controller.signal);
+        const sentVersion = typeof version === 'number' ? version : 0;
+        if (refs.length) content.push({ type: 'text', text: describeReferences(refs, sentVersion, locate) });
+        const said: ChatItem = { kind: 'user', text: text.trim(), marks: sentMarks(marks, content), ...(refs.length ? { refs, version: sentVersion } : {}) };
+        if (!provider) return await outsideTurn(state, agent, history, content, said, controller.signal);
         const messages = await conversation(state);
-        const start = messages.length;
+        const native = messages.length;
+        // The panel's turns the built-in agent's own session does not hold (it was lost, or another agent had them).
+        const earlier = native ? [] : agent.items;
+        const start = agent.items.length;
+        agent.items = [...agent.items, said];
+        await saveAgent(dir, agent);
         let toolCalls = 0;
         state.lastTurn = undefined;
         if (!(state.session instanceof BuiltInAdapter)) {
@@ -1401,9 +1402,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           failure: (error) => failure(error, provider.name),
         });
         const began = Date.now();
-        // A conversation the panel holds but the built-in agent's own does not (it was lost, or another agent had it):
-        // the handoff goes first in the message, and a loss is said; a switch of agent has its own marker.
-        const earlier = messages.length ? [] : await shownItems(state);
+        // Those turns are handed over first in the message, never in the person's item; a loss is said, while a switch
+        // of agent has its own marker.
         const given = await handoffFor(state, earlier)?.();
         const last = earlier.at(-1);
         if (given && !(last?.kind === 'marker' && last.marker === 'switched')) show(recovered('The agent'));
@@ -1425,6 +1425,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           tools: toolCalls,
           history,
           start,
+          native,
+          kept: agent,
           emit: show,
         });
       } finally {

@@ -52,8 +52,11 @@ work from #102 is [Blender and live 3D](blender-and-live-3d.md).
 - Each outside agent's module translates its own plan, context and compaction into `plan`, `context` and `marker`
   (`claude.ts`, `codex.ts`, `acp.ts`), pinned by recorded transcripts written from the vendors' published protocols,
   not yet captured from the agents themselves.
-- The built-in agent keeps every still in `.oms/session.json` and sends the latest three (`KEEP_STILLS`); older ones
+- The built-in agent keeps every still in `.oms/native-session.json` and sends the latest three (`KEEP_STILLS`); older ones
   go as a line naming them.
+- The conversation the person sees is the panel's items in `.oms/agent.json` for every agent, kept across a switch of
+  agent with a `switched` marker; a native session (a thread, the built-in `.oms/native-session.json`) is replaceable state
+  (ADR 0040).
 
 ## Target design
 
@@ -86,7 +89,15 @@ is pending by its id until answered, stopped or reset, whatever follows it.
 
 ### Continuity across agents
 
-- The panel's items are the conversation the person sees, for every agent; a native session is replaceable state.
+- The panel's items are the conversation the person sees, for every agent; a native session is replaceable state
+  (built, [ADR 0040](../adr/0040-the-visible-conversation-is-the-projects-and-a-native-session-is-replaceable.md)).
+  The items are kept in `.oms/agent.json` beside the agent and an outside agent's thread, folded from the events by
+  `applyEvent` and saved when a turn starts and in `finishTurn`; the built-in agent's native session is
+  `.oms/native-session.json` (`NATIVE_SESSION`), an earlier release's `.oms/session.json` never read or written, and
+  `transcript()` is gone. A switch of agent keeps the items, adds a `switched` marker ("Now
+  talking to Codex.") and leaves the new agent with no native session: no thread, an empty `native-session.json`. Switching
+  back opens a new native session too; none is kept per agent. New conversation archives the items and clears the
+  native session, for every agent alike.
 - When a native session is gone, or the person switches agent, the next turn opens a new session and gives it a
   bounded handoff built from the project, not from a vendor's transcript: `film.md`, the latest request, the current
   plan, open questions and the paths of current artifacts. A `marker` says what was handed over.
@@ -95,14 +106,13 @@ is pending by its id until answered, stopped or reset, whatever follows it.
   `film.md`'s first 3.5 KB (never through a symbolic link), the person's latest request before this message, the last
   `plan` item, the question this message answers (`openQuestion`, `shared/api.ts`, the panel's own rule), and the
   paths of the film, the latest MP4 exported while the project is open and the assets the film uses. Each part has a
-  share, so none crowds out another. It is a text of its own before the person's words, tagged `<handoff>`, which
-  `transcript()` never shows as theirs.
-- **When it is given**: the workspace offers it (`Opening.handoff`) whenever the panel's items (read through
-  `shownItems` in `workspace.ts`) hold a turn of the person's, and an adapter uses it only when it opens a new native
+  share, so none crowds out another. It is a text of its own before the person's words, tagged `<handoff>`, in what
+  is sent to the agent only: the person's item in `.oms/agent.json` holds their words alone.
+- **When it is given**: the workspace offers it (`Opening.handoff`) whenever the panel's items (`.oms/agent.json`) hold a turn of the person's, and an adapter uses it only when it opens a new native
   session: Claude Code with a new session id, or when `--resume` fails (`No conversation found with session ID` on
   stderr; the turn starts a new session and goes on in it, its id kept for `.oms/agent.json`); Codex when
   `thread/resume` fails or there is no thread; an ACP agent when its session cannot be resumed or loaded; the built-in
-  agent when `.oms/session.json` is empty. A resumed session gets nothing. Where a session was lost, the adapter adds a
+  agent when `.oms/native-session.json` is empty. A resumed session gets nothing. Where a session was lost, the adapter adds a
   `recovered` marker ("<agent> started a new session; it was given the film, the latest request and the plan.");
   after a switch of agent the switch's own marker stands alone.
 - New conversation stays until compaction and a reset that keeps the visible history both work; then it is replaced.
@@ -174,7 +184,7 @@ list. The workspace keeps one `session` per project in place of `claude`, `codex
 The Studio's tools are built once (`studioTools`) for both paths.
 
 The two turn paths stay two: the built-in agent writes through the Studio's tools in-process, each write recorded as
-it happens, keeps its conversation as the protocol's messages in `.oms/session.json` and offers the person's MCP tools
+it happens, keeps its conversation as the protocol's messages in `.oms/native-session.json` and offers the person's MCP tools
 to the model itself, while an outside agent needs the Studio's MCP server, its session opened, the project's files
 noted before the turn and its panel items kept. One path would branch on each of these lines. M1 made the built-in
 adapter for each turn; since phase 3 gave it steer, it is kept for the project as the others are, and its own `open`
@@ -187,32 +197,28 @@ and denied, Stop mid-tool) are written on their own branches, one per agent. Not
 
 - **M2**: `plan`, `context` and `marker`; the native plan translations; the plan card and the context meter; the
   activity row from real events. Built on `claude/m2-panel`: the events, the `plan` and `marker` items `applyEvent`
-  keeps (one plan per turn, its last snapshot, in `.oms/agent.json` for an outside agent), the plan card while a turn
+  keeps (one plan per turn, its last snapshot, in `.oms/agent.json`), the plan card while a turn
   runs and folded after, the context meter in the panel's head without Compress, the divider, the activity row, and the
   `phase` event deleted with every place that emitted it. The native translations are `claude/m2-native`'s; the
-  built-in agent's `update_plan`, its `context` and its plan in `transcript()` are `claude/builtin-steps`'s.
+  built-in agent's `update_plan` and its `context` are `claude/builtin-steps`'s.
 - **Built-in** (`claude/builtin-steps`): built. `runTurn` takes a step hook (`Turn.step`), called before each model
   call and once more when the model ends its turn, so a message sent during its last call is answered. The built-in
   adapter is kept for the project in `state.session`, opened for each turn with its conversation, call and tools,
   and says `caps.steer`; its hook joins steered words (after the last tool results, or as a message of their own)
   and saves them, and prunes all but the latest three stills from what is sent. Words that arrive after the last
   step (a Stop, a refusal) are kept in the conversation unanswered. `update_plan` emits `plan`, revision rising
-  from 1 in the turn, and shows no step row of its own; `context` follows each call. A past `update_plan` is the
-  turn's plan item in `transcript()`, its last snapshot where the first stood. Next: compaction on the same hook.
+  from 1 in the turn, and shows no step row of its own; `context` follows each call. Next: compaction on the same hook.
 
 ### Phase 4: continuity, after M2
 
-The handoff on a lost session and on a switch of agent; compaction controls; a reset that keeps the visible history;
-then New conversation replaced.
-
-- **One visible conversation** (`claude/one-conversation`): every agent's items kept across a switch.
+- **One visible conversation** (`claude/one-conversation`): built. The panel's items in `.oms/agent.json` for every
+  agent, kept across a switch with a `switched` marker; the new agent starts with no native session (ADR 0040).
 - **The handoff** (`claude/handoff`): built, as [Continuity across agents](#continuity-across-agents) says, with each
   adapter's lost session pinned by its recorded-protocol fixtures (`claude-lost-session.jsonl`,
-  `codex-lost-thread.jsonl`, fake-acp's lost `GONE` session), written from the vendors' docs, not captured. Until one
-  conversation lands, a built-in session is never lost with earlier items, since its items are read from the session
-  itself; and the built-in agent's `recovered` marker is not kept across a reload, its panel being rebuilt from
-  `.oms/session.json`.
+  `codex-lost-thread.jsonl`, fake-acp's lost `GONE` session), written from the vendors' docs, not captured. New
+  conversation now also ends the project's agent process, so Claude Code does not go on in the session it cleared.
 - **Compaction** (`claude/compaction`): the built-in agent's, and Compress for every agent that compacts on request.
+- Then a reset that keeps the visible history, and New conversation replaced.
 
 ### Phase 5: Blender, after M1 and GLB
 
@@ -238,7 +244,7 @@ Findings from the review of 2026-12-07, from the packages' code, not yet run:
   vendor-first or a framework far larger than the loop it would replace.
 
 Once M1 lands, the built-in agent's loop is behind one adapter, so a later change replaces one file and the format of
-`.oms/session.json`.
+`.oms/native-session.json`.
 
 ## Risks
 

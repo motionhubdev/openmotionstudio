@@ -30,12 +30,3 @@ export function describeReferences(refs: Reference[], version: number, locate: L
   });
   return `${REFERENCES_TAG}\n${JSON.stringify({ refs: located, version })}\n</references>`;
 }
-
-export function transcriptReferences(text: string): { refs?: Reference[]; version?: number } {
-  try {
-    const data = JSON.parse(text.slice(REFERENCES_TAG.length, text.lastIndexOf('</references>')).trim());
-    return { refs: readReferences(data.refs), version: typeof data.version === 'number' ? data.version : undefined };
-  } catch {
-    return {};
-  }
-}

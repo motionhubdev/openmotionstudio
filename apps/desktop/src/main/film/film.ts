@@ -88,7 +88,7 @@ export async function skillWithProject(skill: string, dir: string): Promise<stri
 
 /** The film's brief, which the agent writes at the project's root before a new film (creator-workflow.md). */
 export const FILM_MD = 'film.md';
-/** What starts the handoff's text in a message, so the panel never shows it as the person's words (loop.ts transcript). */
+/** What starts the handoff's text, so the agent reads it as the Studio's and not as the person's message. */
 export const HANDOFF_TAG = '<handoff>';
 /**
  * The most a handoff holds, in characters: the size of AGENTS.md's share (AGENTS_MD_BYTES), about 2,000 tokens, under

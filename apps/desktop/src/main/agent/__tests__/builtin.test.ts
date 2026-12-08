@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '../../../shared/api';
 import { BuiltInAdapter, type BuiltInOpening } from '../builtin';
-import { transcript } from '../loop';
 import type { Message, MessageParam } from '../model';
 import type { ToolContext } from '../tools';
 
@@ -65,16 +64,9 @@ describe('the built-in agent’s steer', () => {
       { type: 'tool_result', tool_use_id: 't1', content: 'No motion has any of those words. Search with none to list them all.' },
       { type: 'text', text: 'Make it blue.' },
     ]);
-    // Kept in the conversation (.oms/session.json) as they were sent.
+    // Kept in the conversation (.oms/native-session.json) as they were sent.
     expect(JSON.parse(saved.at(-1)!)).toEqual(messages);
     expect(saved.some((s) => s.includes('Make it blue.'))).toBe(true);
-    // The panel shows them where they were sent: after the step, before the answer to them.
-    expect(transcript(messages).map((i) => [i.kind, 'text' in i ? i.text : (i as { name: string }).name])).toEqual([
-      ['user', 'Make a film'],
-      ['tool', 'search_motions'],
-      ['user', 'Make it blue.'],
-      ['assistant', 'Blue it is.'],
-    ]);
   });
 
   it('answers words sent while the model wrote its last answer before the turn ends', async () => {

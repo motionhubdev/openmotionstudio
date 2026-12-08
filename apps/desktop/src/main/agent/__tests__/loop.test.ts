@@ -1,7 +1,7 @@
 import ffmpegStatic from 'ffmpeg-static';
 import { describe, expect, it, vi } from 'vitest';
-import { type AgentEvent, openQuestion } from '../../../shared/api';
-import { KEEP_STILLS, MAX_CALLS, pruneStills, runTurn, transcript } from '../loop';
+import { type AgentEvent, type ChatItem, applyEvent, openQuestion } from '../../../shared/api';
+import { KEEP_STILLS, MAX_CALLS, pruneStills, runTurn } from '../loop';
 import type { Message, MessageParam } from '../model';
 import type { ToolContext } from '../tools';
 
@@ -12,6 +12,9 @@ const reply = (content: Message['content'], stop: Message['stop_reason'] = 'end_
 
 const use = (id: string, name: string, input: unknown) => ({ type: 'tool_use', id, name, input }) as Message['content'][number];
 const say = (text: string) => ({ type: 'text', text, citations: null }) as Message['content'][number];
+
+/** The panel's items, as the Studio keeps them from a turn's events. */
+const panel = (events: AgentEvent[]): ChatItem[] => events.reduce(applyEvent, []);
 
 function setup(replies: Message[]) {
   const events: AgentEvent[] = [];
@@ -67,7 +70,7 @@ describe('runTurn', () => {
       notice: undefined,
       usage: { input: 1020, cacheRead: 8900, cacheWrite: 80, output: 75, reasoning: 0, calls: 2, seconds: expect.any(Number) },
     });
-    expect(transcript(messages).map((i) => i.kind)).toEqual(['user', 'assistant', 'tool', 'assistant']);
+    expect(panel(events).map((i) => i.kind)).toEqual(['assistant', 'tool', 'assistant']);
   });
 
   it('answers every tool call even when the reply is cut off, so the conversation stays valid', async () => {
@@ -120,42 +123,31 @@ describe('ask_person', () => {
     expect(events).toContainEqual(
       expect.objectContaining({ type: 'tool', name: 'ask_person', ask: { question: 'Which look?', options: ['Calm', 'Bold', 'Playful', 'Dark'] } }),
     );
-    expect(transcript(messages).at(-1)).toMatchObject({ kind: 'tool', ask: { question: 'Which look?' }, result: { ok: true } });
+    expect(panel(events).at(-1)).toMatchObject({ kind: 'tool', ask: { question: 'Which look?' }, result: { ok: true } });
   });
 
-  it('keeps the question open in the transcript when the model says more after it, until the person answers', async () => {
-    const { messages, turn } = setup([
+  it('keeps the question open in the panel when the model says more after it, until the person answers', async () => {
+    const { events, turn } = setup([
       reply([use('q1', 'ask_person', { question: 'Which look?', options: ['Calm', 'Bold'] }), say('I will wait for your choice.')], 'tool_use'),
     ]);
     await runTurn(turn, String);
-    // The transcript is what a reopened project reads back from its session.
-    const items = transcript(JSON.parse(JSON.stringify(messages)));
-    expect(items.at(-1)).toMatchObject({ kind: 'assistant' });
+    // The panel's items are what a reopened project reads back (.oms/agent.json).
+    const items = JSON.parse(JSON.stringify(panel(events))) as ChatItem[];
+    expect(items.map((i) => i.kind)).toEqual(['assistant', 'tool']);
     expect(openQuestion(items)).toMatchObject({ id: 'q1', ask: { question: 'Which look?' } });
-    messages.push({ role: 'user', content: 'Calm' });
-    expect(openQuestion(transcript(messages))).toBeUndefined();
-  });
-
-  it('never shows the handoff a new session was given as the person’s words', () => {
-    const items = transcript([
-      { role: 'user', content: [{ type: 'text', text: '<handoff>\nWhat the Studio keeps.\n</handoff>' }, { type: 'text', text: 'Make it blue.' }] },
-      { role: 'assistant', content: [{ type: 'text', text: 'Blue it is.' }] },
-    ]);
-    expect(items).toEqual([
-      { kind: 'user', text: 'Make it blue.', marks: [] },
-      { kind: 'assistant', text: 'Blue it is.' },
-    ]);
+    expect(openQuestion([...items, { kind: 'user', text: 'Calm', marks: [] }])).toBeUndefined();
   });
 
   it('leaves no question open when the turn was stopped as it asked', async () => {
-    const { messages, turn, controller } = setup([reply([use('q1', 'ask_person', { question: 'Which look?', options: ['Calm'] })], 'tool_use')]);
+    const { events, turn, controller } = setup([reply([use('q1', 'ask_person', { question: 'Which look?', options: ['Calm'] })], 'tool_use')]);
     turn.call.mockImplementationOnce(async () => {
       controller.abort();
       return reply([use('q1', 'ask_person', { question: 'Which look?', options: ['Calm'] })], 'tool_use');
     });
     await runTurn(turn, String);
-    expect(transcript(messages).at(-1)).toMatchObject({ kind: 'tool', id: 'q1', result: { ok: false } });
-    expect(openQuestion(transcript(messages))).toBeUndefined();
+    // A call not run is never shown, so no question is left to answer.
+    expect(panel(events).some((i) => i.kind === 'tool')).toBe(false);
+    expect(openQuestion(panel(events))).toBeUndefined();
   });
 
   it('goes on when the question does not read, so the model can ask again', async () => {
@@ -249,35 +241,6 @@ describe('update_plan', () => {
     // A plan that does not read goes back to the model as a failed result, and emits nothing.
     expect((messages[6]!.content as { is_error?: boolean }[])[0]!.is_error).toBe(true);
     expect(events.filter((e) => e.type === 'tool').map((e) => (e as { name: string }).name)).toEqual(['search_motions']);
-    expect(transcript(messages).filter((i) => i.kind === 'tool').map((i) => (i as { name: string }).name)).toEqual(['search_motions']);
-  });
-
-  it('is each turn’s plan item in the transcript: its last snapshot, where the panel placed its first', () => {
-    const plan = (done: number) => ({ steps: [{ text: 'Draw', status: done > 0 ? 'done' : 'active' }, { text: 'Check', status: done > 1 ? 'done' : 'pending' }] });
-    const result = (id: string) => ({ type: 'tool_result' as const, tool_use_id: id, content: 'ok' });
-    const messages: MessageParam[] = [
-      { role: 'user', content: 'Make a film' },
-      { role: 'assistant', content: [say('On it.'), use('p1', 'update_plan', plan(0))] as never },
-      { role: 'user', content: [result('p1')] },
-      { role: 'assistant', content: [use('s1', 'search_motions', {}), use('p2', 'update_plan', plan(1))] as never },
-      { role: 'user', content: [result('s1'), result('p2')] },
-      // A plan that does not read was never shown.
-      { role: 'assistant', content: [use('p3', 'update_plan', { steps: [] })] as never },
-      { role: 'user', content: [result('p3')] },
-      { role: 'assistant', content: [say('Done.')] as never },
-      { role: 'user', content: 'Now the end' },
-      { role: 'assistant', content: [use('p4', 'update_plan', plan(2))] as never },
-      { role: 'user', content: [result('p4')] },
-    ];
-    expect(transcript(messages).map((i) => (i.kind === 'plan' ? ['plan', i.plan.revision, i.plan.steps.map((s) => s.status)] : [i.kind]))).toEqual([
-      ['user'],
-      ['assistant'],
-      ['plan', 2, ['done', 'pending']],
-      ['tool'],
-      ['assistant'],
-      ['user'],
-      ['plan', 1, ['done', 'done']],
-    ]);
   });
 
   it('is refused where no turn shows plans', async () => {
@@ -319,10 +282,9 @@ describe('pruneStills', () => {
     expect(parts[2]).toEqual({ type: 'text', text: '[The still at 0.50 s was here, left out to save room. Call still again to see it.]' });
     // Its caption stays beside it.
     expect(parts[1]).toEqual({ type: 'text', text: 'The frame at 0.00 s.' });
-    // The person's own picture goes as it is, and the conversation (what .oms/session.json keeps) is untouched.
+    // The person's own picture goes as it is, and the conversation (what the native session keeps) is untouched.
     expect((sent[0]!.content as { type: string }[])[1]!.type).toBe('image');
     expect(JSON.stringify(messages)).toBe(before);
-    expect(transcript(messages).filter((i) => i.kind === 'tool').every((i) => (i as { result?: { image?: string } }).result?.image)).toBe(true);
   });
 
   it('sends the conversation as it is with no more stills than it keeps, and names a picture from another tool', () => {
