@@ -20,7 +20,12 @@ export interface BuildResult {
   version: number;
   /** The bundler's errors, formatted as it prints them. */
   errors: string[];
+  /** Where the film's final verification stands for this build (film/verify.ts): told by the Studio's main process. */
+  verification?: Verification;
 }
+
+/** A film's final verification: passed at its content revision, stale since it changed, or never passed. */
+export type Verification = 'verified' | 'stale' | 'unverified';
 
 /** A motion in motionhub.dev's catalogue. */
 export interface CatalogueMotion {
@@ -547,7 +552,7 @@ export type AgentEvent =
   | { type: 'approval'; approval: Approval }
   | { type: 'approval-done'; id: string; answer: ApprovalAnswer }
   /** A call to one of the person's MCP servers under way (`label`, as `fal: generate_video`) and what it reports; none once it ends. */
-  | { type: 'progress'; label?: string; progress?: number; total?: number; message?: string }
+  | { type: 'progress'; label?: string; progress?: number; total?: number; message?: string; /** What progress counts, where it is a count the panel says: real frames of a Blender render. */ unit?: 'frames' }
   /** The agent's plan, whole (`Plan`); a turn has one source of plans. */
   | { type: 'plan'; plan: Plan }
   /**
@@ -663,6 +668,8 @@ export interface Approval {
   reason?: string;
   /** The answers offered, where not all three: an agent that keeps no answer for the session is offered once and deny. */
   choices?: ApprovalAnswer[];
+  /** What an answer's button says, where not its usual words: a Blender scene's card offers a new scene as `session`. */
+  labels?: Partial<Record<ApprovalAnswer, string>>;
 }
 
 /** The person's answer to an approval: this once, for the rest of the session, or not. */

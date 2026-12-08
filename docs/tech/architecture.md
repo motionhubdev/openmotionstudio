@@ -39,6 +39,10 @@ apps/desktop/
     examples.ts        the bundled starting films, copied into a fresh project in the default workspace on each click
     assets.ts          images, fonts and sounds the person picks, copied into the project's media/ without
                        overwriting, and the list of what media/ holds
+    blender-render.ts  a render in the person's Blender as a job (ADR 0042): frame by frame through their MCP for
+                       Blender's execute_blender_code with blender-render.py, the frames in .oms/jobs/<id>/, the MP4
+                       encoded with the Studio's ffmpeg into media/ under a free name, cancelled with its turn;
+                       Blender held for the project, in the scene the binding settled (blender.ts)
     film/
       film.ts          film.tsx: start one, bundle it with esbuild on every change; the agent's skill, read from
                        the film skill plugin (plugins/skill/film/SKILL.md)
@@ -62,6 +66,8 @@ apps/desktop/
       review.ts        the sampled check before an export: build errors, a size MP4 refuses, layers past the frame,
                        and a draw of the start, each scene's middle, 85 % through each line and the end, in which
                        text past the frame's edge and faces never loaded are found
+      verify.ts        the final verification (ADR 0043): the review, a loop's ends compared, a live 3D film's first
+                       second exported, kept in .oms/verified.json against the film's content revision
     agent/
       loop.ts          one turn: call the model, run the tools it asks for, until it ends its turn
       builtin.ts       the loop as an AgentSession (below), kept for the project, opened for each turn with its
@@ -109,7 +115,7 @@ apps/cli/
 | Component | Owns | Never does |
 | --- | --- | --- |
 | `workspace` | One project's tasks, conversation, approvals and capture stages; a preview session serving only that project ([ADR 0014](../adr/0014-project-sessions-outlive-editor-windows.md)) | Read another project's files or stop its tasks |
-| `project` | The folder is the truth: files on disk, git if the person uses it. The Studio's own state for a project is `.oms/` (the film's bundle in `build/`, the agent and the conversation the person sees in `agent.json` (ADR 0040), the built-in agent's native session in `native-session.json` (an earlier release's `session.json` is left as it was), an earlier release's past conversations in `conversations/<ms>.json` (left as they were, no longer read), the checkpoints in `history/` (each file's bytes once in `blobs/<sha256>`, the entries naming them in `entries.json`, ADR 0036), the timeline's scene frames in `thumbs/`, each turn's tokens and time in `usage.jsonl` (ADR 0009)), which a new project's `.gitignore` leaves out | Keep a copy of the project elsewhere |
+| `project` | The folder is the truth: files on disk, git if the person uses it. The Studio's own state for a project is `.oms/` (the film's bundle in `build/`, the agent and the conversation the person sees in `agent.json` (ADR 0040), the built-in agent's native session in `native-session.json` (an earlier release's `session.json` is left as it was), an earlier release's past conversations in `conversations/<ms>.json` (left as they were, no longer read), the checkpoints in `history/` (each file's bytes once in `blobs/<sha256>`, the entries naming them in `entries.json`, ADR 0036), the timeline's scene frames in `thumbs/`, each turn's tokens and time in `usage.jsonl` (ADR 0009), each Blender render job's `job.json` and bounded `log.txt` in `jobs/<id>/`, the twenty newest kept, with its frames there only while it runs (ADR 0042), the last final verification in `verified.json` against the film's content revision, its export smoke test in `verify/` only while it runs (ADR 0043)), which a new project's `.gitignore` leaves out | Keep a copy of the project elsewhere |
 | `film/*` | Turning `film.tsx` into a playable preview, a still at a time, and an MP4 | Know about the agent or the UI |
 | `agent` | The conversation, the tools, what the agent may do | Hold a key longer than a turn, or write the Studio's state, a motion from motionhub, dependencies or git |
 | `providers` | The providers and the app's preferences (theme, language, first-run state) in `settings.json` (userData); each key sealed with `safeStorage` in `keys.json`, opened for a call | Put a key in a reply to the renderer, a log, an error or a project |
@@ -354,7 +360,11 @@ conversation and the tools, tool calls are executed in `main`, their results app
   carries where film.tsx writes it (`filmSpans`, by its literal id), so the agent reads those lines first.
 - **Tools** (built): `list_files`, `read_file`, `write_file`, `edit_file`; `check` (builds the film and draws its start,
   the middle of each scene and its end, reporting any error, or each scene with its span, its layers' boxes and its
-  lines); `still(time)` (the frame as a picture); `search_motions`, `use_motion`; `ask_person` (one question with up
+  lines); `verify_film(loop?)`, the final gate after the last edit (the export's review with frames drawn again out of
+  order, with `loop` the frames at 0 s and at the film's end compared per 16-pixel square within a stated tolerance,
+  for a film with three.js or a `.glb` its first second exported to an MP4; kept in `.oms/verified.json` against the
+  film's content revision, which every successful build measures again and the review panel shows as verified, stale
+  or not verified, ADR 0043); `still(time)` (the frame as a picture); `search_motions`, `use_motion`; `ask_person` (one question with up
   to four answers, which ends the turn: the person's answer is their next message); `update_plan` (the turn's plan,
   whole, emitted as a `plan` event with a revision rising from 1, for work of several steps); and each tool of the MCP servers
   the person turned on, as `<id>__<tool>`, allowed, asked on a card or off by the person's choice for each tool, with
@@ -494,7 +504,8 @@ src/main/agent/
                      with an Origin, gone when the session ends; and at /<id> beside it each of the person's MCP
                      servers, relayed from main/mcp.ts as the person chose for each tool, answered as an event
                      stream with progress and a keepalive, with save_media, and for an agent whose plugin names an
-                     mcpTimeout a call handed over as a job before it and the wait tool (ADR 0032); and at
+                     mcpTimeout a call handed over as a job before it and the wait tool (ADR 0032); render_start,
+                     render_status and render_cancel while the turn has MCP for Blender's code tool on (ADR 0042); and at
                      /_permission the tool Claude Code asks leave through (ADR 0038)
 ```
 
@@ -659,7 +670,7 @@ Each step is a vertical slice that runs end to end before the next begins.
       reply and tool calls in the panel; Stop interrupts. The agent choice in the composer, kept per project. *Built*,
       and driven in the app on a signed-in Codex 0.167.0: a title changed in `film.tsx`, its checkpoint restored from
       History, a turn stopped; the turn's checkpoint, change summary and Undo this turn came with it.
-   2. *It sees the film*: the Studio's MCP server (`check`, `still`, the motions, `ask_person`), the skill as its
+   2. *It sees the film*: the Studio's MCP server (`check`, `verify_film`, `still`, the motions, `ask_person`), the skill as its
       instructions, marks and references in the message with their frames. *Built*, and driven on Codex 0.167.0: a
       turn that checked the film and looked at a still through the Studio's tools, the still shown in the panel.
       Codex adds a session's MCP servers to the person's own, so the session switches each of theirs off by name

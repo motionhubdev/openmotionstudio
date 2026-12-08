@@ -19,6 +19,7 @@ const tools: ToolContext = {
   voiceKinds: vi.fn(),
   voiceChoices: vi.fn(),
   voiceFilm: vi.fn(),
+  verifyFilm: vi.fn(),
   ffmpeg: () => ffmpegStatic!,
 };
 
@@ -95,6 +96,18 @@ describe('the person’s MCP servers, relayed (ADR 0032)', () => {
     expect(await listed(server.url)).toEqual(expect.arrayContaining(['save_media']));
     expect(await listed(server.url)).not.toContain('wait');
     without.close();
+  });
+
+  it('offers the Blender render tools beside the relayed servers only while the turn has MCP for Blender on', async () => {
+    let offered = false;
+    const render = { offered: () => offered, start: vi.fn(), status: vi.fn(async () => ({ ok: true, text: 'Job 1234abcd: rendering, 3 of 6 frames.' })), cancel: vi.fn() };
+    server = await startStudioMcp({ ...tools, render }, '1.0.0', { tools: async () => [search], call: vi.fn() });
+    expect(await listed(server.url)).not.toContain('render_start');
+    offered = true;
+    expect(await listed(server.url)).toEqual(expect.arrayContaining(['render_start', 'render_status', 'render_cancel']));
+    const said = (await (await rpc(server.url, { id: 2, method: 'tools/call', params: { name: 'render_status', arguments: { job: '1234abcd' } } })).json()) as { result: object };
+    expect(said.result).toEqual({ content: [{ type: 'text', text: 'Job 1234abcd: rendering, 3 of 6 frames.' }], isError: false });
+    expect(render.status).toHaveBeenCalledWith('1234abcd');
   });
 
   it('runs a call, passing its progress on as events', async () => {

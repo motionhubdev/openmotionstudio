@@ -20,6 +20,7 @@ import { type IncomingMessage, type ServerResponse, createServer } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import type { CallToolResult } from '@modelcontextprotocol/client';
 import { TOOLS, type ToolContext, type ToolOutcome, runTool } from './tools';
+import { RENDER_TOOLS } from '../blender-render';
 import type { McpProgress, McpTool } from '../mcp';
 
 /** The person's MCP servers as one session reaches them: their tools, and a call as the person chose (mcp.ts, useMcpTool). */
@@ -75,8 +76,8 @@ export async function permissionAnswer(message: Rpc, permission: Permission): Pr
 /** How long before the agent's limit a call still running is handed over as a job. */
 export const HANDOVER_MS = 10_000;
 
-/** The Studio's own tools offered beside STUDIO_TOOLS once the person's servers are relayed: `wait` only to an agent with a limit. */
-export const RELAY_TOOLS = ['save_media', 'wait'];
+/** The Studio's own tools offered beside STUDIO_TOOLS once the person's servers are relayed: `wait` only to an agent with a limit, the render tools only with MCP for Blender. */
+export const RELAY_TOOLS = ['save_media', 'wait', ...RENDER_TOOLS];
 
 const WAIT_TOOL = {
   name: 'wait',
@@ -110,7 +111,7 @@ const stillRunning = (job: string, label: string): CallToolResult => ({
 export const KEEPALIVE_MS = 15_000;
 
 /** The tools an outside agent gets from the Studio: what only the Studio can do; files it reads and writes itself. */
-export const STUDIO_TOOLS = ['check', 'still', 'study_reference', 'search_motions', 'use_motion', 'use_font', 'search_media', 'use_media', 'ask_person', 'list_voices', 'voice_lines'];
+export const STUDIO_TOOLS = ['check', 'verify_film', 'still', 'study_reference', 'search_motions', 'use_motion', 'use_font', 'search_media', 'use_media', 'ask_person', 'list_voices', 'voice_lines'];
 
 /** The largest request the server reads. */
 const MAX_BODY = 1024 * 1024;
@@ -147,7 +148,7 @@ export async function answer(message: Rpc, tools: ToolContext, version: string, 
         protocolVersion: typeof message.params?.protocolVersion === 'string' ? message.params.protocolVersion : '2025-06-18',
         capabilities: { tools: {} },
         serverInfo: { name: 'open-motion-studio', version },
-        instructions: "The Studio's own tools for this film: check builds and draws it, still shows a frame, the motions come from motionhub, and ask_person puts one question to the person.",
+        instructions: "The Studio's own tools for this film: check builds and draws it, verify_film is the final gate after the last edit, still shows a frame, the motions come from motionhub, and ask_person puts one question to the person.",
       });
     case 'ping':
       return reply({});
@@ -291,10 +292,13 @@ export async function startStudioMcp(tools: ToolContext, version: string, relay?
   const running = new Map<string, AbortController>();
   const jobs = new Map<string, Job>();
   // With the person's servers relayed, the Studio's own path also keeps their links, and waits on a job for an agent with a limit.
+  // The render job tools only while the turn has MCP for Blender's code tool on (blender-render.ts).
   const more: MoreTools | undefined = relay && {
-    tools: [...TOOLS.filter((tool) => tool.name === 'save_media'), ...(relay.limit ? [WAIT_TOOL] : [])],
+    get tools() {
+      return [...TOOLS.filter((tool) => tool.name === 'save_media' || (RENDER_TOOLS.includes(tool.name) && tools.render?.offered())), ...(relay.limit ? [WAIT_TOOL] : [])];
+    },
     call: (name, args) => {
-      if (name === 'save_media') return runTool(name, args, tools).then(mcpContent);
+      if (name === 'save_media' || (RENDER_TOOLS.includes(name) && tools.render)) return runTool(name, args, tools).then(mcpContent);
       if (name !== 'wait' || !relay.limit) return undefined;
       return (async (): Promise<CallToolResult> => {
         const id = String(args.job ?? '');

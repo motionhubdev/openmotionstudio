@@ -1,9 +1,10 @@
 import { SystemMessage, usePreferences } from './preferences';
 import { AlertCircle, Check, Crosshair, MessageSquare, RefreshCw } from 'lucide-react';
-import type { FilmReview, Reference } from '../../shared/api';
+import type { FilmReview, Reference, Verification } from '../../shared/api';
 import { timecode } from './preview';
 export function ReviewPanel({
   review,
+  verification,
   checking,
   stale,
   disabled,
@@ -13,6 +14,8 @@ export function ReviewPanel({
   onReference,
 }: {
   review: FilmReview | null;
+  /** Where the agent's final verification (verify_film) stands for the film as it is now. */
+  verification?: Verification;
   checking: boolean;
   stale: boolean;
   disabled: boolean;
@@ -29,6 +32,15 @@ export function ReviewPanel({
         <h2>{tr("Ready for the next step?")}</h2>
         <p>{tr("Check the build, sample each scene, and look for export blockers.")}</p>
       </div>
+      {verification && (
+        <p className="note" role="status">
+          {verification === 'verified'
+            ? tr("Verified: the agent's final verification passed for the film as it is now.")
+            : verification === 'stale'
+              ? tr("Verification is stale: the film changed after the agent's final verification.")
+              : tr("Not verified: the agent's final verification has not passed for the film as it is now.")}
+        </p>
+      )}
       <button className="button" disabled={disabled || checking} onClick={onCheck}>
         <RefreshCw size={14} className={checking ? 'spin' : undefined} />
         {checking ? tr("Checking scenes…") : tr("Check the film")}

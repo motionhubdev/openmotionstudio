@@ -169,8 +169,9 @@ change. What changes:
   person something) becomes a card. Resources, prompts and sampling are not relayed at first, since the coding agents
   use little of them.
 - **State is shared.** A stateful local server (a browser in Playwright, a scene in Blender) is one per app run, so two
-  projects using it at once share it. Passed through, each agent process would have its own. A manifest can say
-  `"perProject": true` to get a client per project instead, once a server needs it.
+  projects using it at once share it. Passed through, each agent process would have its own. MCP for Blender is held
+  by one project at a time, which works in a scene of its own ([Blender and live 3D](blender-and-live-3d.md#scene-ownership-and-safety)).
+  A manifest could say `"perProject": true` to get a client per project instead, once a server needs it; none does yet.
 - **Turning a server on or off mid-conversation** reaches every agent with the next message, on the same conversation:
   Claude Code's process starts again, resumed (as saving its settings already does); Codex's thread is resumed with
   the new set, as every turn's is; an ACP agent's session is reopened with the new `mcpServers` through
@@ -297,7 +298,7 @@ only.
 | Video and image generation, including Seedance, Kling, Veo and Flux | fal | http `mcp.fal.ai/mcp-relay` | key (`Key` scheme), OAuth later | 3, built |
 | Video, image and audio models | Replicate | http `mcp.replicate.com/mcp` | sign-in | 5, built |
 | Gen-4 video and image | Runway | http `mcp.runwayml.com/mcp` | sign-in | 5, built |
-| 3D scenes rendered to frames or clips | MCP for Blender (community, ahujasid: Blender Lab's own server gives no install the Studio can start) | stdio `uvx mcp-for-blender`, plus its add-on in a running Blender; `DISABLE_TELEMETRY`, and running Python asks | none | built |
+| 3D scenes rendered to frames or clips | MCP for Blender (community, ahujasid: Blender Lab's own server gives no install the Studio can start) | stdio `uvx mcp-for-blender`, plus its add-on in a running Blender; `DISABLE_TELEMETRY`, and running Python asks; an animation renders as a Studio job through its `execute_blender_code` (ADR 0042) | none | built |
 | 3D models from text or a picture, rigged and animated | Meshy | http `mcp.meshy.ai/mcp` | sign-in | built |
 | 3D models from text or a picture | Tripo (Tripo Studio, personal accounts) | http `msapi.tripo3d.ai/mcp` | sign-in | built |
 | 3D models | Hyper3D Rodin, Sketchfab | none of their own | — | not taken |

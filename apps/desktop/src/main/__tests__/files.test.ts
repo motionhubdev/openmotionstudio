@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { fileKind, isManaged } from '../../shared/api';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile, runsWhenOpened } from '../files';
 
 vi.mock('electron', () => ({}));
@@ -105,4 +106,26 @@ it('never hands Windows a file it would run instead of opening, on every platfor
   expect(opened.map((f) => f.slice(dir.length + 1).replaceAll('\\', '/'))).toEqual(['blender/scene.blend', 'media/logo.png', 'film.tsx', 'blender/build.py', 'blender/run.js']);
   expect(runsWhenOpened('C:\\p\\scene.mp4', 'win32', undefined)).toBe(false);
   expect(runsWhenOpened('C:\\p\\README', 'win32', undefined)).toBe(false);
+});
+
+it('lists a render job’s folder as managed, and the verify scratch not at all; the published clip is the person’s', async () => {
+  const job = join(dir, '.oms', 'jobs', '0a1b2c3d');
+  await mkdir(join(job, 'frames'), { recursive: true });
+  await mkdir(join(dir, '.oms', 'verify'));
+  for (const [file, text] of [['job.json', '{}'], ['log.txt', 'frame 1'], ['frames/000001.png', 'png'], ['out.mp4', 'mp4']] as const)
+    await writeFile(join(job, ...file.split('/')), text);
+  await writeFile(join(dir, '.oms', 'verify', 'smoke.mp4'), 'mp4');
+  await writeFile(join(dir, 'media', 'orbit.mp4'), 'mp4');
+  const listed = await projectFiles(dir);
+  const paths = listed.map((f) => f.path);
+  expect(paths.filter((p) => p.startsWith('.oms/'))).toEqual(['.oms/jobs/0a1b2c3d/frames/000001.png', '.oms/jobs/0a1b2c3d/job.json', '.oms/jobs/0a1b2c3d/log.txt', '.oms/jobs/0a1b2c3d/out.mp4']);
+  expect(paths.every((p) => !p.startsWith('.oms/') || isManaged(p))).toBe(true);
+  expect(listed.find((f) => f.path.endsWith('job.json'))?.text).toBe(true);
+  expect(isManaged('media/orbit.mp4')).toBe(false);
+  expect(fileKind('media/orbit.mp4')).toBe('clip');
+  expect(await projectFileToShow(dir, '.oms/jobs/0a1b2c3d/out.mp4')).toBe(join(job, 'out.mp4'));
+  await expect(projectFileToShow(dir, '.oms/verify/smoke.mp4')).rejects.toThrow('not one of the project');
+  const opened: string[] = [];
+  await openProjectFile(dir, 'media/orbit.mp4', async (full) => (opened.push(full), ''), 'win32', undefined);
+  expect(opened).toEqual([join(dir, 'media', 'orbit.mp4')]);
 });

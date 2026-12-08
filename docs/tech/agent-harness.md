@@ -255,6 +255,8 @@ and denied, Stop mid-tool) are written on their own branches, one per agent. Not
 ### Phase 5: Blender, after M1 and GLB
 
 [Blender and live 3D](blender-and-live-3d.md): GLB readiness, scene ownership, render jobs, final verification.
+Final verification is built: `verify_film`, a tool for every agent, its result kept in `.oms/verified.json` against
+the film's content revision (ADR 0043).
 
 ## When to revisit the built-in loop
 

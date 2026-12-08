@@ -37,6 +37,7 @@ function setup(replies: Message[]) {
     voiceKinds: vi.fn(),
     voiceChoices: vi.fn(),
     voiceFilm: vi.fn(),
+    verifyFilm: vi.fn(),
     ffmpeg: () => ffmpegStatic!,
   };
   const controller = new AbortController();

@@ -6,12 +6,14 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import type { BuildResult, Plan, PlanStep, Question, VoiceChoice, VoicedFilm, VoiceKind } from '../../shared/api';
+import type { BuildResult, Plan, PlanStep, Question, Verification, VoiceChoice, VoicedFilm, VoiceKind } from '../../shared/api';
 import type { FilmInfo, SceneInfo } from '../../shared/preview';
 import type { FilmSound } from '../../shared/sound';
 import type { Stage } from '../film/capture';
+import type { VerifiedRecord } from '../film/verify';
 import { soundFile } from '../film/mix';
 import { STATE_DIR } from '../project';
+import type { RenderJobs } from '../blender-render';
 import { voicePlugins } from '../plugins/registry';
 import { describeFind, takenReport, type MediaFind, type MediaKind, type takeMedia } from '../media';
 import { MAX_STUDY_FRAMES, contactSheet, findReference, referenceFile, referenceList, studyTimes } from '../references';
@@ -28,6 +30,8 @@ export interface ToolContext {
   build(): Promise<BuildResult>;
   /** Opens build `version` of the film for photographing. */
   stage(version: number): Promise<Stage>;
+  /** Verifies the film as it is now and keeps the result in `.oms/verified.json` (film/verify.ts); `loop` compares its ends. */
+  verifyFilm(loop: boolean): Promise<VerifiedRecord & { verification: Verification }>;
   searchMotions(words: string): Promise<{ id: string; name: string; line: string; fit: string }[]>;
   useMotion(id: string): Promise<{ id: string; path: string }>;
   /** Takes a face from Google Fonts, cut to the characters the project writes, into media/fonts/ with its licence. */
@@ -50,6 +54,8 @@ export interface ToolContext {
   relay?(name: string, input: Record<string, unknown>): Promise<ToolOutcome> | undefined;
   /** What the shell tool runs commands through (shell.ts); the tool is offered only with it. */
   shell?: ShellHost;
+  /** The project's Blender render jobs (blender-render.ts); the job tools are offered while it says so. */
+  render?: Pick<RenderJobs, 'offered' | 'start' | 'status' | 'cancel'>;
   /** Shows the agent's plan, whole, to the person (`update_plan`): the built-in agent's turn alone gives it. */
   plan?(plan: Omit<Plan, 'revision'>): void;
 }
@@ -104,6 +110,15 @@ export const TOOLS: Tool[] = [
     description:
       "Builds the film and plays it at its start, the middle of each scene and its end. Reports build errors and errors thrown while drawing, or, when it is sound, its length and size, each scene (its span, its layers' boxes and its lines) and each <Sound> (its file, when it plays, how loud); a sound whose file is not in the project fails the check.",
     input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'verify_film',
+    description:
+      "The final gate, slower than check: run it once after your last edit, before you say the film is done. Builds the film, runs the export's review (errors, WebGL errors, frames drawn again out of order must match), with loop compares the film's first frame (0 s) with the frame at its full length (the frame after the last one an export draws, which a loop wraps back to), and for a film with three.js or a .glb model exports its first second to an MP4. Keeps the result against a digest of every file the film is made of: an edit afterwards, or during it, leaves the film unverified until you run it again. Say in your reply what passed and whether an export was performed.",
+    input_schema: {
+      type: 'object',
+      properties: { loop: { type: 'boolean', description: 'The film is meant to loop seamlessly: the frame at its full length must match the frame at 0 s.' } },
+    },
   },
   {
     name: 'still',
@@ -258,6 +273,31 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    name: 'render_start',
+    description:
+      "Renders the animation of the scene open in the person's Blender, through their MCP for Blender, into an MP4 in media/ for <Video>: the Studio renders frame by frame with its own script, shows the frames done to the person, and encodes the MP4 itself. Use it for any render of more than one frame, never a long execute_blender_code or a shell loop that waits. The person is asked first. One job runs at a time; it stops when your turn ends, so follow it with render_status until it ends. Each frame must finish within Blender's 180 s answer limit: confirm a style frame first, and keep samples and resolution to what the film needs.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'The MP4\'s name in media/, lower case with hyphens, as chrome-loop. A file there already is never replaced: the MP4 takes the next free name.' },
+        frames: { type: 'array', items: { type: 'integer' }, description: "[first, last] in Blender's frame numbering; the scene's frame range by default." },
+        deadline_minutes: { type: 'number', description: 'When the job gives up, in minutes (60 by default, at most 360).' },
+      },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'render_status',
+    description:
+      'Waits for a render job, up to a minute, and says its state: the frames rendered of the total, the last of its log, and once done the project file it wrote and how to use it, or why it failed. Call it again while the job is rendering or encoding.',
+    input_schema: { type: 'object', properties: { job: { type: 'string', description: 'The job render_start gave.' } }, required: ['job'] },
+  },
+  {
+    name: 'render_cancel',
+    description: 'Stops a render job: Blender finishes the frame it is on, the encoder stops, and nothing of the job enters the project.',
+    input_schema: { type: 'object', properties: { job: { type: 'string' } }, required: ['job'] },
+  },
+  {
     name: 'use_motion',
     description: 'Takes a motion from motionhub.dev into the project, at motions/@<scope>/<slug>/.',
     input_schema: {
@@ -394,6 +434,8 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
       }
       case 'check':
         return await check(ctx);
+      case 'verify_film':
+        return await verify(ctx, input.loop === true);
       case 'still':
         return await still(ctx, input.time);
       case 'study_reference':
@@ -457,6 +499,15 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
       case 'shell':
         if (!ctx.shell) return text('The shell is not available here.', false);
         return await runShell(input, ctx.dir, ctx.shell);
+      case 'render_start':
+        if (!ctx.render?.offered()) return text('MCP for Blender is not on, or its execute_blender_code is turned off, so the Studio cannot render in Blender.', false);
+        return text(await ctx.render.start(input));
+      case 'render_status':
+      case 'render_cancel': {
+        if (!ctx.render) return text('Render jobs run only with MCP for Blender on.', false);
+        const said = await (name === 'render_status' ? ctx.render.status(field(input, 'job')) : ctx.render.cancel(field(input, 'job')));
+        return text(said.text, said.ok);
+      }
       case 'use_motion': {
         const used = await ctx.useMotion(field(input, 'id'));
         return text(`Took ${used.id} into ${used.path.split(sep).join('/')}/. Read its MOTION.md and tokens.json before drawing in it.`);
@@ -495,6 +546,24 @@ async function check(ctx: ToolContext): Promise<ToolOutcome> {
   } finally {
     stage.close();
   }
+}
+
+/** What `verify_film` reports: the verdict, each check, and whether an MP4 was made. */
+async function verify(ctx: ToolContext, loop: boolean): Promise<ToolOutcome> {
+  const result = await ctx.verifyFilm(loop);
+  const mark = (ok: boolean | null) => (ok === null ? 'not checked' : ok ? 'passed' : 'failed');
+  const verdict =
+    result.verification === 'verified'
+      ? 'Verified: the film as it is now passed every check.'
+      : result.verification === 'stale'
+        ? 'Not verified: the film changed while it was verified. Run verify_film again after your last edit.'
+        : 'Not verified: fix what failed, then run verify_film again.';
+  const exported = result.exported
+    ? 'An MP4 was exported (the first second, to test the export; nothing was saved for the person).'
+    : result.live3d
+      ? 'No MP4 was exported, so this live 3D film is not export-verified.'
+      : 'No MP4 was exported: a film without live 3D is verified without one.';
+  return text([verdict, ...result.checks.map((check) => `${check.name}: ${mark(check.ok)}. ${check.text}`), exported].join('\n'), result.verification === 'verified');
 }
 
 /** One scene as `check` reports it: its span, its layers' boxes, and what it says. */

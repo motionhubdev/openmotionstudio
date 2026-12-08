@@ -29,8 +29,11 @@ import {
 } from '../shared/api';
 import type { FilmInfo } from '../shared/preview';
 import { type AppServer, type Place, CodexAdapter, codexModels, signInCodex, signedIn, startCodex } from './agent/codex';
-import { type StudioMcp, startStudioMcp } from './agent/studio-mcp';
-import { type McpUser, mcpOutcome, mcpServers, modelTools, saveLink, useMcpTool } from './mcp';
+import { HANDOVER_MS, type StudioMcp, startStudioMcp } from './agent/studio-mcp';
+import type { CallToolResult } from '@modelcontextprotocol/client';
+import { BLENDER, CODE_TOOL, blenderBinding } from './blender';
+import { type McpTool, type McpUser, mcpOutcome, mcpServers, modelTools, saveLink, useMcpTool } from './mcp';
+import { RENDER_TOOLS, RenderJobs, STATUS_WAIT_MS, renderApproval } from './blender-render';
 import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
 import { AgentProblem, type AgentSession, type Found, type OutsideSession, type TurnOutcome, claudeSignedIn, findAgent, recovered, withHandoff } from './agent/harness';
@@ -60,6 +63,7 @@ import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset 
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { reviewBuild } from './film/review';
+import { currentVerification, verifyFilm } from './film/verify';
 import { FILM, buildDir, filmSkill, handoff, skillWithProject, startFilm, watchFilm } from './film/film';
 import { type ExportedSpeech, exportedSpeech, writeRemotionProject } from './film/remotion-export';
 import { motionDetail, motionReel, projectMotions, searchMotions, useMotion, removeMotion } from './motions';
@@ -228,6 +232,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     project: Project;
     watcher: BuildContext | null;
     build: BuildResult | null;
+    /** The files the bundler read for `build`: what its content revision is made of (film/verify.ts). */
+    inputs: string[];
     messages: MessageParam[] | null;
     /**
      * The last turn, while it can be taken back: the History entry of what it wrote, where it starts in the panel's
@@ -253,6 +259,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     shellAllowed: Set<string>;
     /** The links the person's MCP servers answered with while the project is open, which save_media may fetch. */
     mcpLinks: Set<string>;
+    /** The project's Blender render jobs (blender-render.ts, ADR 0042): one at a time, within the turn that starts it. */
+    renders: RenderJobs;
     /** The MP4 the film was last exported to while the project is open, for a handoff (film.ts). */
     exportedFilm?: string;
     /**
@@ -421,6 +429,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const event = value as AgentEvent;
         if (event.type === 'plan') task.activity = event.plan.steps.find((step) => step.status === 'active')?.text ?? task.activity;
         if (event.type === 'tool') { task.activity = event.summary; if (event.ask) needsInput = true; }
+        if (event.type === 'progress' && event.unit === 'frames' && event.total) {
+          task.progress = (event.progress ?? 0) / event.total;
+          task.activity = `Rendering ${event.progress ?? 0} of ${event.total} frames in Blender`;
+        }
         if (event.type === 'approval') { needsInput = true; task.status = 'waiting'; task.activity = 'Needs your approval'; }
         if (event.type === 'approval-done') { needsInput = approvals.size > 0; task.status = needsInput ? 'waiting' : 'running'; }
         if (event.type === 'end') {
@@ -441,15 +453,20 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   }
 
   async function closeOpen(release = true): Promise<void> {
+    // A Blender render is interrupted before the turn is stopped, and settled before this returns: nothing of it goes
+    // on once the project closes, and the MCP servers close after it on Quit (ADR 0042).
+    const rendering = open?.renders.close();
     exporting?.abort();
     working?.abort();
     open?.session?.close();
     open?.studioMcp?.close();
+    // Blender goes free with the project that held it.
+    if (open) blenderBinding().release(open.project.path);
     for (const stage of stages) stage.close();
     if (release) releaseProject();
     const watcher = open?.watcher;
     open = null;
-    await watcher?.dispose();
+    await Promise.all([watcher?.dispose(), rendering]);
   }
 
   /** Makes `project` the open one: remembers it and, for a film, starts bundling it. */
@@ -474,15 +491,17 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       await closeOpen(false);
       if (host.isDestroyed()) throw new Error('The window was closed.');
       await rememberProject(libraryFile(), project);
-      const state: NonNullable<typeof open> = { project, watcher: null, build: null, messages: null, mcpAllowed: new Set(), shellAllowed: new Set(), mcpLinks: new Set() };
+      const state: NonNullable<typeof open> = { project, watcher: null, build: null, inputs: [], messages: null, mcpAllowed: new Set(), shellAllowed: new Set(), mcpLinks: new Set(), renders: new RenderJobs(project.path, { ffmpeg: ffmpegPath }) };
       open = state;
       host.setTitle(`${project.name} — OpenMotionStudio`);
       if (project.film) {
-        const watcher = await watchFilm(project.path, (result) => {
+        const watcher = await watchFilm(project.path, (result, inputs) => {
           if (open !== state) return;
           state.build = result;
+          state.inputs = inputs;
           log(result.ok ? 'film.built' : 'film.build-failed', { projectPath: project.path, version: result.version, errors: result.errors });
-          send(EVENTS.build, result);
+          if (result.ok) void tellBuild(state);
+          else send(EVENTS.build, result);
         });
         if (host.isDestroyed() || open !== state) {
           await watcher.dispose();
@@ -535,6 +554,61 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     }
     if (open === state && state.watcher) await state.watcher.rebuild();
     return voiced;
+  }
+
+  /**
+   * Tells the window of the film's latest build, with where its final verification stands, measured against
+   * `.oms/verified.json`; a build that has been followed by another is not told. One that cannot be measured is told
+   * without it, and the failure logged.
+   */
+  async function tellBuild(state: NonNullable<typeof open>): Promise<void> {
+    const build = state.build;
+    if (!build) return;
+    let verification: BuildResult['verification'];
+    try {
+      verification = await currentVerification(state.project.path, state.inputs, app.getVersion());
+    } catch (error) {
+      logFailure('film.verification-read', error, { projectPath: state.project.path });
+    }
+    if (open !== state || state.build !== build) return;
+    state.build = verification ? { ...build, verification } : build;
+    send(EVENTS.build, state.build);
+  }
+
+  /** Verifies the open film now (film/verify.ts), its review and export drawn on the Studio's stages, and tells the window. */
+  async function verifyOpenFilm(state: NonNullable<typeof open>, loop: boolean) {
+    const dir = state.project.path;
+    const signal = working?.signal ?? new AbortController().signal;
+    const built = async () => {
+      if (open !== state || !state.watcher) throw new Error('The project was closed.');
+      const before = state.build?.version;
+      // A build that fails rejects once the reporter has heard its errors: that result is the one to verify.
+      await state.watcher.rebuild().catch((error) => {
+        if (state.build?.version === before) throw error;
+      });
+      return { result: state.build!, inputs: state.inputs };
+    };
+    const result = await verifyFilm(
+      {
+        dir,
+        engine: app.getVersion(),
+        build: built,
+        review: (build) => reviewBuild(build, openStage, signal, { bundle: join(buildDir(dir), `film-${build.version}.js`), dir }),
+        open: openStage,
+        // The film's start alone, without its sounds: the smoke test is of the picture as an export draws and encodes it.
+        exportSmoke: (version, file, seconds) =>
+          exportFrames(dir, version, file, () => {}, signal, async (v) => {
+            const stage = await openStage(v);
+            return { ...stage, film: { ...stage.film, seconds: Math.min(seconds, stage.film.seconds), sounds: [], narration: [] } };
+          }, ffmpegPath()),
+      },
+      loop,
+    );
+    if (open === state && state.build) {
+      state.build = { ...state.build, verification: result.verification };
+      send(EVENTS.build, state.build);
+    }
+    return result;
   }
 
   function requireOpen(): NonNullable<typeof open> {
@@ -631,6 +705,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       emit(event: AgentEvent): void;
     },
   ): Promise<{ ok: boolean }> {
+    // A render job lives no longer than its turn: settled before what the turn wrote is recorded (ADR 0042).
+    await state.renders.end();
     const dir = state.project.path;
     const { history, outcome, noted } = turn;
     const spent = outcome.spent ?? { tokens: NO_TOKENS, calls: 0 };
@@ -718,6 +794,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         return state.build!;
       },
       stage: (version) => openStage(version),
+      verifyFilm: (loop) => verifyOpenFilm(state, loop),
       searchMotions: (words) => searchMotions(words),
       useMotion: async (id) => {
         const taken = await useMotion(dir, id);
@@ -756,7 +833,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     state.session.open({
       messages: await conversation(state),
       // save_media keeps what an MCP server linked to, so it is offered only beside their tools.
-      call: caller(provider, await skillWithProject(filmSkill(), dir), [...TOOLS.filter((t) => t.name !== 'save_media' || tools.saveMedia), ...relayed]),
+      // The render job tools only with MCP for Blender's code tool on.
+      call: caller(provider, await skillWithProject(filmSkill(), dir), [...TOOLS.filter((t) => (t.name !== 'save_media' || tools.saveMedia) && (!RENDER_TOOLS.includes(t.name) || tools.render)), ...relayed]),
       tools,
       save: (messages) => saveConversation(dir, messages),
       window: contextWindow(provider),
@@ -764,6 +842,45 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       failure: (error) => failure(error, provider.name),
     });
     return state.session;
+  }
+
+  /**
+   * Starts the turn's render jobs when MCP for Blender's code tool is among the person's tools: the job's frames go
+   * through it with no card each, the job itself asked once under the person's choice for it. False without it.
+   */
+  function beginRenders(
+    state: NonNullable<typeof open>,
+    listed: McpTool[],
+    ask: (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>,
+    emit: (event: AgentEvent) => void,
+    signal: AbortSignal,
+    wait: number,
+  ): boolean {
+    const code = listed.find((t) => t.server === BLENDER && t.tool.name === CODE_TOOL);
+    if (!code) return false;
+    state.renders.begin({
+      signal,
+      // Blender held for this project while the job runs, in the scene the binding settled (blender.ts, ADR 0042).
+      hold: async (holdSignal) => {
+        const held = await blenderBinding().hold(mcpServers(), { dir: state.project.path, name: state.project.name }, { ask }, code, holdSignal);
+        if ('refused' in held) return { refused: (held.refused.content ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n') };
+        const text = (result: CallToolResult) => (result.content ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
+        return {
+          file: held.target.file,
+          scene: held.target.name,
+          settle: async (settleSignal) => {
+            const settled = await held.settle(settleSignal);
+            return 'refused' in settled ? { refused: text(settled.refused) } : { file: settled.scene.file, scene: settled.scene.name };
+          },
+          run: (python, callSignal) => mcpServers().call(BLENDER, CODE_TOOL, { code: python, user_prompt: '' }, callSignal),
+          done: held.done,
+        };
+      },
+      approve: renderApproval(code.choice, state.mcpAllowed, ask),
+      emit,
+      wait,
+    });
+    return true;
   }
 
   /** The person's own agent for a project, by the protocol its plugin speaks (ADR 0030). */
@@ -819,12 +936,19 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
             if (state.published) for (const [path, bytes] of await noteFiles(dir, true)) if (taken(path)) state.published.set(path, bytes);
           }),
           saveMedia: (url, file) => saveLink({ dir, links: state.mcpLinks }, url, file),
+          render: state.renders,
         },
         app.getVersion(),
         // A relayed call asks the person through the turn running when it comes; with none running, it is not let run.
         {
           tools: () => mcpServers().tools(),
-          call: (tool, args, callSignal, onProgress) => useMcpTool(mcpServers(), mcpUser(state, dir, name), tool, args, callSignal, onProgress),
+          call: (tool, args, callSignal, onProgress) => {
+            const user = mcpUser(state, dir, name);
+            // Blender's tools only for the project holding it, and a write only once its scene is settled.
+            return blenderBinding().use(mcpServers(), { dir, name: state.project.name }, user, tool, args, callSignal, (servers) =>
+              useMcpTool(servers, user, tool, args, callSignal, onProgress),
+            );
+          },
           ...(agentPlugin(agent.kind)?.mcpTimeout ? { limit: agentPlugin(agent.kind)!.mcpTimeout! * 1000 } : {}),
         },
         // Claude Code asks leave here (ADR 0038): answered at once, or on a card through the turn running when it comes.
@@ -836,6 +960,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           return decided.answer(await state.ask(decided.ask));
         },
       );
+      // Render jobs while MCP for Blender's code tool is on, before the session opens and lists the Studio's tools.
+      const limit = agentPlugin(agent.kind)?.mcpTimeout;
+      beginRenders(state, relayedTools, ask, emit, signal, limit ? limit * 1000 - HANDOVER_MS : STATUS_WAIT_MS);
       // The agent, made for the project if it is not, and the project's session opened for this turn.
       const { plugin, found } = await readyAgent(agent.kind);
       const settings = (await providers().agentSettings())[plugin.id] ?? { model: '', effort: '' };
@@ -1407,7 +1534,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           path: ffmpegStatic ? [dirname(ffmpegPath())] : [],
         };
         // The person's MCP servers' tools (ADR 0032), offered beside the Studio's and each call put to the person first.
-        const relayed = provider ? modelTools(await mcpServers().tools()) : undefined;
+        const listed = provider ? await mcpServers().tools() : [];
+        const relayed = provider ? modelTools(listed) : undefined;
+        if (provider && beginRenders(state, listed, ask, show, controller.signal, STATUS_WAIT_MS)) tools.render = state.renders;
         if (relayed?.offered.length) {
           const user: McpUser = { dir, allowed: state.mcpAllowed, links: state.mcpLinks, ask, emit: show };
           tools.saveMedia = (url, file) => saveLink(user, url, file);
@@ -1416,7 +1545,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
             if (!tool) return undefined;
             return (async () => {
               try {
-                return mcpOutcome(await useMcpTool(mcpServers(), user, tool, input, controller.signal));
+                return mcpOutcome(
+                  await blenderBinding().use(mcpServers(), { dir, name: state.project.name }, user, tool, input, controller.signal, (servers) =>
+                    useMcpTool(servers, user, tool, input, controller.signal),
+                  ),
+                );
               } catch (error) {
                 const said = `${tool.serverName} failed: ${error instanceof Error ? error.message : String(error)}`;
                 return { ok: false, content: said, text: said };
@@ -1438,6 +1571,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         );
         const sentVersion = typeof version === 'number' ? version : 0;
         if (refs.length) content.push({ type: 'text', text: describeReferences(refs, sentVersion, locate) });
+        // A render the Studio closed under is said once, so the agent offers a fresh one rather than trusting old output.
+        const interrupted = await state.renders.notice();
+        if (interrupted) content.push({ type: 'text', text: interrupted });
         const said: ChatItem = { kind: 'user', text: text.trim(), marks: sentMarks(marks, content), ...(refs.length ? { refs, version: sentVersion } : {}) };
         if (!provider) return await outsideTurn(state, agent, history, { content, said }, controller.signal);
         const messages = await conversation(state);
@@ -1484,6 +1620,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           emit: show,
         });
       } finally {
+        // A turn that failed before its end was recorded leaves no render job running either.
+        await state.renders.end();
         if (working === controller) working = null;
       }
     });
