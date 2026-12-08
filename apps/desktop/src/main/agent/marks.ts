@@ -14,7 +14,7 @@ import type { Locate } from '../../shared/spans';
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
 
-/** The first line of the text that describes a message's marks, by which the transcript knows it. */
+/** The first line of the text that describes a message's marks. */
 export const MARKS_TAG = '<marks>';
 
 const fraction = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
@@ -73,13 +73,11 @@ const strings = (value: unknown): Record<string, string> =>
 
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
-/** How a mark's note ends its line, written so the transcript can read it back. */
-const ASKED = ' The person asks: ';
 
 /** What the agent reads of the marks. */
 export function describeMarks(marks: Mark[], locate: Locate = () => null): string {
   const lines = marks.map((mark, i) => {
-    const asked = mark.note ? `${ASKED}${JSON.stringify(mark.note)}` : '';
+    const asked = mark.note ? ` The person asks: ${JSON.stringify(mark.note)}` : '';
     if (mark.end !== undefined) return `${i + 1}. From ${mark.t.toFixed(2)} s to ${mark.end.toFixed(2)} s, this stretch of the film.${asked}`;
     const where = `left ${percent(mark.box.x)}, top ${percent(mark.box.y)}, ${percent(mark.box.w)} wide, ${percent(mark.box.h)} high`;
     if (!mark.element) return `${i + 1}. At ${mark.t.toFixed(2)} s, a region of the frame (${where}).${asked}`;
@@ -107,27 +105,14 @@ export function describeMarks(marks: Mark[], locate: Locate = () => null): strin
     .join('\n');
 }
 
-/** The marks as the conversation shows them again, read from their description and the frames sent after it. */
-export function transcriptMarks(blocks: readonly { type: string; text?: string; source?: unknown }[]): SentMark[] {
-  const described = blocks.find((b) => b.type === 'text' && b.text?.startsWith(MARKS_TAG))?.text;
-  if (!described) return [];
-  const marks: SentMark[] = [];
-  for (const line of described.split('\n')) {
-    const at = /^(\d+)\. (?:At ([\d.]+) s|From ([\d.]+) s to ([\d.]+) s)/.exec(line);
-    if (!at) continue;
-    // The note is the JSON string that ends the line.
-    const asked = new RegExp(`${ASKED}("(?:[^"\\\\]|\\\\.)*")$`).exec(line);
-    const note = asked ? String(JSON.parse(asked[1]!)) : '';
-    marks.push(at[2] !== undefined ? { t: Number(at[2]), note } : { t: Number(at[3]), end: Number(at[4]), note });
-  }
-  // Each frame follows its caption, `Mark N:`.
-  blocks.forEach((block, i) => {
-    const n = block.type === 'text' ? /^Mark (\d+):$/.exec(block.text ?? '')?.[1] : undefined;
-    const image = blocks[i + 1]?.source as { type?: string; media_type?: string; data?: string } | undefined;
-    const mark = n ? marks[Number(n) - 1] : undefined;
-    if (mark && image?.type === 'base64' && image.data) mark.image = `data:${image.media_type};base64,${image.data}`;
+/** The marks as the conversation shows them: each one's moment and note, and the frame the model was sent after its caption. */
+export function sentMarks(marks: Mark[], content: readonly Block[]): SentMark[] {
+  return marks.map(({ t, end, note }, i) => {
+    const caption = content.findIndex((b) => b.type === 'text' && b.text === `Mark ${i + 1}:`);
+    const frame = caption < 0 ? undefined : content[caption + 1];
+    const image = frame?.type === 'image' && frame.source.type === 'base64' ? `data:${frame.source.media_type};base64,${frame.source.data}` : undefined;
+    return { t, ...(end !== undefined ? { end } : {}), note, ...(image ? { image } : {}) };
   });
-  return marks;
 }
 
 /** The person's message as the agent receives it: their words, the marks described, and each marked frame. */

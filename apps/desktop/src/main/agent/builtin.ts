@@ -1,12 +1,11 @@
 // The built-in agent as an AgentSession (harness.ts): the Studio's own loop (loop.ts, ADR 0039) on the person's
-// provider, with the Studio's tools in-process. Its native session is the conversation the workspace keeps in
-// `.oms/session.json`, given with each turn as the protocol's own messages. The adapter is kept for the project, as
-// the person's own agents' are; `open` gives it the turn's conversation, model and tools, which change between turns.
+// provider, with the Studio's tools in-process. Its native session is the protocol's own messages the workspace keeps
+// in `.oms/native-session.json` (`NATIVE_SESSION`), given with each turn; what the person sees is the panel's items,
+// kept apart (ADR 0040). The adapter is kept for the project, as the person's own agents' are; `open` gives it the turn's conversation, model and tools, which change between turns.
 // Its step hook (loop.ts) joins what the person sends mid-turn (steer) and leaves old stills out of what is sent, and
 // at a turn's first step compacts the conversation once its last call filled COMPACT_AT of the model's window: a
 // summary takes the place of all but the latest finished turn and the new message. The person's Compress does the same
-// between turns, keeping the latest turn. Either way only what the model is sent changes; a failed summary changes
-// nothing.
+// between turns, keeping the latest turn. Either way only the native session changes; a failed summary changes nothing.
 
 import type Anthropic from '@anthropic-ai/sdk';
 import type { AgentEvent, Notice, Tokens } from '../../shared/api';
@@ -14,6 +13,12 @@ import { type AgentCaps, type AgentSession, type TurnOutcome, COMPACTED } from '
 import { COMPACT_AT, type Turn, compact, compactionCut, pruneStills, runTurn } from './loop';
 import type { MessageParam } from './model';
 import { NO_TOKENS, addTokens } from '../usage';
+
+/**
+ * The built-in agent's native session in a project's `.oms/`: the protocol's messages, which the Studio may replace
+ * (ADR 0040). An earlier release's `session.json` is never read or written.
+ */
+export const NATIVE_SESSION = 'native-session.json';
 
 /** What a built-in turn runs with: the conversation, the model's call, the Studio's tools and the provider's model. */
 export interface BuiltInOpening extends Omit<Turn, 'content' | 'emit' | 'signal' | 'step'> {
@@ -113,8 +118,8 @@ export class BuiltInAdapter implements AgentSession {
   }
 
   /**
-   * Compacts `messages` keeping the latest `keep` turns: written to `.oms/session.json` before the conversation in hand
-   * changes, so a summary that fails, or cannot be kept, leaves both as they were. The marker says it happened. A
+   * Compacts `messages` keeping the latest `keep` turns: written to the native session (`NATIVE_SESSION`) before the
+   * conversation in hand changes, so a summary that fails, or cannot be kept, leaves both as they were. The marker says it happened. A
    * conversation with nothing older than those turns is left alone, with no call.
    */
   private async compactKeeping(

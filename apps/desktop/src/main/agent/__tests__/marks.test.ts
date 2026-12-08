@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Mark } from '../../../shared/api';
 import type { Stage } from '../../film/capture';
-import { transcript } from '../loop';
-import { MARKS_TAG, describeMarks, markedMessage, readMarks, transcriptMarks } from '../marks';
+import { MARKS_TAG, describeMarks, markedMessage, readMarks, sentMarks } from '../marks';
 
 vi.mock('electron', () => ({}));
 
@@ -100,18 +99,12 @@ describe('markedMessage', () => {
     expect(open).not.toHaveBeenCalled();
   });
 
-  it('shows the person’s words and each mark with its note and frame, never what was added for the agent', async () => {
+  it('shows each mark with its note and the frame the model was sent', async () => {
     const content = await markedMessage('Make 1 bigger', [title, region, stretch], async () => stage());
-    expect(transcript([{ role: 'user', content }])).toEqual([
-      {
-        kind: 'user',
-        text: 'Make 1 bigger',
-        marks: [
-          { t: 2.4, note: 'Make it "bigger"', image: `data:image/jpeg;base64,${Buffer.from('jpeg').toString('base64')}` },
-          { t: 3, note: '', image: expect.stringContaining('data:image/jpeg') },
-          { t: 1, end: 2.5, note: 'Tighten this part', image: expect.stringContaining('data:image/jpeg') },
-        ],
-      },
+    expect(sentMarks([title, region, stretch], content)).toEqual([
+      { t: 2.4, note: 'Make it "bigger"', image: `data:image/jpeg;base64,${Buffer.from('jpeg').toString('base64')}` },
+      { t: 3, note: '', image: expect.stringContaining('data:image/jpeg') },
+      { t: 1, end: 2.5, note: 'Tighten this part', image: expect.stringContaining('data:image/jpeg') },
     ]);
   });
 

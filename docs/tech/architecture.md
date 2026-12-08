@@ -64,9 +64,9 @@ apps/desktop/
                        text past the frame's edge and faces never loaded are found
     agent/
       loop.ts          one turn: call the model, run the tools it asks for, until it ends its turn
-      builtin.ts       the loop as an AgentSession (below), kept for the project, opened for each turn with the
-                       conversation of .oms/session.json; its step hook joins steered words, prunes old stills and
-                       compacts a conversation that filled most of the model's window
+      builtin.ts       the loop as an AgentSession (below), kept for the project, opened for each turn with its
+                       native session, .oms/native-session.json; its step hook joins steered words, prunes old stills
+                       and compacts a conversation that filled most of the model's window
       model.ts         a call to the model: a Messages server through the official SDK, or Chat Completions
       openai.ts        the Chat Completions translation, to and from the Messages shape
       tools.ts         what the agent may do to the project
@@ -109,7 +109,7 @@ apps/cli/
 | Component | Owns | Never does |
 | --- | --- | --- |
 | `workspace` | One project's tasks, conversation, approvals and capture stages; a preview session serving only that project ([ADR 0014](../adr/0014-project-sessions-outlive-editor-windows.md)) | Read another project's files or stop its tasks |
-| `project` | The folder is the truth: files on disk, git if the person uses it. The Studio's own state for a project is `.oms/` (the film's bundle in `build/`, the conversation in `session.json` and those set aside by New conversation in `conversations/<ms>.json` (as shown, without stills), the checkpoints in `history/` (each file's bytes once in `blobs/<sha256>`, the entries naming them in `entries.json`, ADR 0036), the timeline's scene frames in `thumbs/`, each turn's tokens and time in `usage.jsonl` (ADR 0009)), which a new project's `.gitignore` leaves out | Keep a copy of the project elsewhere |
+| `project` | The folder is the truth: files on disk, git if the person uses it. The Studio's own state for a project is `.oms/` (the film's bundle in `build/`, the agent and the conversation the person sees in `agent.json` (ADR 0040), the built-in agent's native session in `native-session.json` (an earlier release's `session.json` is left as it was), the conversations set aside by New conversation in `conversations/<ms>.json` (as shown, without stills), the checkpoints in `history/` (each file's bytes once in `blobs/<sha256>`, the entries naming them in `entries.json`, ADR 0036), the timeline's scene frames in `thumbs/`, each turn's tokens and time in `usage.jsonl` (ADR 0009)), which a new project's `.gitignore` leaves out | Keep a copy of the project elsewhere |
 | `film/*` | Turning `film.tsx` into a playable preview, a still at a time, and an MP4 | Know about the agent or the UI |
 | `agent` | The conversation, the tools, what the agent may do | Hold a key longer than a turn, or write the Studio's state, a motion from motionhub, dependencies or git |
 | `providers` | The providers and the app's preferences (theme, language, first-run state) in `settings.json` (userData); each key sealed with `safeStorage` in `keys.json`, opened for a call | Put a key in a reply to the renderer, a log, an error or a project |
@@ -371,28 +371,29 @@ conversation and the tools, tool calls are executed in `main`, their results app
   `node_modules/` and `.git/`, without asking; nothing else it has reaches outside the project but the person's MCP
   servers, each tool as the person chose, and a command the person allowed beyond the sandbox (once; or, for the
   network alone, its program for the session).
-- **The conversation** is kept in `.oms/session.json` as the protocol's own messages (thinking blocks
+- **The native session** is kept in `.oms/native-session.json` (`NATIVE_SESSION`) as the protocol's own messages (thinking blocks
   included), so it reopens with its project and is sent back as it was. A tool call that was cut off or stopped
-  is answered as not run, so the conversation stays valid.
+  is answered as not run, so the conversation stays valid. What the person sees is not read from it: the panel's
+  items are kept in `.oms/agent.json`, as for every agent (ADR 0040).
 - **The step hook** (`Turn.step`, built): before each model call `runTurn` hands the conversation to one function, and
   sends what it returns. The built-in adapter's joins what the person sent while the turn runs (steer: after the last
   tool results, or as a message of its own once the model has answered, which then answers it), keeping it in
-  `.oms/session.json` and the panel where it was sent; and replaces every picture in a tool's result but the latest
+  the native session and in the panel's items where it was sent; and replaces every picture in a tool's result but the latest
   three (`KEEP_STILLS`: a before, an after and one more, about 3,600 tokens) by a line naming it, in what is sent only,
-  so the file and the panel keep every still. At a turn's first step it also compacts (below).
+  so the native session and the panel's items keep every still. At a turn's first step it also compacts (below).
 - **Context used** (built): after each model call the loop emits `context`: that call's input, cache read and cache write
   tokens, against the model's context window where the catalogue's snapshot knows it (`contextWindow`).
 - **Compaction** (built): at a turn's first step, when the conversation's last model call read at least three quarters
   of the model's context window (`COMPACT_AT`; never with no window from the catalogue), a model call on the same
   system prompt writes a summary of everything before the latest finished turn, and the summary (a user message opening
   `<oms-summary>`) takes its place; that turn and the new message are kept as they were. The cut is always at a message
-  of the person's, so no tool call is parted from its result. The compacted conversation is saved to
-  `.oms/session.json` before the one in hand changes; a summary that fails or cannot be saved leaves both as they were,
+  of the person's, so no tool call is parted from its result. The compacted conversation is saved to the native
+  session (`.oms/native-session.json`) before the one in hand changes; a summary that fails or cannot be saved leaves both as they were,
   the turn goes on, and its end says so: as its notice, or beside the turn's own (`TurnOutcome.compaction`, logged and
   added to the end's `unsaved`). The summary call counts in the turn's usage, and a `compacted` marker is
   emitted. The person's Compress (`compactConversation`) does the same between turns, keeping the latest turn, as a turn
-  of its own ended by `finishTurn`. `transcript()` shows a summary as the divider; until the panel's items are kept
-  apart from `.oms/session.json`, the items it replaced are not shown again after the project reopens.
+  of its own ended by `finishTurn`. Only the native session is compacted: the divider joins the panel's items in
+  `.oms/agent.json` through `applyEvent`, after every item before it.
 - **A turn ends** with the History entry of what it wrote, if anything. While nothing else has changed, that turn can
   be taken back (`undoTurn`): its files restored and the conversation cut back to before the person's message, whose
   words come back to the composer. When a turn ends while the window is not in front, a notification says so and the
@@ -463,12 +464,12 @@ session: it writes through the Studio's tools in-process, recorded as it writes,
 protocol's messages, and offers the person's MCP tools to the model directly, with no Studio MCP server.
 
 The panel's events (`AgentEvent`, `shared/api.ts`) are folded into its items by `applyEvent`, in the renderer as they
-arrive and in the main process for an outside agent's `.oms/agent.json`. Besides words, tool calls, approvals and the
+arrive and in the main process for `.oms/agent.json`, for every agent (ADR 0040). Besides words, tool calls, approvals and the
 end, an agent reports its `plan` (a whole snapshot, kept as the turn's one `plan` item where the turn first reported
 one, each later snapshot replacing it), a `marker` (a divider, kept as a `marker` item) and its `context` (tokens used
 of the model's window, which the panel's head shows and no item keeps). The panel's activity line is worked out from
-these, not reported: the words streaming, the call under way, the plan's step under way. The built-in agent's items are
-rebuilt from `.oms/session.json` by `transcript()`, where a plan is built from its `update_plan` call.
+these, not reported: the words streaming, the call under way, the plan's step under way. The items are the
+conversation; nothing rebuilds them from an agent's native session, which the Studio may replace.
 
 ```
 src/main/agent/
@@ -574,9 +575,10 @@ src/main/agent/
   starting with one of the agent's own commands (`/yolo`) is not sent. Models come from the session's config options
   or `models` list, kept per agent for Settings. Where the project lies in a folder the agent's own settings trust
   (the plugin's `trust` files), the first turn says so.
-- **State** in `.oms/agent.json`: which agent the project uses, its session or thread id, and the
-  conversation as the panel showed it, each turn's last plan and its dividers included (the agent keeps its own record in its own form). Switching the agent starts
-  the new one's conversation afresh; restoring History starts a new thread. Nothing of the person's sign-in is kept
+- **State** in `.oms/agent.json` (ADR 0040): which agent the project uses, its session or thread id, and the
+  conversation as the panel showed it, each turn's last plan and its dividers included (the agent keeps its own record
+  in its own form). Switching the agent keeps the conversation, adds a `switched` marker and starts the new agent with
+  no thread; switching back starts a new thread too. New conversation and restoring History start a new thread. Nothing of the person's sign-in is kept
   by the Studio anywhere: Codex says whether there is one through `account/read`.
 
 ## The UI
