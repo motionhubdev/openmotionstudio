@@ -252,7 +252,7 @@ it('adds no recovered divider after a switch of agent, which has its own', async
   expect(markers()).toEqual([]);
 });
 
-it('ends the agent’s session with New conversation, so none goes on in the old one', async () => {
+it('ends the agent’s session with a reset, so none goes on in the old one', async () => {
   const close = vi.spyOn(BuiltInAdapter.prototype, 'close');
   const { state } = await seeded([{ role: 'user', content: 'A film' }]);
   const sent = call(state, CHANNELS.sendMessage, 'Make it blue', [], [], 1);
@@ -260,7 +260,7 @@ it('ends the agent’s session with New conversation, so none goes on in the old
   mocks.turns[0].done({ ok: true });
   await sent;
   close.mockClear();
-  await call(state, CHANNELS.clearConversation);
+  await call(state, CHANNELS.resetConversation);
   expect(close).toHaveBeenCalledTimes(1);
   close.mockRestore();
 });
