@@ -425,6 +425,7 @@ export const zh: Record<string, string> = {
   "Add it to the next message": "加入下一条消息",
   "Ask the agent to make these changes in the film now": "让助手立即在视频中做出这些修改",
   "Solo ·": "单独播放 ·",
+  "Loading {0}": "正在加载 {0}",
   "Draw every layer again": "重新显示全部图层",
   "Draw every layer": "显示全部图层",
   "The agent is working on the film": "Agent 正在处理视频",

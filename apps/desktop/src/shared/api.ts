@@ -702,6 +702,8 @@ export interface FilmReview {
   issues: FilmIssue[];
   checkedFrames: number;
   film?: import('./preview').FilmInfo;
+  /** Every asset the frames drawn loaded (useAsset), by label: each waited for before its frame was photographed. */
+  assets?: string[];
 }
 
 export interface Example {

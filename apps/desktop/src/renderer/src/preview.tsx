@@ -69,6 +69,8 @@ export interface Player {
   t: number;
   playing: boolean;
   error: string | null;
+  /** What the film still loads (useAsset), by label: the frame shown is drawn without it. */
+  loading: string[];
   tool: Tool;
   setTool(tool: Tool): void;
   loop: boolean;
@@ -99,6 +101,7 @@ export function usePlayer(build: BuildResult | null): Player {
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState<string[]>([]);
   const [tool, setTool] = useState<Tool>(null);
   const [loop, setLoop] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -135,6 +138,8 @@ export function usePlayer(build: BuildResult | null): Player {
         setPlaying(message.playing);
       } else if (message?.type === 'oms:error') {
         setError(message.message);
+      } else if (message?.type === 'oms:loading') {
+        setLoading(Array.isArray(message.labels) ? message.labels.filter((label) => typeof label === 'string') : []);
       } else if (message?.type === 'oms:picked') {
         picked.current?.(message);
         picked.current = null;
@@ -146,6 +151,7 @@ export function usePlayer(build: BuildResult | null): Player {
 
   useEffect(() => {
     setError(null);
+    setLoading([]);
     setSolo(null);
     picked.current?.(NOTHING);
     picked.current = null;
@@ -166,6 +172,7 @@ export function usePlayer(build: BuildResult | null): Player {
     t,
     playing,
     error,
+    loading,
     tool,
     setTool: (next) => {
       if (next && playing) tell({ type: 'oms:pause' });
@@ -828,6 +835,12 @@ export function Stage({
             <button type="button" className="icon-button" aria-label={tr("Draw every layer again")} data-tip={tr("Draw every layer")} onClick={player.endSolo}>
               <X size={12} />
             </button>
+          </span>
+        )}
+        {build?.ok && !player.error && player.loading.length > 0 && (
+          <span className="stage-loading" role="status">
+            <Loader size={13} className="spin" />
+            {tr("Loading {0}", { 0: player.loading.join(', ') })}
           </span>
         )}
         {working && (

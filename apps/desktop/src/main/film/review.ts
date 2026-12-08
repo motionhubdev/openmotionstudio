@@ -157,6 +157,7 @@ export async function reviewBuild(
         if (again.includes(time)) first.set(time, png);
         review.checkedFrames++;
         const seen = await stage.inspect();
+        if (seen.assets?.length) review.assets = [...new Set([...(review.assets ?? []), ...seen.assets])];
         // A scene enters from the film's ground over about half a second (the film skill); one that still shows none of its own
         // layers then holds the ground alone.
         const opening = entered.get(time);

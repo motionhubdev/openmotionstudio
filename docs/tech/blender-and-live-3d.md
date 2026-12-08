@@ -15,7 +15,7 @@ Blender scene → exported GLB → three.js driven by useTime()
 
 Blender remains an external modeling and rendering tool; it is not another film engine. The existing MCP for Blender plugin, loopback gateway, three.js pinning and system file opening are the foundations. The work is to connect them reliably, not to build a second 3D editor.
 
-The immediate correctness work is History scalability and truthful turn finalization. The next vertical slices reconnect an ACP agent when Blender is enabled, import GLB without a renamed extension, wait for real model readiness and verify the final modified build; observable render jobs are built. How every agent runs, plans and recovers is [the agent harness](agent-harness.md), which also orders this work.
+The immediate correctness work is History scalability and truthful turn finalization. The next vertical slices reconnect an ACP agent when Blender is enabled and import GLB without a renamed extension; observable render jobs, final verification and waiting for a model's readiness are built. How every agent runs, plans and recovers is [the agent harness](agent-harness.md), which also orders this work.
 
 ## What the real production session proved
 
@@ -172,15 +172,29 @@ Add `.gltf` only with its external `.bin`, texture and relative-path dependencie
 
 ### Readiness and failure
 
-A still, check, review and export need to know when asynchronous assets required by the requested frame are ready. Add a small readiness bridge to the preview protocol: a film registers a promise with a label, and the stage waits for it before photographing. Errors include the asset path.
+Built, on `@motionhub/runtime` 0.12's `useAsset` and `createAssets` ([motionhub#151](https://github.com/motionhubdev/motionhub/pull/151)):
+the API is motionhub's, so a film that waits for its model in the Studio waits in Remotion too, and the Studio has no
+private film API.
 
-If the public runtime exposes this registration to motion authors, propose that API in `motionhubdev/motionhub` first. The Studio must not grow a private, incompatible film API.
+- **A film loads a model with `useAsset`**: `useAsset('assets/robot.glb', () => new GLTFLoader().loadAsync(url))` is
+  undefined while it loads and the model once it has, loaded once per label. The film skill teaches it, with a
+  placeholder that is plainly not the model while it loads, never a stand-in that looks finished.
+- **A still waits** (`preview/core.tsx`): its `seek(t)` resolves once the frame is committed, its clips are on their
+  frame and nothing loads, painting and settling again while what loaded asks for more, for at most 45 s, under the
+  60 s a frame may take. A failed load, or one still running then, refuses the seek with the runtime's error, which
+  names the asset; a still, `check`, the review, an export and `verify_film` fail with it and never photograph the
+  fallback (architecture, "What a frame loads").
+- **Playing does not wait**: the preview says what still loads (`oms:loading`), and the stage marks the frame drawn
+  without it, "Loading assets/robot.glb", until it has loaded.
+- **three.js's logged errors are the film's**: a shader that does not compile, or a WebGL context three.js cannot
+  make, is logged with `console.error` and drawn without; the core makes both the page's error, so `check`, the review,
+  an export and `verify_film` fail with three.js's message. Its other errors and its warnings are left in the console.
 
-A loading fallback is acceptable for interactive preview only when clearly marked as a fallback. A final still or export waits for the actual GLB or fails with its load error; it never presents fallback geometry as proof that the Blender model loaded.
+`apps/desktop/src/main/film/__tests__/assets.test.ts` draws these in a real headless Chrome, driven and by
+screenshots, where one is at hand (`OMS_CHROME`, or Playwright's); CI has none before it packages, so there it runs
+the pure rules alone.
 
-The runtime API is proposed in motionhub ([motionhub#151](https://github.com/motionhubdev/motionhub/pull/151):
-`@motionhub/runtime` 0.12.0, `useAsset` and `createAssets`, not yet published). The Studio side comes later. Two gaps
-outside the Studio remain:
+Two gaps outside the Studio remain:
 
 - `@motionhub/hyperframes` does not wait for `useAsset` loads (its peer range is still `^0.11.0`). A GLB film exported
   through HyperFrames would be drawn without its model until that binding waits too.
@@ -276,8 +290,8 @@ one of the built-in agent's tools. The skill runs it after the last edit.
   change between makes the result stale for good, even if the file is put back. `build.version` plays no part.
 - **What it runs:**
   - the export review (`main/film/review.ts`): build and drawing errors, and the frames drawn again out of order,
-    which must match. The drawing errors carry the WebGL errors the stage reports: a lost context, or an error the
-    film throws. three.js logs a shader that fails to compile instead of throwing, so that one is not caught yet;
+    which must match. The drawing errors carry the WebGL errors the stage reports: a lost context, an error the
+    film throws, a shader three.js could not compile, and a load that did not arrive;
   - with `loop: true`, the frame at 0 s and the frame at `film.seconds`, compared per 16-pixel square. An export draws
     frames 0 to n−1, the last at (n−1)/fps, so the frame at `film.seconds` is the one after it: where a loop wraps back
     to 0 s. The runtime still draws the last scene at that time, so this is that frame as the film draws it. It fails when a square's mean colour differs by more than `LOOP_TOLERANCE` (24 of 255) and says by
@@ -288,10 +302,10 @@ one of the built-in agent's tools. The skill runs it after the last edit.
 
   An error, a frame that draws differently when drawn again, a loop that jumps or a failed export fails it. A layout
   warning is listed for the agent to weigh.
-- **Asset readiness is a seam, not a check.** The runtime cannot yet say that a model is still loading
-  (`motionhubdev/motionhub`, `claude/runtime-ready`). Until it can, a live 3D film's result carries `asset readiness:
-  not checked` (`ok: null`), and the agent is told to look at a still of each model. Once the runtime API lands, that
-  check waits on it in place of the note.
+- **Asset readiness.** Every frame the review and the export draw waits for what it loads (`useAsset`), so for live
+  3D the check fails when a load failed or ran out of time, naming the asset; passes naming each asset the frames
+  waited for; and, for a film that loads nothing through `useAsset`, is not checked (`ok: null`), saying that a model
+  loaded another way may be photographed before it arrives.
 - **Where its result lives.** `.oms/verified.json` holds the revision, the checks and whether an MP4 was exported.
   After every successful build the main process hashes the film again and sends the result with the build:
   - verified while the revision matches and the run passed;
@@ -305,9 +319,6 @@ one of the built-in agent's tools. The skill runs it after the last edit.
 
 **Open point:** how a film declares a loop. Neither motionhub's runtime nor the film's `film` export has a way, so a loop
 is the agent's argument to the tool and not part of the film. A `film.loop` declaration is to be proposed to motionhub, where it would land first.
-**Open point:** shader compile errors. three.js reports one with `console.error` and does not throw, so neither the
-review nor `verify_film` catches it. Turning it into an `oms:error` belongs to the preview bridge and would change `check`
-and export too, so the session working on runtime readiness takes it up there.
 
 A film that fetches a project file by any other path than its sounds and narration is not covered by the revision
 (ADR 0043, "Cost").
@@ -364,7 +375,7 @@ A reusable Blender example should provide:
 - deterministic seeds and one shared beat-grid configuration for BPM, bars, burst and snap;
 - a style-frame confirmation before a long render;
 - model export and final verification through the common tools;
-- complete three.js resource disposal and an actual asset-loaded signal.
+- complete three.js resource disposal, and every model loaded with `useAsset`.
 
 This replaces a growing `style_test1…N.py` collection as the recommended starting point, without preventing an agent from writing a project-specific script.
 
@@ -373,7 +384,7 @@ This replaces a growing `style_test1…N.py` collection as the recommended start
 1. **P0 — Recovery correctness** (under way). Fix aggregate History failure, isolate finalization errors and preserve the actual turn outcome. Add aggregate, large-binary and restore/inverse-restore regressions.
 2. **P0 — Scene safety before the first write** (built: [Scene ownership and safety](#scene-ownership-and-safety)). Establish a project binding or single-project ownership lock, detect an unrelated dirty scene and ask before replacing it. Test an existing unsaved scene and two projects connecting at once; neither may overwrite the other's work. Only then enable production modeling.
 3. **P1 — Live MCP enablement.** Enable Blender after a Kimi ACP session has started and use the official tool on the next message, with no custom socket client and no lost OMS conversation.
-4. **P1 — Real GLB.** Build, serve and load a `.glb` directly; wait for its readiness in still/check/export and fail rather than silently substituting geometry.
+4. **P1 — Real GLB.** Build, serve and load a `.glb` directly (under way); waiting for its readiness in still/check/export, failing rather than silently substituting geometry, is built ([Readiness and failure](#readiness-and-failure)).
 5. **P1 — Long jobs** (built, ADR 0042). Render a short animation with real frame progress, managed intermediates and a final MP4. Stop, explicit Quit, project-scoped job ids and the fresh start after Quit are tested against a fake of the add-on; Kimi's limit bounds `render_status`'s wait rather than shell polling.
 6. **P1 — Final verification** (built: `verify_film`). Run the stronger review after the last edit, compare loop boundaries and complete an MP4 export smoke test. Record the content revision that passed; reopening and editing during verification cannot manufacture a pass.
 7. **P2 — Artifact UI and reusable workflow.** The type-aware open/reveal/reference actions and the folding of `.oms/jobs/` are built (File and 3D UI, First slice); GLB preview/freshness and the parameterized Blender example are next.

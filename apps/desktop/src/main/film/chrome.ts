@@ -400,6 +400,9 @@ export const drivable = (binary: string, platform: NodeJS.Platform = process.pla
 
 let undriven = false;
 
+/** An error the film's page gave (a render, a load, a shader): the film's, whichever way Chrome draws it. */
+class FilmError extends Error {}
+
 /**
  * Opens the film in `dir`, built into `output`, with the Studio's preview scripts from `studio`, in Chrome at `binary`
  * with its profile in `profile`. Rejects with the page's own error when it fails.
@@ -413,6 +416,8 @@ export async function openChromeStage(binary: string, dir: string, output: strin
   try {
     return await openIn(binary, dir, output, studio, profile, true, version);
   } catch (driving) {
+    // The film failed, not the driving: screenshots would draw the same failure.
+    if (driving instanceof FilmError) throw driving;
     // Opened for screenshots instead; when that fails too, the film's own error is the one to give.
     const stage = await openIn(binary, dir, output, studio, `${profile}-screenshots`, false, version);
     undriven = true;
@@ -605,8 +610,8 @@ async function openIn(binary: string, dir: string, output: string, studio: strin
       (async () => {
         for (;;) {
           const error = await failed();
-          if (error) throw new Error(error);
-          const info = await evaluate<FilmInfo | null>('window.__oms ? (({seek, moving, ...film}) => film)(window.__oms) : null');
+          if (error) throw new FilmError(error);
+          const info = await evaluate<FilmInfo | null>('window.__oms ? (({seek, moving, assets, ...film}) => film)(window.__oms) : null');
           if (info) return info;
           await new Promise((done) => setTimeout(done, 50));
         }
@@ -659,7 +664,7 @@ async function openIn(binary: string, dir: string, output: string, studio: strin
       // the first frame asked for came back as the page was before its seek.
       await timeout(beginFrame(false), 'Drawing the first frame');
       const error = await timeout(seekTo(0), 'The frame at 0 s');
-      if (error) throw new Error(error);
+      if (error) throw new FilmError(error);
       await timeout(beginFrame(true), 'Drawing the first frame');
     }
     return {
@@ -667,7 +672,7 @@ async function openIn(binary: string, dir: string, output: string, studio: strin
       inspect: () => timeout(evaluate<Inspection>(inspectScript), 'Inspecting the frame'),
       async png(t: number, box?: Box) {
         const error = await timeout(seekTo(t), `The frame at ${t.toFixed(2)} s`);
-        if (error) throw new Error(error);
+        if (error) throw new FilmError(error);
         if (box) await evaluate(`window.__omsMark?.(${JSON.stringify(box)})`);
         try {
           return await photograph(t);
