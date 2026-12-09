@@ -1,6 +1,6 @@
 # 31. A model service is picked from a catalogue built on models.dev
 
-> **Status:** Accepted · **Date:** 2026-12-02
+> **Status:** Superseded by [0044](0044-a-model-services-models-come-from-openmotion-studio.md) for where the models come from · **Date:** 2026-12-02
 
 How a person connects the built-in agent to a model service: by picking a maker, the account they hold there and a
 model from a catalogue the Studio ships, built on models.dev, with only models that read images and call tools.

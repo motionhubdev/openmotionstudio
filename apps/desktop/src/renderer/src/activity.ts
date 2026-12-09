@@ -50,13 +50,6 @@ export function tokenParts(t: Tokens & { calls?: number; model?: string }, tr: T
     .join(' · ');
 }
 
-/** How long a turn took, as the panel says it: `Worked for 8s`, `Worked for 1m 12s`. */
-export function workedFor(seconds: number, tr: Translator = english): string {
-  const whole = Math.max(1, Math.round(seconds));
-  const minutes = Math.floor(whole / 60);
-  return tr('Worked for {0}', {0: minutes ? tr('{0}m {1}s', {0: minutes, 1: whole % 60}) : tr('{0}s', {0: whole})});
-}
-
 /** A row of the conversation in the panel: what the transcript holds, and where turns ended. */
 export type Row = ChatItem | TurnEnd;
 
@@ -267,3 +260,17 @@ export function changeLine(changes: FilmChange[], tr: Translator = english): str
 /** The key by which the outline and the timeline know a scene, a layer or a line the agent just changed. */
 export const changeKey = (ref: Pick<Reference, 'kind' | 'scene' | 'layer' | 'line'>) =>
   `${ref.kind}:${ref.scene ?? ''}:${ref.layer ?? ''}:${ref.line ?? ''}`;
+
+/**
+ * What the person wrote in this conversation, oldest first, for the composer's ↑ and ↓: each message's words once
+ * where they repeat one after another, and none of a message of marks alone.
+ */
+export function sentMessages(items: readonly Row[]): string[] {
+  const sent: string[] = [];
+  for (const item of items) {
+    if (item.kind !== 'user') continue;
+    const text = item.text.trim();
+    if (text && sent[sent.length - 1] !== text) sent.push(text);
+  }
+  return sent;
+}

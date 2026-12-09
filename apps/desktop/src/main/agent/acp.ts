@@ -406,7 +406,8 @@ export function translateAcp(update: Params, reading: AcpReading): AgentEvent[] 
   if (kind === 'agent_thought_chunk') {
     reading.heard = true;
     reading.thinking = true;
-    return [];
+    const text = (update.content as { type?: string; text?: string } | undefined)?.text;
+    return text ? [{ type: 'thinking', text }] : [];
   }
   if (kind === 'tool_call') {
     const call = update as ToolCall;
@@ -690,6 +691,33 @@ export class AcpAgent {
  * whenever the person's MCP servers changed, so one turned on mid-conversation reaches the agent with this message
  * (ADR 0032); and run on the person's model and effort.
  */
+/** A session's file work refused: the session that only lists models reads and writes nothing. */
+const NO_FILES: FileService = {
+  read: async () => {
+    throw new Refused('This session only lists models.');
+  },
+  write: async () => {
+    throw new Refused('This session only lists models.');
+  },
+};
+
+/**
+ * The models an ACP agent offers, which it lists only in a session: one opened in `dir` for nothing else, with no MCP
+ * server, no prompt and no model chosen (Kimi CLI keeps a chosen model as its own default), then closed.
+ */
+export async function listAcpModels(plugin: AgentManifest, launch: Launch, dir: string, version: string): Promise<AgentModel[]> {
+  const agent = await AcpAgent.start(plugin, launch, dir, version, NO_FILES);
+  try {
+    const opened = await agent.rpc.request<Params>('session/new', { cwd: dir, mcpServers: [] });
+    return choosingOf(opened ?? {}).models;
+  } catch (error) {
+    if (error instanceof RpcError && error.code === -32000) throw new AgentProblem(`${plugin.name} is not signed in. Run \`${plugin.signIn}\` in a terminal.`, 'sign-in');
+    throw error;
+  } finally {
+    agent.close();
+  }
+}
+
 export class AcpAdapter implements OutsideSession {
   private agent?: AcpAgent;
 

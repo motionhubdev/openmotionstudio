@@ -2110,7 +2110,7 @@ button.status:hover {
   align-items: flex-start;
 }
 
-.tool summary > svg {
+.tool summary > :is(svg, .busy-mark) {
   flex: none;
   margin-top: 2px;
 }
@@ -2164,6 +2164,20 @@ button.status:hover {
   background: transparent;
   line-height: 1.5;
   outline: none;
+}
+
+/* The agent's suggestion in the empty composer, muted as a placeholder is until taken, and the key that takes it. */
+.composer textarea.suggesting {
+  padding-right: 40px;
+}
+.composer textarea.suggesting::placeholder {
+  color: var(--muted);
+}
+.composer-take {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  pointer-events: none;
 }
 
 .composer .send {
@@ -2541,6 +2555,144 @@ button.status:hover {
   }
 }
 
+/* What the agent has under way, in the colour of the words beside it: three dots hop in a wave, gather into the middle one, which turns from a
+   circle to the eased square and back, then part into three again; every move slow, fast, slow, 3.6s a round.
+   `--busy` is the box's size, as an icon's. */
+.busy-mark {
+  --busy: 13px;
+  --dot: calc(var(--busy) * 0.2);
+  --apart: calc(var(--busy) * 0.33);
+  --hop: calc(var(--busy) * -0.26);
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: var(--busy);
+  height: var(--busy);
+}
+.busy-mark > i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--dot);
+  height: var(--dot);
+  margin: calc(var(--dot) / -2) 0 0 calc(var(--dot) / -2);
+  border-radius: 50%;
+  background: currentColor;
+  animation: 3.6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+.busy-mark > i:nth-child(1) {
+  animation-name: busy-left;
+}
+.busy-mark > i:nth-child(2) {
+  animation-name: busy-middle;
+}
+.busy-mark > i:nth-child(3) {
+  animation-name: busy-right;
+}
+@keyframes busy-left {
+  0% {
+    transform: translate(calc(var(--apart) * -1), 0);
+    opacity: 0.55;
+  }
+  6% {
+    transform: translate(calc(var(--apart) * -1), var(--hop));
+    opacity: 1;
+  }
+  12%,
+  36% {
+    transform: translate(calc(var(--apart) * -1), 0);
+    opacity: 0.55;
+  }
+  46%,
+  78% {
+    transform: translate(0, 0) scale(0.6);
+    opacity: 0;
+  }
+  88%,
+  100% {
+    transform: translate(calc(var(--apart) * -1), 0);
+    opacity: 0.55;
+  }
+}
+@keyframes busy-right {
+  0%,
+  12% {
+    transform: translate(var(--apart), 0);
+    opacity: 0.55;
+  }
+  18% {
+    transform: translate(var(--apart), var(--hop));
+    opacity: 1;
+  }
+  24%,
+  36% {
+    transform: translate(var(--apart), 0);
+    opacity: 0.55;
+  }
+  46%,
+  78% {
+    transform: translate(0, 0) scale(0.6);
+    opacity: 0;
+  }
+  88%,
+  100% {
+    transform: translate(var(--apart), 0);
+    opacity: 0.55;
+  }
+}
+@keyframes busy-middle {
+  0%,
+  6% {
+    transform: rotate(0deg) scale(1);
+    border-radius: 50%;
+    opacity: 0.55;
+  }
+  12% {
+    transform: translateY(var(--hop)) rotate(0deg) scale(1);
+    border-radius: 50%;
+    opacity: 1;
+  }
+  18%,
+  36% {
+    transform: rotate(0deg) scale(1);
+    border-radius: 50%;
+    opacity: 0.55;
+  }
+  46% {
+    transform: rotate(0deg) scale(2.9);
+    border-radius: 50%;
+    opacity: 1;
+  }
+  62% {
+    transform: rotate(90deg) scale(2.9);
+    border-radius: 22%;
+    opacity: 1;
+  }
+  78% {
+    transform: rotate(180deg) scale(2.9);
+    border-radius: 50%;
+    opacity: 1;
+  }
+  88%,
+  100% {
+    transform: rotate(180deg) scale(1);
+    border-radius: 50%;
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .busy-mark > i {
+    animation: none;
+    opacity: 0.55;
+  }
+  .busy-mark > i:nth-child(1) {
+    transform: translateX(calc(var(--apart) * -1));
+  }
+  .busy-mark > i:nth-child(3) {
+    transform: translateX(var(--apart));
+  }
+}
+
 /* Markdown, in the agent's replies and a motion's MOTION.md. */
 
 .markdown {
@@ -2551,14 +2703,20 @@ button.status:hover {
   overflow-wrap: anywhere;
 }
 
+/* A heading opens a section: room above it, its text kept close below (the page's reset leaves h4 to h6 their margins). */
 .markdown h3,
 .markdown h4,
 .markdown h5,
 .markdown h6 {
+  margin: 8px 0 -2px;
   font-size: 13px;
   font-weight: 600;
+  line-height: 1.4;
   color: var(--text);
-  margin-top: 4px;
+}
+
+.markdown > :is(h3, h4, h5, h6):first-child {
+  margin-top: 0;
 }
 
 .markdown h3 {
@@ -3698,32 +3856,57 @@ kbd {
   align-items: center;
   font-size: 11px;
 }
+/* While a turn runs: its plan's card when it has one, then one quiet line of what it does now, unframed, so the log
+   does not end in an empty box. */
 .agent-progress {
-  margin-top: 8px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-button);
-  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
 }
-.agent-progress > div {
+.agent-status {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 24px;
+  color: var(--text2);
 }
 .agent-progress strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 12px;
   font-weight: 500;
+  color: var(--text2);
 }
 .agent-progress .mono {
   margin-left: auto;
+  flex: none;
   font-size: 10px;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .agent-progress p {
   color: var(--muted);
   font-size: 11px;
   line-height: 1.6;
-  margin-top: 8px;
+}
+/* The agent's thinking as it streams, hung from the status line: its newest lines, the older ones fading out above. */
+.agent-progress .agent-thought {
+  display: flex;
+  flex-direction: column-reverse;
+  max-height: calc(11px * 1.6 * 5);
+  margin-left: 6px;
+  padding-left: 13px;
+  border-left: 1px solid var(--line);
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-style: italic;
+}
+.agent-progress .agent-thought.long {
+  mask-image: linear-gradient(to bottom, transparent, black 40%);
 }
 /* An agent's plan: the running turn's a card above what it is doing, the step under way inked; an ended turn's folded
    into one line like its work. */
@@ -4605,10 +4788,27 @@ kbd {
 .work > .tool {
   border: 1px solid var(--line);
   border-radius: var(--r-button);
-  padding: 4px 8px;
+  padding: 4px 10px;
+  transition: border-color 0.15s;
+}
+.work > .tool:hover {
+  border-color: color-mix(in srgb, var(--muted) 35%, var(--line));
+}
+.work > .tool > summary {
+  min-height: 26px;
+  align-items: center;
+  cursor: pointer;
+}
+.work > .tool > summary > :is(svg, .busy-mark) {
+  margin-top: 0;
 }
 .work > .tool[open] {
-  padding-bottom: 8px;
+  padding-bottom: 10px;
+}
+.work > .tool[open] > summary {
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 4px;
 }
 .work > .tool > summary b {
   font-weight: 500;
@@ -4622,28 +4822,35 @@ kbd {
 .work > .tool[open] > summary .work-fold {
   transform: rotate(180deg);
 }
-/* What the agent said between its calls. */
+/* What the agent said between its calls: its words as it wrote them, a little smaller than its answer. */
 .work-steps li.said {
-  font-style: italic;
+  padding: 4px 0;
   color: var(--text2);
-  padding: 2px 0 2px 8px;
-  border-left: 2px solid var(--line);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.work-steps li.said .markdown {
+  gap: 4px;
 }
 @media (prefers-reduced-motion: reduce) {
+  .work > .tool,
   .work > .tool > summary .work-fold {
     transition: none;
   }
 }
 
+/* The steps under the line, their marks under its mark, their words under its words. */
 .work-steps {
   list-style: none;
-  margin: 4px 0 0 20px;
+  margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+.work-steps li.said + li:not(.said),
+.work-steps li:not(.said) + li.said {
+  margin-top: 2px;
 }
 
 .work-steps li.failed summary {
@@ -4693,24 +4900,24 @@ kbd {
 }
 
 /* Where the last turn ended: what it changed in the film, and a way to undo it. */
+/* A turn's end is its footer, unframed: a hairline above, one line of how it ended with its actions at the right, and
+   what it changed in the film under them. Only the mark carries the outcome's colour. */
 .turn-card {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--good);
-  border-radius: var(--r-button);
-  background: var(--bg);
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
 }
 
-.turn-card.failed {
-  border-left-color: var(--bad);
-}
-
-.turn-card.stopped {
-  border-left-color: var(--muted);
+.turn-head {
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
 }
 
 /* How the turn ended, in one line: done, its time and tokens, its files, its check, the film's new length. */
@@ -4718,12 +4925,28 @@ kbd {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 10px;
+  gap: 2px 8px;
+  min-height: 26px;
   font-size: 11px;
   color: var(--muted);
 }
 
+.turn-line .turn-mark {
+  flex: none;
+  color: var(--good);
+}
+
+.turn-card.failed .turn-mark {
+  color: var(--bad);
+}
+
+.turn-card.stopped .turn-mark {
+  color: var(--muted);
+  fill: currentColor;
+}
+
 .turn-line strong {
+  margin-left: -2px;
   color: var(--text);
   font-size: 12px;
   font-weight: 600;
@@ -4740,7 +4963,14 @@ kbd {
 .turn-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 2px;
+  margin-right: -8px;
+}
+
+.turn-actions button.quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .earlier-turns {
@@ -6070,10 +6300,6 @@ kbd {
   border-bottom: 0;
 }
 /* Each pane in Home lines up with Home's other pages, its heading the page's title. */
-.studio-settings.embedded .settings-content > *,
-.studio-settings.embedded .settings-content .provider-form {
-  margin-inline: 0;
-}
 .studio-settings.embedded .settings-content > .provider-form:first-child {
   padding-top: 0;
 }
@@ -6146,9 +6372,10 @@ kbd {
   padding: 28px 36px;
 }
 
+/* Every pane starts at the content's left edge, in Home and in a project's window alike. */
 .settings-content > * {
   max-width: 960px;
-  margin-inline: auto;
+  margin-inline: 0;
 }
 
 /* A pane grows with what it holds, so the page's own padding stays below its last row. */
@@ -6224,7 +6451,7 @@ kbd {
 }
 
 .settings-content .provider-form {
-  margin-inline: auto;
+  margin-inline: 0;
   width: 100%;
 }
 

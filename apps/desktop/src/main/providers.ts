@@ -9,7 +9,7 @@ import { app, safeStorage } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
-import type { StudioPreferences, AgentChoice, AgentSettings, McpChoice, McpRuntime, McpServerView, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceView } from '../shared/api';
+import type { StudioPreferences, AgentChoice, AgentModel, AgentSettings, McpChoice, McpRuntime, McpServerView, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceView } from '../shared/api';
 import { checkSettings } from './plugins/manifest';
 import { agentPlugin, agentPlugins, mcpPlugin, mcpPlugins, pluginMark, requireVoice, voicePlugins } from './plugins/registry';
 import { mcpOfferIds } from './plugins/installs';
@@ -17,11 +17,11 @@ import { findRuntime } from './mcp-stdio';
 import { type McpSignIn, type SignInStore, hasSignIn } from './mcp-oauth';
 import type { AgentManifest, McpManifest } from '../../../../plugins/sdk/plugin';
 import type { VoiceSetup } from './voice';
-import { catalogue, offering as wayIn, wayAt } from './models/catalogue';
+import { catalogue, offering as wayIn } from './models/catalogue';
 
 /**
  * A provider as settings.json keeps it. One saved before ADR 0031 has `images` too, ignored, and no `offering`: it is
- * read as the way in at its address, if the catalogue has one there.
+ * read as one added by its address (ADR 0044).
  */
 interface StoredProvider {
   id: string;
@@ -41,6 +41,8 @@ interface Settings {
   providers: StoredProvider[];
   active: string | null;
   agents?: Record<string, Partial<AgentChoice>>;
+  /** The models each ACP agent listed in its last session, by its plugin's id: it lists them only in a session. */
+  agentModels?: Record<string, AgentModel[]>;
   /**
    * The voice providers set up, by their plugin's id: its settings by the plugin's names (`region`, `groupId`, `model`),
    * and the voice the person chose; their keys are in keys.json as `voice:<id>`.
@@ -299,9 +301,10 @@ function cleanText(value: unknown, what: string): string {
 /**
  * A provider as the form gave it, checked; a new one is given an id. One from the catalogue takes its way in's protocol
  * and address (a server on this machine keeps the address given, which may be another port), and a model the way in
- * offers; one added by its address gives its own.
+ * offers, or the one it was saved with (`before`) where its way in is unchanged (ADR 0044); one added by its address
+ * gives its own.
  */
-function cleanProvider(input: ProviderInput): StoredProvider {
+function cleanProvider(input: ProviderInput, before?: StoredProvider): StoredProvider {
   const id = typeof input.id === 'string' && input.id ? input.id : randomUUID();
   const name = cleanText(input.name, 'a name');
   const model = cleanText(input.model, 'a model');
@@ -309,8 +312,15 @@ function cleanProvider(input: ProviderInput): StoredProvider {
     const found = wayIn(input.offering);
     if (!found) throw new Error('The Studio offers no such service.');
     const { maker, offering } = found;
-    if (!maker.local && !offering.models.some((m) => m.id === model)) throw new Error(`${maker.name} offers no model by that name that reads images and calls tools.`);
-    return { id, name, protocol: offering.protocol, baseUrl: maker.local ? cleanUrl(input.baseUrl) : offering.baseUrl, model, offering: offering.id };
+    if (maker.local) return { id, name, protocol: offering.protocol, baseUrl: cleanUrl(input.baseUrl), model, offering: offering.id };
+    const kept = before?.id === id && before.offering === offering.id && before.model === model ? before : undefined;
+    const unknown = `The Studio could not get ${maker.name}'s models from openmotion.studio. Check the connection, then try again.`;
+    if (!offering.models.some((m) => m.id === model) && !kept) {
+      throw new Error(offering.models.length ? `${maker.name} offers no model by that name that reads images and calls tools.` : unknown);
+    }
+    const at = offering.baseUrl ? offering : kept;
+    if (!at) throw new Error(unknown);
+    return { id, name, protocol: at.protocol, baseUrl: at.baseUrl, model, offering: offering.id };
   }
   if (input.protocol !== 'anthropic' && input.protocol !== 'openai') throw new Error('A provider speaks Messages or Chat Completions.');
   return { id, name, protocol: input.protocol, baseUrl: cleanUrl(input.baseUrl), model };
@@ -322,16 +332,17 @@ export function vouched(p: { offering?: string }): boolean {
   return !!found && !found.maker.local;
 }
 
-/** The way in a stored provider is on: the one it names, else the one at its address. */
-const wayOf = (p: StoredProvider) => (p.offering ? wayIn(p.offering) : wayAt(p.baseUrl));
+/** The way in a stored provider is on, if it names one the catalogue has. */
+const wayOf = (p: StoredProvider) => (p.offering ? wayIn(p.offering) : undefined);
 
 /**
- * Whether a provider's model is not known to read images and call tools (ADR 0031): a catalogue way in decides by its
- * list; a server on this machine or one added by its address, by the picture test it answered.
+ * Whether a provider's model is not known to read images and call tools (ADR 0031, 0044): one on a catalogue way in
+ * was vouched for when it was saved; a server on this machine or one added by its address, by the picture test it
+ * answered.
  */
 function needsModel(p: StoredProvider): boolean {
   const found = wayOf(p);
-  if (found && !found.maker.local) return !found.offering.models.some((m) => m.id === p.model);
+  if (found && !found.maker.local) return false;
   return p.pictureChecked !== true;
 }
 
@@ -416,7 +427,7 @@ export class ProviderStore {
   }
 
   async list(): Promise<Providers> {
-    const [settings, keys] = await Promise.all([this.settings(), this.keys()]);
+    const [settings, keys, known] = await Promise.all([this.settings(), this.keys(), catalogue()]);
     const providers: ProviderView[] = settings.providers.map((p) => {
       const needs = needsModel(p);
       return {
@@ -432,7 +443,7 @@ export class ProviderStore {
         mark: wayOf(p)?.maker.mark ?? null,
       };
     });
-    return { providers, active: settings.active, weakKeyStorage: weakKeyStorage(), catalogue: catalogue() };
+    return { providers, active: settings.active, weakKeyStorage: weakKeyStorage(), catalogue: known.makers, ...(known.error ? { catalogueError: known.error } : {}) };
   }
 
   /**
@@ -443,10 +454,11 @@ export class ProviderStore {
   async save(input: ProviderInput, pictureChecked = false): Promise<Providers> {
     return this.change(async () => {
       const settings = await this.settings();
-      const provider = cleanProvider(input);
-      const at = settings.providers.findIndex((p) => p.id === provider.id);
+      await catalogue();
+      const at = typeof input.id === 'string' && input.id ? settings.providers.findIndex((p) => p.id === input.id) : -1;
       if (input.id && at < 0) throw new Error('That provider no longer exists.');
       const before = at >= 0 ? settings.providers[at] : undefined;
+      const provider = cleanProvider(input, before);
       if (pictureChecked || (before?.pictureChecked && before.model === provider.model && before.baseUrl === provider.baseUrl)) provider.pictureChecked = true;
       if (at >= 0) settings.providers[at] = provider;
       else settings.providers.push(provider);
@@ -502,6 +514,23 @@ export class ProviderStore {
       settings.agents = { ...settings.agents, [plugin.id]: cleaned };
       await writeJson(this.settingsFile, settings);
       return this.agentSettings();
+    });
+  }
+
+  /** The models an ACP agent listed in its last session, as it named them; none before its first. */
+  async listedModels(kind: string): Promise<AgentModel[]> {
+    const listed = (await this.settings()).agentModels?.[kind];
+    return Array.isArray(listed) ? listed.flatMap(listedModel) : [];
+  }
+
+  /** Keeps the models an ACP agent listed in a session, unless they are none or the same as kept. */
+  async saveListedModels(kind: string, models: AgentModel[]): Promise<void> {
+    if (!models.length || !agentPlugin(kind)) return;
+    await this.change(async () => {
+      const settings = await this.settings();
+      if (JSON.stringify(settings.agentModels?.[kind]) === JSON.stringify(models)) return;
+      settings.agentModels = { ...settings.agentModels, [kind]: models };
+      await writeJson(this.settingsFile, settings);
     });
   }
 
@@ -779,11 +808,12 @@ export class ProviderStore {
    * the one stored for it, else none for a server on this machine. For a connection test.
    */
   async draft(input: ProviderInput): Promise<Provider> {
-    const provider = cleanProvider(input);
+    await catalogue();
+    const saved = (await this.settings()).providers.find((p) => p.id === input.id);
+    const provider = cleanProvider(input, saved);
     const typed = typeof input.key === 'string' && input.key.trim() ? input.key.trim() : undefined;
     if (!typed && !isLocal(provider.baseUrl) && !(await this.keys())[provider.id]) throw new Error(`Type ${provider.name}'s key to test it.`);
     // A stored key goes only where it was saved for: at a new address, it is typed again.
-    const saved = (await this.settings()).providers.find((p) => p.id === provider.id);
     if (!typed && saved && saved.baseUrl !== provider.baseUrl && !isLocal(provider.baseUrl)) throw new Error(`Type ${provider.name}'s key again for its new address.`);
     return this.opened(provider, typed);
   }
@@ -806,4 +836,12 @@ export async function studioTranslator(): Promise<(text: string, values?: Messag
   const { language } = await providers().preferences();
   const chinese = (language === 'system' ? app.getLocale() : language).toLowerCase().startsWith('zh');
   return (text, values) => translate(text, chinese, values);
+}
+
+/** A kept model as settings.json holds it, read back: one with no id or name is dropped. */
+function listedModel(value: unknown): AgentModel[] {
+  const m = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  if (typeof m.id !== 'string' || typeof m.name !== 'string') return [];
+  const efforts = Array.isArray(m.efforts) ? m.efforts.filter((e): e is string => typeof e === 'string') : [];
+  return [{ id: m.id, name: m.name, efforts, ...(typeof m.effort === 'string' ? { effort: m.effort } : {}) }];
 }

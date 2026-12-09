@@ -6,7 +6,7 @@
 import { Check, KeyRound, ListRestart, Loader } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { CatalogueModel, Maker, Offering, ProviderInput, ProviderView } from '../../shared/api';
-import { Translated, usePreferences } from './preferences';
+import { Translated, usePreferences, SystemMessage } from './preferences';
 import { ServiceMark } from './provider-logo';
 import { reason } from './reason';
 import { Select } from './select';
@@ -38,17 +38,10 @@ export const fromWay = (maker: Maker, way: Offering, chinese: boolean): Provider
   key: '',
 });
 
-/** The way in at an address, for a provider saved before ADR 0031, which names none. */
-const wayAt = (catalogue: Maker[], address: string): Offering | undefined => {
-  const bare = (url: string) => url.replace(/\/+$/, '').toLowerCase();
-  return catalogue.flatMap((m) => m.offerings).find((o) => bare(o.baseUrl) === bare(address));
-};
-
-/** A saved provider's form: on its way in, or the one at its address, which it takes when saved. */
-export const fromView = (p: ProviderView, catalogue: Maker[]): ProviderInput => {
-  const offering = p.offering ?? wayAt(catalogue, p.baseUrl)?.id;
-  return { id: p.id, name: p.name, ...(offering ? { offering } : {}), protocol: p.protocol, baseUrl: p.baseUrl, model: p.model, key: '' };
-};
+/** A saved provider's form: on its way in, or by its address where it names none (ADR 0044). */
+export const fromView = (p: ProviderView): ProviderInput => ({
+  id: p.id, name: p.name, ...(p.offering ? { offering: p.offering } : {}), protocol: p.protocol, baseUrl: p.baseUrl, model: p.model, key: '',
+});
 
 /** The maker and way in a form is on, or null for a service added by its address. */
 export function wayOf(catalogue: Maker[], form: ProviderInput): { maker: Maker; way: Offering } | null {
@@ -143,13 +136,13 @@ const contextOf = (tokens: number | undefined): string | undefined =>
  * Null while asked.
  */
 export function useServiceModels(provider: ProviderView | undefined, catalogue: Maker[]): ModelRow[] | null {
-  const found = provider ? wayOf(catalogue, fromView(provider, catalogue)) : null;
+  const found = provider ? wayOf(catalogue, fromView(provider)) : null;
   const own = found && !found.maker.local ? found.way : null;
   const [listed, setListed] = useState<{ for: string; ids: string[] } | null>(null);
   useEffect(() => {
     if (!provider || own || !(provider.ready || provider.needsModel)) return;
     let live = true;
-    window.studio.serviceModels(fromView(provider, catalogue)).then(
+    window.studio.serviceModels(fromView(provider)).then(
       (ids) => live && setListed({ for: provider.id, ids }),
       () => live && setListed({ for: provider.id, ids: [] }),
     );
@@ -158,6 +151,8 @@ export function useServiceModels(provider: ProviderView | undefined, catalogue: 
     };
   }, [provider?.id, own]);
   if (!provider) return [];
+  // While openmotion.studio has not answered, the model it was saved with is the one there is (ADR 0044).
+  if (own && !own.models.length) return [{ id: provider.model, name: provider.model }];
   if (own) {
     const metered = own.billing === 'metered';
     return own.models.map((m) => ({
@@ -225,12 +220,15 @@ export function ServiceFields({
   stored,
   maker,
   way,
+  catalogueError,
 }: {
   form: ProviderInput;
   edit(change: Partial<ProviderInput>): void;
   stored: ProviderView | undefined;
   maker: Maker | null;
   way: Offering | null;
+  /** Why the ways in have no models: openmotion.studio could not be asked (ADR 0044). */
+  catalogueError?: string;
 }) {
   const { t, t: tr } = usePreferences();
   const local = !!maker?.local;
@@ -283,6 +281,11 @@ export function ServiceFields({
           ...(form.model && !way.models.some((m) => m.id === form.model) ? [{ value: form.model, label: form.model, disabled: true }] : []),
         ]}
       />
+      {!way.models.length && catalogueError && (
+        <span className="hint error">
+          <SystemMessage text={catalogueError} error />
+        </span>
+      )}
       <span className="hint">
         {plan ? tr('Paid by the subscription. Each reads images and calls tools.') : tr('Price in US$ per million tokens in and out. Each reads images and calls tools.')}{' '}
         {tr('Switch to another of its models at any time at the top of the assistant.')}

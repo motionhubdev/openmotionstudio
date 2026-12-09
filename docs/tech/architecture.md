@@ -389,7 +389,9 @@ conversation and the tools, tool calls are executed in `main`, their results app
   film's content revision, which every successful build measures again and the review panel shows as verified, stale
   or not verified, ADR 0043); `still(time)` (the frame as a picture); `search_motions`, `use_motion`; `ask_person` (one question with up
   to four answers, which ends the turn: the person's answer is their next message); `update_plan` (the turn's plan,
-  whole, emitted as a `plan` event with a revision rising from 1, for work of several steps); and each tool of the MCP servers
+  whole, emitted as a `plan` event with a revision rising from 1, for work of several steps); `suggest_next(text)` (the
+  message the person would likely send next, one line the composer offers, emitted as a `suggestion` event that no
+  conversation keeps, and shown as no step); and each tool of the MCP servers
   the person turned on, as `<id>__<tool>`, allowed, asked on a card or off by the person's choice for each tool, with
   `save_media(url, name)` to fetch a link such a tool answered with into `media/`
   ([MCP servers](mcp-servers.md), [ADR 0032](../adr/0032-the-studio-is-the-only-client-of-the-persons-mcp-servers.md)). A tool's
@@ -415,7 +417,7 @@ conversation and the tools, tool calls are executed in `main`, their results app
   three (`KEEP_STILLS`: a before, an after and one more, about 3,600 tokens) by a line naming it, in what is sent only,
   so the native session and the panel's items keep every still. At a turn's first step it also compacts (below).
 - **Context used** (built): after each model call the loop emits `context`: that call's input, cache read and cache write
-  tokens, against the model's context window where the catalogue's snapshot knows it (`contextWindow`).
+  tokens, against the model's context window where the catalogue's models from openmotion.studio know it (`contextWindow`).
 - **Compaction** (built): at a turn's first step, when the conversation's last model call read at least three quarters
   of the model's context window (`COMPACT_AT`; never with no window from the catalogue), a model call on the same
   system prompt writes a summary of everything before the latest finished turn, and the summary (a user message opening
@@ -436,7 +438,9 @@ conversation and the tools, tool calls are executed in `main`, their results app
 ## Providers
 
 Two protocols; every service is reached over one of them, picked from the catalogue of model services or added by its
-address ([model services](model-services.md), [ADR 0031](../adr/0031-a-model-service-is-picked-from-a-catalogue-built-on-models-dev.md)):
+address ([model services](model-services.md), [ADR 0031](../adr/0031-a-model-service-is-picked-from-a-catalogue-built-on-models-dev.md)). The makers and ways in ship
+with the app; each way in's models are asked of `https://openmotion.studio/api/models`, which reads them from models.dev
+([ADR 0044](../adr/0044-a-model-services-models-come-from-openmotion-studio.md)):
 
 | Protocol | Ways in |
 | --- | --- |
@@ -522,7 +526,7 @@ src/main/agent/
                      plugin says its vendor installs it (a program, or an npm install's script and the node beside
                      it), its version against the plugin's, Claude Code's sign-in, and the folders an agent's own
                      settings trust
-  studio-mcp.ts      the MCP server one session reaches: check, still, search_motions, use_motion, ask_person,
+  studio-mcp.ts      the MCP server one session reaches: check, still, search_motions, use_motion, ask_person, suggest_next,
                      over streamable HTTP on 127.0.0.1 at a random port behind a secret path, refusing any request
                      with an Origin, gone when the session ends; and at /<id> beside it each of the person's MCP
                      servers, relayed from main/mcp.ts as the person chose for each tool, answered as an event
@@ -721,7 +725,11 @@ Each step is a vertical slice that runs end to end before the next begins.
       `--max-budget-usd`), so saving them ends its process and the next message resumes the session on them; a turn
       stopped at its cap says so. Codex's model (from its `model/list`, asked once a run) and effort go on every
       `turn/start`, since Codex keeps a turn's choice for the thread: its default is said outright, the person's own
-      Codex configuration's model and effort (`config/read`), else Codex's default model at its own effort. A model
+      Codex configuration's model and effort (`config/read`), else Codex's default model at its own effort. An ACP
+      agent lists its models only in a session: the list of its last session is kept in `settings.json`
+      (`agentModels`, by its id), and before its first a session is opened in the home folder for the list alone
+      (`session/new` with no MCP server, then closed: no prompt and no model chosen, since Kimi CLI keeps a chosen model
+      as its own default). A model
       or effort is a name with no space and no leading dash, so it never reads as another flag. Driven on Claude Code
       2.1.325 (haiku at low effort; a cap reached) and Codex 0.167.0 (gpt-6.1-terra at low).
    5. *Models shows each agent's state*: not installed (the vendor's install command), not signed in (Codex's sign-in

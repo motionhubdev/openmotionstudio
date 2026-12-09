@@ -9,6 +9,7 @@ import { ProjectHistory } from '../history';
 import type { Message, MessageParam } from '../agent/model';
 import { createWorkspace } from '../workspace';
 import { projectAt } from '../project';
+import { askCatalogue, forgetCatalogue } from '../models/catalogue';
 
 // Turns through the workspace with the provider's model and Codex replaced: the person's words sent mid-turn reach the
 // project's built-in session through steerAgent, join at the next step and are kept in .oms/native-session.json; and the
@@ -97,12 +98,15 @@ const reply = (content: unknown[], stop: Message['stop_reason'] = 'end_turn') =>
 
 let project: string;
 beforeAll(async () => {
+  // The catalogue as openmotion.studio answers it, for the model's context window (ADR 0044).
+  await askCatalogue((async () => new Response(JSON.stringify({ ways: { anthropic: { baseUrl: 'https://api.anthropic.com', protocol: 'anthropic', models: [{ id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', context: 1_000_000 }] } } }))) as unknown as typeof fetch);
   mocks.root = await mkdtemp(join(tmpdir(), 'oms-builtin-'));
   project = join(mocks.root, 'film');
   await mkdir(project, { recursive: true });
   await writeFile(join(project, 'film.tsx'), 'export default function Film() { return null; }');
 });
 afterAll(async () => {
+  forgetCatalogue();
   await rm(mocks.root, { recursive: true, force: true });
 });
 

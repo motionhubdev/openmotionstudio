@@ -62,6 +62,8 @@ export interface ToolContext {
   webgl?(): Promise<string | null>;
   /** Shows the agent's plan, whole, to the person (`update_plan`): the built-in agent's turn alone gives it. */
   plan?(plan: Omit<Plan, 'revision'>): void;
+  /** Offers the person the message they would likely send next (`suggest_next`), in their composer, for this turn's end only. */
+  suggest?(text: string): void;
 }
 
 export interface ToolOutcome {
@@ -205,6 +207,16 @@ export const TOOLS: Tool[] = [
         options: { type: 'array', items: { type: 'string' }, description: 'Up to four short answers, the recommended first.' },
       },
       required: ['question'],
+    },
+  },
+  {
+    name: 'suggest_next',
+    description:
+      "Offers the person the message they would most likely send you next, written as they would write it, in their language: the Studio shows it in their message box and one key sends it there. Call it once, just before your closing reply, from what you discussed and how the turn went (a failed check suggests fixing it). Not after ask_person.",
+    input_schema: {
+      type: 'object',
+      properties: { text: { type: 'string', description: 'One short instruction, as the person would type it.' } },
+      required: ['text'],
     },
   },
   {
@@ -407,6 +419,14 @@ function planOf(input: unknown): Omit<Plan, 'revision'> {
   return { ...(goal ? { goal } : {}), steps };
 }
 
+/** The message a suggest_next call offers, checked: one line of at most 200 characters. */
+export function suggestionOf(input: unknown): string {
+  const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const text = typeof raw.text === 'string' ? raw.text.replace(/\s+/g, ' ').trim() : '';
+  if (!text) throw new Error('A suggestion needs its text.');
+  return text.slice(0, 200);
+}
+
 /** Runs one tool call; an error the model can act on comes back as a failed outcome, not a throw. */
 export async function runTool(name: string, raw: unknown, ctx: ToolContext): Promise<ToolOutcome> {
   const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -473,6 +493,11 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
       case 'ask_person': {
         askOf(input);
         return text('The question is shown to the person. Their answer comes as their next message; end your turn now.');
+      }
+      case 'suggest_next': {
+        if (!ctx.suggest) return text('Suggestions are not shown here.', false);
+        ctx.suggest(suggestionOf(input));
+        return text("The suggestion is in the person's message box. End with your short reply.");
       }
       case 'update_plan': {
         if (!ctx.plan) return text('Plans are not shown here.', false);

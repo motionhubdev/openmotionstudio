@@ -1,59 +1,87 @@
-import { describe, expect, it } from 'vitest';
-import { catalogue, contextWindow, offering, wayAt } from '../catalogue';
+import { afterEach, describe, expect, it } from 'vitest';
+import { MODELS_API, askCatalogue, catalogue, contextWindow, forgetCatalogue, offering } from '../catalogue';
 import overlay from '../overlay.json';
 
-describe('the catalogue of model services (ADR 0031)', () => {
-  it('has every way in the overlay names, each default first, and models only off this machine', () => {
+/** A fetch that answers as openmotion.studio would, with `models` for every way in it is asked for, and records the asking. */
+function site(models: (id: string) => unknown[] = (id) => [{ id: `${id}-model`, name: 'A model', context: 200000, cost: { input: 1, output: 4 } }]) {
+  const asked: string[] = [];
+  const get = (async (url: string) => {
+    asked.push(url);
+    const ids = new URL(url).searchParams.get('ways')!.split(',');
+    const ways = Object.fromEntries(ids.map((id) => [id, { name: id, baseUrl: `https://${id}.example.com/v1/`, protocol: 'openai', models: models(id) }]));
+    return new Response(JSON.stringify({ taken: '2026-12-08T00:00:00Z', ways, missing: [] }));
+  }) as unknown as typeof fetch;
+  return { get, asked };
+}
+
+afterEach(() => forgetCatalogue());
+
+describe('the catalogue of model services (ADR 0031, 0044)', () => {
+  it('asks openmotion.studio once for every way in off this machine, and nothing about the person', async () => {
+    const { get, asked } = site();
+    await Promise.all([catalogue(get), catalogue(get), askCatalogue(get)]);
+    expect(asked).toHaveLength(1);
+    const url = new URL(asked[0]!);
+    expect(`${url.origin}${url.pathname}`).toBe(MODELS_API);
+    expect([...url.searchParams.keys()]).toEqual(['ways']);
+    const remote = overlay.makers.filter((m) => !('local' in m)).flatMap((m) => m.offerings.map((o) => o.id));
+    expect(url.searchParams.get('ways')!.split(',')).toEqual(remote);
+  });
+
+  it('keeps the overlay’s makers and order, its address and protocol over the site’s, and each default first', async () => {
+    const { get } = site((id) => [
+      { id: 'older', name: 'Older' },
+      { id: (overlay.makers.flatMap((m) => m.offerings as { id: string; default?: string }[]).find((o) => o.id === id)?.default ?? 'x'), name: 'Default' },
+    ]);
+    const { makers, error } = await catalogue(get);
+    expect(error).toBeUndefined();
+    expect(makers.map((m) => m.id)).toEqual(overlay.makers.map((m) => m.id));
     for (const maker of overlay.makers) {
-      for (const way of maker.offerings) {
-        const found = offering(way.id);
-        expect(found?.maker.id, way.id).toBe(maker.id);
-        if (!('default' in way)) expect(found!.offering.models).toEqual([]);
-        else {
-          expect(found!.offering.models.length, way.id).toBeGreaterThan(0);
-          expect(found!.offering.models[0]!.id, way.id).toBe(way.default as string);
-        }
+      for (const way of maker.offerings as { id: string; default?: string }[]) {
+        const found = offering(way.id)!.offering;
+        if (way.default) expect(found.models[0]!.id, way.id).toBe(way.default);
       }
     }
-  });
-
-  it('offers a maker’s regions and plans as its ways in, each at its own address', () => {
-    const kimi = catalogue().find((m) => m.id === 'kimi')!;
-    expect(kimi.offerings.map((o) => [o.region, o.billing])).toEqual([
-      ['cn', 'metered'],
-      ['global', 'metered'],
-      ['cn', 'plan'],
-      ['global', 'plan'],
-    ]);
-    expect(new Set(kimi.offerings.map((o) => o.baseUrl)).size).toBe(4);
-    expect(kimi.plan).toBe('Coding Plan');
-    // A plan's calls are the subscription's: its models cost nothing a token.
-    expect(kimi.offerings.find((o) => o.billing === 'plan')!.models.every((m) => !m.cost || (m.cost.input === 0 && m.cost.output === 0))).toBe(true);
-  });
-
-  it('speaks each way in’s protocol at an address the Studio’s clients take', () => {
-    // MiniMax's way in is its Anthropic API, whose client adds /v1/messages itself.
-    expect(offering('minimax-cn')!.offering).toMatchObject({ protocol: 'anthropic', baseUrl: 'https://api.minimax.cn/anthropic' });
-    expect(offering('anthropic')!.offering).toMatchObject({ protocol: 'anthropic', baseUrl: 'https://api.anthropic.com' });
-    // Google's is the overlay's OpenAI-compatible address; OpenAI's, the overlay's, which models.dev leaves out.
+    expect(offering('anthropic')!.offering.baseUrl).toBe('https://api.anthropic.com');
     expect(offering('google')!.offering).toMatchObject({ protocol: 'openai', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai' });
-    expect(offering('openai')!.offering.baseUrl).toBe('https://api.openai.com/v1');
-    for (const maker of catalogue()) for (const way of maker.offerings) expect(way.baseUrl, way.id).toMatch(maker.local ? /^http:\/\/localhost:\d+\/v1$/ : /^https:\/\//);
+    expect(offering('minimax-cn')!.offering).toMatchObject({ protocol: 'openai', baseUrl: 'https://minimax-cn.example.com/v1' });
+    // A server on this machine lists its own models.
+    expect(offering('ollama')!.offering.models).toEqual([]);
+    for (const maker of makers) expect(maker.mark?.url, maker.id).toMatch(/^data:image\/svg\+xml;base64,/);
   });
 
-  it('finds the way in at a provider’s address, and every maker’s mark', () => {
-    expect(wayAt('https://api.moonshot.cn/v1/')?.offering.id).toBe('moonshotai-cn');
-    expect(wayAt('https://llm.example.com/v1')).toBeUndefined();
-    for (const maker of catalogue()) expect(maker.mark?.url, maker.id).toMatch(/^data:image\/svg\+xml;base64,/);
+  it('drops a way in or a model the site answers malformed', async () => {
+    const get = (async () =>
+      new Response(JSON.stringify({ ways: {
+        'minimax-cn': { baseUrl: 'http://plain.example.com', protocol: 'openai', models: [] },
+        minimax: { baseUrl: 'https://api.minimax.io/anthropic', protocol: 'anthropic', models: [{ id: 'MiniMax-M4', name: 'MiniMax M4' }, { name: 'no id' }, null] },
+        // models.dev gives OpenAI no address: the overlay's is used.
+        openai: { baseUrl: '', protocol: 'openai', models: [{ id: 'gpt-6', name: 'GPT-6' }] },
+      } }))) as unknown as typeof fetch;
+    await catalogue(get);
+    expect(offering('minimax-cn')!.offering.models).toEqual([]);
+    expect(offering('minimax')!.offering.models.map((m) => m.id)).toEqual(['MiniMax-M4']);
+    expect(offering('openai')!.offering).toMatchObject({ baseUrl: 'https://api.openai.com/v1', models: [{ id: 'gpt-6', name: 'GPT-6' }] });
   });
 
-  it('says a model’s context window by its way in, or by its address for a provider that names none', () => {
-    const anthropic = offering('anthropic')!.offering;
-    const model = anthropic.models[0]!;
-    expect(contextWindow({ offering: 'anthropic', baseUrl: anthropic.baseUrl, model: model.id })).toBe(model.context);
-    expect(contextWindow({ baseUrl: `${anthropic.baseUrl}/`, model: model.id })).toBe(model.context);
-    // A model the snapshot does not list, and a server on this machine, have no window the Studio knows.
-    expect(contextWindow({ offering: 'anthropic', baseUrl: anthropic.baseUrl, model: 'no-such-model' })).toBeUndefined();
-    expect(contextWindow({ offering: 'ollama', baseUrl: 'http://localhost:11434/v1', model: 'llama' })).toBeUndefined();
+  it('says why there are no models when the site cannot be asked, and does not ask again at once', async () => {
+    let asked = 0;
+    const down = (async () => {
+      asked++;
+      return new Response('busy', { status: 503 });
+    }) as unknown as typeof fetch;
+    const first = await catalogue(down);
+    expect(first.error).toMatch(/openmotion\.studio answered 503/);
+    expect(first.makers.length).toBe(overlay.makers.length);
+    expect(first.makers.every((m) => m.offerings.every((o) => o.models.length === 0))).toBe(true);
+    await catalogue(down);
+    expect(asked).toBe(1);
+  });
+
+  it('says a model’s context window by its way in', async () => {
+    await catalogue(site().get);
+    expect(contextWindow({ offering: 'anthropic', model: 'anthropic-model' })).toBe(200000);
+    expect(contextWindow({ offering: 'anthropic', model: 'no-such-model' })).toBeUndefined();
+    expect(contextWindow({ model: 'anthropic-model' })).toBeUndefined();
   });
 });

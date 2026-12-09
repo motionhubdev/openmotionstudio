@@ -1,16 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type AgentEvent, type ChatItem, type Plan, applyEvent, openQuestion, turnStart } from '../../../shared/api';
 import type { FilmInfo } from '../../../shared/preview';
-import { blocks, changeKey, changeLine, failingRun, filmChanges, outcomeOf, turnFacts, turnLine, workedFor } from '../activity';
-
-describe('how long a turn took', () => {
-  it('says seconds under a minute and minutes with seconds past it, never zero', () => {
-    expect(workedFor(0.2)).toBe('Worked for 1s');
-    expect(workedFor(59.4)).toBe('Worked for 59s');
-    expect(workedFor(59.6)).toBe('Worked for 1m 0s');
-    expect(workedFor(499)).toBe('Worked for 8m 19s');
-  });
-});
+import { blocks, changeKey, changeLine, failingRun, filmChanges, outcomeOf, sentMessages, turnFacts, turnLine } from '../activity';
 
 const tool = (id: string, name: string, summary: string, ok?: boolean): ChatItem => ({
   kind: 'tool',
@@ -23,6 +14,21 @@ const tool = (id: string, name: string, summary: string, ok?: boolean): ChatItem
 describe('a turn’s plan and the conversation’s dividers', () => {
   const plan = (revision: number, ...steps: Plan['steps']): AgentEvent => ({ type: 'plan', plan: { steps, revision } });
   const run = (events: AgentEvent[], from: ChatItem[] = []) => events.reduce(applyEvent, from);
+
+  it('keeps none of the agent’s thinking in the conversation, which is saved', () => {
+    expect(run([{ type: 'thinking', text: 'Fade the title.' }, { type: 'text', text: 'Done.' }])).toEqual([{ kind: 'assistant', text: 'Done.' }]);
+  });
+
+  it('keeps none of a suggestion in the conversation: not the call an outside agent reports, its result, or the suggestion', () => {
+    expect(
+      run([
+        { type: 'tool', id: 'n', name: 'suggest_next', summary: 'suggest_next' },
+        { type: 'tool-result', id: 'n', ok: true, text: 'Shown.' },
+        { type: 'suggestion', text: 'Make it bolder' },
+        { type: 'text', text: 'Done.' },
+      ]),
+    ).toEqual([{ kind: 'assistant', text: 'Done.' }]);
+  });
 
   it('keeps one plan for a turn, its last snapshot, where the turn first reported one', () => {
     const items = run([
@@ -238,5 +244,14 @@ describe('the question waiting for its answer', () => {
     const later = { ...asked, id: 'call-9' } as ChatItem;
     expect(openQuestion([asked, said, later])?.id).toBe('call-9');
     expect(openQuestion([tool('1', 'ask_person', 'Asking you'), said])).toBeUndefined();
+  });
+});
+
+describe('what the person sent, for the composer’s ↑ and ↓', () => {
+  it('gives their words oldest first, each once where they repeat in a row, and none of a message of marks alone', () => {
+    const user = (text: string, steered?: true): ChatItem => ({ kind: 'user', text, marks: [], ...(steered ? { steered } : {}) });
+    expect(
+      sentMessages([user('Make a film'), { kind: 'assistant', text: 'Done.' }, user(' Bolder '), user('Bolder'), user(''), user('Slower', true), user('Bolder')]),
+    ).toEqual(['Make a film', 'Bolder', 'Slower', 'Bolder']);
   });
 });

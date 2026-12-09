@@ -350,7 +350,7 @@ export interface Offering {
   billing: 'metered' | 'plan';
   protocol: Protocol;
   baseUrl: string;
-  /** Its models, its default first; empty for a server on this machine, whose own list is asked of it. */
+  /** Its models, its default first; empty for a server on this machine, whose own list is asked of it, and while openmotion.studio has not answered. */
   models: CatalogueModel[];
 }
 
@@ -374,8 +374,10 @@ export interface Providers {
   active: string | null;
   /** True where this machine has no keychain and keys are sealed with a fixed secret (Linux without a keyring). */
   weakKeyStorage: boolean;
-  /** What a provider can be made from: the catalogue's makers, in its order (ADR 0031). */
+  /** What a provider can be made from: the catalogue's makers, in its order (ADR 0031), their models from openmotion.studio. */
   catalogue: Maker[];
+  /** Why the makers have no models: openmotion.studio could not be asked (ADR 0044). */
+  catalogueError?: string;
 }
 
 /**
@@ -560,6 +562,10 @@ export type MarkerKind = 'compacted' | 'recovered' | 'switched' | 'reset';
 /** What the agent reports while it works. */
 export type AgentEvent =
   | { type: 'text'; text: string }
+  /** What the agent thinks before it answers, as it streams: shown while the turn runs, and kept nowhere. */
+  | { type: 'thinking'; text: string }
+  /** The message the agent offers the person to send next (`suggest_next`): shown in the composer, and kept nowhere. */
+  | { type: 'suggestion'; text: string }
   | { type: 'tool'; id: string; name: string; summary: string; command?: string; at?: number; ask?: Question }
   | { type: 'tool-result'; id: string; ok: boolean; text: string; image?: string }
   /** An outside agent asks leave to do something beyond its sandbox; the panel answers with answerApproval. */
@@ -615,6 +621,9 @@ export interface UsageTotals extends Tokens {
 export const turnStart = (items: readonly { kind: string; steered?: true }[]): number =>
   items.findLastIndex((item) => item.kind === 'user' && !item.steered) + 1;
 
+/** The tool through which an agent offers the person's likely next message (tools.ts). */
+export const SUGGEST_TOOL = 'suggest_next';
+
 /**
  * The conversation with one more of the agent's events in it: its words joined, each tool call and then its result,
  * a divider, and the turn's plan, whose later snapshot replaces the earlier in place.
@@ -627,6 +636,8 @@ export function applyEvent(items: ChatItem[], event: AgentEvent): ChatItem[] {
       return [...items, { kind: 'assistant', text: event.text }];
     }
     case 'tool':
+      // A suggestion is the composer's (the `suggestion` event), not a step of the work; its result finds no step.
+      if (event.name === SUGGEST_TOOL) return items;
       return [...items, { kind: 'tool', id: event.id, name: event.name, summary: event.summary, command: event.command, at: event.at, ask: event.ask }];
     case 'tool-result':
       return items.map((item) =>

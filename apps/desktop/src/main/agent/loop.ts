@@ -4,7 +4,7 @@
 // it can be sent back exactly as it was (thinking blocks included).
 
 import type Anthropic from '@anthropic-ai/sdk';
-import type { AgentEvent, Notice, Question, Tokens, TurnUsage } from '../../shared/api';
+import { type AgentEvent, type Notice, type Question, SUGGEST_TOOL, type Tokens, type TurnUsage } from '../../shared/api';
 import type { Call, MessageParam } from './model';
 import { type ToolContext, type ToolOutcome, askOf, runTool } from './tools';
 import { NO_TOKENS, addTokens, messageTokens } from '../usage';
@@ -194,6 +194,37 @@ export function summary(name: string, input: unknown): string {
   }
 }
 
+/** What answers a tool call the Studio never ran because it closed while the call waited or ran. */
+const NOT_RUN = 'Not run: the Studio closed before it ran.';
+
+/**
+ * Answers, in place, every tool call in `messages` left without its result: the assistant's message is kept before its
+ * tools run, so a Studio that closes meanwhile leaves its calls unanswered, and every provider refuses a conversation
+ * with one. The results go at the start of the user message that follows, or in one of their own.
+ */
+export function answerUnanswered(messages: MessageParam[]): void {
+  for (let at = 0; at < messages.length; at++) {
+    const message = messages[at]!;
+    if (message.role !== 'assistant' || !Array.isArray(message.content)) continue;
+    const ids = message.content.flatMap((block) => (block.type === 'tool_use' ? [block.id] : []));
+    if (!ids.length) continue;
+    const next = messages[at + 1];
+    const following = next?.role === 'user' ? (typeof next.content === 'string' ? [{ type: 'text' as const, text: next.content }] : next.content) : undefined;
+    const answered = new Set(following?.flatMap((block) => (block.type === 'tool_result' ? [block.tool_use_id] : [])));
+    const missing = ids
+      .filter((id) => !answered.has(id))
+      .map((id) => ({ type: 'tool_result' as const, tool_use_id: id, is_error: true, content: NOT_RUN }));
+    if (!missing.length) continue;
+    if (!following) {
+      messages.splice(at + 1, 0, { role: 'user', content: missing });
+      continue;
+    }
+    const results = following.filter((block) => block.type === 'tool_result');
+    const rest = following.filter((block) => block.type !== 'tool_result');
+    messages[at + 1] = { role: 'user', content: [...results, ...missing, ...rest] };
+  }
+}
+
 /**
  * Runs one turn on `messages`, which it extends in place, and says how it ended; the Studio's finishing of the turn
  * (its checkpoint, usage and end event) is the caller's. Never throws: a failure ends the turn with a notice.
@@ -212,6 +243,7 @@ export async function runTurn(
   const tools: ToolContext = { ...turn.tools, plan: (plan) => emit({ type: 'plan', plan: { ...plan, revision: ++revision } }) };
   // After words that came too late for the last turn (builtin.ts), this follows another user message: the Messages API
   // combines consecutive user turns into one, and Chat Completions takes them as two.
+  answerUnanswered(messages);
   messages.push({ role: 'user', content: turn.content });
   await turn.save(messages);
   let notice: Notice | undefined;
@@ -264,8 +296,8 @@ export async function runTurn(
           results.push({ id: use.id, outcome: { ok: false, content: 'Stopped by the person.', text: 'Stopped.' } });
           continue;
         }
-        // A plan is shown as the plan it gives (`plan`), not as a step.
-        if (use.name === 'update_plan') {
+        // A plan is shown as the plan it gives (`plan`), and a suggestion in the composer (`suggestion`), not as a step.
+        if (use.name === 'update_plan' || use.name === SUGGEST_TOOL) {
           results.push({ id: use.id, outcome: await runTool(use.name, use.input, tools) });
           continue;
         }

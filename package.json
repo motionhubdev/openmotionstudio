@@ -11,7 +11,6 @@
     "test": "pnpm --filter ./apps/desktop test",
     "test:ui": "pnpm --filter ./apps/desktop test:ui",
     "templates": "pnpm --filter ./apps/desktop templates",
-    "models": "pnpm --filter ./apps/desktop models",
     "build": "pnpm --filter ./apps/desktop build",
     "package": "pnpm --filter ./apps/desktop package"
   }

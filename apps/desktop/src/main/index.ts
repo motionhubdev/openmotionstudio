@@ -14,6 +14,7 @@ import { startFilm } from './film/film';
 import { openExample } from './examples';
 import { OMS_EXTENSION, filmFileQueue, filmFilesIn, takeProject } from './oms-file';
 import { createInWorkspace, duplicateProject, filmName, forgetProject, inLibrary, openProject, projectAt, projectLibrary, rememberProject, renameProject } from './project';
+import { askCatalogue } from './models/catalogue';
 import { providers, studioTranslator } from './providers';
 import { answerNextSave, createWorkspace, ffmpegPath, saveAgent, type WorkspaceHost } from './workspace';
 import { addReferences, findReference, referenceList } from './references';
@@ -598,6 +599,8 @@ if (!primary) {
     const installs = new PluginInstalls(pluginDir, join(app.getPath('userData'), 'plugins'), log);
     installs.start();
     useInstalls(installs);
+    // The catalogue's models, asked of openmotion.studio now so Settings has them (ADR 0044); a failure is said there.
+    void askCatalogue();
     // Anonymous usage statistics (ADR 0025): a packaged build alone, and only while the person shares them.
     useStatistics({
       enabled: async () => app.isPackaged && (await providers().preferences()).shareUsageStatistics !== false,

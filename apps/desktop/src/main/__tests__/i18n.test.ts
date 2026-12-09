@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { translate, translateSystem } from '../../shared/i18n';
 import { zh } from '../../shared/translations';
-import { tokenParts, workedFor, turnLine, changeLine } from '../../renderer/src/activity';
+import { tokenParts, turnLine, changeLine } from '../../renderer/src/activity';
 
 const tr = (text: string, values?: Record<string, unknown>) => translate(text, true, values);
 describe('Chinese interface', () => {
@@ -20,8 +20,6 @@ describe('Chinese interface', () => {
     expect(translateSystem('Claude Code started a new session; it was given the film, the latest request and the plan.', true)).toBe('Claude Code 开启了新的会话，并已获得影片、最近的请求和计划。');
   });
   it('localizes numeric activity without changing English output', () => {
-    expect(workedFor(72, tr)).toBe('耗时 1 分 12 秒');
-    expect(workedFor(72)).toBe('Worked for 1m 12s');
     expect(tokenParts({ input: 12, output: 3, cacheRead: 0, cacheWrite: 0, reasoning: 0, calls: 2 }, tr)).toBe('模型调用 2 次 · 输入 12 · 输出 3');
     expect(turnLine([{kind: 'tool', id: '1', name: 'read_file', summary: 'Reading English.tsx'}], tr)).toBe('读取 1 个文件');
     expect(changeLine([{change: 'added', ref: {kind: 'scene', label: 'English', scene: 'scene'}}], tr)).toBe('+1 场景');
@@ -34,7 +32,7 @@ describe('Chinese interface', () => {
   });
   it('keeps static interface labels and help behind the translation boundary', () => {
     const root = fileURLToPath(new URL('../../renderer/src/', import.meta.url));
-    const technical = new Set(['OpenMotionStudio', 'OpenMotionStudio /', 'OpenMotion', 'Studio', 'media/', 'MOTION.md', 'motionhub', 'H.264 ·', 'C', 'eastasia']);
+    const technical = new Set(['OpenMotionStudio', 'OpenMotionStudio /', 'OpenMotion', 'Studio', 'media/', 'MOTION.md', 'motionhub', 'H.264 ·', 'C', 'Tab', 'eastasia']);
     const missing: string[] = [];
     for (const name of readdirSync(root).filter(name => name.endsWith('.tsx'))) {
       const source = ts.createSourceFile(name, readFileSync(root + name, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);

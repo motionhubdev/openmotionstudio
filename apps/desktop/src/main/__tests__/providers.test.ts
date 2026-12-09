@@ -17,6 +17,20 @@ vi.mock('electron', () => ({
 vi.mock('../mcp-stdio', () => ({ findRuntime: async (runtime: string) => (runtime === 'npx' ? { command: '/usr/bin/node', prefix: ['/usr/lib/node_modules/npm/bin/npx-cli.js'] } : null) }));
 
 const { ProviderStore } = await import('../providers');
+const { forgetCatalogue } = await import('../models/catalogue');
+
+/** openmotion.studio as the catalogue asks it (ADR 0044): Kimi's plan and DeepSeek with a model each, the rest with none. */
+const SITE: Record<string, { baseUrl: string; protocol: string; models: { id: string; name: string }[] }> = {
+  'kimi-code-plan-cn': { baseUrl: 'https://api.kimi.com/coding/v1', protocol: 'openai', models: [{ id: 'kimi-for-coding', name: 'Kimi For Coding' }] },
+  deepseek: { baseUrl: 'https://api.deepseek.com', protocol: 'openai', models: [{ id: 'deepseek-flash', name: 'DeepSeek Flash' }] },
+};
+let siteDown = false;
+const site = vi.fn(async (url: string) => {
+  if (siteDown) throw new Error('fetch failed');
+  const ids = new URL(url).searchParams.get('ways')!.split(',');
+  const ways = Object.fromEntries(ids.map((id) => [id, SITE[id] ?? { baseUrl: `https://${id}.example.com`, protocol: 'openai', models: [] }]));
+  return new Response(JSON.stringify({ ways, missing: [] }));
+});
 
 const KEY = 'sk-ant-secret-0123456789';
 const WIRE = { protocol: 'anthropic' as const };
@@ -24,9 +38,13 @@ let dir: string;
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'oms-providers-'));
+  siteDown = false;
+  vi.stubGlobal('fetch', site);
 });
 
 afterEach(async () => {
+  forgetCatalogue();
+  vi.unstubAllGlobals();
   await rm(dir, { recursive: true, force: true });
 });
 
@@ -64,7 +82,7 @@ describe('ProviderStore', () => {
 
   it('keeps the key sealed, out of the settings and out of what the renderer sees', async () => {
     const store = new ProviderStore(dir);
-    const listed = await store.save({ ...WIRE, name: 'Anthropic', baseUrl: 'https://api.anthropic.com/', model: 'claude-opus-5-5', key: KEY });
+    const listed = await store.save({ ...WIRE, name: 'Anthropic', baseUrl: 'https://api.anthropic.com/', model: 'claude-opus-5-5', key: KEY }, true);
     expect(JSON.stringify(listed)).not.toContain(KEY);
     expect(listed.providers[0]).toMatchObject({ baseUrl: 'https://api.anthropic.com', hasKey: true });
     expect(listed.active).toBe(listed.providers[0]!.id);
@@ -168,10 +186,27 @@ describe('the coding agents’ settings', () => {
   });
 });
 
-describe('a provider’s mark', () => {
-  it('is its maker’s in the catalogue, by its way in or its address, and none elsewhere', async () => {
+describe('the models an ACP agent listed', () => {
+  it('keeps the last list each agent gave in settings.json, none that is empty, and reads back only whole models', async () => {
     const store = new ProviderStore(dir);
-    await store.save({ ...WIRE, name: 'My DeepSeek', protocol: 'openai', baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', key: KEY });
+    expect(await store.listedModels('kimi')).toEqual([]);
+    const models = [{ id: 'kimi-code/k3', name: 'k3', efforts: [] }, { id: 'kimi-code/k3,thinking', name: 'k3 (thinking)', efforts: [] }];
+    await store.saveListedModels('kimi', models);
+    await store.saveListedModels('kimi', []);
+    await store.saveListedModels('no-such-agent', models);
+    await store.saveAgentSettings('kimi', { model: 'kimi-code/k3', effort: '' });
+    const saved = JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'));
+    expect(saved.agentModels).toEqual({ kimi: models });
+    saved.agentModels.kimi.push({ id: 7 }, 'odd');
+    await writeFile(join(dir, 'settings.json'), JSON.stringify(saved));
+    expect(await store.listedModels('kimi')).toEqual(models);
+  });
+});
+
+describe('a provider’s mark', () => {
+  it('is its maker’s in the catalogue, by its way in, and none for one added by its address', async () => {
+    const store = new ProviderStore(dir);
+    await store.save({ ...WIRE, name: 'My DeepSeek', offering: 'deepseek', protocol: 'openai', baseUrl: '', model: 'deepseek-flash', key: KEY });
     await store.save({ ...WIRE, name: 'Elsewhere', protocol: 'openai', baseUrl: 'https://llm.example.com/v1', model: 'm', key: KEY });
     const { providers, catalogue } = await store.list();
     expect(providers.find((p) => p.name === 'My DeepSeek')!.mark).toEqual(catalogue.find((m) => m.id === 'deepseek')!.mark);
@@ -194,25 +229,48 @@ describe('a provider from the catalogue (ADR 0031)', () => {
     expect(settings.providers[0]).toEqual({ id: expect.any(String), name: 'Kimi Coding Plan', protocol: 'openai', baseUrl: 'https://api.kimi.com/coding/v1', model: 'kimi-for-coding', offering: 'kimi-code-plan-cn' });
   });
 
-  it('reads a provider saved before it by the way in at its address, its images flag ignored', async () => {
+  it('keeps a saved provider on its model when openmotion.studio is down or no longer lists it, and sets up none new then', async () => {
+    const store = new ProviderStore(dir);
+    const { providers } = await store.save({ name: 'Kimi', offering: 'kimi-code-plan-cn', protocol: 'openai', baseUrl: '', model: 'kimi-for-coding', key: KEY });
+    const id = providers[0]!.id;
+    forgetCatalogue();
+    siteDown = true;
+    const offline = await store.list();
+    expect(offline.catalogueError).toMatch(/could not get the models from openmotion\.studio: fetch failed\. Check the connection/);
+    expect(offline.providers[0]).toMatchObject({ needsModel: false, ready: true });
+    expect(await store.active()).toMatchObject({ baseUrl: 'https://api.kimi.com/coding/v1', model: 'kimi-for-coding', key: KEY });
+    // Renamed while offline, it keeps its address and model; a new one cannot be set up.
+    expect((await store.save({ id, name: 'Renamed', offering: 'kimi-code-plan-cn', protocol: 'openai', baseUrl: '', model: 'kimi-for-coding' })).providers[0]).toMatchObject({ name: 'Renamed', baseUrl: 'https://api.kimi.com/coding/v1', ready: true });
+    await expect(store.save({ name: 'K', offering: 'kimi-code-plan-cn', protocol: 'openai', baseUrl: '', model: 'kimi-for-coding', key: KEY })).rejects.toThrow("could not get Kimi's models");
+    // Back online with the model gone from the list, it still runs on it.
+    forgetCatalogue();
+    siteDown = false;
+    const before = SITE['kimi-code-plan-cn']!.models;
+    SITE['kimi-code-plan-cn']!.models = [{ id: 'kimi-k4', name: 'Kimi K4' }];
+    try {
+      expect((await store.list()).providers[0]).toMatchObject({ needsModel: false, ready: true });
+    } finally {
+      SITE['kimi-code-plan-cn']!.models = before;
+    }
+  });
+
+  it('reads a provider saved before it as one added by its address, its images flag ignored', async () => {
     await writeFile(
       join(dir, 'settings.json'),
       JSON.stringify({
         providers: [
-          { id: 'a', name: 'Kimi', protocol: 'openai', baseUrl: 'https://api.moonshot.cn/v1', model: 'kimi-k3.1-pro', images: false },
-          { id: 'b', name: 'Old Kimi', protocol: 'openai', baseUrl: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k', images: true },
-          { id: 'c', name: 'Mine', protocol: 'openai', baseUrl: 'https://llm.example.com/v1', model: 'm', images: true },
+          { id: 'a', name: 'Kimi', protocol: 'openai', baseUrl: 'https://api.moonshot.cn/v1', model: 'kimi-k3.1-pro', images: true },
+          { id: 'b', name: 'Mine', protocol: 'openai', baseUrl: 'https://llm.example.com/v1', model: 'm', images: true, pictureChecked: true },
         ],
-        active: 'b',
+        active: 'a',
       }),
     );
-    await writeFile(join(dir, 'keys.json'), JSON.stringify({ a: 'x', b: 'x', c: 'x' }));
+    await writeFile(join(dir, 'keys.json'), JSON.stringify({ a: 'x', b: 'x' }));
     const store = new ProviderStore(dir);
     const { providers } = await store.list();
-    expect(providers.map((p) => [p.id, p.needsModel, p.ready])).toEqual([
-      ['a', false, true],
-      ['b', true, false],
-      ['c', true, false],
+    expect(providers.map((p) => [p.id, p.needsModel, p.ready, p.mark])).toEqual([
+      ['a', true, false, null],
+      ['b', false, true, null],
     ]);
     expect(providers[0]).not.toHaveProperty('images');
     await expect(store.active()).rejects.toThrow('needs a model that reads images');
