@@ -72,7 +72,9 @@ Slices 1 to 5, in `main/mcp.ts`, `main/mcp-stdio.ts`, `main/mcp-oauth.ts`, `agen
 - **The built-in agent** is offered `<id>__<tool>` beside its own tools on every turn, with "(From X, an MCP server the
   person added.)" after the description. A result's text passes, cut at 100 000 characters.
 - **Outside agents** reach `/mcp/<secret>/<id>` on the loopback server: Claude Code by `--mcp-config` with
-  `mcp__<id>` allowed, Codex by `sessionConfig` with `tool_timeout_sec` 660 and its elicitation accepted, ACP by
+  `mcp__<id>` allowed, Codex by `sessionConfig` as `open_motion_studio_<id>` with `tool_timeout_sec` 660 and its
+  elicitation accepted (never as `<id>`: Codex lays a session's server over the person's own of that name, and refuses
+  a URL over their command), ACP by
   `mcpServers` with `permissionFor` allowing a relayed tool (never a command or an edit by that name). A call from a
   client that accepts an event stream is answered as one, progress relayed with the caller's token and a keepalive
   every 15 s; a cancellation reaches only the call it names on its own path.

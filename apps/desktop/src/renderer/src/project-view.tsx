@@ -554,7 +554,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     const service = providers?.providers.find((p) => p.id === id);
     if (!service) return;
     try {
-      if (service.model !== model) onProviders(await window.studio.saveProvider({ ...fromView(service, providers?.catalogue ?? []), model }));
+      if (service.model !== model) onProviders(await window.studio.saveProvider({ ...fromView(service), model }));
       if (providers?.active !== id) onProviders(await window.studio.activateProvider(id));
       if (agents?.current !== 'built-in') await useAgent('built-in');
     } catch (e) {

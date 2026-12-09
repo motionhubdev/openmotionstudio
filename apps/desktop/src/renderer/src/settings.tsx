@@ -350,8 +350,10 @@ function AgentSettingsFields({
           </label>
         </>
       )}
-      {harness.protocol === 'acp' && !models?.length && !error && (
-        <p className="hint wide">{tr("{0} lists its models once a project has talked to it.", { 0: harness.name })}</p>
+      {harness.protocol === 'acp' && !models && !error && (
+        <p className="hint wide">
+          <Loader size={12} className="spin" /> {tr('Asking it for its models…')}
+        </p>
       )}
       {error && <p className="hint wide"><SystemMessage text={error} error /></p>}
     </div>
@@ -1731,7 +1733,7 @@ export function Settings({
     const chosen = providers.catalogue.find((m) => m.id === id) ?? providers.catalogue[0];
     return chosen?.offerings[0] ? fromWay(chosen, chosen.offerings[0], chinese) : BY_ADDRESS;
   };
-  const [form, setForm] = useState<ProviderInput>(maker ? newForm(maker) : first ? fromView(first, providers.catalogue) : newForm());
+  const [form, setForm] = useState<ProviderInput>(maker ? newForm(maker) : first ? fromView(first) : newForm());
   const [error, setError] = useState<string | null>(null);
   const [test, setTest] = useState<ProviderTest | 'testing' | null>(null);
 
@@ -1767,14 +1769,14 @@ export function Settings({
     const next = await run(() => window.studio.saveProvider(form));
     // a new provider is the one id that was not there before; keep it selected, its key now stored
     const saved = next?.providers.find((p) => (form.id ? p.id === form.id : !before.has(p.id)));
-    if (saved) { setForm(fromView(saved, providers.catalogue)); markSaved(); }
+    if (saved) { setForm(fromView(saved)); markSaved(); }
   }
 
   async function remove(id: string) {
     const next = await run(() => window.studio.removeProvider(id));
     if (next) {
       const other = next.providers.find((p) => p.id === next.active) ?? next.providers[0];
-      select(other ? fromView(other, providers.catalogue) : newForm());
+      select(other ? fromView(other) : newForm());
       setOpened(false);
     }
   }
@@ -1824,7 +1826,7 @@ export function Settings({
 
   function discardAndContinue(target: HTMLElement) {
     const saved = providers.providers.find((p) => p.id === form.id);
-    setForm(saved ? fromView(saved, providers.catalogue) : newForm());
+    setForm(saved ? fromView(saved) : newForm());
     setReload((n) => n + 1);
     continueNavigation(target);
   }
@@ -1834,7 +1836,7 @@ export function Settings({
     setReload((n) => n + 1);
     setNotice(null);
     const current = providers.providers.find((p) => p.id === form.id);
-    if (current) setForm(fromView(current, providers.catalogue));
+    if (current) setForm(fromView(current));
   }
 
   return (
@@ -1971,7 +1973,7 @@ export function Settings({
               }
               const stored = 'provider' in to ? providers.providers.find((p) => p.id === to.provider) : undefined;
               open('models');
-              select(stored ? fromView(stored, providers.catalogue) : newForm('maker' in to ? to.maker : undefined));
+              select(stored ? fromView(stored) : newForm('maker' in to ? to.maker : undefined));
               setOpened(true);
             }}
             onChanged={() => { setReload((n) => n + 1); void window.studio.providers().then(onChange, () => {}); }} />
@@ -1984,7 +1986,7 @@ export function Settings({
           <ul>
             {providers.providers.map((p) => (
               <li key={p.id}>
-                <button type="button" className="provider-row" data-provider={p.id} onClick={() => { select(fromView(p, providers.catalogue)); setOpened(true); }}>
+                <button type="button" className="provider-row" data-provider={p.id} onClick={() => { select(fromView(p)); setOpened(true); }}>
                   <ServiceMark mark={p.mark} name={p.name} className="avatar" />
                   <span className="who">
                     <strong>{p.name}</strong>
@@ -2130,7 +2132,7 @@ export function Settings({
             />
           )}
           {!form.id && current && <WayChoice maker={current.maker} way={current.way} onWay={(way) => select({ ...fromWay(current.maker, way, chinese), key: form.key })} />}
-          <ServiceFields key={form.id ?? form.offering ?? 'address'} form={form} edit={edit} stored={stored} maker={current?.maker ?? null} way={current?.way ?? null} />
+          <ServiceFields key={form.id ?? form.offering ?? 'address'} form={form} edit={edit} stored={stored} maker={current?.maker ?? null} way={current?.way ?? null} catalogueError={providers.catalogueError} />
 
           {test && test !== 'testing' && (
             <Toast tone={test.ok ? 'info' : 'error'} duration={test.ok ? 6000 : undefined} onClose={() => setTest(null)}>

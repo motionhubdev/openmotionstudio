@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { AgentEvent, Approval, ApprovalAnswer } from '../../../shared/api';
 import { NO_TOKENS } from '../../usage';
 import { projectPath } from '../tools';
-import { AcpAdapter, AcpAgent, type AcpReading, agentCommand, agentFiles, choosingOf, permissionFor, relayedTool, shownPath, showWaiting, studioTool, translateAcp } from '../acp';
+import { AcpAdapter, AcpAgent, type AcpReading, agentCommand, agentFiles, choosingOf, listAcpModels, permissionFor, relayedTool, shownPath, showWaiting, studioTool, translateAcp } from '../acp';
 import type { Place } from '../codex';
 import { trustedFolder } from '../harness';
 import { agentPlugin } from '../../plugins/registry';
@@ -111,7 +111,7 @@ describe('an ACP session’s models', () => {
 describe('an ACP agent’s updates as the panel’s events', () => {
   it('reads words, thoughts, a Studio tool and its result', () => {
     const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), plans: 0 };
-    expect(translateAcp({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'hm' } }, reading)).toEqual([]);
+    expect(translateAcp({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'hm' } }, reading)).toEqual([{ type: 'thinking', text: 'hm' }]);
     expect(translateAcp({ sessionUpdate: 'tool_call', toolCallId: 't', title: 'check', kind: 'other', rawInput: {} }, reading)).toEqual([
       { type: 'tool', id: 't', name: 'check', summary: expect.any(String), at: undefined },
     ]);
@@ -344,6 +344,7 @@ describe('an ACP agent through recorded transcripts', () => {
     await start();
     const { result, events, asked, sent, expected } = await replay('plain-turn');
     expect(events).toEqual([
+      { type: 'thinking', text: 'The title should fade in.' },
       { type: 'text', text: "I'll read " },
       { type: 'text', text: 'the film first.' },
       { type: 'tool', id: 'call_1', name: 'read_file', summary: 'Reading film.tsx', at: undefined },
@@ -629,5 +630,25 @@ describe('the file service an ACP agent writes and reads through', () => {
     await expect(readFile(join(elsewhere, 'x.tsx'), 'utf8')).rejects.toThrow();
     await files().write(join(dir, 'film.tsx'), 'ok');
     expect(await files().read(join(dir, 'film.tsx'))).toBe('ok');
+  });
+});
+
+describe('the models an ACP agent offers, before any project has talked to it', () => {
+  it('opens a session for them alone, with no server, prompt or model chosen, and ends the agent', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'oms-acp-models-'));
+    const log = join(dir, 'sent.log');
+    await writeFile(log, '');
+    process.env.FAKE_ACP_LOG = log;
+    try {
+      const models = await listAcpModels(kimi(), { command: process.execPath, prefix: [join(__dirname, 'fixtures', 'fake-acp.mjs')] }, dir, '0.0.0');
+      expect(models.map((m) => m.id)).toEqual(['m-1', 'm-1,thinking']);
+      const sent = readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as { method?: string; params?: { mcpServers?: unknown } });
+      // Kimi CLI keeps a model chosen in a session as its own default, so none is chosen here.
+      expect(sent.flatMap((m) => (m.method ? [m.method] : []))).toEqual(['initialize', 'session/new']);
+      expect(sent[1]!.params!.mcpServers).toEqual([]);
+    } finally {
+      delete process.env.FAKE_ACP_LOG;
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

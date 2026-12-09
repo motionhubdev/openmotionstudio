@@ -3,6 +3,56 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-08 — A model service's models come from openmotion.studio
+
+- **What:** Models → Add lists each service's models as openmotion.studio has them, read live from models.dev, instead of the list the release was built with: MiniMax now offers MiniMax-M4 on every way in, Token Plan included, and chooses it by default for a new service. The makers, their regions and plans still ship with the app. When the site cannot be reached, the model select says so, and a new catalogue service waits until it can; a service you already saved keeps running on its model.
+- **Why:** A model released after a release was missing until the next one: MiniMax-M4 came out a day after the list was taken, so the MiniMax Token Plan offered only MiniMax-M3.1-Flash.
+- **Breaking:** A service saved before 2026-12-02 (one that names no way in) is no longer matched to the catalogue by its address: it shows "Pick a model that reads images" until you pick it again from the catalogue, or save it once by its address so it answers the picture test. Setting up a new catalogue service needs the network.
+- **Upgrade:** Nothing for services saved since 2026-12-02. For an older one, open it in Settings → Models and pick its service and model again. Nothing about you is sent to openmotion.studio: only the list of services asked for.
+- **Refs:** `docs/adr/0044-a-model-services-models-come-from-openmotion-studio.md`, `docs/tech/model-services.md`, `apps/desktop/src/main/models/catalogue.ts`, `apps/desktop/src/main/providers.ts`, `motionhubdev/openmotionstudio-web` `site/worker.js`
+
+## 2026-12-08 — Every model of an ACP agent, from the first time you open its menu
+
+- **What:** The model menu of an ACP agent (Kimi Code, Antigravity) lists all of its models from the start, not only its default until a project has sent it a message. The first time, the Studio opens a session in your home folder just to ask the agent for its models; after that, the list its last session gave is kept, and so survives a restart.
+- **Why:** An ACP agent lists its models only in a session, and the Studio forgot the list when it closed, so Kimi Code offered only "Kimi Code's default" until the first message.
+- **Breaking:** None.
+- **Upgrade:** Nothing. `settings.json` in the app's data folder gains `agentModels`, which earlier versions ignore.
+- **Refs:** `apps/desktop/src/main/agent/acp.ts` (`listAcpModels`), `apps/desktop/src/main/providers.ts`, `docs/tech/architecture.md`
+
+## 2026-12-08 — The composer recalls what you sent and offers the agent's next step
+
+- **What:** In the assistant's message box, ↑ goes back through the messages you sent in this conversation and ↓ comes forward again to what you were writing. At the end of a turn the agent offers the message you would likely send next (a new Studio tool, `suggest_next`, which every agent reaches); it shows in the empty box, and Tab or → puts it there for you to read and send, while Escape sets it aside.
+- **Why:** Sending a message again, or the obvious next one, meant typing it out.
+- **Breaking:** None.
+- **Upgrade:** Nothing. The suggestion is kept nowhere: it is gone after a restart.
+- **Refs:** `apps/desktop/src/main/agent/tools.ts`, `apps/desktop/src/renderer/src/assistant.tsx`, `plugins/skill/film/SKILL.md`
+
+## 2026-12-08 — A quieter turn in the assistant
+
+- **What:** While a turn runs, the assistant ends in one line of what the agent is doing, not an empty framed box, led by a new busy mark in place of the spinning loader, in the colour of its words: three dots hop, gather into one that turns from a circle to the Studio's eased square and back, and part again. A finished turn ends in a footer line under a hairline: a green tick, cross or square, how it went, its tokens, and Copy and Go back to before this as small buttons at its right, without the coloured edge and filled card; it no longer says how long the turn worked. What the agent said between its steps shows as it wrote it (`*…*` in italics, not with its asterisks), lined up with the steps. A Markdown heading in the agent's answer sits close to what follows it instead of a wide gap.
+- **Why:** The progress and end cards read as heavy boxes, the agent's Markdown between steps showed raw, and a `###` heading kept the browser's own margin under it.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/assistant.tsx`, `apps/desktop/src/renderer/src/styles.css`, `docs/design.md`.
+
+## 2026-12-08 — Codex starts when your own Codex has an MCP server the Studio relays
+
+- **What:** Codex now gets each MCP server the Studio relays under a name of the Studio's own (`open_motion_studio_<id>`), with your own Codex server of the same name switched off for the session.
+- **Why:** With MCP for Blender in both the Studio and your own `~/.codex/config.toml`, Codex refused to start a turn: `failed to load configuration: url is not supported for stdio in mcp_servers.blender`. It laid the Studio's server over yours of the same name.
+- **Breaking:** None. Your `~/.codex/config.toml` is not changed.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/agent/codex.ts`, `docs/tech/mcp-servers.md`.
+
+## 2026-12-08 — See an ACP agent think, and switch agents without waiting on checks
+
+- **What:**
+  - While Kimi Code, Antigravity or Gemini CLI thinks, the progress card under "Thinking" shows its newest thoughts as they stream, until it answers or calls a tool. Thoughts are shown only while the turn runs and are not saved with the conversation.
+  - Sending a message to your own coding agent no longer asks it its version first every time, and switching agents or an agent's model no longer checks every installed agent again. The Studio goes by its last check, done when a project opens or Models closes. Asking Kimi Code its version takes over a second on Windows; switching agents did it twice.
+- **Why:** A turn on a thinking model showed nothing but "Thinking" for half a minute, and switching agents or models took seconds.
+- **Breaking:** None.
+- **Upgrade:** Nothing. An agent installed or updated while the Studio runs is found the next time a project opens or Models closes, or at the next message if it was missing.
+- **Refs:** `apps/desktop/src/main/agent/acp.ts`, `apps/desktop/src/main/workspace.ts`, `apps/desktop/src/renderer/src/assistant.tsx`, `docs/design.md`.
+
 ## 2026-12-08 — Claude Code reads the film skill from a file
 
 - **What:** The Studio gives Claude Code the film skill, with your project's `AGENTS.md`, as a file it writes to `.oms/claude-skill.md` before each start, instead of as text on its command line. A long skill or `AGENTS.md` no longer risks Windows' command-line limit of 32,767 characters.

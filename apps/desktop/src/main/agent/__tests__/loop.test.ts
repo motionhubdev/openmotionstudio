@@ -251,6 +251,30 @@ describe('update_plan', () => {
   });
 });
 
+describe('suggest_next', () => {
+  it('offers the person one line of the agent’s, answers without a step of its own, and refuses an empty one', async () => {
+    const { events, messages, turn } = setup([
+      reply([use('n1', 'suggest_next', { text: '  Make the title\n bigger ' })], 'tool_use'),
+      reply([use('n2', 'suggest_next', { text: ' ' })], 'tool_use'),
+      reply([say('Done.')]),
+    ]);
+    const suggest = vi.fn();
+    turn.tools.suggest = suggest;
+    await runTurn(turn, String);
+    expect(suggest.mock.calls).toEqual([['Make the title bigger']]);
+    expect(messages[2]!.content).toEqual([
+      { type: 'tool_result', tool_use_id: 'n1', content: "The suggestion is in the person's message box. End with your short reply." },
+    ]);
+    expect((messages[4]!.content as { is_error?: boolean }[])[0]!.is_error).toBe(true);
+    expect(events.filter((e) => e.type === 'tool')).toEqual([]);
+  });
+
+  it('is refused where no composer shows it', async () => {
+    const { runTool } = await import('../tools');
+    expect(await runTool('suggest_next', { text: 'Export it' }, setup([]).turn.tools)).toMatchObject({ ok: false, text: 'Suggestions are not shown here.' });
+  });
+});
+
 describe('pruneStills', () => {
   const picture = (data: string) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data } });
   /** A conversation of `count` stills, one a step, then the person's own picture with their words. */

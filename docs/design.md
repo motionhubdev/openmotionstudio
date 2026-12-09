@@ -276,21 +276,27 @@ window, a window hidden, minimised or closed; going to another application does 
 - **Assistant** (`assistant.tsx`, `activity.ts`): the person's words in a bubble, the agent's as Markdown (`markdown.tsx`:
   drawn as React elements, never as HTML). A turn's work is one framed block: one muted line at 11 px ("How it got
   there · read 2 files · edited 1 file · checked twice · 1 failed", or "Now: …" with a spinner while it runs), red only
-  when its last call failed, and its steps under it: each tool call (files named in the project) and, in italics, what
-  the agent said between them. It is open while the turn runs and folds when it ends, unless the person opened or folded
-  it. What the agent said after its last call is its answer, under the block. Stills sit under the work as one row of
+  when its last call failed, and its steps under it, below a hairline and aligned with the line's mark and words: each
+  tool call (files named in the project) and, as Markdown at 12 px, what the agent said between them. It is open while
+  the turn runs and folds when it ends, unless the person opened or folded it. What the agent said after its last call is its answer, under the block. Stills sit under the work as one row of
   four small thumbnails; more than four show three and a count of the rest, which opens them all (and Fewer folds them
   again); clicking one seeks the stage to its moment and opens it large on a dimmed ground (Esc closes). The last three
-  turns are drawn whole; earlier ones wait behind "Show N earlier turns". A turn's end is a paper card with an edge
-  green for done, `--bad` for failed and muted for stopped: one line (Done, Stopped or Failed; its time and tokens, the
-  parts on hover; the files it changed; its last check's result; the film's new length), what changed as small pills
-  (a removed one struck through), and Go back to before this (the last turn's) and Copy (its answer); for turns run
-  while the project is open. While a turn runs, the progress card shows the agent's plan when it reported one (a sheet
+  turns are drawn whole; earlier ones wait behind "Show N earlier turns". A turn's end is its footer, unframed under a
+  hairline: one line (a mark, a green tick for done, a `--bad` cross for failed, a muted square for stopped, the only
+  colour; Done, Stopped or Failed; its tokens, the parts on hover; the files it changed; its last check's
+  result; the film's new length) with Go back to before this (the last turn's) and Copy (its answer) as quiet buttons
+  at its right, and what changed under it as small pills (a removed one struck through); for turns run while the
+  project is open. While a turn runs, the conversation ends unframed in the agent's plan when it reported one (a sheet
   card: "The plan", how many steps are done in mono, the goal, and each step with its mark: a green tick done, a
   cobalt ring under way and in ink at 500, a hollow ring to do, `--bad` with a warning blocked, a dash and struck
-  through skipped), a later plan replacing it whole; then what the agent is doing, from what it last reported (Writing
-  while its words stream, the summary of the call under way, else the plan's step under way, else Thinking) and the
-  clock; and Send is a red Stop. When the turn ends its plan folds into the turn as a framed line like its work
+  through skipped), a later plan replacing it whole; then one line of what the agent is doing, the busy mark before
+  it (three dots in the colour of the words beside them hop in a wave, gather into the middle one, which turns from a circle to the eased square and
+  back, and part again, every move slow, fast, slow, 3.6 s a round; three still dots under reduced motion; the same mark
+  on the work's line and on a step under way), from what
+  it last reported (Writing while its words stream, the summary of the call under way, else the plan's
+  step under way, else Thinking) and the clock at its right; hung under it by a hairline, while an agent that streams
+  its thoughts (an ACP agent) is thinking, its newest five lines in muted italics, the oldest fading once they are
+  clipped, gone once it speaks or calls a tool and kept nowhere; and Send is a red Stop. When the turn ends its plan folds into the turn as a framed line like its work
   ("The plan · goal · 2 of 4 done", the steps behind it), and a turn without one shows no checklist. A divider (a
   context compacted, a session recovered, an agent switched, a reset) is a hairline across the log with what the
   person was told in muted 11 px in its middle. A question the agent asks with
@@ -308,7 +314,10 @@ window, a window hidden, minimised or closed; going to another application does 
   dashed outline; with an agent that takes words mid-turn (the built-in agent, Claude Code), Enter adds a message of
   words to the turn instead, as a bubble in the conversation where it was sent, inside the turn it joins: the turn's plan card keeps updating in place. Items the last turn changed are ringed in green in the outline and the timeline for four seconds, and
   the stage says the agent is working in a dark pill over its top left. The composer grows with its text up to 180px; Enter
-  sends, Shift+Enter breaks the line, + and @ at its start (+ opens, upward, Import files…, From the assets and From
+  sends, Shift+Enter breaks the line, ↑ on its first line goes back through the messages of the conversation the
+  person sent and ↓ on its last comes forward to what they were writing; when a turn ends with the agent's
+  `suggest_next`, the empty composer shows it as its placeholder in `--muted` with a Tab key at its right, and Tab or →
+  takes it in to be read and sent (Escape sets it aside; it is kept nowhere and goes with the next turn); + and @ at its start (+ opens, upward, Import files…, From the assets and From
   the motion library, each with a line saying what it does), and at its end its agent as a quiet chip and Send (or
   Stop): what the message goes to sits beside the button that sends it. The assistant's head is hide, then the context
   meter (a 36 px bar, muted, `--accent` from four fifths full, and the tokens used over the model's window in mono; the

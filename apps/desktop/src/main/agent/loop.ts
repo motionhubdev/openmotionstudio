@@ -4,7 +4,7 @@
 // it can be sent back exactly as it was (thinking blocks included).
 
 import type Anthropic from '@anthropic-ai/sdk';
-import type { AgentEvent, Notice, Question, Tokens, TurnUsage } from '../../shared/api';
+import { type AgentEvent, type Notice, type Question, SUGGEST_TOOL, type Tokens, type TurnUsage } from '../../shared/api';
 import type { Call, MessageParam } from './model';
 import { type ToolContext, type ToolOutcome, askOf, runTool } from './tools';
 import { NO_TOKENS, addTokens, messageTokens } from '../usage';
@@ -264,8 +264,8 @@ export async function runTurn(
           results.push({ id: use.id, outcome: { ok: false, content: 'Stopped by the person.', text: 'Stopped.' } });
           continue;
         }
-        // A plan is shown as the plan it gives (`plan`), not as a step.
-        if (use.name === 'update_plan') {
+        // A plan is shown as the plan it gives (`plan`), and a suggestion in the composer (`suggestion`), not as a step.
+        if (use.name === 'update_plan' || use.name === SUGGEST_TOOL) {
           results.push({ id: use.id, outcome: await runTool(use.name, use.input, tools) });
           continue;
         }

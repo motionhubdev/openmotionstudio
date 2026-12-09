@@ -111,14 +111,22 @@ export async function signInCodex(server: AppServer, open: (url: string) => void
  * and then for a slow tool, so it is given the Studio's own limit rather than Codex's.
  */
 export function sessionConfig(own: string[], studioUrl: string, relayed: string[] = []): Record<string, unknown> {
+  const names = relayed.map(relayName);
   return {
     mcp_servers: {
-      ...Object.fromEntries(own.filter((name) => name !== STUDIO_SERVER && !relayed.includes(name)).map((name) => [name, { enabled: false }])),
+      ...Object.fromEntries(own.filter((name) => name !== STUDIO_SERVER && !names.includes(name)).map((name) => [name, { enabled: false }])),
       [STUDIO_SERVER]: { url: studioUrl, enabled: true },
-      ...Object.fromEntries(relayed.map((id) => [id, { url: `${studioUrl}/${id}`, enabled: true, tool_timeout_sec: RELAYED_TIMEOUT_S }])),
+      ...Object.fromEntries(relayed.map((id) => [relayName(id), { url: `${studioUrl}/${id}`, enabled: true, tool_timeout_sec: RELAYED_TIMEOUT_S }])),
     },
   };
 }
+
+/**
+ * The name a relayed server has in a Codex session: under the Studio's own, never the person's server's id. Codex lays
+ * a session's servers over the person's of the same name, and a URL over their own command is a configuration it
+ * refuses to load (`url is not supported for stdio`).
+ */
+export const relayName = (id: string): string => `${STUDIO_SERVER}_${id}`;
 
 /**
  * The project's thread: the one it had, resumed, else a new one; either way with the film's skill as its developer
@@ -271,7 +279,10 @@ export function translate(method: string, params: Params, reading: Reading): Age
           const ask = question(tool, item.arguments);
           return [{ type: 'tool', id: item.id, name: tool, summary: summary(tool, item.arguments), at: moment(tool, item.arguments), ...(ask ? { ask } : {}) }];
         }
-        return [{ type: 'tool', id: item.id, name: tool, summary: `${String(item.server)}: ${tool}` }];
+        // A relayed server by its own id, as the person added it.
+        const named = String(item.server);
+        const server = named.startsWith(relayName('')) ? named.slice(relayName('').length) : named;
+        return [{ type: 'tool', id: item.id, name: tool, summary: `${server}: ${tool}` }];
       }
       case 'webSearch':
         return [{ type: 'tool', id: item.id, name: 'web_search', summary: 'Searching the web' }];
@@ -345,7 +356,7 @@ export function approvalFor(
     case 'mcpServer/elicitation/request': {
       // Codex asks before each MCP tool call; the Studio's own tools need no one's leave, and a relayed server's call is
       // put to the person by the Studio as it runs. Any other server's is declined.
-      const ours = params.serverName === STUDIO_SERVER || relayed.includes(String(params.serverName));
+      const ours = params.serverName === STUDIO_SERVER || relayed.map(relayName).includes(String(params.serverName));
       return { answer: { action: ours ? 'accept' : 'decline', content: ours ? {} : null, _meta: null } };
     }
     case 'item/commandExecution/requestApproval':

@@ -38,7 +38,7 @@ import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
 import { AgentProblem, type AgentSession, type Found, type OutsideSession, type TurnOutcome, claudeSignedIn, findAgent, recovered, withHandoff } from './agent/harness';
 import { ClaudeAdapter, claudeApproval } from './agent/claude';
-import { AcpAdapter, agentFiles } from './agent/acp';
+import { AcpAdapter, agentFiles, listAcpModels } from './agent/acp';
 import type { AgentManifest } from '../../../../plugins/sdk/plugin';
 import { BuiltInAdapter, NATIVE_SESSION } from './agent/builtin';
 import { contextWindow } from './models/catalogue';
@@ -334,8 +334,29 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   let codexSignedInAt = 0;
   /** The models Codex offers, asked once while the app runs: its catalogue changes with Codex, not with the project. */
   let codexListed: AgentModel[] | null = null;
-  /** The models each ACP agent offered in its last session, by its id: an agent lists them only in a session. */
-  const acpListed = new Map<string, AgentModel[]>();
+  /** An ACP agent's models being asked of a session opened for them alone, by its id: one asking at a time. */
+  const acpListing = new Map<string, Promise<AgentModel[]>>();
+
+  /**
+   * An ACP agent's models: those it listed in its last session (kept in settings.json, since it lists them only in a
+   * session), else those of a session opened for them alone in the home folder, as Codex's are asked.
+   */
+  async function acpModels(plugin: AgentManifest): Promise<AgentModel[]> {
+    const kept = await providers().listedModels(plugin.id);
+    if (kept.length) return kept;
+    let listing = acpListing.get(plugin.id);
+    if (!listing) {
+      listing = (async () => {
+        const found = await foundAgent(plugin);
+        if (found.state !== 'found') throw new Error(`${plugin.name} is not ready: Models says what it needs first.`);
+        const models = await listAcpModels(plugin, found, app.getPath('home'), app.getVersion());
+        await providers().saveListedModels(plugin.id, models);
+        return models;
+      })().finally(() => acpListing.delete(plugin.id));
+      acpListing.set(plugin.id, listing);
+    }
+    return listing;
+  }
 
   /** An agent plugin's view, before it is checked: its name, protocol and mark. */
   const viewOf = (plugin: AgentManifest): Omit<HarnessView, 'state'> => ({ kind: plugin.id, name: plugin.name, protocol: plugin.protocol, mark: pluginMark(plugin) });
@@ -362,7 +383,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
    */
   async function harness(plugin: AgentManifest): Promise<HarnessView> {
     const view = viewOf(plugin);
-    const found = await findAgent(plugin);
+    const found = await foundAgent(plugin, true);
     if (found.state !== 'found')
       return found.state === 'old'
         ? { ...view, state: 'old', version: found.version, hint: `Update ${plugin.name} to use it here`, link: plugin.install }
@@ -378,17 +399,39 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     };
   }
 
-  let pendingChecks: Promise<HarnessView[]> | undefined;
+  /**
+   * Where each agent was last found, by its plugin's id. Asking an agent its version takes seconds (Kimi Code's over
+   * one), so a turn and a switch go by the last finding; the person's own check (`agents`) finds them again.
+   */
+  const foundAgents = new Map<string, Promise<Found>>();
+  function foundAgent(plugin: AgentManifest, again = false): Promise<Found> {
+    let found = foundAgents.get(plugin.id);
+    if (!found || again) {
+      found = findAgent(plugin);
+      foundAgents.set(plugin.id, found);
+      // A failed finding is never kept.
+      found.catch(() => foundAgents.get(plugin.id) === found && foundAgents.delete(plugin.id));
+    }
+    return found;
+  }
 
-  async function agents(): Promise<Agents> {
-    pendingChecks ??= Promise.all(
-      agentPlugins().map((plugin) =>
-        harness(plugin).catch((cause): HarnessView => ({ ...viewOf(plugin), state: 'unknown', hint: cause instanceof Error ? cause.message : String(cause) })),
-      ),
-    ).finally(() => {
-      pendingChecks = undefined;
-    });
-    const checked = await pendingChecks;
+  let pendingChecks: Promise<HarnessView[]> | undefined;
+  /** The agents as last checked, for a switch of agent or of its settings, which change nothing a check finds. */
+  let lastChecked: HarnessView[] | undefined;
+
+  /** The project's agent and every coding agent where it stands: checked again, unless `again` is false and they were. */
+  async function agents(again = true): Promise<Agents> {
+    let checked = again ? undefined : lastChecked;
+    if (!checked) {
+      pendingChecks ??= Promise.all(
+        agentPlugins().map((plugin) =>
+          harness(plugin).catch((cause): HarnessView => ({ ...viewOf(plugin), state: 'unknown', hint: cause instanceof Error ? cause.message : String(cause) })),
+        ),
+      ).finally(() => {
+        pendingChecks = undefined;
+      });
+      checked = lastChecked = await pendingChecks;
+    }
     const current = open ? (await agentOf(open)).kind : 'built-in';
     return { current, harnesses: checked, settings: await providers().agentSettings(), compact: compactable(current) };
   }
@@ -407,7 +450,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   async function readyAgent(kind: AgentKind): Promise<{ plugin: AgentManifest; found: Extract<Found, { state: 'found' }> }> {
     const plugin = agentPlugin(kind);
     if (!plugin) throw new AgentProblem('This agent is not installed in the Studio. Install it in Settings, under Plugins.', 'setup');
-    const found = await findAgent(plugin);
+    // Found before is trusted; missing or too old before is looked for again, as it may since have been installed.
+    let found = await foundAgent(plugin);
+    if (found.state !== 'found') found = await foundAgent(plugin, true);
     if (found.state === 'old') throw new AgentProblem(`${plugin.name} is too old for the Studio. Update it to go on.`, 'setup');
     if (found.state !== 'found') throw new AgentProblem(`${plugin.name} is not installed on this computer.`, 'setup');
     return { plugin, found };
@@ -447,7 +492,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         task.activity = `Voicing ${progress.done} of ${progress.of} lines`;
       }
       task.updatedAt = Date.now();
-      if (channel !== EVENTS.build && !(channel === EVENTS.agent && ['text', 'context'].includes((value as AgentEvent).type))) changed();
+      if (channel !== EVENTS.build && !(channel === EVENTS.agent && ['text', 'thinking', 'suggestion', 'context'].includes((value as AgentEvent).type))) changed();
     }
     if (host && !host.isDestroyed()) host.webContents.send(channel, value);
   }
@@ -825,6 +870,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       voiceChoices: async (kind) => voicesOf(await providers().voiceSetup(kind)),
       voiceFilm: () => voiceOpenFilm(state),
       ffmpeg: ffmpegPath,
+      // Shown in the composer while this project is open, and kept nowhere (applyEvent keeps no `suggestion`).
+      suggest: (text) => {
+        if (open === state) send(EVENTS.agent, { type: 'suggestion', text } satisfies AgentEvent);
+      },
       blenderExample: async () => {
         const taken = await takeBlenderExample(dir);
         await took((path) => taken.took.includes(path));
@@ -910,7 +959,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     if (plugin.protocol === 'claude-stream') return new ClaudeAdapter(plugin, found, dir);
     if (plugin.protocol === 'codex-app-server')
       return new CodexAdapter(found, dir, app.getVersion(), place, async (server) => codexListed ?? (codexListed = await codexModels(server)));
-    return new AcpAdapter(plugin, found, dir, app.getVersion(), agentFiles(dir, place), place, (models) => acpListed.set(plugin.id, models));
+    return new AcpAdapter(plugin, found, dir, app.getVersion(), agentFiles(dir, place), place, (models) =>
+      providers()
+        .saveListedModels(plugin.id, models)
+        .catch((error) => logFailure('agent.models.save', error, { agent: plugin.id })),
+    );
   }
 
   /**
@@ -1366,8 +1419,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const plugin = agentPlugin(kind);
       if (!plugin) throw new Error('Choose an agent.');
       if (plugin.models) return plugin.models;
-      // An ACP agent lists its models in a session: the last one's, none before the first.
-      if (plugin.protocol === 'acp') return acpListed.get(plugin.id) ?? [];
+      if (plugin.protocol === 'acp') return acpModels(plugin);
       if (codexListed) return codexListed;
       const found = await findAgent(plugin);
       if (found.state !== 'found') throw new Error(`${plugin.name} is not ready: Models says what it needs first.`);
@@ -1381,7 +1433,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.saveAgentSettings, async (_event, kind: unknown, settings: unknown) => {
       if (working) throw new Error('Finish the current turn before changing how the agent runs.');
       await providers().saveAgentSettings(kind, settings);
-      return agents();
+      return agents(false);
     });
     handle(CHANNELS.mcpServers, () => providers().mcpServers());
     // A server changed or removed is connected again with what was saved on its next use.
@@ -1422,7 +1474,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const state = requireOpen();
       if (typeof kind !== 'string' || (kind !== 'built-in' && !agentPlugin(kind))) throw new Error('Choose an agent.');
       if (working || exporting) throw new Error('Finish the current task before changing the agent.');
-      const outside = kind === 'built-in' ? undefined : (await agents()).harnesses.find((h) => h.kind === kind);
+      // As the person's last check found it, which is what the menu they chose from shows.
+      const outside = kind === 'built-in' ? undefined : (await agents(false)).harnesses.find((h) => h.kind === kind);
       if (outside && outside.state !== 'ready') throw new Error(`${outside.name} is not ready on this computer. Models says what it needs.`);
       const agent = await agentOf(state);
       if (agent.kind !== kind) {
@@ -1441,7 +1494,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         state.shellAllowed.clear();
         await saveAgent(state.project.path, state.agent);
       }
-      return agents();
+      return agents(false);
     });
     handle(CHANNELS.conversation, async () => (open ? (await agentOf(open)).items : []));
     handle(CHANNELS.resetConversation, async () => {

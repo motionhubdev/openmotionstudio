@@ -35,10 +35,10 @@
       "id": "minimax", "name": "MiniMax", "zh": "MiniMax", "plan": "Token Plan",
       "mark": { "file": "minimax.svg", "background": "#E73562" },
       "offerings": [
-        { "id": "minimax-cn", "region": "cn", "billing": "metered", "default": "MiniMax-M3" },
-        { "id": "minimax", "region": "global", "billing": "metered", "default": "MiniMax-M3" },
-        { "id": "minimax-cn-coding-plan", "region": "cn", "billing": "plan", "default": "MiniMax-M3.1-Flash" },
-        { "id": "minimax-coding-plan", "region": "global", "billing": "plan", "default": "MiniMax-M3.1-Flash" }
+        { "id": "minimax-cn", "region": "cn", "billing": "metered", "default": "MiniMax-M4" },
+        { "id": "minimax", "region": "global", "billing": "metered", "default": "MiniMax-M4" },
+        { "id": "minimax-cn-coding-plan", "region": "cn", "billing": "plan", "default": "MiniMax-M4" },
+        { "id": "minimax-coding-plan", "region": "global", "billing": "plan", "default": "MiniMax-M4" }
       ]
     },
     {

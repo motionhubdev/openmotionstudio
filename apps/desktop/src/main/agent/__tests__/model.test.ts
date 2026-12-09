@@ -1,10 +1,17 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { askCatalogue, forgetCatalogue } from '../../models/catalogue';
 import { caller, clearing } from '../model';
 import { reasoningMark } from '../openai';
 
 vi.mock('electron', () => ({}));
 
 afterEach(() => vi.unstubAllGlobals());
+
+// The catalogue as openmotion.studio answers it, for the models' context windows (ADR 0044).
+beforeAll(() =>
+  askCatalogue((async () => new Response(JSON.stringify({ ways: { anthropic: { baseUrl: 'https://api.anthropic.com', protocol: 'anthropic', models: [{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5', context: 1_000_000 }, { id: 'claude-haiku-4-5', name: 'Claude Haiku 4.5', context: 200_000 }] } } }))) as unknown as typeof fetch),
+);
+afterAll(() => forgetCatalogue());
 
 /** Calls a Messages server at `baseUrl` once, and returns the request the SDK sent. */
 async function sent(baseUrl: string, model = 'claude-opus-5-5'): Promise<{ url: string; beta: string | null; body: Record<string, unknown> }> {
@@ -47,7 +54,7 @@ describe('clearing', () => {
   });
 
   it('starts at half a smaller context window, and assumes one of 200k for a model the catalogue does not know', () => {
-    const trigger = (model: string) => (clearing({ baseUrl: 'https://api.anthropic.com', model }).edits![0] as { trigger: { value: number } }).trigger.value;
+    const trigger = (model: string) => (clearing({ offering: 'anthropic', baseUrl: 'https://api.anthropic.com', model }).edits![0] as { trigger: { value: number } }).trigger.value;
     expect(trigger('claude-haiku-4-5')).toBe(100_000);
     expect(trigger('a-model-nobody-lists')).toBe(100_000);
   });

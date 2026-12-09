@@ -153,10 +153,12 @@ describe('a Codex session with the Studio’s tools', () => {
   });
 
   it('relays the person’s MCP servers through the Studio’s, waiting long enough for the person’s card', () => {
-    expect(sessionConfig(['exa', 'pencil'], 'http://127.0.0.1:5/mcp/x', ['exa']).mcp_servers).toEqual({
+    // The person's own Codex `blender` runs a command: the relay never shares its name, or Codex refuses the config.
+    expect(sessionConfig(['blender', 'pencil'], 'http://127.0.0.1:5/mcp/x', ['blender']).mcp_servers).toEqual({
+      blender: { enabled: false },
       pencil: { enabled: false },
       [STUDIO_SERVER]: { url: 'http://127.0.0.1:5/mcp/x', enabled: true },
-      exa: { url: 'http://127.0.0.1:5/mcp/x/exa', enabled: true, tool_timeout_sec: 660 },
+      open_motion_studio_blender: { url: 'http://127.0.0.1:5/mcp/x/blender', enabled: true, tool_timeout_sec: 660 },
     });
   });
 
@@ -181,7 +183,9 @@ describe('what Codex asks leave to do', () => {
     expect(approvalFor('mcpServer/elicitation/request', { serverName: STUDIO_SERVER }, [], place)).toEqual({ answer: { action: 'accept', content: {}, _meta: null } });
     expect(approvalFor('mcpServer/elicitation/request', { serverName: 'pencil' }, [], place)).toEqual({ answer: { action: 'decline', content: null, _meta: null } });
     // A relayed server's call is put to the person by the Studio as it runs: one card, not two.
-    expect(approvalFor('mcpServer/elicitation/request', { serverName: 'exa' }, [], place, ['exa'])).toEqual({ answer: { action: 'accept', content: {}, _meta: null } });
+    expect(approvalFor('mcpServer/elicitation/request', { serverName: 'open_motion_studio_exa' }, [], place, ['exa'])).toEqual({ answer: { action: 'accept', content: {}, _meta: null } });
+    // The person's own server of the same name is not the relay.
+    expect(approvalFor('mcpServer/elicitation/request', { serverName: 'exa' }, [], place, ['exa'])).toEqual({ answer: { action: 'decline', content: null, _meta: null } });
   });
 
   it('allows an edit in the project, refuses one into a protected path, and asks for one elsewhere', () => {
