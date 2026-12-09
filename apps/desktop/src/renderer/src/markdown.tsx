@@ -1,6 +1,6 @@
 // The little Markdown the agent writes and a motion's MOTION.md is written in, drawn as React
 // elements (never as HTML, so nothing in the text can run): headings, paragraphs, lists, code
-// blocks, quotes, rules, and inline code, bold, italic and links. Anything else stays text.
+// blocks, quotes, rules, hard line breaks, and inline code, bold, italic and links. Anything else stays text.
 
 import { Fragment, type ReactNode } from 'react';
 
@@ -29,13 +29,29 @@ function inline(text: string): ReactNode[] {
   return out;
 }
 
+/** Inline spans, with a line break (`\n` in the block's text) drawn as one. */
+function broken(text: string): ReactNode[] {
+  return text.split('\n').flatMap((line, i) => (i ? [<br key={`br${i}`} />, ...inline(line)] : inline(line)));
+}
+
 type Block =
   | { kind: 'heading'; level: number; text: string }
   | { kind: 'paragraph'; text: string }
-  | { kind: 'list'; ordered: boolean; items: string[] }
+  | { kind: 'list'; ordered: boolean; start: number; items: string[] }
   | { kind: 'code'; text: string }
   | { kind: 'quote'; text: string }
   | { kind: 'rule' };
+
+const ITEM = /^\s*([-*+]|\d+[.)])\s+/;
+/** Whether a line starts an item of a list of this kind (ordered or not). */
+const itemOf = (line: string | undefined, ordered: boolean) => line !== undefined && ITEM.test(line) && /^\s*\d/.test(line) === ordered;
+
+/** A line joined to the text before it: after a hard break (two spaces or a backslash at its end) on a line of its own. */
+function joined(text: string, line: string): string {
+  const hard = /( {2,}|\\)$/.test(text);
+  // The line keeps its own end, which says whether the next one breaks after it.
+  return hard ? `${text.replace(/( +|\\)$/, '')}\n${line.trimStart()}` : `${text.trimEnd()} ${line.trimStart()}`;
+}
 
 /** The text as blocks, line by line. */
 export function blocks(source: string): Block[] {
@@ -59,24 +75,30 @@ export function blocks(source: string): Block[] {
     } else if (/^(\s*[-*_]){3,}\s*$/.test(line)) {
       out.push({ kind: 'rule' });
       i++;
-    } else if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
+    } else if (ITEM.test(line)) {
       const ordered = /^\s*\d/.test(line);
+      // An ordered list counts from its first item's number.
+      const start = ordered ? Number.parseInt(line.trim(), 10) : 1;
       const items: string[] = [];
-      while (i < lines.length && /^\s*([-*+]|\d+[.)])\s+/.test(lines[i]!)) {
-        let item = lines[i++]!.replace(/^\s*([-*+]|\d+[.)])\s+/, '');
+      while (itemOf(lines[i], ordered)) {
+        let item = lines[i++]!.replace(ITEM, '');
         // a line indented under an item continues it
-        while (i < lines.length && /^\s{2,}\S/.test(lines[i]!) && !/^\s*([-*+]|\d+[.)])\s+/.test(lines[i]!)) item += ` ${lines[i++]!.trim()}`;
-        items.push(item);
+        while (i < lines.length && /^\s{2,}\S/.test(lines[i]!) && !ITEM.test(lines[i]!)) item = joined(item, lines[i++]!);
+        items.push(item.trimEnd());
+        // blank lines between two items keep the list one list (a loose list)
+        let next = i;
+        while (next < lines.length && !lines[next]!.trim()) next++;
+        if (next > i && itemOf(lines[next], ordered)) i = next;
       }
-      out.push({ kind: 'list', ordered, items });
+      out.push({ kind: 'list', ordered, start, items });
     } else if (line.startsWith('>')) {
       const quote: string[] = [];
       while (i < lines.length && lines[i]!.startsWith('>')) quote.push(lines[i++]!.replace(/^>\s?/, ''));
       out.push({ kind: 'quote', text: quote.join(' ') });
     } else {
-      const paragraph: string[] = [];
-      while (i < lines.length && lines[i]!.trim() && !/^(```|#{1,6}\s|>|\s*([-*+]|\d+[.)])\s+)/.test(lines[i]!)) paragraph.push(lines[i++]!.trim());
-      out.push({ kind: 'paragraph', text: paragraph.join(' ') });
+      let paragraph = lines[i++]!.trimStart();
+      while (i < lines.length && lines[i]!.trim() && !/^(```|#{1,6}\s|>|\s*([-*+]|\d+[.)])\s+)/.test(lines[i]!)) paragraph = joined(paragraph, lines[i++]!);
+      out.push({ kind: 'paragraph', text: paragraph.trimEnd() });
     }
   }
   return out;
@@ -92,15 +114,15 @@ export function Markdown({ source }: { source: string }) {
             return <Tag key={i}>{inline(block.text)}</Tag>;
           }
           case 'paragraph':
-            return <p key={i}>{inline(block.text)}</p>;
+            return <p key={i}>{broken(block.text)}</p>;
           case 'list': {
-            const Tag = block.ordered ? 'ol' : 'ul';
-            return (
-              <Tag key={i}>
-                {block.items.map((item, j) => (
-                  <li key={j}>{inline(item)}</li>
-                ))}
-              </Tag>
+            const items = block.items.map((item, j) => <li key={j}>{broken(item)}</li>);
+            return block.ordered ? (
+              <ol key={i} start={block.start === 1 ? undefined : block.start}>
+                {items}
+              </ol>
+            ) : (
+              <ul key={i}>{items}</ul>
             );
           }
           case 'code':

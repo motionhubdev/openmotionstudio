@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-09 — A numbered list in an agent's reply counts on
+
+- **What:** An agent's numbered list whose items are a blank line apart is drawn as one list, numbered 1, 2, 3, 4, not as four lists each numbered 1; a list keeps the number it starts at; and a line that ends in two spaces or a backslash breaks there, so an item's bold heading sits on its own line above its words.
+- **Why:** The assistant's Markdown ended a list at a blank line and joined every line of an item or paragraph with a space.
+- **Breaking:** None.
+- **Upgrade:** Nothing: earlier replies are drawn the new way.
+- **Refs:** `apps/desktop/src/renderer/src/markdown.tsx`
+
 ## 2026-12-09 — The built-in agent goes on after the Studio closed mid-command
 
 - **What:** When the Studio closed while the built-in agent's command waited on its approval card or ran, the conversation kept the agent's call without its result, and every provider then refused each new message (Kimi: "must be followed by tool messages", MiniMax: "tool call result does not follow tool call"). Each such call is now answered as not run before the next message is sent, so the conversation goes on, a project already stuck included.
