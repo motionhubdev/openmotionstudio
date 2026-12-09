@@ -648,7 +648,8 @@ describe('the models an ACP agent offers, before any project has talked to it', 
       expect(sent[1]!.params!.mcpServers).toEqual([]);
     } finally {
       delete process.env.FAKE_ACP_LOG;
-      await rm(dir, { recursive: true, force: true });
+      // The agent is closed, not yet gone: Windows keeps its folder locked until it exits.
+      await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     }
   });
 });
