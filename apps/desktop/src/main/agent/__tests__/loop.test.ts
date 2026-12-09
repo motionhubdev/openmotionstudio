@@ -1,7 +1,7 @@
 import ffmpegStatic from 'ffmpeg-static';
 import { describe, expect, it, vi } from 'vitest';
 import { type AgentEvent, type ChatItem, applyEvent, openQuestion } from '../../../shared/api';
-import { KEEP_STILLS, MAX_CALLS, SUMMARY_TAG, compact, compactionCut, pruneStills, runTurn } from '../loop';
+import { KEEP_STILLS, MAX_CALLS, SUMMARY_TAG, compact, compactionCut, pruneStills, runTurn, answerUnanswered } from '../loop';
 import type { Message, MessageParam } from '../model';
 import type { ToolContext } from '../tools';
 
@@ -395,5 +395,42 @@ describe('compaction', () => {
     const done = await compact(messages, 1, vi.fn(answer) as never, new AbortController().signal, (e) => `Failed: ${String(e)}`);
     expect(done).toMatchObject({ ok: false, reason, calls });
     expect(messages).toEqual(conversation());
+  });
+});
+
+describe('a tool call left without its result', () => {
+  it('is answered before the turn is sent, at the start of the person’s message that follows', async () => {
+    const { messages, call, turn } = setup([reply([say('Here is my view.')], 'end_turn')]);
+    // The Studio closed while a command waited on its approval card; the person then sent twice.
+    messages.push(
+      { role: 'user', content: 'Look at the first scene' },
+      { role: 'assistant', content: [say('Checking.'), use('s1', 'shell', { command: 'pip list' }), use('s2', 'check', {})] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 's1', content: 'ok' }] },
+      { role: 'assistant', content: [use('s3', 'shell', { command: 'python -c 1' })] },
+      { role: 'user', content: 'Any notes?' },
+    );
+    await runTurn(turn, String);
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(messages[2]!.content).toEqual([
+      { type: 'tool_result', tool_use_id: 's1', content: 'ok' },
+      { type: 'tool_result', tool_use_id: 's2', is_error: true, content: 'Not run: the Studio closed before it ran.' },
+    ]);
+    expect(messages[4]!.content).toEqual([
+      { type: 'tool_result', tool_use_id: 's3', is_error: true, content: 'Not run: the Studio closed before it ran.' },
+      { type: 'text', text: 'Any notes?' },
+    ]);
+    expect(messages.slice(5).map((m) => m.role)).toEqual(['user', 'assistant']);
+  });
+
+  it('is answered in a message of its own when the conversation ends on it', () => {
+    const messages: MessageParam[] = [
+      { role: 'user', content: 'Go' },
+      { role: 'assistant', content: [use('s1', 'shell', { command: 'ls' })] },
+    ];
+    answerUnanswered(messages);
+    expect(messages[2]).toEqual({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 's1', is_error: true, content: 'Not run: the Studio closed before it ran.' }] });
+    const whole = structuredClone(messages);
+    answerUnanswered(messages);
+    expect(messages).toEqual(whole);
   });
 });

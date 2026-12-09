@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-09 — The built-in agent goes on after the Studio closed mid-command
+
+- **What:** When the Studio closed while the built-in agent's command waited on its approval card or ran, the conversation kept the agent's call without its result, and every provider then refused each new message (Kimi: "must be followed by tool messages", MiniMax: "tool call result does not follow tool call"). Each such call is now answered as not run before the next message is sent, so the conversation goes on, a project already stuck included.
+- **Why:** The agent's reply is kept before its tools run, so a Studio closed in between left a conversation no provider takes.
+- **Breaking:** None.
+- **Upgrade:** Nothing: a stuck project goes on with its next message.
+- **Refs:** `apps/desktop/src/main/agent/loop.ts` (`answerUnanswered`)
+
 ## 2026-12-08 — A model service's models come from openmotion.studio
 
 - **What:** Models → Add lists each service's models as openmotion.studio has them, read live from models.dev, instead of the list the release was built with: MiniMax now offers MiniMax-M4 on every way in, Token Plan included, and chooses it by default for a new service. The makers, their regions and plans still ship with the app. When the site cannot be reached, the model select says so, and a new catalogue service waits until it can; a service you already saved keeps running on its model.
