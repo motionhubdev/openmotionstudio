@@ -48,6 +48,38 @@ export const MIX_FORMAT = ['-f', 'f32le', '-ar', String(RATE), '-ac', '2'];
 export const mixFinish = (seconds: number): string =>
   `alimiter=limit=${CEILING}:level=false:latency=true,apad,atrim=end=${n(seconds)},asetpts=PTS-STARTPTS`;
 
+/** The most a mix made to a loudness may peak at, in dBTP. */
+const TRUE_PEAK = -1;
+/** A mix quieter than this, in LUFS, is not made louder. */
+const QUIETEST = -50;
+
+/**
+ * What a mix ends with when it is made to `lufs` integrated loudness: mixFinish, then ffmpeg's loudnorm with the mix's
+ * own loudness measured first (two passes), so the gain is one gain for the whole film (linear) wherever its true peak
+ * allows. A silent mix is left as it is: there is no loudness to make.
+ */
+export async function loudnessFinish(ffmpeg: string, mix: string, seconds: number, lufs: number): Promise<string> {
+  const target = `I=${lufs}:TP=${TRUE_PEAK}:LRA=11`;
+  const measured = await new Promise<Record<string, string>>((done, fail) =>
+    execFile(
+      ffmpeg,
+      ['-hide_banner', '-nostats', ...MIX_FORMAT, '-i', mix, '-af', `${mixFinish(seconds)},loudnorm=${target}:print_format=json`, '-f', 'null', '-'],
+      { timeout: 600_000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
+      (error, _out, stderr) => {
+        const json = /\{[^{}]*"input_i"[^{}]*\}/.exec(String(stderr));
+        if (error || !json) return fail(new Error(`ffmpeg could not measure the mix's loudness: ${String(stderr).trim().split('\n').slice(-2).join(' / ') || error?.message}`));
+        done(JSON.parse(json[0]) as Record<string, string>);
+      },
+    ),
+  );
+  // A silent mix, or one barely there (room tone alone), is left as it is: raised to the target, its noise would be.
+  const input = Number(measured.input_i);
+  if (!Number.isFinite(input) || input < QUIETEST) return mixFinish(seconds);
+  const given = `measured_I=${measured.input_i}:measured_TP=${measured.input_tp}:measured_LRA=${measured.input_lra}:measured_thresh=${measured.input_thresh}:offset=${measured.target_offset}`;
+  // loudnorm works at 192 kHz: back to the mix's rate, and exactly the film's length again.
+  return `${mixFinish(seconds)},loudnorm=${target}:${given}:linear=true,aresample=${RATE},atrim=end=${n(seconds)},asetpts=PTS-STARTPTS`;
+}
+
 const run = (ffmpeg: string, args: string[]) =>
   new Promise<void>((done, fail) =>
     execFile(ffmpeg, ['-hide_banner', '-loglevel', 'error', ...args], { timeout: 600_000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (error, _out, stderr) =>

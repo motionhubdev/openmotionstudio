@@ -680,6 +680,15 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     return () => removeEventListener('keydown', onKey);
   });
 
+  async function confirmReminder(id: string) {
+    try {
+      await window.studio.confirmReminder(id);
+      setReview((was) => (was ? { ...was, issues: was.issues.filter((issue) => issue.id !== id) } : was));
+    } catch (e) {
+      setCheckError(reason(e));
+    }
+  }
+
   async function checkFilm() {
     if (busy || importing || checking || progress !== null) return;
     setChecking(true);
@@ -693,11 +702,11 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     }
   }
 
-  async function exportFilm() {
+  async function exportFilm(preset: string) {
     setToast(null);
     setProgress(0);
     try {
-      const exported = await window.studio.exportFilm();
+      const exported = await window.studio.exportFilm(preset);
       if (exported) {
         const words = { 0: exported.file.split(/[/\\]/).pop(), 1: exported.renderer };
         setToast({
@@ -1227,6 +1236,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
                   disabled={busy || progress !== null}
                   error={checkError}
                   onCheck={() => void checkFilm()}
+                  onConfirm={(id) => void confirmReminder(id)}
                   onSeek={seek}
                   onReference={reference}
                 />
@@ -1366,9 +1376,9 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
             setExportOpen(false);
             openSide('review');
           }}
-          onExport={() => {
+          onExport={(preset) => {
             setExportOpen(false);
-            void exportFilm();
+            void exportFilm(preset);
           }}
         />
       )}

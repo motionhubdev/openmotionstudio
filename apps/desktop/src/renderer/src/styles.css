@@ -4091,6 +4091,18 @@ kbd {
 .export-spec .mono {
   font-size: 11px;
 }
+.export-preset {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.export-preset select {
+  font: inherit;
+  color: var(--text);
+}
 .export-check {
   display: flex;
   gap: 8px;

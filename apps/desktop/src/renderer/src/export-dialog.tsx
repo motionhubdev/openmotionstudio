@@ -1,7 +1,12 @@
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { Check, Download, RefreshCw, X } from 'lucide-react';
 import type { FilmReview } from '../../shared/api';
+import { EXPORT_PRESETS } from '../../shared/export-presets';
+import { useState } from 'react';
 import { Dialog } from './dialog';
+/** Where the dialog keeps the preset last exported with. */
+const PRESET_KEY = 'oms.exportPreset';
+
 export function ExportDialog({
   review,
   checking,
@@ -18,10 +23,15 @@ export function ExportDialog({
   error: string;
   onCheck(): void;
   onClose(): void;
-  onExport(): void;
+  /** Exports with the preset chosen, which the dialog remembers for the next export. */
+  onExport(preset: string): void;
   onIssues(): void;
 }) {
   const { t: tr } = usePreferences();
+  const [preset, setPreset] = useState(() => {
+    const kept = localStorage.getItem(PRESET_KEY);
+    return EXPORT_PRESETS.some((p) => p.id === kept) ? kept! : 'original';
+  });
   const blocked = !review || stale || review.issues.some((i) => i.severity === 'error');
   // What the MP4's sound track holds: the export mixes the voiced lines with the <Sound>s (film/capture.ts).
   const sounds = review?.film?.sounds.length ?? 0;
@@ -61,6 +71,25 @@ export function ExportDialog({
                 ? tr("Captions in the picture, and the lines in an .srt file beside it")
                 : tr("The lines as subtitles: a track in the video and an .srt file beside it")}
             </p>
+          )}
+          {review?.film && (sounds > 0 || narrated) && (
+            <label className="export-preset">
+              {tr("Made for")}{' '}
+              <select
+                value={preset}
+                onChange={(event) => {
+                  setPreset(event.target.value);
+                  localStorage.setItem(PRESET_KEY, event.target.value);
+                }}
+              >
+                {EXPORT_PRESETS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {tr(p.name)}
+                    {p.loudness === null ? '' : ` · ${p.loudness} LUFS`}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
           {review?.film && (
             <span className="mono">
@@ -107,7 +136,7 @@ export function ExportDialog({
             {tr("Review issues")}
           </button>
         ) : (
-          <button className="button accent" onClick={onExport}>
+          <button className="button accent" onClick={() => onExport(sounds > 0 || narrated ? preset : 'original')}>
             <Download size={14} />
             {tr("Choose where to save")}
           </button>

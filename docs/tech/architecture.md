@@ -342,6 +342,19 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
 Two ways out, both from the top bar's Export: an MP4 (above), and, from the menu beside it, a **Remotion project**
 (`film/remotion-export.ts`), for someone who wants to go on in Remotion or render there.
 
+An MP4 with sound is made for a place (`shared/export-presets.ts`): **As mixed** keeps the mix under -1 dBFS, and
+**Web and social video** (-14 LUFS), **Speech and podcasts** (-16) and **Broadcast** (EBU R128, -23) make its integrated
+loudness that, its true peak under -1 dBTP. ffmpeg's `loudnorm` measures the mix first, then applies one gain to the
+whole film where the peak allows (`mix.ts`, `loudnessFinish`); the picture is the same in each. The dialog keeps the
+preset last chosen; `oms render --preset web` is the same.
+
+Before either, a check **reminds** the person of what only they can confirm (`film/reminders.ts`): files in `media/`
+that the film's sources name and `media/credits.json` does not list (their licence and credit), and the figures its
+lines say and its frames show (their sources). The Studio judges neither. A reminder is a warning of kind `reminder`,
+which the person confirms in the check panel (`oms confirm <folder> <id>`); `.oms/acknowledged.json` keeps a file
+confirmed by its size and modification time and the numbers by the hash of their list, so a reminder comes back when a file
+is replaced or a number changes. The agent passes reminders on and has no tool to confirm them.
+
 - **What is written**: into an empty folder outside the film's own, the project's files as they are (`.oms/`,
   `node_modules/` and `.git/` left out), a `package.json` pinning Remotion 4, `@motionhub/remotion` and
   `@motionhub/runtime` (a project's own `package.json` keeps its dependencies), `src/index.ts`, `src/Root.tsx`, a

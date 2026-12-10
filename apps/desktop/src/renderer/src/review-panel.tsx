@@ -12,6 +12,7 @@ export function ReviewPanel({
   onCheck,
   onSeek,
   onReference,
+  onConfirm,
 }: {
   review: FilmReview | null;
   /** Where the agent's final verification (verify_film) stands for the film as it is now. */
@@ -23,6 +24,8 @@ export function ReviewPanel({
   onCheck(): void;
   onSeek(t: number): void;
   onReference(ref: Reference): void;
+  /** The person confirms a reminder (a licence, a number's source), which the Studio then keeps. */
+  onConfirm?(id: string): void;
 }) {
   const { t: tr } = usePreferences();
   return (
@@ -69,7 +72,9 @@ export function ReviewPanel({
             {review.issues.map((issue) => (
               <li key={issue.id}>
                 <span className="eyebrow">
-                  {issue.severity === 'warning'
+                  {issue.kind === 'reminder'
+                    ? tr("For you to confirm")
+                    : issue.severity === 'warning'
                     ? tr("Worth a look")
                     : issue.kind === 'build'
                       ? tr("Build error")
@@ -79,13 +84,19 @@ export function ReviewPanel({
                 </span>
                 <p><SystemMessage text={issue.text} error={issue.severity === 'error'} /></p>
                 <div className="issue-actions">
+                  {issue.kind === 'reminder' && onConfirm && (
+                    <button className="quiet" onClick={() => onConfirm(issue.id)}>
+                      <Check size={12} />
+                      {tr("Confirmed")}
+                    </button>
+                  )}
                   {issue.time !== undefined && (
                     <button className="quiet" onClick={() => onSeek(issue.time!)}>
                       <Crosshair size={12} />
                       {timecode(issue.time)}
                     </button>
                   )}
-                  <button
+                  {issue.kind !== 'reminder' && <button
                     className="quiet"
                     onClick={() =>
                       onReference({
@@ -99,7 +110,7 @@ export function ReviewPanel({
                   >
                     <MessageSquare size={12} />
                     {tr("Bring to assistant")}
-                  </button>
+                  </button>}
                 </div>
               </li>
             ))}

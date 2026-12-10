@@ -62,6 +62,8 @@ import { EXAMPLES } from './examples';
 import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
+import { confirmReminder } from './film/reminders';
+import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
 import { currentVerification, isLive3d, verifyFilm } from './film/verify';
 import { FILM, buildDir, filmSkill, handoff, skillWithProject, startFilm, watchFilm } from './film/film';
@@ -1219,6 +1221,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
     });
 
+    // Only the person confirms a reminder: the agent has no tool for it.
+    handle(CHANNELS.confirmReminder, (_event, id: unknown) => {
+      if (typeof id !== 'string') throw new Error('Name the reminder to confirm.');
+      return confirmReminder(requireOpen().project.path, id);
+    });
+
     handle(CHANNELS.history, () => new ProjectHistory(requireOpen().project.path).list());
     handle(CHANNELS.undoTurn, async (_event, checkpoint: unknown) => {
       const state = requireOpen();
@@ -1700,8 +1708,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
     });
 
-    handle(CHANNELS.exportFilm, async (event) => {
+    handle(CHANNELS.exportFilm, async (event, presetId: unknown) => {
       const state = requireOpen();
+      const preset = exportPreset(typeof presetId === 'string' ? presetId : 'original');
       if (exporting || working) throw new Error('Wait for the current task to finish before exporting.');
       const build = state.build;
       if (!state.project.film || !build?.ok) throw new Error('The film does not build: fix its errors before exporting.');
@@ -1728,7 +1737,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (open !== state || state.build?.version !== build.version)
           throw new Error('The film changed before export. Review the latest preview and export again.');
         // Several stages at once, each a window drawing every n-th frame, as `oms render` draws with several browsers.
-        await exportFrames(state.project.path, build.version, result.filePath, (done) => send(EVENTS.exportProgress, (exportShare = done)), controller.signal, openStage, ffmpegPath(), { stages: renderStages() });
+        await exportFrames(state.project.path, build.version, result.filePath, (done) => send(EVENTS.exportProgress, (exportShare = done)), controller.signal, openStage, ffmpegPath(), { stages: renderStages(), loudness: preset.loudness });
         exported = state.exportedFilm = result.filePath;
         // Every stage drew on the one path found for this Chrome (ADR 0022), said with the export.
         const path = await drawPath(await studioChrome(join(app.getAppPath(), 'resources')));
