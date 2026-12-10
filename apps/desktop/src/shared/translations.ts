@@ -593,6 +593,8 @@ export const zh: Record<string, string> = {
   " · Background": " · 后台运行",
   " · Open": " · 已打开",
   "s": "秒",
+  "estimated from its words": "按字数估算",
+  "as long as its lines": "随台词定长",
   "fps": "帧/秒",
   "Landscape 16:9": "横版 16:9",
   "Portrait 9:16": "竖版 9:16",

@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { VoicedFilm } from '../shared/api';
-import type { FilmInfo } from '../shared/preview';
+import { type FilmInfo, saidText } from '../shared/preview';
 import { mediaSeconds } from './film/mix';
 import { voicePlugin, voicePlugins } from './plugins/registry';
 import { type Speech, type SpeechPart, type VoiceSetup, type Word, speak, speakParts, writesPauses } from './voice';
@@ -54,9 +54,6 @@ export function voiceOf(voice: string | null): { kind: string; name: string } {
   }
   return { kind, name: voice.slice(at + 1) };
 }
-
-/** A line's speech as one text, its pauses written `<pause 0.45>`: what its clip's key is of, and what a clip keeps it said. */
-export const saidText = (parts: SpeechPart[]): string => parts.map((p) => ('pause' in p ? `<pause ${p.pause}>` : p.text)).join(' ');
 
 /** A line's speech: its own where it is said otherwise than its caption reads, else its caption's words. */
 const partsOf = (line: { text: string; speech?: SpeechPart[] }): SpeechPart[] => line.speech ?? [{ text: line.text }];
@@ -112,7 +109,7 @@ export async function voiceFilm(
   const outcome: VoicedFilm = { spoken: 0, kept: 0, characters: 0, seconds: 0, misread: [] };
   for (const [i, line] of lines.entries()) {
     const parts = partsOf(line);
-    const said = saidText(parts);
+    const said = saidText(line);
     const key = clipKey(film.voice!, setup.model, said);
     narration.lines[line.id] = key;
     if (kept.has(`${key}.mp3`) && kept.has(`${key}.json`)) {

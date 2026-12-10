@@ -6,6 +6,7 @@ import { readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import type { FilmReview } from '../desktop/src/shared/api';
+import { estimatedScenes, estimatedText } from '../desktop/src/shared/preview';
 import { buildFilmOnce, located } from '../desktop/src/main/film/film';
 import { soundFile } from '../desktop/src/main/film/mix';
 import { reviewBuild } from '../desktop/src/main/film/review';
@@ -83,6 +84,9 @@ export async function check(dir: string, scratch: string): Promise<FilmReview> {
   const unvoiced = lines.filter((line) => !line.voiced);
   if (review.film?.voice && unvoiced.length)
     review.issues.push({ id: 'unvoiced', kind: 'export', severity: 'warning', text: `Not yet spoken in ${review.film.voice}: ${unvoiced.map((line) => `"${line.text}"`).join(' ')}. oms voice speaks them.` });
+  const estimated = review.film ? estimatedScenes(review.film) : [];
+  if (estimated.length)
+    review.issues.push({ id: 'estimated', kind: 'export', severity: 'warning', text: estimatedText(estimated, review.film?.voice ?? null, 'oms voice') });
   for (const line of lines)
     if (line.over)
       review.issues.push({ id: `voice-over-${line.id}`, kind: 'layout', severity: 'warning', text: `"${line.text}" is cut ${Math.round(line.over * 10) / 10} s short by what follows it: give it more room, or fewer words.`, time: line.start, scene: line.scene });

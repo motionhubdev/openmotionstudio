@@ -7,7 +7,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ app: { getAppPath: () => '' }, protocol: {}, safeStorage: {} }));
 
-const { clipKey, joinSpeech, readNarration, saidText, voiceFilm, voiceOf } = await import('../narration');
+const { clipKey, joinSpeech, readNarration, voiceFilm, voiceOf } = await import('../narration');
+const { saidText } = await import('../../shared/preview');
 
 const ffmpeg = ffmpegStatic!;
 let dir: string;
@@ -67,7 +68,7 @@ describe('voicing a film', () => {
     const voiced = await voiceFilm(project, { voice: 'minimax:Narrator', scenes: [{ id: 'a', start: 0, duration: 4, layers: [], lines }] }, setupFor, ffmpeg, undefined, speech);
     expect(voiced).toMatchObject({ spoken: 1, characters: 25 });
     expect(speech).toHaveBeenCalledWith(expect.anything(), 'Narrator', 'Thursday: <pause 0.3> Mini Max M four.', parts);
-    const key = clipKey('minimax:Narrator', undefined, saidText(parts));
+    const key = clipKey('minimax:Narrator', undefined, saidText(lines[0]!));
     expect((await readNarration(project))!.lines).toEqual({ l0: key });
     expect(JSON.parse(await readFile(join(project, 'voice', `${key}.json`), 'utf8'))).toMatchObject({ text: 'Thursday: MiniMax M4.', said: 'Thursday: <pause 0.3> Mini Max M four.' });
   });

@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-10 — Scenes as long as their narration, and a film's pronunciation list
+
+- **What:** In a narrated film a `<Scene>` may leave out its `duration`: it lasts as long as its lines take to say, a lead before the first and a tail after the last (`<Film narration={{lead, hold, tail}}>`, a `<Scene lead tail min>`), so voicing the film times it and nothing is timed twice. Until its lines are voiced its length is estimated from their words; the outline marks it, and `check` says so. `useScene()` gives a picture its scene's length. `<Film say={{Qwen: 'Kwen'}}>` says a word one way wherever the film writes it, without touching its caption; a line's `<Say>` wins. A clip from a provider's voice is kept only while its line still says what the clip does, so changing a reading voices that line again; a person's recording is still matched by its caption. When a voice misreads a word, `voice_lines` and `oms voice` suggest the list. A Remotion export starts from `@motionhub/runtime` 0.14.0 and `@motionhub/remotion` 0.8.1.
+- **Why:** A narrated film's scenes had to be timed by hand, voiced, then timed again to the speech, and a name misread in many lines needed a `<Say>` in each.
+- **Breaking:** None: a scene with a `duration` is timed as before.
+- **Upgrade:** Nothing to do. To fit a narrated film, take its scenes' `duration`s out and voice it.
+- **Refs:** `@motionhub/runtime` 0.14.0, `@motionhub/remotion` 0.8.1.
+
 ## 2026-12-10 — A line's pauses and the words it is said as, in every voice
 
 - **What:** A line may say how it is said: `<Pause s={0.45} />` between two of its words is a silence, and `<Say as="Kwen">Qwen</Say>` is captioned Qwen and said Kwen (`@motionhub/runtime` 0.13). MiniMax, Azure and ElevenLabs write the pause in their own markup (`<#0.45#>`, an SSML `<break>`, `<break time>` or a v3 pause tag); through OpenAI, which has none, each stretch is spoken alone and the stretches joined with the silence. A voice plugin writes pauses by the new capability `pause` and its `speakParts`. A line's clip is keyed by what is said, so a changed pause or `<Say>` is spoken again; a line without either keeps its clip.

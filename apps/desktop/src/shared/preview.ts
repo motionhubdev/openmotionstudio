@@ -1,7 +1,7 @@
 // The preview bridge protocol: the messages between the Studio and a film's preview frame
 // (docs/tech/architecture.md, "The film").
 
-import type { FilmLine } from '@motionhub/runtime';
+import type { FilmLine, SpeechPart } from '@motionhub/runtime';
 import type { FilmSound } from './sound';
 
 export interface FilmInfo {
@@ -49,10 +49,27 @@ export interface SceneInfo {
   /** Seconds into the film. */
   start: number;
   duration: number;
+  /** A scene with no duration: it lasts as long as its lines take to say (an estimate for lines not voiced yet). */
+  fitted?: true;
   layers: LayerBox[];
   /** What it says, each line with when it is said, in the film's seconds. */
   lines: FilmLine[];
 }
+
+/**
+ * What a line says as one text, its pauses written `<pause 0.45>`: its `speech` where it is said otherwise than its caption
+ * reads, else its caption. A line's clip is keyed by it, and kept only while the line still says it.
+ */
+export const saidText = (line: { text: string; speech?: SpeechPart[] }): string =>
+  line.speech ? line.speech.map((p) => ('pause' in p ? `<pause ${p.pause}>` : p.text)).join(' ') : line.text;
+
+/** What a check says of scenes whose length is an estimate, and how `voice` (the tool or command that speaks lines) ends it. */
+export const estimatedText = (scenes: string[], voice: string | null, speak: string): string =>
+  `${scenes.length === 1 ? 'Scene' : 'Scenes'} ${scenes.join(', ')} last${scenes.length === 1 ? 's' : ''} as long as ${scenes.length === 1 ? 'its' : 'their'} lines would take to say, an estimate until they are voiced: ${voice ? `${speak} speaks them in ${voice}` : `name a voice (<Film voice="provider:name">) and ${speak}, or give each a duration`}.`;
+
+/** The scenes whose length is an estimate: fitted to lines not all voiced yet. */
+export const estimatedScenes = (film: Pick<FilmInfo, 'scenes'>): string[] =>
+  film.scenes.filter((scene) => scene.fitted && scene.lines.some((line) => line.estimated)).map((scene) => scene.id);
 
 /** A box on the frame, in fractions of its width and height. */
 export interface Box {
