@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-10 — A tagged `oms` version is published without waiting for approval
+
+- **What:** A tag `oms-v<version>` now publishes the tested tarball on npm with `npm publish` by trusted publishing, with provenance, instead of staging it for `npm stage approve`. A prerelease version goes to the dist-tag `next`.
+- **Why:** The approval added no check the workflow does not make, and a version was not out until a maintainer approved it.
+- **Breaking:** None.
+- **Upgrade:** Nothing for people installing `oms`. Maintainers no longer run `npm stage approve`; the trusted publisher on npmjs.com must allow `npm publish`.
+- **Refs:** [ADR 0045](docs/adr/0045-oms-is-published-without-a-staged-approval.md), [publishing oms](docs/ops/publishing-oms.md), `.github/workflows/publish-oms.yml`.
+
 ## 2026-12-09 — A numbered list in an agent's reply counts on
 
 - **What:** An agent's numbered list whose items are a blank line apart is drawn as one list, numbered 1, 2, 3, 4, not as four lists each numbered 1; a list keeps the number it starts at; and a line that ends in two spaces or a backslash breaks there, so an item's bold heading sits on its own line above its words.

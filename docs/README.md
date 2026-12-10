@@ -26,7 +26,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 ## Operations
 
 - [Code signing](ops/code-signing.md) — the signing policy, who approves, the privacy statement, and how CI signs a Windows release through SignPath.
-- [Publishing oms](ops/publishing-oms.md) — tagging a version of `@motionhub/oms`, approving it on npm, and the first version staged by hand.
+- [Publishing oms](ops/publishing-oms.md) — tagging a version of `@motionhub/oms`, which CI publishes on npm, and the first version published by hand.
 
 ## Decisions
 
@@ -49,7 +49,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [0017 An export is encoded in segments and mixed in blocks](adr/0017-an-export-is-encoded-in-segments-and-mixed-in-blocks.md) — segments joined as they are, which `oms` resumes; sounds summed in JavaScript.
 - [0018 A film plays on the web from a static folder](adr/0018-a-film-plays-on-the-web-from-a-static-folder.md) — `oms player` and `oms preview`: the preview core written whole into a sandboxed frame that loads nothing, kept to one mixed soundtrack.
 - [0019 A film travels as one .oms file](adr/0019-a-film-travels-as-one-oms-file.md) — `oms pack` and Home's Import project: the project's own files in a motion package's reproducible tar, checked before they reach the disk.
-- [0020 oms is published on npm from a tag](adr/0020-oms-is-published-on-npm-from-a-tag.md) — a tag on main packs the tarball once, drives it on three platforms and stages it for a maintainer's approval.
+- [0020 oms is published on npm from a tag](adr/0020-oms-is-published-on-npm-from-a-tag.md) — a tag on main packs the tarball once, drives it on three platforms and stages it for a maintainer's approval; superseded by 0045.
 - [0021 The Studio draws stills and exports in the headless Chrome oms uses](adr/0021-the-studio-draws-stills-and-exports-in-the-headless-chrome-oms-uses.md) — one renderer for the Studio and oms, carried by the installer, several at once for an export.
 - [0022 A film is drawn on the GPU where it can be](adr/0022-a-film-is-drawn-on-the-gpu-where-it-can-be.md) — the GPU found once a process, SwiftShader otherwise, `OMS_RENDER_GPU` to choose; the same frames per path.
 - [0023 A dev build of the Studio can be driven from outside](adr/0023-a-dev-build-of-the-studio-can-be-driven-from-outside.md) — a control server and a script for making and testing films, in dev builds only; the same paths as the UI.
@@ -73,3 +73,4 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [0042 A Blender render is a Studio job, driven frame by frame](adr/0042-a-blender-render-is-a-studio-job-driven-frame-by-frame.md) — render_start, render_status and render_cancel drive the person's Blender through MCP for Blender a frame at a time; the Studio's ffmpeg encodes; a job ends with its turn.
 - [0043 A final verification is kept against the film's content revision](adr/0043-a-final-verification-is-kept-against-the-films-content-revision.md) — `.oms/verified.json` names the digest of what the film imported and plays; any change to it, or one during the run, leaves the film stale, and live 3D passes only with an MP4 exported.
 - [0044 A model service's models come from openmotion.studio](adr/0044-a-model-services-models-come-from-openmotion-studio.md) — the app keeps the makers and ways in; each way in's models come from `openmotion.studio/api/models`, a Worker reading models.dev; a saved provider keeps its model offline.
+- [0045 oms is published without a staged approval](adr/0045-oms-is-published-without-a-staged-approval.md) — the tag's workflow publishes the tested tarball with `npm publish` by trusted publishing; the `npm-release` environment is the last gate.

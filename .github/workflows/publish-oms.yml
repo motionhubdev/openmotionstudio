@@ -1,6 +1,6 @@
-# Publishes @motionhub/oms (ADR 0020, docs/ops/publishing-oms.md). A tag oms-v<version> on a commit main holds packs
-# the tarball once, drives that same tarball installed on Linux, macOS and Windows, and stages it on npm by trusted
-# publishing, with no token. A maintainer then approves it with `npm stage approve`.
+# Publishes @motionhub/oms (ADR 0020, ADR 0045, docs/ops/publishing-oms.md). A tag oms-v<version> on a commit main holds
+# packs the tarball once, drives that same tarball installed on Linux, macOS and Windows, and publishes it on npm with
+# `npm publish` by trusted publishing, with no token.
 name: Publish oms
 
 on:
@@ -78,7 +78,7 @@ jobs:
           npm install -g "$RUNNER_TEMP"/oms/motionhub-oms-*.tgz
           node apps/cli/scripts/test-installed.mjs "$(npm root -g)/@motionhub/oms"
 
-  stage:
+  publish:
     needs: verify
     runs-on: ubuntu-latest
     environment: npm-release
@@ -88,14 +88,18 @@ jobs:
     steps:
       - uses: actions/setup-node@v4
         with:
-          # npm's staged publishing and trusted publishing need npm 11.
+          # Trusted publishing needs npm 11.5.1 or later.
           node-version: 24
           registry-url: https://registry.npmjs.org
       - uses: actions/download-artifact@v4
         with:
           name: oms-tarball
           path: ${{ runner.temp }}/oms
-      - name: Stage the tested tarball, running none of its scripts
+      # Trusted publishing also attaches provenance. A prerelease goes to the dist-tag next, never latest.
+      - name: Publish the tested tarball, running none of its scripts
         env:
           NPM_CONFIG_IGNORE_SCRIPTS: 'true'
-        run: npm stage publish "$RUNNER_TEMP"/oms/motionhub-oms-*.tgz
+        run: |
+          tag=latest
+          case "${GITHUB_REF_NAME#oms-v}" in *-*) tag=next ;; esac
+          npm publish "$RUNNER_TEMP"/oms/motionhub-oms-*.tgz --access public --tag "$tag"
