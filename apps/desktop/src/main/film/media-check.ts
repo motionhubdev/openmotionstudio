@@ -21,6 +21,11 @@ const BLACK_SECONDS = 1;
 const STILL_SECONDS = 4;
 /** A sound quieter than this, in LUFS, is barely heard under anything else. */
 const QUIET_LUFS = -40;
+/**
+ * ...and its peak under this, in dBTP. A click or a hit shorter than loudness's 400 ms blocks measures near -70 LUFS
+ * however loud it is (Weekly's own effects did): its peak says it is heard.
+ */
+const QUIET_PEAK = -20;
 /** A sound whose true peak reaches this, in dBTP, is clipped. */
 const CLIPPED_DBTP = -0.1;
 /** At most this many stretches of a clip are named. */
@@ -184,7 +189,7 @@ export async function mediaIssues(
       signal?.throwIfAborted();
       const { lufs = null, peak = null } = await found(used, () => soundLevel(ffmpeg, used.file, signal)).catch(() => ({}) as Found);
       const at = used.time === undefined ? {} : { time: used.time };
-      if (lufs !== null && lufs < QUIET_LUFS)
+      if (lufs !== null && lufs < QUIET_LUFS && (peak === null || peak < QUIET_PEAK))
         issues.push({ id: `quiet-${used.id}`, kind: 'export', severity: 'warning', text: `${used.name} is very quiet (${Math.round(lufs)} LUFS): raise its volume, or it is barely heard.`, ...at });
       if (peak !== null && peak >= CLIPPED_DBTP)
         issues.push({ id: `clipped-${used.id}`, ...at, kind: 'export', severity: 'warning', text: `${used.name} peaks at ${peak.toFixed(1)} dB, so it is clipped: lower its volume, or use a file mixed with room above it.` });

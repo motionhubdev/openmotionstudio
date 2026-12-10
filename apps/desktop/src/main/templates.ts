@@ -39,6 +39,8 @@ export interface Template {
   version: number;
   updated: string;
   history: TemplateHistory[];
+  /** Folders and files of an episode the template never keeps, by their path in it: its own footage, as media/clips. */
+  leave: string[];
 }
 
 /** The person's series library: OMS_SERIES_DIR, else ~/.oms/series. */
@@ -67,6 +69,7 @@ async function readTemplate(folder: string, slug: string): Promise<Template> {
     version: Number(raw.version) || 1,
     updated: String(raw.updated ?? ''),
     history: Array.isArray(raw.history) ? raw.history : [],
+    leave: Array.isArray(raw.leave) ? raw.leave.map(String) : [],
   };
 }
 
@@ -106,7 +109,8 @@ async function templateAt(slug: string, library: string): Promise<{ folder: stri
  * its root, voices, builds and dependencies, links, its SERIES.md (kept apart) and media over TEMPLATE_FILE_LIMIT, which
  * `left` lists.
  */
-async function templateFiles(dir: string): Promise<{ files: string[]; left: string[] }> {
+async function templateFiles(dir: string, leave: string[] = []): Promise<{ files: string[]; left: string[] }> {
+  const kept = (at: string) => !leave.some((path) => at === path || at.startsWith(`${path}/`));
   const files: string[] = [];
   const left: string[] = [];
   const walk = async (folder: string): Promise<void> => {
@@ -115,6 +119,7 @@ async function templateFiles(dir: string): Promise<{ files: string[]; left: stri
       const at = relative(dir, path).split(sep).join(posix.sep);
       if (entry.name.startsWith('.') || NOT_TEMPLATE.has(entry.name) || entry.isSymbolicLink()) continue;
       if (folder === dir && (RENDER.test(entry.name) || entry.name === SERIES_MD)) continue;
+      if (!kept(at)) continue;
       if (entry.isDirectory()) await walk(path);
       else if (entry.isFile()) ((await stat(path)).size > TEMPLATE_FILE_LIMIT ? left : files).push(at);
     }
@@ -160,11 +165,20 @@ in every project made from the template; update it when an episode is done, and 
  * Saves a project as a new series template named `name`: its files (templateFiles), its SERIES.md or a scaffold for one,
  * at version 1. The project then counts as made from it, so its later lessons go back with updateTemplate.
  */
-export async function saveTemplate(dir: string, name: string, description = '', library = seriesLibrary()): Promise<{ template: Template; left: string[] }> {
+export async function saveTemplate(
+  dir: string,
+  name: string,
+  description = '',
+  library = seriesLibrary(),
+  leaving: string[] = [],
+): Promise<{ template: Template; left: string[] }> {
   const slug = templateSlug(name);
   const folder = join(library, slug);
   if (await stat(folder).then(() => true, () => false)) throw new Error(`A series template called "${slug}" is there already: update it, or choose another name.`);
-  const { files, left } = await templateFiles(dir);
+  // An episode's own footage, named by its folders: left out now and at every update.
+  const leave = [...new Set(leaving.map((path) => projectPath(path.replace(/[\\/]+$/, ''))))];
+  for (const path of leave) if (!(await lstat(join(dir, path)).catch(() => null))) throw new Error(`"${path}" names nothing in the project to leave out.`);
+  const { files, left } = await templateFiles(dir, leave);
   if (!files.includes('film.tsx')) throw new Error('The project has no film.tsx to start an episode from.');
   const partial = join(library, `.${slug}-${process.pid}`);
   await rm(partial, { recursive: true, force: true });
@@ -175,7 +189,7 @@ export async function saveTemplate(dir: string, name: string, description = '', 
     }
     const series = await readFile(join(dir, SERIES_MD), 'utf8').catch(() => seriesScaffold(name));
     await writeFile(join(partial, SERIES_MD), series);
-    const template: Template = { slug, name, description, version: 1, updated: today(), history: [{ version: 1, date: today(), project: projectName(dir), note: 'Saved as a series template.' }] };
+    const template: Template = { slug, name, description, version: 1, updated: today(), history: [{ version: 1, date: today(), project: projectName(dir), note: 'Saved as a series template.' }], leave };
     await writeTemplate(partial, template);
     await mkdir(library, { recursive: true });
     await rename(partial, folder);
@@ -260,6 +274,8 @@ export async function checkUpdate(dir: string, note: string, files: string[], li
     throw new Error(`The project has no ${SERIES_MD} to carry back.`);
   });
   const paths = [...new Set(files.map(projectPath))];
+  const left = paths.find((path) => template.leave.some((leave) => path === leave || path.startsWith(`${leave}/`)));
+  if (left) throw new Error(`"${left}" is in what the template leaves to each episode (${template.leave.join(', ')}).`);
   const root = await realpath(dir);
   for (const path of paths) {
     const found = await lstat(join(dir, path)).catch(() => null);
@@ -282,7 +298,7 @@ export async function templateChanges(dir: string, library = seriesLibrary()): P
     const [x, y] = await Promise.all([readFile(a).catch(() => null), readFile(b).catch(() => null)]);
     return !!x && !!y && x.equals(y);
   };
-  const { files } = await templateFiles(dir);
+  const { files } = await templateFiles(dir, template.leave);
   const changed: string[] = [];
   for (const file of files) if (!(await same(join(dir, file), join(folder, 'files', file)))) changed.push(file);
   return { template, series: !(await same(join(dir, SERIES_MD), join(folder, SERIES_MD))), files: changed };

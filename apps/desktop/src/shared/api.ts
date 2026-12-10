@@ -741,6 +741,8 @@ export interface SeriesTemplate {
   /** YYYY-MM-DD. */
   updated: string;
   history: { version: number; date: string; project: string; note: string }[];
+  /** What the template leaves to each episode, by path: its own footage. */
+  leave: string[];
 }
 
 export interface Example {

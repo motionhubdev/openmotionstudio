@@ -14,7 +14,9 @@ the last one learned.
   It leaves out:
   - the Studio's state, dot-folders, voices, builds and dependencies;
   - renders at the root, and the episode's brief (`film.md`);
-  - any file over 20 MB, which is an episode's own footage.
+  - any file over 20 MB, which is an episode's own footage;
+  - the folders the person names when saving it (`--leave media/clips`), kept in `template.json` and left out at every
+    update too: an episode's own footage, however small its files.
 - **`SERIES.md` is the series' method, checklist and lessons.** It sits at the root of every episode's project. The
   Studio gives it to every agent, built-in or the person's own, before the project's `AGENTS.md`, since no agent reads it
   by itself. It is the person's file, written in plain Markdown, and the agent adds an episode's lessons to it.

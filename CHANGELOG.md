@@ -13,7 +13,7 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 
 ## 2026-12-10 — Series templates that learn from each episode
 
-- **What:** A project can be saved as a series template (the export menu, or `oms template save`): its files and a `SERIES.md` for the series' method, checklist and lessons, kept in `~/.oms/series/`. Home's templates page lists the series and makes a new episode from one (`oms template new`). Every agent in an episode's project is given its `SERIES.md`, and adds the episode's lessons to it; `update_template` (once the person approves its card), the export menu or `oms template update` carries it back with the files every later episode should start from, as the template's next version.
+- **What:** A project can be saved as a series template (the export menu, or `oms template save`): its files and a `SERIES.md` for the series' method, checklist and lessons, kept in `~/.oms/series/`. Home's templates page lists the series and makes a new episode from one (`oms template new`). `oms template save --leave media/clips` names the folders that are each episode's own, which the template never keeps. Every agent in an episode's project is given its `SERIES.md`, and adds the episode's lessons to it; `update_template` (once the person approves its card), the export menu or `oms template update` carries it back with the files every later episode should start from, as the template's next version.
 - **Why:** Making AwesomeBuilders Weekly, each episode relearned what the last had found, from a playbook the agent never saw.
 - **Breaking:** None.
 - **Upgrade:** Nothing.
