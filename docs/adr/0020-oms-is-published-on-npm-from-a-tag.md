@@ -1,6 +1,6 @@
 # 20. oms is published on npm from a tag
 
-> **Status:** Accepted · **Date:** 2026-11-23
+> **Status:** Superseded by [0045](0045-oms-is-published-without-a-staged-approval.md) · **Date:** 2026-11-23
 
 Where people get `oms`, and what a version must pass before it reaches them.
 
