@@ -1,7 +1,9 @@
+import { dirname } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import type { BuildResult, FilmReview } from '../../shared/api';
 import { located } from './film';
 import { reminders } from './reminders';
+import { mediaIssues } from './media-check';
 import type { PhotoStage } from './stage';
 
 /** The side of the squares two draws of a frame are compared in, in pixels. */
@@ -70,7 +72,7 @@ export async function reviewBuild(
   build: BuildResult | null,
   open: (version: number) => Promise<PhotoStage>,
   signal?: AbortSignal,
-  where?: { bundle: string; dir: string },
+  where?: { bundle: string; dir: string; ffmpeg?: string },
 ): Promise<FilmReview> {
   const told = async (error: unknown) => {
     const text = error instanceof Error ? error.message : String(error);
@@ -89,6 +91,8 @@ export async function reviewBuild(
   let stage: PhotoStage | undefined;
   // The text every frame checked showed, for the reminder of the numbers the film shows.
   const texts = new Set<string>();
+  // The pictures and clips every frame checked drew, with when, for the media check.
+  const media: { layer: string; src: string; width: number; height: number; scale: number; time: number }[] = [];
   try {
     signal?.throwIfAborted();
     stage = await open(build.version);
@@ -161,6 +165,7 @@ export async function reviewBuild(
         review.checkedFrames++;
         const seen = await stage.inspect();
         for (const text of seen.texts ?? []) texts.add(text);
+        for (const drawn of seen.media ?? []) media.push({ ...drawn, time });
         if (seen.assets?.length) review.assets = [...new Set([...(review.assets ?? []), ...seen.assets])];
         // A scene enters from the film's ground over about half a second (the film skill); one that still shows none of its own
         // layers then holds the ground alone.
@@ -251,6 +256,14 @@ export async function reviewBuild(
     // What the person confirms, not the Studio: the licence of files not from the media library, the sources of numbers.
     // A reminder never blocks: one that cannot be gathered (a file locked or unreadable) is left out of this check.
     if (where) review.issues.push(...(await reminders(where.dir, film, [...texts]).catch(() => [])));
+    // What ffmpeg finds in the media it draws and plays; like a reminder, it never blocks: a file it cannot read is left out.
+    if (where?.ffmpeg)
+      review.issues.push(
+        ...(await mediaIssues(where.dir, dirname(where.bundle), where.ffmpeg, film, media, signal).catch((error: unknown) => {
+          if (signal?.aborted) throw error;
+          return [];
+        })),
+      );
   } catch (error) {
     if (signal?.aborted) throw error;
     review.issues.push({ id: 'preview', kind: 'runtime', severity: 'error', text: await told(error) });

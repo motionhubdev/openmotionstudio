@@ -1240,7 +1240,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const controller = new AbortController();
       working = controller;
       try {
-        const result = await reviewBuild(state.build, openStage, controller.signal, { bundle: join(buildDir(state.project.path), `film-${state.build?.version ?? 0}.js`), dir: state.project.path });
+        const result = await reviewBuild(state.build, openStage, controller.signal, { bundle: join(buildDir(state.project.path), `film-${state.build?.version ?? 0}.js`), dir: state.project.path, ffmpeg: ffmpegPath() });
         if (open !== state || state.build?.version !== result.version) throw new Error('The film changed during the check. Check it again.');
         return result;
       } finally {
