@@ -111,7 +111,9 @@ const stillRunning = (job: string, label: string): CallToolResult => ({
 export const KEEPALIVE_MS = 15_000;
 
 /** The tools an outside agent gets from the Studio: what only the Studio can do; files it reads and writes itself. */
-export const STUDIO_TOOLS = ['check', 'verify_film', 'still', 'study_reference', 'search_motions', 'use_motion', 'use_font', 'search_media', 'use_media', 'ask_person', 'suggest_next', 'list_voices', 'voice_lines'];
+export const STUDIO_TOOLS = ['check', 'verify_film', 'still', 'study_reference', 'search_motions', 'use_motion', 'use_font', 'search_media', 'use_media', 'ask_person', 'suggest_next', 'list_voices', 'voice_lines', 'update_template'];
+/** STUDIO_TOOLS only some projects use (an episode of a series): a check that the Studio's server is connected does not wait for them. */
+export const PROJECT_TOOLS = ['update_template'];
 
 /** The largest request the server reads. */
 const MAX_BODY = 1024 * 1024;

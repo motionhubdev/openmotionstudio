@@ -348,6 +348,13 @@ loudness that, its true peak under -1 dBTP. ffmpeg's `loudnorm` measures the mix
 whole film where the peak allows (`mix.ts`, `loudnessFinish`); the picture is the same in each. The dialog keeps the
 preset last chosen; `oms render --preset web` is the same.
 
+A film made episode by episode starts from a **series template** ([ADR 0046](../adr/0046-a-series-template-carries-its-episodes-lessons.md),
+`main/templates.ts`): a folder in `~/.oms/series/` holding the files an episode starts from and a `SERIES.md` of the
+series' method, checklist and lessons. Home's templates page lists the series and makes a new episode from one, and the
+export menu saves a project as a series or carries its `SERIES.md` back. Every agent is given the project's `SERIES.md`
+before its `AGENTS.md` (`film.ts`, `skillWithProject`), and the agent's `update_template` carries an episode's lessons and
+files back once the person approves its card. `oms template` does the same from a terminal.
+
 Before either, a check **reminds** the person of what only they can confirm (`film/reminders.ts`): files in `media/`
 that the film's sources name and `media/credits.json` does not list (their licence and credit), and the figures its
 lines say and its frames show (their sources). The Studio judges neither. A reminder is a warning of kind `reminder`,

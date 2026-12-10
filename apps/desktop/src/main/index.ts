@@ -12,6 +12,7 @@ import { keepFilmsInPlace, registerPreviewScheme, SCHEME, servePreview } from '.
 import { allowSoftwareWebGL } from './film/stage';
 import { startFilm } from './film/film';
 import { openExample } from './examples';
+import { episodeInWorkspace } from './templates';
 import { OMS_EXTENSION, filmFileQueue, filmFilesIn, takeProject } from './oms-file';
 import { createInWorkspace, duplicateProject, filmName, forgetProject, inLibrary, openProject, projectAt, projectLibrary, rememberProject, renameProject } from './project';
 import { askCatalogue } from './models/catalogue';
@@ -745,11 +746,12 @@ if (!primary) {
           if (entry?.window) entry.window.close();
           showHome(); return;
         }
-        if ([CHANNELS.openProject, CHANNELS.createProject, CHANNELS.openRecent, CHANNELS.openExample].includes(channel as never)) {
+        if ([CHANNELS.openProject, CHANNELS.createProject, CHANNELS.openRecent, CHANNELS.openExample, CHANNELS.newEpisode].includes(channel as never)) {
           let project: Project;
           let brief: string | null = null;
           if (channel === CHANNELS.openRecent) { await openKnown(args[0], false); count({ event: 'project_opened', how: 'recent' }); return null; }
           if (channel === CHANNELS.openExample) project = await openExample((await workspaceSettings()).path, args[0]);
+          else if (channel === CHANNELS.newEpisode) project = await episodeInWorkspace((await workspaceSettings()).path, args[0]);
           else if (channel === CHANNELS.createProject) {
             if (args[0] !== undefined) {
               if (typeof args[0] !== 'string' || !args[0].trim() || args[0].length > MAX_BRIEF) throw new Error('Describe the film in a few words.');
@@ -774,7 +776,7 @@ if (!primary) {
             project = await takeProject(result.filePaths[0], (await workspaceSettings()).path);
           }
           openInMain(await editorFor(project, brief));
-          count({ event: 'project_opened', how: channel === CHANNELS.openExample ? 'example' : channel === CHANNELS.createProject ? 'create' : 'open' });
+          count({ event: 'project_opened', how: channel === CHANNELS.openExample ? 'example' : channel === CHANNELS.newEpisode ? 'create' : channel === CHANNELS.createProject ? 'create' : 'open' });
           return null;
         }
         const handler = workspace.handlers.get(channel);

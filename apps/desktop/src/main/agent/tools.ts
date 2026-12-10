@@ -62,6 +62,11 @@ export interface ToolContext {
   webgl?(): Promise<string | null>;
   /** Shows the agent's plan, whole, to the person (`update_plan`): the built-in agent's turn alone gives it. */
   plan?(plan: Omit<Plan, 'revision'>): void;
+  /**
+   * Carries the episode back to the series template the project was made from (templates.ts updateTemplate): its SERIES.md
+   * and `files`, once the person approves the card; says what was done, or that they declined.
+   */
+  updateTemplate?(note: string, files: string[]): Promise<string>;
   /** Offers the person the message they would likely send next (`suggest_next`), in their composer, for this turn's end only. */
   suggest?(text: string): void;
 }
@@ -259,6 +264,19 @@ export const TOOLS: Tool[] = [
     description:
       "Speaks the film's <Line>s in its <Film voice> into the project's voice/ (only lines whose words changed; each one is paid for), then builds the film again, timing each voiced line by its speech. Run check after it.",
     input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'update_template',
+    description:
+      "Carries this episode back to the series template the project was made from, once the person approves: the project's SERIES.md as it now is (update its Lessons, and its method or checklist where the episode changed them, before you call this) and the files you name, which replace the template's. Name only what every later episode should start from (a part redrawn better, a shared component, a logo), never this episode's own words or footage. Only a project made from a series template has one to update; call it when the episode is done and the person agrees.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        note: { type: 'string', description: "What the episode changes in the template, in a line: the template's history keeps it." },
+        files: { type: 'array', items: { type: 'string' }, description: 'Project files to carry back, by their path in the project, as parts/intro.tsx.' },
+      },
+      required: ['note'],
+    },
   },
   {
     name: 'use_font',
@@ -512,6 +530,11 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
         return text(
           `${voiced.spoken ? `Spoke ${voiced.spoken} line${voiced.spoken === 1 ? '' : 's'} (${voiced.characters} characters, ${voiced.seconds.toFixed(1)} s)` : 'Spoke nothing new'}; kept ${voiced.kept}. The film is built again with them: check it.${misreadNote(voiced.misread)}`,
         );
+      }
+      case 'update_template': {
+        if (!ctx.updateTemplate) return text('This project was not made from a series template, or no turn is running to ask the person.', false);
+        const files = Array.isArray(input.files) ? input.files.map(String) : [];
+        return text(await ctx.updateTemplate(field(input, 'note'), files));
       }
       case 'use_font': {
         const family = field(input, 'family');

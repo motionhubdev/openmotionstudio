@@ -63,6 +63,7 @@ import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset 
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { confirmReminder } from './film/reminders';
+import { SERIES_MD, checkUpdate, listTemplates, projectTemplate, saveTemplate, templateChanges, updateTemplate } from './templates';
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
 import { currentVerification, isLive3d, verifyFilm } from './film/verify';
@@ -680,6 +681,27 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   const approvals = new Map<string, (answer: ApprovalAnswer) => void>();
 
   /** Puts a card to the person in the panel; Stop answers what is still asked with deny. */
+  /**
+   * Puts an update of the project's series template to the person on a card, and makes it once they approve: the project's
+   * SERIES.md and `files` carried back (templates.ts updateTemplate).
+   */
+  async function proposeTemplateUpdate(dir: string, note: string, files: string[], ask: (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>): Promise<string> {
+    const changes = await templateChanges(dir);
+    if (!changes) return 'This project was not made from a series template: the person can save it as one from the menu beside Export, or with oms template save.';
+    // Checked before the person is asked: a yes is never followed by a refusal.
+    await checkUpdate(dir, note, files);
+    const t = await studioTranslator();
+    const answer = await ask({
+      title: t('Update the series template “{0}” to version {1}?', { 0: changes.template.name, 1: changes.template.version + 1 }),
+      detail: [`${SERIES_MD}${changes.series ? '' : ' (unchanged)'}`, ...files].join('\n'),
+      reason: note,
+      choices: ['once', 'deny'],
+    });
+    if (answer === 'deny') return 'The person declined: the template is unchanged. Ask what they would carry back instead, if anything.';
+    const updated = await updateTemplate(dir, note, files);
+    return `The series template "${updated.name}" is now version ${updated.version}: ${SERIES_MD}${files.length ? ` and ${files.join(', ')}` : ''} carried back. The next episode made from it starts from them.`;
+  }
+
   function asker(emit: (event: AgentEvent) => void, signal: AbortSignal) {
     return (asked: Omit<Approval, 'id'>) =>
       new Promise<ApprovalAnswer>((done) => {
@@ -906,7 +928,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       messages: await conversation(state),
       // save_media keeps what an MCP server linked to, so it is offered only beside their tools.
       // The render job tools only with MCP for Blender's code tool on.
-      call: caller(provider, await skillWithProject(filmSkill(), dir), [...TOOLS.filter((t) => (t.name !== 'save_media' || tools.saveMedia) && (!RENDER_TOOLS.includes(t.name) || tools.render)), ...relayed]),
+      call: caller(provider, await skillWithProject(filmSkill(), dir), [...TOOLS.filter((t) => (t.name !== 'save_media' || tools.saveMedia) && (!RENDER_TOOLS.includes(t.name) || tools.render) && (t.name !== 'update_template' || tools.updateTemplate)), ...relayed]),
       tools,
       save: (messages) => saveConversation(dir, messages),
       window: contextWindow(provider),
@@ -1013,6 +1035,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           }),
           saveMedia: (url, file) => saveLink({ dir, links: state.mcpLinks }, url, file),
           render: state.renders,
+          // Asked through the turn running when it comes; with none running, it is not done.
+          updateTemplate: (note, files) => {
+            if (!state.ask) throw new Error('No turn is running, so the person cannot be asked.');
+            return proposeTemplateUpdate(dir, note, files, state.ask);
+          },
         },
         app.getVersion(),
         // A relayed call asks the person through the turn running when it comes; with none running, it is not let run.
@@ -1050,7 +1077,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const had = agent.thread;
       agent.thread = await session.open({
         thread: agent.thread,
-        skill: async (withProject) => (withProject ? skillWithProject(filmSkill(), dir) : filmSkill()),
+        skill: async (withProject) => skillWithProject(filmSkill(), dir, withProject),
         studioUrl: state.studioMcp.url,
         relayed: relayedTools.map((t) => ({ server: t.server, tool: t.tool.name })),
         settings,
@@ -1219,6 +1246,17 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       } finally {
         if (working === controller) working = null;
       }
+    });
+
+    handle(CHANNELS.seriesTemplates, () => listTemplates());
+    handle(CHANNELS.seriesStatus, () => templateChanges(requireOpen().project.path));
+    handle(CHANNELS.saveSeriesTemplate, async () => {
+      const state = requireOpen();
+      return (await saveTemplate(state.project.path, state.project.name)).template;
+    });
+    handle(CHANNELS.updateSeriesTemplate, () => {
+      const state = requireOpen();
+      return updateTemplate(state.project.path, `Lessons from ${state.project.name}.`);
     });
 
     // Only the person confirms a reminder: the agent has no tool for it.
@@ -1619,6 +1657,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const listed = provider ? await mcpServers().tools() : [];
         const relayed = provider ? modelTools(listed) : undefined;
         if (provider && beginRenders(state, listed, ask, show, controller.signal, STATUS_WAIT_MS)) tools.render = state.renders;
+        if (await projectTemplate(dir)) tools.updateTemplate = (note, files) => proposeTemplateUpdate(dir, note, files, ask);
         if (relayed?.offered.length) {
           const user: McpUser = { dir, allowed: state.mcpAllowed, links: state.mcpLinks, ask, emit: show };
           tools.saveMedia = (url, file) => saveLink(user, url, file);

@@ -377,6 +377,8 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   const [shortcuts, setShortcuts] = useState(false);
   /** Whether the menu of other ways to export is open. */
   const [menu, setMenu] = useState(false);
+  /** The series template the project was made from, read as the export menu opens; undefined until then. */
+  const [series, setSeries] = useState<Awaited<ReturnType<typeof window.studio.seriesStatus>> | undefined>(undefined);
   const [layout, setLayout] = useLayout();
   const [compact, setCompact] = useState(() => matchMedia('(max-width: 1100px)').matches);
   const [compactSide, setCompactSide] = useState(false);
@@ -737,6 +739,17 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     }
   }
 
+  async function seriesAction(action: () => Promise<{ name: string }>, done: string) {
+    setMenu(false);
+    setToast(null);
+    try {
+      const template = await action();
+      setToast({ text: translate(done, false, { 0: template.name }), error: false });
+    } catch (e) {
+      setToast({ text: reason(e), error: true });
+    }
+  }
+
   async function exportFilmFile() {
     if (busy || importing || checking || progress !== null) return;
     setMenu(false);
@@ -951,7 +964,10 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
                 aria-expanded={menu}
                 data-tip={t("Other ways to export")}
                 disabled={!build?.ok || busy || importing || checking}
-                onClick={() => setMenu((open) => !open)}
+                onClick={() => {
+                  if (!menu) window.studio.seriesStatus().then(setSeries, () => setSeries(null));
+                  setMenu((open) => !open);
+                }}
               >
                 <ChevronDown size={15} />
               </button>
@@ -965,6 +981,18 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
                     <strong><Translated text="Remotion project…" /></strong>
                     <span>{tr("The film as a Remotion project, each scene a Series.Sequence")}</span>
                   </button>
+                  {series === null && (
+                    <button type="button" role="menuitem" onClick={() => void seriesAction(() => window.studio.saveSeriesTemplate(), "Saved the series template “{0}”")}>
+                      <strong>{tr("Save as a series template")}</strong>
+                      <span>{tr("Start each next episode from this one: its files, and a SERIES.md for its method and lessons")}</span>
+                    </button>
+                  )}
+                  {series && (
+                    <button type="button" role="menuitem" disabled={!series.series} onClick={() => void seriesAction(() => window.studio.updateSeriesTemplate(), "Updated the series template “{0}”")}>
+                      <strong>{tr("Update the series template “{0}”", { 0: series.template.name })}</strong>
+                      <span>{series.series ? tr("Carry this episode's SERIES.md back, as version {0}", { 0: series.template.version + 1 }) : tr("SERIES.md is as the template has it")}</span>
+                    </button>
+                  )}
                 </span>
               )}
             </span>
