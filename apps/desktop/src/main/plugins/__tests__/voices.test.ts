@@ -4,9 +4,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PluginIo, SocketLike } from '../../../../../../plugins/sdk/plugin';
 import { groupWords } from '../../../../../../plugins/sdk/words';
-import azure, { azureAudio, azureWords } from '../../../../../../plugins/voice/azure/index';
-import elevenlabs from '../../../../../../plugins/voice/elevenlabs/index';
-import minimax, { miniMaxMisread, miniMaxWords } from '../../../../../../plugins/voice/minimax/index';
+import azure, { azureAudio, azureSsml, azureWords } from '../../../../../../plugins/voice/azure/index';
+import elevenlabs, { elevenLabsText, elevenLabsWords } from '../../../../../../plugins/voice/elevenlabs/index';
+import minimax, { miniMaxMisread, miniMaxText, miniMaxWords } from '../../../../../../plugins/voice/minimax/index';
 import openai, { openAiWords } from '../../../../../../plugins/voice/openai/index';
 
 /** A fetch that answers each call in turn, and keeps what it was asked. */
@@ -209,5 +209,38 @@ describe('transcribing a recording', () => {
     const eleven = answers({ words: [{ text: 'Tides', start: 0, end: 0.4, type: 'word' }, { text: ' ', start: 0.4, end: 0.5, type: 'spacing' }] });
     expect(await elevenlabs.transcribe({}, new TextEncoder().encode('flac'), 'en', eleven.io)).toEqual([{ text: 'Tides', start: 0, end: 0.4 }]);
     noKey([...mini.calls, ...open.calls, ...eleven.calls]);
+  });
+});
+
+describe('a line\'s pauses, each in its provider\'s own markup', () => {
+  const parts = [{ text: 'Thursday:' }, { pause: 0.3 }, { text: 'Q & A <now>' }, { pause: 4.5 }, { text: 'done' }];
+
+  it('MiniMax writes <#seconds#>, from 0.01 to 99.99', () => {
+    expect(miniMaxText(parts)).toBe('Thursday: <#0.3#> Q & A <now> <#4.5#> done');
+    expect(miniMaxText([{ text: 'a' }, { pause: 0.004 }, { text: 'b' }])).toBe('a <#0.01#> b');
+  });
+
+  it('Azure writes SSML breaks of at most 5 seconds, its words escaped', () => {
+    expect(azureSsml(parts)).toBe('Thursday: <break time="300ms"/> Q &amp; A &lt;now&gt; <break time="4500ms"/> done');
+    expect(azureSsml([{ text: 'a' }, { pause: 8 }, { text: 'b' }])).toBe('a <break time="5000ms"/> <break time="3000ms"/> b');
+  });
+
+  it('ElevenLabs writes breaks of at most 3 seconds, several for a longer pause, and its v3 pause tags', () => {
+    expect(elevenLabsText(parts, 'eleven_multilingual_v2')).toBe('Thursday: <break time="0.3s" /> Q & A <now> <break time="3s" /> <break time="1.5s" /> done');
+    expect(elevenLabsText(parts, 'eleven_v3')).toBe('Thursday: [short pause] Q & A <now> [long pause] done');
+  });
+
+  it('the pauses ElevenLabs was asked for are no words, and a line\'s own < and > are kept', () => {
+    const timed = (text: string) => ({ characters: [...text], character_start_times_seconds: [...text].map((_, i) => i / 10), character_end_times_seconds: [...text].map((_, i) => (i + 1) / 10) });
+    const words = (text: string, pauses: boolean) => elevenLabsWords(timed(text), pauses).map((w) => w.text);
+    expect(words('One [short pause] two [long pause] three [pause] four', true)).toEqual(['One', 'two', 'three', 'four']);
+    expect(words('One <break time="3s" /> <break time="1.5s" /> two', true)).toEqual(['One', 'two']);
+    expect(words('a > b <now>', false)).toEqual(['a', '>', 'b', '<now>']);
+    expect(elevenLabsWords(timed('One [pause] two'), true).at(-1)).toEqual({ text: 'two', start: 1.2, end: 1.5 });
+  });
+
+  it('the pauses MiniMax was asked for are no words in its subtitles', () => {
+    const subtitles = { timestamped_words: [{ word: 'One', time_begin: 0, time_end: 300 }, { word: ' ', time_begin: 300, time_end: 300 }, { word: '<#0.5#>', time_begin: 300, time_end: 800 }, { word: ' ', time_begin: 800, time_end: 800 }, { word: 'two', time_begin: 800, time_end: 1100 }] };
+    expect(miniMaxWords(subtitles).map((w) => w.text)).toEqual(['One', 'two']);
   });
 });

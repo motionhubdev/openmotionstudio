@@ -4,12 +4,12 @@
 // an MP3 and its words, each with when it is said.
 
 import type { VoiceChoice } from '../shared/api';
-import type { Word } from '../../../../plugins/sdk/plugin';
+import type { SpeechPart, Word } from '../../../../plugins/sdk/plugin';
 import type { PluginHost } from './plugins/bridge';
 import { checkSettings } from './plugins/manifest';
 import { requireVoice, transcribers } from './plugins/registry';
 
-export type { Word };
+export type { SpeechPart, Word };
 
 /** A line spoken: its MP3, and its words in seconds into it. */
 export interface Speech {
@@ -68,13 +68,28 @@ function words(value: unknown, who: string): Word[] {
 export async function speak(setup: VoiceSetup, voice: string, text: string, speed = 1, via: PluginHost = current()): Promise<Speech> {
   if (!text.trim()) throw new Error('A line with no words has nothing to say.');
   const { plugin, settings, key } = split(setup);
-  const value = (await via.call(plugin, 'speak', [settings, voice, text, speed], key, LINE_MS)) as Record<string, unknown> | null;
+  return heard(plugin.name, await via.call(plugin, 'speak', [settings, voice, text, speed], key, LINE_MS));
+}
+
+/** Whether the provider set up writes a line's pauses in its own markup; a line with pauses through any other is joined. */
+export const writesPauses = (kind: string): boolean => requireVoice(kind).capabilities.includes('pause');
+
+/** Speaks a line with pauses, each in the provider's own markup: for a provider that `writesPauses`. */
+export async function speakParts(setup: VoiceSetup, voice: string, parts: SpeechPart[], speed = 1, via: PluginHost = current()): Promise<Speech> {
+  const { plugin, settings, key } = split(setup);
+  if (!plugin.capabilities.includes('pause')) throw new Error(`${plugin.name} writes no pauses: speak the line a stretch at a time.`);
+  return heard(plugin.name, await via.call(plugin, 'speakParts', [settings, voice, parts, speed], key, LINE_MS));
+}
+
+/** A plugin's speech checked and read into one shape. */
+function heard(who: string, answer: unknown): Speech {
+  const value = answer as Record<string, unknown> | null;
   const audio = value?.audio;
-  if (!(audio instanceof Uint8Array) || !audio.length || audio.length > MAX_AUDIO) throw new Error(`${plugin.name} answered with no speech it could keep.`);
+  if (!(audio instanceof Uint8Array) || !audio.length || audio.length > MAX_AUDIO) throw new Error(`${who} answered with no speech it could keep.`);
   const misread = Array.isArray(value?.misread)
     ? value.misread.filter((m): m is { written: string; said: string } => typeof m?.written === 'string' && typeof m?.said === 'string').map(({ written, said }) => ({ written, said }))
     : undefined;
-  return { audio: Buffer.from(audio), words: words(value?.words, plugin.name), ...(misread ? { misread } : {}) };
+  return { audio: Buffer.from(audio), words: words(value?.words, who), ...(misread ? { misread } : {}) };
 }
 
 /** The voices a provider offers the person, for Models' picker. */

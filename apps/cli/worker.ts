@@ -13,7 +13,7 @@ import { exportFrames, renderStages } from '../desktop/src/main/film/capture';
 import { findFfmpeg } from './ffmpeg';
 import { describePath, drawPath, findChrome, openChromeStage } from '../desktop/src/main/film/chrome';
 import { voiceFilm } from '../desktop/src/main/narration';
-import { voiceRecording, type RecordedFilm } from '../desktop/src/main/recording';
+import { voiceClips, voiceRecording, type RecordedFilm } from '../desktop/src/main/recording';
 import { usePluginHost, voicesOf, type VoiceSetup } from '../desktop/src/main/voice';
 import { ChromePluginHost } from '../desktop/src/main/plugins/chrome-host';
 import { checkSettings } from '../desktop/src/main/plugins/manifest';
@@ -26,7 +26,7 @@ import { OMS_EXTENSION, packProject } from '../desktop/src/main/oms-file';
 export { motionWords, searchMotions, useMotion } from '../desktop/src/main/motions';
 // Sound effects from the project's motion's sound, for the cues of its picture.
 export { effectsTrack, parseCues } from '../desktop/src/main/film/effects';
-import { bundledSources, takeFont } from '../desktop/src/main/font';
+import { type Weight, bundledSources, takeFont } from '../desktop/src/main/font';
 import { takeMedia } from '../desktop/src/main/media';
 // Pictures, clips and sounds a film may use commercially, from Wikimedia Commons and Openverse, with their credit.
 export { describeFind, searchMedia, takenReport } from '../desktop/src/main/media';
@@ -37,7 +37,7 @@ export const useMedia = (dir: string, id: string, name: string, cut: { from?: nu
  * built from, so words it imports from outside the project are in it too. A film that does not build (one whose fonts
  * this is to fetch again, say) is cut from the project's own sources, and `unbuilt` says why the rest was left out.
  */
-export async function font(dir: string, scratch: string, family: string, weights: number[], ofl: string): Promise<{ files: string[]; characters: number; licence: string; unbuilt?: string }> {
+export async function font(dir: string, scratch: string, family: string, weights: Weight[], ofl: string): Promise<{ files: string[]; characters: number; licence: string; unbuilt?: string }> {
   const output = join(scratch, 'build');
   const build = await buildFilmOnce(dir, output);
   if (!build.ok) return { ...(await takeFont(dir, family, weights, ofl)), unbuilt: build.errors.join('\n') };
@@ -244,6 +244,13 @@ export async function record(dir: string, scratch: string, file: string, kind: V
   const { build, open } = await opener(dir, scratch);
   if (!build.ok) throw new Error(build.errors.join('\n'));
   return voiceRecording(dir, await filmOf(open), file, voiceSetup(by), await findFfmpeg(), TRANSCRIPTS, onStep);
+}
+
+/** The film's narration from clips made elsewhere, one a line named by its id, in `folder`: levelled into voice/, nothing transcribed. */
+export async function clips(dir: string, scratch: string, folder: string): Promise<{ lines: number; seconds: number }> {
+  const { build, open } = await opener(dir, scratch);
+  if (!build.ok) throw new Error(build.errors.join('\n'));
+  return voiceClips(dir, await filmOf(open), folder, await findFfmpeg());
 }
 
 /** What `oms voice --recording` says it did: who transcribed, what was cut, and every place the take differs from the script. */

@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ app: { getAppPath: () => '' }, protocol: {}, safeStorage: {} }));
 
-const { clipKey, readNarration, voiceFilm, voiceOf } = await import('../narration');
+const { clipKey, joinSpeech, readNarration, saidText, voiceFilm, voiceOf } = await import('../narration');
 
 const ffmpeg = ffmpegStatic!;
 let dir: string;
@@ -56,6 +56,41 @@ describe('voicing a film', () => {
     expect(files).toContain('notes.txt');
     expect(files.filter((f) => f.endsWith('.mp3'))).toHaveLength(2);
     expect(files).not.toContain(`${clipKey('openai:nova', undefined, 'If you push it.')}.mp3`);
+  });
+
+  it('says a line as its speech gives it, keyed by what is said, and keeps its caption as written', async () => {
+    const project = join(dir, 'p3');
+    const speech = vi.fn(async () => ({ audio: tone, words: [] }));
+    const setupFor = async () => ({ kind: 'minimax', key: 'k' });
+    const parts = [{ text: 'Thursday:' }, { pause: 0.3 }, { text: 'Mini Max M four.' }];
+    const lines = [{ id: 'l0', text: 'Thursday: MiniMax M4.', speech: parts, start: 0, end: 1 }];
+    const voiced = await voiceFilm(project, { voice: 'minimax:Narrator', scenes: [{ id: 'a', start: 0, duration: 4, layers: [], lines }] }, setupFor, ffmpeg, undefined, speech);
+    expect(voiced).toMatchObject({ spoken: 1, characters: 25 });
+    expect(speech).toHaveBeenCalledWith(expect.anything(), 'Narrator', 'Thursday: <pause 0.3> Mini Max M four.', parts);
+    const key = clipKey('minimax:Narrator', undefined, saidText(parts));
+    expect((await readNarration(project))!.lines).toEqual({ l0: key });
+    expect(JSON.parse(await readFile(join(project, 'voice', `${key}.json`), 'utf8'))).toMatchObject({ text: 'Thursday: MiniMax M4.', said: 'Thursday: <pause 0.3> Mini Max M four.' });
+  });
+
+  it('joins a line said a stretch at a time with its pauses between, each word where its stretch is', async () => {
+    const folder = join(dir, 'p4');
+    await mkdir(folder, { recursive: true });
+    const said: string[] = [];
+    const speech = await joinSpeech(
+      [{ text: 'One' }, { pause: 0.7 }, { text: 'two three' }],
+      async (text) => (said.push(text), { audio: tone, words: text.split(' ').map((w, i) => ({ text: w, start: i * 0.2, end: i * 0.2 + 0.1 })) }),
+      ffmpeg,
+      folder,
+    );
+    expect(said).toEqual(['One', 'two three']);
+    await writeFile(join(folder, 'joined.mp3'), speech.audio);
+    const { mediaSeconds } = await import('../film/mix');
+    const tone_ = await mediaSeconds(ffmpeg, join(dir, 'tone.mp3'));
+    // Within an MP3 frame or two of each stretch's own length: what an MP3's padding moves.
+    expect(Math.abs((await mediaSeconds(ffmpeg, join(folder, 'joined.mp3'))) - (tone_ * 2 + 0.7))).toBeLessThan(0.1);
+    expect(speech.words.map((w) => w.text)).toEqual(['One', 'two', 'three']);
+    expect(speech.words[1]!.start).toBeCloseTo(tone_ + 0.7, 2);
+    expect(await readdir(folder)).toEqual(['joined.mp3']);
   });
 
   it('needs a voice the Studio speaks through, and lines to speak', async () => {

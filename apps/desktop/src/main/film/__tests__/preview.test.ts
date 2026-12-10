@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { filmMayNavigate } from '../preview';
-import { filmFile, filmPolicy, MODEL_PAGE, safePreviewFile, within } from '../serve';
+import { byteRange, filmFile, filmPolicy, MODEL_PAGE, safePreviewFile, within } from '../serve';
 
 vi.mock('electron', () => ({ app: {}, protocol: {} }));
 
@@ -94,4 +94,16 @@ it('serves the model viewer and its script, and the project\'s GLB under the fil
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+describe('byteRange', () => {
+  it('reads one range of a body, its end clipped, and none it cannot answer', () => {
+    expect(byteRange('bytes=0-99', 1000)).toEqual([0, 99]);
+    expect(byteRange('bytes=900-', 1000)).toEqual([900, 999]);
+    expect(byteRange('bytes=900-5000', 1000)).toEqual([900, 999]);
+    expect(byteRange(undefined, 1000)).toBeNull();
+    expect(byteRange('bytes=1000-', 1000)).toBeNull();
+    expect(byteRange('bytes=0-9,20-29', 1000)).toBeNull();
+    expect(byteRange('bytes=-100', 1000)).toBeNull();
+  });
 });

@@ -8,7 +8,7 @@ const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const HOST = /^(\*\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 const HEADER = /^[A-Za-z][A-Za-z0-9-]{0,63}$/;
 const ENV = /^[A-Z][A-Z0-9_]{0,63}$/;
-const CAPABILITIES: VoiceCapability[] = ['speak', 'voices', 'transcribe'];
+const CAPABILITIES: VoiceCapability[] = ['speak', 'voices', 'transcribe', 'pause'];
 
 class Refusal extends Error {}
 

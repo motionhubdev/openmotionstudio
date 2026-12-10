@@ -2,8 +2,12 @@
 // voices; and `speech_to_text` for a person's own recording. The key is never here: the host adds it as a Bearer token
 // to MiniMax's own hosts, and fetches the links it answered with, keyless (docs/tech/plugins.md).
 
-import type { PluginIo, PluginSetup, PluginSpeech, VoicePlugin, Word } from '../../sdk/plugin';
-import { answer, groupWords, round } from '../../sdk/words';
+import type { PluginIo, PluginSetup, PluginSpeech, SpeechPart, VoicePlugin, Word } from '../../sdk/plugin';
+import { answer, groupWords, marked, round, secondsText } from '../../sdk/words';
+
+/** A pause as MiniMax writes it in a line: `<#0.45#>`, 0.01 to 99.99 seconds. */
+export const miniMaxText = (parts: SpeechPart[]): string => marked(parts, (s) => `<#${secondsText(Math.min(99.99, Math.max(0.01, s)))}#>`);
+const PAUSE = /^\s*<#[\d.]+#>\s*$/;
 
 const base = (setup: PluginSetup) => (setup.region === 'china' ? 'https://api.minimaxi.com' : 'https://api.minimax.io');
 
@@ -25,6 +29,8 @@ function miniMaxPieces(subtitles: unknown): { text: string; start: number; end: 
   const entries = (Array.isArray(subtitles) ? subtitles : [subtitles]).flatMap((s) => (s as { timestamped_words?: MiniMaxEntry[] } | null)?.timestamped_words ?? []);
   const pieces: { text: string; start: number; end: number; said: string; span?: string }[] = [];
   for (const e of entries) {
+    // A pause it was asked for is no word.
+    if (PAUSE.test(e.word)) continue;
     const span = e.word_begin !== undefined && e.word_end !== undefined ? `${e.word_begin}:${e.word_end}` : undefined;
     const last = pieces[pieces.length - 1];
     if (span && last?.span === span) {
@@ -45,6 +51,10 @@ export function miniMaxMisread(subtitles: unknown): { written: string; said: str
   return miniMaxPieces(subtitles)
     .filter((p) => p.text.trim() && !/[\p{N}%$€£¥&@#+=/]/u.test(p.text) && letters(p.text) && letters(p.said) && letters(p.text) !== letters(p.said))
     .map((p) => ({ written: p.text.trim(), said: p.said.trim() }));
+}
+
+export function speakParts(setup: PluginSetup, voice: string, parts: SpeechPart[], speed: number, io: PluginIo): Promise<PluginSpeech> {
+  return speak(setup, voice, miniMaxText(parts), speed, io);
 }
 
 export async function speak(setup: PluginSetup, voice: string, text: string, speed: number, io: PluginIo): Promise<PluginSpeech> {
@@ -94,4 +104,4 @@ export async function transcribe(setup: PluginSetup, flac: Uint8Array, language:
   return json.segments.filter((w) => w.text?.trim()).map((w) => ({ text: w.text.trim(), start: round(w.start), end: round(w.end) }));
 }
 
-export default { speak, voices, transcribe } satisfies VoicePlugin;
+export default { speak, speakParts, voices, transcribe } satisfies VoicePlugin;

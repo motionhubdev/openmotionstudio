@@ -343,3 +343,58 @@ export async function voiceRecording(
     asides: [fits[0]!.before, ...fits.map((fit) => fit.after)].filter((a): a is Aside => a !== null),
   };
 }
+
+/** The files a line's clip may be in, in a folder of clips: named by the line's id. */
+const CLIP_TYPES = ['.mp3', '.wav', '.m4a', '.flac'];
+
+/**
+ * The film's narration from clips made elsewhere, one a line, in `folder` as `<line id>.mp3` (or .wav, .m4a, .flac): a
+ * voice the person makes with their own tools, already cut a line a clip, in its <Film voice="recording:…">. Nothing is
+ * transcribed: each clip is levelled into voice/ as a spoken line's is, and its words are timed by their share of its
+ * spoken characters. Every line must have its clip; a line whose clip is missing is named, and nothing is written.
+ */
+export async function voiceClips(dir: string, film: Pick<FilmInfo, 'scenes' | 'voice'>, folder: string, ffmpeg: string): Promise<{ lines: number; seconds: number }> {
+  if (!film.voice?.startsWith('recording:')) throw new Error(`Clips narrate a film whose voice names them: give its <Film> voice="recording:take"${film.voice ? ` instead of "${film.voice}"` : ''}.`);
+  const lines = film.scenes.flatMap((scene) => scene.lines).filter((line) => line.text.trim() && captionWords(line.text).length);
+  if (!lines.length) throw new Error('The film has no lines to give the clips to: write what each scene says as its <Line>s.');
+  const fileOf = (id: string) => CLIP_TYPES.map((type) => join(folder, `${id}${type}`)).find((file) => existsSync(file));
+  const missing = lines.filter((line) => !fileOf(line.id));
+  if (missing.length) throw new Error(`No clip in ${folder} for ${missing.map((line) => line.id).join(', ')}: name each line's clip by its id, as ${missing[0]!.id}.mp3.`);
+  const voice = join(dir, VOICE_DIR);
+  await mkdir(voice, { recursive: true });
+  const narration: Narration = { voice: film.voice, lines: {} };
+  let total = 0;
+  for (const line of lines) {
+    const file = fileOf(line.id)!;
+    const key = clipKey(film.voice, `clip:${createHash('sha256').update(await readFile(file)).digest('hex').slice(0, 16)}`, line.text);
+    narration.lines[line.id] = key;
+    const seconds = existsSync(join(voice, `${key}.json`)) && existsSync(join(voice, `${key}.mp3`))
+      ? (JSON.parse(await readFile(join(voice, `${key}.json`), 'utf8')) as Clip).seconds
+      : await levelled(ffmpeg, file, voice, key, line.text, film.voice);
+    total += seconds;
+  }
+  await keepNarration(voice, narration);
+  return { lines: lines.length, seconds: round(total) };
+}
+
+/** One clip levelled into voice/ under `key`, its words timed by their share of its spoken characters; its length. */
+async function levelled(ffmpeg: string, file: string, voice: string, key: string, text: string, by: string): Promise<number> {
+  await normalised(ffmpeg, file, join(voice, `${key}.partial.mp3`));
+  await rename(join(voice, `${key}.partial.mp3`), join(voice, `${key}.mp3`));
+  const seconds = await mediaSeconds(ffmpeg, join(voice, `${key}.mp3`));
+  const words = captionWords(text);
+  const characters = words.reduce((n, w) => n + w.spoken.length, 0);
+  let before = 0;
+  const clip: Clip = {
+    text,
+    voice: by,
+    seconds,
+    words: words.map((w) => {
+      const start = (seconds * before) / characters;
+      before += w.spoken.length;
+      return { text: w.text, start: round(start), end: round((seconds * before) / characters) };
+    }),
+  };
+  await writeFile(join(voice, `${key}.json`), `${JSON.stringify(clip, null, 2)}\n`);
+  return seconds;
+}

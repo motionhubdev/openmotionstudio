@@ -16,8 +16,12 @@ export interface PluginIcon {
 /** The only manifest version there is. */
 export const MANIFEST_VERSION = 0;
 
-/** What a voice plugin's code can do: every one speaks and lists voices; some transcribe a recording. */
-export type VoiceCapability = 'speak' | 'voices' | 'transcribe';
+/**
+ * What a voice plugin's code can do: every one speaks and lists voices; some transcribe a recording; some write a pause
+ * into a line in their own markup (`speakParts`). A line with pauses spoken through any other is spoken a stretch at a
+ * time and joined with silence by the host.
+ */
+export type VoiceCapability = 'speak' | 'voices' | 'transcribe' | 'pause';
 
 /** One setting a person gives a plugin beside its key: a choice among values, or text matching a pattern. */
 export interface PluginSetting {
@@ -248,8 +252,16 @@ export interface PluginIo {
 /** A voice plugin's settings as the person saved them; never its key. */
 export type PluginSetup = Record<string, string | undefined>;
 
+/**
+ * A stretch of a line's speech (the runtime's `SpeechPart`): words as they are said, or a pause in seconds between two
+ * stretches. A line's parts start and end with words, and no two pauses are next to each other.
+ */
+export type SpeechPart = { text: string } | { pause: number };
+
 export interface VoicePlugin {
   speak(setup: PluginSetup, voice: string, text: string, speed: number, io: PluginIo): Promise<PluginSpeech>;
+  /** A line with pauses, each written in the provider's own markup: for a plugin with the capability `pause`. */
+  speakParts?(setup: PluginSetup, voice: string, parts: SpeechPart[], speed: number, io: PluginIo): Promise<PluginSpeech>;
   voices(setup: PluginSetup, io: PluginIo): Promise<{ id: string; name: string; language?: string }[]>;
   transcribe?(setup: PluginSetup, flac: Uint8Array, language: string, io: PluginIo): Promise<Word[]>;
 }

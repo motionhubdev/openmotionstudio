@@ -2,7 +2,7 @@
   "manifest": 0,
   "kind": "voice",
   "id": "azure",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Azure",
   "icon": {
     "file": "icon.svg",
@@ -29,7 +29,8 @@
   },
   "capabilities": [
     "speak",
-    "voices"
+    "voices",
+    "pause"
   ],
   "guide": {
     "steps": [

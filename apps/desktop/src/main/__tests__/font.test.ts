@@ -94,6 +94,21 @@ describe('oms font', () => {
     expect(query.get('text')).toContain('四季');
   });
 
+  it('takes an italic beside the upright faces, asked for as 400i, on the ital axis', async () => {
+    await writeFile(join(dir, 'film.tsx'), '<Line>week</Line>');
+    const italic = `${CSS}\n@font-face { font-family: 'Noto Sans SC'; font-style: italic; font-weight: 400; src: url(https://fonts.gstatic.com/l/font?kit=c) format('truetype'); }`;
+    const asked: string[] = [];
+    const get = async (url: string) => {
+      asked.push(url);
+      return url.startsWith('https://fonts.googleapis.com/') ? new Response(italic) : new Response(new Uint8Array(font({ 0: '© Adobe' })));
+    };
+    const result = await takeFont(dir, 'Noto Sans SC', ['400i', 400, '400'], '', [], get);
+    expect(result.files).toEqual(['media/fonts/noto-sans-sc-400.ttf', 'media/fonts/noto-sans-sc-400-italic.ttf', 'media/fonts/noto-sans-sc-LICENSE.txt']);
+    expect(new URL(asked[0]!).searchParams.get('family')).toBe('Noto Sans SC:ital,wght@0,400;1,400');
+    expect(asked).toContain('https://fonts.gstatic.com/l/font?kit=c');
+    await expect(takeFont(dir, 'Noto Sans SC', ['700i'], '', [], async () => new Response(italic))).rejects.toThrow('not in weight 700 italic');
+  });
+
   it('says how many of too many characters are only in files the film imports', async () => {
     await writeFile(join(dir, 'film.tsx'), '<Line>四季</Line>');
     const shared = String.fromCodePoint(...Array.from({ length: 3200 }, (_, i) => 0x4e00 + i));

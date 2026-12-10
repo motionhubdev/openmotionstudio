@@ -11,7 +11,7 @@ import { mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises';
 import { homedir, release as osRelease, tmpdir } from 'node:os';
 import { basename, dirname, join, posix, resolve } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
-import { filmFile, filmPolicy } from './serve';
+import { byteRange, filmFile, filmPolicy } from './serve';
 import { inspectScript, seekScript, type Box, type FilmInfo, type Inspection } from '../../shared/preview';
 import type { PhotoStage } from './stage';
 
@@ -580,26 +580,32 @@ async function openIn(binary: string, dir: string, output: string, studio: strin
       const info = message.params?.targetInfo as { targetId: string; openerId?: string } | undefined;
       if (message.method === 'Target.targetCreated' && info?.openerId) void pipe.send('Target.closeTarget', { targetId: info.targetId }).catch(() => {});
     });
-    // Every request the page makes is answered here: the film's files on its origin, nothing anywhere else.
+    // Every request the page makes is answered here: the film's files on its origin, nothing anywhere else. Each answer
+    // is one DevTools message, which Chrome drops (closing the pipe) much over 100 MB: a clip is asked for in ranges.
     const served = new Set<string>();
     pipe.on((message) => {
       if (message.method !== 'Fetch.requestPaused' || message.sessionId !== sessionId) return;
-      const { requestId, request } = message.params as { requestId: string; request: { url: string } };
+      const { requestId, request } = message.params as { requestId: string; request: { url: string; headers?: Record<string, string> } };
       void (async () => {
         const url = new URL(request.url);
         if (url.origin !== ORIGIN) return pipe.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }, sessionId);
         const found = await filmFile(dir, output, studio, url.pathname);
         if (found && url.pathname.startsWith(PROJECT)) served.add(posix.normalize(decodeURIComponent(url.pathname.slice(PROJECT.length))));
+        const body = Buffer.from(found?.body ?? 'Not found');
+        const header = Object.entries(request.headers ?? {}).find(([name]) => name.toLowerCase() === 'range')?.[1];
+        const range = found ? byteRange(header, body.length) : null;
         return pipe.send('Fetch.fulfillRequest', {
           requestId,
-          responseCode: found ? 200 : 404,
+          responseCode: range ? 206 : found ? 200 : 404,
           responseHeaders: [
             { name: 'content-type', value: found?.type ?? 'text/plain' },
             { name: 'content-security-policy', value: filmPolicy(ORIGIN) },
             { name: 'cache-control', value: 'no-store' },
             { name: 'access-control-allow-origin', value: '*' },
+            { name: 'access-control-expose-headers', value: 'content-range' },
+            ...(range ? [{ name: 'content-range', value: `bytes ${range[0]}-${range[1]}/${body.length}` }] : []),
           ],
-          body: Buffer.from(found?.body ?? 'Not found').toString('base64'),
+          body: (range ? body.subarray(range[0], range[1] + 1) : body).toString('base64'),
         }, sessionId);
       })().catch(() => pipe.send('Fetch.failRequest', { requestId, errorReason: 'Failed' }, sessionId).catch(() => {}));
     });
