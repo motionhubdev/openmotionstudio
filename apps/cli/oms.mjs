@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
+const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
 
 /** `oms motion search <words…> [--json]` and `oms motion use <@scope/slug> <folder>`: motions from motionhub, on demand. */
 async function motion(args) {
@@ -166,8 +166,16 @@ async function run() {
   if (command === 'sound') return sound(args);
   if (command === 'font') return font(args);
   if (command === 'voice') return voice(args);
+  if (command === 'confirm') {
+    // The person's word that a reminder of check (a licence, a number's source) is seen to: kept until what it is about changes.
+    if (args.length !== 2) throw new Error(usage);
+    const worker = createRequire(import.meta.url)(join(root, 'dist/worker.cjs'));
+    await worker.confirmReminder(resolve(args[0]), args[1]);
+    return console.log(`Confirmed ${args[1]}: check leaves it out until what it is about changes.`);
+  }
   const options = command === 'still' ? { at: { type: 'string' }, out: { type: 'string' } }
-    : command === 'render' || command === 'player' || command === 'pack' ? { out: { type: 'string' } }
+    : command === 'render' ? { out: { type: 'string' }, preset: { type: 'string' } }
+    : command === 'player' || command === 'pack' ? { out: { type: 'string' } }
     : command === 'preview' ? { port: { type: 'string' } }
     : command === 'check' ? { json: { type: 'boolean' } } : {};
   const { values, positionals } = parseArgs({ args, options, allowPositionals: true });
@@ -236,7 +244,7 @@ async function run() {
       const { drawnOn } = await worker.render(dir, scratch, resolve(values.out), (done) => {
         const percent = Math.floor(done * 100);
         if (percent !== shown && process.stderr.isTTY) process.stderr.write(`\rRendering ${(shown = percent)}%`);
-      }, stop.signal);
+      }, stop.signal, values.preset);
       if (process.stderr.isTTY) process.stderr.write('\n');
       console.error(`Drawn on ${drawnOn}. OMS_RENDER_GPU=0 draws on the CPU, =1 on the GPU.`);
       return console.log(resolve(values.out));
@@ -262,7 +270,8 @@ async function run() {
     if (values.json) console.log(JSON.stringify(review));
     else {
       console.log(`Checked ${review.checkedFrames} frames${review.film ? ' of ' + review.film.seconds + 's' : ''}.`);
-      for (const issue of review.issues) console.log(`${issue.severity}: ${issue.text}`);
+      for (const issue of review.issues)
+        console.log(issue.kind === 'reminder' ? `reminder: ${issue.text} Once you have, oms confirm "${target}" ${issue.id}.` : `${issue.severity}: ${issue.text}`);
     }
     if (review.issues.some(issue => issue.severity === 'error')) process.exitCode = 1;
   } finally {

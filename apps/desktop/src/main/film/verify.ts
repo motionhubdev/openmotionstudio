@@ -231,7 +231,9 @@ export async function verifyFilm(host: VerifyHost, loop: boolean): Promise<Verif
     }
     // An error, or a frame that drew otherwise when drawn again out of order, fails; a layout warning is the agent's to weigh.
     const failing = review.issues.filter((issue) => issue.severity === 'error' || issue.id.startsWith('unsteady-'));
-    const warnings = review.issues.filter((issue) => !failing.includes(issue));
+    const warnings = review.issues.filter((issue) => !failing.includes(issue) && issue.kind !== 'reminder');
+    // A reminder is the person's to confirm in the Studio (a licence, a number's source): the agent passes it on, and cannot confirm it.
+    const reminded = review.issues.filter((issue) => issue.kind === 'reminder');
     checks.push({
       name: 'export review',
       ok: !failing.length,
@@ -239,6 +241,7 @@ export async function verifyFilm(host: VerifyHost, loop: boolean): Promise<Verif
         failing.length ? `${failing.length} problem${failing.length === 1 ? '' : 's'}:` : `${review.checkedFrames} frames drew without errors and drew the same when drawn again out of order.`,
         ...failing.map((issue) => `- ${issue.text}`),
         ...(warnings.length ? [`${warnings.length} warning${warnings.length === 1 ? '' : 's'} to weigh:`, ...warnings.map((issue) => `- ${issue.text}`)] : []),
+        ...(reminded.length ? ['For the person to confirm in the check panel (tell them; only they can):', ...reminded.map((issue) => `- ${issue.text}`)] : []),
       ].join('\n'),
     });
     if (loop && review.film) {

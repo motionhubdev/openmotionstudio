@@ -716,7 +716,8 @@ export interface Checkpoint {
 
 export interface FilmIssue {
   id: string;
-  kind: 'build' | 'runtime' | 'layout' | 'export';
+  /** A reminder is for the person to confirm (a licence, a figure's source): the Studio cannot judge it, and keeps it confirmed. */
+  kind: 'build' | 'runtime' | 'layout' | 'export' | 'reminder';
   severity: 'error' | 'warning';
   text: string;
   time?: number;
@@ -924,6 +925,8 @@ export interface StudioApi {
   /** Moves an asset the video does not use to the system's trash; resolves with the assets as they now are. */
   trashAsset(path: string): Promise<Asset[]>;
   reviewFilm(): Promise<FilmReview>;
+  /** Keeps a check's reminder (kind `reminder`) confirmed by the person, until what it is about changes. */
+  confirmReminder(id: string): Promise<void>;
   history(): Promise<Checkpoint[]>;
   restoreCheckpoint(id: string): Promise<void>;
   /**
@@ -1030,7 +1033,8 @@ export interface StudioApi {
    * Asks where to save, then exports the film as an MP4: its path and where its frames were drawn (on the GPU or not,
    * and WebGL's name for the renderer, ADR 0022), or null when the person cancels.
    */
-  exportFilm(): Promise<{ file: string; gpu: boolean; renderer: string } | null>;
+  /** Exports the MP4 with `preset`'s sound (shared/export-presets.ts), `original` unless given. */
+  exportFilm(preset?: string): Promise<{ file: string; gpu: boolean; renderer: string } | null>;
   /** Calls `listener` with the running export's progress (0 to 1); returns the unsubscribe. */
   onExportProgress(listener: (done: number) => void): () => void;
 
@@ -1123,6 +1127,7 @@ export const CHANNELS = {
   renameAsset: 'assets:rename',
   trashAsset: 'assets:trash',
   reviewFilm: 'film:review',
+  confirmReminder: 'film:confirm-reminder',
   history: 'project:history',
   restoreCheckpoint: 'project:restore',
   undoTurn: 'agent:undo-turn',

@@ -7,6 +7,7 @@ import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import type { FilmReview } from '../desktop/src/shared/api';
 import { estimatedScenes, estimatedText } from '../desktop/src/shared/preview';
+import { exportPreset } from '../desktop/src/shared/export-presets';
 import { buildFilmOnce, located } from '../desktop/src/main/film/film';
 import { soundFile } from '../desktop/src/main/film/mix';
 import { reviewBuild } from '../desktop/src/main/film/review';
@@ -74,6 +75,7 @@ async function opener(dir: string, scratch: string) {
 
 /** How many Chromes draw a render at once: one a core, as memory allows (about 1.5 GB each, as VisoTalk measured), at most 8. */
 export { renderStages } from '../desktop/src/main/film/capture';
+export { confirmReminder } from '../desktop/src/main/film/reminders';
 
 /** The film's review: build errors, its scenes and layers, a draw of its start, each scene's middle and its end, and its sounds. */
 export async function check(dir: string, scratch: string): Promise<FilmReview> {
@@ -110,7 +112,8 @@ const KEPT_MS = 7 * 24 * 3600_000;
  * as SubRip), reporting the share done (0 to 1); stopped, it keeps its finished segments, and the same render started
  * again draws only the rest. Nothing is drawn before ffmpeg is known to have what the render needs.
  */
-export async function render(dir: string, scratch: string, file: string, onProgress: (done: number) => void, signal: AbortSignal): Promise<{ drawnOn: string }> {
+export async function render(dir: string, scratch: string, file: string, onProgress: (done: number) => void, signal: AbortSignal, presetId = 'original'): Promise<{ drawnOn: string }> {
+  const preset = exportPreset(presetId);
   const { build, output, open } = await opener(dir, scratch);
   if (!build.ok) throw new Error(build.errors.join('\n'));
   const ffmpeg = await findFfmpeg();
@@ -123,7 +126,7 @@ export async function render(dir: string, scratch: string, file: string, onProgr
       const at = join(RENDERS, chrome, kept);
       if (Date.now() - (await stat(at)).mtimeMs > KEPT_MS) await rm(at, { recursive: true, force: true });
     }
-  await exportFrames(dir, build.version, file, onProgress, signal, open, ffmpeg, { output, stages: renderStages(), resume });
+  await exportFrames(dir, build.version, file, onProgress, signal, open, ffmpeg, { output, stages: renderStages(), resume, loudness: preset.loudness });
   return { drawnOn: describePath(path) };
 }
 

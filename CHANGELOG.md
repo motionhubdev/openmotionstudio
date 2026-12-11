@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-10 — Reminders of licences and numbers' sources, and export presets for loudness
+
+- **What:** A check reminds the person of the media files the film uses that are not from the media library (their licence and credit) and of the figures it says and shows (their sources); they confirm each in the check panel or with `oms confirm <folder> <id>`, and `.oms/acknowledged.json` keeps it until a file or a number changes. The export dialog and `oms render --preset` make the sound for a place: as mixed, the web (-14 LUFS), speech (-16) or broadcast (-23), measured and set by ffmpeg's `loudnorm` in two passes.
+- **Why:** Making AwesomeBuilders Weekly, every builder's clip needed its licence confirmed and every on-screen number checked against its source by hand; and each platform plays at its own loudness, so the mix was levelled outside the Studio.
+- **Breaking:** None.
+- **Upgrade:** Nothing. A film with files in `media/` not from the library, or with numbers, now has reminders in its check until they are confirmed.
+- **Refs:** `apps/desktop/src/main/film/reminders.ts`, `apps/desktop/src/shared/export-presets.ts`, `apps/desktop/src/main/film/mix.ts`, [architecture](docs/tech/architecture.md), "Export"
+
 ## 2026-12-10 — Scenes as long as their narration, and a film's pronunciation list
 
 - **What:** In a narrated film a `<Scene>` may leave out its `duration`: it lasts as long as its lines take to say, a lead before the first and a tail after the last (`<Film narration={{lead, hold, tail}}>`, a `<Scene lead tail min>`), so voicing the film times it and nothing is timed twice. Until its lines are voiced its length is estimated from their words; the outline marks it, and `check` says so. `useScene()` gives a picture its scene's length. `<Film say={{Qwen: 'Kwen'}}>` says a word one way wherever the film writes it, without touching its caption; a line's `<Say>` wins. A clip from a provider's voice is kept only while its line still says what the clip does, so changing a reading voices that line again; a person's recording is still matched by its caption. When a voice misreads a word, `voice_lines` and `oms voice` suggest the list. A Remotion export starts from `@motionhub/runtime` 0.14.0 and `@motionhub/remotion` 0.8.1.

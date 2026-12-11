@@ -15,7 +15,7 @@ import type { SceneStills } from '../../shared/api';
 import { COVER, STATE_DIR } from '../project';
 import { buildDir } from './film';
 import { srt } from './captions';
-import { MIX_FORMAT, mixFinish, mixSounds, soundInputs } from './mix';
+import { MIX_FORMAT, loudnessFinish, mixFinish, mixSounds, soundInputs } from './mix';
 import { spokenSound } from '../../shared/sound';
 import { availableParallelism, freemem } from 'node:os';
 
@@ -168,6 +168,8 @@ export interface ExportOptions {
    * are kept beside the file and removed however the export ends.
    */
   resume?: string;
+  /** The sound's integrated loudness in LUFS (an export preset's, shared/export-presets.ts); unset or null keeps the mix as mixed. */
+  loudness?: number | null;
   /** Frames a segment, SEGMENT_FRAMES unless a test asks for fewer. */
   segmentFrames?: number;
 }
@@ -221,7 +223,7 @@ export async function exportFrames(
   signal: AbortSignal,
   open: (version: number) => Promise<PhotoStage>,
   ffmpeg: string,
-  { output = buildDir(dir), stages = 1, resume, segmentFrames = SEGMENT_FRAMES }: ExportOptions = {},
+  { output = buildDir(dir), stages = 1, resume, loudness = null, segmentFrames = SEGMENT_FRAMES }: ExportOptions = {},
 ): Promise<void> {
   const stage = await open(version);
   const others: PhotoStage[] = [];
@@ -269,6 +271,7 @@ export async function exportFrames(
     const seconds = frames / film.fps;
     const sounds = await soundInputs(dir, ffmpeg, [...film.sounds, ...film.narration.map(spokenSound)], output);
     const mix = await mixSounds(sounds, seconds, ffmpeg, work, film.narration);
+    const finish = mix && loudness !== null ? await loudnessFinish(ffmpeg, mix, seconds, loudness) : mixFinish(seconds);
     const subtitles = srt(film);
     if (subtitles) await writeFile(partialSubtitles, subtitles);
     // A film that draws its lines as captions (<Film captions>) has them in its picture: a subtitle track as well would
@@ -284,7 +287,7 @@ export async function exportFrames(
       '0:v',
       '-c:v',
       'copy',
-      ...(mix ? ['-filter_complex', `[1:a]${mixFinish(seconds)}[aout]`, '-map', '[aout]', '-c:a', 'aac', '-b:a', '192k'] : []),
+      ...(mix ? ['-filter_complex', `[1:a]${finish}[aout]`, '-map', '[aout]', '-c:a', 'aac', '-b:a', '192k'] : []),
       ...(track ? ['-map', `${subtitleInput}:s`, '-c:s', 'mov_text', '-metadata:s:s:0', 'language=und'] : []),
       '-movflags',
       '+faststart',

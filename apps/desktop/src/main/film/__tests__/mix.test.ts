@@ -9,7 +9,7 @@ import { soundGain, soundPlace, soundSpan } from '../../../shared/sound';
 
 vi.mock('electron', () => ({ app: { getAppPath: () => '' }, protocol: {} }));
 
-const { MIX_FORMAT, mediaSeconds, mixFinish, mixSounds, soundFile } = await import('../mix');
+const { MIX_FORMAT, loudnessFinish, mediaSeconds, mixFinish, mixSounds, soundFile } = await import('../mix');
 
 const ffmpeg = ffmpegStatic!;
 const sound = (over: Partial<FilmSound>): FilmSound => ({
@@ -140,6 +140,24 @@ describe('the export\'s mix', () => {
     // Raised 6 dB, the tone would clip; the limiter holds it at -1 dBFS.
     expect(peak).toBeLessThanOrEqual(-0.9);
     expect(peak).toBeGreaterThan(-2);
+  }, 60_000);
+
+  it('makes a mix as loud as an export preset asks, the film\'s length, and leaves a silent or barely heard one be', async () => {
+    const tone = join(dir, 'quiet.f32');
+    await run(['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=6', '-af', 'volume=-10dB,aresample=48000', ...MIX_FORMAT, tone]);
+    const out = join(dir, 'loud.wav');
+    await run(['-y', '-loglevel', 'error', ...MIX_FORMAT, '-i', tone, '-af', await loudnessFinish(ffmpeg, tone, 5, -14), out]);
+    expect(await mediaSeconds(ffmpeg, out)).toBeCloseTo(5, 2);
+    const measured = await run(['-i', out, '-af', 'ebur128=peak=true', '-f', 'null', '-']);
+    const integrated = Number(/I:\s+(-?[\d.]+) LUFS\s*\n\s*Threshold/.exec(measured)?.[1]);
+    expect(integrated).toBeGreaterThan(-15);
+    expect(integrated).toBeLessThan(-13);
+    const silent = join(dir, 'silent.f32');
+    await run(['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', '2', ...MIX_FORMAT, silent]);
+    expect(await loudnessFinish(ffmpeg, silent, 2, -14)).toBe(mixFinish(2));
+    const hum = join(dir, 'hum.f32');
+    await run(['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-af', 'volume=-45dB,aresample=48000', ...MIX_FORMAT, hum]);
+    expect(await loudnessFinish(ffmpeg, hum, 2, -14)).toBe(mixFinish(2));
   }, 60_000);
 
   it('refuses a sound outside the project, or in its hidden folders', async () => {

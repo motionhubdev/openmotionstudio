@@ -186,6 +186,8 @@ export interface Inspection {
   shown?: string[];
   /** Every asset the film has loaded (useAsset) by now, by label: each was waited for before a frame that asked for it. */
   assets?: string[];
+  /** The text visible in the frame now, each run of it once: what a check reads the film's numbers from. */
+  texts?: string[];
 }
 
 /** The script that inspects a render page as it now is (after a seek), giving an Inspection. */
@@ -227,6 +229,7 @@ export const inspectScript = `(() => {
     for (let e = element; e; e = e.parentElement) if (e.style && e.style.zIndex === '2147483647') return 'captions';
     return 'film';
   };
+  const texts = new Set();
   {
     const walker = document.createTreeWalker(document.getElementById('root') || document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -238,6 +241,7 @@ export const inspectScript = `(() => {
       range.selectNodeContents(node);
       const box = range.getBoundingClientRect();
       if (!box.width || !box.height) continue;
+      if (box.right > 0 && box.left < width && box.bottom > 0 && box.top < height) texts.add(text);
       const edges = [box.left < -1 && 'left', box.top < -1 && 'top', box.right > width + 1 && 'right', box.bottom > height + 1 && 'bottom'].filter(Boolean);
       if (edges.length) outside.set(id + '|' + text, { layer: id, text: text.slice(0, 40), edges });
       const computed = getComputedStyle(element);
@@ -283,5 +287,5 @@ export const inspectScript = `(() => {
       if (painted) { shown.add(id); break; }
     }
   }
-  return { outside: [...outside.values()], unloaded: [...unloaded.values()], shown: [...shown], assets: window.__oms?.assets?.() ?? [] };
+  return { outside: [...outside.values()], unloaded: [...unloaded.values()], shown: [...shown], assets: window.__oms?.assets?.() ?? [], texts: [...texts] };
 })()`;

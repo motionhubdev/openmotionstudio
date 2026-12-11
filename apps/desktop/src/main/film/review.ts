@@ -1,6 +1,7 @@
 import { inflateSync } from 'node:zlib';
 import type { BuildResult, FilmReview } from '../../shared/api';
 import { located } from './film';
+import { reminders } from './reminders';
 import type { PhotoStage } from './stage';
 
 /** The side of the squares two draws of a frame are compared in, in pixels. */
@@ -86,6 +87,8 @@ export async function reviewBuild(
     return review;
   }
   let stage: PhotoStage | undefined;
+  // The text every frame checked showed, for the reminder of the numbers the film shows.
+  const texts = new Set<string>();
   try {
     signal?.throwIfAborted();
     stage = await open(build.version);
@@ -157,6 +160,7 @@ export async function reviewBuild(
         if (again.includes(time)) first.set(time, png);
         review.checkedFrames++;
         const seen = await stage.inspect();
+        for (const text of seen.texts ?? []) texts.add(text);
         if (seen.assets?.length) review.assets = [...new Set([...(review.assets ?? []), ...seen.assets])];
         // A scene enters from the film's ground over about half a second (the film skill); one that still shows none of its own
         // layers then holds the ground alone.
@@ -244,6 +248,9 @@ export async function reviewBuild(
         scene: sceneAt(time),
       });
     }
+    // What the person confirms, not the Studio: the licence of files not from the media library, the sources of numbers.
+    // A reminder never blocks: one that cannot be gathered (a file locked or unreadable) is left out of this check.
+    if (where) review.issues.push(...(await reminders(where.dir, film, [...texts]).catch(() => [])));
   } catch (error) {
     if (signal?.aborted) throw error;
     review.issues.push({ id: 'preview', kind: 'runtime', severity: 'error', text: await told(error) });
