@@ -22,6 +22,7 @@ const systemTemplates = [
   'Stopped after {0} model calls. Send a message to let it go on.',
   'The files are back as they were. {0} still remembers the turn you undid.',
   'Now talking to {0}.',
+  "This episode's SERIES.md has lessons the series template “{0}” does not have yet.",
   '{0} offers no model by that name that reads images and calls tools.',
   "The Studio could not get {0}'s models from openmotion.studio. Check the connection, then try again.",
   'The Studio could not get the models from openmotion.studio: {0} Check the connection, then try again.',

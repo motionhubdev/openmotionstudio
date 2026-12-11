@@ -454,8 +454,12 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     window.studio.seriesStatus().then(
       (status) => {
         if (!status?.series || offered.current) return;
-        offered.current = true;
-        setToast({ text: translate("This episode's SERIES.md has lessons the series template “{0}” does not have yet.", false, { 0: status.template.name }), error: false, update: true });
+        // Never over another toast (an error the turn raised): offered at a later turn's end instead.
+        setToast((open) => {
+          if (open) return open;
+          offered.current = true;
+          return { text: translate("This episode's SERIES.md has lessons the series template “{0}” does not have yet.", false, { 0: status.template.name }), error: false, update: true };
+        });
       },
       () => undefined,
     );
