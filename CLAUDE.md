@@ -85,8 +85,8 @@ The shape is [`docs/tech/architecture.md`](docs/tech/architecture.md). What ever
 - **A film's code is an agent's**: it runs only in a sandboxed frame or an offscreen window on the `oms-preview:` scheme,
   which serves nothing but the Studio's preview scripts, the film's build and the project's own files and lets it reach
   nothing beyond the scheme, and never gets the preload bridge
-  ([ADR 0004](docs/adr/0004-a-films-code-runs-in-a-sandboxed-frame-on-its-own-scheme.md)). The renderer's one network
-  exception is posters from motionhub.dev.
+  ([ADR 0004](docs/adr/0004-a-films-code-runs-in-a-sandboxed-frame-on-its-own-scheme.md)). The renderer's network
+  exceptions are posters from motionhub.dev, and template posters and previews from openmotion.studio.
 - **The folder is the truth.** The Studio's own state for a project is `.oms/` inside it, ignored by git; the
   app's own state (recent projects, settings) is in Electron's `userData`; bounded runtime diagnostics are in
   Electron's app log directory. Nothing else is written.

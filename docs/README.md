@@ -21,7 +21,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [The agent harness](tech/agent-harness.md) — one turn pipeline and session interface for every agent, plans and context as events, the conversation kept across agents, and the built-in agent on its own loop with steer, pruning, compaction and a sandboxed shell.
 - [Blender and live 3D](tech/blender-and-live-3d.md) — Blender to an MP4 or a GLB: one project's scene, render jobs, models a film waits for, the GLB viewer, the Blender example, final verification and the acceptance regression.
 
-- [Templates](tech/templates.md) — plan: one kind of template with `SERIES.md` and `LESSONS.md`, `.omt` to share one, and the catalog on openmotion.studio with its publishing script; three slices.
+- [Templates](tech/templates.md) — how templates are built: built in and My templates, `SERIES.md` and `LESSONS.md`, `.omt` to share one, and the catalog on openmotion.studio.
 - [Desktop updates](tech/desktop-updates.md) — proposed update delivery, restart behavior and packaged upgrade tests.
 
 ## Operations

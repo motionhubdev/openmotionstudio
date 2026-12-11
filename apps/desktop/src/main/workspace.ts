@@ -700,7 +700,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   async function templateEntries(): Promise<TemplateEntry[]> {
     const [builtin, mine] = await Promise.all([builtinTemplates(), listTemplates()]);
     const shipped = new Map(builtin.map((t) => [t.id, t.version]));
-    const listed = new Map(knownCatalog().map((e) => [e.id, e.version]));
+    // The catalog is asked only for a template that came from it: Home asks nothing of the site otherwise.
+    const listed = new Map(mine.some((t) => t.origin.from === 'catalog') ? knownCatalog().map((e) => [e.id, e.version]) : []);
     return Promise.all(
       [...builtin, ...mine].map(async (template) => {
         const { origin } = template;
