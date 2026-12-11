@@ -824,7 +824,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
                   <button className="series-open" onClick={() => openTemplate(template.folder)}>
                     <strong>{described(template, chinese).name}</strong>
                     <span className="note">
-                      {t('Version {0} · {1} films · {2} lessons', { 0: template.version, 1: filmsFrom(template.folder).length, 2: template.lessons ?? 0 })}
+                      {t('Version {0} · films: {1} · lessons: {2}', { 0: template.version, 1: filmsFrom(template.folder).length, 2: template.lessons ?? 0 })}
                       {template.newer ? ` · ${t('Version {0} is out', { 0: template.newer })}` : ''}
                     </span>
                     {note && <span className="note">{note}</span>}

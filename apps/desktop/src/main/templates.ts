@@ -303,6 +303,12 @@ export async function saveTemplate(
  * The folder is empty or new, or (`made`) one the Studio has just made a project in, holding only its state.
  */
 export async function newFromTemplate(source: TemplateSource, dir: string, library = templateLibrary(), made = false): Promise<Template> {
+  // A built-in template with a copy in My templates starts from the copy, lessons and all, so its lessons go back to it.
+  if ('from' in source) {
+    const { id } = source;
+    const copy = (await listTemplates(library)).find((t) => t.origin.from === 'builtin' && t.origin.id === id);
+    if (copy) source = { folder: copy.folder };
+  }
   const { folder, template } = await templateAt(source, library);
   if (!made) await requireEmpty(dir);
   await mkdir(dir, { recursive: true });

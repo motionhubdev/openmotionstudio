@@ -32,7 +32,8 @@ templates. An earlier release's `{ template, version }` is read as one of the pe
 - `builtinTemplates()` and `listTemplates()` read both places; `templateSource` checks what the renderer names
   (`{ from: "builtin", id }` or `{ folder }`).
 - `newFromTemplate(source, dir)` copies `files/`, `SERIES.md` and `LESSONS.md` (if any), and writes the project's origin;
-  `templateInWorkspace` makes the project in the default workspace.
+  `templateInWorkspace` makes the project in the default workspace. A built-in template that already has a copy in My
+  templates starts from the copy, so every film's lessons go to one place.
 - `updateTemplate` carries a film back. A project from a built-in template first copies it into My templates (keeping
   its version, with a line of history) and records the folder. It always writes `LESSONS.md` and the files named;
   `SERIES.md` only for the person's own template, whose version then goes up.

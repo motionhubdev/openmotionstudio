@@ -109,7 +109,7 @@ export function TemplatePage({ template, films, disabled, onBack, onNewFilm, onO
           <span className="eyebrow">{t(own ? 'Your own template' : template.origin.from === 'builtin' ? 'A copy of a built-in template' : 'From openmotion.studio')}</span>
           <h1>{name}</h1>
           {summary && <p>{summary}</p>}
-          <p className="note">{t('Version {0} · {1} films · {2} lessons', { 0: template.version, 1: films.length, 2: template.lessons ?? 0 })}</p>
+          <p className="note">{t('Version {0} · films: {1} · lessons: {2}', { 0: template.version, 1: films.length, 2: template.lessons ?? 0 })}</p>
         </div>
         <div className="template-page-actions">
           {template.newer && (
@@ -143,7 +143,7 @@ export function TemplatePage({ template, films, disabled, onBack, onNewFilm, onO
           />
           <TemplateText
             title={t('Lessons')}
-            note={t('What your films taught, newest first. The newest are given to the agent at every turn.')}
+            note={t('What your films taught. The newest are given to the agent at every turn.')}
             text={texts.lessons}
             empty={t('No lessons yet. When a film is done, carry what it taught back to this template.')}
             editable

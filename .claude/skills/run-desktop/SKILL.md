@@ -7,7 +7,7 @@ metadata:
 ---
 
 The Studio is an Electron app. `drive.mjs` launches the built app with a throwaway profile (the person's recent
-projects and settings stay untouched), seeds its workspace inside that temporary profile, opens an example (or a project folder given in its place) in its project editor view, past the first run's walk-through,, runs a list of steps (screenshots, keys,
+projects, settings and My templates stay untouched), seeds its workspace inside that temporary profile, opens an example (or a project folder given in its place) in its project editor view, past the first run's walk-through,, runs a list of steps (screenshots, keys,
 clicks, window sizes) and exits. All commands run from the repository root.
 
 ## Once per machine

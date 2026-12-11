@@ -115,11 +115,15 @@ it('copies a built-in template into My templates the first time a film carries l
   await newFromTemplate({ folder: 'kinetic' }, next, library);
   expect(await readFile(join(next, 'LESSONS.md'), 'utf8')).toContain('half beat');
   await expect(readFile(join(builtinFolder('kinetic'), 'LESSONS.md'))).rejects.toThrow();
-  // A second built-in copy of the same id takes the next free folder.
+  // A film started from the built-in template again starts from the copy, lessons and all, and goes back to it.
   const other = join(root, 'Kinetic 3');
   await newFromTemplate({ from: 'builtin', id: 'kinetic' }, other, library);
-  await writeFile(join(other, 'LESSONS.md'), '## 2026-12-11 — Another\n\nx\n');
-  expect((await updateTemplate(other, 'Another', [], library)).folder).toBe('kinetic-2');
+  expect(await projectTemplate(other)).toEqual({ from: 'builtin', id: 'kinetic', version: 1, folder: 'kinetic' });
+  expect(await readFile(join(other, 'LESSONS.md'), 'utf8')).toContain('half beat');
+  await writeFile(join(other, 'LESSONS.md'), `${await readFile(join(other, 'LESSONS.md'), 'utf8')}\n## 2026-12-11 — Another\n\nx\n`);
+  expect((await updateTemplate(other, 'Another', [], library)).folder).toBe('kinetic');
+  expect(await readFile(join(library, 'kinetic', 'LESSONS.md'), 'utf8')).toMatch(/half beat[\s\S]*Another/);
+  expect((await listTemplates(library)).map((t) => t.folder)).toEqual(['kinetic']);
 });
 
 it('reads a template and a project record of 0046 as the person\'s own', async () => {
