@@ -24,8 +24,8 @@ with the cursor kept as data for the film to draw.
   the zooms from that data, so they stay editable. Nothing else in the field records this way, and it is what makes
   a web product's video look made rather than captured.
 - **A take lasts up to five minutes**, because a clip stops being held whole in memory: the Studio's scheme answers
-  byte ranges for a film's clips, as headless Chrome's already does, and the preview core plays a clip from its address
-  where ranges are answered instead of fetching it into a `blob:` first. Every film's clips gain from it, not only takes.
+  byte ranges for a film's clips, as headless Chrome's already does, and the preview core plays a clip over 64 MB from
+  its address instead of fetching it into a `blob:` first. Every film's long clips gain from it, not only takes.
 - **Every page is untrusted.** A new site, this computer's own network, a click that sends, buys, deletes or publishes,
   and a turn that goes beyond the sandbox after reading a page are asked on the approval card. A password or payment
   field is the person's: the agent cannot type into it and the snapshot does not show its value. Typing elsewhere asks
@@ -79,10 +79,11 @@ what was recorded up to it.
 
 - **Size**: the film's (`size` defaults to the film's frame, else 1920×1080). The page is laid out at that size with
   `Emulation.setDeviceMetricsOverride` at a device scale of 1, whatever the pane's size, and shown scaled in the pane.
-- **Frames**: captured from the view at the take's size, timed by the compositor, encoded by the Studio's ffmpeg to
-  H.264 at the film's rate (frames repeated where the page did not paint), without sound. Which capture gives full
-  size frames when the pane is smaller, `Page.startScreencast` or `webContents.beginFrameSubscription`, is what slice 0
-  settles; the view is created with `backgroundThrottling: false` so a take does not stall when the person looks away.
+- **Frames**: `Page.startScreencast` (JPEG, quality 90, at most the take's size), each frame acknowledged and timed by
+  its compositor timestamp, encoded by the Studio's ffmpeg to H.264 at the film's rate (a frame repeated where the page
+  did not paint), without sound. Slice 0 found it the only capture that gives the take's exact size whatever the pane's
+  size and the display's scale, at about 60 frames a second, and it keeps going with the view hidden; the view is
+  created with `backgroundThrottling: false` for that.
 - **The cursor is not in the picture.** Chromium paints no cursor into its frames, and the take wants none: the runner
   moves the pointer along an eased path between targets (`mouseMoved` events, so hovers and menus open as for a
   person), types at `cps` characters a second (12 by default), and scrolls smoothly over `seconds`. Every move, click,
@@ -125,16 +126,20 @@ several Chromes at once, it would crowd out the frames.
   range code moves into `serve.ts` beside `byteRange` so both hosts use one.
 - **Headless Chrome caps a range**: its interception already answers ranges (`chrome.ts`), but each answer is one
   DevTools message, which Chrome drops much over 100 MB, and a `<video>` asks open-ended ranges (`bytes=a-`). An answer
-  is cut to at most 8 MB, a short 206 the media stack asks past; today's `download` asks 32 MB parts and is unaffected.
-- **The core plays a clip from its address** (`build/…`) in the Studio's preview and in headless Chrome, so the browser
-  keeps only what it buffered; seeking, `seeked` and painting into the canvas are as before, so a render's frames do not
+  is cut to at most 2 MB, a short 206 the media stack asks past; today's `download` asks 32 MB parts and is unaffected.
+  A `<video>` abandons ranges as it seeks, so fulfilling one can fail with `Invalid InterceptionId`; that failure is
+  expected and ignored, not an error of the film.
+- **The core plays a clip larger than 64 MB from its address** (`build/…`) in the Studio's preview and in headless
+  Chrome, so the browser keeps only what it buffered; a smaller one is still fetched whole, because a random seek in a
+  streamed clip is several times slower (slice 0), and the preview's scrubbing is random seeks; seeking, `seeked` and painting into the canvas are as before, so a render's frames do not
   change. `download` and the `blob:` stay for oms's web player, whose frame loads nothing and is handed each clip whole
   by the player (ADR 0024); a web player with long takes downloads them before it plays, as it does any clip.
 - **The limits**: a take up to five minutes. A clip the person imports was never held to a length, only told by the
   skill to be cut to the seconds the film needs; that advice now is about the film, not memory. `search_media`'s clips
   keep 30 s (`LONGEST`), the most a found clip has been asked for.
-- **Settled in slice 0 too**: seek time per frame through the scheme and through the interception on a five-minute
-  take, against today's blob, so an export is not made slower to be made smaller.
+- **What slice 0 measured** (below): an export's in-order seeks are as fast streamed as from a blob, the clip starts at
+  once instead of after its whole download, and a Chrome holds about half the memory; a random seek is three to six
+  times slower.
 
 ## Safety
 
@@ -163,8 +168,8 @@ The approval card is the one already in the assistant (`Approval`, once, for the
 - **The view**: `sandbox`, `contextIsolation`, no preload, no Node; permissions (camera, microphone, location,
   notifications, clipboard read, MIDI, HID, serial, USB) denied by the partition's permission handler; downloads
   cancelled (pictures come in only through `browse_take`); `window.open` and `target=_blank` load in the same view;
-  file inputs refused in the first slices. The user agent is Chrome's for the same version, without Electron's token,
-  which some sites block; nothing hides that the page is automated (`navigator.webdriver` stays true).
+  file inputs refused in the first slices. The user agent is Electron's own, which no site in slice 0 refused; it is
+  changed when one does, not before. Nothing hides that the page is automated (`navigator.webdriver` stays true).
 - **No keys and no addresses in logs**: `browser.*` log lines name the host, the tool and how long it took, never a
   path, a query, typed text or a cookie.
 
@@ -172,10 +177,15 @@ The approval card is the one already in the assistant (`Approval`, once, for the
 
 - **`main/browser.ts`**: one browser per open project, created on its first use and closed with the project's session
   (ADR 0014): the `WebContentsView` in `persist:oms-browser` with the policies above, the debugger attached once
-  (`1.3`), `snapshot` (`Accessibility.getFullAXTree` with the main frame and its same-process frames, filtered and
-  numbered, refs kept as `backendDOMNodeId`s), `act` (`DOM.scrollIntoViewIfNeeded`, `DOM.getBoxModel`, a hit test with
-  `DOM.getNodeForLocation` to say what covers it, then input events), `shot` (`Page.captureScreenshot`), the site and
-  click policy, and the view's bounds and visibility.
+  (`1.3`) after the view's first load, since a command sent to a view that has loaded nothing never answers;
+  `snapshot` (`Accessibility.getFullAXTree` with the main frame and its same-process frames, filtered to the roles a
+  person acts on or reads and numbered, refs kept as `backendDOMNodeId`s; a field is secret by its element's attributes,
+  `type=password` or an `autocomplete` of `cc-*`, `current-password`, `new-password` or `one-time-code`, read with
+  `DOM.describeNode`, since the accessibility tree marks none), `act` (`DOM.scrollIntoViewIfNeeded`, the element's box
+  from `DOM.getContentQuads`, which is in the viewport's coordinates where `DOM.getBoxModel`'s is not once the page has
+  scrolled; `document.elementFromPoint` at its centre to say what covers it, since `DOM.getNodeForLocation` fails below
+  the first screen; then input events), `shot` (`Page.captureScreenshot`), the site and click policy, and the view's
+  bounds and visibility.
 - **`main/browser-take.ts`**: the step runner, the pointer's paths, the frame capture to ffmpeg, the events file.
 - **Tools**: the six in `agent/tools.ts`, behind `ToolContext.browser`; `browse_take` writes through `media.ts`'s credit
   code. Their names join `STUDIO_TOOLS` in `studio-mcp.ts`, so outside agents reach the same view and the same cards.
@@ -193,11 +203,9 @@ The approval card is the one already in the assistant (`Approval`, once, for the
 
 ## Slices
 
-0. **Probe** (thrown away, not merged): a view in a project window, the debugger attached, a snapshot and a click on
-   three real sites, and a 15 s take at 1920×1080 with the pane at 1100 px wide, captured three ways (screencast,
-   `beginFrameSubscription`, `capturePage` in a loop) on macOS and Windows. It decides the capture by full size, frame
-   rate kept and CPU, and whether Electron's user agent needs changing; and it exports a film with a five-minute clip
-   played from its address against the same film with today's blob, for time per frame and memory.
+0. **Probe**, done on Windows (below): the capture, the snapshot and the click, the user agent, and a five-minute clip
+   streamed against today's blob. Its scripts were thrown away. What it did not cover is checked at the start of
+   slice 1: the same capture on macOS, and what the pane shows while the page is laid out larger than it.
 1. **One path end to end, built-in agent**: the browser view and its head, `browse_open`, `browse_snapshot`,
    `browse_act`, `browse_shot`, `browse_record`; sites, this computer, schemes and guarded clicks asked; secret fields
    masked and refused; the take's MP4 and events; the skill's "Screen takes" with the cursor, ripple and zoom; an
@@ -210,13 +218,51 @@ The approval card is the one already in the assistant (`Approval`, once, for the
 4. **Later, when a film asks for it**: tabs, cross-origin frames (`Target.setAutoAttach` with sessions), a file input
    filled from a file the person picks, a take's own sound, a web player that streams its clips.
 
+## What slice 0 found
+
+On Windows 11 at 150 % scale, Electron 45.2.3 (Chromium 156) for the view, and the pinned chrome-headless-shell 158 for
+the clip.
+
+**Capture**, an animated page in a view 1100 px wide, five seconds each:
+
+| Capture | Page as is | Laid out at 1920×1080 | Hidden |
+|---|---|---|---|
+| `Page.startScreencast` | 1650×929, 60 fps, 9 % CPU | **1920×1080, 59 fps, 8–15 % CPU** | 1920×1080, 60 fps |
+| `beginFrameSubscription` | 1650×929, 30 fps | 2880×1620 (device pixels), 30 fps | 2880×1620, 30 fps |
+| `capturePage` in a loop | 1650×929, 25 fps | 2880×1620, 19 fps | |
+| `Page.captureScreenshot` in a loop | 1650×929, 8 fps | 1920×1080, 9 fps | |
+
+The screencast is the take's capture; the screenshot stays `browse_shot`'s.
+
+**Snapshot and click**: the tree of a Wikipedia article had 2,463 nodes, of which 301 kept; GitHub's front page 1,666
+and 137; so `browse_snapshot` needs `query` and a budget, as planned. A click by ref, through the content quad and
+input events, fired on a button at the top and on one 3,000 px below after scrolling; `Input.insertText` filled a
+field. A password field was a plain `textbox` with its value shown as bullets.
+
+**User agent**: GitHub, Figma, Notion, Stripe, Linear, Wikipedia, example.com and Google's sign-in page each loaded the
+same with Electron's user agent and Chrome's, on fresh partitions in alternating order; what differed was the network.
+Google's warning about embedded browsers comes after an address is typed, which the probe did not do.
+
+**A five-minute clip** (a 278 MB worst case: noise at 7.8 Mbit/s; a screen take is a fraction of it), seeking 300
+frames in order from minute two, then 40 times at random:
+
+| Clip | Starts after | In order, mean (p95) | Random, mean (p95) | Chrome's memory, added at peak |
+|---|---|---|---|---|
+| Whole, as a `blob:` (today) | 5.6–6.3 s | 35–61 ms (53–95) | 44–72 ms (81–110) | 240–270 MB |
+| Streamed, ranges of 8 MB | 0.1 s | 54 ms (85) | 458 ms (902) | 140 MB, and 554 MB read for 278 |
+| Streamed, ranges of 2 MB | 0.03 s | 51 ms (90) | 248 ms (572) | 125 MB, 154 MB read |
+
+Streaming with 2 MB ranges is chosen: an export seeks in order, as fast as from a blob, and every Chrome of an export
+saves the clip's size; a clip of 64 MB or less stays whole for the preview's scrubbing.
+
 ## Tests
 
 What would be expensive to get wrong silently: the site and scheme policy and the private-network rule (a table of
 addresses), the guarded-click words and that typing is never guarded, a snapshot's masking of secret fields from a fixed accessibility tree, a target's
 parsing and finding in steps, the events file's shape and the ffmpeg arguments, the tainted turn's cards, the IPC
 methods refusing what the renderer may not ask, `STUDIO_TOOLS`, and for long takes: the film host's answers to each
-form of range (none, `a-b`, `a-`, `-n`, past the end), the interception's cap, and a five-minute clip's frames in a
+form of range (none, `a-b`, `a-`, `-n`, past the end), the interception's 2 MB cap, the 64 MB line between whole and
+streamed, and a five-minute clip's frames in a
 render matching the blob's bit for bit. `pnpm test:ui` opens the browser view on a local
 page and checks that it is placed over its box and hidden under a dialog.
 
