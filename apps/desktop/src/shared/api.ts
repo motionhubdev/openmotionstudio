@@ -772,14 +772,22 @@ export interface Template {
   leave: string[];
 }
 
-/** A template as the templates page lists it: what it needs that is missing, and a newer version where there is one. */
-export interface TemplateEntry extends Template {
+/**
+ * A template as the templates page lists it: built in, in My templates, or on openmotion.studio's catalog to download;
+ * what it needs that is missing, and a newer version where there is one.
+ */
+export interface TemplateEntry extends Omit<Template, 'place'> {
+  place: Template['place'] | 'catalog';
   /** Its `needs` that this Studio does not have set up. */
   missing: string[];
   /** Its `minStudio` is newer than this Studio. */
   tooNew: boolean;
-  /** For one in My templates: a higher version its source offers. */
+  /** For one in My templates: a higher version its source (the Studio or the catalog) offers. */
   newer?: number;
+  /** For one on the catalog: its poster and preview on openmotion.studio, and the size of its download. */
+  poster?: string;
+  preview?: string;
+  bytes?: number;
 }
 
 /** What starting from or carrying back to a template names: a built-in one by its id, or one in My templates. */
@@ -961,6 +969,12 @@ export interface StudioApi {
   importTemplate(): Promise<Template | null>;
   /** Packs one of My templates into a template file (.omt) where the person chooses; its path, or null if they did not. */
   shareTemplate(folder: string): Promise<string | null>;
+  /** openmotion.studio's templates not yet in My templates; waits a few seconds at most, and says why there are none. */
+  templateCatalog(): Promise<{ entries: TemplateEntry[]; error?: string }>;
+  /** Downloads a catalog template into My templates, checked against the catalog's size and digest. */
+  downloadTemplate(id: string): Promise<Template>;
+  /** Updates one of My templates to the newer version its source offers, once the person agrees to what it replaces. */
+  updateTemplateFrom(folder: string): Promise<Template | null>;
   projectAssets(): Promise<Asset[]>;
   importAssets(): Promise<Asset[]>;
   /** The open project's files for the code view: everything but its dot folders and node_modules, then the managed .oms/jobs/. */
@@ -1186,6 +1200,9 @@ export const CHANNELS = {
   updateTemplate: 'templates:update',
   importTemplate: 'templates:import',
   shareTemplate: 'templates:share',
+  templateCatalog: 'templates:catalog',
+  downloadTemplate: 'templates:download',
+  updateTemplateFrom: 'templates:update-from',
   projectAssets: 'assets:list',
   importAssets: 'assets:import',
   references: 'references:list',

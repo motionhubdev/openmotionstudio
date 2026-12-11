@@ -66,6 +66,10 @@ const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').match
  */
 const play = (video: HTMLVideoElement | null) => void video?.play().catch(() => undefined);
 
+/** A template's film and poster: bundled for a built-in one, on openmotion.studio for one in its catalog. */
+const previewOf = (template: TemplateEntry) => (template.place === 'catalog' ? template.preview : rendered(template.id, 'mp4'));
+const posterOf = (template: TemplateEntry) => (template.place === 'catalog' ? template.poster : rendered(template.id, 'jpg'));
+
 /** A template's name and summary in the interface's language: content of the template, never sent through t(). */
 const described = (template: TemplateEntry, chinese: boolean) => ({
   name: (chinese && template.name_zh) || template.name,
@@ -97,8 +101,8 @@ function TemplatePlayer({ example }: { example: TemplateEntry }) {
       <div className="template-picture">
         <video
           ref={video}
-          src={rendered(example.id, 'mp4')}
-          poster={rendered(example.id, 'jpg')}
+          src={previewOf(example)}
+          poster={posterOf(example)}
           muted={muted}
           loop
           playsInline
@@ -179,8 +183,8 @@ function TemplateCard({ example, onOpen }: { example: TemplateEntry; onOpen(): v
       <div className="template-art">
         <video
           ref={video}
-          src={rendered(example.id, 'mp4')}
-          poster={rendered(example.id, 'jpg')}
+          src={previewOf(example)}
+          poster={posterOf(example)}
           muted
           loop
           playsInline
@@ -600,12 +604,24 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   const [menu, setMenu] = useState<string | null>(null);
   const [preview, setPreview] = useState<TemplateEntry | null>(null);
   const [entries, setEntries] = useState<TemplateEntry[]>([]);
+  const [catalog, setCatalog] = useState<{ entries: TemplateEntry[]; error?: string } | null>(null);
   const builtin = entries.filter((template) => template.place === 'builtin');
   const mine = entries.filter((template) => template.place === 'mine');
   const [showTasks, setShowTasks] = useState(false);
   const prompt = useRef<HTMLTextAreaElement>(null);
   const search = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (page !== 'templates') return;
+    window.studio.templateCatalog().then(
+      (found) => {
+        setCatalog(found);
+        // What the catalog offers may be a newer version of one of My templates.
+        window.studio.templates().then(setEntries, () => undefined);
+      },
+      (e) => setCatalog({ entries: [], error: reason(e) }),
+    );
+  }, [page]);
   const refresh = () => {
     window.studio.projectLibrary().then(setLibrary, (e) => setProblem(reason(e)));
     window.studio.agents().then(setAgents, (e) => setProblem(reason(e)));
@@ -785,6 +801,11 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
                   {note && <span className="note">{note}</span>}
                 </div>
                 <span className="series-actions">
+                  {template.newer && (
+                    <button className="quiet" disabled={disabled} onClick={() => void updateFrom(template.folder)}>
+                      {t('Update to version {0}', { 0: template.newer })}
+                    </button>
+                  )}
                   <button className="quiet" disabled={disabled} onClick={() => void shareTemplate(template.folder)}>
                     {t('Share…')}
                   </button>
@@ -826,8 +847,53 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
             <TemplateCard key={example.id} example={example} onOpen={() => setPreview(example)} />
           ))}
         </div>
+        {!heading && catalogSection()}
       </section>
     );
+  }
+
+  /** openmotion.studio's templates not in My templates yet: each previewed from the site, and downloaded when used. */
+  function catalogSection() {
+    return (
+      <>
+        <div className="section-heading">
+          <div>
+            <h2>{t('From openmotion.studio')}</h2>
+            <p className="note">{t('Templates the OpenMotionStudio project reviewed. Using one downloads it into My templates.')}</p>
+          </div>
+        </div>
+        {catalog === null ? (
+          <p className="note">{t('Loading…')}</p>
+        ) : catalog.entries.length ? (
+          <div className="home-templates">
+            {catalog.entries.map((example) => (
+              <TemplateCard key={example.id} example={example} onOpen={() => setPreview(example)} />
+            ))}
+          </div>
+        ) : (
+          <p className="note">{catalog.error ? <SystemMessage text={catalog.error} error={false} /> : t('No templates there yet.')}</p>
+        )}
+      </>
+    );
+  }
+
+  /** Starts a film from a template: one in the catalog is downloaded into My templates first. */
+  function startFrom(template: TemplateEntry) {
+    if (template.place === 'builtin') return onAction(() => window.studio.newFromTemplate({ from: 'builtin', id: template.id }));
+    if (template.place === 'mine') return onAction(() => window.studio.newFromTemplate({ folder: template.folder }));
+    return onAction(async () => {
+      const installed = await window.studio.downloadTemplate(template.id);
+      refresh();
+      return window.studio.newFromTemplate({ folder: installed.folder });
+    });
+  }
+
+  async function updateFrom(folder: string) {
+    try {
+      if (await window.studio.updateTemplateFrom(folder)) refresh();
+    } catch (e) {
+      setProblem(reason(e));
+    }
   }
 
   function body() {
@@ -862,7 +928,8 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
             </p>
             {needsNote(preview) && <p className="note">{needsNote(preview)}</p>}
             <p className="note">{t('Using a template creates a separate project in your workspace.')}</p>
-            <button className="button primary" disabled={disabled || preview.tooNew} onClick={() => void onAction(() => window.studio.newFromTemplate({ from: 'builtin', id: preview.id }))}>
+            {preview.place === 'catalog' && preview.bytes && <p className="note">{t('Downloads {0} MB from openmotion.studio.', { 0: (preview.bytes / 1024 / 1024).toFixed(1) })}</p>}
+            <button className="button primary" disabled={disabled || preview.tooNew} onClick={() => void startFrom(preview)}>
               {t('Use this template')}
               <ArrowRight size={16} />
             </button>

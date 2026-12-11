@@ -63,7 +63,8 @@ import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset 
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { confirmReminder } from './film/reminders';
-import { LESSONS_MD, OMT_EXTENSION, OMT_MOST, SERIES_MD, builtinTemplates, checkUpdate, installTemplate, listTemplates, packTemplate, projectTemplate, saveTemplate, templateChanges, templateLibrary, templateSource, tooNew, updateTemplate } from './templates';
+import { LESSONS_MD, OMT_EXTENSION, OMT_MOST, SERIES_MD, builtinTemplates, checkUpdate, installTemplate, listTemplates, packTemplate, projectTemplate, replacedByUpdate, saveTemplate, templateChanges, templateLibrary, templateSource, tooNew, updateFromBuiltin, updateTemplate } from './templates';
+import { catalogListing, downloadTemplate, knownCatalog, templateCatalog } from './template-catalog';
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
 import { currentVerification, isLive3d, verifyFilm } from './film/verify';
@@ -699,17 +700,31 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   async function templateEntries(): Promise<TemplateEntry[]> {
     const [builtin, mine] = await Promise.all([builtinTemplates(), listTemplates()]);
     const shipped = new Map(builtin.map((t) => [t.id, t.version]));
+    const listed = new Map(knownCatalog().map((e) => [e.id, e.version]));
     return Promise.all(
       [...builtin, ...mine].map(async (template) => {
-        const newer = template.place === 'mine' && template.origin.from === 'builtin' ? shipped.get(template.origin.id) : undefined;
+        const { origin } = template;
+        const newer = template.place !== 'mine' ? undefined : origin.from === 'builtin' ? shipped.get(origin.id) : origin.from === 'catalog' ? listed.get(origin.id) : undefined;
         return {
           ...template,
           missing: await missingNeeds(template.needs),
           tooNew: tooNew(template.minStudio, app.getVersion()),
-          ...(newer && newer > template.origin.version ? { newer } : {}),
+          ...(newer && newer > origin.version ? { newer } : {}),
         };
       }),
     );
+  }
+
+  /** The catalog's templates that My templates do not have yet, each with what it needs that is missing. */
+  async function catalogEntries(): Promise<{ entries: TemplateEntry[]; error?: string }> {
+    const [{ entries, error }, mine] = await Promise.all([templateCatalog(), listTemplates()]);
+    const have = new Set(mine.filter((t) => t.origin.from === 'catalog').map((t) => t.origin.id));
+    const listed = await Promise.all(
+      entries
+        .filter((entry) => !have.has(entry.id))
+        .map(async (entry) => ({ ...catalogListing(entry), missing: await missingNeeds(entry.needs), tooNew: tooNew(entry.minStudio, app.getVersion()) })),
+    );
+    return { entries: listed, ...(error ? { error } : {}) };
   }
 
   /**
@@ -1340,6 +1355,31 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       await writeFile(partial, bytes);
       await rename(partial, result.filePath);
       return result.filePath;
+    });
+
+    handle(CHANNELS.templateCatalog, () => catalogEntries());
+    handle(CHANNELS.downloadTemplate, (_event, id: unknown) => downloadTemplate(id, app.getVersion()));
+    // An update is offered, never forced: the person sees what it replaces, and that their lessons stay (ADR 0047).
+    handle(CHANNELS.updateTemplateFrom, async (event, folder: unknown) => {
+      const source = templateSource({ folder });
+      if (!('folder' in source)) throw new Error('Choose one of My templates.');
+      const entry = (await templateEntries()).find((t) => t.place === 'mine' && t.folder === source.folder);
+      if (!entry?.newer) throw new Error('This template has no newer version to update to.');
+      const tr = await studioTranslator();
+      const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
+      const replaced = await replacedByUpdate(source.folder);
+      const ask: Electron.MessageBoxOptions = {
+        type: 'question',
+        title: tr('Update the template'),
+        message: tr('Update “{0}” to version {1}?', { 0: entry.name, 1: entry.newer }),
+        detail: `${tr('It replaces these files with the new version’s, and keeps your LESSONS.md:')}\n${replaced.slice(0, 20).join('\n')}${replaced.length > 20 ? `\n… (${replaced.length - 20})` : ''}`,
+        buttons: [tr('Cancel'), tr('Update')],
+        defaultId: 1,
+        cancelId: 0,
+      };
+      const answer = window ? await dialog.showMessageBox(window, ask) : await dialog.showMessageBox(ask);
+      if (answer.response !== 1) return null;
+      return entry.origin.from === 'builtin' ? updateFromBuiltin(entry.origin.id) : downloadTemplate(entry.origin.id, app.getVersion());
     });
 
     // Only the person confirms a reminder: the agent has no tool for it.
