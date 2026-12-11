@@ -15,6 +15,12 @@ import { reason } from './reason';
 /** Whether the person asked the system for less motion: the example then waits to be played. */
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** What a template leaves to each film, by folder, not file by file: an episode's footage can be hundreds of files. */
+const folders = (paths: string[]) => {
+  const all = [...new Set(paths.map((path) => path.split('/').slice(0, 2).join('/')))];
+  return all.length > 4 ? `${all.slice(0, 4).join(', ')} … (+${all.length - 4})` : all.join(', ');
+};
+
 const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
 /** The handbook's chapters by their fixed English headings (ADR 0050), as the page names them; another keeps its own. */
@@ -543,23 +549,11 @@ export function TemplatePage({ template, films, disabled, notes, onBack, onUse, 
             <p className="note">
               {shownFilm
                 ? t('Playing the film “{0}”.', { 0: example.film })
-                : t('The example is the film “{0}”: this template leaves {1} to each film.', { 0: example.film, 1: example.unmet.join(', ') })}
+                : t('The example is the film “{0}”: this template leaves {1} to each film.', { 0: example.film, 1: folders(example.unmet) })}
             </p>
           )}
           {!example?.film && example && example.unmet.length > 0 && (
-            <p className="note">{t('This template leaves {0} to each film: its example plays without them.', { 0: example.unmet.join(', ') })}</p>
-          )}
-          {mine && (
-            <div className="template-cover-tools">
-              <span className="template-cover-thumb">{template.coverImage ? <img src={template.coverImage} alt="" /> : <ImageIcon size={16} />}</span>
-              <span className="note">{template.coverImage ? t('Cover') : t('No cover yet: a template carries one.')}</span>
-              <button className="quiet" disabled={disabled || busy || !example?.build.ok} onClick={() => void setCover({ at })}>
-                {t('Use this frame')}
-              </button>
-              <button className="quiet" disabled={disabled || busy} onClick={() => void setCover('file')}>
-                {t('Choose a picture…')}
-              </button>
-            </div>
+            <p className="note">{t('This template leaves {0} to each film: its example plays without them.', { 0: folders(example.unmet) })}</p>
           )}
         </div>
         <div className="template-hero-text">
@@ -610,6 +604,18 @@ export function TemplatePage({ template, films, disabled, notes, onBack, onUse, 
               </button>
             )}
           </div>
+          {mine && (
+            <div className="template-cover-actions">
+              {!template.coverImage && <p className="note">{t('No cover yet: a template carries one.')}</p>}
+              <button className="quiet" disabled={disabled || busy || !example?.build.ok} onClick={() => void setCover({ at })}>
+                <ImageIcon size={14} />
+                {t('Use this frame as the cover')}
+              </button>
+              <button className="quiet" disabled={disabled || busy} onClick={() => void setCover('file')}>
+                {t('Choose a cover picture…')}
+              </button>
+            </div>
+          )}
         </div>
       </header>
       {problem && (

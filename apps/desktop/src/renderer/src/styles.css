@@ -7086,6 +7086,10 @@ input.switch:disabled {
 .template-none {
   margin: 0 0 28px;
 }
+.home-projects {
+  display: grid;
+  gap: 18px;
+}
 
 .project-from {
   color: var(--muted);
@@ -7161,29 +7165,20 @@ input.switch:disabled {
   align-items: center;
   gap: 8px;
 }
-.template-cover-tools {
+.template-cover-actions {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 4px;
+}
+.template-cover-actions .note {
+  margin: 0 0 4px;
+}
+.template-cover-actions button {
+  display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.template-cover-thumb {
-  width: 48px;
-  aspect-ratio: 16 / 9;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  border-radius: 4px;
-  background: var(--stage);
-  color: var(--muted);
-}
-.template-cover-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.template-cover-tools .note {
-  margin-right: auto;
+  gap: 6px;
 }
 .template-tabs {
   align-self: flex-start;
@@ -7584,6 +7579,7 @@ input.switch:disabled {
 
 .home-projects.list {
   grid-template-columns: 1fr;
+  gap: 10px;
 }
 
 .home-projects.list .project-open {

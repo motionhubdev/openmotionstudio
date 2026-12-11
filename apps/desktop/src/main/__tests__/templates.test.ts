@@ -325,11 +325,19 @@ it("covers a template with its film's still, carries the cover in a .omt, a JPEG
   await expect(packTemplate(join(library, 'covered'))).rejects.toThrow('has no cover');
 });
 
-it("plays a template's own film as its example, or the newest film made from it when it leaves media to each film", async () => {
+it("plays a template's own film as its example, or the newest complete film made from it when it leaves media to each film", async () => {
   await writeFile(join(episode, 'film.tsx'), "export const clip = 'media/clips/builder.mp4';\nexport default () => null;\n");
   await saveTemplate(episode, 'Weekly', '', library);
   expect(await exampleSource({ folder: 'weekly' }, [], library)).toEqual({ dir: join(library, 'weekly', 'files'), unmet: ['media/clips/builder.mp4'] });
-  expect(await exampleSource({ folder: 'weekly' }, [join(root, 'Weekly 2'), episode], library)).toEqual({ dir: join(root, 'Weekly 2'), film: join(root, 'Weekly 2'), unmet: ['media/clips/builder.mp4'] });
+  // The newest film that has its media plays: one made and never given its footage does not build either.
+  const filled = join(root, 'Weekly 2');
+  await newFromTemplate({ folder: 'weekly' }, filled, library);
+  await mkdir(join(filled, 'media', 'clips'), { recursive: true });
+  await writeFile(join(filled, 'media', 'clips', 'builder.mp4'), 'clip');
+  const empty = join(root, 'Weekly 3');
+  await newFromTemplate({ folder: 'weekly' }, empty, library);
+  expect(await exampleSource({ folder: 'weekly' }, [empty, filled, episode], library)).toEqual({ dir: filled, film: filled, unmet: ['media/clips/builder.mp4'] });
+  expect(await exampleSource({ folder: 'weekly' }, [empty], library)).toEqual({ dir: join(library, 'weekly', 'files'), unmet: ['media/clips/builder.mp4'] });
   // A template with all its film names plays its own, whatever films were made from it.
   expect(await exampleSource({ from: 'builtin', id: 'kinetic' }, [episode], library)).toEqual({ dir: join(builtinFolder('kinetic'), 'files'), unmet: [] });
 });

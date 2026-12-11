@@ -144,15 +144,24 @@ export async function templateTexts(source: TemplateSource, library = templateLi
 }
 
 /**
+ * The newest of `films` (the newest first) that has every media file its code names: one an episode made from the
+ * template and never filled with its own footage does not build either.
+ */
+export async function completeFilm(films: string[]): Promise<string | undefined> {
+  for (const film of films) if (!(await missingMedia(film).catch(() => [{}])).length) return film;
+  return undefined;
+}
+
+/**
  * Where a template's example plays from: its own files, unless they name media they do not keep or it leaves files to
- * each episode (`unmet`, what it lacks), and a film made from it is there (`films`, the newest first), which plays in
- * its place.
+ * each episode (`unmet`, what it lacks), and a film made from it with all its media is there (`films`, the newest
+ * first), which plays in its place.
  */
 export async function exampleSource(source: TemplateSource, films: string[], library = templateLibrary()): Promise<{ dir: string; film?: string; unmet: string[] }> {
   const { folder, template } = await templateAt(source, library);
   const dir = join(folder, 'files');
   const unmet = [...new Set([...(await missingMedia(dir).catch(() => [])).map(({ path }) => path), ...template.leave])].sort();
-  const film = unmet.length ? films[0] : undefined;
+  const film = unmet.length ? await completeFilm(films) : undefined;
   return film ? { dir: film, film, unmet } : { dir, unmet };
 }
 

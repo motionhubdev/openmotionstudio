@@ -63,7 +63,7 @@ import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset 
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { confirmReminder } from './film/reminders';
-import { builtinFolder, decideTemplateLesson, exampleSource, writeTemplateChapter, writeTemplateCover, HANDBOOK_MD, OMT_EXTENSION, OMT_MOST, builtinTemplates, checkUpdate, installTemplate, listTemplates, packTemplate, projectTemplate, replacedByUpdate, saveTemplate, templateChanges, templateLibrary, templateSource, templateTexts, tooNew, updateFromBuiltin, updateTemplate } from './templates';
+import { builtinFolder, completeFilm, decideTemplateLesson, exampleSource, writeTemplateChapter, writeTemplateCover, HANDBOOK_MD, OMT_EXTENSION, OMT_MOST, builtinTemplates, checkUpdate, installTemplate, listTemplates, packTemplate, projectTemplate, replacedByUpdate, saveTemplate, templateChanges, templateLibrary, templateSource, templateTexts, tooNew, updateFromBuiltin, updateTemplate } from './templates';
 import { catalogListing, downloadTemplate, knownCatalog, templateCatalog } from './template-catalog';
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
@@ -1432,9 +1432,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
       let output = join(root, String(key));
       let build = await buildFilmOnce(chosen.dir, output);
-      // A template whose own film does not build shows the newest film made from it, if there is one.
-      if (!build.ok && !chosen.film && films[0]) {
-        chosen = { ...chosen, dir: films[0].path, film: films[0].path };
+      // A template whose own film does not build shows the newest film made from it that has all its media, if any.
+      const fallback = !build.ok && !chosen.film ? await completeFilm(films.map((p) => p.path)) : undefined;
+      if (fallback) {
+        chosen = { ...chosen, dir: fallback, film: fallback };
         output = join(root, `${key}-film`);
         build = await buildFilmOnce(chosen.dir, output);
       }
