@@ -258,6 +258,9 @@ function ApprovalCard({ item, working, onError }: { item: Extract<ChatItem, { ki
   );
 }
 
+/** Bytes as megabytes to one place, for a download's progress. */
+const megabytes = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
+
 function Busy({ size = 13 }: { size?: number }) {
   return (
     <span className="busy-mark" style={{ '--busy': `${size}px` } as CSSProperties} aria-hidden="true">
@@ -1472,13 +1475,15 @@ export function Assistant({
             {thought && <p className={`agent-thought${thought.length > 240 || thought.split('\n').length > 5 ? ' long' : ''}`}>{thought}</p>}
             {calling?.label && (
               <p className="mcp-progress">
-                {tr('Waiting for {0}', { 0: calling.label })}
-                {calling.total
+                {calling.unit === 'bytes' ? tr('Downloading {0}', { 0: calling.label }) : tr('Waiting for {0}', { 0: calling.label })}
+                {calling.unit === 'bytes'
+                  ? ` · ${megabytes(calling.progress ?? 0)}${calling.total ? ` / ${megabytes(calling.total)} MB · ${Math.min(100, Math.round(((calling.progress ?? 0) / calling.total) * 100))}%` : ' MB'}`
+                  : calling.total
                   ? calling.unit === 'frames'
                     ? ` · ${tr('{0} of {1} frames', { 0: calling.progress ?? 0, 1: calling.total })}`
                     : ` · ${Math.min(100, Math.round(((calling.progress ?? 0) / calling.total) * 100))}%`
                   : ''}
-                {calling.message ? ` · ${calling.message}` : ''}
+                {calling.message ? ` · ${calling.unit === 'bytes' || !calling.total ? system(calling.message) : calling.message}` : ''}
               </p>
             )}
             {failing && failing.times >= 3 && (

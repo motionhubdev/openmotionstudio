@@ -11,7 +11,7 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
   - A logo from outside `media/brand/` is a warning. Saving a template names the media its code imports but does not keep. When a turn ends with lessons the template lacks, a toast offers to update it.
   - Agents reply in the Studio's language, whatever language the project's files are in.
   - The numbers reminder leaves out handles, links, dates, versions and ids. A check warns of large unused media and of pictures or clips at the project's root, and the film skill says to keep scratch work in `.oms/scratch/`.
-  - A build error is now a pill at the stage's top right that opens to the whole text, with the last good preview left in view. An approval card puts its question first, folds a long command, and shrinks to one line once answered.
+  - A build error is now a pill at the stage's top right that opens to the whole text, with the last good preview left in view. An approval card puts its question first, folds a long command, and shrinks to one line once answered. While save_media fetches, the conversation panel says the file, its host, the MB come so far and the percent, then the part it cuts.
 - **Why:** Making a sample AwesomeBuilders Weekly episode with Codex:
   - The agent downloaded authors' clips with curl, with no credit and with the whole files left in `media/` (401 MB).
   - It fetched logos the series already had.

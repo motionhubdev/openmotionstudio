@@ -255,3 +255,18 @@ describe('credits written together', () => {
     expect(Object.keys(JSON.parse(await readFile(join(dir, 'media', 'credits.json'), 'utf8'))).sort()).toEqual(['media/a.mp4', 'media/b.mp4', 'media/c.mp4', 'media/d.mp4']);
   });
 });
+
+describe('a download the panel follows', () => {
+  let dir: string;
+  beforeEach(async () => (dir = await mkdtemp(join(tmpdir(), 'oms-progress-'))));
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+  it('says the file and the bytes come so far, and clears the line when done', async () => {
+    const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(4000)]);
+    const get = vi.fn(async () => new Response(mp4, { headers: { 'content-length': String(mp4.length) } }));
+    const events: unknown[] = [];
+    await saveLink({ dir, links: new Set(), ask: async () => 'once', emit: (event) => events.push(event) }, { url: 'https://v.example/a.mp4', name: 'clip', source: 'https://x.com/a' }, { get });
+    expect(events[0]).toEqual({ type: 'progress', label: 'clip · v.example', unit: 'bytes', progress: 0 });
+    expect(events).toContainEqual({ type: 'progress', label: 'clip · v.example', unit: 'bytes', progress: mp4.length, total: mp4.length });
+    expect(events.at(-1)).toEqual({ type: 'progress' });
+  });
+});

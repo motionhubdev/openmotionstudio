@@ -513,6 +513,8 @@ export const zh: Record<string, string> = {
   "Carry this episode's SERIES.md back, as version {0}": "把这一期的 SERIES.md 带回模板，作为第 {0} 版",
   "SERIES.md is as the template has it": "SERIES.md 与模板中的相同",
   "Saved the series template “{0}”": "已存为系列模板“{0}”",
+  "Downloading {0}": "正在下载 {0}",
+  "Cutting {0}–{1} s": "正在截取第 {0}–{1} 秒",
   "Fold": "收起",
   "Show less": "收起",
   "Show all {0} lines": "展开全部 {0} 行",

@@ -572,7 +572,7 @@ export type AgentEvent =
   | { type: 'approval'; approval: Approval }
   | { type: 'approval-done'; id: string; answer: ApprovalAnswer }
   /** A call to one of the person's MCP servers under way (`label`, as `fal: generate_video`) and what it reports; none once it ends. */
-  | { type: 'progress'; label?: string; progress?: number; total?: number; message?: string; /** What progress counts, where it is a count the panel says: real frames of a Blender render. */ unit?: 'frames' }
+  | { type: 'progress'; label?: string; progress?: number; total?: number; message?: string; /** What progress counts, where it is a count the panel says: real frames of a Blender render, or the bytes of a file save_media fetches. */ unit?: 'frames' | 'bytes' }
   /** The agent's plan, whole (`Plan`); a turn has one source of plans. */
   | { type: 'plan'; plan: Plan }
   /**

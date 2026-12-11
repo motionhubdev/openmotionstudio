@@ -481,6 +481,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           task.progress = (event.progress ?? 0) / event.total;
           task.activity = `Rendering ${event.progress ?? 0} of ${event.total} frames in Blender`;
         }
+        if (event.type === 'progress' && event.unit === 'bytes' && event.label) {
+          task.progress = event.total ? (event.progress ?? 0) / event.total : undefined;
+          task.activity = `Downloading ${event.label.split(' · ')[0]}`;
+        }
         if (event.type === 'approval') { needsInput = true; task.status = 'waiting'; task.activity = 'Needs your approval'; }
         if (event.type === 'approval-done') { needsInput = approvals.size > 0; task.status = needsInput ? 'waiting' : 'running'; }
         if (event.type === 'end') {
@@ -1034,7 +1038,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
             if (state.published) for (const [path, bytes] of await noteFiles(dir, true)) if (taken(path)) state.published.set(path, bytes);
           }),
           // A link no server gave is fetched only once the person says yes, through the turn running when it comes.
-          saveMedia: async (input) => saveLink({ dir, links: state.mcpLinks, ask: state.ask }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() }),
+          saveMedia: async (input) => saveLink({ dir, links: state.mcpLinks, ask: state.ask, emit: state.emit }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() }),
           render: state.renders,
           // Asked through the turn running when it comes; with none running, it is not done.
           updateTemplate: (note, files) => {
@@ -1661,7 +1665,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (provider && beginRenders(state, listed, ask, show, controller.signal, STATUS_WAIT_MS)) tools.render = state.renders;
         if (await projectTemplate(dir)) tools.updateTemplate = (note, files) => proposeTemplateUpdate(dir, note, files, ask);
         // Any file the film uses comes in through save_media: a link no server gave only once the person says yes.
-        tools.saveMedia = async (input) => saveLink({ dir, links: state.mcpLinks, ask }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() });
+        tools.saveMedia = async (input) => saveLink({ dir, links: state.mcpLinks, ask, emit: show }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() });
         if (relayed?.offered.length) {
           const user: McpUser = { dir, allowed: state.mcpAllowed, links: state.mcpLinks, ask, emit: show };
           tools.relay = (name, input) => {

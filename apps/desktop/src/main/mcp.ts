@@ -476,7 +476,7 @@ const sizeOf = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 102
  * into media/. A file given a `source` gets its credit in media/credits.json. Fetched without any key.
  */
 export async function saveLink(
-  user: Pick<McpUser, 'dir' | 'links' | 'ask'>,
+  user: Pick<McpUser, 'dir' | 'links' | 'ask' | 'emit'>,
   input: SaveMediaInput,
   deps: { get?: typeof fetch; ffmpeg?: () => Promise<string> | string; t?: Words } = {},
 ): Promise<string[]> {
@@ -514,11 +514,22 @@ export async function saveLink(
     });
     if (answer === 'deny') return ['The person declined: nothing was fetched. Ask what to use instead, if anything.'];
   }
-  const response = await get(url, { signal: AbortSignal.timeout(5 * 60_000) });
-  if (!response.ok) throw new Error(`The link answered ${response.status}.`);
-  if (Number(response.headers.get('content-length') ?? 0) > LARGEST) throw new Error(`The file is over ${LARGEST / 1024 / 1024} MB.`);
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length > LARGEST) throw new Error(`The file is over ${LARGEST / 1024 / 1024} MB.`);
+  // The panel says the file and how much of it has come, until it is in media/ (or the fetch fails).
+  const label = `${name} · ${address.host}`;
+  const say = (event: Omit<Extract<AgentEvent, { type: 'progress' }>, 'type'>) => user.emit?.({ type: 'progress', ...event });
+  try {
+    say({ label, unit: 'bytes', progress: 0 });
+    const response = await get(url, { signal: AbortSignal.timeout(5 * 60_000) });
+    if (!response.ok) throw new Error(`The link answered ${response.status}.`);
+    const total = Number(response.headers.get('content-length') ?? 0);
+    if (total > LARGEST) throw new Error(`The file is over ${LARGEST / 1024 / 1024} MB.`);
+    const bytes = await received(response, (done) => say({ label, unit: 'bytes', progress: done, ...(total ? { total } : {}) }));
+    return await keep(bytes, (message) => say({ label, unit: 'bytes', progress: bytes.length, total: bytes.length, message }));
+  } finally {
+    say({});
+  }
+
+  async function keep(bytes: Buffer, saying: (message: string) => void): Promise<string[]> {
   const type = mediaTypeOf(bytes);
   if (!type) throw new Error('What the link gave is not a picture (JPEG, PNG, WebP, GIF), clip (MP4, WebM) or sound (MP3, M4A, WAV, Ogg): nothing was saved.');
   let file: string;
@@ -543,6 +554,7 @@ export async function saveLink(
     await mkdir(join(user.dir, 'media'), { recursive: true });
     if ((await lstat(join(user.dir, 'media'))).isSymbolicLink()) throw new Error('media/ is a symbolic link: the Studio writes only inside the project.');
     try {
+      saying(`Cutting ${from}–${from + seconds} s`);
       await runFfmpeg(await deps.ffmpeg(), ['-ss', String(from), '-t', String(seconds), '-i', whole, ...coded, cut]);
       await rename(cut, join(user.dir, file));
     } finally {
@@ -561,5 +573,25 @@ export async function saveLink(
     });
   const kept = part && type.kind !== 'image' ? ` The whole file is in ${ORIGINALS}/${name}.${type.ext}, out of the project's media/.` : '';
   return [`Saved ${file} (${sizeOf(bytes.length)} fetched).${kept}${source ? ` Its credit is in ${CREDITS}; its licence is for the person to confirm in the check.` : ''} Use it as:`, ...howToUse(file, type.kind)];
+  }
+}
+
+/** A response's body, read as it comes: `done` is told the bytes so far, at most four times a second; refused past LARGEST. */
+async function received(response: Response, done: (bytes: number) => void): Promise<Buffer> {
+  if (!response.body) return Buffer.from(await response.arrayBuffer());
+  const chunks: Buffer[] = [];
+  let size = 0;
+  let told = 0;
+  for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.length;
+    if (size > LARGEST) throw new Error(`The file is over ${LARGEST / 1024 / 1024} MB.`);
+    chunks.push(Buffer.from(chunk));
+    if (Date.now() - told >= 250) {
+      told = Date.now();
+      done(size);
+    }
+  }
+  done(size);
+  return Buffer.concat(chunks);
 }
 
