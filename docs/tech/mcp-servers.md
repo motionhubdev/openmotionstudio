@@ -1,6 +1,6 @@
 # MCP servers
 
-> **Status:** Current · **Updated:** 2026-12-08
+> **Status:** Current · **Updated:** 2026-12-10
 
 How the person's MCP servers reach every agent: the built-in one and the coding agents the Studio drives. Covers the
 Studio as the one MCP client and a gateway, the recommended catalogue, custom servers, keys, permissions, and the
@@ -264,7 +264,11 @@ and listens for the browser's return.
   back the path and how to draw or play it, as `use_media` says. A result that only links to a file (fal and Replicate
   answer with CDN URLs) is fetched once into `media/` by a Studio tool, `save_media(url, name)`. It follows the same
   "link a host answered with" rule as the voices: only a link from this call's answer, GET, without the key. Nothing is
-  written outside the project.
+  written outside the project. Any other https link (an author's clip found on a work's page) needs its `source` page
+  and the person's yes on a card naming the host, the size and the source; never a link to this computer or its own
+  network. `from` and `seconds` keep a part of a long clip or sound in `media/` and the whole file in
+  `.oms/originals/`, and a link with a source is credited in `media/credits.json` with its licence `not stated`, which
+  the licence reminder keeps asking about. Every agent, built-in or outside, has `save_media` in every project.
 - **Limits.** A result over 1 MB of text is cut, and the agent is told. A call's deadline is 10 minutes, or the
   manifest's for a video model, and Stop sends `notifications/cancelled`. Tools come from `tools/list` with
   `listChanged` honoured, and a server with more than 40 tools offers its first 40 and says so in Settings, where the
@@ -450,8 +454,8 @@ timeouts above instead of guesses.
 - The permission table, including that a server's text cannot change it.
 - A recommended server's key is sealed and sent, with its scheme, only to its plugin's address; a manifest with a key
   in its address, over http, or with a scheme no vendor uses is refused.
-- A media result lands in `media/` and nowhere else, never over a file, and `save_media` refuses a link no answer gave
-  in the session.
+- A media result lands in `media/` and nowhere else, never over a file, and `save_media` fetches a link no answer gave
+  in the session only once the person approves its card, and never one to this computer or its network.
 - A sign-in against a stand-in vendor: registration as a public client with the loopback redirect, PKCE (S256) and the
   resource indicator, tokens kept for their address only and refreshed when the server stops taking one, the client
   used again from the same port, a browser without this sign-in's `state` not heard, a refused sign-in said, and no
