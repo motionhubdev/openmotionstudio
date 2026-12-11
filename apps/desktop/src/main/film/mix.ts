@@ -77,7 +77,7 @@ export async function loudnessFinish(ffmpeg: string, mix: string, seconds: numbe
   if (!Number.isFinite(input) || input < QUIETEST) return mixFinish(seconds);
   const given = `measured_I=${measured.input_i}:measured_TP=${measured.input_tp}:measured_LRA=${measured.input_lra}:measured_thresh=${measured.input_thresh}:offset=${measured.target_offset}`;
   // loudnorm works at 192 kHz: back to the mix's rate, and exactly the film's length again.
-  return `${mixFinish(seconds)},loudnorm=${target}:${given}:linear=true,aresample=${RATE},atrim=end=${n(seconds)},asetpts=PTS-STARTPTS`;
+  return `${mixFinish(seconds)},loudnorm=${target}:${given}:linear=true,aresample=${RATE},aformat=sample_fmts=flt:channel_layouts=stereo,atrim=end=${n(seconds)},asetpts=PTS-STARTPTS`;
 }
 
 const run = (ffmpeg: string, args: string[]) =>
