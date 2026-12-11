@@ -7061,6 +7061,12 @@ input.switch:disabled {
   gap: 4px;
   min-width: 0;
 }
+.series-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
 .home-templates {
   display: grid;
   grid-template-columns: repeat(3,minmax(0,1fr));

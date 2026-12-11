@@ -1,0 +1,12 @@
+{
+  "id": "event",
+  "name": "An event announcement",
+  "name_zh": "活动预告",
+  "summary": "Date, place, speakers and how to come, from one block of details.",
+  "summary_zh": "日期、地点、嘉宾和报名方式，都来自一组活动信息。",
+  "version": 1,
+  "minStudio": "0.3.0",
+  "needs": [],
+  "seconds": 20,
+  "leave": []
+}

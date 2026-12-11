@@ -1,6 +1,6 @@
 # 46. A series template carries its episodes' lessons
 
-> **Status:** Accepted · **Date:** 2026-12-10
+> **Status:** Superseded by [0047](0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md) for where templates live and who writes `SERIES.md` · **Date:** 2026-12-10
 
 How a film made again and again, an episode at a time (a weekly show, a product update), starts each episode from what
 the last one learned.

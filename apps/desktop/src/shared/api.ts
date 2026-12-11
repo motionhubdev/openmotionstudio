@@ -732,25 +732,79 @@ export interface FilmReview {
   assets?: string[];
 }
 
-/** A series template (main/templates.ts): a film made episode by episode, its method and lessons in its SERIES.md. */
-export interface SeriesTemplate {
-  slug: string;
-  name: string;
-  description: string;
+/** Where a template came from (ADR 0047): shipped with the Studio, openmotion.studio's catalog, or the person's own. */
+export type TemplateFrom = 'builtin' | 'catalog' | 'mine';
+
+/** A template's source and the version of it a copy holds. */
+export interface TemplateOrigin {
+  from: TemplateFrom;
+  id: string;
   version: number;
-  /** YYYY-MM-DD. */
+}
+
+/**
+ * A template (main/templates.ts): `template.json`, `SERIES.md` (its maker's method) and `files/`, built in or in My
+ * templates (`~/.oms/templates/`), where the person's `LESSONS.md` is kept beside it.
+ */
+export interface Template {
+  /** Where it is: shipped with the Studio (read-only), or in My templates. */
+  place: 'builtin' | 'mine';
+  /** Its folder's name: a built-in id, or a folder in My templates. */
+  folder: string;
+  id: string;
+  name: string;
+  name_zh?: string;
+  summary: string;
+  summary_zh?: string;
+  /** Its maker's version: a built-in or catalog template's is raised only by its maker. */
+  version: number;
+  /** The oldest Studio it runs in. */
+  minStudio?: string;
+  /** What it uses beyond the Studio: `voice`, or `mcp:<name>`. */
+  needs: string[];
+  /** A built-in template's film, in seconds. */
+  seconds?: number;
+  origin: TemplateOrigin;
+  /** YYYY-MM-DD; empty for a built-in template. */
   updated: string;
   history: { version: number; date: string; project: string; note: string }[];
   /** What the template leaves to each episode, by path: its own footage. */
   leave: string[];
 }
 
-export interface Example {
-  id: string;
-  name: string;
-  line: string;
-  seconds: number;
+/**
+ * A template as the templates page lists it: built in, in My templates, or on openmotion.studio's catalog to download;
+ * what it needs that is missing, and a newer version where there is one.
+ */
+export interface TemplateEntry extends Omit<Template, 'place'> {
+  place: Template['place'] | 'catalog';
+  /** Its `needs` that this Studio does not have set up. */
+  missing: string[];
+  /** Its `minStudio` is newer than this Studio. */
+  tooNew: boolean;
+  /** For one in My templates: a higher version its source (the Studio or the catalog) offers. */
+  newer?: number;
+  /** For one on the catalog: its poster and preview on openmotion.studio, and the size of its download. */
+  poster?: string;
+  preview?: string;
+  bytes?: number;
 }
+
+/** What starting from or carrying back to a template names: a built-in one by its id, or one in My templates. */
+export type TemplateSource = { from: 'builtin'; id: string } | { folder: string };
+
+/** What carrying an episode back would write, for the open project's template. */
+export interface TemplateStatus {
+  template: Template;
+  /** LESSONS.md differs from the template's. */
+  lessons: boolean;
+  /** SERIES.md differs and goes back: the template is the person's own. */
+  series: boolean;
+  /** SERIES.md differs but stays in the episode: the template's method is its maker's. */
+  seriesKept: boolean;
+  files: string[];
+}
+
 /**
  * A video the person gave the agent to study and to compare against (ADR 0027): kept in .oms/references/
  * under its hash, never part of a film.
@@ -900,19 +954,27 @@ export interface StudioApi {
   onViewVisibility(listener: (visible: boolean) => void): () => void;
   /** Opens or focuses the project of a task reported by the main process. */
   openTask(path: string, separate?: boolean): Promise<void>;
-  examples(): Promise<Example[]>;
-  /** The person's series templates (templates.ts), the latest updated first. */
-  seriesTemplates(): Promise<SeriesTemplate[]>;
-  /** Makes a new episode's project from series template `slug` and opens it. */
-  newEpisode(slug: string): Promise<Project | null>;
-  /** The series template the open project was made from, if any, with what an update would carry back. */
-  seriesStatus(): Promise<{ template: SeriesTemplate; series: boolean; files: string[] } | null>;
-  /** Saves the open project as a new series template named for it. */
+  /** The built-in templates, then My templates, the latest updated first (templates.ts). */
+  templates(): Promise<TemplateEntry[]>;
+  /** Makes a new project from a template in the workspace and opens it. */
+  newFromTemplate(source: TemplateSource): Promise<Project | null>;
+  /** The template the open project was made from, if any, with what carrying it back would write. */
+  templateStatus(): Promise<TemplateStatus | null>;
+  /** Saves the open project as a new template of the person's own, named for it. */
   /** The template saved, and the media its code names that it does not keep: what a new episode replaces first. */
-  saveSeriesTemplate(): Promise<{ template: SeriesTemplate; unmet: string[] }>;
-  /** Carries the open project's SERIES.md back to its series template. */
-  updateSeriesTemplate(): Promise<SeriesTemplate>;
-  openExample(id: string): Promise<Project | null>;
+  saveTemplate(): Promise<{ template: Template; unmet: string[] }>;
+  /** Carries the open project's lessons (and, for a template of the person's own, its SERIES.md) back to its template. */
+  updateTemplate(): Promise<Template>;
+  /** Imports a template file (.omt) the person picks into My templates, after warning them what a template can do. */
+  importTemplate(): Promise<Template | null>;
+  /** Packs one of My templates into a template file (.omt) where the person chooses; its path, or null if they did not. */
+  shareTemplate(folder: string): Promise<string | null>;
+  /** openmotion.studio's templates not yet in My templates; waits a few seconds at most, and says why there are none. */
+  templateCatalog(): Promise<{ entries: TemplateEntry[]; error?: string }>;
+  /** Downloads a catalog template into My templates, checked against the catalog's size and digest. */
+  downloadTemplate(id: string): Promise<Template>;
+  /** Updates one of My templates to the newer version its source offers, once the person agrees to what it replaces. */
+  updateTemplateFrom(folder: string): Promise<Template | null>;
   projectAssets(): Promise<Asset[]>;
   importAssets(): Promise<Asset[]>;
   /** The open project's files for the code view: everything but its dot folders and node_modules, then the managed .oms/jobs/. */
@@ -1131,13 +1193,16 @@ export const CHANNELS = {
   tasks: 'tasks:list',
   openTask: 'tasks:open',
   newWindow: 'app:new-window',
-  examples: 'examples:list',
-  seriesTemplates: 'series:list',
-  newEpisode: 'series:new-episode',
-  seriesStatus: 'series:status',
-  saveSeriesTemplate: 'series:save',
-  updateSeriesTemplate: 'series:update',
-  openExample: 'examples:open',
+  templates: 'templates:list',
+  newFromTemplate: 'templates:new',
+  templateStatus: 'templates:status',
+  saveTemplate: 'templates:save',
+  updateTemplate: 'templates:update',
+  importTemplate: 'templates:import',
+  shareTemplate: 'templates:share',
+  templateCatalog: 'templates:catalog',
+  downloadTemplate: 'templates:download',
+  updateTemplateFrom: 'templates:update-from',
   projectAssets: 'assets:list',
   importAssets: 'assets:import',
   references: 'references:list',

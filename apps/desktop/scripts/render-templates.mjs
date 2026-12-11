@@ -1,7 +1,7 @@
-// Renders each bundled template (src/main/examples.ts) through the Studio's own export, then keeps a small MP4 and a
+// Renders each built-in template (src/main/templates.ts) through the Studio's own export, then keeps a small MP4 and a
 // poster frame of it beside the renderer (src/renderer/src/templates/), where Home plays them. manifest.json holds the
-// hash of each template's whole folder (resources/templates/<id>/), so a test fails when any file of a template changes
-// and its video was not rendered again. Run after a build: `pnpm templates`.
+// hash of each template's files (resources/templates/<id>/files/), so a test fails when any file a film is made from
+// changes and its video was not rendered again. Run after a build: `pnpm templates`.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -56,11 +56,11 @@ require(${JSON.stringify(join(desktop, 'out', 'main', 'index.js'))});
   const win = await until(() => BrowserWindow.getAllWindows()[0], 'main window');
   const home = win.webContents;
   await until(async () => !home.isLoading() && await js(home, '!!window.studio'), 'home');
-  const examples = await js(home, 'window.studio.examples()');
+  const examples = (await js(home, 'window.studio.templates()')).filter((t) => t.place === 'builtin');
   const manifest = {};
   for (const example of examples) {
     const known = new Set(webContents.getAllWebContents().map((w) => w.id));
-    await js(home, 'window.studio.openExample(' + JSON.stringify(example.id) + ')');
+    await js(home, 'window.studio.newFromTemplate(' + JSON.stringify({ from: 'builtin', id: example.id }) + ')');
     const editor = await until(() => webContents.getAllWebContents().find((w) => !known.has(w.id) && w.getURL() === home.getURL()), example.id + ' editor');
     await until(() => js(editor, 'window.studio.currentProject()'), example.id + ' project');
     target = path.join(temp, example.id + '.mp4');
@@ -93,7 +93,7 @@ if (code) {
 // Home shows a template at most a few hundred pixels wide: 960 px, its sound at a modest bitrate and no subtitles, small
 // enough to bundle.
 const manifest = JSON.parse(await readFile(join(temp, 'manifest.json'), 'utf8'));
-for (const id of Object.keys(manifest)) manifest[id].files = await folderHash(join(desktop, 'resources', 'templates', id));
+for (const id of Object.keys(manifest)) manifest[id].files = await folderHash(join(desktop, 'resources', 'templates', id, 'files'));
 await mkdir(out, { recursive: true });
 const run = (args) => {
   const result = spawnSync(ffmpeg, ['-y', '-loglevel', 'error', ...args], { stdio: 'inherit' });

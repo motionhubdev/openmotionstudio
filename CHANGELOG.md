@@ -3,6 +3,17 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-10 — Templates: built in or yours, shared as .omt, and from openmotion.studio
+
+- **What:**
+  - One kind of template. The six built-in films are templates, each with a `SERIES.md` of its method and checklist. My templates live in `~/.oms/templates/`. A film from a template is given its `SERIES.md` and its newest `LESSONS.md` lessons, and carrying a film back writes `LESSONS.md` (and, only for your own template, `SERIES.md`). The first carry-back from a built-in template copies it into My templates.
+  - A template travels as one `.omt` file: Share… and Import a template… on Home, and `oms template pack` and `oms template import --yes`. An import first warns that a template runs code and directs the agent. A `.omt` never holds your `LESSONS.md`.
+  - Home's templates page lists templates from openmotion.studio. Using one downloads it into My templates, checked against the catalog's size and SHA-256, and a newer version is offered as an update that keeps your lessons. The renderer may now show posters and previews from openmotion.studio.
+- **Why:** A series' lessons were mixed into its maker's method, and the built-in films could not learn. There was no way to pass a template on, or to get one the project reviewed.
+- **Breaking:** `~/.oms/series/` is no longer read: its templates do not appear on Home or in `oms template list`. `oms template new` no longer takes a series name from there.
+- **Upgrade:** Move each folder from `~/.oms/series/` into `~/.oms/templates/` (it is then one of My templates). To keep a series' lessons apart from its method, move them from its `SERIES.md` into a `LESSONS.md` beside it, as `## YYYY-MM-DD — what` sections. Nothing is deleted.
+- **Refs:** [ADR 0047](docs/adr/0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md), [ADR 0048](docs/adr/0048-templates-travel-as-omt-from-openmotion-studios-catalog.md), [templates](docs/tech/templates.md), `apps/desktop/src/main/templates.ts`, `apps/desktop/src/main/template-catalog.ts`
+
 ## 2026-12-10 — What a sample Weekly episode taught the Studio
 
 - **What:**

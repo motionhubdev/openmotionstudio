@@ -1,0 +1,12 @@
+{
+  "id": "data",
+  "name": "A story in numbers",
+  "name_zh": "用数字讲故事",
+  "summary": "Real figures that count up and land, with their source on screen.",
+  "summary_zh": "真实数据逐步计数并落定，来源标注在画面上。",
+  "version": 1,
+  "minStudio": "0.3.0",
+  "needs": [],
+  "seconds": 20,
+  "leave": []
+}

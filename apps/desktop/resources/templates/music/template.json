@@ -1,0 +1,12 @@
+{
+  "id": "music",
+  "name": "Cut to the beat",
+  "name_zh": "踩点剪辑",
+  "summary": "Shapes and words that move on every beat of the track.",
+  "summary_zh": "图形与文字踩着音乐的每一拍运动。",
+  "version": 1,
+  "minStudio": "0.3.0",
+  "needs": [],
+  "seconds": 20,
+  "leave": []
+}

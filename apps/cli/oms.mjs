@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | template list | template new <template> <folder> | template save <folder> --name <name> [--description <text>] [--leave <folder,…>] | template update <folder> --note <text> [--files <a,b>] | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
+const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | template list | template new <template> <folder> | template save <folder> --name <name> [--description <text>] [--leave <folder,…>] | template update <folder> --note <text> [--files <a,b>] | template pack <template|folder> [--out <file.omt>] | template import <file.omt> --yes | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
 
 /** `oms motion search <words…> [--json]` and `oms motion use <@scope/slug> <folder>`: motions from motionhub, on demand. */
 async function motion(args) {
@@ -159,36 +159,62 @@ async function voice(args) {
 }
 
 /**
- * `oms template list | new <template> <folder> | save <folder> --name <name> | update <folder> --note <text> [--files a,b]`:
- * series templates (ADR 0046), each episode started from the last one's files, method and lessons (SERIES.md).
+ * `oms template list | new <template> <folder> | save <folder> --name <name> | update <folder> --note <text> [--files a,b] |
+ * pack <template> [--out <file.omt>] | import <file.omt> --yes`:
+ * templates (ADR 0047), built in or in My templates (~/.oms/templates), each film started from its files, its method
+ * (SERIES.md) and the lessons of the films before it (LESSONS.md).
  */
 async function template(args) {
-  const { values, positionals } = parseArgs({ args, options: { name: { type: 'string' }, description: { type: 'string' }, note: { type: 'string' }, files: { type: 'string' }, leave: { type: 'string' } }, allowPositionals: true });
+  const { values, positionals } = parseArgs({ args, options: { name: { type: 'string' }, description: { type: 'string' }, note: { type: 'string' }, files: { type: 'string' }, leave: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean' } }, allowPositionals: true });
   const [action, ...rest] = positionals;
   const worker = createRequire(import.meta.url)(join(root, 'dist/worker.cjs'));
   if (action === 'list' && !rest.length) {
-    const found = await worker.listTemplates();
-    if (!found.length) return console.log('No series templates yet: oms template save <folder> --name <name> makes one from a finished episode.');
-    for (const t of found) console.log(`${t.slug}\tv${t.version}\t${t.updated}\t${t.name}${t.description ? ` — ${t.description}` : ''}`);
+    for (const t of await worker.builtinTemplates()) console.log(`${t.id}\tbuilt in\tv${t.version}\t${t.name} — ${t.summary}`);
+    for (const t of await worker.listTemplates()) console.log(`${t.folder}\t${t.origin.from === 'mine' ? 'mine' : `from ${t.origin.from} ${t.origin.id}`}\tv${t.version}\t${t.updated}\t${t.name}${t.summary ? ` — ${t.summary}` : ''}`);
     return;
   }
   if (action === 'new' && rest.length === 2) {
-    const made = await worker.newFromTemplate(rest[0], resolve(rest[1]));
+    const made = await worker.newFromTemplate(await worker.namedSource(rest[0]), resolve(rest[1]));
     console.log(resolve(rest[1]));
-    return console.error(`A new episode of ${made.name}, from version ${made.version}. Read its SERIES.md first: the series' method, checklist and lessons.`);
+    return console.error(`A new film from ${made.name}, version ${made.version}. Read its SERIES.md (the method and checklist) and LESSONS.md (what earlier films learned) first.`);
   }
   if (action === 'save' && rest.length === 1 && values.name) {
     const leave = values.leave ? values.leave.split(',').map((f) => f.trim()).filter(Boolean) : [];
     const { template: saved, left, unmet } = await worker.saveTemplate(resolve(rest[0]), values.name, values.description ?? '', undefined, leave);
-    console.log(saved.slug);
+    console.log(saved.folder);
     if (left.length) console.error(`Left out, as an episode's own footage (over 20 MB): ${left.join(', ')}.`);
-    if (unmet.length) console.error(`Its code names media the template does not keep, which a new episode replaces first (its agent is told): ${unmet.join(', ')}.`);
-    return console.error(`Saved the series template "${saved.name}". Write its method and lessons in the project's SERIES.md, and carry them back with oms template update.`);
+    if (unmet.length) console.error(`Its code names media the template does not keep, which a new film replaces first (its agent is told): ${unmet.join(', ')}.`);
+    return console.error(`Saved the template "${saved.name}". Write its method in the project's SERIES.md and its lessons in LESSONS.md, and carry them back with oms template update.`);
+  }
+  if (action === 'pack' && rest.length === 1) {
+    // A template's folder by its path, else one of My templates or a built-in one by its name.
+    let folder = resolve(rest[0]);
+    if (!existsSync(join(folder, 'template.json'))) {
+      const source = await worker.namedSource(rest[0]);
+      folder = 'from' in source ? worker.builtinFolder(source.id) : join(worker.templateLibrary(), source.folder);
+      if (!existsSync(join(folder, 'template.json'))) throw new Error(`No template is at ${rest[0]}: name a template's folder, or one oms template list names.`);
+    }
+    const out = resolve(values.out ?? `${folder.split(/[\\/]/).filter(Boolean).pop()}.omt`);
+    const bytes = await worker.packTemplate(folder);
+    await writeFile(`${out}.partial`, bytes);
+    const { rename } = await import('node:fs/promises');
+    await rename(`${out}.partial`, out);
+    console.log(out);
+    return console.error(`Packed ${(bytes.length / 1024 / 1024).toFixed(1)} MB: its template.json, SERIES.md and files/, never its LESSONS.md.`);
+  }
+  if (action === 'import' && rest.length === 1) {
+    const warning = 'A template holds code the preview and export run, and a SERIES.md every agent is given at every turn, which can direct its commands. Import one only from someone you trust.';
+    if (!values.yes) throw new Error(`${warning} Run again with --yes to import ${rest[0]}.`);
+    const { readFile, stat } = await import('node:fs/promises');
+    if ((await stat(resolve(rest[0]))).size > worker.OMT_MOST) throw new Error(`${rest[0]} is larger than ${worker.OMT_MOST / 1024 / 1024} MB.`);
+    const installed = await worker.installTemplate(await readFile(resolve(rest[0])), 'mine');
+    console.log(installed.folder);
+    return console.error(`Imported "${installed.name}" into My templates: oms template new ${installed.folder} <folder> starts a film from it.`);
   }
   if (action === 'update' && rest.length === 1 && values.note) {
     const files = values.files ? values.files.split(',').map((f) => f.trim()).filter(Boolean) : [];
     const updated = await worker.updateTemplate(resolve(rest[0]), values.note, files);
-    return console.log(`${updated.name} is now version ${updated.version}: SERIES.md${files.length ? ` and ${files.join(', ')}` : ''} carried back.`);
+    return console.log(`${updated.name} (version ${updated.version}) now has this film's LESSONS.md${updated.origin.from === 'mine' ? ' and SERIES.md' : ''}${files.length ? ` and ${files.join(', ')}` : ''}.`);
   }
   throw new Error(usage);
 }
