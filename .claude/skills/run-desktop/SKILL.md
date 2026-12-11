@@ -52,6 +52,7 @@ the developer build cannot expose an executable path incorrectly left inside `ap
 | step | does |
 | --- | --- |
 | `ss:<name>` | screenshot to `<shots-dir>/<name>.png` |
+| `page:<which>` | `home` or `editor`: the window the next steps act on (Home shows once the editor's Home button is clicked) |
 | `key:<key>` | press a key, Playwright names (`Space`, `ArrowRight`, `Backslash`, `BracketLeft`) |
 | `click:<css>` | click the first match, through the DOM |
 | `tap:<css>` | click it with the mouse, as a person: what needs a gesture (full screen) needs this |
@@ -72,7 +73,7 @@ the developer build cannot expose an executable path incorrectly left inside `ap
 
 To look at the assistant without a model: `stills:9 ss:folded "click:.work-stills .more" ss:open`.
 
-Examples in the launcher: `kinetic`, `explainer`, `data`, `music`, `ranking`, `event`.
+Built-in templates to open: `kinetic`, `explainer`, `data`, `music`, `ranking`, `event`.
 
 ## Gotchas
 

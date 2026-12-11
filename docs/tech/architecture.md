@@ -358,8 +358,9 @@ catalog, one imported from a `.omt`, or one the person saved). A template holds 
 `.oms/template.json`. Every agent is given the project's `SERIES.md` and newest lessons before its `AGENTS.md`
 (`film.ts`, `skillWithProject`), and the agent's `update_template` carries lessons (and, for the person's own template,
 `SERIES.md` and files) back once the person approves its card; a built-in template is copied into My templates the
-first time. Home's templates page lists My templates (with Share, Import and Update), the built-in ones and the
-catalog's. `oms template` does the same from a terminal.
+first time. Home's templates page lists My templates, each with a page of its own (method, lessons, films, versions),
+and under Discover the built-in ones and the catalog's; My projects says which template each film came from, and the
+editor's template chip carries a film's lessons back. `oms template` does the same from a terminal.
 
 Before either, a check **reminds** the person of what only they can confirm (`film/reminders.ts`): files in `media/`
 that the film's sources name and `media/credits.json` does not list (their licence and credit), and the figures its

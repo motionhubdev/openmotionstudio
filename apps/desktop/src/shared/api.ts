@@ -742,6 +742,11 @@ export interface TemplateOrigin {
   version: number;
 }
 
+/** The template a project was made from (`.oms/template.json`): its source and version, and its folder in My templates once it has one. */
+export interface ProjectOrigin extends TemplateOrigin {
+  folder?: string;
+}
+
 /**
  * A template (main/templates.ts): `template.json`, `SERIES.md` (its maker's method) and `files/`, built in or in My
  * templates (`~/.oms/templates/`), where the person's `LESSONS.md` is kept beside it.
@@ -784,6 +789,8 @@ export interface TemplateEntry extends Omit<Template, 'place'> {
   tooNew: boolean;
   /** For one in My templates: a higher version its source (the Studio or the catalog) offers. */
   newer?: number;
+  /** For one in My templates: how many lessons (`## ` sections) its LESSONS.md holds. */
+  lessons?: number;
   /** For one on the catalog: its poster and preview on openmotion.studio, and the size of its download. */
   poster?: string;
   preview?: string;
@@ -887,6 +894,8 @@ export interface LibraryProject extends Project {
   missing: boolean;
   /** A still of its film (a JPEG data URL), from its `.oms/cover.jpg`. */
   cover?: string;
+  /** The template it was made from, from its `.oms/template.json`. */
+  origin?: ProjectOrigin;
 }
 
 /** App-wide preferences, kept in settings.json and applied to every window. */
@@ -969,6 +978,10 @@ export interface StudioApi {
   importTemplate(): Promise<Template | null>;
   /** Packs one of My templates into a template file (.omt) where the person chooses; its path, or null if they did not. */
   shareTemplate(folder: string): Promise<string | null>;
+  /** A template's method (SERIES.md) and, for one of My templates, its lessons (LESSONS.md). */
+  templateTexts(source: TemplateSource): Promise<{ series: string; lessons: string }>;
+  /** Writes LESSONS.md, or the SERIES.md of the person's own template, in one of My templates. */
+  writeTemplateText(folder: string, name: 'SERIES.md' | 'LESSONS.md', text: string): Promise<void>;
   /** openmotion.studio's templates not yet in My templates; waits a few seconds at most, and says why there are none. */
   templateCatalog(): Promise<{ entries: TemplateEntry[]; error?: string }>;
   /** Downloads a catalog template into My templates, checked against the catalog's size and digest. */
@@ -1200,6 +1213,8 @@ export const CHANNELS = {
   updateTemplate: 'templates:update',
   importTemplate: 'templates:import',
   shareTemplate: 'templates:share',
+  templateTexts: 'templates:texts',
+  writeTemplateText: 'templates:write-text',
   templateCatalog: 'templates:catalog',
   downloadTemplate: 'templates:download',
   updateTemplateFrom: 'templates:update-from',

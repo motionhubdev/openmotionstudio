@@ -236,6 +236,18 @@ describe('the project library', () => {
     expect((await projectLibrary(file())).map((p) => p.name).sort()).toEqual(['one', 'three', 'two']);
   });
 
+  it('says which template each project was made from', async () => {
+    const made = await folder('made');
+    const plain = await folder('plain');
+    await mkdir(join(made.path, '.oms'));
+    await writeFile(join(made.path, '.oms', 'template.json'), JSON.stringify({ from: 'builtin', id: 'kinetic', version: 1, folder: 'kinetic' }));
+    await rememberProject(file(), made);
+    await rememberProject(file(), plain);
+    const listed = await projectLibrary(file());
+    expect(listed.find((p) => p.name === 'made')?.origin).toEqual({ from: 'builtin', id: 'kinetic', version: 1, folder: 'kinetic' });
+    expect(listed.find((p) => p.name === 'plain')).not.toHaveProperty('origin');
+  });
+
   it('is empty when nothing was stored or the file is corrupt', async () => {
     expect(await projectLibrary(file())).toEqual([]);
     await writeFile(file(), '{not json');

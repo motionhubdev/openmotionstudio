@@ -22,7 +22,8 @@ import { fileId, referenceList } from '../references';
 import { isReferenceVideo } from '../../shared/api';
 import STARTER from './starter.tsx.txt?raw';
 import { log, logFailure } from '../log';
-import { projectTemplate, seriesInventory } from './series';
+import { projectTemplate } from '../project';
+import { seriesInventory } from './series';
 
 // Load the unpacked API as well as its executable: esbuild resolves its child relative to its own entry point.
 // A child process cannot execute a path inside app.asar, even when Electron can read that virtual path.

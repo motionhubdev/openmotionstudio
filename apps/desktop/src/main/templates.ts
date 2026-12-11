@@ -11,10 +11,10 @@ import { cp, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeF
 import { homedir } from 'node:os';
 import { dirname, join, normalize, posix, relative, sep } from 'node:path';
 import { LESSONS_MD, SERIES_MD } from './film/film';
-import { type ProjectOrigin, mediaImports, originFile, projectTemplate } from './film/series';
+import { mediaImports } from './film/series';
 import { type PackedKind, packedFiles, tarOf, unpackedFiles } from './oms-file';
-import { STATE_DIR, createInWorkspace, projectAt, requireEmpty } from './project';
-import type { Project, Template, TemplateFrom, TemplateOrigin, TemplateSource, TemplateStatus } from '../shared/api';
+import { STATE_DIR, createInWorkspace, originFile, projectAt, projectTemplate, requireEmpty } from './project';
+import type { Project, ProjectOrigin, Template, TemplateFrom, TemplateOrigin, TemplateSource, TemplateStatus } from '../shared/api';
 
 export { LESSONS_MD, SERIES_MD, projectTemplate };
 /** A media file larger than this is an episode's own footage, not the template's: a template leaves it out. */
@@ -121,6 +121,34 @@ export function templateSource(value: unknown): TemplateSource {
   if (source?.from === 'builtin' && BUILTIN_IDS.includes(source.id as never)) return { from: 'builtin', id: source.id as string };
   if (typeof source?.folder === 'string' && FOLDER.test(source.folder)) return { folder: source.folder };
   throw new Error('Choose one of the templates.');
+}
+
+/** Most characters SERIES.md or LESSONS.md may be written with from the template's page. */
+const TEXT_MOST = 256 * 1024;
+
+/** A template's method (SERIES.md) and, for one in My templates, the person's lessons (LESSONS.md): "" for one it lacks. */
+export async function templateTexts(source: TemplateSource, library = templateLibrary()): Promise<{ series: string; lessons: string }> {
+  const { folder } = await templateAt(source, library);
+  const read = (name: string) => readFile(join(folder, name), 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return '';
+    throw error;
+  });
+  return { series: await read(SERIES_MD), lessons: 'folder' in source ? await read(LESSONS_MD) : '' };
+}
+
+/**
+ * Writes the person's own text into one of My templates: its LESSONS.md, or the SERIES.md of a template of their own;
+ * a built-in or catalog template's SERIES.md is its maker's and is refused. Written whole, through a partial file.
+ */
+export async function writeTemplateText(source: TemplateSource, name: unknown, text: unknown, library = templateLibrary()): Promise<void> {
+  if (!('folder' in source)) throw new Error("A built-in template is the Studio's: start a film from it, and its lessons go to a copy in My templates.");
+  if (name !== SERIES_MD && name !== LESSONS_MD) throw new Error('Only SERIES.md and LESSONS.md are written here.');
+  if (typeof text !== 'string' || text.length > TEXT_MOST) throw new Error(`The text is longer than ${TEXT_MOST / 1024} KB.`);
+  const { folder, template } = await templateAt(source, library);
+  if (name === SERIES_MD && template.origin.from !== 'mine') throw new Error("This template's SERIES.md is its maker's: write what you learn in LESSONS.md.");
+  const file = join(folder, name);
+  await writeFile(`${file}.partial`, text.endsWith('\n') || !text ? text : `${text}\n`);
+  await rename(`${file}.partial`, file);
 }
 
 /** The template a source names, and its folder on disk. */

@@ -72,7 +72,10 @@ as the model catalogue: a 15 s timeout, no redirects, kept an hour, a failure ke
 sent. An entry is dropped if a path is not under `/templates/`, it is over 24 MiB, or it has no SHA-256. A download is
 read only up to its listed size and installed only if its size and digest match.
 
-Home's templates page lists **From openmotion.studio**: those not yet in My templates. Their posters and previews come
+Home's templates page lists My templates, each opening a page of its own with its method and lessons (read and
+written through `templateTexts` and `writeTemplateText`, which refuses a maker's `SERIES.md`), the films made from it
+(the library reads each project's `.oms/template.json`) and its versions. Under **Discover** it lists the built-in
+templates and the catalog's not yet in My templates. Their posters and previews come
 from the site, which the renderer's page policy allows for `img-src` and `media-src` alone. Using one downloads it into
 My templates first. A template in My templates whose source (the Studio's built-in, or the catalog) has a higher
 version shows **Update to version N**. That lists the files it replaces, and keeps `LESSONS.md`.

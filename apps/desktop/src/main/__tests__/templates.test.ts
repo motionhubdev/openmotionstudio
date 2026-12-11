@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { tarOf, unpackedFiles } from '../oms-file';
-import { TEMPLATE_FILE, builtinFolder, installTemplate, listTemplates, newFromTemplate, packTemplate, projectTemplate, saveTemplate, templateChanges, templateFrom, templateSlug, tooNew, updateFromBuiltin, updateTemplate } from '../templates';
+import { TEMPLATE_FILE, builtinFolder, installTemplate, listTemplates, newFromTemplate, packTemplate, projectTemplate, saveTemplate, templateChanges, templateFrom, templateSlug, templateTexts, tooNew, updateFromBuiltin, updateTemplate, writeTemplateText } from '../templates';
 
 let root: string;
 let library: string;
@@ -198,4 +198,23 @@ describe('a template file (.omt)', () => {
     expect(await readFile(join(library, 'music', 'files', 'film.tsx'), 'utf8')).toBe(await readFile(join(builtinFolder('music'), 'files', 'film.tsx'), 'utf8'));
     expect(await readFile(join(library, 'music', 'LESSONS.md'), 'utf8')).toContain('on the beat');
   });
+});
+
+it("shows a template's method and lessons, and writes only what is the person's", async () => {
+  await writeFile(join(episode, 'LESSONS.md'), '## 2026-12-10 — Logos\n\nfrom media/brand\n');
+  await saveTemplate(episode, 'Weekly', '', library);
+  expect(await templateTexts({ folder: 'weekly' }, library)).toMatchObject({ lessons: expect.stringContaining('from media/brand') });
+  await writeTemplateText({ folder: 'weekly' }, 'LESSONS.md', '## 2026-12-11 — Short\n\nkeep it short', library);
+  await writeTemplateText({ folder: 'weekly' }, 'SERIES.md', '# Weekly\n\nMethod', library);
+  expect(await templateTexts({ folder: 'weekly' }, library)).toEqual({ series: '# Weekly\n\nMethod\n', lessons: '## 2026-12-11 — Short\n\nkeep it short\n' });
+  await expect(writeTemplateText({ folder: 'weekly' }, 'template.json', '{}', library)).rejects.toThrow('Only SERIES.md and LESSONS.md');
+  await expect(writeTemplateText({ from: 'builtin', id: 'kinetic' }, 'LESSONS.md', 'x', library)).rejects.toThrow("built-in template is the Studio's");
+
+  // A copy of a built-in template keeps its maker's method: only its lessons are the person's.
+  const film = join(root, 'Kinetic');
+  await newFromTemplate({ from: 'builtin', id: 'kinetic' }, film, library);
+  await writeFile(join(film, 'LESSONS.md'), '## 2026-12-10 — Beat\n\non the beat\n');
+  await updateTemplate(film, 'Beat', [], library);
+  await expect(writeTemplateText({ folder: 'kinetic' }, 'SERIES.md', 'mine now', library)).rejects.toThrow("its maker's");
+  expect((await templateTexts({ from: 'builtin', id: 'kinetic' }, library)).series).toBe(await readFile(join(builtinFolder('kinetic'), 'SERIES.md'), 'utf8'));
 });

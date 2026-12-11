@@ -136,9 +136,9 @@ try {
     await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); }, path.resolve(example));
     await home.evaluate(() => window.studio.openProject());
   } else {
-    const ids = await home.evaluate(() => window.studio.examples().then((all) => all.map((e) => e.id)));
-    if (!ids.includes(example)) throw new Error(`No example "${example}": there are ${ids.join(', ')}, or give a project folder.`);
-    await home.evaluate((id) => window.studio.openExample(id), example);
+    const ids = await home.evaluate(() => window.studio.templates().then((all) => all.filter((e) => e.place === 'builtin').map((e) => e.id)));
+    if (!ids.includes(example)) throw new Error(`No built-in template "${example}": there are ${ids.join(', ')}, or give a project folder.`);
+    await home.evaluate((id) => window.studio.newFromTemplate({ from: 'builtin', id }), example);
   }
   page = await editorPage();
   await page.waitForSelector('.stage-bar', { timeout: 30_000 });
@@ -152,6 +152,11 @@ try {
       await page.screenshot({ path: file });
       console.log('screenshot:', file);
     } else if (verb === 'key') await page.keyboard.press(arg);
+    else if (verb === 'page') {
+      // The steps after it act on Home (the main window's page) or on the project's editor again.
+      page = arg === 'home' ? home : await editorPage();
+      await page.waitForTimeout(800);
+    }
     else if (verb === 'click') {
       const found = await page.evaluate((s) => {
         const el = document.querySelector(s);

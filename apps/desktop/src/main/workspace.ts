@@ -63,7 +63,7 @@ import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset 
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { confirmReminder } from './film/reminders';
-import { LESSONS_MD, OMT_EXTENSION, OMT_MOST, SERIES_MD, builtinTemplates, checkUpdate, installTemplate, listTemplates, packTemplate, projectTemplate, replacedByUpdate, saveTemplate, templateChanges, templateLibrary, templateSource, tooNew, updateFromBuiltin, updateTemplate } from './templates';
+import { LESSONS_MD, OMT_EXTENSION, OMT_MOST, SERIES_MD, builtinTemplates, checkUpdate, installTemplate, listTemplates, packTemplate, projectTemplate, replacedByUpdate, saveTemplate, templateChanges, templateLibrary, templateSource, templateTexts, writeTemplateText, tooNew, updateFromBuiltin, updateTemplate } from './templates';
 import { catalogListing, downloadTemplate, knownCatalog, templateCatalog } from './template-catalog';
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
@@ -706,11 +706,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       [...builtin, ...mine].map(async (template) => {
         const { origin } = template;
         const newer = template.place !== 'mine' ? undefined : origin.from === 'builtin' ? shipped.get(origin.id) : origin.from === 'catalog' ? listed.get(origin.id) : undefined;
+        const lessons = template.place === 'mine' ? (await readFile(join(templateLibrary(), template.folder, LESSONS_MD), 'utf8').catch(() => '')).match(/^## /gm)?.length ?? 0 : undefined;
         return {
           ...template,
           missing: await missingNeeds(template.needs),
           tooNew: tooNew(template.minStudio, app.getVersion()),
           ...(newer && newer > origin.version ? { newer } : {}),
+          ...(lessons !== undefined ? { lessons } : {}),
         };
       }),
     );
@@ -1358,6 +1360,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       return result.filePath;
     });
 
+    handle(CHANNELS.templateTexts, (_event, source: unknown) => templateTexts(templateSource(source)));
+    handle(CHANNELS.writeTemplateText, (_event, folder: unknown, name: unknown, text: unknown) => writeTemplateText(templateSource({ folder }), name, text));
     handle(CHANNELS.templateCatalog, () => catalogEntries());
     handle(CHANNELS.downloadTemplate, (_event, id: unknown) => downloadTemplate(id, app.getVersion()));
     // An update is offered, never forced: the person sees what it replaces, and that their lessons stay (ADR 0047).

@@ -7,7 +7,7 @@ import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:
 import { randomUUID, randomInt } from 'node:crypto';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
-import type { LibraryProject, Project } from '../shared/api';
+import type { LibraryProject, Project, ProjectOrigin } from '../shared/api';
 import { hasFilm } from './film/film';
 
 export const STATE_DIR = '.oms';
@@ -277,8 +277,27 @@ export function forgetProject(file: string, path: string): Promise<void> {
 
 /**
  * Every project the person has opened, most recent first: a folder that is gone is kept, marked missing, so it can
- * be located again; a cover is read from the project's own state.
+ * be located again; a cover, and the template it was made from, are read from the project's own state.
  */
+/** Where a project made from a template says which (templates.ts, ADR 0047). */
+export const originFile = (dir: string): string => join(dir, STATE_DIR, 'template.json');
+
+/**
+ * The template a project was made from; null for a project made from none. A record of 0046's ({ template, version }) is
+ * a template of the person's own, in the folder it names.
+ */
+export async function projectTemplate(dir: string): Promise<ProjectOrigin | null> {
+  try {
+    const raw = JSON.parse(await readFile(originFile(dir), 'utf8')) as Record<string, unknown>;
+    const version = Number(raw.version) || 1;
+    if (typeof raw.template === 'string') return { from: 'mine', id: raw.template, version, folder: raw.template };
+    if ((raw.from !== 'builtin' && raw.from !== 'catalog' && raw.from !== 'mine') || typeof raw.id !== 'string') return null;
+    return { from: raw.from, id: raw.id, version, ...(typeof raw.folder === 'string' ? { folder: raw.folder } : {}) };
+  } catch {
+    return null;
+  }
+}
+
 export async function projectLibrary(file: string): Promise<LibraryProject[]> {
   return Promise.all(
     (await readLibrary(file)).map(async ({ path, lastOpened }) => {
@@ -289,7 +308,8 @@ export async function projectLibrary(file: string): Promise<LibraryProject[]> {
         (bytes) => `data:image/jpeg;base64,${bytes.toString('base64')}`,
         () => undefined,
       );
-      return { ...project, lastOpened, modified, missing: false, cover };
+      const origin = await projectTemplate(path);
+      return { ...project, lastOpened, modified, missing: false, cover, ...(origin ? { origin } : {}) };
     }),
   );
 }
