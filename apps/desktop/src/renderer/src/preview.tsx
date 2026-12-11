@@ -244,14 +244,22 @@ export function problemLine(text: string): { what: string; where?: string } {
 function StageProblem({ title, text, working, alone = false, onFix }: { title: string; text: string; working: boolean; alone?: boolean; onFix?(): void }) {
   const { t: tr } = usePreferences();
   const [open, setOpen] = useState(false);
-  // Nothing to show instead, and no agent at work: the error is the news, so it opens itself.
+  // Nothing to show instead, and no agent at work: the error is the news, so it opens itself; and folds again by
+  // itself when the agent starts on it. One the person opened stays open.
+  const opened = useRef(false);
   useEffect(() => {
-    if (alone && !working) setOpen(true);
+    if (alone && !working && !open) {
+      opened.current = true;
+      setOpen(true);
+    } else if (working && opened.current) {
+      opened.current = false;
+      setOpen(false);
+    }
   }, [alone, working]);
   const { what, where } = problemLine(text);
   return (
     <div className={`stage-problem${open ? ' open' : ''}`} role="alert">
-      <button type="button" className="stage-problem-pill" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="stage-problem-pill" aria-expanded={open} onClick={() => { opened.current = false; setOpen(!open); }}>
         <AlertTriangle size={13} />
         <span className="stage-problem-title">{title}</span>
         {!open && <span className="stage-problem-what">{what}</span>}
