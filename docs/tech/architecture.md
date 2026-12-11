@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-08
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-10
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -304,7 +304,7 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   run one after another. Driven, oms draws frames, unphotographed, while the page says a clip is on its way to its frame
   (`__oms.moving()`); a film without a clip draws none extra. While the preview plays, a clip plays beside the film's clock and is
   put back on it past 0.15 s of drift. A clip plays muted, from `startAt` seconds of its sequence, its source from
-  `trimBefore` at `playbackRate`, and holds its last frame once it has ended. `apps/cli/scripts/test-installed.mjs`
+  `trimBefore` at `playbackRate`, and holds its last frame once it has ended, or with `loop` starts again from `trimBefore`. `apps/cli/scripts/test-installed.mjs`
   holds a still and each frame of oms's render to the clip's own frame, on a frame's boundary too, and
   `scripts/test-studio.mjs` the Studio's own export the same way.
 - **Lines and captions**: the runtime times each `<Line>` in its scene (its `at` and `dur`, else an equal share) and

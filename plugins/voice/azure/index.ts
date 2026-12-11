@@ -1,8 +1,8 @@
 // Azure's Speech service (ADR 0012): a line spoken over its WebSocket with each word's boundary, and its voices listed.
 // The key is never here: the host adds it to every request to *.tts.speech.microsoft.com (docs/tech/plugins.md).
 
-import type { PluginIo, PluginSetup, PluginSpeech, VoicePlugin, Word } from '../../sdk/plugin';
-import { answer, round } from '../../sdk/words';
+import type { PluginIo, PluginSetup, PluginSpeech, SpeechPart, VoicePlugin, Word } from '../../sdk/plugin';
+import { answer, marked, round } from '../../sdk/words';
 
 /** How long one line may take to be spoken before the call gives up. */
 const LINE_MS = 90_000;
@@ -58,7 +58,31 @@ const concat = (parts: Uint8Array[]) => {
   return out;
 };
 
+/**
+ * A line's parts as SSML: its words escaped, each pause a <break> of at most 5 seconds (the most Azure is sure to keep),
+ * a longer pause several.
+ */
+export const azureSsml = (parts: SpeechPart[]): string =>
+  marked(
+    parts,
+    (s) => {
+      const breaks: string[] = [];
+      for (let left = Math.round(s * 1000); left > 0; left -= 5000) breaks.push(`<break time="${Math.min(5000, left)}ms"/>`);
+      return breaks.join(' ');
+    },
+    escape,
+  );
+
 export function speak(setup: PluginSetup, voice: string, text: string, speed: number, io: PluginIo): Promise<PluginSpeech> {
+  return synthesize(setup, voice, escape(text), speed, io);
+}
+
+export function speakParts(setup: PluginSetup, voice: string, parts: SpeechPart[], speed: number, io: PluginIo): Promise<PluginSpeech> {
+  return synthesize(setup, voice, azureSsml(parts), speed, io);
+}
+
+/** Speaks `ssml`, the inside of a <prosody>, already escaped. */
+function synthesize(setup: PluginSetup, voice: string, ssml: string, speed: number, io: PluginIo): Promise<PluginSpeech> {
   const host = region(setup);
   const lang = /^([a-z]{2,3}-[A-Z]{2})-/.exec(voice)?.[1] ?? 'en-US';
   const request = uuid();
@@ -100,7 +124,7 @@ export function speak(setup: PluginSetup, voice: string, text: string, speed: nu
         message(
           'ssml',
           'application/ssml+xml',
-          `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${lang}'><voice name='${escape(voice)}'><prosody rate='${rate(speed)}'>${escape(text)}</prosody></voice></speak>`,
+          `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${lang}'><voice name='${escape(voice)}'><prosody rate='${rate(speed)}'>${ssml}</prosody></voice></speak>`,
           request,
         ),
       );
@@ -128,4 +152,4 @@ export async function voices(setup: PluginSetup, io: PluginIo): Promise<{ id: st
   return list.map((v) => ({ id: v.ShortName, name: `${v.LocalName ?? v.DisplayName ?? v.ShortName}${v.Gender ? ` · ${v.Gender}` : ''}`, language: v.Locale }));
 }
 
-export default { speak, voices } satisfies VoicePlugin;
+export default { speak, speakParts, voices } satisfies VoicePlugin;

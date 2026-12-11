@@ -77,24 +77,37 @@ export function bundledSources(bundle: string): string[] {
   return sources.flatMap((source, i) => (/(^|\/)node_modules\//.test(source) || !sourcesContent[i] ? [] : [sourcesContent[i]!]));
 }
 
+/** A face asked for: a weight, upright or italic (`400` or `400i`). */
+export type Weight = number | string;
+/** A face asked for as its weight and whether it is the italic: `400i` is 400 italic. */
+export function face(asked: Weight): { weight: number; italic: boolean } {
+  const [, digits, italic] = /^\s*(\d+(?:\.\d+)?)\s*(i|italic)?\s*$/.exec(String(asked)) ?? [];
+  return { weight: Number(digits ?? Number.NaN), italic: !!italic };
+}
+
 /** A family's file name: `Noto Sans SC` is `noto-sans-sc`. */
 export const slug = (family: string): string => family.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 /**
- * Takes `family` from Google Fonts in `weights`, cut to the characters the project in `dir` and `sources` (the film's
- * bundled sources, bundledSources) write, into
- * media/fonts/<slug>-<weight>.ttf with media/fonts/<slug>-LICENSE.txt, replacing those files and no others. `ofl` is the
+ * Takes `family` from Google Fonts in `weights` (each upright, or italic as `400i`), cut to the characters the project in
+ * `dir` and `sources` (the film's bundled sources, bundledSources) write, into media/fonts/<slug>-<weight>.ttf (an italic
+ * <slug>-<weight>-italic.ttf) with media/fonts/<slug>-LICENSE.txt, replacing those files and no others. `ofl` is the
  * licence's text, written after the font's copyright when the font says it is under it. Returns what it wrote.
  */
 export async function takeFont(
   dir: string,
   family: string,
-  weights: number[],
+  weights: Weight[],
   ofl: string,
   sources: string[] = [],
   get: (url: string) => Promise<Response> = (url) => fetch(url, { signal: AbortSignal.timeout(60_000) }),
 ): Promise<{ files: string[]; characters: number; licence: string }> {
-  if (!family.trim() || !weights.length || weights.some((w) => !Number.isInteger(w) || w < 1 || w > 1000)) throw new Error('Name a family and weights from 1 to 1000, as --family "Noto Sans SC" --weights 400,700.');
+  const asked = weights.map(face);
+  if (!family.trim() || !asked.length || asked.some(({ weight: w }) => !Number.isInteger(w) || w < 1 || w > 1000))
+    throw new Error('Name a family and weights from 1 to 1000, an italic as 400i, as --family "Noto Sans SC" --weights 400,700.');
+  const key = (f: { weight: number; italic: boolean }) => `${f.italic ? 1 : 0},${f.weight}`;
+  const wanted = [...new Map(asked.map((f) => [key(f), f])).values()].sort((a, b) => Number(a.italic) - Number(b.italic) || a.weight - b.weight);
+  const italics = wanted.some((f) => f.italic);
   const text = await projectCharacters(dir, sources);
   const count = [...text].length;
   if (count > MOST) {
@@ -103,12 +116,15 @@ export async function takeFont(
     const theirs = imported ? `, ${imported} of them only in files it imports from outside its folder (their code and comments count too)` : '';
     throw new Error(`The film writes ${count} different characters${theirs}, more than ${MOST}: oms font cuts a face for a film's words, not a whole script.`);
   }
-  const query = `family=${encodeURIComponent(family.trim()).replace(/%20/g, '+')}:wght@${[...new Set(weights)].sort((a, b) => a - b).join(';')}&text=${encodeURIComponent(text)}`;
+  // Google Fonts' axes: wght alone for upright faces, ital,wght (sorted) once an italic is asked for.
+  const axes = italics ? `ital,wght@${wanted.map(key).join(';')}` : `wght@${wanted.map((f) => f.weight).join(';')}`;
+  const query = `family=${encodeURIComponent(family.trim()).replace(/%20/g, '+')}:${axes}&text=${encodeURIComponent(text)}`;
   const response = await get(`https://fonts.googleapis.com/css2?${query}`);
   if (!response.ok)
     throw new Error(response.status === 400 ? `Google Fonts has no family "${family}" in weights ${weights.join(', ')}: see fonts.google.com for its name and weights.` : `Google Fonts answered ${response.status} for "${family}".`);
-  const found = faces(await response.text()).filter((face) => face.style === 'normal');
-  const missing = weights.filter((w) => !found.some((face) => face.weight === w));
+  const offered = faces(await response.text());
+  const found = wanted.map((f) => ({ ...f, url: offered.find((o) => o.weight === f.weight && o.style === (f.italic ? 'italic' : 'normal'))?.url }));
+  const missing = found.filter((f) => !f.url).map((f) => `${f.weight}${f.italic ? ' italic' : ''}`);
   if (missing.length) throw new Error(`Google Fonts has "${family}" but not in weight ${missing.join(', ')}.`);
   const fonts = join(dir, 'media', 'fonts');
   await mkdir(fonts, { recursive: true });
@@ -116,8 +132,8 @@ export async function takeFont(
   let licence = '';
   let open = false;
   for (const face of found) {
-    const file = await get(face.url);
-    if (!file.ok) throw new Error(`Google Fonts answered ${file.status} for ${family} ${face.weight}.`);
+    const file = await get(face.url!);
+    if (!file.ok) throw new Error(`Google Fonts answered ${file.status} for ${family} ${face.weight}${face.italic ? ' italic' : ''}.`);
     const bytes = Buffer.from(await file.arrayBuffer());
     if (!licence) {
       const record = names(bytes);
@@ -127,7 +143,7 @@ export async function takeFont(
       open = /open font license|scripts\.sil\.org\/ofl|openfontlicense\.org/i.test(terms);
       licence = open ? `${copyright}\n\n${ofl}` : `${copyright}\n\n${terms || 'The font names no licence: check its terms on fonts.google.com before publishing a film with it.'}\n`;
     }
-    const name = `${slug(family)}-${face.weight}.ttf`;
+    const name = `${slug(family)}-${face.weight}${face.italic ? '-italic' : ''}.ttf`;
     await writeFile(join(fonts, name), bytes);
     files.push(`media/fonts/${name}`);
   }

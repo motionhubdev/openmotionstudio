@@ -3,6 +3,22 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-10 — A line's pauses and the words it is said as, in every voice
+
+- **What:** A line may say how it is said: `<Pause s={0.45} />` between two of its words is a silence, and `<Say as="Kwen">Qwen</Say>` is captioned Qwen and said Kwen (`@motionhub/runtime` 0.13). MiniMax, Azure and ElevenLabs write the pause in their own markup (`<#0.45#>`, an SSML `<break>`, `<break time>` or a v3 pause tag); through OpenAI, which has none, each stretch is spoken alone and the stretches joined with the silence. A voice plugin writes pauses by the new capability `pause` and its `speakParts`. A line's clip is keyed by what is said, so a changed pause or `<Say>` is spoken again; a line without either keeps its clip.
+- **Why:** A narration needs a beat before a name it reveals and between the items of a list, and a name read as written is often misread; only MiniMax's own markup could say so, written into the caption.
+- **Breaking:** A `<Line text="…">` with children now says its children, and captions `text`, as the format says; it said `text` before.
+- **Upgrade:** Nothing for a line without `text`. A line that gave `text` and children that differ is spoken again, as its children.
+- **Refs:** `plugins/sdk/plugin.ts`, `plugins/voice/*/index.ts`, `apps/desktop/src/main/narration.ts`, `apps/desktop/src/main/voice.ts`, [plugins](docs/tech/plugins.md)
+
+## 2026-12-10 — Looping clips, clips of any size in oms, narration from clips made elsewhere, italic faces
+
+- **What:** `<Video loop>` starts a clip again from `trimBefore` for as long as it is drawn. Where oms drives Chrome (`check`, `still`, `render`), a clip is fetched in parts of 32 MB, so a clip over about 75 MB no longer closes Chrome with `write EOF`. `oms voice <folder> --clips <folder>` takes a narration made with other tools, one clip a line named by the line's id, into `voice/` for a `<Film voice="recording:…">`: levelled as a spoken line's are, its words timed by their share of its characters, nothing spoken or transcribed. `oms font` takes an italic as `400i` (`--family "Instrument Serif:400,400i"`) into `<slug>-<weight>-italic.ttf` and prints its `font-style`.
+- **Why:** Moving AwesomeBuilders Weekly, an 8½-minute episode of builders' clips, from Remotion: every clip loops under a scene longer than it, several are 75–160 MB, its narration is voiced and cut a line a clip by its own pipeline, and its display face's italic was drawn slanted by the browser.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/preview/footage.tsx`, `apps/desktop/src/main/film/chrome.ts`, `apps/desktop/src/main/film/serve.ts`, `apps/desktop/src/main/recording.ts`, `apps/desktop/src/main/font.ts`, `apps/cli/oms.mjs`
+
 ## 2026-12-10 — A tagged `oms` version is published without waiting for approval
 
 - **What:** A tag `oms-v<version>` now publishes the tested tarball on npm with `npm publish` by trusted publishing, with provenance, instead of staging it for `npm stage approve`. A prerelease version goes to the dist-tag `next`.

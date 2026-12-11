@@ -65,6 +65,17 @@ export const TYPES: Record<string, string> = {
   '.glb': 'model/gltf-binary',
 };
 
+/**
+ * The bytes a `Range: bytes=a-b` request asks of a body of `size` bytes, as [first, last] (last clipped to the end), or
+ * null when it asks none or more than one range, or past the end: the whole body is the answer then.
+ */
+export function byteRange(header: string | undefined, size: number): [number, number] | null {
+  const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(header?.trim() ?? '') ?? [];
+  if (from === undefined || Number(from) >= size) return null;
+  const last = to ? Math.min(Number(to), size - 1) : size - 1;
+  return last < Number(from) ? null : [Number(from), last];
+}
+
 /** A path under `root` for a URL path, or null when it would leave it. */
 export function within(root: string, urlPath: string): string | null {
   const relative = normalize(decodeURIComponent(urlPath)).replace(/^[/\\]+/, '');

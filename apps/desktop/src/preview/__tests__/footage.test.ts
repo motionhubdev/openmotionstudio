@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { footageLoading, footageSettled, footageTime, loaded, seek, waitFor } from '../footage';
+import { PART, download, footageLoading, footageSettled, footageTime, loaded, seek, waitFor } from '../footage';
 
 describe('footageTime', () => {
   it('shows nothing before startAt, then the source from trimBefore at playbackRate', () => {
@@ -17,6 +17,14 @@ describe('footageTime', () => {
   it('holds the last frame once the source has ended, just before its end', () => {
     expect(footageTime(9, {}, 6)).toBeCloseTo(5.999, 6);
     expect(footageTime(5.5, {}, 6)).toBe(5.5);
+  });
+
+  it('starts a looped clip again from trimBefore, a hair before its end', () => {
+    const loop = { trimBefore: 2, loop: true };
+    expect(footageTime(3, loop, 6)).toBe(5);
+    expect(footageTime(4, loop, 6)).toBeCloseTo(2.001, 6);
+    expect(footageTime(10, { ...loop, startAt: 1 }, 6)).toBeCloseTo(2 + (9 % 3.999), 6);
+    expect(footageTime(9, loop, Number.NaN)).toBe(11);
   });
 
   it('ignores a length the browser does not know yet', () => {
@@ -78,4 +86,38 @@ describe('what a still waits for', () => {
     await settled;
     expect(footageLoading()).toBe(false);
   });
+});
+
+describe('download', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('fetches a clip in parts where the server answers ranges, and whole where it does not', async () => {
+    // The clip's bytes as its blob: URL holds them: each Blob made into a URL is kept, by the URL it was given.
+    const made = new Map<string, Blob>();
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      const url = `blob:clip-${made.size}`;
+      made.set(url, blob as Blob);
+      return url;
+    });
+    const bytesOf = async (url: string) => new Uint8Array(await made.get(url)!.arrayBuffer());
+    const size = PART * 2 + 5;
+    const bytes = new Uint8Array(size);
+    bytes[0] = 1;
+    bytes[PART] = 2;
+    bytes[size - 1] = 3;
+    const asked: string[] = [];
+    const ranged = (async (_: string, init?: RequestInit) => {
+      const range = (init?.headers as Record<string, string>).Range!;
+      asked.push(range);
+      const [, a, b] = /bytes=(\d+)-(\d+)/.exec(range)!;
+      const last = Math.min(Number(b), size - 1);
+      return new Response(bytes.subarray(Number(a), last + 1), { status: 206, headers: { 'content-type': 'video/mp4', 'content-range': `bytes ${a}-${last}/${size}` } });
+    }) as typeof fetch;
+    const got = await bytesOf(await download('build/clip.mp4', ranged));
+    expect(asked).toEqual([`bytes=0-${PART - 1}`, `bytes=${PART}-${2 * PART - 1}`, `bytes=${2 * PART}-${size - 1}`]);
+    expect([got.length, got[0], got[PART], got[size - 1]]).toEqual([size, 1, 2, 3]);
+    const whole = (async () => new Response(new Uint8Array(10), { status: 200 })) as typeof fetch;
+    expect((await bytesOf(await download('build/clip.mp4', whole))).length).toBe(10);
+    await expect(download('build/gone.mp4', (async () => new Response('', { status: 404 })) as typeof fetch)).rejects.toThrow('did not load (404)');
+  }, 30000);
 });

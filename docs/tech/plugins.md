@@ -1,6 +1,6 @@
 # Plugins
 
-> **Status:** Current · **Updated:** 2026-12-08
+> **Status:** Current · **Updated:** 2026-12-10
 
 How the Studio's voices, coding agents and skill run as its own plugins, and why its model protocols do not
 ([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)): the design, each kind, what the
@@ -228,7 +228,17 @@ start (`usePluginHost` in `voice.ts`: the Studio's `ElectronPluginHost`, `oms`'s
 speak(setup, voice: string, text: string, speed: number, io): Promise<{ audio: Uint8Array; words: Word[]; misread? }>
 voices(setup, io): Promise<{ id, name, language? }[]>
 transcribe?(setup, flac: Uint8Array, language: string, io): Promise<Word[]>   // capability "transcribe"
+speakParts?(setup, voice: string, parts: SpeechPart[], speed: number, io): Promise<{ audio; words; misread? }>   // capability "pause"
 ```
+
+A line said otherwise than its caption reads (`<Pause s>`, `<Say as>` in it, `@motionhub/runtime` 0.13) has `speech`,
+its parts: `{text}`, words as said, and `{pause}`, seconds between two stretches. A plugin with the capability `pause`
+writes the pauses in its provider's markup in `speakParts`: MiniMax `<#0.45#>` (0.01 to 99.99 s), Azure SSML
+`<break time="450ms"/>` (at most 5 s each, a longer pause several), ElevenLabs `<break time="0.45s" />` (at most 3 s each; its v3 models take none and
+get the nearest of `[short pause]`, `[pause]` and `[long pause]`). For any other (OpenAI writes none), `narration.ts`
+speaks each stretch with `speak` and joins them with the pauses' silence (`joinSpeech`), each word's time moved with
+its stretch, so a pause holds whichever voice says the line. A `<Say>` reaches no plugin as such: its words are in the
+stretch as said. A line's clip is keyed by its speech (`<pause 0.45>` written in), so a changed pause is spoken again.
 
 `setup` is the plugin's settings as the person saved them, checked against its manifest, never the key; `io` is the
 page's network (`fetch`, `socket`), through which a test gives recorded answers.

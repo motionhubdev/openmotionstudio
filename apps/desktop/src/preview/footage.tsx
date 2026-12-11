@@ -2,7 +2,8 @@
 // film imports the clip, as it does an image, so it travels with the bundle everywhere the film plays (oms's web player
 // carries it as a file of its own beside the frame, clips/…, which the player hands the frame as a Blob). Its file is
 // fetched once and played from a blob: URL, so it seeks to any time whatever the server it came from: the oms-preview:
-// scheme and oms's own server answer no ranges.
+// scheme and oms's web server answer no ranges. Where oms drives Chrome, it is fetched in parts (download), since each
+// answer there is one DevTools message.
 //
 // - In a render, a still and oms's web player (the core's Still) it is a picture of the time asked for: the clip is moved
 //   to its time and the frame waits until that frame is decoded (`seeked`) and painted into a canvas (footageSettled).
@@ -12,7 +13,8 @@
 //
 // Each page the film plays in holds the whole of each clip in memory (the web player downloads every clip before it
 // plays), so a clip is cut to the seconds the film needs. A clip plays muted: its own sound is not the film's. It is shown from `startAt` seconds of its sequence, its source
-// from `trimBefore` seconds at `playbackRate`, and its last frame holds once the source has ended.
+// from `trimBefore` seconds at `playbackRate`, and its last frame holds once the source has ended; with `loop` it starts
+// again from `trimBefore` instead, for as long as it is drawn.
 
 import { useTime } from '@motionhub/runtime';
 import { type CSSProperties, createContext, useContext, useLayoutEffect, useRef } from 'react';
@@ -23,6 +25,7 @@ export interface FootageProps {
   startAt?: number;
   trimBefore?: number;
   playbackRate?: number;
+  loop?: boolean;
   objectFit?: 'cover' | 'contain' | 'fill';
   style?: CSSProperties;
 }
@@ -46,13 +49,18 @@ const SEEK_TIMEOUT = 10000;
 
 /**
  * The time in the clip's source shown at `t` seconds of its sequence: null before `startAt`; from there `trimBefore` on,
- * at `playbackRate`; held just before the end once the source has ended, where a browser still shows its last frame.
+ * at `playbackRate`; held just before the end once the source has ended, where a browser still shows its last frame, or
+ * with `loop` (and its length known) from `trimBefore` again.
  */
-export function footageTime(t: number, props: Pick<FootageProps, 'startAt' | 'trimBefore' | 'playbackRate'>, duration?: number): number | null {
-  const { startAt = 0, trimBefore = 0, playbackRate = 1 } = props;
+export function footageTime(t: number, props: Pick<FootageProps, 'startAt' | 'trimBefore' | 'playbackRate' | 'loop'>, duration?: number): number | null {
+  const { startAt = 0, trimBefore = 0, playbackRate = 1, loop = false } = props;
   if (t < startAt) return null;
-  const at = trimBefore + (t - startAt) * playbackRate;
-  return duration !== undefined && Number.isFinite(duration) ? Math.max(0, Math.min(at, duration - 0.001)) : at;
+  const played = (t - startAt) * playbackRate;
+  if (duration === undefined || !Number.isFinite(duration)) return trimBefore + played;
+  const span = duration - trimBefore;
+  // A clip's last frame starts a frame before its end: a loop wraps there, a hair early rather than show it twice.
+  if (loop && span > 0.002) return trimBefore + (played % (span - 0.001));
+  return Math.max(0, Math.min(trimBefore + played, duration - 0.001));
 }
 
 /** What a still is waiting for: each clip moving to its frame. */
@@ -73,6 +81,31 @@ export async function footageSettled(): Promise<void> {
 export const footageLoading = (): boolean => pending.size > 0;
 
 const sources = new Map<string, Promise<string>>();
+
+/**
+ * The most of a clip one request asks for: oms answers each of a page's requests in one DevTools message, which Chrome
+ * drops much over 100 MB (a clip of 77 MB is 103 MB in base64), so a long clip comes in parts.
+ */
+export const PART = 32 * 1024 * 1024;
+
+/**
+ * An imported clip's file, fetched into a blob: URL in parts of PART bytes where its server answers ranges, whole where it
+ * does not (the Studio's scheme).
+ */
+export async function download(src: string, get: typeof fetch = fetch): Promise<string> {
+  const failed = (response: Response) => new Error(`<Video>: the clip ${src} did not load (${response.status}).`);
+  const first = await get(src, { headers: { Range: `bytes=0-${PART - 1}` } });
+  if (!first.ok) throw failed(first);
+  const size = Number(/\/(\d+)$/.exec(first.headers.get('content-range') ?? '')?.[1]);
+  if (first.status !== 206 || !Number.isFinite(size)) return URL.createObjectURL(await first.blob());
+  const parts = [await first.blob()];
+  for (let at = PART; at < size; at += PART) {
+    const part = await get(src, { headers: { Range: `bytes=${at}-${Math.min(size, at + PART) - 1}` } });
+    if (part.status !== 206) throw failed(part);
+    parts.push(await part.blob());
+  }
+  return URL.createObjectURL(new Blob(parts, { type: first.headers.get('content-type') ?? 'video/mp4' }));
+}
 
 /**
  * A clip oms's web player carries beside its frame (`clips/…`), from the player: the frame loads nothing itself (its
@@ -104,10 +137,7 @@ function playable(src: string): Promise<string> {
       : /^clips\//.test(src) && window.__omsInline
         ? fromPlayer(src)
         : /^build\//.test(src)
-          ? fetch(src).then(async (response) => {
-              if (!response.ok) throw new Error(`<Video>: the clip ${src} did not load (${response.status}).`);
-              return URL.createObjectURL(await response.blob());
-            })
+          ? download(src)
           : Promise.reject(new Error(`<Video src="${src}">: import the clip and give it that, as an image is given (import clip from './media/clip.mp4'; <Video src={clip} />).`));
     sources.set(src, source);
   }
@@ -245,19 +275,19 @@ async function open(video: HTMLVideoElement, url: string): Promise<void> {
   await loaded(video);
 }
 
-export function Footage({ src, startAt = 0, trimBefore = 0, playbackRate = 1, objectFit = 'cover', style }: FootageProps) {
+export function Footage({ src, startAt = 0, trimBefore = 0, playbackRate = 1, loop = false, objectFit = 'cover', style }: FootageProps) {
   const t = useTime();
   const clock = useContext(FootageClockContext);
   const visible = t >= startAt;
   const box: CSSProperties = { width: '100%', height: '100%', display: 'block', visibility: visible ? 'visible' : 'hidden', ...style };
   return clock === 'still' ? (
-    <StillFootage src={src} t={t} props={{ startAt, trimBefore, playbackRate }} style={{ objectFit, ...box }} />
+    <StillFootage src={src} t={t} props={{ startAt, trimBefore, playbackRate, loop }} style={{ objectFit, ...box }} />
   ) : (
-    <PlayingFootage src={src} t={t} props={{ startAt, trimBefore, playbackRate }} playing={clock.playing} style={{ objectFit, ...box }} />
+    <PlayingFootage src={src} t={t} props={{ startAt, trimBefore, playbackRate, loop }} playing={clock.playing} style={{ objectFit, ...box }} />
   );
 }
 
-type Timing = Required<Pick<FootageProps, 'startAt' | 'trimBefore' | 'playbackRate'>>;
+type Timing = Required<Pick<FootageProps, 'startAt' | 'trimBefore' | 'playbackRate' | 'loop'>>;
 
 /**
  * Each clip's last move, so the next starts only once it is done: two at once would each take the other's frame for
@@ -279,7 +309,7 @@ const after = (video: HTMLVideoElement, move: () => Promise<void>): Promise<void
 function StillFootage({ src, t, props, style }: { src: string; t: number; props: Timing; style: CSSProperties }) {
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const { startAt, trimBefore, playbackRate } = props;
+  const { startAt, trimBefore, playbackRate, loop } = props;
   // After each commit, before the still that asked for it is drawn.
   useLayoutEffect(() => {
     const clip = video.current;
@@ -287,7 +317,7 @@ function StillFootage({ src, t, props, style }: { src: string; t: number; props:
     if (!clip || !picture) return;
     const job = after(clip, async () => {
       await open(clip, await playable(src));
-      const time = footageTime(t, { startAt, trimBefore, playbackRate }, clip.duration);
+      const time = footageTime(t, { startAt, trimBefore, playbackRate, loop }, clip.duration);
       if (time === null) return;
       const opening = openingFrame(clip);
       await seek(clip, time);
@@ -295,7 +325,7 @@ function StillFootage({ src, t, props, style }: { src: string; t: number; props:
     });
     waitFor(job);
     job.catch((error: unknown) => fail(src, error));
-  }, [src, t, startAt, trimBefore, playbackRate]);
+  }, [src, t, startAt, trimBefore, playbackRate, loop]);
   return (
     <>
       <video ref={video} muted playsInline preload="auto" style={{ display: 'none' }} />
@@ -313,7 +343,7 @@ function StillFootage({ src, t, props, style }: { src: string; t: number; props:
 function PlayingFootage({ src, t, props, playing, style }: { src: string; t: number; props: Timing; playing: boolean; style: CSSProperties }) {
   const ref = useRef<HTMLVideoElement>(null);
   const newest = useRef(0);
-  const { startAt, trimBefore, playbackRate } = props;
+  const { startAt, trimBefore, playbackRate, loop } = props;
   useLayoutEffect(() => {
     const video = ref.current;
     if (!video) return;
@@ -322,7 +352,7 @@ function PlayingFootage({ src, t, props, playing, style }: { src: string; t: num
       if (move !== newest.current) return;
       await open(video, await playable(src));
       if (move !== newest.current) return;
-      const time = footageTime(t, { startAt, trimBefore, playbackRate }, video.duration);
+      const time = footageTime(t, { startAt, trimBefore, playbackRate, loop }, video.duration);
       // A rate slower than a browser plays (Chrome refuses below 1/16) holds the clip on its frame instead.
       if (playing && time !== null && time < video.duration - 0.001 && playbackRate >= MIN_RATE) {
         video.playbackRate = playbackRate;
@@ -336,6 +366,6 @@ function PlayingFootage({ src, t, props, playing, style }: { src: string; t: num
       if (time !== null) await seek(video, time).catch(() => {});
     });
     job.catch((error: unknown) => fail(src, error));
-  }, [src, t, startAt, trimBefore, playbackRate, playing]);
+  }, [src, t, startAt, trimBefore, playbackRate, loop, playing]);
   return <video ref={ref} muted playsInline preload="auto" style={style} />;
 }

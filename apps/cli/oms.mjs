@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>]] | voice --list <minimax|elevenlabs|openai|azure>';
+const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
 
 /** `oms motion search <words…> [--json]` and `oms motion use <@scope/slug> <folder>`: motions from motionhub, on demand. */
 async function motion(args) {
@@ -86,8 +86,9 @@ async function font(args) {
   if (positionals.length !== 1 || !values.family?.length) throw new Error(usage);
   const dir = resolve(positionals[0]);
   if (!existsSync(join(dir, 'film.tsx'))) throw new Error(`${dir} holds no film.tsx: name the project folder.`);
-  const weightsOf = (text) => text.split(',').map((w) => Number(w.trim()));
-  // Each --family as "Name" (in --weights, 400 and 700 without) or "Name:300,500".
+  // A weight, or an italic as 400i.
+  const weightsOf = (text) => text.split(',').map((w) => (/i/.test(w) ? w.trim() : Number(w.trim())));
+  // Each --family as "Name" (in --weights, 400 and 700 without) or "Name:300,500,500i".
   const asked = values.family.map((given) => {
     const at = given.lastIndexOf(':');
     return at > 0 ? { family: given.slice(0, at), weights: weightsOf(given.slice(at + 1)) } : { family: given, weights: weightsOf(values.weights ?? '400,700') };
@@ -103,7 +104,10 @@ async function font(args) {
       const { files, characters, licence, unbuilt } = await worker.font(dir, scratch, family, weights, ofl);
       console.log(`Wrote ${files.join(', ')}: ${family} cut to the ${characters} characters the ${unbuilt ? 'project' : 'film'} writes (${licence}).`);
       if (unbuilt) console.warn(`The film does not build, so words it imports from outside its folder are not in this face; run this again once it builds:\n${unbuilt}`);
-      for (const file of files.filter((f) => f.endsWith('.ttf'))) declared.push({ family, file, weight: /-(\d+)\.ttf$/.exec(file)[1] });
+      for (const file of files.filter((f) => f.endsWith('.ttf'))) {
+        const [, weight, italic] = /-(\d+)(-italic)?\.ttf$/.exec(file);
+        declared.push({ family, file, weight, style: italic ? 'italic' : 'normal' });
+      }
     }
   } finally {
     await rm(scratch, { recursive: true, force: true, maxRetries: 4 });
@@ -111,7 +115,7 @@ async function font(args) {
   console.log('Run this again when the words change. Declare them where the film draws:');
   for (const { file } of declared) console.log(`  import ${name(file)} from './${file}';`);
   console.log('  <style>{`');
-  for (const { family, file, weight } of declared) console.log(`    @font-face { font-family: '${family}'; font-weight: ${weight}; src: url(\${${name(file)}}); }`);
+  for (const { family, file, weight, style } of declared) console.log(`    @font-face { font-family: '${family}'; font-weight: ${weight}; font-style: ${style}; src: url(\${${name(file)}}); }`);
   console.log('  `}</style>');
 }
 
@@ -120,7 +124,7 @@ async function font(args) {
  * key from the environment. `oms voice --list <provider>`: the voices that provider offers.
  */
 async function voice(args) {
-  const { values, positionals } = parseArgs({ args, options: { list: { type: 'string' }, recording: { type: 'string' }, transcribe: { type: 'string' } }, allowPositionals: true });
+  const { values, positionals } = parseArgs({ args, options: { list: { type: 'string' }, recording: { type: 'string' }, transcribe: { type: 'string' }, clips: { type: 'string' } }, allowPositionals: true });
   const worker = createRequire(import.meta.url)(join(root, 'dist/worker.cjs'));
   if (values.list) {
     if (positionals.length || !worker.voiceIds().includes(values.list)) throw new Error(usage);
@@ -132,10 +136,14 @@ async function voice(args) {
     }
     return;
   }
-  if (positionals.length !== 1 || (values.transcribe && !values.recording)) throw new Error(usage);
+  if (positionals.length !== 1 || (values.transcribe && !values.recording) || (values.clips && values.recording)) throw new Error(usage);
   const dir = resolve(positionals[0]);
   const scratch = await mkdtemp(join(tmpdir(), 'oms-voice-'));
   try {
+    if (values.clips) {
+      const done = await worker.clips(dir, scratch, resolve(values.clips));
+      return console.log(`Took ${done.lines} line${done.lines === 1 ? '' : 's'} (${done.seconds.toFixed(1)} s of speech) from ${values.clips} into voice/. Run oms check: each line now lasts as long as its clip.`);
+    }
     if (values.recording) {
       const done = await worker.record(dir, scratch, resolve(values.recording), values.transcribe, (text) => console.error(text));
       return console.log(worker.recordingReport(done, values.recording).join('\n'));

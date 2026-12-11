@@ -5,8 +5,12 @@
 //   voice/<key>.json    its words, voice, length and words' times: {text, voice, seconds, words}
 //   voice/lines.json    which clip each line of the film is: {voice, lines: {[line id]: key}}
 //
-// A clip's key is a hash of the voice, the model and the words, so a changed line is spoken again and an unchanged one
-// is kept. Voicing removes the clips no line uses any more, and nothing else: only names the Studio gave.
+// A clip's key is a hash of the voice, the model and the words as they are said, so a changed line is spoken again and an
+// unchanged one is kept. Voicing removes the clips no line uses any more, and nothing else: only names the Studio gave.
+//
+// A line is said as its `speech` gives it where it has one (<Say>, <Pause> in its children): a provider that writes
+// pauses in its own markup gets the line whole; through any other each stretch is spoken alone and the stretches are
+// joined with the silence between them, so a pause is kept whichever voice says the line.
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -16,7 +20,7 @@ import type { VoicedFilm } from '../shared/api';
 import type { FilmInfo } from '../shared/preview';
 import { mediaSeconds } from './film/mix';
 import { voicePlugin, voicePlugins } from './plugins/registry';
-import { type Speech, type VoiceSetup, type Word, speak } from './voice';
+import { type Speech, type SpeechPart, type VoiceSetup, type Word, speak, speakParts, writesPauses } from './voice';
 
 export const VOICE_DIR = 'voice';
 const LINES = 'lines.json';
@@ -25,6 +29,8 @@ const CLIP = /^[0-9a-f]{16}\.(mp3|json)$/;
 
 export interface Clip {
   text: string;
+  /** The words as they were said, pauses written `<pause 0.45>`, where the line is said otherwise than its caption reads. */
+  said?: string;
   voice: string;
   seconds: number;
   words: Word[];
@@ -49,7 +55,13 @@ export function voiceOf(voice: string | null): { kind: string; name: string } {
   return { kind, name: voice.slice(at + 1) };
 }
 
-/** The key a line's clip is kept under: its voice, the provider's model and its words. */
+/** A line's speech as one text, its pauses written `<pause 0.45>`: what its clip's key is of, and what a clip keeps it said. */
+export const saidText = (parts: SpeechPart[]): string => parts.map((p) => ('pause' in p ? `<pause ${p.pause}>` : p.text)).join(' ');
+
+/** A line's speech: its own where it is said otherwise than its caption reads, else its caption's words. */
+const partsOf = (line: { text: string; speech?: SpeechPart[] }): SpeechPart[] => line.speech ?? [{ text: line.text }];
+
+/** The key a line's clip is kept under: its voice, the provider's model and its words as they are said. */
 export const clipKey = (voice: string, model: string | undefined, text: string): string =>
   createHash('sha256').update(`${voice}\n${model ?? ''}\n${text}`).digest('hex').slice(0, 16);
 
@@ -86,24 +98,27 @@ export async function voiceFilm(
   setupFor: (kind: string) => Promise<VoiceSetup>,
   ffmpeg: string,
   onLine: (done: number, of: number) => void = () => {},
-  speech: (setup: VoiceSetup, voice: string, text: string) => Promise<Speech> = (setup, voice, text) => speak(setup, voice, text),
+  speech?: (setup: VoiceSetup, voice: string, text: string, parts: SpeechPart[]) => Promise<Speech>,
 ): Promise<VoicedFilm> {
   const { kind, name } = voiceOf(film.voice);
-  const lines = film.scenes.flatMap((scene) => scene.lines).filter((line) => line.text.trim());
+  const lines = film.scenes.flatMap((scene) => scene.lines as { id: string; text: string; speech?: SpeechPart[] }[]).filter((line) => line.text.trim());
   if (!lines.length) throw new Error('The film has no lines to speak: write what each scene says as its <Line>s.');
   const setup = await setupFor(kind);
   const folder = join(dir, VOICE_DIR);
   await mkdir(folder, { recursive: true });
   const kept = new Set((await readdir(folder)).filter((file) => CLIP.test(file)));
+  const say = speech ?? ((setup: VoiceSetup, voice: string, text: string, parts: SpeechPart[]) => sayLine(kind, setup, voice, text, parts, ffmpeg, folder));
   const narration: Narration = { voice: film.voice!, lines: {} };
   const outcome: VoicedFilm = { spoken: 0, kept: 0, characters: 0, seconds: 0, misread: [] };
   for (const [i, line] of lines.entries()) {
-    const key = clipKey(film.voice!, setup.model, line.text);
+    const parts = partsOf(line);
+    const said = saidText(parts);
+    const key = clipKey(film.voice!, setup.model, said);
     narration.lines[line.id] = key;
     if (kept.has(`${key}.mp3`) && kept.has(`${key}.json`)) {
       outcome.kept++;
     } else {
-      const spoken = await speech(setup, name, line.text);
+      const spoken = await say(setup, name, said, parts);
       // Written whole, then moved into place: a clip there is always a whole one.
       const raw = join(folder, `${key}.raw.mp3`);
       await writeFile(raw, spoken.audio);
@@ -114,17 +129,66 @@ export async function voiceFilm(
       }
       await rename(join(folder, `${key}.partial.mp3`), join(folder, `${key}.mp3`));
       const seconds = await mediaSeconds(ffmpeg, join(folder, `${key}.mp3`));
-      const clip: Clip = { text: line.text, voice: film.voice!, seconds, words: spoken.words.map((w) => ({ ...w, end: Math.min(w.end, seconds) })) };
+      const clip: Clip = { text: line.text, ...(line.speech ? { said } : {}), voice: film.voice!, seconds, words: spoken.words.map((w) => ({ ...w, end: Math.min(w.end, seconds) })) };
       await writeFile(join(folder, `${key}.json`), `${JSON.stringify(clip, null, 2)}\n`);
       for (const m of spoken.misread ?? []) outcome.misread.push({ line: line.id, ...m });
       outcome.spoken++;
-      outcome.characters += line.text.length;
+      outcome.characters += parts.reduce((n, p) => n + ('text' in p ? p.text.length : 0), 0);
       outcome.seconds += seconds;
     }
     onLine(i + 1, lines.length);
   }
   await keepNarration(folder, narration);
   return outcome;
+}
+
+/** Says one line through the provider set up: whole, its pauses in the provider's markup, or a stretch at a time, joined. */
+async function sayLine(kind: string, setup: VoiceSetup, voice: string, text: string, parts: SpeechPart[], ffmpeg: string, folder: string): Promise<Speech> {
+  if (!parts.some((p) => 'pause' in p)) return speak(setup, voice, text);
+  if (writesPauses(kind)) return speakParts(setup, voice, parts);
+  return joinSpeech(parts, (words) => speak(setup, voice, words), ffmpeg, folder);
+}
+
+/**
+ * A line with pauses said through a provider that writes none: each stretch of words spoken alone, the stretches joined
+ * end to end with each pause's silence between them, as one MP3, and each word's time moved to where its stretch is.
+ */
+export async function joinSpeech(parts: SpeechPart[], say: (text: string) => Promise<Speech>, ffmpeg: string, folder: string): Promise<Speech> {
+  const scratch = join(folder, `join-${process.pid}-${Date.now()}`);
+  await mkdir(scratch, { recursive: true });
+  try {
+    const inputs: string[] = [];
+    const chain: string[] = [];
+    const words: Word[] = [];
+    const misread: NonNullable<Speech['misread']> = [];
+    let at = 0;
+    for (const [i, part] of parts.entries()) {
+      if ('pause' in part) {
+        chain.push(`anullsrc=r=48000:cl=mono,atrim=0:${part.pause}[p${i}]`);
+        at += part.pause;
+        continue;
+      }
+      const spoken = await say(part.text);
+      const file = join(scratch, `${i}.mp3`);
+      await writeFile(file, spoken.audio);
+      const seconds = await mediaSeconds(ffmpeg, file);
+      chain.push(`[${inputs.length / 2}:a]aresample=48000,aformat=channel_layouts=mono[p${i}]`);
+      inputs.push('-i', file);
+      words.push(...spoken.words.map((w) => ({ text: w.text, start: at + Math.min(w.start, seconds), end: at + Math.min(w.end, seconds) })));
+      misread.push(...(spoken.misread ?? []));
+      at += seconds;
+    }
+    const out = join(scratch, 'line.mp3');
+    const graph = `${chain.join(';')};${parts.map((_, i) => `[p${i}]`).join('')}concat=n=${parts.length}:v=0:a=1[out]`;
+    await new Promise<void>((done, fail) =>
+      execFile(ffmpeg, ['-y', '-hide_banner', '-loglevel', 'error', ...inputs, '-filter_complex', graph, '-map', '[out]', '-c:a', 'libmp3lame', '-b:a', '128k', out], { timeout: 120_000, windowsHide: true }, (error, _o, stderr) =>
+        error ? fail(new Error(`The line's stretches could not be joined: ${String(stderr).trim().split('\n').pop()}`)) : done(),
+      ),
+    );
+    return { audio: await readFile(out), words, ...(misread.length ? { misread } : {}) };
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
 }
 
 /** Writes which clip each line is, and removes the clips no line uses any more: only names the Studio gave. */
