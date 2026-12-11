@@ -307,14 +307,15 @@ export async function saveTemplate(
  * The folder is empty or new, or (`made`) one the Studio has just made a project in, holding only its state.
  */
 export async function newFromTemplate(source: TemplateSource, dir: string, library = templateLibrary(), made = false): Promise<Template> {
-  // A built-in template with a copy in My templates starts from the copy, lessons and all, so its lessons go back to it.
+  if (!made) await requireEmpty(dir);
+  // A film's template is always one in My templates: a built-in one is copied there the first time, and every later
+  // film starts from the copy, lessons and all, so its lessons go back to it.
   if ('from' in source) {
     const { id } = source;
     const copy = (await listTemplates(library)).find((t) => t.origin.from === 'builtin' && t.origin.id === id);
-    if (copy) source = { folder: copy.folder };
+    source = { folder: copy?.folder ?? (await materialise((await templateAt(source, library)).template, library, projectName(dir))) };
   }
   const { folder, template } = await templateAt(source, library);
-  if (!made) await requireEmpty(dir);
   await mkdir(dir, { recursive: true });
   await cp(join(folder, 'files'), dir, { recursive: true, verbatimSymlinks: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') throw error;
@@ -323,7 +324,7 @@ export async function newFromTemplate(source: TemplateSource, dir: string, libra
   await cp(join(folder, LESSONS_MD), join(dir, LESSONS_MD)).catch(() => undefined);
   // What oms init ignores, where the template gives no .gitignore of its own: renders at the root, and the Studio's state.
   if (!made) await writeFile(join(dir, '.gitignore'), '/*.mp4\n/*.srt\n/*.png\n.oms/\n', { flag: 'wx' }).catch(() => undefined);
-  await markOrigin(dir, { from: template.origin.from, id: template.origin.id, version: template.version, ...(template.place === 'mine' ? { folder: template.folder } : {}) });
+  await markOrigin(dir, { from: template.origin.from, id: template.origin.id, version: template.version, folder: template.folder });
   return template;
 }
 
@@ -334,6 +335,46 @@ async function originTemplate(dir: string, library: string): Promise<{ origin: P
   if (origin.folder) return { origin, ...(await templateAt({ folder: origin.folder }, library)) };
   if (origin.from === 'builtin' && BUILTIN_IDS.includes(origin.id as never)) return { origin, ...(await templateAt({ from: 'builtin', id: origin.id }, library)) };
   throw new Error(`The template this project was made from (${origin.id}) is not in My templates.`);
+}
+
+/** What settleTemplate did to a project's template: took one from outside My templates in, or dropped one that is nowhere. */
+export type TemplateSettled = { imported: string } | { dropped: string } | null;
+
+/**
+ * Keeps a project's template in My templates, the only place a film's template is read from. One outside it is taken
+ * in and the project pointed at the copy: a built-in template, or a series of ADR 0046 still in ~/.oms/series/. One
+ * that is nowhere is dropped from the project, whose own files stay as they are. Null when nothing needed doing.
+ */
+export async function settleTemplate(dir: string, library = templateLibrary()): Promise<TemplateSettled> {
+  const origin = await projectTemplate(dir);
+  if (!origin) return null;
+  if (origin.folder && (await exists(join(library, origin.folder, TEMPLATE_JSON)))) return null;
+  if (origin.from === 'builtin' && BUILTIN_IDS.includes(origin.id as never)) {
+    const copy = (await listTemplates(library)).find((t) => t.origin.from === 'builtin' && t.origin.id === origin.id);
+    const builtin = (await templateAt({ from: 'builtin', id: origin.id }, library)).template;
+    const name = copy?.folder ?? (await materialise(builtin, library, projectName(dir)));
+    await markOrigin(dir, { from: 'builtin', id: origin.id, version: origin.version, folder: name });
+    return copy ? null : { imported: builtin.name };
+  }
+  const series = join(dirname(library), 'series', origin.folder ?? origin.id);
+  if (origin.from === 'mine' && (await exists(join(series, TEMPLATE_JSON)))) {
+    await mkdir(library, { recursive: true });
+    const name = await freeFolder(library, origin.folder ?? origin.id);
+    const partial = join(library, `.${name}-${process.pid}`);
+    await rm(partial, { recursive: true, force: true });
+    try {
+      await cp(series, partial, { recursive: true });
+      const template = await readTemplate(partial, name, 'mine');
+      await writeTemplate(partial, { ...template, id: name, origin: { from: 'mine', id: name, version: template.version } });
+      await rename(partial, join(library, name));
+      await markOrigin(dir, { from: 'mine', id: name, version: origin.version, folder: name });
+      return { imported: template.name };
+    } finally {
+      await rm(partial, { recursive: true, force: true });
+    }
+  }
+  await rm(originFile(dir), { force: true });
+  return { dropped: origin.id };
 }
 
 /** Copies a built-in template into My templates, where its lessons can be kept; answers its folder's name there. */

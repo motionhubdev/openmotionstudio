@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-10
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-11
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -357,8 +357,9 @@ catalog, one imported from a `.omt`, or one the person saved). A template holds 
 (method and checklist) and, in My templates, the person's `LESSONS.md`; a project records where it came from in
 `.oms/template.json`. Every agent is given the project's `SERIES.md` and newest lessons before its `AGENTS.md`
 (`film.ts`, `skillWithProject`), and the agent's `update_template` carries lessons (and, for the person's own template,
-`SERIES.md` and files) back once the person approves its card; a built-in template is copied into My templates the
-first time. Home's templates page lists My templates, each with a page of its own (method, lessons, films, versions),
+`SERIES.md` and files) back once the person approves its card. A film's template is always one in My templates: a
+built-in one is copied there for its first film, and a project imported or opened that names one from elsewhere has it
+taken in, or dropped where it is nowhere. Home's templates page lists My templates, each with a page of its own (method, lessons, films, versions),
 and under Discover the built-in ones and the catalog's; My projects says which template each film came from, and the
 editor's template chip carries a film's lessons back. `oms template` does the same from a terminal.
 

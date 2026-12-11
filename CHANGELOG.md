@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-11 — A film's template is always one in My templates
+
+- **What:** A film made from a built-in template copies it into My templates first, and every later film starts from that copy. A project imported or opened from the library that names a template outside My templates has it taken in (a built-in one, or a series still in `~/.oms/series/`), and is pointed at the copy; one that names a template that is nowhere no longer names one. A message box says which happened.
+- **Why:** A film whose template lived elsewhere (a series in `~/.oms/series/`) showed in My projects under a template that could not be opened and was missing from My templates.
+- **Breaking:** Using a built-in template now adds it to My templates at once, not when a film first carries lessons back. A project whose template cannot be found loses its `.oms/template.json`; its files are untouched.
+- **Upgrade:** Nothing: opening each project settles its template. A series in `~/.oms/series/` is copied, never moved or deleted.
+- **Refs:** [templates](docs/tech/templates.md), `apps/desktop/src/main/templates.ts` (`settleTemplate`)
+
 ## 2026-12-10 — Templates, series and projects explained where they are
 
 - **What:**

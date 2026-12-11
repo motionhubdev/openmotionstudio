@@ -888,7 +888,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
             ))}
           </div>
         ) : (
-          <p className="note template-none">{t('None yet. Start a film from a template under Discover; when it is done, carry what it taught back, and the template becomes yours here.')}</p>
+          <p className="note template-none">{t('None yet. Start a film from a template under Discover, and the template is kept here.')}</p>
         )}
       </section>
     );
@@ -1021,7 +1021,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     const listed = [...builtin, ...(catalog?.entries ?? [])].filter(matches);
     return (
       <section>
-        <p className="note library-note">{t('Templates to start from: built into the Studio, or reviewed on openmotion.studio. Using one creates a project; a downloaded one is kept in My templates.')}</p>
+        <p className="note library-note">{t('Templates to start from: built into the Studio, or reviewed on openmotion.studio. Using one creates a project and keeps the template in My templates, where every film takes its template from.')}</p>
         <div className="home-templates">
           {listed.map((example) => (
             <TemplateCard key={`${example.place}:${example.id}`} example={example} onOpen={() => setPreview(example)} />

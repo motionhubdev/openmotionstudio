@@ -1,9 +1,9 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { tarOf, unpackedFiles } from '../oms-file';
-import { TEMPLATE_FILE, builtinFolder, installTemplate, listTemplates, newFromTemplate, packTemplate, projectTemplate, saveTemplate, templateChanges, templateFrom, templateSlug, templateTexts, tooNew, updateFromBuiltin, updateTemplate, writeTemplateText } from '../templates';
+import { TEMPLATE_FILE, builtinFolder, installTemplate, listTemplates, readTemplate, settleTemplate, newFromTemplate, packTemplate, projectTemplate, saveTemplate, templateChanges, templateFrom, templateSlug, templateTexts, tooNew, updateFromBuiltin, updateTemplate, writeTemplateText } from '../templates';
 
 let root: string;
 let library: string;
@@ -96,13 +96,14 @@ it("carries an episode's lessons and chosen files back, as the template's next v
   await expect(updateTemplate(join(root, 'library'), 'x', [], library)).rejects.toThrow('not made from a template');
 });
 
-it('copies a built-in template into My templates the first time a film carries lessons back, and keeps its method', async () => {
+it('copies a built-in template into My templates for its first film, which carries lessons back there and keeps its method', async () => {
   const film = join(root, 'Kinetic');
   await newFromTemplate({ from: 'builtin', id: 'kinetic' }, film, library);
   const method = await readFile(join(builtinFolder('kinetic'), 'SERIES.md'), 'utf8');
   await writeFile(join(film, 'SERIES.md'), 'my own method');
   await writeFile(join(film, 'LESSONS.md'), '## 2026-12-10 — Short words\n\nOne syllable reads on a half beat.\n');
-  expect(await templateChanges(film, library)).toMatchObject({ template: { place: 'builtin' }, lessons: true, series: false, seriesKept: true, files: [] });
+  expect(await projectTemplate(film)).toEqual({ from: 'builtin', id: 'kinetic', version: 1, folder: 'kinetic' });
+  expect(await templateChanges(film, library)).toMatchObject({ template: { place: 'mine', origin: { from: 'builtin' } }, lessons: true, series: false, seriesKept: true, files: [] });
   const updated = await updateTemplate(film, 'Short words', [], library);
   // Its maker's version stays; the history says what this film taught.
   expect(updated).toMatchObject({ place: 'mine', folder: 'kinetic', version: 1, origin: { from: 'builtin', id: 'kinetic', version: 1 } });
@@ -124,6 +125,30 @@ it('copies a built-in template into My templates the first time a film carries l
   expect((await updateTemplate(other, 'Another', [], library)).folder).toBe('kinetic');
   expect(await readFile(join(library, 'kinetic', 'LESSONS.md'), 'utf8')).toMatch(/half beat[\s\S]*Another/);
   expect((await listTemplates(library)).map((t) => t.folder)).toEqual(['kinetic']);
+});
+
+it('takes a project\'s template from outside My templates in, and drops one that is nowhere', async () => {
+  const origin = (record: object) => writeFile(join(episode, '.oms', 'template.json'), JSON.stringify(record));
+  // A built-in template the project names without a copy: copied in, and the project pointed at the copy.
+  await origin({ from: 'builtin', id: 'kinetic', version: 1 });
+  expect(await settleTemplate(episode, library)).toEqual({ imported: 'Kinetic type' });
+  expect(await projectTemplate(episode)).toEqual({ from: 'builtin', id: 'kinetic', version: 1, folder: 'kinetic' });
+  expect(await settleTemplate(episode, library)).toBeNull();
+  // A series of 0046 still in ~/.oms/series/ (beside the library): copied in as the person's own.
+  const series = join(dirname(library), 'series', 'weekly');
+  await mkdir(join(series, 'files'), { recursive: true });
+  await writeFile(join(series, 'template.json'), JSON.stringify({ name: 'Weekly', version: 2 }));
+  await writeFile(join(series, 'SERIES.md'), '# Weekly');
+  await origin({ template: 'weekly', version: 2 });
+  expect(await settleTemplate(episode, library)).toEqual({ imported: 'Weekly' });
+  expect(await projectTemplate(episode)).toEqual({ from: 'mine', id: 'weekly', version: 2, folder: 'weekly' });
+  expect((await readTemplate(join(library, 'weekly'), 'weekly', 'mine')).origin).toEqual({ from: 'mine', id: 'weekly', version: 2 });
+  expect(await readFile(join(series, 'SERIES.md'), 'utf8')).toBe('# Weekly');
+  // One that is nowhere: the project no longer names it, and keeps its files.
+  await origin({ from: 'mine', id: 'gone', version: 1, folder: 'gone' });
+  expect(await settleTemplate(episode, library)).toEqual({ dropped: 'gone' });
+  expect(await projectTemplate(episode)).toBeNull();
+  expect(await readFile(join(episode, 'film.tsx'), 'utf8')).toBeTruthy();
 });
 
 it('reads a template and a project record of 0046 as the person\'s own', async () => {

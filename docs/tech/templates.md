@@ -1,6 +1,6 @@
 # Templates
 
-> **Status:** Current · **Updated:** 2026-12-10
+> **Status:** Current · **Updated:** 2026-12-11
 
 How templates are built ([ADR 0047](../adr/0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md),
 [ADR 0048](../adr/0048-templates-travel-as-omt-from-openmotion-studios-catalog.md)): where they live, what an agent is
@@ -27,18 +27,24 @@ alone needs no new render.
 catalog | mine, id, version }`), `updated` and `history` in `template.json`, and the person's `LESSONS.md`. A
 `template.json` with no `origin` is the person's own.
 
-A project's `.oms/template.json` is `{ from, id, version, folder? }`; `folder` is set once the template is in My
-templates. An earlier release's `{ template, version }` is read as one of the person's own. `~/.oms/series/` is not read.
+A project's `.oms/template.json` is `{ from, id, version, folder }`: a film only ever uses a template in My templates,
+named by `folder`. An earlier release's `{ template, version }` is read as one of the person's own, in the folder of
+that name.
 
 ## `main/templates.ts`
 
 - `builtinTemplates()` and `listTemplates()` read both places; `templateSource` checks what the renderer names
   (`{ from: "builtin", id }` or `{ folder }`).
 - `newFromTemplate(source, dir)` copies `files/`, `SERIES.md` and `LESSONS.md` (if any), and writes the project's origin;
-  `templateInWorkspace` makes the project in the default workspace. A built-in template that already has a copy in My
-  templates starts from the copy, so every film's lessons go to one place.
-- `updateTemplate` carries a film back. A project from a built-in template first copies it into My templates (keeping
-  its version, with a line of history) and records the folder. It always writes `LESSONS.md` and the files named;
+  `templateInWorkspace` makes the project in the default workspace. A built-in template is copied into My templates for
+  its first film (keeping its version, with a line of history), and every film starts from that copy, so every film's
+  lessons go to one place.
+- `settleTemplate(dir)` runs when a project is imported or opened from the library (`main/index.ts`, which says what it
+  did in a message box). A template the project names outside My templates is taken in and the project pointed at the
+  copy: a built-in one, or a series an earlier release kept in `~/.oms/series/<name>/` (left where it is). One that is
+  nowhere is dropped: `.oms/template.json` is removed and the project's own files stay. A film file (`.oms`) carries no
+  `.oms/`, so an imported one names no template.
+- `updateTemplate` carries a film back to its template in My templates. It always writes `LESSONS.md` and the files named;
   `SERIES.md` only for the person's own template, whose version then goes up.
 - `templateChanges` answers `{ template, lessons, series, seriesKept, files }`; `seriesKept` is a changed `SERIES.md`
   that will not go back, which the card and the toast name.

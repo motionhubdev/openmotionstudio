@@ -11,7 +11,7 @@ import { CHANNELS, EVENTS, MAX_BRIEF, referenceVideo, type AgentKind, type ChatI
 import { keepFilmsInPlace, registerPreviewScheme, SCHEME, servePreview } from './film/preview';
 import { allowSoftwareWebGL } from './film/stage';
 import { startFilm } from './film/film';
-import { templateInWorkspace, templateSource } from './templates';
+import { settleTemplate, templateInWorkspace, templateSource } from './templates';
 import { OMS_EXTENSION, filmFileQueue, filmFilesIn, takeProject } from './oms-file';
 import { createInWorkspace, duplicateProject, filmName, forgetProject, inLibrary, openProject, projectAt, projectLibrary, rememberProject, renameProject } from './project';
 import { askCatalogue } from './models/catalogue';
@@ -332,10 +332,29 @@ async function openKnownProject(path: unknown, separate: unknown): Promise<void>
   if (typeof path !== 'string' || (separate !== undefined && typeof separate !== 'boolean')) throw new Error('Choose a project to open.');
   const known = [...editors.values()].find((e) => e.project.path === path);
   if (!known && !(await inLibrary(libraryFile(), path))) throw new Error('That project is not in your library.');
+  if (!known) await settleProjectTemplate(path, mainWindow);
   const entry = known ?? await editorFor(await openProject(path));
   await entry.ready;
   if (known) await rememberProject(libraryFile(), entry.project);
   if (separate) openSeparate(entry); else openInMain(entry);
+}
+
+/**
+ * Keeps an opened or imported project's template in My templates (settleTemplate) and says what that did: a template
+ * taken in from outside, or one that is nowhere and no longer named. A failure is said too, and the project still opens.
+ */
+async function settleProjectTemplate(dir: string, host: BaseWindow): Promise<void> {
+  const tr = await studioTranslator();
+  try {
+    const settled = await settleTemplate(dir);
+    if (!settled) return;
+    await dialog.showMessageBox(host, 'imported' in settled
+      ? { type: 'info', title: 'OpenMotionStudio', message: tr('Imported the template “{0}” into My templates', { 0: settled.imported }), detail: tr('This project was made from it. A film only uses templates kept in My templates.') }
+      : { type: 'warning', title: 'OpenMotionStudio', message: tr('The template “{0}” is not here', { 0: settled.dropped }), detail: tr('This project was made from a template that is not in My templates and could not be found, so it no longer refers to one. Its files are unchanged.') });
+  } catch (error) {
+    logFailure('template.settle', error);
+    await dialog.showMessageBox(host, { type: 'warning', title: 'OpenMotionStudio', message: tr('Could not bring in the template this project was made from'), detail: error instanceof Error ? error.message : String(error) });
+  }
 }
 
 /**
@@ -772,6 +791,7 @@ if (!primary) {
             });
             if (result.canceled || !result.filePaths[0]) return null;
             project = await takeProject(result.filePaths[0], (await workspaceSettings()).path);
+            await settleProjectTemplate(project.path, entry?.host ?? mainWindow);
           }
           openInMain(await editorFor(project, brief));
           count({ event: 'project_opened', how: channel === CHANNELS.newFromTemplate ? 'example' : channel === CHANNELS.createProject ? 'create' : 'open' });
