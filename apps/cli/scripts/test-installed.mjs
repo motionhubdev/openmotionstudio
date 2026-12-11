@@ -9,6 +9,9 @@ import { gunzipSync } from 'node:zlib';
 
 const installed = resolve(process.argv[2]);
 const scratch = await mkdtemp(join(tmpdir(), 'oms-skill-test-'));
+// What a check asks the person to confirm (licences, figures) is no fault of the film's.
+const faults = (report) => report.issues.filter((issue) => issue.kind !== 'reminder');
+
 function oms(...args) {
   return execFileSync(process.execPath, [join(installed, 'oms.mjs'), ...args], {
     encoding: 'utf8', timeout: 120000, stdio: ['ignore', 'pipe', 'pipe'],
@@ -31,7 +34,7 @@ try {
   assert.throws(() => oms('init', starter));
   assert.equal(await readFile(join(starter, '.gitignore'), 'utf8'), '/*.mp4\n/*.srt\n/*.png\n.oms/\n');
   assert.equal(await readFile(join(starter, 'film.tsx'), 'utf8'), source);
-  assert.equal(JSON.parse(oms('check', starter, '--json')).issues.length, 0);
+  assert.equal(faults(JSON.parse(oms('check', starter, '--json'))).length, 0);
 
   // A motion from motionhub, taken into a project when a film asks for one.
   const found = JSON.parse(oms('motion', 'search', 'plumb', '--json'));
@@ -40,7 +43,7 @@ try {
   assert.match(await readFile(join(starter, 'motions/@motionhub/plumb-line/MOTION.md'), 'utf8'), /\S/);
   assert(JSON.parse(await readFile(join(starter, 'motions.lock.json'), 'utf8')).motions['@motionhub/plumb-line'].sha256);
   assert.throws(() => oms('motion', 'use', '@motionhub/plumb-line', starter), /already holds/);
-  assert.equal(JSON.parse(oms('check', starter, '--json')).issues.length, 0);
+  assert.equal(faults(JSON.parse(oms('check', starter, '--json'))).length, 0);
   // Its sound, for the starter's cues, as a track the film plays.
   const sound = oms('sound', starter, '--cues', '0.5:land, 3:cut', '--seconds', '6', '--out', join(starter, 'media/effects.wav'));
   assert.match(sound, /Wrote media\/effects\.wav from @motionhub\/plumb-line's sound \(roles: land, move, draw, count, cut\)/);
@@ -95,7 +98,7 @@ export default function Main() {
     </Layer></Scene></Film>;
 }
 `);
-  const faces = JSON.parse(oms('check', mixed, '--json')).issues;
+  const faces = faults(JSON.parse(oms('check', mixed, '--json')));
   assert.equal(faces.length, 1, JSON.stringify(faces));
   assert.match(faces[0].text, /^Characters the faces it loads lack fall to this machine's own sans-serif face: layer “title” \(“天空”\)/);
 
@@ -104,7 +107,7 @@ export default function Main() {
   const report = JSON.parse(oms('check', project, '--json'));
   assert.equal(report.film.seconds, 20);
   assert.equal(report.checkedFrames, 12); // its start, three scenes half a second in and at their middles, four lines at 85 %, its end
-  assert.deepEqual(report.issues, []);
+  assert.deepEqual(faults(report), []);
   assert(report.film.scenes[2].layers.some(layer => layer.id === 'download-address'));
   const png = join(scratch, 'ending.png');
   oms('still', project, '--at', '19', '--out', png);
