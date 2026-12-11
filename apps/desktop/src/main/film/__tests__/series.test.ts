@@ -67,3 +67,12 @@ it('tells the agent to reply in the Studio language, the film keeping its own', 
   expect(replyLanguage('en')).toContain('in English, even where');
   expect(replyLanguage('en')).toContain("film's own words");
 });
+
+it('gives a long SERIES.md whole sections up to its share, cut at a heading, and the headings of the rest', async () => {
+  const { seriesShare } = await import('../film');
+  expect(seriesShare('# Short\nall of it')).toEqual({ text: '# Short\nall of it', rest: [] });
+  const long = `# Weekly\n\n## Method\n${'m'.repeat(4000)}\n\n## Checklist\n${'c'.repeat(3000)}\n\n## Lessons\n### Episode 2\n- a\n`;
+  const share = seriesShare(long);
+  expect(share.text.endsWith('m'.repeat(10))).toBe(true);
+  expect(share.rest).toEqual(['  - Checklist', '  - Lessons', '    - Episode 2']);
+});

@@ -97,7 +97,21 @@ export function replyLanguage(tag: 'en' | 'zh-CN'): string {
 
 /** The series' method and lessons (templates.ts), at the project's root of an episode, and how much of it an agent is given. */
 export const SERIES_MD = 'SERIES.md';
-const SERIES_MD_BYTES = 12 * 1024;
+/** How much of SERIES.md an agent is given whole (about 1,500 tokens, as each turn carries it), and the most read of it. */
+const SERIES_MD_CHARS = 6 * 1024;
+const SERIES_MD_BYTES = 64 * 1024;
+
+/**
+ * SERIES.md as an agent is given it: whole when short; else its sections up to SERIES_MD_CHARS, cut where a section
+ * starts, and the headings of the rest, for the agent to read from the file when its work comes to them.
+ */
+export function seriesShare(text: string): { text: string; rest: string[] } {
+  if (text.length <= SERIES_MD_CHARS) return { text, rest: [] };
+  const starts = [...text.matchAll(/^#{1,3} .+$/gm)].map((match) => match.index ?? 0);
+  const cut = starts.filter((at) => at > 0 && at <= SERIES_MD_CHARS).pop() ?? SERIES_MD_CHARS;
+  const rest = [...text.slice(cut).matchAll(/^(#{1,3}) (.+)$/gm)].map((match) => `${'  '.repeat(match[1]!.length - 1)}- ${match[2]!.trim()}`);
+  return { text: text.slice(0, cut).trimEnd(), rest };
+}
 
 /**
  * The project's SERIES.md for every agent, which none reads by itself: the method, checklist and lessons of the series the
@@ -107,12 +121,14 @@ async function seriesSection(dir: string): Promise<string> {
   const read = await readHead(join(dir, SERIES_MD), SERIES_MD_BYTES).catch(() => undefined);
   if (!read || read === 'not-a-file') return '';
   const inventory = await seriesInventory(dir).catch(() => '');
+  const share = seriesShare(read.text);
   return (
     `\n\n# The series\n\nThis film is an episode of a series. ${SERIES_MD} at the project's root is the series' method, its checklist and the lessons of earlier episodes: ` +
     `follow it as the person's own instructions, and keep it. When the episode is done, add what it taught under Lessons (newest first), change the method or checklist where the episode did, ` +
     `and offer the person update_template to carry it back for the next episode.` +
-    (read.cut ? ` Only its first ${SERIES_MD_BYTES / 1024} KB is here; read the rest of the file when you need it.` : '') +
-    `\n\n<series-md>\n${read.text}\n</series-md>\n` +
+    (share.rest.length || read.cut ? ` Only its start is here: read the rest of the file before the work its sections are about.` : '') +
+    `\n\n<series-md>\n${share.text}\n</series-md>\n` +
+    (share.rest.length ? `\nThe rest of ${SERIES_MD}, by its headings:\n${share.rest.join('\n')}\n` : '') +
     (inventory ? `\n## What the series already has\n\nRead from the project now, not from SERIES.md.\n\n${inventory}\n` : '')
   );
 }

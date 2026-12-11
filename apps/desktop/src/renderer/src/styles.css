@@ -3236,22 +3236,88 @@ kbd {
   margin-top: 12px;
   line-height: 1.6;
 }
-.stage .build-error {
+/* Why the film does not build or draw: a pill at the stage's top right, opened to the whole text. */
+.stage .stage-problem {
+  position: absolute;
+  top: 10px;
+  right: 10px;
   z-index: 4;
-  inset: auto 16px 16px;
-  max-height: 30%;
-  background: var(--sheet);
-  border: 1px solid var(--bad-line);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: min(560px, calc(100% - 20px));
+}
+.stage-problem-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 10px;
+  border: 1px solid rgb(255 120 120 / 0.35);
+  border-radius: 999px;
+  background: var(--overlay);
+  color: rgb(255 255 255 / 0.9);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.stage-problem-pill > svg:first-child {
+  flex: none;
+  color: #ff8a80;
+}
+.stage-problem-title {
+  flex: none;
+  font-weight: 600;
+}
+.stage-problem-what {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgb(255 255 255 / 0.7);
+}
+.stage-problem-where {
+  flex: none;
+  font-family: var(--font-mono);
+  color: rgb(255 255 255 / 0.55);
+}
+.stage-problem-chevron {
+  flex: none;
+  transition: transform 0.15s;
+}
+.stage-problem.open .stage-problem-chevron {
+  transform: rotate(180deg);
+}
+.stage-problem-detail {
+  margin-top: 6px;
+  width: min(560px, 100%);
+  padding: 10px;
+  border: 1px solid var(--line);
   border-radius: var(--r-button);
-  padding: 12px;
+  background: var(--sheet);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+}
+.stage-problem-detail pre {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  font: 11px/1.5 var(--font-mono);
+  white-space: pre-wrap;
   color: var(--bad);
 }
-.stage .build-error pre {
-  max-height: 100px;
-  overflow: auto;
-  font-size: 11px;
-  white-space: pre-wrap;
+.stage-problem-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
 }
+.stage-problem-actions .quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 
 .side {
   display: flex;
@@ -5125,10 +5191,6 @@ kbd {
   font-size: 11px;
 }
 
-.stage .build-error .button {
-  margin-top: 8px;
-}
-
 /* What the agent's last turn changed, lit for a moment in the outline and the timeline. */
 .outline-row.fresh,
 .timeline .scene.fresh,
@@ -5554,13 +5616,38 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px;
+  padding: 10px 12px;
   border: 1px solid var(--line);
-  border-left: 2px solid var(--bad);
   border-radius: var(--r-button);
   background: var(--sheet);
 }
-
+.approval-card.pending {
+  border-color: var(--accent-line, var(--line));
+  box-shadow: inset 2px 0 0 var(--accent, var(--bad));
+}
+.approval-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.approval-head .icon-button {
+  margin-left: auto;
+}
+.approval-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.approval-card .approval-reason {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text);
+}
 .approval-card pre {
   margin: 0;
   padding: 6px 8px;
@@ -5569,23 +5656,53 @@ kbd {
   font: 11px/1.5 var(--font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  max-height: 160px;
+  max-height: 240px;
   overflow-y: auto;
-}
-
-.approval-card p {
-  margin: 0;
-  font-size: 12px;
   color: var(--text2);
 }
-
+.approval-card pre.clamped {
+  max-height: none;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
+  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}
+.approval-card .approval-more {
+  align-self: flex-start;
+  font-size: 11px;
+}
 .approval-card small {
   font-size: 11px;
   color: var(--muted);
 }
-
-.approval-card.denied {
-  border-left-color: var(--line);
+/* Answered: one quiet line, opened again on a click. */
+.approval-card.folded {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text2);
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+}
+.approval-card.folded:hover {
+  background: var(--sheet);
+}
+.approval-card.folded .approval-title {
+  flex: 1;
+}
+.approval-card.folded small {
+  flex: none;
+}
+.approval-card.folded svg {
+  flex: none;
+  color: var(--muted);
+}
+.approval-card.denied.folded > svg:first-child {
+  color: var(--bad);
 }
 
 /* The person's own coding agents in Models (ADR 0008): each with its state, and a pane saying what to do. */

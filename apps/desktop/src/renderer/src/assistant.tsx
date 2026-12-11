@@ -7,7 +7,7 @@
 
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { type CSSProperties, type FormEvent, type KeyboardEvent, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { AlertTriangle, ArrowUp, AtSign, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Settings2, Copy, FoldVertical, ListRestart, PanelLeftClose, Plus, RotateCcw, Square, X } from 'lucide-react';
+import { AlertTriangle, ArrowUp, AtSign, Ban, Check, ChevronDown, ShieldQuestion, ChevronLeft, ChevronRight, Clock, Settings2, Copy, FoldVertical, ListRestart, PanelLeftClose, Plus, RotateCcw, Square, X } from 'lucide-react';
 import {
   type AgentEvent,
   type AgentKind,
@@ -193,6 +193,71 @@ function Work({ steps, tools, live, onStill }: { steps: Step[]; tools: Tool[]; l
  * What the agent has under way, in the colour of the words beside it: three dots hop in a wave, gather into one that turns from a circle to the
  * eased square and back, and part into three again (styles.css `.busy-mark`). `size` is the box it takes, as an icon's.
  */
+/** Lines of an approval's detail shown before it is opened: a command is read whole only when the person asks to. */
+const APPROVAL_LINES = 4;
+
+/**
+ * What an agent asks the person to allow. Open, it puts the question first, the command folded to a few lines, and the
+ * choices; answered, it folds to one line saying what was allowed, which opens again to show what it was.
+ */
+function ApprovalCard({ item, working, onError }: { item: Extract<ChatItem, { kind: 'approval' }>; working: boolean; onError(text: string): void }) {
+  const { t: tr } = usePreferences();
+  const { approval, answer } = item;
+  const labels = approval.labels ?? {};
+  const answered = answer ? (labels[answer] ? tr(labels[answer]) : { once: tr("Allowed this once"), session: tr("Allowed for this session"), deny: tr("Denied") }[answer]) : null;
+  const pending = !answered && working;
+  const [open, setOpen] = useState(false);
+  const [whole, setWhole] = useState(false);
+  const lines = approval.detail.split('\n');
+  const long = lines.length > APPROVAL_LINES || approval.detail.length > APPROVAL_LINES * 60;
+  const state = answer === 'deny' ? ' denied' : answered || !working ? ' settled' : ' pending';
+  if (!pending && !open)
+    return (
+      <button type="button" className={`approval-card folded${state}`} aria-expanded={false} onClick={() => setOpen(true)} aria-label={tr(approval.title)}>
+        {answer === 'deny' ? <Ban size={13} /> : answered ? <Check size={13} /> : <Clock size={13} />}
+        <span className="approval-title"><SystemMessage text={approval.title} /></span>
+        <small>{answered ?? tr("Not answered: the turn ended")}</small>
+        <ChevronRight size={13} />
+      </button>
+    );
+  return (
+    <div className={`approval-card${state}`} role="group" aria-label={tr(approval.title)}>
+      <div className="approval-head">
+        {pending ? <ShieldQuestion size={14} /> : answer === 'deny' ? <Ban size={13} /> : <Check size={13} />}
+        <span className="approval-title"><SystemMessage text={approval.title} /></span>
+        {!pending && (
+          <button type="button" className="icon-button" aria-label={tr("Fold")} aria-expanded onClick={() => setOpen(false)}>
+            <ChevronDown size={13} />
+          </button>
+        )}
+      </div>
+      {approval.reason && <p className="approval-reason"><SystemMessage text={approval.reason} /></p>}
+      <pre className={long && !whole ? 'clamped' : undefined}>{long && !whole ? lines.slice(0, APPROVAL_LINES).join('\n') : approval.detail}</pre>
+      {long && (
+        <button type="button" className="quiet approval-more" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+          {whole ? tr("Show less") : tr("Show all {0} lines", { 0: lines.length })}
+        </button>
+      )}
+      {!pending ? (
+        <small>{answered ?? tr("Not answered: the turn ended")}</small>
+      ) : (
+        <div className="ask-options">
+          {(approval.choices ?? (['once', 'session', 'deny'] as const)).map((choice) => (
+            <button
+              key={choice}
+              type="button"
+              className={`button${choice === 'deny' ? ' primary' : ''}`}
+              onClick={() => window.studio.answerApproval(approval.id, choice).catch((e) => onError(reason(e)))}
+            >
+              {labels[choice] ? tr(labels[choice]) : choice === 'once' ? tr("Allow once") : choice === 'session' ? tr("Allow for this session") : tr("Deny")}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Busy({ size = 13 }: { size?: number }) {
   return (
     <span className="busy-mark" style={{ '--busy': `${size}px` } as CSSProperties} aria-hidden="true">
@@ -1316,39 +1381,15 @@ export function Assistant({
                 <Markdown source={item.text} />
               </div>
             );
-          if (item.kind === 'approval') {
-            const { approval, answer } = item;
-            const labels = approval.labels ?? {};
-            const answered = answer ? (labels[answer] ? tr(labels[answer]) : { once: tr("Allowed this once"), session: tr("Allowed for this session"), deny: tr("Denied") }[answer]) : null;
+          if (item.kind === 'approval')
             return (
-              <div key={approval.id} className={`approval-card${answer === 'deny' ? ' denied' : ''}`} role="group" aria-label={tr(approval.title)}>
-                <span className="eyebrow"><SystemMessage text={approval.title} /></span>
-                <pre>{approval.detail}</pre>
-                {approval.reason && <p><SystemMessage text={approval.reason} /></p>}
-                {answered || !working ? (
-                  <small>{answered ?? tr("Not answered: the turn ended")}</small>
-                ) : (
-                  <div className="ask-options">
-                    {(approval.choices ?? (['once', 'session', 'deny'] as const)).map((choice) => (
-                      <button
-                        key={choice}
-                        type="button"
-                        className={`button${choice === 'deny' ? ' primary' : ''}`}
-                        disabled={!working}
-                        onClick={() =>
-                          window.studio
-                            .answerApproval(approval.id, choice)
-                            .catch((e) => setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }]))
-                        }
-                      >
-                        {labels[choice] ? tr(labels[choice]) : choice === 'once' ? tr("Allow once") : choice === 'session' ? tr("Allow for this session") : tr("Deny")}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <ApprovalCard
+                key={item.approval.id}
+                item={item}
+                working={working}
+                onError={(text) => setItems((items) => [...items, { kind: 'notice', text, error: true }])}
+              />
             );
-          }
           if (item.kind === 'notice' && item.error) {
             // Only the last turn's failure offers what to do (its outcome card may follow); an earlier one is history.
             // What the Studio could not keep after a finished turn is followed by that turn's row: no model or agent to fix.

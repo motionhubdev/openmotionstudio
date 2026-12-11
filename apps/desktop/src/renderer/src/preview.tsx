@@ -24,6 +24,8 @@ import {
   SquareDashed,
   X,
   Clapperboard,
+  AlertTriangle,
+  Copy,
 } from 'lucide-react';
 import { type DragEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { carriesAsset, droppedAsset } from './assets-panel';
@@ -221,6 +223,59 @@ export function usePlayer(build: BuildResult | null): Player {
         tell({ type: 'oms:pick', x, y, depth });
       }),
   };
+}
+
+/**
+ * A build's or a drawing's error in one line: esbuild's message without its marker, and where it is (file:line).
+ * The whole text stays for the details.
+ */
+export function problemLine(text: string): { what: string; where?: string } {
+  const first = text.split('\n').find((line) => line.trim()) ?? '';
+  const what = first.replace(/^\s*(?:[✘X×]\s*)?\[ERROR\]\s*/, '').trim();
+  const at = /^\s*([\w./@-]+\.[\w]+):(\d+)(?::\d+)?:?\s*$/m.exec(text);
+  return { what, where: at ? `${at[1]}:${at[2]}` : undefined };
+}
+
+/**
+ * Why the film does not build or draw, kept out of the picture's way: a pill at the stage's top right saying what and
+ * where in a line, which opens to the whole text and the fix. While the agent works, an error is likely its edit in
+ * progress, so it stays folded; once the turn ends, a film that has never built opens it.
+ */
+function StageProblem({ title, text, working, alone = false, onFix }: { title: string; text: string; working: boolean; alone?: boolean; onFix?(): void }) {
+  const { t: tr } = usePreferences();
+  const [open, setOpen] = useState(false);
+  // Nothing to show instead, and no agent at work: the error is the news, so it opens itself.
+  useEffect(() => {
+    if (alone && !working) setOpen(true);
+  }, [alone, working]);
+  const { what, where } = problemLine(text);
+  return (
+    <div className={`stage-problem${open ? ' open' : ''}`} role="alert">
+      <button type="button" className="stage-problem-pill" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <AlertTriangle size={13} />
+        <span className="stage-problem-title">{title}</span>
+        {!open && <span className="stage-problem-what">{what}</span>}
+        {!open && where && <span className="stage-problem-where">{where}</span>}
+        <ChevronDown size={13} className="stage-problem-chevron" />
+      </button>
+      {open && (
+        <div className="stage-problem-detail">
+          <pre>{text}</pre>
+          <div className="stage-problem-actions">
+            <button type="button" className="quiet" onClick={() => void navigator.clipboard.writeText(text)}>
+              <Copy size={12} />
+              {tr("Copy")}
+            </button>
+            {onFix && !working && (
+              <button type="button" className="button" onClick={onFix}>
+                {tr("Ask the agent to fix it")}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** Where the frame is drawn in a stage of this size: contained and centred, as every page draws it. */
@@ -850,27 +905,20 @@ export function Stage({
           </span>
         )}
         {!build && <p className="waiting">{tr("Building the film…")}</p>}
+        {build && !build.ok && !lastGood && (
+          <p className="waiting">{working ? tr("The agent is building the film…") : tr("No picture yet: the film does not build")}</p>
+        )}
         {build && !build.ok && (
-          <div className="callout build-error" role="alert">
-            <strong>{lastGood ? tr("Showing the last successful preview") : tr("The film does not build")}</strong>
-            <pre>{build.errors.join('\n')}</pre>
-            {!working && (
-              <button type="button" className="button" onClick={() => onFix(tr("The film does not build"), build.errors.join('\n'))}>
-                {tr("Ask the agent to fix it")}
-              </button>
-            )}
-          </div>
+          <StageProblem
+            title={lastGood ? tr("Does not build · showing the last good preview") : tr("Does not build")}
+            text={build.errors.join('\n')}
+            working={working}
+            alone={!lastGood}
+            onFix={() => onFix(tr("The film does not build"), build.errors.join('\n'))}
+          />
         )}
         {build?.ok && player.error && (
-          <div className="callout build-error" role="alert">
-            <strong>{tr("The film stopped drawing")}</strong>
-            <pre>{player.error}</pre>
-            {!working && (
-              <button type="button" className="button" onClick={() => onFix(tr("The film stopped drawing"), player.error!)}>
-                {tr("Ask the agent to fix it")}
-              </button>
-            )}
-          </div>
+          <StageProblem title={tr("Stopped drawing")} text={player.error} working={working} onFix={() => onFix(tr("The film stopped drawing"), player.error!)} />
         )}
       </div>
       </div>
