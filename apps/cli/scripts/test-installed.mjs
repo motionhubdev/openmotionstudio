@@ -77,7 +77,7 @@ try {
   const both = oms('font', starter, '--family', 'Noto Sans SC:700', '--family', 'Hanken Grotesk', '--weights', '500');
   assert.match(both, /Wrote media\/fonts\/noto-sans-sc-700\.ttf/);
   assert.match(both, /Wrote media\/fonts\/hanken-grotesk-500\.ttf/);
-  assert.match(both, /@font-face \{ font-family: 'Hanken Grotesk'; font-weight: 500; src: url\(\$\{hanken_grotesk_500\}\); \}/);
+  assert.match(both, /@font-face \{ font-family: 'Hanken Grotesk'; font-weight: 500; font-style: normal; src: url\(\$\{hanken_grotesk_500\}\); \}/);
   assert.equal((await readFile(join(starter, 'media/fonts/noto-sans-sc-400.ttf'))).readUInt32BE(0), 0x00010000);
   assert.match(await readFile(join(starter, 'media/fonts/noto-sans-sc-LICENSE.txt'), 'utf8'), /SIL Open Font License, Version 1\.1/);
 
