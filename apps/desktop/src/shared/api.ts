@@ -824,7 +824,8 @@ export interface TemplateExample {
 export interface HandbookChapter {
   heading: string;
   text: string;
-  owner: 'maker' | 'person';
+  /** Its text at the template's last version, where it has an earlier one: "" where the chapter was not there. */
+  previous?: string;
 }
 
 /** A lesson in a template's handbook: new until the person promotes it into a chapter (`to`) or dismisses it. */
@@ -838,6 +839,8 @@ export interface HandbookLesson {
   suggested?: string;
   /** It goes whole to an agent at every turn. */
   given: boolean;
+  /** It was added, or decided, since the template's last version. */
+  changed: boolean;
 }
 
 /** What the person decides of a lesson: dismissed, or promoted with `rule` written into chapter `to`. */
@@ -861,10 +864,8 @@ export interface TemplateStatus {
   template: Template;
   /** How many lessons the film's handbook has that the template's has not. */
   lessons: number;
-  /** The film's other chapters differ and go back: the template is the person's own. */
+  /** The film's chapters differ from the template's, and go back with it. */
   chapters: boolean;
-  /** The film's other chapters differ but stay in it: they are the template's maker's. */
-  chaptersKept: boolean;
   files: string[];
 }
 

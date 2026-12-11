@@ -355,12 +355,12 @@ preset last chosen; `oms render --preset web` is the same.
 
 A film made one after another starts from a **template** ([templates](templates.md), ADR 0047, 0048 and 0050): built in,
 or one of **My templates** in `~/.oms/templates/` (a copy of a built-in one, one downloaded from openmotion.studio's
-catalog, one imported from a `.omt`, or one the person saved). A template holds its files and its `HANDBOOK.md`: the
-maker's chapters, and in My templates the person's House rules and their films' lessons, each promoted or dismissed
-on the template's page; a project records where it came from in `.oms/template.json`. Every agent is given the
-project's handbook and its new lessons before its `AGENTS.md` (`film.ts`, `skillWithProject`), adds lessons only, and
-its `update_template` carries them (and, for the person's own template, the other chapters and files) back once the
-person approves its card. A film's template is always one in My templates: a
+catalog, one imported from a `.omt`, or one the person saved). A template holds its files and its `HANDBOOK.md`:
+named chapters anyone may change, and its films' lessons, each promoted or dismissed on the template's page, which
+shows what changed since the last version; a project records where it came from in `.oms/template.json`. Every agent
+is given the project's handbook and its new lessons before its `AGENTS.md` (`film.ts`, `skillWithProject`), adds
+lessons and changes a chapter where the film shows it should, and its `update_template` carries the handbook and files
+back once the person approves its card. A film's template is always one in My templates: a
 built-in one is copied there for its first film, and a project imported or opened that names one from elsewhere has it
 taken in, or dropped where it is nowhere. Home's templates page lists My templates, each with a page of its own (handbook, films, versions, files),
 and under Discover the built-in ones and the catalog's; My projects says which template each film came from, and the

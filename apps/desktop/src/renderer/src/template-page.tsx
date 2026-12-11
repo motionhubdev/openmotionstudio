@@ -1,12 +1,12 @@
 // A template on a page of its own (ADR 0047, 0049, 0050), built in, in My templates or on openmotion.studio's catalog:
-// its example played from its own source above what it is and what it does; below, in tabs, its handbook (the maker's
-// chapters, the person's House rules and the lessons their films left, promoted or dismissed here), the films made from
+// its example played from its own source above what it is and what it does; below, in tabs, its handbook (its chapters,
+// marked where they changed since its last version, and the lessons its films left, promoted or dismissed here), the films made from
 // it, its versions and its files. A template of the person's own is a series: each film made from it is an episode, which
 // starts where the last one left the template.
 
 import { ArrowLeft, ArrowRight, Check, Image as ImageIcon, Pause, Pencil, Play, Volume2, VolumeX, X } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
-import type { CoverSource, HandbookLesson, LibraryProject, TemplateEntry, TemplateExample, TemplateSource, TemplateStatus, TemplateTexts } from '../../shared/api';
+import type { CoverSource, HandbookChapter, HandbookLesson, LibraryProject, TemplateEntry, TemplateExample, TemplateSource, TemplateStatus, TemplateTexts } from '../../shared/api';
 import { Markdown } from './markdown';
 import { SystemMessage, usePreferences } from './preferences';
 import { timecode, usePlayer } from './preview';
@@ -173,7 +173,6 @@ function CarryBack({ film, status, disabled, onCancel, onCarry }: {
       <ul>
         {status.lessons > 0 && <li>{t('{0} new lessons', { 0: status.lessons })}</li>}
         {status.chapters && <li>{t('Its handbook’s chapters')}</li>}
-        {status.chaptersKept && <li className="note">{t("Its handbook's chapters changed, and stay in the film: they are the template's maker's.")}</li>}
       </ul>
       {status.files.length > 0 && (
         <fieldset>
@@ -212,7 +211,7 @@ function CarryBack({ film, status, disabled, onCancel, onCarry }: {
 function Promote({ lesson, chapters, onCancel, onPromote }: { lesson: HandbookLesson; chapters: string[]; onCancel(): void; onPromote(rule: string, to: string): Promise<void> }) {
   const { t } = usePreferences();
   const [rule, setRule] = useState(lesson.suggested ?? lesson.heading.replace(/^\d{4}-\d{2}-\d{2}\s*[—-]\s*/, ''));
-  const [to, setTo] = useState(chapters.includes('House rules') && chapters.length === 1 ? 'House rules' : chapters.includes('Craft') ? 'Craft' : chapters[0]!);
+  const [to, setTo] = useState(chapters.includes('House rules') ? 'House rules' : chapters[0]!);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState('');
   async function promote() {
@@ -231,20 +230,16 @@ function Promote({ lesson, chapters, onCancel, onPromote }: { lesson: HandbookLe
         <span>{t('The rule')}</span>
         <textarea aria-label={t('The rule')} value={rule} rows={2} onChange={(event) => setRule(event.target.value)} />
       </label>
-      {chapters.length > 1 ? (
-        <label>
-          <span>{t('Into the chapter')}</span>
-          <select value={to} onChange={(event) => setTo(event.target.value)}>
-            {chapters.map((chapter) => (
-              <option key={chapter} value={chapter}>
-                {CHAPTERS[chapter] ? t(CHAPTERS[chapter]) : chapter}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : (
-        <p className="note">{t('It goes at the end of your House rules, which every agent follows and an update from the maker keeps.')}</p>
-      )}
+      <label>
+        <span>{t('Into the chapter')}</span>
+        <select value={to} onChange={(event) => setTo(event.target.value)}>
+          {chapters.map((chapter) => (
+            <option key={chapter} value={chapter}>
+              {CHAPTERS[chapter] ? t(CHAPTERS[chapter]) : chapter}
+            </option>
+          ))}
+        </select>
+      </label>
       {problem && (
         <p className="error" role="alert">
           <SystemMessage text={problem} error />
@@ -262,13 +257,34 @@ function Promote({ lesson, chapters, onCancel, onPromote }: { lesson: HandbookLe
   );
 }
 
+/** The lines of `before` and `after`, each kept, removed or added: the longest run they share, line by line. */
+function lineDiff(before: string, after: string): { kind: 'same' | 'removed' | 'added'; line: string }[] {
+  const a = before ? before.split('\n') : [];
+  const b = after ? after.split('\n') : [];
+  // Too long to compare line by line in the page: all of it removed, all of it added.
+  if (a.length * b.length > 4_000_000) return [...a.map((line) => ({ kind: 'removed' as const, line })), ...b.map((line) => ({ kind: 'added' as const, line }))];
+  const runs = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) runs[i]![j] = a[i] === b[j] ? runs[i + 1]![j + 1]! + 1 : Math.max(runs[i + 1]![j]!, runs[i]![j + 1]!);
+  const lines: { kind: 'same' | 'removed' | 'added'; line: string }[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) lines.push({ kind: 'same', line: a[i++]! }), j++;
+    else if (j < b.length && (i === a.length || runs[i]![j + 1]! >= runs[i + 1]![j]!)) lines.push({ kind: 'added', line: b[j++]! });
+    else lines.push({ kind: 'removed', line: a[i++]! });
+  }
+  return lines;
+}
+
+/** A chapter changed since the template's last version. */
+const changedChapter = (chapter: HandbookChapter) => chapter.previous !== undefined && chapter.previous !== chapter.text;
+
 /**
- * The handbook: its chapters on the left, each tagged the maker's or the person's, and the one chosen on the right,
- * written in place where it is the person's; under Lessons, each lesson to promote or dismiss.
+ * The handbook: its chapters on the left, a dot on each changed since the template's last version, and the one chosen on
+ * the right, written in place, or its changes line by line; under Lessons, each lesson to promote or dismiss.
  */
-function Handbook({ texts, own, inLibrary, disabled, onWrite, onDecide }: {
+function Handbook({ texts, inLibrary, disabled, onWrite, onDecide }: {
   texts: TemplateTexts;
-  own: boolean;
   /** It is one of My templates, whose handbook the person writes. */
   inLibrary: boolean;
   disabled: boolean;
@@ -278,15 +294,17 @@ function Handbook({ texts, own, inLibrary, disabled, onWrite, onDecide }: {
   const { t } = usePreferences();
   const [chosen, setChosen] = useState(texts.chapters[0]?.heading ?? LESSONS);
   const [editing, setEditing] = useState(false);
+  const [comparing, setComparing] = useState(false);
   const [promoting, setPromoting] = useState<string | null>(null);
   const [problem, setProblem] = useState('');
   const fresh = texts.lessons.filter((lesson) => lesson.status === 'new').length;
   const chapter = texts.chapters.find((each) => each.heading === chosen);
   const label = (heading: string) => (CHAPTERS[heading] ? t(CHAPTERS[heading]) : heading);
-  const ruleChapters = texts.chapters.filter((each) => each.owner === 'person').map((each) => each.heading);
+  const ruleChapters = texts.chapters.map((each) => each.heading);
   const choose = (heading: string) => {
     setChosen(heading);
     setEditing(false);
+    setComparing(false);
     setPromoting(null);
   };
   const dismiss = async (lesson: string) => {
@@ -297,9 +315,7 @@ function Handbook({ texts, own, inLibrary, disabled, onWrite, onDecide }: {
       setProblem(reason(e));
     }
   };
-  const whose = (owner: 'maker' | 'person') => (
-    <span className={`template-tag ${owner === 'person' ? 'mine' : ''}`}>{owner === 'person' ? t('Me') : t('Maker')}</span>
-  );
+  const dot = <span className="template-changed" role="img" aria-label={t('Changed since the last version')} data-tip={t('Changed since the last version')} />;
   const status = (lesson: HandbookLesson) =>
     lesson.status === 'promoted'
       ? t('Promoted to {0}', { 0: lesson.to ? label(lesson.to) : t('a rule') })
@@ -312,12 +328,13 @@ function Handbook({ texts, own, inLibrary, disabled, onWrite, onDecide }: {
         {texts.chapters.map((each) => (
           <button key={each.heading} aria-current={chosen === each.heading} onClick={() => choose(each.heading)}>
             <span>{label(each.heading)}</span>
-            {whose(each.owner)}
+            {changedChapter(each) && dot}
           </button>
         ))}
         {(inLibrary || texts.lessons.length > 0) && (
           <button aria-current={chosen === LESSONS} onClick={() => choose(LESSONS)}>
             <span>{t('Lessons')}</span>
+            {texts.lessons.some((lesson) => lesson.changed) && dot}
             {fresh > 0 && <span className="count">{fresh}</span>}
           </button>
         )}
@@ -327,22 +344,36 @@ function Handbook({ texts, own, inLibrary, disabled, onWrite, onDecide }: {
           <>
             <div className="template-tab-head">
               <p className="note">
-                {chapter.owner === 'maker'
-                  ? t("By the template's maker: every agent follows it, and an update from the maker replaces it.")
-                  : own
-                    ? t('Yours: every agent follows it, and changes it only when you ask.')
-                    : inLibrary
-                      ? t('Your standing rules for this template: every agent follows them, and an update from its maker keeps them.')
-                      : t('Your rules go to your copy in My templates, made when a film first starts from this template.')}
+                {comparing
+                  ? t("Its changes since the template's last version.")
+                  : inLibrary
+                    ? t('Every agent follows it. You, or an agent in a film, may change it.')
+                    : t('Your changes go to your copy in My templates, made when a film first starts from this template.')}
               </p>
-              {inLibrary && chapter.owner === 'person' && !editing && (
-                <button className="quiet" disabled={disabled} onClick={() => setEditing(true)}>
-                  <Pencil size={14} />
-                  {t('Edit')}
-                </button>
-              )}
+              <div className="template-chapter-tools">
+                {changedChapter(chapter) && !editing && (
+                  <button className="quiet" aria-pressed={comparing} onClick={() => setComparing(!comparing)}>
+                    {comparing ? t('Hide changes') : t('Show changes')}
+                  </button>
+                )}
+                {inLibrary && !editing && (
+                  <button className="quiet" disabled={disabled} onClick={() => (setEditing(true), setComparing(false))}>
+                    <Pencil size={14} />
+                    {t('Edit')}
+                  </button>
+                )}
+              </div>
             </div>
-            {editing ? (
+            {comparing && chapter.previous !== undefined ? (
+              <pre className="template-diff" aria-label={t('Changes')}>
+                {lineDiff(chapter.previous, chapter.text).map((each, index) => (
+                  <div key={index} className={each.kind}>
+                    <span aria-hidden="true">{each.kind === 'added' ? '+' : each.kind === 'removed' ? '-' : ' '}</span>
+                    {each.line || ' '}
+                  </div>
+                ))}
+              </pre>
+            ) : editing ? (
               <TextEditor
                 key={chapter.heading}
                 label={label(chapter.heading)}
@@ -374,6 +405,7 @@ function Handbook({ texts, own, inLibrary, disabled, onWrite, onDecide }: {
                 {[...texts.lessons].reverse().map((lesson) => (
                   <li key={lesson.heading} className={lesson.status === 'new' ? '' : 'decided'}>
                     <div className="template-lesson-head">
+                      {lesson.changed && dot}
                       <strong>{lesson.heading}</strong>
                       <span className={`template-tag ${lesson.status}`}>{status(lesson)}</span>
                       {lesson.given && (
@@ -635,7 +667,7 @@ export function TemplatePage({ template, films, disabled, notes, onBack, onUse, 
           </div>
           <section className="template-tab" role="tabpanel">
             {tab === 'handbook' && texts && (
-              <Handbook key={`${template.place}-${template.folder}`} texts={texts} own={own} inLibrary={mine} disabled={disabled} onWrite={writeChapter} onDecide={decide} />
+              <Handbook key={`${template.place}-${template.folder}`} texts={texts} inLibrary={mine} disabled={disabled} onWrite={writeChapter} onDecide={decide} />
             )}
             {tab === 'films' && (
               <>

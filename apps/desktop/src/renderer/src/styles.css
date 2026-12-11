@@ -27,6 +27,8 @@
   --on-cobalt: #fbf8f2;
   --good: #2e7d4f;
   --bad: #b3243f;
+  /* What changed since a template's last version: its handbook's dots. */
+  --changed: #d9a514;
   --bad-ground: #fbedf0;
   --bad-line: #ecb6c1;
   --raised: #ffffff;
@@ -68,6 +70,7 @@
     --on-cobalt: #0f0d0b;
     --good: #6cc08b;
     --bad: #ff8099;
+    --changed: #f0c43c;
     --bad-ground: #2b161b;
     --bad-line: #5e2633;
     --raised: #2a2520;
@@ -7256,7 +7259,6 @@ input.switch:disabled {
 .template-chapters button {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   padding: 7px 10px;
   border: 0;
@@ -7274,15 +7276,49 @@ input.switch:disabled {
   color: var(--text);
   font-weight: 600;
 }
+.template-chapters button > span:first-child {
+  flex: 1;
+}
 .template-chapter {
   display: grid;
   gap: 14px;
   min-width: 0;
 }
-.template-tag.mine {
-  border-color: transparent;
-  background: var(--accent);
-  color: var(--on-accent);
+.template-changed {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--changed);
+}
+.template-chapter-tools {
+  display: flex;
+  gap: 4px;
+}
+.template-diff {
+  margin: 0;
+  padding: 10px 0;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--sheet);
+  font: 12.5px/1.6 var(--font-mono);
+  white-space: pre-wrap;
+}
+.template-diff > div {
+  padding: 0 14px;
+}
+.template-diff > div > span {
+  display: inline-block;
+  width: 16px;
+  color: var(--muted);
+}
+.template-diff .added {
+  background: color-mix(in srgb, var(--good) 14%, transparent);
+}
+.template-diff .removed {
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  color: var(--text2);
 }
 .template-tag.promoted {
   border-color: var(--good);

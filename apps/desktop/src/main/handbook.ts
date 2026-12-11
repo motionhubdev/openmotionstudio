@@ -1,7 +1,7 @@
-// A template's handbook (ADR 0050): HANDBOOK.md, in chapters under fixed English `## ` headings, each written by the
-// template's maker or by the person, and the lessons the person's films learned under `## Lessons`, each with a state.
-// Everything here is text in, text out, but `handbookIn`, which reads a folder's handbook and builds one from the files it
-// replaces.
+// A template's handbook (ADR 0050): HANDBOOK.md, in chapters under fixed English `## ` headings, any of which the person
+// or an agent may change, and the lessons the films learned under `## Lessons`, each with a state. A template keeps the
+// handbook as it was at its last version beside it, to show what changed since. Everything here is text in, text out, but
+// `handbookIn`, which reads a folder's handbook and builds one from the files it replaces.
 
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -19,8 +19,8 @@ export const CRAFT = 'Craft';
 export const CHECKLIST = 'Checklist';
 export const HOUSE_RULES = 'House rules';
 export const LESSONS = 'Lessons';
-/** The maker's chapters, in their order. Any other chapter but House rules and Lessons counts as Craft. */
-export const MAKER_CHAPTERS = [BRIEF, STRUCTURE, CRAFT, CHECKLIST];
+/** The chapters a handbook always has, in their order: any other sits after Craft, and Lessons is last. */
+export const CHAPTERS = [BRIEF, STRUCTURE, CRAFT, CHECKLIST, HOUSE_RULES];
 
 /**
  * How much of a handbook an agent is given at every turn (about 1,500 tokens, as each turn carries it), and the most of
@@ -53,10 +53,10 @@ export interface Handbook {
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 /** A chapter's fixed name as the handbook spells it, or its own heading. */
-const named = (heading: string) => [...MAKER_CHAPTERS, HOUSE_RULES, LESSONS].find((name) => same(name, heading)) ?? heading.trim();
-/** Where a chapter goes when it is written into a handbook that lacks it: Craft's place for one of the maker's own. */
+const named = (heading: string) => [...CHAPTERS, LESSONS].find((name) => same(name, heading)) ?? heading.trim();
+/** Where a chapter goes when it is written into a handbook that lacks it: after Craft for one of its own. */
 const rank = (heading: string) => {
-  const at = [BRIEF, STRUCTURE, CRAFT, CHECKLIST, HOUSE_RULES].indexOf(named(heading));
+  const at = CHAPTERS.indexOf(named(heading));
   return at < 0 ? 2.5 : at;
 };
 const trimmed = (lines: string[]) => lines.join('\n').replace(/^\s*\n/, '').trimEnd();
@@ -128,41 +128,44 @@ function withChapter(handbook: Handbook, heading: string, body: string): Handboo
   return { ...handbook, chapters };
 }
 
-/** Is chapter `heading` the person's, in a template whose origin is `from`: House rules always, and all of their own. */
-export const personsChapter = (heading: string, mine: boolean) => mine || same(heading, HOUSE_RULES);
-
 /**
- * A template's handbook as its page shows it: the maker's four chapters and House rules always (empty where missing),
- * any other chapter of the maker's after Craft, each with whose it is, and its lessons with which go to an agent.
+ * A template's handbook as its page shows it: its fixed chapters always (empty where missing), any other after Craft, and
+ * any `previous` had that it dropped, each with its text in `previous`, the handbook at the template's last version
+ * (none where there is no earlier version); and its lessons, with which go to an agent and which are new since `previous`.
  */
-export function handbookPage(text: string, mine: boolean): { title: string; chapters: HandbookChapter[]; lessons: HandbookLesson[] } {
+export function handbookPage(text: string, previous: string | null): { title: string; chapters: HandbookChapter[]; lessons: HandbookLesson[] } {
   const handbook = parseHandbook(text);
+  const before = previous === null ? null : parseHandbook(previous);
   let all = handbook;
-  for (const name of [...MAKER_CHAPTERS, HOUSE_RULES]) if (!all.chapters.some((chapter) => same(chapter.heading, name))) all = withChapter(all, name, '');
+  for (const name of [...CHAPTERS, ...(before?.chapters.map((chapter) => chapter.heading) ?? [])]) {
+    if (!all.chapters.some((chapter) => same(chapter.heading, name))) all = withChapter(all, name, '');
+  }
   const given = new Set(handbookShare(text).given);
+  const was = (heading: string) => before?.chapters.find((chapter) => same(chapter.heading, heading))?.body ?? '';
   const ordered = [...all.chapters].sort((a, b) => rank(a.heading) - rank(b.heading));
+  const lessonsBefore = new Map(before?.lessons.map((lesson) => [lesson.heading, lesson.status]));
   return {
     title: handbook.head.replace(/^#\s+/, '').split('\n')[0]!.trim(),
-    chapters: ordered.map((chapter) => ({ heading: chapter.heading, text: chapter.body, owner: personsChapter(chapter.heading, mine) ? 'person' : 'maker' })),
+    chapters: ordered.map((chapter) => ({ heading: chapter.heading, text: chapter.body, ...(before ? { previous: was(chapter.heading) } : {}) })),
     lessons: handbook.lessons.map((lesson) => {
       const suggested = SUGGESTED.exec(lesson.body)?.[1];
-      return { heading: lesson.heading, text: lesson.body, status: lesson.status, ...(lesson.to ? { to: lesson.to } : {}), ...(suggested ? { suggested } : {}), given: given.has(lesson.heading) };
+      const changed = !!before && lessonsBefore.get(lesson.heading) !== lesson.status;
+      return { heading: lesson.heading, text: lesson.body, status: lesson.status, ...(lesson.to ? { to: lesson.to } : {}), ...(suggested ? { suggested } : {}), given: given.has(lesson.heading), changed };
     }),
   };
 }
 
-/** Writes chapter `heading` of a handbook, refused where it is not the person's. Lessons are decided, not written. */
-export function writeChapter(text: string, heading: string, body: string, mine: boolean): string {
+/** Writes chapter `heading` of a handbook. Lessons are decided, not written. */
+export function writeChapter(text: string, heading: string, body: string): string {
   if (same(heading, LESSONS)) throw new Error('Lessons are promoted or dismissed one by one, not written.');
-  if (!personsChapter(heading, mine)) throw new Error(`“${named(heading)}” is the template's maker's: write your own rules under ${HOUSE_RULES}.`);
   return writtenHandbook(withChapter(parseHandbook(text), heading, body));
 }
 
 /**
- * Decides lesson `heading`, still new: dismissed, or promoted, its rule a bullet at the end of chapter `to` (House rules,
- * or on a template of the person's own any of its chapters). The lesson stays, marked, and goes to no agent again.
+ * Decides lesson `heading`, still new: dismissed, or promoted, its rule a bullet at the end of chapter `to` (any but
+ * Lessons). The lesson stays, marked, and goes to no agent again.
  */
-export function decideLesson(text: string, heading: string, decision: LessonDecision, mine: boolean): string {
+export function decideLesson(text: string, heading: string, decision: LessonDecision): string {
   let handbook = parseHandbook(text);
   const lesson = handbook.lessons.find((entry) => entry.heading === heading);
   if (!lesson) throw new Error(`The handbook has no lesson “${heading}”.`);
@@ -171,7 +174,7 @@ export function decideLesson(text: string, heading: string, decision: LessonDeci
   else {
     const rule = decision.rule.replace(/\s+/g, ' ').trim();
     if (!rule) throw new Error('Write the rule the lesson becomes.');
-    if (same(decision.to, LESSONS) || !personsChapter(decision.to, mine)) throw new Error(`A rule goes to ${HOUSE_RULES}${mine ? ' or one of the template’s chapters' : ''}.`);
+    if (same(decision.to, LESSONS) || !decision.to.trim()) throw new Error('A rule goes to one of the handbook’s chapters.');
     const to = named(decision.to);
     const body = handbook.chapters.find((chapter) => same(chapter.heading, to))?.body ?? '';
     handbook = withChapter(handbook, to, `${body ? `${body}\n` : ''}- ${rule}`);
@@ -181,47 +184,59 @@ export function decideLesson(text: string, heading: string, decision: LessonDeci
   return writtenHandbook(handbook);
 }
 
-/** The maker's part of a handbook: its head and every chapter but House rules and Lessons. */
-const makersPart = (handbook: Handbook): Handbook => ({ head: handbook.head, chapters: handbook.chapters.filter((c) => !same(c.heading, HOUSE_RULES)), lessonsIntro: '', lessons: [] });
-const houseRules = (handbook: Handbook) => handbook.chapters.filter((c) => same(c.heading, HOUSE_RULES));
+/** The text of each of a handbook's chapters, by its name. */
+const bodies = (handbook: Handbook) => new Map(handbook.chapters.map((chapter) => [named(chapter.heading).toLowerCase(), chapter.body]));
+
+/** The chapters of `current` that differ from `base`, the maker's text of the version it has: what the person changed. */
+export function changedChapters(current: string, base: string): string[] {
+  const was = bodies(parseHandbook(base));
+  const now = bodies(parseHandbook(current));
+  const names = [...parseHandbook(current).chapters, ...parseHandbook(base).chapters].map((chapter) => named(chapter.heading));
+  return [...new Set(names)].filter((name) => (now.get(name.toLowerCase()) ?? '') !== (was.get(name.toLowerCase()) ?? ''));
+}
 
 /**
- * A copy's handbook after its maker's update (a newer built-in or catalog version): the maker's chapters from `incoming`,
- * House rules and Lessons kept from `current`.
+ * A copy's handbook after its maker's update (a newer built-in or catalog version), chapter by chapter against `base`, the
+ * maker's text of the version the copy had: one the person left as it was is the new version's; one the maker left is
+ * the person's; one both changed stays the person's. Its lessons are the copy's, with the new version's it lacks after
+ * them. Without a base (a copy of an earlier Studio) every chapter the new version has is the new version's.
  */
-export function makerUpdated(current: string, incoming: string): string {
+export function makerUpdated(current: string, incoming: string, base: string | null): string {
   const kept = parseHandbook(current);
-  const made = makersPart(parseHandbook(incoming));
-  return writtenHandbook({ ...made, chapters: [...made.chapters, ...houseRules(kept)], lessonsIntro: kept.lessonsIntro, lessons: kept.lessons });
+  const made = parseHandbook(incoming);
+  const mine = bodies(kept);
+  const theirs = bodies(made);
+  const was = base === null ? null : bodies(parseHandbook(base));
+  const key = (heading: string) => named(heading).toLowerCase();
+  const changed = (name: string) => was !== null && (mine.get(name) ?? '') !== (was.get(name) ?? '');
+  const chapters: Chapter[] = [];
+  for (const chapter of made.chapters) chapters.push(changed(key(chapter.heading)) && mine.has(key(chapter.heading)) ? { heading: chapter.heading, body: mine.get(key(chapter.heading))! } : chapter);
+  // A chapter only the copy has stays, unless it is one the maker dropped that the person never changed.
+  for (const chapter of kept.chapters) {
+    const name = key(chapter.heading);
+    if (theirs.has(name)) continue;
+    if (was !== null && was.has(name) && !changed(name)) continue;
+    const at = chapters.findIndex((other) => rank(other.heading) > rank(chapter.heading));
+    chapters.splice(at < 0 ? chapters.length : at, 0, chapter);
+  }
+  const had = new Set(kept.lessons.map((lesson) => lesson.heading));
+  const head = base !== null && kept.head !== parseHandbook(base).head ? kept.head : made.head;
+  return writtenHandbook({ head, chapters, lessonsIntro: kept.lessonsIntro || made.lessonsIntro, lessons: [...kept.lessons, ...made.lessons.filter((lesson) => !had.has(lesson.heading))] });
 }
 
 /**
- * A handbook as a .omt carries it: the maker's chapters, never Lessons. On a template of the person's own, its House rules
- * are its method too, folded into the end of Craft.
+ * A template's handbook once a film made from it is carried back: the film's chapters, and its new lessons (by heading)
+ * added after the template's, whose states stay.
  */
-export function packedHandbook(text: string, mine: boolean): string {
-  const handbook = parseHandbook(text);
-  const made = makersPart(handbook);
-  const rules = houseRules(handbook)[0]?.body ?? '';
-  if (!mine || !rules) return writtenHandbook(made);
-  const craft = made.chapters.find((chapter) => same(chapter.heading, CRAFT))?.body ?? '';
-  return writtenHandbook(withChapter(made, CRAFT, `${craft ? `${craft}\n\n` : ''}### ${HOUSE_RULES}\n\n${rules}`));
-}
-
-/**
- * A template's handbook once a film made from it is carried back: the film's new lessons (by heading) added after the
- * template's, whose states stay; the film's other chapters too where the template is the person's own (`mine`).
- */
-export function carriedBack(template: string, film: string, mine: boolean): string {
+export function carriedBack(template: string, film: string): string {
   const into = parseHandbook(template);
   const from = parseHandbook(film);
   const had = new Set(into.lessons.map((lesson) => lesson.heading));
   const lessons = [...into.lessons, ...from.lessons.filter((lesson) => !had.has(lesson.heading)).map(({ to: _to, ...lesson }) => ({ ...lesson, status: 'new' as const }))];
-  const base = mine ? from : into;
-  return writtenHandbook({ head: base.head, chapters: base.chapters, lessonsIntro: into.lessonsIntro || from.lessonsIntro, lessons });
+  return writtenHandbook({ head: from.head || into.head, chapters: from.chapters, lessonsIntro: into.lessonsIntro || from.lessonsIntro, lessons });
 }
 
-/** What carrying film's handbook back would change: how many lessons it adds, and whether its other chapters differ. */
+/** What carrying film's handbook back would change: how many lessons it adds, and whether its chapters differ. */
 export function handbookChanges(template: string, film: string): { lessons: number; chapters: boolean } {
   const into = parseHandbook(template);
   const from = parseHandbook(film);

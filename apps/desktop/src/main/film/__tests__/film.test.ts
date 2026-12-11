@@ -176,12 +176,9 @@ describe("the agent's skill", () => {
     expect(told).not.toContain('Decided');
     expect(told.indexOf('<handbook>')).toBeLessThan(told.indexOf('<lessons>'));
     expect(told.indexOf('<lessons>')).toBeLessThan(told.indexOf('<agents-md>'));
-    // The agent only adds lessons; on the person's own template it changes a chapter when they ask.
+    // The agent adds lessons, and changes another chapter where the person asks or the film shows it is wrong.
     expect(told).toContain('Suggested rule:');
-    expect(told).toContain('Change no other chapter unless the person asks you to');
-    await mkdir(join(root, '.oms'), { recursive: true });
-    await writeFile(join(root, '.oms', 'template.json'), JSON.stringify({ from: 'builtin', id: 'kinetic', version: 1 }));
-    expect(await skillWithProject('THE SKILL', root)).toContain("Change no other chapter: the method is the template's maker's");
+    expect(told).toContain('Change another chapter where the person asks');
     const own = await skillWithProject('THE SKILL', root, false);
     expect(own).toContain('<handbook>');
     expect(own).not.toContain('<agents-md>');

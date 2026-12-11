@@ -162,7 +162,7 @@ async function voice(args) {
  * `oms template list | new <template> <folder> | save <folder> --name <name> | update <folder> --note <text> [--files a,b] |
  * pack <template> [--out <file.omt>] | import <file.omt> --yes`:
  * templates (ADR 0047, 0050), built in or in My templates (~/.oms/templates), each film started from its files and its
- * handbook (HANDBOOK.md): the maker's method, the person's House rules and the lessons of the films before it.
+ * handbook (HANDBOOK.md): its method, the person's House rules and the lessons of the films before it.
  */
 async function template(args) {
   const { values, positionals } = parseArgs({ args, options: { name: { type: 'string' }, description: { type: 'string' }, note: { type: 'string' }, files: { type: 'string' }, leave: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean' } }, allowPositionals: true });

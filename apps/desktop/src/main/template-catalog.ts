@@ -151,7 +151,7 @@ async function downloaded(entry: CatalogEntry, get: typeof fetch): Promise<Buffe
 }
 
 /**
- * Downloads catalog template `id` and installs it into My templates, or updates the copy there, keeping its House rules and lessons.
+ * Downloads catalog template `id` and installs it into My templates, or updates the copy there, keeping the chapters the person changed and its lessons.
  * A template asking for a newer Studio than `studio` is refused.
  */
 export async function downloadTemplate(id: unknown, studio: string, library = templateLibrary(), get: typeof fetch = fetch) {

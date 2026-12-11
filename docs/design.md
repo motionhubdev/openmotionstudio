@@ -227,12 +227,13 @@ shortcuts) and the content.
   fifths of the width, as the editor plays a film (on ink, play, its sound, on at first and switched off and on beside
   play, a seek, `mm:ss.cc`), starting by itself and looping (not with reduced motion); its cover stands in while it
   builds, and where it does not build or draw, with why in a line on the picture. A line under the picture says when
-  the example is a film made from the template, or plays without what the template leaves to each film. Under it, for
-  one of My templates, the cover's thumbnail with Use this frame and Choose a picture…. At the right: where it comes
-  from (an eyebrow), its name, summary, its facts in a row (version, length, films, lessons), what it needs, a newer
-  version with Update, then **New film** (or **Use this template**) and Share…. Below, a segmented switch of tabs:
-  Handbook (its chapters in a list on the left, each tagged 作者 or 我, the chosen one set as text on the right with Edit
-  where it is the person's; Lessons a card per lesson, the newest first, its state and whether the agent is given it
+  the example is a film made from the template, or plays without what the template leaves to each film (named by
+  folder). At the right: where it comes from (an eyebrow), its name, summary, its facts in a row (version, length,
+  films, lessons), what it needs, a newer version with Update, then **New film** (or **Use this template**) and
+  Share…, and for one of My templates, Use this frame as the cover and Choose a cover picture… under them. Below, a
+  segmented switch of tabs: Handbook (its chapters in a list on the left, a yellow dot (`--changed`) on each changed
+  since the template's last version, the chosen one set as text on the right with Show changes, its lines removed on
+  a red wash and added on a green one, and Edit; Lessons a card per lesson, a dot on those added or decided since, the newest first, its state and whether the agent is given it
   tagged, and 提升为规则 and 忽略 under each new one), Films (each its cover, name, the version it started from, with Carry back…, Use its cover and
   Open; carrying back opens a cobalt-edged panel above the list naming what it writes, the changed files to tick and the
   film's cover to take, while the stage plays that film), Versions and Files (each with its size, then what each film

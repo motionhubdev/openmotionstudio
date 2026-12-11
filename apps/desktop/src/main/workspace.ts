@@ -766,12 +766,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     const answer = await ask({
       title: mine
         ? t('Update the template “{0}” to version {1}?', { 0: changes.template.name, 1: changes.template.version + 1 })
-        : t('Carry this film’s lessons back to the template “{0}”?', { 0: changes.template.name }),
+        : t('Carry this film back to the template “{0}”?', { 0: changes.template.name }),
       detail: [
         changes.lessons ? t('{0}: {1} new lessons', { 0: HANDBOOK_MD, 1: changes.lessons }) : t('{0}: no new lessons', { 0: HANDBOOK_MD }),
         ...(changes.chapters ? [t('{0}: its chapters, as this film has them', { 0: HANDBOOK_MD })] : []),
         ...files,
-        ...(changes.chaptersKept ? [t('The changes to the handbook’s chapters stay in this film: the template’s method is its maker’s.')] : []),
       ].join('\n'),
       reason: note,
       choices: ['once', 'deny'],
@@ -1402,7 +1401,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         type: 'question',
         title: tr('Update the template'),
         message: tr('Update “{0}” to version {1}?', { 0: entry.name, 1: entry.newer }),
-        detail: `${tr('It replaces the handbook’s chapters by its maker and these files with the new version’s, and keeps your house rules and lessons:')}\n${replaced.slice(0, 20).join('\n')}${replaced.length > 20 ? `\n… (${replaced.length - 20})` : ''}`,
+        detail: [
+          ...(replaced.kept.length ? [tr('The handbook’s chapters you changed stay yours, even where the new version changes them too: {0}.', { 0: replaced.kept.join(', ') })] : []),
+          tr('The other chapters become the new version’s, and every lesson stays. It replaces these files with the new version’s:'),
+          ...replaced.files.slice(0, 20),
+          ...(replaced.files.length > 20 ? [`… (${replaced.files.length - 20})`] : []),
+        ].join('\n'),
         buttons: [tr('Cancel'), tr('Update')],
         defaultId: 1,
         cancelId: 0,
