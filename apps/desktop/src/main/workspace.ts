@@ -1,6 +1,6 @@
 // A project-owned session: its editor view, agent, previews and tasks survive moving between native windows.
 
-import { studioTranslator } from './providers';
+import { studioLanguage, studioTranslator } from './providers';
 import { BrowserWindow, Notification, app, dialog, powerSaveBlocker, shell, type BaseWindow, type IpcMainInvokeEvent, type OpenDialogOptions, type WebContents } from 'electron';
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -67,7 +67,7 @@ import { SERIES_MD, checkUpdate, listTemplates, projectTemplate, saveTemplate, t
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
 import { currentVerification, isLive3d, verifyFilm } from './film/verify';
-import { FILM, buildDir, filmSkill, handoff, skillWithProject, startFilm, watchFilm } from './film/film';
+import { FILM, buildDir, filmSkill, handoff, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
 import { type ExportedSpeech, exportedSpeech, writeRemotionProject } from './film/remotion-export';
 import { motionDetail, motionReel, projectMotions, searchMotions, useMotion, removeMotion } from './motions';
 import { STATE_DIR, projectAt, rememberProject } from './project';
@@ -928,7 +928,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       messages: await conversation(state),
       // save_media keeps what an MCP server linked to, so it is offered only beside their tools.
       // The render job tools only with MCP for Blender's code tool on.
-      call: caller(provider, await skillWithProject(filmSkill(), dir), [...TOOLS.filter((t) => (t.name !== 'save_media' || tools.saveMedia) && (!RENDER_TOOLS.includes(t.name) || tools.render) && (t.name !== 'update_template' || tools.updateTemplate)), ...relayed]),
+      call: caller(provider, (await skillWithProject(filmSkill(), dir)) + replyLanguage(await studioLanguage()), [...TOOLS.filter((t) => (t.name !== 'save_media' || tools.saveMedia) && (!RENDER_TOOLS.includes(t.name) || tools.render) && (t.name !== 'update_template' || tools.updateTemplate)), ...relayed]),
       tools,
       save: (messages) => saveConversation(dir, messages),
       window: contextWindow(provider),
@@ -1078,7 +1078,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const had = agent.thread;
       agent.thread = await session.open({
         thread: agent.thread,
-        skill: async (withProject) => skillWithProject(filmSkill(), dir, withProject),
+        skill: async (withProject) => (await skillWithProject(filmSkill(), dir, withProject)) + replyLanguage(await studioLanguage()),
         studioUrl: state.studioMcp.url,
         relayed: relayedTools.map((t) => ({ server: t.server, tool: t.tool.name })),
         settings,

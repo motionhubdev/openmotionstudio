@@ -82,6 +82,11 @@ export async function unlistedMedia(dir: string): Promise<{ path: string; hash: 
 
 /** Seconds as a clock writes them (1:05, 0:02:30), not numbers a source vouches for. */
 const CLOCK = /\b\d{1,2}:\d{2}(?::\d{2})?\b/g;
+/**
+ * Names that hold digits but say no figure: an @handle (@7998l201), a link, a date (2026-12-10), a version (v1.5, 5.2
+ * after a model's name is still a figure), and an id of letters and digits run together (c_2127, gpt4o).
+ */
+const NOT_FIGURES = [/@\w+/g, /\bhttps?:\/\/\S+/g, /\b[\w-]+(?:\.[\w-]+)*\.(?:com|dev|ai|io|xyz|app|org|net)\b\S*/g, /\b\d{4}-\d{2}-\d{2}\b/g, /\bv\d+(?:\.\d+)*\b/gi, /\b[A-Za-z_]+\d\w*/g, /\b\d+[A-Za-z_]+\d\w*/g];
 const NUMBER = /[$€£¥]?\s?\d+(?:[.,]\d+)*(?:\s?(?:%|[KMB](?![A-Za-z])|万|亿))?/g;
 
 /**
@@ -91,7 +96,7 @@ const NUMBER = /[$€£¥]?\s?\d+(?:[.,]\d+)*(?:\s?(?:%|[KMB](?![A-Za-z])|万|�
 export function numbersIn(texts: string[]): string[] {
   const found = new Set<string>();
   for (const text of texts)
-    for (const match of text.replace(CLOCK, ' ').matchAll(NUMBER)) {
+    for (const match of NOT_FIGURES.reduce((left, pattern) => left.replace(pattern, ' '), text.replace(CLOCK, ' ')).matchAll(NUMBER)) {
       const number = match[0].trim();
       const digits = number.replace(/\D/g, '');
       const marked = /[$€£¥%KMB万亿]/.test(number) || /\d[.,]\d/.test(number);
@@ -125,6 +130,44 @@ export async function reminders(dir: string, film: Pick<FilmInfo, 'scenes'>, tex
       kind: 'reminder',
       severity: 'warning',
       text: `The film shows or says ${numbers.length === 1 ? 'a number' : `${numbers.length} numbers`} (${listed(numbers)}). Check ${numbers.length === 1 ? 'it' : 'each'} against its source.`,
+    });
+  return issues;
+}
+
+/** The smallest file left unused that a check names: a big one weighs on every copy, pack and template of the project. */
+const IDLE_BYTES = 1024 * 1024;
+/** A picture, clip or sound, by its name. */
+const MEDIA_FILE = /\.(png|jpe?g|webp|gif|mp4|mov|webm|mkv|mp3|m4a|wav|ogg|aac)$/i;
+
+/**
+ * Media the film does not use, which weighs on the project: a file of 1 MB or more in media/ no source names (a whole clip
+ * a part was cut from, say), and a picture, clip or sound at the project's root, where nothing belongs but the film's
+ * sources. A series' library (media/brand, media/fonts) is left alone.
+ */
+export async function idleMedia(dir: string): Promise<FilmIssue[]> {
+  const sources = await Promise.all(
+    (await files(dir, '', (name) => NOT_SOURCES.has(name))).filter((path) => SOURCE.test(path)).map((path) => readFile(join(dir, path), 'utf8').catch(() => '')),
+  );
+  const text = sources.join('\n');
+  const named = (path: string) => text.includes(path) || text.includes(posix.basename(path));
+  const media = (await files(dir, 'media', () => false)).filter((path) => MEDIA_FILE.test(path) && !/^media\/(brand|fonts)\//.test(path) && !named(path));
+  const unused: string[] = [];
+  for (const path of media) if ((await stat(join(dir, path))).size >= IDLE_BYTES) unused.push(path);
+  const root = (await readdir(dir, { withFileTypes: true }).catch(() => [])).filter((entry) => entry.isFile() && MEDIA_FILE.test(entry.name)).map((entry) => entry.name);
+  const issues: FilmIssue[] = [];
+  if (unused.length)
+    issues.push({
+      id: `idle-${hash(unused.join('\n'))}`,
+      kind: 'export',
+      severity: 'warning',
+      text: `${listed(unused)} ${unused.length === 1 ? 'is' : 'are'} in media/ but the film does not use ${unused.length === 1 ? 'it' : 'them'}. Remove what is not needed; keep a whole file a part was cut from in .oms/originals/, out of the project's copies.`,
+    });
+  if (root.length)
+    issues.push({
+      id: `loose-${hash(root.join('\n'))}`,
+      kind: 'export',
+      severity: 'warning',
+      text: `${listed(root)} ${root.length === 1 ? 'is' : 'are'} at the project's root. Put a file the film uses in media/, and a scratch file (a contact sheet, a probe) in .oms/scratch/.`,
     });
   return issues;
 }

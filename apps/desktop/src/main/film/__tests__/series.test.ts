@@ -60,3 +60,10 @@ it('warns of a logo drawn from outside media/brand in a series that keeps its lo
   await rm(join(dir, 'media', 'brand'), { recursive: true });
   expect(await seriesIssues(dir)).toEqual([]);
 });
+
+it('tells the agent to reply in the Studio language, the film keeping its own', async () => {
+  const { replyLanguage } = await import('../film');
+  expect(replyLanguage('zh-CN')).toContain('Simplified Chinese');
+  expect(replyLanguage('en')).toContain('in English, even where');
+  expect(replyLanguage('en')).toContain("film's own words");
+});

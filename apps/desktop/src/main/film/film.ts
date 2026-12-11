@@ -86,6 +86,15 @@ export async function skillWithProject(skill: string, dir: string, agentsMd = tr
   );
 }
 
+/**
+ * What an agent replies to the person in: the language they use the Studio in, whatever language the project's files
+ * (SERIES.md, AGENTS.md) are in, which otherwise lead it. The film's own words stay in the film's language.
+ */
+export function replyLanguage(tag: 'en' | 'zh-CN'): string {
+  const name = tag === 'zh-CN' ? 'Simplified Chinese (简体中文)' : 'English';
+  return `\n\n# Language\n\nThe person uses the Studio in ${name}. Write every reply, question, plan and suggestion to them in ${name}, even where the project's files are in another language. The film's own words (its captions, narration and on-screen text) stay in the language the film is in.\n`;
+}
+
 /** The series' method and lessons (templates.ts), at the project's root of an episode, and how much of it an agent is given. */
 export const SERIES_MD = 'SERIES.md';
 const SERIES_MD_BYTES = 12 * 1024;

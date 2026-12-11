@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { confirmReminder, numbersIn, reminders, unlistedMedia } from '../reminders';
+import { confirmReminder, idleMedia, numbersIn, reminders, unlistedMedia } from '../reminders';
 
 let dir: string;
 beforeEach(async () => {
@@ -50,4 +50,30 @@ it('reminds of the numbers said and shown until that list is confirmed, and agai
   expect(await reminders(dir, film('It scored 91.2 on the test'), ['1,240 works'])).toEqual([]);
   expect((await reminders(dir, film('It scored 92.4 on the test'), ['1,240 works'])).map((issue) => issue.kind)).toEqual(['reminder']);
   await expect(confirmReminder(dir, 'overlap-a-b')).rejects.toThrow('No reminder');
+});
+
+it('leaves out the digits of handles, links, dates, versions and ids, which no source vouches for', () => {
+  expect(numbersIn(['@7998l201 made 12 songs', 'awesomebuilders.dev/daily/20261201 on 2026-12-10', 'v1.2 and gpt4o and c_2127625082738708703', 'ACE Step 1.5 XL: 30 s in 1.66 s, 4K, 30M views'])).toEqual([
+    '12',
+    '1.5',
+    '30',
+    '1.66',
+    '4K',
+    '30M',
+  ]);
+});
+
+it('names big media no source uses, and pictures or clips loose at the root', async () => {
+  await mkdir(join(dir, 'media', 'brand'), { recursive: true });
+  await writeFile(join(dir, 'media', 'used.mp4'), Buffer.alloc(2 * 1024 * 1024));
+  await writeFile(join(dir, 'media', 'whole.mp4'), Buffer.alloc(2 * 1024 * 1024));
+  await writeFile(join(dir, 'media', 'small.png'), 'x');
+  await writeFile(join(dir, 'media', 'brand', 'big-logo.png'), Buffer.alloc(2 * 1024 * 1024));
+  await writeFile(join(dir, 'excerpt-review.jpg'), 'x');
+  await writeFile(join(dir, 'film.tsx'), "import clip from './media/used.mp4';\n");
+  const issues = await idleMedia(dir);
+  expect(issues.map((issue) => issue.text)).toEqual([expect.stringMatching(/^media\/whole\.mp4 is in media\//), expect.stringMatching(/^excerpt-review\.jpg is at the project's root/)]);
+  await rm(join(dir, 'media', 'whole.mp4'));
+  await rm(join(dir, 'excerpt-review.jpg'));
+  expect(await idleMedia(dir)).toEqual([]);
 });
