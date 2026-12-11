@@ -33,7 +33,7 @@ import { type AppServer, type Place, CodexAdapter, codexModels, signInCodex, sig
 import { HANDOVER_MS, type StudioMcp, startStudioMcp } from './agent/studio-mcp';
 import type { CallToolResult } from '@modelcontextprotocol/client';
 import { BLENDER, CODE_TOOL, blenderBinding } from './blender';
-import { type McpTool, type McpUser, mcpOutcome, mcpServers, modelTools, saveLink, useMcpTool } from './mcp';
+import { type McpTool, type McpUser, mcpOutcome, mcpServers, modelTools, remember, saveLink, useMcpTool } from './mcp';
 import { RENDER_TOOLS, RenderJobs, STATUS_WAIT_MS, renderApproval, takeBlenderExample } from './blender-render';
 import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
@@ -1162,6 +1162,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         relayed: relayedTools.map((t) => ({ server: t.server, tool: t.tool.name })),
         settings,
         emit,
+        generated: (path) => remember({ links: state.mcpLinks }, path),
         handoff: handoffFor(state, earlier),
       });
       await saveAgent(dir, agent);

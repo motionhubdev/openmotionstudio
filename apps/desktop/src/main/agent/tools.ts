@@ -192,11 +192,11 @@ export const TOOLS: Tool[] = [
   {
     name: 'save_media',
     description:
-      "Keeps a picture, clip or sound in the project's media/ and says how to draw or play it: a link one of the person's MCP servers answered with (a generated image or video), or a work's own file found elsewhere (an author's video, its cover), which the person is first shown with its source and size and says yes to. Use it, not a download command, for every file the film uses. Give a work's source, author and title, and its credit goes into media/credits.json. For a long clip or sound give from and seconds: only that part, with its sound, comes into media/; the whole file is kept in .oms/originals/. A file a server sent whole is kept without it.",
+      "Keeps a picture, clip or sound in the project's media/ and says how to draw or play it: a link one of the person's MCP servers answered with (a generated image or video), a picture your own image generation made (by the path it was saved at: keep it this way, never with a copy command, and never made smaller), or a work's own file found elsewhere (an author's video, its cover), which the person is first shown with its source and size and says yes to. Use it, not a download command, for every file the film uses. Give a work's source, author and title, and its credit goes into media/credits.json. For a long clip or sound give from and seconds: only that part, with its sound, comes into media/; the whole file is kept in .oms/originals/. A file a server sent whole is kept without it.",
     input_schema: {
       type: 'object',
       properties: {
-        url: { type: 'string', description: 'The https link to the file itself, exactly as found.' },
+        url: { type: 'string', description: 'The https link to the file itself, exactly as found, or the path a picture you generated was saved at.' },
         name: { type: 'string', description: 'Its file name in media/, lower case with hyphens, as hero-shot.' },
         source: { type: 'string', description: "The page that shows the work, as the author's post: needed for a link no MCP server gave." },
         author: { type: 'string', description: 'Whose work it is, as @handle or name.' },

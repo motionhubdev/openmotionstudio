@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -171,6 +171,29 @@ describe('a call, as every agent makes it', () => {
     await expect(saveLink({ dir, links }, { url: 'https://cdn.fal.media/page.html', name: 'page' }, { get })).rejects.toThrow('nothing was saved');
     expect(get.mock.calls.every(([, init]) => !(init as RequestInit | undefined)?.headers)).toBe(true);
     await expect(readFile(join(dir, 'media', 'credits.json'))).rejects.toThrow();
+  });
+
+  it("keeps a picture the agent's own image generation saved, by its path, and no other file on this computer", async () => {
+    const codex = await mkdtemp(join(tmpdir(), 'oms-generated-'));
+    const picture = join(codex, 'exec-1.png');
+    const notes = join(codex, 'notes.txt');
+    const gone = join(codex, 'exec-2.png');
+    await writeFile(picture, Buffer.from(png, 'base64'));
+    await writeFile(notes, 'not a picture');
+    const links = new Set([picture, notes, gone]);
+    const get = vi.fn(async () => new Response(''));
+    await expect(saveLink({ dir, links }, { url: join(codex, 'other.png'), name: 'kite' }, { get })).rejects.toThrow('only when it is a picture your image generation made');
+    const saved = await saveLink({ dir, links }, { url: picture, name: 'kite' }, { get });
+    expect(saved[0]).toContain('media/kite.png');
+    expect((await readFile(join(dir, 'media', 'kite.png'))).equals(Buffer.from(png, 'base64'))).toBe(true);
+    // The original stays where the agent saved it, and a second keep never writes over the first.
+    expect((await readFile(picture)).length).toBeGreaterThan(0);
+    await expect(saveLink({ dir, links }, { url: picture, name: 'kite' }, { get })).rejects.toThrow('there already');
+    await expect(saveLink({ dir, links }, { url: notes, name: 'notes' }, { get })).rejects.toThrow('not a picture');
+    await expect(saveLink({ dir, links }, { url: gone, name: 'gone' }, { get })).rejects.toThrow('not there any more');
+    expect(get).not.toHaveBeenCalled();
+    await expect(readFile(join(dir, 'media', 'credits.json'))).rejects.toThrow();
+    await rm(codex, { recursive: true, force: true });
   });
 
   it("fetches a work's file found elsewhere only once the person, shown its source and size, says yes, and credits it", async () => {

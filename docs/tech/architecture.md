@@ -594,7 +594,8 @@ src/main/agent/
   asking, `--permission-mode default` with `--permission-prompt-tool`, and `--session-id` or `--resume`. Codex starts
   `app-server` with `-c` overrides (`ISOLATION` in `codex.ts`) that switch off the person's hooks, `notify` program,
   memories, the list of their skills in the model's context, apps and plugins, and hold web search at Codex's default
-  (`cached`); the Studio sends `initialize`, then `thread/start` or `thread/resume` with the skill as its
+  (`cached`), leaving its image generation on (a picture it makes is a `generate_image` step showing it, and its saved
+  path is remembered for `save_media`, [MCP servers](mcp-servers.md)); the Studio sends `initialize`, then `thread/start` or `thread/resume` with the skill as its
   instructions (Codex reads the project's `AGENTS.md` itself, so the Studio does not give it), its workspace sandbox and
   the Studio's loopback paths in session configuration overrides. Each child
   agent bypasses proxies for loopback (`NO_PROXY` and `no_proxy`), preserving the person's remote proxy settings.

@@ -879,6 +879,7 @@ export const zh: Record<string, string> = {
   "Running {0}": "执行 {0}",
   "Searching for {0}": "搜索 {0}",
   "Searching the web": "正在搜索网页",
+  "Generating a picture": "正在生成图片",
   "Listing files": "正在列出文件",
   "Checking the film": "正在检查视频",
   "Voicing {0} of {1} lines": "正在生成配音：{0}/{1} 句",
