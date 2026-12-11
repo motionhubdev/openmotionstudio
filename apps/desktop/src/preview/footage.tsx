@@ -12,7 +12,8 @@
 //
 // Each page the film plays in holds the whole of each clip in memory (the web player downloads every clip before it
 // plays), so a clip is cut to the seconds the film needs. A clip plays muted: its own sound is not the film's. It is shown from `startAt` seconds of its sequence, its source
-// from `trimBefore` seconds at `playbackRate`, and its last frame holds once the source has ended.
+// from `trimBefore` seconds at `playbackRate`, and its last frame holds once the source has ended; with `loop` it runs
+// from `trimBefore` again each time it ends.
 
 import { useTime } from '@motionhub/runtime';
 import { type CSSProperties, createContext, useContext, useLayoutEffect, useRef } from 'react';
@@ -23,6 +24,7 @@ export interface FootageProps {
   startAt?: number;
   trimBefore?: number;
   playbackRate?: number;
+  loop?: boolean;
   objectFit?: 'cover' | 'contain' | 'fill';
   style?: CSSProperties;
 }
@@ -46,13 +48,17 @@ const SEEK_TIMEOUT = 10000;
 
 /**
  * The time in the clip's source shown at `t` seconds of its sequence: null before `startAt`; from there `trimBefore` on,
- * at `playbackRate`; held just before the end once the source has ended, where a browser still shows its last frame.
+ * at `playbackRate`; held just before the end once the source has ended, where a browser still shows its last frame, or
+ * with `loop`, from `trimBefore` again.
  */
-export function footageTime(t: number, props: Pick<FootageProps, 'startAt' | 'trimBefore' | 'playbackRate'>, duration?: number): number | null {
-  const { startAt = 0, trimBefore = 0, playbackRate = 1 } = props;
+export function footageTime(t: number, props: Pick<FootageProps, 'startAt' | 'trimBefore' | 'playbackRate' | 'loop'>, duration?: number): number | null {
+  const { startAt = 0, trimBefore = 0, playbackRate = 1, loop = false } = props;
   if (t < startAt) return null;
   const at = trimBefore + (t - startAt) * playbackRate;
-  return duration !== undefined && Number.isFinite(duration) ? Math.max(0, Math.min(at, duration - 0.001)) : at;
+  if (duration === undefined || !Number.isFinite(duration)) return at;
+  const span = duration - trimBefore;
+  if (loop && span > 0.001 && at >= duration) return trimBefore + ((at - trimBefore) % span);
+  return Math.max(0, Math.min(at, duration - 0.001));
 }
 
 /** What a still is waiting for: each clip moving to its frame. */
@@ -245,19 +251,19 @@ async function open(video: HTMLVideoElement, url: string): Promise<void> {
   await loaded(video);
 }
 
-export function Footage({ src, startAt = 0, trimBefore = 0, playbackRate = 1, objectFit = 'cover', style }: FootageProps) {
+export function Footage({ src, startAt = 0, trimBefore = 0, playbackRate = 1, loop = false, objectFit = 'cover', style }: FootageProps) {
   const t = useTime();
   const clock = useContext(FootageClockContext);
   const visible = t >= startAt;
   const box: CSSProperties = { width: '100%', height: '100%', display: 'block', visibility: visible ? 'visible' : 'hidden', ...style };
   return clock === 'still' ? (
-    <StillFootage src={src} t={t} props={{ startAt, trimBefore, playbackRate }} style={{ objectFit, ...box }} />
+    <StillFootage src={src} t={t} props={{ startAt, trimBefore, playbackRate, loop }} style={{ objectFit, ...box }} />
   ) : (
-    <PlayingFootage src={src} t={t} props={{ startAt, trimBefore, playbackRate }} playing={clock.playing} style={{ objectFit, ...box }} />
+    <PlayingFootage src={src} t={t} props={{ startAt, trimBefore, playbackRate, loop }} playing={clock.playing} style={{ objectFit, ...box }} />
   );
 }
 
-type Timing = Required<Pick<FootageProps, 'startAt' | 'trimBefore' | 'playbackRate'>>;
+type Timing = Required<Pick<FootageProps, 'startAt' | 'trimBefore' | 'playbackRate' | 'loop'>>;
 
 /**
  * Each clip's last move, so the next starts only once it is done: two at once would each take the other's frame for
@@ -279,7 +285,7 @@ const after = (video: HTMLVideoElement, move: () => Promise<void>): Promise<void
 function StillFootage({ src, t, props, style }: { src: string; t: number; props: Timing; style: CSSProperties }) {
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const { startAt, trimBefore, playbackRate } = props;
+  const { startAt, trimBefore, playbackRate, loop } = props;
   // After each commit, before the still that asked for it is drawn.
   useLayoutEffect(() => {
     const clip = video.current;
@@ -287,7 +293,7 @@ function StillFootage({ src, t, props, style }: { src: string; t: number; props:
     if (!clip || !picture) return;
     const job = after(clip, async () => {
       await open(clip, await playable(src));
-      const time = footageTime(t, { startAt, trimBefore, playbackRate }, clip.duration);
+      const time = footageTime(t, { startAt, trimBefore, playbackRate, loop }, clip.duration);
       if (time === null) return;
       const opening = openingFrame(clip);
       await seek(clip, time);
@@ -295,7 +301,7 @@ function StillFootage({ src, t, props, style }: { src: string; t: number; props:
     });
     waitFor(job);
     job.catch((error: unknown) => fail(src, error));
-  }, [src, t, startAt, trimBefore, playbackRate]);
+  }, [src, t, startAt, trimBefore, playbackRate, loop]);
   return (
     <>
       <video ref={video} muted playsInline preload="auto" style={{ display: 'none' }} />
@@ -313,7 +319,7 @@ function StillFootage({ src, t, props, style }: { src: string; t: number; props:
 function PlayingFootage({ src, t, props, playing, style }: { src: string; t: number; props: Timing; playing: boolean; style: CSSProperties }) {
   const ref = useRef<HTMLVideoElement>(null);
   const newest = useRef(0);
-  const { startAt, trimBefore, playbackRate } = props;
+  const { startAt, trimBefore, playbackRate, loop } = props;
   useLayoutEffect(() => {
     const video = ref.current;
     if (!video) return;
@@ -322,8 +328,9 @@ function PlayingFootage({ src, t, props, playing, style }: { src: string; t: num
       if (move !== newest.current) return;
       await open(video, await playable(src));
       if (move !== newest.current) return;
-      const time = footageTime(t, { startAt, trimBefore, playbackRate }, video.duration);
-      // A rate slower than a browser plays (Chrome refuses below 1/16) holds the clip on its frame instead.
+      const time = footageTime(t, { startAt, trimBefore, playbackRate, loop }, video.duration);
+      // A rate slower than a browser plays (Chrome refuses below 1/16) holds the clip on its frame instead. A looping clip
+      // that reaches its end pauses there, and the next move puts it back on the clock at its start.
       if (playing && time !== null && time < video.duration - 0.001 && playbackRate >= MIN_RATE) {
         video.playbackRate = playbackRate;
         if (Math.abs(video.currentTime - time) > DRIFT) video.currentTime = time;
@@ -336,6 +343,6 @@ function PlayingFootage({ src, t, props, playing, style }: { src: string; t: num
       if (time !== null) await seek(video, time).catch(() => {});
     });
     job.catch((error: unknown) => fail(src, error));
-  }, [src, t, startAt, trimBefore, playbackRate, playing]);
+  }, [src, t, startAt, trimBefore, playbackRate, loop, playing]);
   return <video ref={ref} muted playsInline preload="auto" style={style} />;
 }

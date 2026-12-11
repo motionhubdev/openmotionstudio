@@ -29,7 +29,7 @@ import { type ComponentType, useEffect, useMemo, useRef, useState } from 'react'
 import * as jsxRuntime from 'react/jsx-runtime';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { filmConsoleError, type FilmInfo, type FromPreview, type ToPreview } from '../shared/preview';
+import { filmConsoleError, type FilmInfo, type FromPreview, saidText, type ToPreview } from '../shared/preview';
 import { Footage, FootageClockContext, type FootageClock, footageLoading, footageSettled } from './footage';
 import { FilmAudio } from './sound';
 
@@ -133,7 +133,7 @@ async function spoken(): Promise<Spoken | null> {
 /**
  * What the film is: its size and rate from `export const film`, and its length and scenes from the <Film> it draws. Learning
  * them takes one render, off the page, at its start, and one more when it has a narration: a line's speech is used only while
- * the line still says its words, in the film's voice, and the runtime times the voiced lines by it.
+ * the line still says its words (saidText), in the film's voice, and the runtime times the voiced lines by it.
  */
 function info(module: FilmModule, narration: Spoken | null = null): FilmInfo {
   const film = module.film ?? {};
@@ -152,7 +152,7 @@ function info(module: FilmModule, narration: Spoken | null = null): FilmInfo {
   if (narration && unvoiced.voice && narration.voice === unvoiced.voice) {
     for (const line of unvoiced.scenes.flatMap((scene) => scene.lines)) {
       const clip = narration.lines[line.id];
-      if (!clip || clip.text !== line.text || clip.voice !== unvoiced.voice) continue;
+      if (!clip || clip.text !== saidText(line) || clip.voice !== unvoiced.voice) continue;
       speech[line.id] = { seconds: clip.seconds, words: clip.words };
       keys[line.id] = clip.key;
     }

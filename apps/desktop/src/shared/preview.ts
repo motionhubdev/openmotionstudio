@@ -25,6 +25,13 @@ export interface FilmInfo {
   speech: Record<string, { seconds: number; words: { text: string; start: number; end: number }[] }>;
 }
 
+/**
+ * What a line says, as its clip keeps it: its caption, or where <Say> or <Pause> make it said otherwise (the runtime's
+ * `speech`), its stretches as said with each pause as `[pause 0.3s]`. A clip is used only while its line still says this.
+ */
+export const saidText = (line: Pick<FilmLine, 'text' | 'speech'>): string =>
+  line.speech ? line.speech.map((part) => ('pause' in part ? `[pause ${part.pause}s]` : part.text)).join(' ') : line.text;
+
 /** A voiced line's clip (voice/<key>.mp3), from `at` to `until` in the film's seconds. */
 export interface SpokenLine {
   line: string;
@@ -49,6 +56,8 @@ export interface SceneInfo {
   /** Seconds into the film. */
   start: number;
   duration: number;
+  /** A scene with no duration, as long as its lines take to say (the runtime's `fitted`). */
+  fitted?: true;
   layers: LayerBox[];
   /** What it says, each line with when it is said, in the film's seconds. */
   lines: FilmLine[];

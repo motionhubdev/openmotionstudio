@@ -11,8 +11,8 @@ importers:
   apps/cli:
     dependencies:
       '@motionhub/cli':
-        specifier: 0.8.1
-        version: 0.8.1
+        specifier: 0.18.0
+        version: 0.18.0
       '@puppeteer/browsers':
         specifier: 3.2.7
         version: 3.2.7
@@ -36,8 +36,8 @@ importers:
         specifier: 2.4.0
         version: 2.4.0
       '@motionhub/cli':
-        specifier: 0.8.1
-        version: 0.8.1
+        specifier: 0.18.0
+        version: 0.18.0
       '@puppeteer/browsers':
         specifier: 3.2.7
         version: 3.2.7
@@ -61,8 +61,8 @@ importers:
         specifier: 5.3.0
         version: 5.3.0
       '@motionhub/runtime':
-        specifier: 0.12.0
-        version: 0.12.0(react@19.3.1)
+        specifier: 0.14.0
+        version: 0.14.0(react@19.3.1)
       '@types/node':
         specifier: 22.20.5
         version: 22.20.5
@@ -444,13 +444,13 @@ packages:
     resolution: {integrity: sha512-z8QBKqdfXLPzkLQuG4xp8hrVEMm1PZ1IgxMN2sMbJiFiAKOWXnAzogXn2W4aqIBlP1ea6U5yiqVquvUNM1Cj6Q==}
     engines: {node: '>=20'}
 
-  '@motionhub/cli@0.8.1':
-    resolution: {integrity: sha512-dzuw3BKlLmfvEXVmnH81F40sNCapXwP4riIDgmbps5ZcHt6cfkyz0e0In5OjpFRrb0S0/kByAbE6CYTDMwDy9w==}
+  '@motionhub/cli@0.18.0':
+    resolution: {integrity: sha512-fX+NfYLELLk3MXQeNApbobUyJp5P9LJxXbSa485Jyk1qxqSuAEnhEOn2QZpltItHrgbOy6s7Ltt9t3unVVBkIw==}
     engines: {node: '>=20'}
     hasBin: true
 
-  '@motionhub/runtime@0.12.0':
-    resolution: {integrity: sha512-LlQ7xjb5/8GsdZgfbeElgaUHMuKOhvqq17ymDtg5nEE3yhE0v4RmYjbq9J8Z/CGLsaFrwCjDvGIDSpwsg+neWA==}
+  '@motionhub/runtime@0.14.0':
+    resolution: {integrity: sha512-oeFG7CEfqfBptDZdwqIzPED90utmRC43Sl5JVHEp+c74OlKpmO8anYiBsvuEWi6yebMKX99kzQZaeASLiCAC6A==}
     hasBin: true
     peerDependencies:
       react: '>=18'
@@ -2389,9 +2389,9 @@ snapshots:
     dependencies:
       zod: 4.6.7
 
-  '@motionhub/cli@0.8.1': {}
+  '@motionhub/cli@0.18.0': {}
 
-  '@motionhub/runtime@0.12.0(react@19.3.1)':
+  '@motionhub/runtime@0.14.0(react@19.3.1)':
     dependencies:
       react: 19.3.1
 

@@ -58,6 +58,27 @@ describe('voicing a film', () => {
     expect(files).not.toContain(`${clipKey('openai:nova', undefined, 'If you push it.')}.mp3`);
   });
 
+  it('speaks a line said otherwise than captioned a stretch at a time, its pauses silence, into one clip', async () => {
+    const project = join(dir, 'p3');
+    const speech = vi.fn(async (_setup, _voice, text: string) => ({ audio: tone, words: [{ text: text.split(' ')[0]!, start: 0, end: 0.3 }] }));
+    const setupFor = vi.fn(async () => ({ kind: 'openai' as const, key: 'sk' }));
+    const said = [{ text: 'Thursday:' }, { pause: 0.4 }, { text: 'Mini Max M four.' }];
+    const lines = [{ id: 'l0', text: 'Thursday: MiniMax M4.', speech: said, start: 0, end: 2 }];
+    const voiced = { voice: 'openai:nova', scenes: [{ id: 'a', start: 0, duration: 4, layers: [], lines }] };
+
+    expect(await voiceFilm(project, voiced, setupFor, ffmpeg, undefined, speech)).toMatchObject({ spoken: 1, characters: 25 });
+    expect(speech.mock.calls.map((call) => call[2])).toEqual(['Thursday:', 'Mini Max M four.']);
+    const key = clipKey('openai:nova', undefined, 'Thursday: [pause 0.4s] Mini Max M four.');
+    expect((await readNarration(project))!.lines).toEqual({ l0: key });
+    const clip = JSON.parse(await readFile(join(project, 'voice', `${key}.json`), 'utf8'));
+    expect(clip.text).toBe('Thursday: [pause 0.4s] Mini Max M four.');
+    // The second stretch starts after the first's half second and the pause.
+    expect(clip.words[0]).toMatchObject({ text: 'Thursday:', start: 0 });
+    expect(clip.words[1].start).toBeGreaterThan(0.85);
+    expect(clip.seconds).toBeGreaterThan(1.3);
+    expect((await readdir(join(project, 'voice'))).sort()).toEqual([`${key}.json`, `${key}.mp3`, 'lines.json']);
+  });
+
   it('needs a voice the Studio speaks through, and lines to speak', async () => {
     const setupFor = vi.fn();
     await expect(voiceFilm(join(dir, 'p2'), film(['x'], null), setupFor, ffmpeg)).rejects.toThrow('names no voice');

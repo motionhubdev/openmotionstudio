@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-08
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-11
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -272,7 +272,7 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   lists every sound and fails on a file the project does not have. The timeline draws each sound on a Sound row
   (overlapping ones on rows of their own), its waveform read once by ffmpeg (50 peaks a second, kept in
   `.oms/peaks/`) and drawn on a decibel scale through its volume and fades. A Remotion project exported from
-  the Studio plays the sounds through `@motionhub/remotion` 0.8's `<FilmAudio>` in its `Root.tsx`, on runtime 0.12, each
+  the Studio plays the sounds through `@motionhub/remotion` 0.8's `<FilmAudio>` in its `Root.tsx`, on runtime 0.14, each
   file copied into its `public/` under its path in the film. A narrated film's speech (each voiced line's length, words
   and clip) is its `src/voice.json`, given to the provider and the film, so Remotion times the lines as the Studio does,
   plays the clips from `public/voice/` and ducks under them; rendered by Remotion, its sound matches the Studio's own
@@ -316,8 +316,10 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   [ADR 0012](../adr/0012-a-narration-speaks-through-the-persons-own-voice-provider.md)): `<Film voice="provider:name">`
   names the voice; the person sets the providers up in Models (`settings.json` `voices`, keys sealed in `keys.json` as
   `voice:<kind>`). Voicing is asked for, by the stage's Voice or the agent's `voice_lines`: each line with words is
-  spoken once per voice, model and words into `voice/<key>.mp3` (levelled to −16 LUFS) with `voice/<key>.json` (its
-  words' times), and `voice/lines.json` says which clip each line is; clips no line uses are removed, and only names the
+  spoken once per voice, model and what it says into `voice/<key>.mp3` (levelled to −16 LUFS) with `voice/<key>.json` (its
+  words' times). A line said otherwise than captioned (`<Say>`, `<Pause>`, `<Film say>`: the runtime's `speech`) is
+  spoken a stretch at a time and joined into one clip, each pause silence between, so every provider pauses alike; a
+  clip keeps what its line says (`saidText`), and `voice/lines.json` says which clip each line is; clips no line uses are removed, and only names the
   Studio gave. The preview core reads `voice/` and gives the runtime each line's speech whose words and voice still
   match, so a voiced line lasts as long as its speech and `<Film captions="words">` lights each word; the preview plays
   the clips with the sounds, and the export mixes them, ducking every `<Sound duck>` under them (attack 0.12 s,
@@ -351,8 +353,8 @@ Two ways out, both from the top bar's Export: an MP4 (above), and, from the menu
   it was exported, from the build on screen, and `filmMetadata` names any the film has added, taken out or moved since.
 - **What the film loads holds the render**: `@motionhub/remotion` 0.8's `<MotionProvider>` gives the film an `assets` of
   its own and holds Remotion's render (`delayRender`) while a `useAsset` load runs, and cancels it with a failed load's
-  error, so Remotion photographs no frame without its model either. It needs runtime 0.12, the version the Studio draws
-  with, which the export pins.
+  error, so Remotion photographs no frame without its model either. It needs runtime 0.12 or later; the export pins
+  0.14, the version the Studio draws with.
 - **Nothing is run**: the person runs npm and Remotion themselves. Remotion's licence is theirs and Remotion's; the
   README says so.
 

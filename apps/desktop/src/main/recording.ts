@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { FilmInfo } from '../shared/preview';
+import { type FilmInfo, saidText } from '../shared/preview';
 import { mediaSeconds } from './film/mix';
 import { type Clip, type Narration, VOICE_DIR, clipKey, keepNarration, normalised } from './narration';
 import type { PluginHost } from './plugins/bridge';
@@ -312,18 +312,20 @@ export async function voiceRecording(
   const folder = join(dir, VOICE_DIR);
   await mkdir(folder, { recursive: true });
   const narration: Narration = { voice: film.voice, lines: {} };
+  // A take reads each line as it is captioned; its clip keeps what the line says, which the preview matches it by.
+  const said = new Map(lines.map((line) => [line.id, saidText(line)]));
   let total = 0;
   for (const [i, fit] of fits.entries()) {
     onStep(`Cutting line ${i + 1} of ${fits.length}`);
     const from = Math.max(i ? (fits[i - 1]!.end + fit.start) / 2 : 0, fit.start - 0.12);
     const to = Math.min(i < fits.length - 1 ? (fit.end + fits[i + 1]!.start) / 2 : Infinity, fit.end + 0.2);
-    const key = clipKey(film.voice, `take:${hash.slice(0, 16)}`, fit.text);
+    const key = clipKey(film.voice, `take:${hash.slice(0, 16)}`, said.get(fit.id)!);
     narration.lines[fit.id] = key;
     await normalised(ffmpeg, file, join(folder, `${key}.partial.mp3`), [from, to]);
     await rename(join(folder, `${key}.partial.mp3`), join(folder, `${key}.mp3`));
     const seconds = await mediaSeconds(ffmpeg, join(folder, `${key}.mp3`));
     const clip: Clip = {
-      text: fit.text,
+      text: said.get(fit.id)!,
       voice: film.voice,
       seconds,
       words: fit.words.map((w) => ({ text: w.text, start: round(Math.max(0, w.start - from)), end: round(Math.min(seconds, w.end - from)) })),

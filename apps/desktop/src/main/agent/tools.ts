@@ -617,8 +617,8 @@ function misreadNote(misread: VoicedFilm['misread']): string {
 function outlineLine(scene: SceneInfo): string {
   const seconds = (s: number) => `${Math.round(s * 100) / 100}`;
   const layers = scene.layers.map((l) => `${l.id} (${l.x},${l.y} ${l.w}×${l.h})`).join(', ') || 'no layers';
-  const lines = scene.lines.map((l) => `"${l.text}" (${seconds(l.start)}–${seconds(l.end)} s${l.voiced ? ', voiced' : ''})`).join(' ');
-  return `- ${scene.id}, ${seconds(scene.start)} to ${seconds(scene.start + scene.duration)} s: ${layers}${lines ? `; says ${lines}` : ''}`;
+  const lines = scene.lines.map((l) => `"${l.text}" (${seconds(l.start)}–${seconds(l.end)} s${l.voiced ? ', voiced' : l.estimated ? ', estimated' : ''})`).join(' ');
+  return `- ${scene.id}, ${seconds(scene.start)} to ${seconds(scene.start + scene.duration)} s${scene.fitted ? ' (fitted to its lines)' : ''}: ${layers}${lines ? `; says ${lines}` : ''}`;
 }
 
 /** What `check` says of the narration: lines not yet spoken in the film's voice, and speech cut short by what follows. */

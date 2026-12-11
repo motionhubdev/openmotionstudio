@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-11 — The Studio draws with @motionhub/runtime 0.14: lines said otherwise than captioned, scenes as long as their lines
+
+- **What:** The Studio and `oms` draw with `@motionhub/runtime` 0.14.0 and read motionhub with `@motionhub/cli` 0.18.0; a Remotion export pins `@motionhub/remotion` 0.8.1 and runtime 0.14.0. A film may write how a line is said apart from how it is captioned (`<Say as>`, `<Pause s>`, `<Film say>`): voicing speaks what is said, a stretch at a time with each pause as silence, into one clip per line. A scene with no `duration` lasts as long as its lines take to say, and `check` marks it fitted and its unvoiced lines estimated. `<Video loop>` runs a clip from `trimBefore` again each time it ends.
+- **Why:** The runtime added these to the film's format, and the Studio is its engine: without this a `<Say>` would be spoken as captioned and a looping clip would hold its last frame.
+- **Breaking:** None. A line without `<Say>` or `<Pause>` keeps its clip, so nothing voiced before is spoken or paid for again.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/narration.ts`, `apps/desktop/src/shared/preview.ts` (`saidText`), `apps/desktop/src/preview/footage.tsx`, `apps/cli/skills/oms/film-format.md`
+
 ## 2026-12-10 — A tagged `oms` version is published without waiting for approval
 
 - **What:** A tag `oms-v<version>` now publishes the tested tarball on npm with `npm publish` by trusted publishing, with provenance, instead of staging it for `npm stage approve`. A prerelease version goes to the dist-tag `next`.

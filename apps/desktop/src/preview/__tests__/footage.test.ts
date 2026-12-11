@@ -19,6 +19,13 @@ describe('footageTime', () => {
     expect(footageTime(5.5, {}, 6)).toBe(5.5);
   });
 
+  it('with loop, runs from trimBefore again each time the source ends', () => {
+    expect(footageTime(7, { loop: true }, 6)).toBeCloseTo(1, 6);
+    expect(footageTime(5, { trimBefore: 2, loop: true }, 6)).toBeCloseTo(3, 6);
+    expect(footageTime(9, { trimBefore: 2, loop: true }, 6)).toBeCloseTo(3, 6);
+    expect(footageTime(3, { trimBefore: 2, loop: true }, 6)).toBe(5);
+  });
+
   it('ignores a length the browser does not know yet', () => {
     expect(footageTime(9, {}, Number.NaN)).toBe(9);
     expect(footageTime(9, {}, Number.POSITIVE_INFINITY)).toBe(9);

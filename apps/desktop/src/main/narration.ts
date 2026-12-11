@@ -2,10 +2,10 @@
 // project's voice/ so git keeps it with the film and the same words are never paid for twice.
 //
 //   voice/<key>.mp3     a line's speech, brought to -16 LUFS
-//   voice/<key>.json    its words, voice, length and words' times: {text, voice, seconds, words}
+//   voice/<key>.json    what it says, voice, length and words' times: {text, voice, seconds, words} (text: saidText)
 //   voice/lines.json    which clip each line of the film is: {voice, lines: {[line id]: key}}
 //
-// A clip's key is a hash of the voice, the model and the words, so a changed line is spoken again and an unchanged one
+// A clip's key is a hash of the voice, the model and what the line says (its words, or its <Say> and <Pause>), so a changed line is spoken again and an unchanged one
 // is kept. Voicing removes the clips no line uses any more, and nothing else: only names the Studio gave.
 
 import { execFile } from 'node:child_process';
@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { VoicedFilm } from '../shared/api';
-import type { FilmInfo } from '../shared/preview';
+import { type FilmInfo, saidText } from '../shared/preview';
 import { mediaSeconds } from './film/mix';
 import { voicePlugin, voicePlugins } from './plugins/registry';
 import { type Speech, type VoiceSetup, type Word, speak } from './voice';
@@ -53,13 +53,29 @@ export function voiceOf(voice: string | null): { kind: string; name: string } {
 export const clipKey = (voice: string, model: string | undefined, text: string): string =>
   createHash('sha256').update(`${voice}\n${model ?? ''}\n${text}`).digest('hex').slice(0, 16);
 
-/** A clip's speech brought to -16 LUFS (true peak -1.5 dBTP), as MP3 at 48 kHz: the whole of `from`, or `span` of it in seconds. */
-export function normalised(ffmpeg: string, from: string, to: string, span?: [number, number]): Promise<void> {
+/**
+ * A clip's speech brought to -16 LUFS (true peak -1.5 dBTP), as MP3 at 48 kHz: the whole of `from`, or `span` of it in seconds.
+ * `from` may be pieces in order, each a file or seconds of silence, joined into one clip and levelled as one.
+ */
+export function normalised(ffmpeg: string, from: string | (string | number)[], to: string, span?: [number, number]): Promise<void> {
   const cut = span ? ['-ss', span[0].toFixed(3), '-to', span[1].toFixed(3)] : [];
+  const level = 'loudnorm=I=-16:TP=-1.5:LRA=11';
+  let input = ['-i', from as string, '-vn', '-af', level];
+  if (Array.isArray(from)) {
+    const files = from.filter((piece): piece is string => typeof piece === 'string');
+    let file = 0;
+    const pieces = from.map((piece, i) =>
+      typeof piece === 'string'
+        ? `[${file++}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=mono[p${i}]`
+        : `anullsrc=r=48000:cl=mono,atrim=duration=${piece.toFixed(3)},aformat=sample_fmts=fltp[p${i}]`,
+    );
+    const graph = `${pieces.join(';')};${from.map((_, i) => `[p${i}]`).join('')}concat=n=${from.length}:v=0:a=1,${level}[out]`;
+    input = [...files.flatMap((f) => ['-i', f]), '-filter_complex', graph, '-map', '[out]'];
+  }
   return new Promise((done, fail) =>
     execFile(
       ffmpeg,
-      ['-y', '-hide_banner', '-loglevel', 'error', ...cut, '-i', from, '-vn', '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11', '-ar', '48000', '-c:a', 'libmp3lame', '-b:a', '128k', to],
+      ['-y', '-hide_banner', '-loglevel', 'error', ...cut, ...input, '-ar', '48000', '-c:a', 'libmp3lame', '-b:a', '128k', to],
       { timeout: 120_000, windowsHide: true },
       (error, _out, stderr) => (error ? fail(new Error(`The speech could not be levelled: ${String(stderr).trim().split('\n').pop()}`)) : done()),
     ),
@@ -98,27 +114,44 @@ export async function voiceFilm(
   const narration: Narration = { voice: film.voice!, lines: {} };
   const outcome: VoicedFilm = { spoken: 0, kept: 0, characters: 0, seconds: 0, misread: [] };
   for (const [i, line] of lines.entries()) {
-    const key = clipKey(film.voice!, setup.model, line.text);
+    const said = saidText(line);
+    const key = clipKey(film.voice!, setup.model, said);
     narration.lines[line.id] = key;
     if (kept.has(`${key}.mp3`) && kept.has(`${key}.json`)) {
       outcome.kept++;
     } else {
-      const spoken = await speech(setup, name, line.text);
-      // Written whole, then moved into place: a clip there is always a whole one.
-      const raw = join(folder, `${key}.raw.mp3`);
-      await writeFile(raw, spoken.audio);
+      // A line said otherwise than it is captioned (<Say>, <Pause>) is spoken a stretch at a time, its pauses silence
+      // between them, so every provider pauses alike; the stretches are joined into one clip.
+      const parts = line.speech ?? [{ text: line.text }];
+      const pieces: (string | number)[] = [];
+      const words: Word[] = [];
+      let offset = 0;
       try {
-        await normalised(ffmpeg, raw, join(folder, `${key}.partial.mp3`));
+        for (const [p, part] of parts.entries()) {
+          if ('pause' in part) {
+            pieces.push(part.pause);
+            offset += part.pause;
+            continue;
+          }
+          const spoken = await speech(setup, name, part.text);
+          // Written whole, then moved into place: a clip there is always a whole one.
+          const raw = join(folder, `${key}.${p}.raw.mp3`);
+          await writeFile(raw, spoken.audio);
+          pieces.push(raw);
+          words.push(...spoken.words.map((w) => ({ ...w, start: w.start + offset, end: w.end + offset })));
+          for (const m of spoken.misread ?? []) outcome.misread.push({ line: line.id, ...m });
+          if (p < parts.length - 1) offset += await mediaSeconds(ffmpeg, raw);
+        }
+        await normalised(ffmpeg, pieces.length === 1 ? (pieces[0] as string) : pieces, join(folder, `${key}.partial.mp3`));
       } finally {
-        await rm(raw, { force: true });
+        for (const piece of pieces) if (typeof piece === 'string') await rm(piece, { force: true });
       }
       await rename(join(folder, `${key}.partial.mp3`), join(folder, `${key}.mp3`));
       const seconds = await mediaSeconds(ffmpeg, join(folder, `${key}.mp3`));
-      const clip: Clip = { text: line.text, voice: film.voice!, seconds, words: spoken.words.map((w) => ({ ...w, end: Math.min(w.end, seconds) })) };
+      const clip: Clip = { text: said, voice: film.voice!, seconds, words: words.map((w) => ({ ...w, end: Math.min(w.end, seconds) })) };
       await writeFile(join(folder, `${key}.json`), `${JSON.stringify(clip, null, 2)}\n`);
-      for (const m of spoken.misread ?? []) outcome.misread.push({ line: line.id, ...m });
       outcome.spoken++;
-      outcome.characters += line.text.length;
+      outcome.characters += parts.reduce((n, part) => n + ('text' in part ? part.text.length : 0), 0);
       outcome.seconds += seconds;
     }
     onLine(i + 1, lines.length);
