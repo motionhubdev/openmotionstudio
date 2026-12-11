@@ -15,9 +15,16 @@ with the cursor kept as data for the film to draw.
 - **The agent drives it over `webContents.debugger`**, the Chrome DevTools Protocol inside the main process. No
   Playwright, no Puppeteer, no remote-debugging port, no new process or dependency: a port would hand every program on
   the computer the app's own renderer, and Playwright and Puppeteer cannot attach to an Electron view's target anyway.
-- **Six tools**, the same for the built-in agent and, relayed by `studio-mcp.ts`, for Claude Code, Codex and ACP agents:
-  `browse_open`, `browse_snapshot`, `browse_act`, `browse_shot`, `browse_take` and `browse_record`. A page is read as an
-  accessibility snapshot with refs, as Playwright MCP and agent-browser do; pictures only when asked.
+- **Seven tools**, the same for the built-in agent and, relayed by `studio-mcp.ts`, for Claude Code, Codex and ACP
+  agents: `browse_open`, `browse_snapshot`, `browse_act`, `browse_edit`, `browse_shot`, `browse_take` and
+  `browse_record`. A page is read as an accessibility snapshot with refs, as Playwright MCP and agent-browser do;
+  pictures only when asked.
+- **The agent edits a page before it records it, by declaring the edit, not by running code.** `browse_edit` changes a
+  text, an attribute, a picture, a block of HTML or the page's style, so demo data replaces a customer's, a name is
+  hidden and a cookie banner is gone. The Studio's own code applies each edit as a rule for its page or its site, again
+  whenever the page renders it anew or loads, and a take lists the edits it was recorded with. The agent runs no
+  script of its own in a page: with the person's sign-ins in the browser, a script could read and act on their
+  accounts.
 - **A recording is a take, not a live session.** The agent rehearses with `browse_act`, then hands `browse_record` a list
   of steps that the Studio plays at a human pace without a model round trip between them. The take is an MP4 in
   `media/takes/` and a JSON of its cursor, clicks, typing and scrolls; the film draws the cursor, the click ripples and
@@ -42,7 +49,8 @@ with the cursor kept as data for the film to draw.
 - **Its head**: back, forward, reload, the address (the person may type one; it is a navigation of theirs and asks
   nothing), the page's title, and on the right the state: **The agent is browsing** in a cobalt pill with **Take over**
   while a browse tool runs; **Recording 0:12** with a red dot and **Stop** during a take; **You are browsing** with
-  **Give back** after a take-over.
+  **Give back** after a take-over. **3 edits** when the agent has edited the page or its site: it opens their list, each
+  with what it changed and an ×, and × takes one away and reloads the page.
 - **The page** fills the rest. While the agent acts, a ring marks where it clicks (drawn by the Studio over the view,
   not in the page and not in a take).
 - **The agent opens it itself.** `browse_open` shows the browser if it is hidden and says so in the assistant; the
@@ -65,6 +73,7 @@ instructions.
 | `browse_open` | `url` | Navigates and waits for the load (at most 30 s). A site not yet allowed in this session asks first (below). Answers the final address, the title and a snapshot of its controls. |
 | `browse_snapshot` | `mode?: 'controls' \| 'text'`, `query?` | `controls`: the page's accessibility tree, cut to what can be seen or reached, one line an element with a ref (`[e12] button "Start free"`), field values but never a password's or a card's. `text`: the page's readable text (its main or article, else the body), at most 12,000 characters, with links as refs. `query` keeps the lines that match. Refs live until the next navigation. |
 | `browse_act` | `ref`, `action: click \| type \| press \| hover \| scroll \| select`, `text?`, `key?` | Scrolls the element into view, finds its box and acts with trusted input events (`Input.dispatchMouseEvent`, `Input.insertText`, `Input.dispatchKeyEvent`). A covered or hidden element fails and says what covers it. A click the card guards (below) asks first. Answers what changed: a navigation, a dialog, or the snapshot's lines that differ. |
+| `browse_edit` | `target`, `op: text \| attr \| hide \| remove \| image \| html \| css`, `value?`, `name?`, `scope?: 'page' \| 'site'` | Edits the page as a rule (below), applied at once and kept while the project's session lasts. Answers the rule's id, how many elements it changed, and the snapshot's lines that differ; a target that matches nothing fails. `browse_edit({ undo: id })` takes one away and `browse_edit({ undo: 'all' })` every one on the page. |
 | `browse_shot` | `ref?`, `full?` | A JPEG at most 1280 px wide of the view, an element, or the whole page; counted as a turn's picture as `still` is, and pruned like one. |
 | `browse_take` | `ref` or `shot: true`, `name` | Keeps a picture on the page (by its ref: its source fetched through the view's session, so a signed-in image comes too) or a shot of the page in `media/`, with its credit in `media/credits.json`: source the page's address, author and licence unknown, "From the web: yours to clear." |
 | `browse_record` | `name`, `size`, `steps` | Plays the steps as a take (below) and answers the clip, its events file, its length, and any step that failed. |
@@ -73,7 +82,46 @@ instructions.
 `{ go: url }`, `{ click: 'button "Start free"' }` (a role and an accessible name, or `text "…"`), `{ type: target, text,
 cps? }`, `{ press: 'Enter' }`, `{ hover: target }`, `{ scroll: target | pixels, seconds? }`, `{ wait: seconds | 'text "…"' }`.
 A target is found at the moment of its step; one not found within 10 s fails the step and ends the take, which keeps
-what was recorded up to it.
+what was recorded up to it. A step may be `{ edit: … }` too, `browse_edit`'s input, to change the page at that moment
+of the take (a number that grows, a notification that arrives).
+
+## Page edits
+
+A product's video shows the product with data that may be shown: a demo company's name, invented figures, a picture
+of the team instead of a customer's. The agent gets it there by editing the page in the browser, never the product.
+
+- **An edit is declared** and the Studio's code applies it, so an edit changes what the page shows and nothing else:
+  - `text`: an element's text (`textContent`), every element the target matches;
+  - `attr`: one attribute, `name` and `value` (a field's `value`, a `placeholder`, an `alt`); never an `on…` attribute,
+    and never a `href`, `src` or `action` with a scheme other than `https:` or `http:`;
+  - `hide`: `visibility: hidden` by an injected rule, so the layout stays; `remove`: `display: none`, so it closes up;
+  - `image`: an `<img>`'s `src` or an element's background, from a picture in the project's `media/` (sent as a
+    `data:` URL, so the page reaches nothing of the project's);
+  - `html`: the element's whole HTML replaced (`DOM.setOuterHTML`) with markup the Studio cleans first: no `<script>`,
+    `<iframe>`, `<object>`, `<embed>`, `<link>`, `<meta>` or `<base>`, no `on…` attributes, no `javascript:` or `data:`
+    in a link or a source but a picture's;
+  - `css`: a style sheet added to the page (`webContents.insertCSS`), its `@import` and `url()`s to anything but a
+    picture in `media/` removed.
+- **A target** is a ref, a role and a name as in a take's steps, or a CSS selector (`css "…"`); a rule keeps the role
+  and name or the selector, never the ref, which does not outlive the page.
+- **An edit holds.** A page made with React or Vue renders an element again and undoes a change to it, and a navigation
+  undoes everything. So an edit is a rule for its page (its address without the query and the fragment) or, with
+  `scope: 'site'`, for every page of its site, kept in the main process while the project's session lasts. One script
+  of the Studio's, added with `Page.addScriptToEvaluateOnNewDocument` in an isolated world (`worldName`), so the page's
+  own scripts cannot see it or the rules, applies the rules for the page as it loads and again from a
+  `MutationObserver` whenever a matching element is added or changed back. The rules reach it as data, never as code.
+- **The person sees them** (the head's edits, above) and can take any away; a reload keeps them, Clear browser data
+  does not touch them, and closing the project's session ends them.
+- **A take says what it was recorded with**: its JSON's `edits`, each rule's operation, its target and its value as it
+  was applied (a picture by its file in `media/`).
+- **No script of the agent's.** An edit changes the picture and nothing else: it sends no request and reads no cookie,
+  so it asks no card. Code the agent writes and runs in a page would run with the person's sign-ins (one partition for
+  the app), and a page it has read can ask it for such code. If a film ever needs what edits cannot do, a
+  `browse_script` would show its whole code on a card every time, with no answer kept for the session; it is not
+  planned.
+- **What an edit may claim**: the film skill says edits replace data to protect people and show a believable demo, and
+  tidy the page; they never give the product a feature, a figure, a customer's name or logo, a review or an award it
+  does not have. It is the skill's rule on claims, which a motion cannot change (ADR 0026), applied to the page.
 
 ## Takes
 
@@ -98,6 +146,10 @@ what was recorded up to it.
   ```json
   {
     "take": 1, "width": 1920, "height": 1080, "fps": 30, "seconds": 14.2, "url": "https://example.com/",
+    "edits": [
+      { "op": "text", "target": "css \".account-name\"", "value": "Northwind Traders", "scope": "site" },
+      { "op": "hide", "target": "region \"Cookie consent\"", "scope": "site" }
+    ],
     "events": [
       { "t": 0.40, "kind": "move", "x": 812, "y": 540 },
       { "t": 1.10, "kind": "click", "x": 1460, "y": 96, "box": [1390, 76, 140, 40], "target": "button \"Start free\"" },
@@ -187,7 +239,9 @@ The approval card is the one already in the assistant (`Approval`, once, for the
   the first screen; then input events), `shot` (`Page.captureScreenshot`), the site and click policy, and the view's
   bounds and visibility.
 - **`main/browser-take.ts`**: the step runner, the pointer's paths, the frame capture to ffmpeg, the events file.
-- **Tools**: the six in `agent/tools.ts`, behind `ToolContext.browser`; `browse_take` writes through `media.ts`'s credit
+- **`main/browser-edits.ts`**: the rules, the cleaning of `html` and `css`, and the one script that applies them in
+  the page's isolated world; the script is a fixed file of the Studio's, its rules handed to it as JSON.
+- **Tools**: the seven in `agent/tools.ts`, behind `ToolContext.browser`; `browse_take` writes through `media.ts`'s credit
   code. Their names join `STUDIO_TOOLS` in `studio-mcp.ts`, so outside agents reach the same view and the same cards.
 - **IPC** (`StudioApi`, validated in the main process; the renderer never names a URL the view loads without the
   person typing it): `browser.show(visible)`, `browser.place(rect)` (the renderer says where the view goes; the main
@@ -207,14 +261,16 @@ The approval card is the one already in the assistant (`Approval`, once, for the
    streamed against today's blob. Its scripts were thrown away. What it did not cover is checked at the start of
    slice 1: the same capture on macOS, and what the pane shows while the page is laid out larger than it.
 1. **One path end to end, built-in agent**: the browser view and its head, `browse_open`, `browse_snapshot`,
-   `browse_act`, `browse_shot`, `browse_record`; sites, this computer, schemes and guarded clicks asked; secret fields
-   masked and refused; the take's MP4 and events; the skill's "Screen takes" with the cursor, ripple and zoom; an
+   `browse_act`, `browse_edit` with `text`, `attr`, `hide`, `remove` and `css` held across renders and loads,
+   `browse_shot`, `browse_record`; sites, this computer, schemes and guarded clicks asked; secret fields masked and
+   refused; the take's MP4, events and edits; the skill's rule on what an edit may claim; the skill's "Screen takes" with the cursor, ripple and zoom; an
    example brief ("a 20 s introduction of example.com's sign-up") driven through to an MP4 with the dev control
    (ADR 0023). Takes are held to 30 s. The first ADR below is written with it.
 2. **Long takes**: ranges on the Studio's scheme, the capped range in headless Chrome, the core playing a clip from its
    address, five minutes a take; the second ADR below.
 3. **Every agent and the person**: the tools relayed to Claude Code, Codex and ACP agents with the same cards; Take
-   over and Give back; the tainted turn; `browse_take`; Clear browser data.
+   over and Give back; the tainted turn; `browse_take`; `browse_edit`'s `image` and `html`, and the head's list of
+   edits; Clear browser data.
 4. **Later, when a film asks for it**: tabs, cross-origin frames (`Target.setAutoAttach` with sessions), a file input
    filled from a file the person picks, a take's own sound, a web player that streams its clips.
 
@@ -258,7 +314,9 @@ saves the clip's size; a clip of 64 MB or less stays whole for the preview's scr
 ## Tests
 
 What would be expensive to get wrong silently: the site and scheme policy and the private-network rule (a table of
-addresses), the guarded-click words and that typing is never guarded, a snapshot's masking of secret fields from a fixed accessibility tree, a target's
+addresses), the guarded-click words and that typing is never guarded, what `html` and `css` edits keep and remove (a table of
+markup and sheets), that an `attr` edit refuses an `on…` name and a scheme it does not allow, an edit holding after
+the page renders its element again (a local page that does), a snapshot's masking of secret fields from a fixed accessibility tree, a target's
 parsing and finding in steps, the events file's shape and the ffmpeg arguments, the tainted turn's cards, the IPC
 methods refusing what the renderer may not ask, `STUDIO_TOOLS`, and for long takes: the film host's answers to each
 form of range (none, `a-b`, `a-`, `-n`, past the end), the interception's 2 MB cap, the 64 MB line between whole and
@@ -270,7 +328,7 @@ page and checks that it is placed over its box and hidden under a dialog.
 
 An ADR, written in slice 1: *The agent browses in a view of the Studio's own, driven over its debugger*. It decides the
 view and its partition, the debugger rather than a port or a library, the tools' names, the take's files and their
-version, and the site and click policy. It amends ADR 0004's rule that the renderer's only network is the posters (the
+version, the site and click policy, and that a page is edited by declared edits and never by the agent's code. It amends ADR 0004's rule that the renderer's only network is the posters (the
 browser view is not the Studio's renderer, but it is the Studio's network), and with it the architecture rule in
 `CLAUDE.md` and [the architecture](architecture.md).
 
@@ -283,6 +341,7 @@ the web player alone, and the five-minute limit; it amends what ADR 0024 says of
 - **One partition for the app**, not one a project: a sign-in is made once.
 - **Typing asks nothing**; a submit, and Enter in a form, ask.
 - **Takes longer than 30 s**: up to five minutes, by making clips stream (slice 2).
+- **The agent edits a page** by declared edits that hold across renders and loads, and runs no code of its own there.
 
 ## Open questions
 
