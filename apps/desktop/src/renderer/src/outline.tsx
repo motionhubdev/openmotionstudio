@@ -226,6 +226,7 @@ export function Outline({
                   <strong>{sceneTitle(scene)}</strong>
                   <small>
                     <b>{String(index + 1).padStart(2, '0')}</b> {timecode(scene.start)} · {scene.duration.toFixed(1)} {tr("s")}
+                    {scene.fitted ? <> · {scene.lines.some((line) => line.estimated) ? tr("estimated from its words") : tr("as long as its lines")}</> : null}
                   </small>
                 </span>
               </button>

@@ -319,7 +319,10 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   spoken once per voice, model and words into `voice/<key>.mp3` (levelled to −16 LUFS) with `voice/<key>.json` (its
   words' times), and `voice/lines.json` says which clip each line is; clips no line uses are removed, and only names the
   Studio gave. The preview core reads `voice/` and gives the runtime each line's speech whose words and voice still
-  match, so a voiced line lasts as long as its speech and `<Film captions="words">` lights each word; the preview plays
+  match (and, through a provider's voice, whose speech still says what the clip does: `<Say>`, `<Pause>`, `<Film say>`;
+  a person's recording is matched by its caption), so a voiced line lasts as long as its speech, a scene with no
+  `duration` lasts as long as its lines (runtime 0.14; estimated from their words until they are voiced, which `check`
+  says), and `<Film captions="words">` lights each word; the preview plays
   the clips with the sounds, and the export mixes them, ducking every `<Sound duck>` under them (attack 0.12 s,
   release 0.5 s). `check` marks voiced lines, names those not yet spoken and speech cut short (`over`). A motion's reel plays as a film inside one scene. The timeline's scene frames are six small JPEGs
   a scene, evenly through it, photographed once a build has stood for a moment and kept in

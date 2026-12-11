@@ -7,7 +7,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import type { BuildResult, Plan, PlanStep, Question, Verification, VoiceChoice, VoicedFilm, VoiceKind } from '../../shared/api';
-import type { FilmInfo, SceneInfo } from '../../shared/preview';
+import { type FilmInfo, type SceneInfo, estimatedScenes, estimatedText } from '../../shared/preview';
 import type { FilmSound } from '../../shared/sound';
 import type { Stage } from '../film/capture';
 import type { VerifiedRecord } from '../film/verify';
@@ -611,14 +611,14 @@ async function verify(ctx: ToolContext, loop: boolean): Promise<ToolOutcome> {
 function misreadNote(misread: VoicedFilm['misread']): string {
   if (!misread.length) return '';
   const each = misread.map((m) => `in ${m.line}, "${m.written}" was read as "${m.said}"`).join('; ');
-  return ` The voice misread words: ${each}. Write each so it cannot be read otherwise (spell it out, or move it from the line's end), then voice_lines again.`;
+  return ` The voice misread words: ${each}. Write each so it cannot be read otherwise: a word every line should say one way goes in <Film say={{…}}> (a name, an abbreviation); one line's own in a <Say as>; or spell it out, or move it from the line's end. Then voice_lines again.`;
 }
 
 function outlineLine(scene: SceneInfo): string {
   const seconds = (s: number) => `${Math.round(s * 100) / 100}`;
   const layers = scene.layers.map((l) => `${l.id} (${l.x},${l.y} ${l.w}×${l.h})`).join(', ') || 'no layers';
-  const lines = scene.lines.map((l) => `"${l.text}" (${seconds(l.start)}–${seconds(l.end)} s${l.voiced ? ', voiced' : ''})`).join(' ');
-  return `- ${scene.id}, ${seconds(scene.start)} to ${seconds(scene.start + scene.duration)} s: ${layers}${lines ? `; says ${lines}` : ''}`;
+  const lines = scene.lines.map((l) => `"${l.text}" (${seconds(l.start)}–${seconds(l.end)} s${l.voiced ? ', voiced' : l.estimated ? ', estimated' : ''})`).join(' ');
+  return `- ${scene.id}, ${seconds(scene.start)} to ${seconds(scene.start + scene.duration)} s${scene.fitted ? ' (as long as its lines)' : ''}: ${layers}${lines ? `; says ${lines}` : ''}`;
 }
 
 /** What `check` says of the narration: lines not yet spoken in the film's voice, and speech cut short by what follows. */
@@ -629,6 +629,8 @@ function narrationNotes(film: Pick<FilmInfo, 'voice' | 'scenes'>): string[] {
   if (film.voice && unvoiced.length) {
     notes.push(`Not yet spoken in ${film.voice}: ${unvoiced.map((line) => `"${line.text}"`).join(' ')}. voice_lines speaks them.`);
   }
+  const estimated = estimatedScenes(film);
+  if (estimated.length) notes.push(estimatedText(estimated, film.voice, 'voice_lines'));
   for (const line of lines) {
     if (line.over) notes.push(`"${line.text}" is cut ${Math.round(line.over * 10) / 10} s short by what follows it: give it more room, or fewer words.`);
   }

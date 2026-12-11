@@ -29,7 +29,7 @@ import { type ComponentType, useEffect, useMemo, useRef, useState } from 'react'
 import * as jsxRuntime from 'react/jsx-runtime';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { filmConsoleError, type FilmInfo, type FromPreview, type ToPreview } from '../shared/preview';
+import { filmConsoleError, type FilmInfo, type FromPreview, type ToPreview, saidText } from '../shared/preview';
 import { Footage, FootageClockContext, type FootageClock, footageLoading, footageSettled } from './footage';
 import { FilmAudio } from './sound';
 
@@ -105,7 +105,7 @@ const positive = (value: unknown, name: string, fallback: number): number => {
 /** The project's narration as voice/ keeps it: the film's voice and, by line id, its clip's key and what it holds. */
 interface Spoken {
   voice: string;
-  lines: Record<string, { key: string; text: string; voice: string; seconds: number; words: FilmInfo['speech'][string]['words'] }>;
+  lines: Record<string, { key: string; text: string; said?: string; voice: string; seconds: number; words: FilmInfo['speech'][string]['words'] }>;
 }
 
 /** The project's narration, read from voice/ through the scheme; null when it has none, or a clip will not read (said in the console). */
@@ -143,7 +143,7 @@ function info(module: FilmModule, narration: Spoken | null = null): FilmInfo {
     height: positive(film.height, 'height', 1080),
     fps: positive(film.fps, 'fps', 30),
   };
-  const write = 'its default export returns a <Film> of <Scene id duration>s, whose durations are its length';
+  const write = 'its default export returns a <Film> of <Scene id duration>s (a narrated one may leave durations out), whose durations are its length';
   if ('seconds' in film) throw new Error(`film.tsx gives film.seconds, which a film no longer has: ${write}. Take seconds out of film.`);
   const unvoiced = outlineOf(module.default, frame);
   if (!unvoiced) throw new Error(`film.tsx draws no <Film>: ${write}.`);
@@ -152,7 +152,10 @@ function info(module: FilmModule, narration: Spoken | null = null): FilmInfo {
   if (narration && unvoiced.voice && narration.voice === unvoiced.voice) {
     for (const line of unvoiced.scenes.flatMap((scene) => scene.lines)) {
       const clip = narration.lines[line.id];
-      if (!clip || clip.text !== line.text || clip.voice !== unvoiced.voice) continue;
+      // Kept while the line still says what the clip does: its caption, and, spoken by a voice, its speech where that differs. A
+      // person's recording (recording:…) says what they said, read by its caption.
+      const recorded = unvoiced.voice.startsWith('recording:');
+      if (!clip || clip.text !== line.text || (!recorded && (clip.said ?? clip.text) !== saidText(line)) || clip.voice !== unvoiced.voice) continue;
       speech[line.id] = { seconds: clip.seconds, words: clip.words };
       keys[line.id] = clip.key;
     }

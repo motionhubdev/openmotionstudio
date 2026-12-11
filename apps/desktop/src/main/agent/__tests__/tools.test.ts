@@ -199,6 +199,25 @@ describe('runTool', () => {
       '- "Heat moves uphill." is cut 0.6 s short by what follows it: give it more room, or fewer words.',
     ]);
   });
+
+  it('says which scenes last as long as their lines would take to say, an estimate until they are voiced', async () => {
+    const lines = [{ id: 'l1', text: 'Heat moves uphill.', start: 0.4, end: 1.6, estimated: true as const }];
+    const scenes = [
+      { id: 'intro', start: 0, duration: 2.6, fitted: true as const, layers: [], lines },
+      { id: 'end', start: 2.6, duration: 2, layers: [], lines: [] },
+    ];
+    ctx.build = vi.fn().mockResolvedValue({ ok: true, version: 2, errors: [] });
+    const stage = (voice: string | null) => ({ film: { seconds: 4.6, width: 1920, height: 1080, fps: 30, scenes, layers: [], sounds: [], voice }, frame: vi.fn(), close: vi.fn() });
+    ctx.stage = vi.fn().mockResolvedValue(stage(null));
+    expect((await runTool('check', {}, ctx)).text.split('\n').slice(1)).toEqual([
+      '- intro, 0 to 2.6 s (as long as its lines): no layers; says "Heat moves uphill." (0.4–1.6 s, estimated)',
+      '- end, 2.6 to 4.6 s: no layers',
+      'Narration:',
+      '- Scene intro lasts as long as its lines would take to say, an estimate until they are voiced: name a voice (<Film voice="provider:name">) and voice_lines, or give each a duration.',
+    ]);
+    ctx.stage = vi.fn().mockResolvedValue(stage('minimax:Narrator'));
+    expect((await runTool('check', {}, ctx)).text).toContain('an estimate until they are voiced: voice_lines speaks them in minimax:Narrator.');
+  });
 });
 
 describe('voices', () => {
