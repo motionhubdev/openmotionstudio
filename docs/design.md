@@ -231,11 +231,12 @@ shortcuts) and the content.
   one of My templates, the cover's thumbnail with Use this frame and Choose a picture…. At the right: where it comes
   from (an eyebrow), its name, summary, its facts in a row (version, length, films, lessons), what it needs, a newer
   version with Update, then **New film** (or **Use this template**) and Share…. Below, a segmented switch of tabs:
-  Method (`SERIES.md` set as text, Edit for the person's own), Lessons (a card per lesson, the newest first, those given
-  to the agent tagged), Films (each its cover, name, the version it started from, with Carry back…, Use its cover and
+  Handbook (its chapters in a list on the left, each tagged 作者 or 我, the chosen one set as text on the right with Edit
+  where it is the person's; Lessons a card per lesson, the newest first, its state and whether the agent is given it
+  tagged, and 提升为规则 and 忽略 under each new one), Films (each its cover, name, the version it started from, with Carry back…, Use its cover and
   Open; carrying back opens a cobalt-edged panel above the list naming what it writes, the changed files to tick and the
   film's cover to take, while the stage plays that film), Versions and Files (each with its size, then what each film
-  brings itself and what the template needs). A built-in template shows Method and Files; a catalog template not yet
+  brings itself and what the template needs). A built-in template shows Handbook and Files; a catalog template not yet
   downloaded shows its poster and no tabs.
 - **In the editor**, a film made from a template has a chip beside its name: the template's name and version, a cobalt
   dot when the film has lessons the template lacks. It opens to what the film started from, **Carry back what this

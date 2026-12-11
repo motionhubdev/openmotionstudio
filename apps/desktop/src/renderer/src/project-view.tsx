@@ -465,7 +465,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     window.studio.templateStatus().then(
       (status) => {
         setSeries(status);
-        if (!(status?.lessons || status?.series) || offered.current) return;
+        if (!(status?.lessons || status?.chapters) || offered.current) return;
         // Never over another toast (an error the turn raised): offered at a later turn's end instead.
         setToast((open) => {
           if (open) return open;
@@ -777,7 +777,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   /** The template this film was made from, beside its name: what it would carry back, and carrying it. */
   function templateChip(status: NonNullable<typeof series>) {
     const name = (chinese && status.template.name_zh) || status.template.name;
-    const pending = status.lessons || status.series;
+    const pending = status.lessons > 0 || status.chapters;
     return (
       <span className="template-chip-wrap">
         <button
@@ -799,16 +799,16 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
         {templateMenu && (
           <span className="menu template-menu" role="menu" onClick={(event) => event.stopPropagation()}>
             <span className="template-menu-note">
-              {tr(status.template.origin.from === 'mine' ? "Your template. This film started from its files, method and lessons." : "This film started from its files and its maker's method. Your lessons go to your copy in My templates.")}
+              {tr(status.template.origin.from === 'mine' ? "Your template. This film started from its files and its handbook." : "This film started from its files and its maker's handbook. Your lessons go to your copy in My templates.")}
             </span>
             <button type="button" role="menuitem" disabled={!pending} onClick={() => void seriesAction(() => window.studio.updateTemplate(), "Updated the template “{0}”")}>
               <strong>{tr("Carry back what this film taught")}</strong>
               <span>
-                {status.series
-                  ? tr("Carry this film's LESSONS.md and SERIES.md back, as version {0}", { 0: status.template.version + 1 })
+                {status.chapters
+                  ? tr("Carry this film's handbook back, as version {0}", { 0: status.template.version + 1 })
                   : status.lessons
-                    ? tr("Carry this film's LESSONS.md back")
-                    : tr("LESSONS.md is as the template has it")}
+                    ? tr("Carry this film's {0} new lessons back", { 0: status.lessons })
+                    : tr('The template has every lesson of this film')}
               </span>
             </button>
             <button type="button" role="menuitem" onClick={() => void seriesAction(() => window.studio.updateTemplate(true), "Updated the template “{0}”")}>
@@ -1078,7 +1078,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
                   {series === null && (
                     <button type="button" role="menuitem" onClick={() => void seriesAction(async () => { const { template, unmet } = await window.studio.saveTemplate(); return { ...template, unmet }; }, "Saved the template “{0}”")}>
                       <strong>{tr("Save as a template")}</strong>
-                      <span>{tr("Start each next film from this one: its files, a SERIES.md for its method and a LESSONS.md for what it teaches")}</span>
+                      <span>{tr("Start each next film from this one: its files, and a handbook for its method and what each film teaches")}</span>
                     </button>
                   )}
                 </span>

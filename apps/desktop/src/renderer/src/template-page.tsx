@@ -1,11 +1,12 @@
-// A template on a page of its own (ADR 0047, 0049), built in, in My templates or on openmotion.studio's catalog: its
-// example played from its own source above what it is and what it does; below, in tabs, the method its films follow
-// (SERIES.md), the lessons they left (LESSONS.md), the films made from it, its versions and its files. A template of the
-// person's own is a series: each film made from it is an episode, which starts where the last one left the template.
+// A template on a page of its own (ADR 0047, 0049, 0050), built in, in My templates or on openmotion.studio's catalog:
+// its example played from its own source above what it is and what it does; below, in tabs, its handbook (the maker's
+// chapters, the person's House rules and the lessons their films left, promoted or dismissed here), the films made from
+// it, its versions and its files. A template of the person's own is a series: each film made from it is an episode, which
+// starts where the last one left the template.
 
-import { ArrowLeft, ArrowRight, Check, Image as ImageIcon, Pause, Pencil, Play, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Image as ImageIcon, Pause, Pencil, Play, Volume2, VolumeX, X } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
-import type { CoverSource, LibraryProject, TemplateEntry, TemplateExample, TemplateSource, TemplateStatus, TemplateTexts } from '../../shared/api';
+import type { CoverSource, HandbookLesson, LibraryProject, TemplateEntry, TemplateExample, TemplateSource, TemplateStatus, TemplateTexts } from '../../shared/api';
 import { Markdown } from './markdown';
 import { SystemMessage, usePreferences } from './preferences';
 import { timecode, usePlayer } from './preview';
@@ -16,16 +17,11 @@ const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').match
 
 const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
-/** LESSONS.md as its `## ` sections, oldest first, each a heading and its text. */
-function lessonsOf(text: string): { heading: string; body: string }[] {
-  return text
-    .split(/^(?=## )/m)
-    .filter((part) => part.startsWith('## '))
-    .map((part) => {
-      const [first, ...rest] = part.trimEnd().split('\n');
-      return { heading: first!.slice(3).trim(), body: rest.join('\n').trim() };
-    });
-}
+/** The handbook's chapters by their fixed English headings (ADR 0050), as the page names them; another keeps its own. */
+const CHAPTERS: Record<string, string> = { Brief: 'Brief', Structure: 'Structure', Craft: 'Craft', Checklist: 'Checklist', 'House rules': 'House rules', Lessons: 'Lessons' };
+const LESSONS = 'Lessons';
+/** A lesson's line suggesting the rule it becomes, shown apart from its text. */
+const SUGGESTED = /^Suggested rule:.*$/im;
 
 /**
  * A template's example on the stage, as the editor plays a film: its build in a sandboxed frame on Home's preview
@@ -104,7 +100,7 @@ function ExampleStage({ example, problem, cover, onTime }: { example: TemplateEx
   );
 }
 
-/** SERIES.md or LESSONS.md as the person edits it: the whole text, saved through a partial file. */
+/** A chapter of the handbook as the person edits it: its whole text. */
 function TextEditor({ label, text, onSave, onCancel }: { label: string; text: string; onSave(text: string): Promise<void>; onCancel(): void }) {
   const { t } = usePreferences();
   const [draft, setDraft] = useState(text);
@@ -153,7 +149,7 @@ function CarryBack({ film, status, disabled, onCancel, onCarry }: {
   const [cover, setCover] = useState(!status.template.cover);
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState('');
-  const nothing = !status.lessons && !status.series && !files.length && !cover;
+  const nothing = !status.lessons && !status.chapters && !files.length && !cover;
   async function carry() {
     setWorking(true);
     setProblem('');
@@ -169,9 +165,9 @@ function CarryBack({ film, status, disabled, onCancel, onCarry }: {
       <h3>{t('Carry “{0}” back to the template', { 0: film.name })}</h3>
       <p className="note">{t('The example above plays this film now: it is what the template starts each new film from once its files are carried back.')}</p>
       <ul>
-        {status.lessons && <li>{t('Its lessons (LESSONS.md)')}</li>}
-        {status.series && <li>{t('Its method (SERIES.md)')}</li>}
-        {status.seriesKept && <li className="note">{t("Its method changed, and stays in the film: this template's method is its maker's.")}</li>}
+        {status.lessons > 0 && <li>{t('{0} new lessons', { 0: status.lessons })}</li>}
+        {status.chapters && <li>{t('Its handbook’s chapters')}</li>}
+        {status.chaptersKept && <li className="note">{t("Its handbook's chapters changed, and stay in the film: they are the template's maker's.")}</li>}
       </ul>
       {status.files.length > 0 && (
         <fieldset>
@@ -188,7 +184,7 @@ function CarryBack({ film, status, disabled, onCancel, onCarry }: {
         <input type="checkbox" checked={cover} onChange={(event) => setCover(event.target.checked)} />
         <span>{t("Use the film's cover as the template's")}</span>
       </label>
-      {!status.lessons && !status.series && !status.files.length && <p className="note">{t('Its lessons, method and files are the same as the template’s.')}</p>}
+      {!status.lessons && !status.chapters && !status.files.length && <p className="note">{t('Its lessons, handbook and files are the same as the template’s.')}</p>}
       {problem && (
         <p className="error" role="alert">
           <SystemMessage text={problem} error />
@@ -206,7 +202,224 @@ function CarryBack({ film, status, disabled, onCancel, onCarry }: {
   );
 }
 
-type Tab = 'method' | 'lessons' | 'films' | 'versions' | 'files';
+/** A new lesson becoming a rule: the rule, and the chapter it goes to. */
+function Promote({ lesson, chapters, onCancel, onPromote }: { lesson: HandbookLesson; chapters: string[]; onCancel(): void; onPromote(rule: string, to: string): Promise<void> }) {
+  const { t } = usePreferences();
+  const [rule, setRule] = useState(lesson.suggested ?? lesson.heading.replace(/^\d{4}-\d{2}-\d{2}\s*[—-]\s*/, ''));
+  const [to, setTo] = useState(chapters.includes('House rules') && chapters.length === 1 ? 'House rules' : chapters.includes('Craft') ? 'Craft' : chapters[0]!);
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState('');
+  async function promote() {
+    setSaving(true);
+    setProblem('');
+    try {
+      await onPromote(rule, to);
+    } catch (e) {
+      setProblem(reason(e));
+      setSaving(false);
+    }
+  }
+  return (
+    <div className="template-promote">
+      <label>
+        <span>{t('The rule')}</span>
+        <textarea aria-label={t('The rule')} value={rule} rows={2} onChange={(event) => setRule(event.target.value)} />
+      </label>
+      {chapters.length > 1 ? (
+        <label>
+          <span>{t('Into the chapter')}</span>
+          <select value={to} onChange={(event) => setTo(event.target.value)}>
+            {chapters.map((chapter) => (
+              <option key={chapter} value={chapter}>
+                {CHAPTERS[chapter] ? t(CHAPTERS[chapter]) : chapter}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <p className="note">{t('It goes at the end of your House rules, which every agent follows and an update from the maker keeps.')}</p>
+      )}
+      {problem && (
+        <p className="error" role="alert">
+          <SystemMessage text={problem} error />
+        </p>
+      )}
+      <div className="template-text-actions">
+        <button className="quiet" disabled={saving} onClick={onCancel}>
+          {t('Cancel')}
+        </button>
+        <button className="button primary" disabled={saving || !rule.trim()} onClick={() => void promote()}>
+          {t('Promote to a rule')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The handbook: its chapters on the left, each tagged the maker's or the person's, and the one chosen on the right,
+ * written in place where it is the person's; under Lessons, each lesson to promote or dismiss.
+ */
+function Handbook({ texts, own, inLibrary, disabled, onWrite, onDecide }: {
+  texts: TemplateTexts;
+  own: boolean;
+  /** It is one of My templates, whose handbook the person writes. */
+  inLibrary: boolean;
+  disabled: boolean;
+  onWrite(heading: string, text: string): Promise<void>;
+  onDecide(lesson: string, decision: { dismiss: true } | { rule: string; to: string }): Promise<void>;
+}) {
+  const { t } = usePreferences();
+  const [chosen, setChosen] = useState(texts.chapters[0]?.heading ?? LESSONS);
+  const [editing, setEditing] = useState(false);
+  const [promoting, setPromoting] = useState<string | null>(null);
+  const [problem, setProblem] = useState('');
+  const fresh = texts.lessons.filter((lesson) => lesson.status === 'new').length;
+  const chapter = texts.chapters.find((each) => each.heading === chosen);
+  const label = (heading: string) => (CHAPTERS[heading] ? t(CHAPTERS[heading]) : heading);
+  const ruleChapters = texts.chapters.filter((each) => each.owner === 'person').map((each) => each.heading);
+  const choose = (heading: string) => {
+    setChosen(heading);
+    setEditing(false);
+    setPromoting(null);
+  };
+  const dismiss = async (lesson: string) => {
+    setProblem('');
+    try {
+      await onDecide(lesson, { dismiss: true });
+    } catch (e) {
+      setProblem(reason(e));
+    }
+  };
+  const whose = (owner: 'maker' | 'person') => (
+    <span className={`template-tag ${owner === 'person' ? 'mine' : ''}`}>{owner === 'person' ? t('Me') : t('Maker')}</span>
+  );
+  const status = (lesson: HandbookLesson) =>
+    lesson.status === 'promoted'
+      ? t('Promoted to {0}', { 0: lesson.to ? label(lesson.to) : t('a rule') })
+      : lesson.status === 'dismissed'
+        ? t('Dismissed')
+        : t('New');
+  return (
+    <div className="template-handbook">
+      <nav className="template-chapters" aria-label={t('Chapters')}>
+        {texts.chapters.map((each) => (
+          <button key={each.heading} aria-current={chosen === each.heading} onClick={() => choose(each.heading)}>
+            <span>{label(each.heading)}</span>
+            {whose(each.owner)}
+          </button>
+        ))}
+        {(inLibrary || texts.lessons.length > 0) && (
+          <button aria-current={chosen === LESSONS} onClick={() => choose(LESSONS)}>
+            <span>{t('Lessons')}</span>
+            {fresh > 0 && <span className="count">{fresh}</span>}
+          </button>
+        )}
+      </nav>
+      <div className="template-chapter">
+        {chapter ? (
+          <>
+            <div className="template-tab-head">
+              <p className="note">
+                {chapter.owner === 'maker'
+                  ? t("By the template's maker: every agent follows it, and an update from the maker replaces it.")
+                  : own
+                    ? t('Yours: every agent follows it, and changes it only when you ask.')
+                    : inLibrary
+                      ? t('Your standing rules for this template: every agent follows them, and an update from its maker keeps them.')
+                      : t('Your rules go to your copy in My templates, made when a film first starts from this template.')}
+              </p>
+              {inLibrary && chapter.owner === 'person' && !editing && (
+                <button className="quiet" disabled={disabled} onClick={() => setEditing(true)}>
+                  <Pencil size={14} />
+                  {t('Edit')}
+                </button>
+              )}
+            </div>
+            {editing ? (
+              <TextEditor
+                key={chapter.heading}
+                label={label(chapter.heading)}
+                text={chapter.text}
+                onSave={async (text) => {
+                  await onWrite(chapter.heading, text);
+                  setEditing(false);
+                }}
+                onCancel={() => setEditing(false)}
+              />
+            ) : chapter.text.replace(/<!--[\s\S]*?-->/g, '').trim() ? (
+              <div className="template-markdown">
+                <Markdown source={chapter.text} />
+              </div>
+            ) : (
+              <p className="note">{t('Nothing written here yet.')}</p>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="note">{t('What your films learned, the newest first. New ones go to the agent at every turn until you promote one into a rule or dismiss it.')}</p>
+            {problem && (
+              <p className="error" role="alert">
+                <SystemMessage text={problem} error />
+              </p>
+            )}
+            {texts.lessons.length ? (
+              <ol className="template-lessons">
+                {[...texts.lessons].reverse().map((lesson) => (
+                  <li key={lesson.heading} className={lesson.status === 'new' ? '' : 'decided'}>
+                    <div className="template-lesson-head">
+                      <strong>{lesson.heading}</strong>
+                      <span className={`template-tag ${lesson.status}`}>{status(lesson)}</span>
+                      {lesson.given && (
+                        <span className="template-tag given">
+                          <Check size={11} />
+                          {t('Given to the agent')}
+                        </span>
+                      )}
+                    </div>
+                    {lesson.text.replace(SUGGESTED, '').trim() && (
+                      <div className="template-markdown">
+                        <Markdown source={lesson.text.replace(SUGGESTED, '').trim()} />
+                      </div>
+                    )}
+                    {lesson.suggested && <p className="template-suggested">{t('Suggested rule: {0}', { 0: lesson.suggested })}</p>}
+                    {inLibrary && lesson.status === 'new' && promoting !== lesson.heading && (
+                      <div className="template-lesson-actions">
+                        <button className="quiet" disabled={disabled} onClick={() => setPromoting(lesson.heading)}>
+                          <ArrowRight size={14} />
+                          {t('Promote to a rule')}
+                        </button>
+                        <button className="quiet" disabled={disabled} onClick={() => void dismiss(lesson.heading)}>
+                          <X size={14} />
+                          {t('Ignore')}
+                        </button>
+                      </div>
+                    )}
+                    {promoting === lesson.heading && (
+                      <Promote
+                        lesson={lesson}
+                        chapters={ruleChapters}
+                        onCancel={() => setPromoting(null)}
+                        onPromote={async (rule, to) => {
+                          await onDecide(lesson.heading, { rule, to });
+                          setPromoting(null);
+                        }}
+                      />
+                    )}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="note">{t('No lessons yet. When a film is done, carry what it taught back to this template.')}</p>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+type Tab = 'handbook' | 'films' | 'versions' | 'files';
 
 export function TemplatePage({ template, films, disabled, notes, onBack, onUse, onOpenFilm, onShare, onUpdate, onChanged }: {
   template: TemplateEntry;
@@ -236,8 +449,7 @@ export function TemplatePage({ template, films, disabled, notes, onBack, onUse, 
   /** The film the example plays in place of the template's own, while one is being carried back. */
   const [shownFilm, setShownFilm] = useState<string | undefined>(undefined);
   const [carrying, setCarrying] = useState<{ film: LibraryProject; status: TemplateStatus } | null>(null);
-  const [tab, setTab] = useState<Tab>('method');
-  const [editing, setEditing] = useState<'SERIES.md' | 'LESSONS.md' | null>(null);
+  const [tab, setTab] = useState<Tab>('handbook');
   const [at, setAt] = useState(0);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
@@ -273,10 +485,12 @@ export function TemplatePage({ template, films, disabled, notes, onBack, onUse, 
     act(async () => {
       if (await window.studio.setTemplateCover(template.folder, from)) onChanged();
     });
-  const write = (file: 'SERIES.md' | 'LESSONS.md') => async (text: string) => {
-    await window.studio.writeTemplateText(template.folder, file, text);
-    setEditing(null);
-    await read();
+  const writeChapter = async (heading: string, text: string) => {
+    setTexts(await window.studio.writeHandbookChapter(template.folder, heading, text));
+    onChanged();
+  };
+  const decide = async (lesson: string, decision: { dismiss: true } | { rule: string; to: string }) => {
+    setTexts(await window.studio.decideLesson(template.folder, lesson, decision));
     onChanged();
   };
   const startCarry = (film: LibraryProject) =>
@@ -291,13 +505,11 @@ export function TemplatePage({ template, films, disabled, notes, onBack, onUse, 
     setShownFilm(undefined);
   };
 
-  const lessons = lessonsOf(texts?.lessons ?? '');
   const tabs: { id: Tab; label: string; count?: number }[] = source
     ? [
-        { id: 'method', label: t('Method') },
+        { id: 'handbook', label: t('Handbook'), count: texts?.lessons.filter((lesson) => lesson.status === 'new').length },
         ...(mine
           ? [
-              { id: 'lessons' as const, label: t('Lessons'), count: lessons.length },
               { id: 'films' as const, label: t('Films'), count: films.length },
               { id: 'versions' as const, label: t('Versions'), count: template.history.length },
             ]
@@ -416,66 +628,8 @@ export function TemplatePage({ template, films, disabled, notes, onBack, onUse, 
             ))}
           </div>
           <section className="template-tab" role="tabpanel">
-            {tab === 'method' && (
-              <>
-                <div className="template-tab-head">
-                  <p className="note">{t(own ? 'Your method and checklist. An agent may change it when a film teaches something new.' : "By the template's maker. Agents follow it and leave it as it is.")}</p>
-                  {own && editing !== 'SERIES.md' && (
-                    <button className="quiet" onClick={() => setEditing('SERIES.md')}>
-                      <Pencil size={14} />
-                      {t('Edit')}
-                    </button>
-                  )}
-                </div>
-                {editing === 'SERIES.md' ? (
-                  <TextEditor label={t('Method')} text={texts?.series ?? ''} onSave={write('SERIES.md')} onCancel={() => setEditing(null)} />
-                ) : texts?.series.trim() ? (
-                  <div className="template-markdown">
-                    <Markdown source={texts.series} />
-                  </div>
-                ) : (
-                  <p className="note">{t('No method written yet.')}</p>
-                )}
-              </>
-            )}
-            {tab === 'lessons' && (
-              <>
-                <div className="template-tab-head">
-                  <p className="note">{t('What your films taught, the newest first. Those marked go to the agent at every turn; it reads the rest when one may apply.')}</p>
-                  {editing !== 'LESSONS.md' && (
-                    <button className="quiet" onClick={() => setEditing('LESSONS.md')}>
-                      <Pencil size={14} />
-                      {t('Edit')}
-                    </button>
-                  )}
-                </div>
-                {editing === 'LESSONS.md' ? (
-                  <TextEditor label={t('Lessons')} text={texts?.lessons ?? ''} onSave={write('LESSONS.md')} onCancel={() => setEditing(null)} />
-                ) : lessons.length ? (
-                  <ol className="template-lessons">
-                    {[...lessons].reverse().map((lesson, index) => (
-                      <li key={index}>
-                        <div className="template-lesson-head">
-                          <strong>{lesson.heading}</strong>
-                          {index < (texts?.given ?? 0) && (
-                            <span className="template-tag given">
-                              <Check size={11} />
-                              {t('Given to the agent')}
-                            </span>
-                          )}
-                        </div>
-                        {lesson.body && (
-                          <div className="template-markdown">
-                            <Markdown source={lesson.body} />
-                          </div>
-                        )}
-                      </li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p className="note">{t('No lessons yet. When a film is done, carry what it taught back to this template.')}</p>
-                )}
-              </>
+            {tab === 'handbook' && texts && (
+              <Handbook key={`${template.place}-${template.folder}`} texts={texts} own={own} inLibrary={mine} disabled={disabled} onWrite={writeChapter} onDecide={decide} />
             )}
             {tab === 'films' && (
               <>

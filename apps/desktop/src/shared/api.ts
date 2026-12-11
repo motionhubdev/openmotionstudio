@@ -796,7 +796,7 @@ export interface TemplateEntry extends Omit<Template, 'place'> {
   tooNew: boolean;
   /** For one in My templates: a higher version its source (the Studio or the catalog) offers. */
   newer?: number;
-  /** For one in My templates: how many lessons (`## ` sections) its LESSONS.md holds. */
+  /** For one in My templates: how many lessons its handbook holds that the person has not decided on yet. */
   lessons?: number;
   /** Its cover, built in or in My templates, as a JPEG data URL. */
   coverImage?: string;
@@ -820,12 +820,35 @@ export interface TemplateExample {
   unmet: string[];
 }
 
-/** A template's texts for its page: its method, its lessons, how many of the newest lessons an agent is given, its files. */
+/** A chapter of a template's handbook (ADR 0050), by its `## ` heading: whose it is, the maker's or the person's. */
+export interface HandbookChapter {
+  heading: string;
+  text: string;
+  owner: 'maker' | 'person';
+}
+
+/** A lesson in a template's handbook: new until the person promotes it into a chapter (`to`) or dismisses it. */
+export interface HandbookLesson {
+  /** Its `### ` heading, `YYYY-MM-DD — what was learned`: what names it. */
+  heading: string;
+  text: string;
+  status: 'new' | 'promoted' | 'dismissed';
+  to?: string;
+  /** The rule its film's agent suggests it becomes. */
+  suggested?: string;
+  /** It goes whole to an agent at every turn. */
+  given: boolean;
+}
+
+/** What the person decides of a lesson: dismissed, or promoted with `rule` written into chapter `to`. */
+export type LessonDecision = { dismiss: true } | { rule: string; to: string };
+
+/** A template's handbook and files, for its page. */
 export interface TemplateTexts {
-  series: string;
-  lessons: string;
-  /** How many of LESSONS.md's `## ` sections, the newest first, go whole to an agent at every turn. */
-  given: number;
+  /** The handbook's title, its `# ` line. */
+  title: string;
+  chapters: HandbookChapter[];
+  lessons: HandbookLesson[];
   /** What it gives each new film: its files/, by path, with their sizes in bytes. */
   files: { path: string; bytes: number }[];
 }
@@ -836,12 +859,12 @@ export type CoverSource = { at: number } | { film: string } | 'file';
 /** What carrying an episode back would write, for the open project's template. */
 export interface TemplateStatus {
   template: Template;
-  /** LESSONS.md differs from the template's. */
-  lessons: boolean;
-  /** SERIES.md differs and goes back: the template is the person's own. */
-  series: boolean;
-  /** SERIES.md differs but stays in the episode: the template's method is its maker's. */
-  seriesKept: boolean;
+  /** How many lessons the film's handbook has that the template's has not. */
+  lessons: number;
+  /** The film's other chapters differ and go back: the template is the person's own. */
+  chapters: boolean;
+  /** The film's other chapters differ but stay in it: they are the template's maker's. */
+  chaptersKept: boolean;
   files: string[];
 }
 
@@ -1006,7 +1029,7 @@ export interface StudioApi {
   /** The template saved, and the media its code names that it does not keep: what a new episode replaces first. */
   saveTemplate(): Promise<{ template: Template; unmet: string[] }>;
   /**
-   * Carries the open project's lessons (and, for a template of the person's own, its SERIES.md) back to its template,
+   * Carries the open project's lessons (and, for a template of the person's own, its handbook's chapters) back to its template,
    * and its cover when `cover`.
    */
   updateTemplate(cover?: boolean): Promise<Template>;
@@ -1014,7 +1037,7 @@ export interface StudioApi {
   importTemplate(): Promise<Template | null>;
   /** Packs one of My templates into a template file (.omt) where the person chooses; its path, or null if they did not. */
   shareTemplate(folder: string): Promise<string | null>;
-  /** A template's method (SERIES.md), its files and, for one of My templates, its lessons (LESSONS.md). */
+  /** A template's handbook (HANDBOOK.md) and files. */
   templateTexts(source: TemplateSource): Promise<TemplateTexts>;
   /**
    * Builds a template's example to play on Home's preview scheme: its own film, or the film `film` (a project in the
@@ -1025,10 +1048,12 @@ export interface StudioApi {
   setTemplateCover(folder: string, from: CoverSource): Promise<Template | null>;
   /** What carrying film `path` (a project in the library) back to its template would write. Home only. */
   filmChanges(path: string): Promise<TemplateStatus | null>;
-  /** Carries film `path` back to its template: its lessons and method, `files`, and its cover when `cover`. Home only. */
+  /** Carries film `path` back to its template: its lessons and chapters, `files`, and its cover when `cover`. Home only. */
   carryFilmBack(path: string, files: string[], cover: boolean): Promise<Template>;
-  /** Writes LESSONS.md, or the SERIES.md of the person's own template, in one of My templates. */
-  writeTemplateText(folder: string, name: 'SERIES.md' | 'LESSONS.md', text: string): Promise<void>;
+  /** Writes a chapter of the handbook of one of My templates that is the person's: House rules, or any of their own template. */
+  writeHandbookChapter(folder: string, heading: string, text: string): Promise<TemplateTexts>;
+  /** Promotes or dismisses a new lesson in the handbook of one of My templates. */
+  decideLesson(folder: string, lesson: string, decision: LessonDecision): Promise<TemplateTexts>;
   /** openmotion.studio's templates not yet in My templates; waits a few seconds at most, and says why there are none. */
   templateCatalog(): Promise<{ entries: TemplateEntry[]; error?: string }>;
   /** Downloads a catalog template into My templates, checked against the catalog's size and digest. */
@@ -1261,7 +1286,8 @@ export const CHANNELS = {
   importTemplate: 'templates:import',
   shareTemplate: 'templates:share',
   templateTexts: 'templates:texts',
-  writeTemplateText: 'templates:write-text',
+  writeHandbookChapter: 'templates:write-chapter',
+  decideLesson: 'templates:decide-lesson',
   templateCatalog: 'templates:catalog',
   downloadTemplate: 'templates:download',
   updateTemplateFrom: 'templates:update-from',

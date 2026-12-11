@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { tarOf, unpackedFiles } from '../oms-file';
-import { TEMPLATE_FILE, builtinFolder, exampleSource, installTemplate, listTemplates, readTemplate, settleTemplate, newFromTemplate, packTemplate, projectTemplate, saveTemplate, templateChanges, templateFrom, templateSlug, templateTexts, tooNew, updateFromBuiltin, updateTemplate, writeTemplateCover, writeTemplateText } from '../templates';
+import { TEMPLATE_FILE, builtinFolder, exampleSource, installTemplate, listTemplates, readTemplate, settleTemplate, newFromTemplate, packTemplate, projectTemplate, saveTemplate, templateChanges, templateFrom, templateSlug, templateTexts, tooNew, updateFromBuiltin, updateTemplate, writeTemplateCover, writeTemplateChapter, decideTemplateLesson } from '../templates';
 
 /** The start of a JPEG: what a cover is checked for. */
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
@@ -30,6 +30,12 @@ beforeEach(async () => {
 });
 afterEach(() => rm(root, { recursive: true, force: true, maxRetries: 4 }));
 
+/** Adds a lesson at the end of a project's handbook, as an agent does. */
+const learn = async (dir: string, heading: string, text: string) => {
+  const handbook = await readFile(join(dir, 'HANDBOOK.md'), 'utf8').catch(() => '');
+  await writeFile(join(dir, 'HANDBOOK.md'), `${handbook}${handbook.includes('## Lessons') ? '' : '\n## Lessons\n'}\n### ${heading}\n\n${text}\n`);
+};
+
 it('names a template by a slug of its name', () => {
   expect(templateSlug('AwesomeBuilders Weekly')).toBe('awesomebuilders-weekly');
   expect(templateSlug('每周 精选')).toBe('每周-精选');
@@ -45,14 +51,14 @@ it("saves an episode as a template of what every episode shares, and starts the 
   expect(await readFile(join(kept, 'parts', 'intro.tsx'), 'utf8')).toBe('intro v1');
   for (const gone of ['.oms', 'voice', 'Weekly 1.mp4', 'film.md', 'media/clip.mp4']) await expect(readFile(join(kept, gone))).rejects.toThrow();
   // The episode gets the template's scaffold and counts as made from it.
-  expect(await readFile(join(episode, 'SERIES.md'), 'utf8')).toContain('## Method');
+  expect(await readFile(join(episode, 'HANDBOOK.md'), 'utf8')).toContain('## Checklist');
   expect(await projectTemplate(episode)).toEqual({ from: 'mine', id: 'awesomebuilders-weekly', version: 1, folder: 'awesomebuilders-weekly' });
   await expect(saveTemplate(episode, 'AwesomeBuilders Weekly', '', library)).rejects.toThrow('is there already');
 
   const next = join(root, 'Weekly 2');
   await newFromTemplate({ folder: 'awesomebuilders-weekly' }, next, library);
   expect(await readFile(join(next, 'parts', 'intro.tsx'), 'utf8')).toBe('intro v1');
-  expect(await readFile(join(next, 'SERIES.md'), 'utf8')).toContain('## Method');
+  expect(await readFile(join(next, 'HANDBOOK.md'), 'utf8')).toContain('## Checklist');
   expect(await projectTemplate(next)).toEqual({ from: 'mine', id: 'awesomebuilders-weekly', version: 1, folder: 'awesomebuilders-weekly' });
   expect(await readFile(join(next, '.gitignore'), 'utf8')).toContain('.oms/');
   await expect(newFromTemplate({ folder: 'awesomebuilders-weekly' }, next, library)).rejects.toThrow('not empty');
@@ -77,11 +83,11 @@ it("carries an episode's lessons and chosen files back, as the template's next v
   await saveTemplate(episode, 'Weekly', '', library);
   const next = join(root, 'Weekly 2');
   await newFromTemplate({ folder: 'weekly' }, next, library);
-  await writeFile(join(next, 'SERIES.md'), '# Weekly\n\n## Method\n\n- Check every clip loops.\n');
-  await writeFile(join(next, 'LESSONS.md'), '## 2026-12-10 — Loops\n\nA clip that does not loop shows its seam.\n');
+  await writeFile(join(next, 'HANDBOOK.md'), '# Weekly\n\n## Checklist\n\n- Check every clip loops.\n');
+  await learn(next, '2026-12-10 — Loops', 'A clip that does not loop shows its seam.');
   await writeFile(join(next, 'parts', 'intro.tsx'), 'intro v2');
   await writeFile(join(next, 'parts', 'outro.tsx'), 'outro');
-  expect(await templateChanges(next, library)).toMatchObject({ lessons: true, series: true, seriesKept: false, files: ['parts/intro.tsx', 'parts/outro.tsx'] });
+  expect(await templateChanges(next, library)).toMatchObject({ lessons: 1, chapters: true, chaptersKept: false, files: ['parts/intro.tsx', 'parts/outro.tsx'] });
   await expect(updateTemplate(next, 'Loops', ['../secret.txt'], library)).rejects.toThrow('not a file in the project');
   await expect(updateTemplate(next, 'Loops', ['.oms/agent.json'], library)).rejects.toThrow('not a file in the project');
   await expect(updateTemplate(next, ' ', [], library)).rejects.toThrow('in a line');
@@ -91,8 +97,7 @@ it("carries an episode's lessons and chosen files back, as the template's next v
   const third = join(root, 'Weekly 3');
   await newFromTemplate({ folder: 'weekly' }, third, library);
   expect(await readFile(join(third, 'parts', 'intro.tsx'), 'utf8')).toBe('intro v2');
-  expect(await readFile(join(third, 'SERIES.md'), 'utf8')).toContain('Check every clip loops');
-  expect(await readFile(join(third, 'LESSONS.md'), 'utf8')).toContain('shows its seam');
+  expect(await readFile(join(third, 'HANDBOOK.md'), 'utf8')).toMatch(/Check every clip loops[\s\S]*shows its seam/);
   // Not carried back, so not in the template.
   await expect(readFile(join(third, 'parts', 'outro.tsx'))).rejects.toThrow();
   expect((await listTemplates(library)).map((t) => [t.folder, t.version])).toEqual([['weekly', 2]]);
@@ -102,31 +107,34 @@ it("carries an episode's lessons and chosen files back, as the template's next v
 it('copies a built-in template into My templates for its first film, which carries lessons back there and keeps its method', async () => {
   const film = join(root, 'Kinetic');
   await newFromTemplate({ from: 'builtin', id: 'kinetic' }, film, library);
-  const method = await readFile(join(builtinFolder('kinetic'), 'SERIES.md'), 'utf8');
-  await writeFile(join(film, 'SERIES.md'), 'my own method');
-  await writeFile(join(film, 'LESSONS.md'), '## 2026-12-10 — Short words\n\nOne syllable reads on a half beat.\n');
+  const method = await readFile(join(builtinFolder('kinetic'), 'HANDBOOK.md'), 'utf8');
+  await writeFile(join(film, 'HANDBOOK.md'), method.replace('## Craft\n', '## Craft\n\nmy own method\n'));
+  await learn(film, '2026-12-10 — Short words', 'One syllable reads on a half beat.');
   expect(await projectTemplate(film)).toEqual({ from: 'builtin', id: 'kinetic', version: 1, folder: 'kinetic' });
-  expect(await templateChanges(film, library)).toMatchObject({ template: { place: 'mine', origin: { from: 'builtin' } }, lessons: true, series: false, seriesKept: true, files: [] });
+  expect(await templateChanges(film, library)).toMatchObject({ template: { place: 'mine', origin: { from: 'builtin' } }, lessons: 1, chapters: false, chaptersKept: true, files: [] });
   const updated = await updateTemplate(film, 'Short words', [], library);
   // Its maker's version stays; the history says what this film taught.
   expect(updated).toMatchObject({ place: 'mine', folder: 'kinetic', version: 1, origin: { from: 'builtin', id: 'kinetic', version: 1 } });
   expect(updated.history.map((h) => h.note)).toEqual(['Copied from the built-in template.', 'Short words']);
-  expect(await readFile(join(library, 'kinetic', 'SERIES.md'), 'utf8')).toBe(method);
-  expect(await readFile(join(library, 'kinetic', 'LESSONS.md'), 'utf8')).toContain('half beat');
+  // The maker's chapters stay as they were; the lesson is added.
+  const copy = await readFile(join(library, 'kinetic', 'HANDBOOK.md'), 'utf8');
+  expect(copy).not.toContain('my own method');
+  expect(copy.startsWith(method)).toBe(true);
+  expect(copy).toContain('### 2026-12-10 — Short words');
   expect(await projectTemplate(film)).toEqual({ from: 'builtin', id: 'kinetic', version: 1, folder: 'kinetic' });
   // The next film starts from My templates' copy, lessons and all; the built-in template is unchanged.
   const next = join(root, 'Kinetic 2');
   await newFromTemplate({ folder: 'kinetic' }, next, library);
-  expect(await readFile(join(next, 'LESSONS.md'), 'utf8')).toContain('half beat');
-  await expect(readFile(join(builtinFolder('kinetic'), 'LESSONS.md'))).rejects.toThrow();
+  expect(await readFile(join(next, 'HANDBOOK.md'), 'utf8')).toContain('half beat');
+  expect(await readFile(join(builtinFolder('kinetic'), 'HANDBOOK.md'), 'utf8')).toBe(method);
   // A film started from the built-in template again starts from the copy, lessons and all, and goes back to it.
   const other = join(root, 'Kinetic 3');
   await newFromTemplate({ from: 'builtin', id: 'kinetic' }, other, library);
   expect(await projectTemplate(other)).toEqual({ from: 'builtin', id: 'kinetic', version: 1, folder: 'kinetic' });
-  expect(await readFile(join(other, 'LESSONS.md'), 'utf8')).toContain('half beat');
-  await writeFile(join(other, 'LESSONS.md'), `${await readFile(join(other, 'LESSONS.md'), 'utf8')}\n## 2026-12-11 — Another\n\nx\n`);
+  expect(await readFile(join(other, 'HANDBOOK.md'), 'utf8')).toContain('half beat');
+  await learn(other, '2026-12-11 — Another', 'x');
   expect((await updateTemplate(other, 'Another', [], library)).folder).toBe('kinetic');
-  expect(await readFile(join(library, 'kinetic', 'LESSONS.md'), 'utf8')).toMatch(/half beat[\s\S]*Another/);
+  expect(await readFile(join(library, 'kinetic', 'HANDBOOK.md'), 'utf8')).toMatch(/half beat[\s\S]*Another/);
   expect((await listTemplates(library)).map((t) => t.folder)).toEqual(['kinetic']);
 });
 
@@ -169,12 +177,16 @@ it('refuses a template newer than the Studio', () => {
 
 describe('a template file (.omt)', () => {
   it('packs the same bytes every time, without the person\'s lessons or history, and installs as one of their own', async () => {
+    // An episode of an earlier Studio: its handbook is built from its SERIES.md and LESSONS.md.
+    await writeFile(join(episode, 'SERIES.md'), '# Weekly\n\nThe method.\n');
     await writeFile(join(episode, 'LESSONS.md'), '## 2026-12-10 — Private\n\nmine\n');
     await saveTemplate(episode, 'Weekly', 'A weekly show', library);
+    expect(await readFile(join(episode, 'SERIES.md'), 'utf8')).toBe('# Weekly\n\nThe method.\n');
     const packed = await packTemplate(join(library, 'weekly'));
     expect(packed.equals(await packTemplate(join(library, 'weekly')))).toBe(true);
     const files = await unpackedFiles(packed, TEMPLATE_FILE);
-    expect([...files.keys()].sort()).toEqual(['SERIES.md', 'cover.jpg', 'files/film.tsx', 'files/media/logo.svg', 'files/parts/intro.tsx', 'template.json']);
+    expect([...files.keys()].sort()).toEqual(['HANDBOOK.md', 'cover.jpg', 'files/film.tsx', 'files/media/logo.svg', 'files/parts/intro.tsx', 'template.json']);
+    expect(files.get('HANDBOOK.md')!.toString()).toBe('# Weekly\n\n## Craft\n\nThe method.\n');
     const json = JSON.parse(files.get('template.json')!.toString());
     expect(json).toMatchObject({ id: 'weekly', name: 'Weekly', summary: 'A weekly show', version: 1 });
     for (const kept of ['origin', 'history', 'updated']) expect(json).not.toHaveProperty(kept);
@@ -191,10 +203,10 @@ describe('a template file (.omt)', () => {
   it('refuses a file that is not a template, or one asking for a newer Studio, and leaves nothing behind', async () => {
     const json = (fields: Record<string, unknown>) => Buffer.from(JSON.stringify({ id: 'show', name: 'Show', version: 1, ...fields }));
     const series = Buffer.from('# Show\n');
-    const whole = (fields: Record<string, unknown>): [string, Buffer][] => [['template.json', json(fields)], ['SERIES.md', series], ['cover.jpg', JPEG], ['files/film.tsx', series]];
-    await expect(installTemplate(tarOf([['template.json', json({})]]), 'mine', library)).rejects.toThrow('holds no SERIES.md');
-    await expect(installTemplate(tarOf([['template.json', json({})], ['SERIES.md', series], ['../escape.txt', series]]), 'mine', library)).rejects.toThrow('outside its template');
-    await expect(installTemplate(tarOf([['template.json', json({})], ['SERIES.md', series], ['LESSONS.md', series]]), 'mine', library)).rejects.toThrow("not a template's");
+    const whole = (fields: Record<string, unknown>): [string, Buffer][] => [['template.json', json(fields)], ['HANDBOOK.md', series], ['cover.jpg', JPEG], ['files/film.tsx', series]];
+    await expect(installTemplate(tarOf(whole({}).filter(([path]) => path !== 'HANDBOOK.md')), 'mine', library)).rejects.toThrow('no HANDBOOK.md');
+    await expect(installTemplate(tarOf([...whole({}), ['../escape.txt', series]]), 'mine', library)).rejects.toThrow('outside its template');
+    await expect(installTemplate(tarOf([...whole({}), ['LESSONS.md', series]]), 'mine', library)).rejects.toThrow("not a template's");
     // Every template carries its cover and the film its films start from.
     await expect(installTemplate(tarOf(whole({}).filter(([path]) => path !== 'cover.jpg')), 'mine', library)).rejects.toThrow('no cover.jpg');
     await expect(installTemplate(tarOf(whole({}).filter(([path]) => path !== 'files/film.tsx')), 'mine', library)).rejects.toThrow('no files/film.tsx');
@@ -204,23 +216,30 @@ describe('a template file (.omt)', () => {
     expect(await readdir(library).catch(() => [])).toEqual([]);
   });
 
-  it('updates a catalog template in place to a higher version, keeping the person\'s lessons and history', async () => {
+  it("installs an earlier Studio's file, with SERIES.md, its method under Craft", async () => {
+    const json = Buffer.from(JSON.stringify({ id: 'show', name: 'Show', version: 1 }));
+    await installTemplate(tarOf([['template.json', json], ['SERIES.md', Buffer.from('# Show\n\nThe method.\n')], ['cover.jpg', JPEG], ['files/film.tsx', Buffer.from('x')]]), 'mine', library);
+    expect(await readFile(join(library, 'show', 'HANDBOOK.md'), 'utf8')).toBe('# Show\n\n## Craft\n\nThe method.\n');
+    await expect(readFile(join(library, 'show', 'SERIES.md'))).rejects.toThrow();
+  });
+
+  it('updates a catalog template in place to a higher version, keeping the person\'s rules, lessons and history', async () => {
     const version = (v: number, intro: string) =>
       tarOf([
         ['template.json', Buffer.from(JSON.stringify({ id: 'data-story', name: 'Data story', version: v }))],
-        ['SERIES.md', Buffer.from(`# Data story v${v}\n`)],
+        ['HANDBOOK.md', Buffer.from(`# Data story v${v}\n\n## Craft\n\nCount v${v}.\n`)],
         ['cover.jpg', Buffer.concat([JPEG, Buffer.from(`v${v}`)])],
         ['files/film.tsx', Buffer.from(intro)],
       ]);
     const first = await installTemplate(version(1, 'v1'), 'catalog', library);
     expect(first).toMatchObject({ folder: 'data-story', origin: { from: 'catalog', id: 'data-story', version: 1 } });
-    await writeFile(join(library, 'data-story', 'LESSONS.md'), '## 2026-12-10 — Kept\n\nkept\n');
+    await writeTemplateChapter({ folder: 'data-story' }, 'House rules', '- Mine.', library);
+    await learn(join(library, 'data-story'), '2026-12-10 — Kept', 'kept');
     const second = await installTemplate(version(2, 'v2'), 'catalog', library);
     expect(second).toMatchObject({ folder: 'data-story', version: 2, origin: { from: 'catalog', id: 'data-story', version: 2 } });
     expect(second.history.map((h) => h.note)).toEqual(['Downloaded from openmotion.studio.', 'Updated to version 2.']);
     expect(await readFile(join(library, 'data-story', 'files', 'film.tsx'), 'utf8')).toBe('v2');
-    expect(await readFile(join(library, 'data-story', 'SERIES.md'), 'utf8')).toBe('# Data story v2\n');
-    expect(await readFile(join(library, 'data-story', 'LESSONS.md'), 'utf8')).toContain('kept');
+    expect(await readFile(join(library, 'data-story', 'HANDBOOK.md'), 'utf8')).toBe('# Data story v2\n\n## Craft\n\nCount v2.\n\n## House rules\n\n- Mine.\n\n## Lessons\n\n### 2026-12-10 — Kept\n\nkept\n');
     expect(await readFile(join(library, 'data-story', 'cover.jpg'))).toEqual(Buffer.concat([JPEG, Buffer.from('v2')]));
     expect((await listTemplates(library)).map((t) => t.folder)).toEqual(['data-story']);
     // A cover the person chose for their copy stays over the maker's at the next update, and never travels.
@@ -234,42 +253,49 @@ describe('a template file (.omt)', () => {
   it("updates a built-in template's copy from the Studio's, keeping its lessons", async () => {
     const film = join(root, 'Music');
     await newFromTemplate({ from: 'builtin', id: 'music' }, film, library);
-    await writeFile(join(film, 'LESSONS.md'), '## 2026-12-10 — Beat\n\non the beat\n');
+    await learn(film, '2026-12-10 — Beat', 'on the beat');
     await writeFile(join(film, 'film.tsx'), 'changed');
     await updateTemplate(film, 'Beat', ['film.tsx'], library);
     const updated = await updateFromBuiltin('music', library);
     expect(updated.folder).toBe('music');
     expect(await readFile(join(library, 'music', 'files', 'film.tsx'), 'utf8')).toBe(await readFile(join(builtinFolder('music'), 'files', 'film.tsx'), 'utf8'));
-    expect(await readFile(join(library, 'music', 'LESSONS.md'), 'utf8')).toContain('on the beat');
+    expect(await readFile(join(library, 'music', 'HANDBOOK.md'), 'utf8')).toContain('on the beat');
   });
 });
 
-it("shows a template's method and lessons, and writes only what is the person's", async () => {
-  await writeFile(join(episode, 'LESSONS.md'), '## 2026-12-10 — Logos\n\nfrom media/brand\n');
+it("shows a template's handbook, and writes only what is the person's", async () => {
   await saveTemplate(episode, 'Weekly', '', library);
-  expect(await templateTexts({ folder: 'weekly' }, library)).toMatchObject({ lessons: expect.stringContaining('from media/brand') });
-  await writeTemplateText({ folder: 'weekly' }, 'LESSONS.md', '## 2026-12-11 — Short\n\nkeep it short', library);
-  await writeTemplateText({ folder: 'weekly' }, 'SERIES.md', '# Weekly\n\nMethod', library);
-  expect(await templateTexts({ folder: 'weekly' }, library)).toEqual({
-    series: '# Weekly\n\nMethod\n',
-    lessons: '## 2026-12-11 — Short\n\nkeep it short\n',
-    given: 1,
-    files: [
-      { path: 'film.tsx', bytes: 26 },
-      { path: 'media/logo.svg', bytes: 6 },
-      { path: 'parts/intro.tsx', bytes: 8 },
-    ],
-  });
-  await expect(writeTemplateText({ folder: 'weekly' }, 'template.json', '{}', library)).rejects.toThrow('Only SERIES.md and LESSONS.md');
-  await expect(writeTemplateText({ from: 'builtin', id: 'kinetic' }, 'LESSONS.md', 'x', library)).rejects.toThrow("built-in template is the Studio's");
+  await learn(join(library, 'weekly'), '2026-12-10 — Logos', 'from media/brand\nSuggested rule: Logos come from media/brand.');
+  const texts = await templateTexts({ folder: 'weekly' }, library);
+  expect(texts.title).toBe('Weekly');
+  expect(texts.chapters.map((c) => [c.heading, c.owner])).toEqual([['Brief', 'person'], ['Structure', 'person'], ['Craft', 'person'], ['Checklist', 'person'], ['House rules', 'person']]);
+  expect(texts.lessons).toEqual([{ heading: '2026-12-10 — Logos', text: 'from media/brand\nSuggested rule: Logos come from media/brand.', status: 'new', suggested: 'Logos come from media/brand.', given: true }]);
+  expect(texts.files).toEqual([
+    { path: 'film.tsx', bytes: 26 },
+    { path: 'media/logo.svg', bytes: 6 },
+    { path: 'parts/intro.tsx', bytes: 8 },
+  ]);
+  // On their own template, the person writes any chapter and promotes a lesson into the one they choose.
+  await writeTemplateChapter({ folder: 'weekly' }, 'Craft', 'Method', library);
+  const promoted = await decideTemplateLesson({ folder: 'weekly' }, '2026-12-10 — Logos', { rule: 'Logos come from media/brand.', to: 'Checklist' }, library);
+  expect(promoted.chapters.find((c) => c.heading === 'Craft')!.text).toBe('Method');
+  expect(promoted.chapters.find((c) => c.heading === 'Checklist')!.text).toMatch(/- Logos come from media\/brand\.$/);
+  expect(promoted.lessons[0]).toMatchObject({ status: 'promoted', to: 'Checklist', given: false });
+  await expect(decideTemplateLesson({ folder: 'weekly' }, '2026-12-10 — Logos', { dismiss: true }, library)).rejects.toThrow('promoted already');
+  await expect(decideTemplateLesson({ folder: 'weekly' }, 'x', { rule: 1 }, library)).rejects.toThrow('Promote the lesson');
+  await expect(writeTemplateChapter({ from: 'builtin', id: 'kinetic' }, 'House rules', 'x', library)).rejects.toThrow("built-in template is the Studio's");
 
-  // A copy of a built-in template keeps its maker's method: only its lessons are the person's.
+  // A copy of a built-in template keeps its maker's chapters: House rules and the lessons' fate are the person's.
   const film = join(root, 'Kinetic');
   await newFromTemplate({ from: 'builtin', id: 'kinetic' }, film, library);
-  await writeFile(join(film, 'LESSONS.md'), '## 2026-12-10 — Beat\n\non the beat\n');
+  await learn(film, '2026-12-10 — Beat', 'on the beat');
   await updateTemplate(film, 'Beat', [], library);
-  await expect(writeTemplateText({ folder: 'kinetic' }, 'SERIES.md', 'mine now', library)).rejects.toThrow("its maker's");
-  expect((await templateTexts({ from: 'builtin', id: 'kinetic' }, library)).series).toBe(await readFile(join(builtinFolder('kinetic'), 'SERIES.md'), 'utf8'));
+  await expect(writeTemplateChapter({ folder: 'kinetic' }, 'Craft', 'mine now', library)).rejects.toThrow("maker's");
+  await expect(decideTemplateLesson({ folder: 'kinetic' }, '2026-12-10 — Beat', { rule: 'On the beat.', to: 'Craft' }, library)).rejects.toThrow('House rules');
+  const copy = await decideTemplateLesson({ folder: 'kinetic' }, '2026-12-10 — Beat', { rule: 'On the beat.', to: 'House rules' }, library);
+  expect(copy.chapters.find((c) => c.heading === 'House rules')).toEqual({ heading: 'House rules', text: '- On the beat.', owner: 'person' });
+  expect(copy.chapters.find((c) => c.heading === 'Craft')!.owner).toBe('maker');
+  expect((await templateTexts({ from: 'builtin', id: 'kinetic' }, library)).chapters.find((c) => c.heading === 'House rules')!.text).toBe('');
 });
 
 it("covers a template with its film's still, carries the cover in a .omt, a JPEG only, and takes a new one when asked", async () => {
@@ -283,7 +309,7 @@ it("covers a template with its film's still, carries the cover in a .omt, a JPEG
   expect((await unpackedFiles(packed, TEMPLATE_FILE)).get('cover.jpg')).toEqual(JPEG);
   expect((await installTemplate(packed, 'mine', join(root, 'elsewhere'))).cover).toBe('cover.jpg');
   const json = Buffer.from(JSON.stringify({ id: 'show', name: 'Show', version: 1, cover: 'cover.jpg' }));
-  await expect(installTemplate(tarOf([['template.json', json], ['SERIES.md', Buffer.from('# Show')], ['cover.jpg', Buffer.from('<svg/>')], ['files/film.tsx', Buffer.from('x')]]), 'mine', library)).rejects.toThrow('not a JPEG');
+  await expect(installTemplate(tarOf([['template.json', json], ['HANDBOOK.md', Buffer.from('# Show')], ['cover.jpg', Buffer.from('<svg/>')], ['files/film.tsx', Buffer.from('x')]]), 'mine', library)).rejects.toThrow('not a JPEG');
 
   // Carried back, the film's still replaces the cover only when the person asks; a template of theirs never marks it chosen.
   const later = Buffer.concat([JPEG, Buffer.from('later')]);

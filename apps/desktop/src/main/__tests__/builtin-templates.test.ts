@@ -33,7 +33,9 @@ it('describes every built-in template in both languages, with its method', async
     expect(template, template.id).toMatchObject({ place: 'builtin', folder: template.id, origin: { from: 'builtin', id: template.id, version: template.version } });
     for (const field of ['name', 'name_zh', 'summary', 'summary_zh'] as const) expect(template[field], `${template.id} ${field}`).toBeTruthy();
     expect(template.seconds).toBeGreaterThan(0);
-    expect(await readFile(join(builtinFolder(template.id), 'SERIES.md'), 'utf8')).toContain('## Checklist before export');
+    const handbook = await readFile(join(builtinFolder(template.id), 'HANDBOOK.md'), 'utf8');
+    for (const chapter of ['## Brief', '## Structure', '## Craft', '## Checklist']) expect(handbook).toContain(`\n${chapter}\n`);
+    expect(handbook).not.toContain('## Lessons');
   }
 });
 
@@ -64,9 +66,9 @@ it('copies a built-in template into My templates once, and each click into a fre
   expect(await readFile(join(first.path, 'film.tsx'), 'utf8')).toBe('mine');
   const files = join(builtinFolder('kinetic'), 'files');
   expect(await readFile(join(second.path, 'film.tsx'), 'utf8')).toBe(await readFile(join(files, 'film.tsx'), 'utf8'));
-  const copied = (await filesOf(second.path)).filter((file) => !file.startsWith('.oms/') && file !== '.gitignore' && file !== 'SERIES.md');
+  const copied = (await filesOf(second.path)).filter((file) => !file.startsWith('.oms/') && file !== '.gitignore' && file !== 'HANDBOOK.md');
   expect(copied).toEqual(await filesOf(files));
-  expect(await readFile(join(second.path, 'SERIES.md'), 'utf8')).toBe(await readFile(join(builtinFolder('kinetic'), 'SERIES.md'), 'utf8'));
+  expect(await readFile(join(second.path, 'HANDBOOK.md'), 'utf8')).toBe(await readFile(join(builtinFolder('kinetic'), 'HANDBOOK.md'), 'utf8'));
   expect(JSON.parse(await readFile(join(second.path, '.oms', 'template.json'), 'utf8'))).toEqual({ from: 'builtin', id: 'kinetic', version: 1, folder: 'kinetic' });
   expect(await readdir(library)).toEqual(['kinetic']);
   expect(() => templateSource({ from: 'builtin', id: '../escape' })).toThrow('Choose one of the templates');

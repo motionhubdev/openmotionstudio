@@ -7245,6 +7245,104 @@ input.switch:disabled {
   gap: 4px;
   flex: none;
 }
+/* The handbook (ADR 0050): its chapters down the left, each tagged whose it is, the chosen one on the right. */
+.template-handbook {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.template-chapters {
+  display: grid;
+  gap: 2px;
+  position: sticky;
+  top: 0;
+}
+.template-chapters button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--text2);
+  text-align: left;
+}
+.template-chapters button:hover {
+  background: var(--s2);
+  color: var(--text);
+}
+.template-chapters button[aria-current='true'] {
+  background: var(--s2);
+  color: var(--text);
+  font-weight: 600;
+}
+.template-chapter {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.template-tag.mine {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.template-tag.promoted {
+  border-color: var(--good);
+  background: transparent;
+  color: var(--good);
+}
+.template-lesson-head > strong {
+  flex: 1;
+  min-width: 0;
+}
+.template-lessons li.decided {
+  background: transparent;
+  color: var(--muted);
+}
+.template-suggested {
+  margin: 0;
+  color: var(--text2);
+  font-style: italic;
+}
+.template-lesson-actions {
+  display: flex;
+  gap: 8px;
+}
+.template-lesson-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.template-promote {
+  display: grid;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.template-promote label {
+  display: grid;
+  gap: 4px;
+}
+.template-promote label > span {
+  color: var(--text2);
+  font-size: 12px;
+}
+.template-promote textarea {
+  resize: vertical;
+}
+@media (max-width: 760px) {
+  .template-handbook {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .template-chapters {
+    position: static;
+    grid-auto-flow: column;
+    overflow-x: auto;
+  }
+}
 .template-films {
   display: grid;
   gap: 8px;

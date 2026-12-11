@@ -38,6 +38,7 @@ apps/desktop/
                        entries.json), and restoring one only when no file it touches was changed since (ADR 0007, 0036)
     templates.ts       templates (ADR 0047, 0048): built in, in ~/.oms/templates/, a new film from one, carrying its
                        lessons back, and a .omt packed and installed
+    handbook.ts        a template's HANDBOOK.md (ADR 0050): its chapters and lessons read, merged, packed and shared
     template-catalog.ts openmotion.studio's template catalog: read, cached, and a template downloaded and checked
     assets.ts          images, fonts and sounds the person picks, copied into the project's media/ without
                        overwriting, and the list of what media/ holds
@@ -174,7 +175,7 @@ written to the project's own `.oms/cover.jpg` (its long side 1280 px) when the t
 again when the one there is smaller, and read back as a data URL when Home lists the library.
 
 A built-in template is a folder of `resources/templates/<id>/` ([ADR 0047](../adr/0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md),
-[templates](templates.md)): its `template.json`, a `SERIES.md` of its method and checklist, and in `files/` its
+[templates](templates.md)): its `template.json`, a `HANDBOOK.md` of its method in chapters, and in `files/` its
 `film.tsx` and every file it plays (`media/`, with a licence beside each face and track, and `voice/` for the narrated
 one), copied into a fresh workspace project, so the copy looks and sounds the same on every computer as Home's video of
 it. The six (`BUILTIN_IDS` in `src/main/templates.ts`) each show a different capability, and each has sound: kinetic
@@ -352,15 +353,16 @@ loudness that, its true peak under -1 dBTP. ffmpeg's `loudnorm` measures the mix
 whole film where the peak allows (`mix.ts`, `loudnessFinish`); the picture is the same in each. The dialog keeps the
 preset last chosen; `oms render --preset web` is the same.
 
-A film made one after another starts from a **template** ([templates](templates.md), ADR 0047 and 0048): built in,
+A film made one after another starts from a **template** ([templates](templates.md), ADR 0047, 0048 and 0050): built in,
 or one of **My templates** in `~/.oms/templates/` (a copy of a built-in one, one downloaded from openmotion.studio's
-catalog, one imported from a `.omt`, or one the person saved). A template holds its files, its maker's `SERIES.md`
-(method and checklist) and, in My templates, the person's `LESSONS.md`; a project records where it came from in
-`.oms/template.json`. Every agent is given the project's `SERIES.md` and newest lessons before its `AGENTS.md`
-(`film.ts`, `skillWithProject`), and the agent's `update_template` carries lessons (and, for the person's own template,
-`SERIES.md` and files) back once the person approves its card. A film's template is always one in My templates: a
+catalog, one imported from a `.omt`, or one the person saved). A template holds its files and its `HANDBOOK.md`: the
+maker's chapters, and in My templates the person's House rules and their films' lessons, each promoted or dismissed
+on the template's page; a project records where it came from in `.oms/template.json`. Every agent is given the
+project's handbook and its new lessons before its `AGENTS.md` (`film.ts`, `skillWithProject`), adds lessons only, and
+its `update_template` carries them (and, for the person's own template, the other chapters and files) back once the
+person approves its card. A film's template is always one in My templates: a
 built-in one is copied there for its first film, and a project imported or opened that names one from elsewhere has it
-taken in, or dropped where it is nowhere. Home's templates page lists My templates, each with a page of its own (method, lessons, films, versions),
+taken in, or dropped where it is nowhere. Home's templates page lists My templates, each with a page of its own (handbook, films, versions, files),
 and under Discover the built-in ones and the catalog's; My projects says which template each film came from, and the
 editor's template chip carries a film's lessons back. `oms template` does the same from a terminal.
 

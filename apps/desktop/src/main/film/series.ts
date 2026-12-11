@@ -8,7 +8,7 @@ import type { FilmIssue } from '../../shared/api';
 import { STATE_DIR, originFile } from '../project';
 import { NOT_SOURCES, SOURCE, files } from './reminders';
 
-/** The most the inventory says, in characters: a few hundred tokens beside SERIES.md. */
+/** The most the inventory says, in characters: a few hundred tokens beside HANDBOOK.md. */
 const INVENTORY_CHARS = 3 * 1024;
 /** Where a series keeps its logos, each the official mark of a tool or model named on screen. */
 export const BRAND = 'media/brand';
@@ -54,7 +54,7 @@ export function componentsIn(text: string): { name: string; about?: string }[] {
 const listed = (items: string[], most: number) => `${items.slice(0, most).join(', ')}${items.length > most ? `, and ${items.length - most} more` : ''}`;
 
 /**
- * What the episode in `dir` already has, as the agent is told it beside SERIES.md: the series' scenes and pieces (each
+ * What the episode in `dir` already has, as the agent is told it beside HANDBOOK.md: the series' scenes and pieces (each
  * source's exported components), its logos in media/brand, its media's folders, and the media its code names that it
  * does not have. Empty when there is nothing to say.
  */

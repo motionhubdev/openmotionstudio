@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-11 — A template keeps one handbook, in chapters
+
+- **What:** A template's `SERIES.md` and `LESSONS.md` become one `HANDBOOK.md` (制作手册) in fixed chapters: Brief, Structure, Craft and Checklist, written by the template's maker; House rules (我的规则), the person's standing rules; and Lessons (经验记录), which each film's agent adds to and may end with a suggested rule. On the template's page a Handbook tab lists the chapters, tagged 作者 or 我, edits the person's own in place, and lets them promote a lesson into a rule or dismiss it; only new lessons go to the agent. An update from a template's maker replaces its chapters and keeps the person's rules and lessons. The six built-in templates are rewritten as handbooks.
+- **Why:** With two files the same lesson landed in either or both, a copy of a maker's template had nowhere for the person's own rules, and a lesson already folded into the method kept being given to every agent.
+- **Breaking:** A `.omt` made now holds `HANDBOOK.md` and does not install in an earlier Studio. `SERIES.md` and `LESSONS.md` are no longer read once a handbook has been built from them, so a later edit to them is not seen. `oms` has no promote or dismiss: edit the template's `HANDBOOK.md` in My templates.
+- **Upgrade:** Nothing: a template or project of an earlier Studio gets a `HANDBOOK.md` built from its `SERIES.md` (under Craft) and `LESSONS.md` (as new lessons) the first time it is read; both files stay where they are. Sort a copy's lessons into rules on its page.
+- **Refs:** [ADR 0050](docs/adr/0050-a-template-keeps-one-handbook-in-chapters-each-with-an-owner.md), [templates](docs/tech/templates.md), `apps/desktop/src/main/handbook.ts`
+
 ## 2026-12-11 — A template's page plays its own film; every template carries its cover
 
 - **What:** Every template, built in, in My templates or on openmotion.studio, opens one page: its example plays on the stage from the template's own source (or from the newest film made from it, when the template leaves footage to each film), beside its name, facts and New film or Use this template; below are tabs for its method, lessons (the ones an agent is given marked), the films made from it, its versions and its files. A film can be carried back to its template from that page, the stage playing it first. The cover of one of My templates is set from a frame of its example, a film made from it or a picture, and from the editor's template menu; a cover chosen for a copy of a built-in or catalog template survives its maker's updates. Template cards show the cover and play nothing.

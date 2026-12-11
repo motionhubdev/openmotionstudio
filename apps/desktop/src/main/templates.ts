@@ -1,22 +1,23 @@
-// Templates (ADR 0047): a film's starting point, with its maker's method and the person's lessons.
-// A template is a folder: template.json (its id, names, version, origin, needs and history), SERIES.md (its method and
-// checklist, which every agent in a project made from it is given), files/ (the project files a film starts from) and,
-// in My templates only, LESSONS.md (what the person's episodes learned). Built-in templates ship in
+// Templates (ADR 0047, 0050): a film's starting point, with its maker's method and the person's rules and lessons.
+// A template is a folder: template.json (its id, names, version, origin, needs and history), HANDBOOK.md (handbook.ts:
+// the maker's chapters, the person's House rules and the lessons their films left, which every agent in a project made
+// from it is given), cover.jpg and files/ (the project files a film starts from). Built-in templates ship in
 // resources/templates/, read-only; My templates are in ~/.oms/templates/, the only place a template is written.
-// A project made from one records it in .oms/template.json. Carrying an episode back (with the person's approval) writes
-// its LESSONS.md and the files named, and its SERIES.md only to a template of the person's own: a built-in or catalog
-// template's method is its maker's. A built-in template is copied into My templates the first time it is carried back to.
+// A project made from one records it in .oms/template.json. Carrying an episode back (with the person's approval) adds
+// its new lessons and writes the files named, and its other chapters only to a template of the person's own: a built-in
+// or catalog template's method is its maker's. A built-in template is copied into My templates when a film starts from it.
 
 import { cp, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, normalize, posix, relative, sep } from 'node:path';
-import { FILM, LESSONS_MD, SERIES_MD, lessonsGiven } from './film/film';
+import { FILM } from './film/film';
+import { HANDBOOK_MD, LESSONS_MD, SERIES_MD, carriedBack, decideLesson, handbookChanges, handbookFromOld, handbookIn, handbookPage, makerUpdated, packedHandbook, writeChapter, writeHandbook } from './handbook';
 import { mediaImports, missingMedia } from './film/series';
 import { type PackedKind, packedFiles, tarOf, unpackedFiles } from './oms-file';
 import { COVER, STATE_DIR, createInWorkspace, originFile, projectAt, projectTemplate, requireEmpty } from './project';
-import type { Project, ProjectOrigin, Template, TemplateFrom, TemplateOrigin, TemplateSource, TemplateStatus, TemplateTexts } from '../shared/api';
+import type { LessonDecision, Project, ProjectOrigin, Template, TemplateFrom, TemplateOrigin, TemplateSource, TemplateStatus, TemplateTexts } from '../shared/api';
 
-export { LESSONS_MD, SERIES_MD, projectTemplate };
+export { HANDBOOK_MD, projectTemplate };
 /** A media file larger than this is an episode's own footage, not the template's: a template leaves it out. */
 export const TEMPLATE_FILE_LIMIT = 20 * 1024 * 1024;
 /** What a project holds that is never a template's: the Studio's state, renders, voices, builds and dependencies. */
@@ -125,27 +126,21 @@ export function templateSource(value: unknown): TemplateSource {
   throw new Error('Choose one of the templates.');
 }
 
-/** Most characters SERIES.md or LESSONS.md may be written with from the template's page. */
+/** Most characters a chapter may be written with from the template's page. */
 const TEXT_MOST = 256 * 1024;
 
-/**
- * A template's method (SERIES.md), its files and, for one in My templates, the person's lessons (LESSONS.md) with how many
- * of them an agent is given: "" for a text it lacks.
- */
+/** A template's handbook, built from its SERIES.md and LESSONS.md where it has none yet: "" where it has neither. */
+const handbookOf = async (folder: string) => (await handbookIn(folder)) ?? '';
+
+/** A template's handbook, by chapter and lesson, and its files. */
 export async function templateTexts(source: TemplateSource, library = templateLibrary()): Promise<TemplateTexts> {
-  const { folder } = await templateAt(source, library);
-  const read = (name: string) => readFile(join(folder, name), 'utf8').catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return '';
-    throw error;
-  });
-  const series = await read(SERIES_MD);
-  const lessons = 'folder' in source ? await read(LESSONS_MD) : '';
+  const { folder, template } = await templateAt(source, library);
   const paths = await packedFiles(join(folder, 'files')).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return [];
     throw error;
   });
   const files = await Promise.all(paths.sort().map(async (path) => ({ path, bytes: (await stat(join(folder, 'files', path))).size })));
-  return { series, lessons, given: lessonsGiven(series, lessons), files };
+  return { ...handbookPage(await handbookOf(folder), template.origin.from === 'mine'), files };
 }
 
 /**
@@ -173,19 +168,29 @@ export async function writeTemplateCover(folder: string, jpeg: Buffer, library =
   return covered;
 }
 
-/**
- * Writes the person's own text into one of My templates: its LESSONS.md, or the SERIES.md of a template of their own;
- * a built-in or catalog template's SERIES.md is its maker's and is refused. Written whole, through a partial file.
- */
-export async function writeTemplateText(source: TemplateSource, name: unknown, text: unknown, library = templateLibrary()): Promise<void> {
-  if (!('folder' in source)) throw new Error("A built-in template is the Studio's: start a film from it, and its lessons go to a copy in My templates.");
-  if (name !== SERIES_MD && name !== LESSONS_MD) throw new Error('Only SERIES.md and LESSONS.md are written here.');
-  if (typeof text !== 'string' || text.length > TEXT_MOST) throw new Error(`The text is longer than ${TEXT_MOST / 1024} KB.`);
+/** The handbook of one of My templates, changed by `change` (given whether the template is the person's own) and written. */
+async function changeHandbook(source: TemplateSource, library: string, change: (text: string, mine: boolean) => string): Promise<TemplateTexts> {
+  if (!('folder' in source)) throw new Error("A built-in template is the Studio's: start a film from it, and your rules and lessons go to its copy in My templates.");
   const { folder, template } = await templateAt(source, library);
-  if (name === SERIES_MD && template.origin.from !== 'mine') throw new Error("This template's SERIES.md is its maker's: write what you learn in LESSONS.md.");
-  const file = join(folder, name);
-  await writeFile(`${file}.partial`, text.endsWith('\n') || !text ? text : `${text}\n`);
-  await rename(`${file}.partial`, file);
+  await writeHandbook(folder, change(await handbookOf(folder), template.origin.from === 'mine'));
+  return templateTexts(source, library);
+}
+
+/** Writes chapter `heading` of a template's handbook where it is the person's: House rules, or any of their own template. */
+export async function writeTemplateChapter(source: TemplateSource, heading: unknown, text: unknown, library = templateLibrary()): Promise<TemplateTexts> {
+  if (typeof heading !== 'string' || !heading.trim()) throw new Error('Name the chapter to write.');
+  if (typeof text !== 'string' || text.length > TEXT_MOST) throw new Error(`The text is longer than ${TEXT_MOST / 1024} KB.`);
+  return changeHandbook(source, library, (handbook, mine) => writeChapter(handbook, heading, text, mine));
+}
+
+/** Promotes or dismisses lesson `heading` of a template's handbook (handbook.ts decideLesson). */
+export async function decideTemplateLesson(source: TemplateSource, heading: unknown, decision: unknown, library = templateLibrary()): Promise<TemplateTexts> {
+  if (typeof heading !== 'string') throw new Error('Name the lesson.');
+  const decided = decision as Partial<{ dismiss: unknown; rule: unknown; to: unknown }> | null;
+  const valid: LessonDecision | null =
+    decided?.dismiss === true ? { dismiss: true } : typeof decided?.rule === 'string' && typeof decided.to === 'string' && decided.rule.length <= 4096 ? { rule: decided.rule, to: decided.to } : null;
+  if (!valid) throw new Error('Promote the lesson with its rule and chapter, or dismiss it.');
+  return changeHandbook(source, library, (handbook, mine) => decideLesson(handbook, heading, valid, mine));
 }
 
 /** The template a source names, and its folder on disk. */
@@ -233,7 +238,7 @@ async function templateFiles(dir: string, leave: string[] = []): Promise<{ files
       const path = join(folder, entry.name);
       const at = relative(dir, path).split(sep).join(posix.sep);
       if (entry.name.startsWith('.') || NOT_TEMPLATE.has(entry.name) || entry.isSymbolicLink()) continue;
-      if (folder === dir && (RENDER.test(entry.name) || entry.name === SERIES_MD || entry.name === LESSONS_MD)) continue;
+      if (folder === dir && (RENDER.test(entry.name) || entry.name === HANDBOOK_MD || entry.name === SERIES_MD || entry.name === LESSONS_MD)) continue;
       if (!kept(at)) continue;
       if (entry.isDirectory()) await walk(path);
       else if (entry.isFile()) ((await stat(path)).size > TEMPLATE_FILE_LIMIT ? left : files).push(at);
@@ -252,23 +257,24 @@ function projectPath(path: string): string {
   return clean;
 }
 
-/** A SERIES.md to start a template of the person's own with: where its method and checklist go. */
-const seriesScaffold = (name: string): string => `# ${name}
+/** A handbook to start a template of the person's own with: its chapters, each saying what goes in it. */
+const handbookScaffold = (name: string): string => `# ${name}
 
-What every film made from this template is, and how it is made. The Studio gives this file to the agent in every
-project made from the template, then LESSONS.md, what each film taught.
+## Brief
 
-## The series
+<!-- Who every film is for, its length and frame, its tone, and what each must have. -->
 
-<!-- Its audience, length, voice, look and the parts every episode has. -->
+## Structure
 
-## Method
+<!-- The scenes in order, and what each does. -->
 
-<!-- The steps, in order: research, script, voice, scenes, review, export. -->
+## Craft
 
-## Checklist before export
+<!-- How it is made: timing, type, the reusable parts, and how to do what it does. -->
 
-<!-- What every episode is checked for before it is exported. -->
+## Checklist
+
+<!-- What every film is checked for before it is exported. -->
 `;
 
 const projectName = (dir: string): string => normalize(dir).split(sep).filter(Boolean).pop() ?? dir;
@@ -280,8 +286,8 @@ async function markOrigin(dir: string, origin: ProjectOrigin): Promise<void> {
 }
 
 /**
- * Saves a project as a new template of the person's own named `name`: its files (templateFiles), its SERIES.md or a
- * scaffold for one, and its LESSONS.md, at version 1. The project then counts as made from it.
+ * Saves a project as a new template of the person's own named `name`: its files (templateFiles) and its handbook (or a
+ * scaffold for one), at version 1. The project then counts as made from it.
  */
 export async function saveTemplate(
   dir: string,
@@ -309,9 +315,8 @@ export async function saveTemplate(
       await mkdir(dirname(join(partial, 'files', file)), { recursive: true });
       await cp(join(dir, file), join(partial, 'files', file));
     }
-    const series = await readFile(join(dir, SERIES_MD), 'utf8').catch(() => seriesScaffold(name));
-    await writeFile(join(partial, SERIES_MD), series);
-    await cp(join(dir, LESSONS_MD), join(partial, LESSONS_MD)).catch(() => undefined);
+    const handbook = (await handbookIn(dir)) ?? handbookScaffold(name);
+    await writeHandbook(partial, handbook);
     // Its cover is the still the Studio keeps of the project's film.
     await cp(join(dir, STATE_DIR, COVER), join(partial, COVER));
     const template: Template = {
@@ -331,8 +336,8 @@ export async function saveTemplate(
     await writeTemplate(partial, template);
     await mkdir(library, { recursive: true });
     await rename(partial, join(library, slug));
-    // The project now has the template's SERIES.md, and counts as made from it.
-    if (!(await exists(join(dir, SERIES_MD)))) await writeFile(join(dir, SERIES_MD), series);
+    // The project now has the template's handbook, and counts as made from it.
+    if (!(await exists(join(dir, HANDBOOK_MD)))) await writeHandbook(dir, handbook);
     await markOrigin(dir, { from: 'mine', id: slug, version: 1, folder: slug });
     return { template, left, unmet };
   } finally {
@@ -341,7 +346,7 @@ export async function saveTemplate(
 }
 
 /**
- * Makes a new project in `dir` from a template: its files, its SERIES.md and, from one in My templates, its LESSONS.md.
+ * Makes a new project in `dir` from a template: its files and its handbook.
  * The folder is empty or new, or (`made`) one the Studio has just made a project in, holding only its state.
  */
 export async function newFromTemplate(source: TemplateSource, dir: string, library = templateLibrary(), made = false): Promise<Template> {
@@ -358,8 +363,8 @@ export async function newFromTemplate(source: TemplateSource, dir: string, libra
   await cp(join(folder, 'files'), dir, { recursive: true, verbatimSymlinks: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') throw error;
   });
-  await cp(join(folder, SERIES_MD), join(dir, SERIES_MD)).catch(() => undefined);
-  await cp(join(folder, LESSONS_MD), join(dir, LESSONS_MD)).catch(() => undefined);
+  const handbook = await handbookIn(folder);
+  if (handbook !== null) await writeHandbook(dir, handbook);
   // What oms init ignores, where the template gives no .gitignore of its own: renders at the root, and the Studio's state.
   if (!made) await writeFile(join(dir, '.gitignore'), '/*.mp4\n/*.srt\n/*.png\n.oms/\n', { flag: 'wx' }).catch(() => undefined);
   await markOrigin(dir, { from: template.origin.from, id: template.origin.id, version: template.version, folder: template.folder });
@@ -440,21 +445,20 @@ async function materialise(template: Template, library: string, project: string)
 }
 
 /**
- * Carries an episode back to the template it was made from: its LESSONS.md, its SERIES.md for a template of the person's
- * own, and `files` (paths in the project) as they now are, replacing the template's. A template of the person's own goes
+ * Carries an episode back to the template it was made from: its new lessons, its other chapters for a template of the
+ * person's own (handbook.ts carriedBack), and `files` (paths in the project) as they now are, replacing the template's. A template of the person's own goes
  * up a version; a built-in or catalog one keeps its maker's version and gains a line of history. A file not in the
  * project, in a dot-folder, or over TEMPLATE_FILE_LIMIT is refused, and nothing is changed.
  */
 export async function updateTemplate(dir: string, note: string, files: string[] = [], library = templateLibrary(), cover = false): Promise<Template> {
-  const { origin, template, lessons, series, paths } = await checkUpdate(dir, note, files, library, cover);
+  const { origin, template, handbook, paths } = await checkUpdate(dir, note, files, library, cover);
   const name = origin.folder ?? (await materialise(template, library, projectName(dir)));
   const folder = join(library, name);
   for (const path of paths) {
     await mkdir(dirname(join(folder, 'files', path)), { recursive: true });
     await cp(join(dir, path), join(folder, 'files', path));
   }
-  if (lessons !== null) await writeFile(join(folder, LESSONS_MD), lessons);
-  if (series !== null) await writeFile(join(folder, SERIES_MD), series);
+  if (handbook !== null) await writeHandbook(folder, carriedBack(await handbookOf(folder), handbook, template.origin.from === 'mine'));
   const before = await readTemplate(folder, name, 'mine');
   // The film's still becomes the cover when the person asks, or when the template has none: chosen, unless the maker's.
   const covering = (cover || !before.cover) && (await cp(join(dir, STATE_DIR, COVER), join(folder, COVER)).then(() => true, () => false));
@@ -475,8 +479,8 @@ export async function updateTemplate(dir: string, note: string, files: string[] 
 }
 
 /**
- * What an update would carry, checked before anything is asked or written: the project's template, its LESSONS.md, its
- * SERIES.md where the template is the person's own (null where it goes nowhere), and `files` as paths in the project,
+ * What an update would carry, checked before anything is asked or written: the project's template, its handbook (null
+ * where it has none), and `files` as paths in the project,
  * each a plain file in it (through no linked folder) and not over TEMPLATE_FILE_LIMIT.
  */
 export async function checkUpdate(dir: string, note: string, files: string[], library = templateLibrary(), cover = false) {
@@ -484,10 +488,9 @@ export async function checkUpdate(dir: string, note: string, files: string[], li
   if (!found) throw new Error('This project was not made from a template: save it as one first.');
   if (!note.trim()) throw new Error('Say in a line what the episode changes in the template.');
   const { origin, folder, template } = found;
-  const lessons = await readFile(join(dir, LESSONS_MD), 'utf8').catch(() => null);
-  const series = template.origin.from === 'mine' ? await readFile(join(dir, SERIES_MD), 'utf8').catch(() => null) : null;
+  const handbook = await handbookIn(dir);
   const paths = [...new Set(files.map(projectPath))];
-  if (lessons === null && series === null && !paths.length && !cover) throw new Error(`The project has no ${LESSONS_MD} and names no file to carry back.`);
+  if (handbook === null && !paths.length && !cover) throw new Error(`The project has no ${HANDBOOK_MD} and names no file to carry back.`);
   const left = paths.find((path) => template.leave.some((leave) => path === leave || path.startsWith(`${leave}/`)));
   if (left) throw new Error(`"${left}" is in what the template leaves to each episode (${template.leave.join(', ')}).`);
   const root = await realpath(dir);
@@ -497,10 +500,10 @@ export async function checkUpdate(dir: string, note: string, files: string[], li
     if (!file?.isFile() || real !== join(root, ...path.split('/'))) throw new Error(`"${path}" is no file in the project.`);
     if (file.size > TEMPLATE_FILE_LIMIT) throw new Error(`"${path}" is over ${TEMPLATE_FILE_LIMIT / 1024 / 1024} MB: a template keeps what every episode shares, not an episode's footage.`);
   }
-  return { origin, folder, template, lessons, series, paths };
+  return { origin, folder, template, handbook, paths };
 }
 
-/** What carrying the project back would write: its LESSONS.md and SERIES.md against the template's, and each file new or changed. */
+/** What carrying the project back would write: its handbook's new lessons and other chapters, and each file new or changed. */
 export async function templateChanges(dir: string, library = templateLibrary()): Promise<TemplateStatus | null> {
   const found = await originTemplate(dir, library).catch(() => null);
   if (!found) return null;
@@ -516,9 +519,10 @@ export async function templateChanges(dir: string, library = templateLibrary()):
   const { files } = await templateFiles(dir, template.leave);
   const changed: string[] = [];
   for (const file of files) if (!(await same(join(dir, file), join(folder, 'files', file)))) changed.push(file);
-  const series = !(await same(join(dir, SERIES_MD), join(folder, SERIES_MD)));
+  const film = await handbookIn(dir);
+  const { lessons, chapters } = film === null ? { lessons: 0, chapters: false } : handbookChanges(await handbookOf(folder), film);
   const mine = template.origin.from === 'mine';
-  return { template, lessons: !(await same(join(dir, LESSONS_MD), join(folder, LESSONS_MD))), series: mine && series, seriesKept: !mine && series, files: changed };
+  return { template, lessons, chapters: mine && chapters, chaptersKept: !mine && chapters, files: changed };
 }
 
 /**
@@ -533,11 +537,11 @@ export async function templateInWorkspace(workspace: string, source: TemplateSou
   return projectAt(project.path);
 }
 
-/** How a template travels (ADR 0048): a gzipped tar packed as a film file is, of its template.json, SERIES.md and files/. */
+/** How a template travels (ADR 0048, 0050): a gzipped tar packed as a film file is, of its template.json, HANDBOOK.md, cover.jpg and files/. */
 export const OMT_EXTENSION = '.omt';
 /** Most bytes a .omt is, packed: one of openmotion.studio's static files. */
 export const OMT_MOST = 24 * 1024 * 1024;
-export const TEMPLATE_FILE: PackedKind = { name: 'template file', extension: OMT_EXTENSION, inside: 'template', most: 64 * 1024 * 1024, files: 2_000, requires: [TEMPLATE_JSON, SERIES_MD] };
+export const TEMPLATE_FILE: PackedKind = { name: 'template file', extension: OMT_EXTENSION, inside: 'template', most: 64 * 1024 * 1024, files: 2_000, requires: [TEMPLATE_JSON] };
 /** Most bytes a template's cover is. */
 const COVER_MOST = 2 * 1024 * 1024;
 /** An id a template travels under: lower case letters, digits and single hyphens. */
@@ -545,7 +549,8 @@ const TRAVELLING_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /**
  * A template's folder as a .omt's bytes: its template.json without what is the person's (origin, history, when it was
- * updated), its SERIES.md and its files/; never LESSONS.md. Refused over OMT_MOST, naming its largest files.
+ * updated), its handbook's maker's chapters (handbook.ts packedHandbook: never the lessons), its cover and its files/.
+ * Refused over OMT_MOST, naming its largest files.
  */
 export async function packTemplate(folder: string): Promise<Buffer> {
   const raw = JSON.parse(await readFile(join(folder, TEMPLATE_JSON), 'utf8')) as Record<string, unknown>;
@@ -553,7 +558,7 @@ export async function packTemplate(folder: string): Promise<Buffer> {
   const id = TRAVELLING_ID.test(String(kept.id ?? '')) ? String(kept.id) : templateSlug(String(kept.name ?? 'template')).replace(/[^a-z0-9-]/g, '') || 'template';
   const entries: [string, Buffer][] = [
     [TEMPLATE_JSON, Buffer.from(`${JSON.stringify({ ...kept, id, version: Number(kept.version) || 1 }, null, 2)}\n`)],
-    [SERIES_MD, await readFile(join(folder, SERIES_MD))],
+    [HANDBOOK_MD, Buffer.from(packedHandbook(await handbookOf(folder), (raw.origin as { from?: unknown } | undefined)?.from === 'mine'))],
   ];
   const cover = kept.cover === COVER ? await readFile(join(folder, COVER)).catch(() => null) : null;
   if (!cover) throw new Error('The template has no cover: set one on its page before sharing it.');
@@ -573,8 +578,9 @@ export async function packTemplate(folder: string): Promise<Buffer> {
 
 /**
  * Installs a template from a .omt's bytes into My templates, checked as a film file is (relative plain paths, regular
- * files only) and holding nothing but template.json, SERIES.md and files/. One from the catalog or a built-in source
- * replaces the template of the same origin there, keeping its LESSONS.md and history; anything else is a new template of
+ * files only) and holding nothing but template.json, HANDBOOK.md (or an earlier Studio's SERIES.md), cover.jpg and files/.
+ * One from the catalog or a built-in source replaces the template of the same origin there, keeping its House rules,
+ * lessons and history (handbook.ts makerUpdated); anything else is a new template of
  * the person's own. A template asking for a newer Studio than `studio` is refused. Nothing is left behind on failure.
  */
 export async function installTemplate(bytes: Buffer, from: 'catalog' | 'mine', library = templateLibrary(), studio?: string): Promise<Template> {
@@ -584,29 +590,32 @@ export async function installTemplate(bytes: Buffer, from: 'catalog' | 'mine', l
 /** A built-in template's files, as a .omt would hold them, to update a copy of it in My templates. */
 async function builtinFiles(id: string): Promise<Map<string, Buffer>> {
   const folder = builtinFolder(id);
-  const files = new Map<string, Buffer>([[TEMPLATE_JSON, await readFile(join(folder, TEMPLATE_JSON))], [SERIES_MD, await readFile(join(folder, SERIES_MD))]]);
+  const files = new Map<string, Buffer>([[TEMPLATE_JSON, await readFile(join(folder, TEMPLATE_JSON))], [HANDBOOK_MD, await readFile(join(folder, HANDBOOK_MD))]]);
   await readFile(join(folder, COVER)).then((cover) => files.set(COVER, cover), () => undefined);
   for (const path of await packedFiles(join(folder, 'files'))) files.set(`files/${path}`, await readFile(join(folder, 'files', path)));
   return files;
 }
 
-/** Updates the copy in My templates of built-in template `id` to the version this Studio ships, keeping its lessons. */
+/** Updates the copy in My templates of built-in template `id` to the version this Studio ships, keeping its rules and lessons. */
 export async function updateFromBuiltin(id: string, library = templateLibrary()): Promise<Template> {
   if (!BUILTIN_IDS.includes(id as never)) throw new Error(`No built-in template is called "${id}".`);
   return installFiles(await builtinFiles(id), 'builtin', library);
 }
 
-/** What an update of the template in My templates named `folder` would replace: its SERIES.md and each of its files. */
+/** What an update of the template in My templates named `folder` would replace: its handbook's maker's chapters and each of its files. */
 export async function replacedByUpdate(folder: string, library = templateLibrary()): Promise<string[]> {
   const at = join(library, folder);
   const files = await packedFiles(join(at, 'files')).catch(() => []);
-  return [SERIES_MD, ...files];
+  return [HANDBOOK_MD, ...files];
 }
 
 async function installFiles(files: Map<string, Buffer>, from: TemplateFrom, library: string, studio?: string): Promise<Template> {
   for (const path of files.keys()) {
-    if (path !== TEMPLATE_JSON && path !== SERIES_MD && path !== COVER && !path.startsWith('files/')) throw new Error(`The template file holds ${path}, which is not a template's: only template.json, SERIES.md, cover.jpg and files/.`);
+    if (path !== TEMPLATE_JSON && path !== HANDBOOK_MD && path !== SERIES_MD && path !== COVER && !path.startsWith('files/')) throw new Error(`The template file holds ${path}, which is not a template's: only template.json, HANDBOOK.md, cover.jpg and files/.`);
   }
+  // A template file of an earlier Studio carries SERIES.md: its handbook is built from it.
+  const made = files.get(HANDBOOK_MD)?.toString('utf8') ?? (files.has(SERIES_MD) ? handbookFromOld(files.get(SERIES_MD)!.toString('utf8'), '') : null);
+  if (made === null) throw new Error(`The template file has no ${HANDBOOK_MD}: every template carries its handbook.`);
   const cover = files.get(COVER);
   if (!cover) throw new Error('The template file has no cover.jpg: every template carries its cover.');
   if (!files.has(`files/${FILM}`)) throw new Error(`The template file has no files/${FILM}: every template carries the film its films start from.`);
@@ -630,11 +639,14 @@ async function installFiles(files: Map<string, Buffer>, from: TemplateFrom, libr
   await rm(partial, { recursive: true, force: true });
   try {
     for (const [path, data] of files) {
-      if (path === TEMPLATE_JSON) continue;
+      if (path === TEMPLATE_JSON || path === HANDBOOK_MD || path === SERIES_MD) continue;
       await mkdir(dirname(join(partial, path)), { recursive: true });
       await writeFile(join(partial, path), data);
     }
-    if (existing) await cp(join(library, name, LESSONS_MD), join(partial, LESSONS_MD)).catch(() => undefined);
+    // The maker's chapters are the new version's; the person's House rules and lessons stay. A copy's SERIES.md and
+    // LESSONS.md of an earlier Studio stay beside its handbook, never deleted.
+    await writeHandbook(partial, makerUpdated(existing ? await handbookOf(join(library, name)) : '', made));
+    if (existing) for (const old of [SERIES_MD, LESSONS_MD]) await cp(join(library, name, old), join(partial, old)).catch(() => undefined);
     // A cover the person chose for their copy stays over the maker's.
     const chosen = existing?.coverChosen && (await cp(join(library, name, COVER), join(partial, COVER)).then(() => true, () => false));
     const origin: TemplateOrigin = from === 'mine' ? { from, id: name, version: incoming.version } : { from, id: incoming.id, version: incoming.version };

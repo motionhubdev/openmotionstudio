@@ -63,7 +63,7 @@ import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset 
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { confirmReminder } from './film/reminders';
-import { builtinFolder, exampleSource, writeTemplateCover, LESSONS_MD, OMT_EXTENSION, OMT_MOST, SERIES_MD, builtinTemplates, checkUpdate, installTemplate, listTemplates, packTemplate, projectTemplate, replacedByUpdate, saveTemplate, templateChanges, templateLibrary, templateSource, templateTexts, writeTemplateText, tooNew, updateFromBuiltin, updateTemplate } from './templates';
+import { builtinFolder, decideTemplateLesson, exampleSource, writeTemplateChapter, writeTemplateCover, HANDBOOK_MD, OMT_EXTENSION, OMT_MOST, builtinTemplates, checkUpdate, installTemplate, listTemplates, packTemplate, projectTemplate, replacedByUpdate, saveTemplate, templateChanges, templateLibrary, templateSource, templateTexts, tooNew, updateFromBuiltin, updateTemplate } from './templates';
 import { catalogListing, downloadTemplate, knownCatalog, templateCatalog } from './template-catalog';
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
@@ -723,7 +723,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const { origin } = template;
         const newer = template.place !== 'mine' ? undefined : origin.from === 'builtin' ? shipped.get(origin.id) : origin.from === 'catalog' ? listed.get(origin.id) : undefined;
         const at = join(templateLibrary(), template.folder);
-        const lessons = template.place === 'mine' ? (await readFile(join(at, LESSONS_MD), 'utf8').catch(() => '')).match(/^## /gm)?.length ?? 0 : undefined;
+        // The lessons the person has not decided on yet.
+        const lessons = template.place === 'mine' ? (await templateTexts({ folder: template.folder }).catch(() => null))?.lessons.filter((l) => l.status === 'new').length ?? 0 : undefined;
         // Its cover, read from its folder: built in or in My templates.
         const coverImage = template.cover ? await readFile(join(template.place === 'mine' ? at : builtinFolder(template.id), template.cover)).then((bytes) => `data:image/jpeg;base64,${bytes.toString('base64')}`, () => undefined) : undefined;
         return {
@@ -752,13 +753,14 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
 
   /**
    * Puts an update of the project's template to the person on a card, and makes it once they approve: the project's
-   * LESSONS.md, its SERIES.md for a template of the person's own, and `files` carried back (templates.ts updateTemplate).
+   * new lessons, its handbook's other chapters for a template of the person's own, and `files` carried back
+   * (templates.ts updateTemplate).
    */
   async function proposeTemplateUpdate(dir: string, note: string, files: string[], ask: (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>): Promise<string> {
     const changes = await templateChanges(dir);
     if (!changes) return 'This project was not made from a template: the person can save it as one from the menu beside Export, or with oms template save.';
     // Checked before the person is asked: a yes is never followed by a refusal.
-    const { series } = await checkUpdate(dir, note, files);
+    await checkUpdate(dir, note, files);
     const t = await studioTranslator();
     const mine = changes.template.origin.from === 'mine';
     const answer = await ask({
@@ -766,18 +768,18 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         ? t('Update the template “{0}” to version {1}?', { 0: changes.template.name, 1: changes.template.version + 1 })
         : t('Carry this film’s lessons back to the template “{0}”?', { 0: changes.template.name }),
       detail: [
-        `${LESSONS_MD}${changes.lessons ? '' : ` (${t('unchanged')})`}`,
-        ...(series !== null ? [`${SERIES_MD}${changes.series ? '' : ` (${t('unchanged')})`}`] : []),
+        changes.lessons ? t('{0}: {1} new lessons', { 0: HANDBOOK_MD, 1: changes.lessons }) : t('{0}: no new lessons', { 0: HANDBOOK_MD }),
+        ...(changes.chapters ? [t('{0}: its chapters, as this film has them', { 0: HANDBOOK_MD })] : []),
         ...files,
-        ...(changes.seriesKept ? [t('The changes to {0} stay in this film: the template’s method is its maker’s.', { 0: SERIES_MD })] : []),
+        ...(changes.chaptersKept ? [t('The changes to the handbook’s chapters stay in this film: the template’s method is its maker’s.')] : []),
       ].join('\n'),
       reason: note,
       choices: ['once', 'deny'],
     });
     if (answer === 'deny') return 'The person declined: the template is unchanged. Ask what they would carry back instead, if anything.';
     const updated = await updateTemplate(dir, note, files);
-    const carried = [LESSONS_MD, ...(series !== null ? [SERIES_MD] : []), ...files].join(', ');
-    return `The template "${updated.name}" (version ${updated.version}) now has ${carried} from this film. The next film made from it starts from them.`;
+    const carried = [...(changes.lessons ? [`${changes.lessons} new lessons`] : []), ...(changes.chapters ? [`the handbook's chapters`] : []), ...files].join(', ') || 'nothing new';
+    return `The template "${updated.name}" (version ${updated.version}) now has ${carried} from this film. The next film made from it starts from them; the person promotes or dismisses each lesson on the template's page.`;
   }
 
   function asker(emit: (event: AgentEvent) => void, signal: AbortSignal) {
@@ -1354,7 +1356,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         type: 'warning',
         title: tr('Import a template'),
         message: tr('Only import a template from someone you trust.'),
-        detail: tr('A template holds code the Studio runs in its preview and export, and a SERIES.md every agent is given at every turn, which can direct the agent’s commands, MCP servers and coding agent. Templates built into the Studio and those on openmotion.studio were reviewed; this one was not.'),
+        detail: tr('A template holds code the Studio runs in its preview and export, and a handbook (HANDBOOK.md) every agent is given at every turn, which can direct the agent’s commands, MCP servers and coding agent. Templates built into the Studio and those on openmotion.studio were reviewed; this one was not.'),
         buttons: [tr('Cancel'), tr('Import')],
         defaultId: 0,
         cancelId: 0,
@@ -1383,10 +1385,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     });
 
     handle(CHANNELS.templateTexts, (_event, source: unknown) => templateTexts(templateSource(source)));
-    handle(CHANNELS.writeTemplateText, (_event, folder: unknown, name: unknown, text: unknown) => writeTemplateText(templateSource({ folder }), name, text));
+    handle(CHANNELS.writeHandbookChapter, (_event, folder: unknown, heading: unknown, text: unknown) => writeTemplateChapter(templateSource({ folder }), heading, text));
+    handle(CHANNELS.decideLesson, (_event, folder: unknown, lesson: unknown, decision: unknown) => decideTemplateLesson(templateSource({ folder }), lesson, decision));
     handle(CHANNELS.templateCatalog, () => catalogEntries());
     handle(CHANNELS.downloadTemplate, (_event, id: unknown) => downloadTemplate(id, app.getVersion()));
-    // An update is offered, never forced: the person sees what it replaces, and that their lessons stay (ADR 0047).
+    // An update is offered, never forced: the person sees what it replaces, and that their rules and lessons stay (ADR 0050).
     handle(CHANNELS.updateTemplateFrom, async (event, folder: unknown) => {
       const source = templateSource({ folder });
       if (!('folder' in source)) throw new Error('Choose one of My templates.');
@@ -1399,7 +1402,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         type: 'question',
         title: tr('Update the template'),
         message: tr('Update “{0}” to version {1}?', { 0: entry.name, 1: entry.newer }),
-        detail: `${tr('It replaces these files with the new version’s, and keeps your LESSONS.md:')}\n${replaced.slice(0, 20).join('\n')}${replaced.length > 20 ? `\n… (${replaced.length - 20})` : ''}`,
+        detail: `${tr('It replaces the handbook’s chapters by its maker and these files with the new version’s, and keeps your house rules and lessons:')}\n${replaced.slice(0, 20).join('\n')}${replaced.length > 20 ? `\n… (${replaced.length - 20})` : ''}`,
         buttons: [tr('Cancel'), tr('Update')],
         defaultId: 1,
         cancelId: 0,

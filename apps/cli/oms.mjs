@@ -161,8 +161,8 @@ async function voice(args) {
 /**
  * `oms template list | new <template> <folder> | save <folder> --name <name> | update <folder> --note <text> [--files a,b] |
  * pack <template> [--out <file.omt>] | import <file.omt> --yes`:
- * templates (ADR 0047), built in or in My templates (~/.oms/templates), each film started from its files, its method
- * (SERIES.md) and the lessons of the films before it (LESSONS.md).
+ * templates (ADR 0047, 0050), built in or in My templates (~/.oms/templates), each film started from its files and its
+ * handbook (HANDBOOK.md): the maker's method, the person's House rules and the lessons of the films before it.
  */
 async function template(args) {
   const { values, positionals } = parseArgs({ args, options: { name: { type: 'string' }, description: { type: 'string' }, note: { type: 'string' }, files: { type: 'string' }, leave: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean' } }, allowPositionals: true });
@@ -176,7 +176,7 @@ async function template(args) {
   if (action === 'new' && rest.length === 2) {
     const made = await worker.newFromTemplate(await worker.namedSource(rest[0]), resolve(rest[1]));
     console.log(resolve(rest[1]));
-    return console.error(`A new film from ${made.name}, version ${made.version}. Read its SERIES.md (the method and checklist) and LESSONS.md (what earlier films learned) first.`);
+    return console.error(`A new film from ${made.name}, version ${made.version}. Read its HANDBOOK.md (the method, the person's House rules and what earlier films learned) first.`);
   }
   if (action === 'save' && rest.length === 1 && values.name) {
     const leave = values.leave ? values.leave.split(',').map((f) => f.trim()).filter(Boolean) : [];
@@ -191,7 +191,7 @@ async function template(args) {
     console.log(saved.folder);
     if (left.length) console.error(`Left out, as an episode's own footage (over 20 MB): ${left.join(', ')}.`);
     if (unmet.length) console.error(`Its code names media the template does not keep, which a new film replaces first (its agent is told): ${unmet.join(', ')}.`);
-    return console.error(`Saved the template "${saved.name}". Write its method in the project's SERIES.md and its lessons in LESSONS.md, and carry them back with oms template update.`);
+    return console.error(`Saved the template "${saved.name}". Write its method in the project's HANDBOOK.md, its lessons under ## Lessons, and carry them back with oms template update.`);
   }
   if (action === 'pack' && rest.length === 1) {
     // A template's folder by its path, else one of My templates or a built-in one by its name.
@@ -207,10 +207,10 @@ async function template(args) {
     const { rename } = await import('node:fs/promises');
     await rename(`${out}.partial`, out);
     console.log(out);
-    return console.error(`Packed ${(bytes.length / 1024 / 1024).toFixed(1)} MB: its template.json, SERIES.md and files/, never its LESSONS.md.`);
+    return console.error(`Packed ${(bytes.length / 1024 / 1024).toFixed(1)} MB: its template.json, its handbook's method (never its lessons), its cover and files/.`);
   }
   if (action === 'import' && rest.length === 1) {
-    const warning = 'A template holds code the preview and export run, and a SERIES.md every agent is given at every turn, which can direct its commands. Import one only from someone you trust.';
+    const warning = 'A template holds code the preview and export run, and a HANDBOOK.md every agent is given at every turn, which can direct its commands. Import one only from someone you trust.';
     if (!values.yes) throw new Error(`${warning} Run again with --yes to import ${rest[0]}.`);
     const { readFile, stat } = await import('node:fs/promises');
     if ((await stat(resolve(rest[0]))).size > worker.OMT_MOST) throw new Error(`${rest[0]} is larger than ${worker.OMT_MOST / 1024 / 1024} MB.`);
@@ -221,7 +221,7 @@ async function template(args) {
   if (action === 'update' && rest.length === 1 && values.note) {
     const files = values.files ? values.files.split(',').map((f) => f.trim()).filter(Boolean) : [];
     const updated = await worker.updateTemplate(resolve(rest[0]), values.note, files);
-    return console.log(`${updated.name} (version ${updated.version}) now has this film's LESSONS.md${updated.origin.from === 'mine' ? ' and SERIES.md' : ''}${files.length ? ` and ${files.join(', ')}` : ''}.`);
+    return console.log(`${updated.name} (version ${updated.version}) now has this film's new lessons${updated.origin.from === 'mine' ? " and its handbook's chapters" : ''}${files.length ? ` and ${files.join(', ')}` : ''}.`);
   }
   throw new Error(usage);
 }

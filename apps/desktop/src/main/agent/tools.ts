@@ -64,8 +64,8 @@ export interface ToolContext {
   /** Shows the agent's plan, whole, to the person (`update_plan`): the built-in agent's turn alone gives it. */
   plan?(plan: Omit<Plan, 'revision'>): void;
   /**
-   * Carries the film back to the template the project was made from (templates.ts updateTemplate): its LESSONS.md, its
-   * SERIES.md for a template of the person's own, and `files`, once the person approves the card; says what was done, or
+   * Carries the film back to the template the project was made from (templates.ts updateTemplate): its handbook's new
+   * lessons, its other chapters for a template of the person's own, and `files`, once the person approves the card; says what was done, or
    * that they declined.
    */
   updateTemplate?(note: string, files: string[]): Promise<string>;
@@ -275,7 +275,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'update_template',
     description:
-      "Carries this film back to the template the project was made from, once the person approves: the project's LESSONS.md as it now is (add what the film taught at its end, one dated section each, before you call this), its SERIES.md when the template is the person's own (a built-in or catalog template's method is its maker's and stays as it is), and the files you name, which replace the template's. Name only what every later film should start from (a part redrawn better, a shared component, a logo), never this film's own words or footage. Only a project made from a template has one to update; call it when the film is done and the person agrees.",
+      "Carries this film back to the template the project was made from, once the person approves: the new lessons at the end of HANDBOOK.md's `## Lessons` (add what the film taught there, one `### YYYY-MM-DD — what was learned` entry each, before you call this), its other chapters when the template is the person's own (a built-in or catalog template's are its maker's and stay as they are), and the files you name, which replace the template's. Name only what every later film should start from (a part redrawn better, a shared component, a logo), never this film's own words or footage. Only a project made from a template has one to update; call it when the film is done and the person agrees.",
     input_schema: {
       type: 'object',
       properties: {
