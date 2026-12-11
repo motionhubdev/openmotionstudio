@@ -731,6 +731,22 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     );
   }
 
+  async function importTemplate() {
+    try {
+      if (await window.studio.importTemplate()) refresh();
+    } catch (e) {
+      setProblem(reason(e));
+    }
+  }
+
+  async function shareTemplate(folder: string) {
+    try {
+      await window.studio.shareTemplate(folder);
+    } catch (e) {
+      setProblem(reason(e));
+    }
+  }
+
   /** What a template needs that is missing, or that it asks for a newer Studio: said on its card and its preview. */
   function needsNote(template: TemplateEntry) {
     if (template.tooNew) return t('Needs OpenMotionStudio {0} or later', { 0: template.minStudio ?? '' });
@@ -740,8 +756,8 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   }
 
   /** My templates: each a film made again and again, the next one starting from its files, method and lessons. */
-  function mineSection() {
-    if (!mine.length) return null;
+  function mineSection(always: boolean) {
+    if (!mine.length && !always) return null;
     return (
       <section>
         <div className="section-heading">
@@ -749,6 +765,11 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
             <h2>{t('My templates')}</h2>
             <p className="note">{t('Each new film starts from the template as the last one left it: its files, method and lessons.')}</p>
           </div>
+          {always && (
+            <button className="quiet" disabled={disabled} onClick={() => void importTemplate()}>
+              {t('Import a template…')}
+            </button>
+          )}
         </div>
         <ul className="series-list">
           {mine.map((template) => {
@@ -763,10 +784,15 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
                   </span>
                   {note && <span className="note">{note}</span>}
                 </div>
-                <button className="button primary" disabled={disabled || template.tooNew} onClick={() => void onAction(() => window.studio.newFromTemplate({ folder: template.folder }))}>
-                  {t('New film')}
-                  <ArrowRight size={16} />
-                </button>
+                <span className="series-actions">
+                  <button className="quiet" disabled={disabled} onClick={() => void shareTemplate(template.folder)}>
+                    {t('Share…')}
+                  </button>
+                  <button className="button primary" disabled={disabled || template.tooNew} onClick={() => void onAction(() => window.studio.newFromTemplate({ folder: template.folder }))}>
+                    {t('New film')}
+                    <ArrowRight size={16} />
+                  </button>
+                </span>
               </li>
             );
           })}
@@ -789,7 +815,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
             </button>
           </div>
         )}
-        {heading && mineSection()}
+        {heading && mineSection(false)}
         {!heading && mine.length > 0 && (
           <div className="section-heading">
             <h2>{t('Built in')}</h2>
@@ -901,7 +927,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     return (
       <>
         <h1 className="home-title">{t(page === 'projects' ? 'My projects' : 'Templates')}</h1>
-        {page === 'templates' && mineSection()}
+        {page === 'templates' && mineSection(true)}
         {page === 'templates' && templates(false)}
         {page === 'projects' && (
           <>

@@ -1,8 +1,9 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
-import { builtinFolder, listTemplates, newFromTemplate, projectTemplate, saveTemplate, templateChanges, templateFrom, templateSlug, tooNew, updateTemplate } from '../templates';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { tarOf, unpackedFiles } from '../oms-file';
+import { TEMPLATE_FILE, builtinFolder, installTemplate, listTemplates, newFromTemplate, packTemplate, projectTemplate, saveTemplate, templateChanges, templateFrom, templateSlug, tooNew, updateFromBuiltin, updateTemplate } from '../templates';
 
 let root: string;
 let library: string;
@@ -132,4 +133,69 @@ it('refuses a template newer than the Studio', () => {
   expect(tooNew('0.3.0', '0.3.0')).toBe(false);
   expect(tooNew('0.10.0', '0.9.4')).toBe(true);
   expect(tooNew('0.3.1', '0.4.0')).toBe(false);
+});
+
+describe('a template file (.omt)', () => {
+  it('packs the same bytes every time, without the person\'s lessons or history, and installs as one of their own', async () => {
+    await writeFile(join(episode, 'LESSONS.md'), '## 2026-12-10 — Private\n\nmine\n');
+    await saveTemplate(episode, 'Weekly', 'A weekly show', library);
+    const packed = await packTemplate(join(library, 'weekly'));
+    expect(packed.equals(await packTemplate(join(library, 'weekly')))).toBe(true);
+    const files = await unpackedFiles(packed, TEMPLATE_FILE);
+    expect([...files.keys()].sort()).toEqual(['SERIES.md', 'files/film.tsx', 'files/media/logo.svg', 'files/parts/intro.tsx', 'template.json']);
+    const json = JSON.parse(files.get('template.json')!.toString());
+    expect(json).toMatchObject({ id: 'weekly', name: 'Weekly', summary: 'A weekly show', version: 1 });
+    for (const kept of ['origin', 'history', 'updated']) expect(json).not.toHaveProperty(kept);
+
+    const other = join(root, 'other-library');
+    const installed = await installTemplate(packed, 'mine', other);
+    expect(installed).toMatchObject({ folder: 'weekly', origin: { from: 'mine', id: 'weekly', version: 1 } });
+    expect(installed.history.map((h) => h.note)).toEqual(['Imported from a template file.']);
+    expect(await readFile(join(other, 'weekly', 'files', 'parts', 'intro.tsx'), 'utf8')).toBe('intro v1');
+    // A second import is another template of the person's own, never a replacement.
+    expect((await installTemplate(packed, 'mine', other)).folder).toBe('weekly-2');
+  });
+
+  it('refuses a file that is not a template, or one asking for a newer Studio, and leaves nothing behind', async () => {
+    const json = (fields: Record<string, unknown>) => Buffer.from(JSON.stringify({ id: 'show', name: 'Show', version: 1, ...fields }));
+    const series = Buffer.from('# Show\n');
+    await expect(installTemplate(tarOf([['template.json', json({})]]), 'mine', library)).rejects.toThrow('holds no SERIES.md');
+    await expect(installTemplate(tarOf([['template.json', json({})], ['SERIES.md', series], ['../escape.txt', series]]), 'mine', library)).rejects.toThrow('outside its template');
+    await expect(installTemplate(tarOf([['template.json', json({})], ['SERIES.md', series], ['LESSONS.md', series]]), 'mine', library)).rejects.toThrow("not a template's");
+    await expect(installTemplate(tarOf([['template.json', json({ id: 'Not An Id' })], ['SERIES.md', series]]), 'mine', library)).rejects.toThrow('no id');
+    await expect(installTemplate(tarOf([['template.json', json({ minStudio: '9.0.0' })], ['SERIES.md', series]]), 'mine', library, '0.3.0')).rejects.toThrow('needs OpenMotionStudio 9.0.0');
+    await expect(installTemplate(Buffer.from('not gzip'), 'mine', library)).rejects.toThrow('not a template file (.omt)');
+    expect(await readdir(library).catch(() => [])).toEqual([]);
+  });
+
+  it('updates a catalog template in place to a higher version, keeping the person\'s lessons and history', async () => {
+    const version = (v: number, intro: string) =>
+      tarOf([
+        ['template.json', Buffer.from(JSON.stringify({ id: 'data-story', name: 'Data story', version: v }))],
+        ['SERIES.md', Buffer.from(`# Data story v${v}\n`)],
+        ['files/film.tsx', Buffer.from(intro)],
+      ]);
+    const first = await installTemplate(version(1, 'v1'), 'catalog', library);
+    expect(first).toMatchObject({ folder: 'data-story', origin: { from: 'catalog', id: 'data-story', version: 1 } });
+    await writeFile(join(library, 'data-story', 'LESSONS.md'), '## 2026-12-10 — Kept\n\nkept\n');
+    const second = await installTemplate(version(2, 'v2'), 'catalog', library);
+    expect(second).toMatchObject({ folder: 'data-story', version: 2, origin: { from: 'catalog', id: 'data-story', version: 2 } });
+    expect(second.history.map((h) => h.note)).toEqual(['Downloaded from openmotion.studio.', 'Updated to version 2.']);
+    expect(await readFile(join(library, 'data-story', 'files', 'film.tsx'), 'utf8')).toBe('v2');
+    expect(await readFile(join(library, 'data-story', 'SERIES.md'), 'utf8')).toBe('# Data story v2\n');
+    expect(await readFile(join(library, 'data-story', 'LESSONS.md'), 'utf8')).toContain('kept');
+    expect((await listTemplates(library)).map((t) => t.folder)).toEqual(['data-story']);
+  });
+
+  it("updates a built-in template's copy from the Studio's, keeping its lessons", async () => {
+    const film = join(root, 'Music');
+    await newFromTemplate({ from: 'builtin', id: 'music' }, film, library);
+    await writeFile(join(film, 'LESSONS.md'), '## 2026-12-10 — Beat\n\non the beat\n');
+    await writeFile(join(film, 'film.tsx'), 'changed');
+    await updateTemplate(film, 'Beat', ['film.tsx'], library);
+    const updated = await updateFromBuiltin('music', library);
+    expect(updated.folder).toBe('music');
+    expect(await readFile(join(library, 'music', 'files', 'film.tsx'), 'utf8')).toBe(await readFile(join(builtinFolder('music'), 'files', 'film.tsx'), 'utf8'));
+    expect(await readFile(join(library, 'music', 'LESSONS.md'), 'utf8')).toContain('on the beat');
+  });
 });

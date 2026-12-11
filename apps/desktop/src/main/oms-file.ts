@@ -61,18 +61,10 @@ function field(header: Buffer, at: number, width: number, value: string | number
   header.write(typeof value === 'number' ? value.toString(8).padStart(width - 1, '0') : value, at, width, 'utf8');
 }
 
-/** The project in `dir` as an .oms file's bytes, how many files it holds, and the dot-folders left out (packedFiles). */
-export async function packProject(dir: string): Promise<{ bytes: Buffer; files: number; leftOut: LeftOut[] }> {
-  const leftOut: LeftOut[] = [];
-  const paths = await packedFiles(dir, '', leftOut);
-  if (!paths.includes('film.tsx')) throw new Error(`${dir} holds no film.tsx: name the project folder.`);
-  if (paths.length > MOST_FILES) throw new Error(`The project holds ${paths.length} files, more than ${MOST_FILES}.`);
+/** Files, in the order given, as a gzipped ustar tar with every entry's owner, mode (0644) and time fixed. */
+export function tarOf(entries: Iterable<[string, Buffer]>): Buffer {
   const blocks: Buffer[] = [];
-  let total = 0;
-  for (const path of paths) {
-    const data = await readFile(join(dir, path));
-    total += data.length;
-    if (total > MOST_BYTES) throw new Error(`The project holds more than ${MOST_BYTES / 1024 ** 3} GB: leave its large media out of the folder.`);
+  for (const [path, data] of entries) {
     const header = Buffer.alloc(512);
     let [prefix, name] = ['', path];
     if (Buffer.byteLength(path) > 100) {
@@ -96,20 +88,53 @@ export async function packProject(dir: string): Promise<{ bytes: Buffer; files: 
     blocks.push(header, data, Buffer.alloc((512 - (data.length % 512)) % 512));
   }
   blocks.push(Buffer.alloc(1024));
-  return { bytes: gzipSync(Buffer.concat(blocks), { level: 9 }), files: paths.length, leftOut };
+  return gzipSync(Buffer.concat(blocks), { level: 9 });
+}
+
+/** The project in `dir` as an .oms file's bytes, how many files it holds, and the dot-folders left out (packedFiles). */
+export async function packProject(dir: string): Promise<{ bytes: Buffer; files: number; leftOut: LeftOut[] }> {
+  const leftOut: LeftOut[] = [];
+  const paths = await packedFiles(dir, '', leftOut);
+  if (!paths.includes('film.tsx')) throw new Error(`${dir} holds no film.tsx: name the project folder.`);
+  if (paths.length > MOST_FILES) throw new Error(`The project holds ${paths.length} files, more than ${MOST_FILES}.`);
+  const entries: [string, Buffer][] = [];
+  let total = 0;
+  for (const path of paths) {
+    const data = await readFile(join(dir, path));
+    total += data.length;
+    if (total > MOST_BYTES) throw new Error(`The project holds more than ${MOST_BYTES / 1024 ** 3} GB: leave its large media out of the folder.`);
+    entries.push([path, data]);
+  }
+  return { bytes: tarOf(entries), files: paths.length, leftOut };
 }
 
 /** A path an .oms file may hold: relative, in plain parts, nowhere the Studio keeps its state. */
 const safePath = (path: string): boolean =>
   !/[\\:\0-\x1f]/.test(path) && path.split('/').every((part) => part && part !== '.' && part !== '..') && path.split('/')[0] !== STATE_DIR;
 
-/** The files an .oms file holds, by path, checked: its bytes are anyone's. */
-export async function unpackedFiles(bytes: Buffer): Promise<Map<string, Buffer>> {
+/** What a packed file of one kind may hold: its name in a message, its extension, its bounds and the files it must hold. */
+export interface PackedKind {
+  name: string;
+  extension: string;
+  /** What its paths are inside, in a message: "project". */
+  inside: string;
+  most: number;
+  files: number;
+  requires: string[];
+}
+
+/** A film file (ADR 0019). */
+export const FILM_FILE: PackedKind = { name: 'film file', extension: OMS_EXTENSION, inside: 'project', most: MOST_BYTES, files: MOST_FILES, requires: ['film.tsx'] };
+
+const size = (bytes: number) => (bytes >= 1024 ** 3 ? `${bytes / 1024 ** 3} GB` : `${bytes / 1024 ** 2} MB`);
+
+/** The files a packed file holds, by path, checked against its kind's bounds: its bytes are anyone's. */
+export async function unpackedFiles(bytes: Buffer, kind: PackedKind = FILM_FILE): Promise<Map<string, Buffer>> {
   let tar: Buffer;
   try {
-    tar = gunzipSync(bytes, { maxOutputLength: MOST_BYTES + 1024 * 1024 });
+    tar = gunzipSync(bytes, { maxOutputLength: kind.most + 1024 * 1024 });
   } catch (error) {
-    throw new Error((error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE' ? `The film file unpacks to more than ${MOST_BYTES / 1024 ** 3} GB.` : 'This is not a film file (.oms).');
+    throw new Error((error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE' ? `The ${kind.name} unpacks to more than ${size(kind.most)}.` : `This is not a ${kind.name} (${kind.extension}).`);
   }
   const { untar } = await import('@motionhub/cli/hub');
   const files = new Map<string, Buffer>();
@@ -117,11 +142,11 @@ export async function unpackedFiles(bytes: Buffer): Promise<Map<string, Buffer>>
     // A tar made by hand from inside the folder names its files ./film.tsx.
     for (const [path, data] of untar(tar)) files.set(path.replace(/^(\.\/)+/, ''), data);
   } catch (error) {
-    throw new Error(`This film file is damaged: ${(error as Error).message}.`);
+    throw new Error(`This ${kind.name} is damaged: ${(error as Error).message}.`);
   }
-  if (files.size > MOST_FILES) throw new Error(`The film file holds more than ${MOST_FILES} files.`);
-  for (const path of files.keys()) if (!safePath(path)) throw new Error(`The film file holds a file outside its project: ${path}`);
-  if (!files.has('film.tsx')) throw new Error('The film file holds no film.tsx.');
+  if (files.size > kind.files) throw new Error(`The ${kind.name} holds more than ${kind.files} files.`);
+  for (const path of files.keys()) if (!safePath(path)) throw new Error(`The ${kind.name} holds a file outside its ${kind.inside}: ${path}`);
+  for (const required of kind.requires) if (!files.has(required)) throw new Error(`The ${kind.name} holds no ${required}.`);
   return files;
 }
 

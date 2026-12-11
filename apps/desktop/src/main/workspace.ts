@@ -2,7 +2,7 @@
 
 import { studioLanguage, studioTranslator } from './providers';
 import { BrowserWindow, Notification, app, dialog, powerSaveBlocker, shell, type BaseWindow, type IpcMainInvokeEvent, type OpenDialogOptions, type WebContents } from 'electron';
-import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
 import { log, logFailure } from './log';
@@ -63,7 +63,7 @@ import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset 
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { confirmReminder } from './film/reminders';
-import { LESSONS_MD, SERIES_MD, builtinTemplates, checkUpdate, listTemplates, projectTemplate, saveTemplate, templateChanges, tooNew, updateTemplate } from './templates';
+import { LESSONS_MD, OMT_EXTENSION, OMT_MOST, SERIES_MD, builtinTemplates, checkUpdate, installTemplate, listTemplates, packTemplate, projectTemplate, saveTemplate, templateChanges, templateLibrary, templateSource, tooNew, updateTemplate } from './templates';
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
 import { currentVerification, isLive3d, verifyFilm } from './film/verify';
@@ -1298,6 +1298,48 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.updateTemplate, () => {
       const state = requireOpen();
       return updateTemplate(state.project.path, `Lessons from ${state.project.name}.`);
+    });
+
+    // A template from anywhere but the Studio and openmotion.studio is the person's decision, made knowing it directs the
+    // agent (ADR 0048): asked before a byte of it reaches the disk.
+    handle(CHANNELS.importTemplate, async (event) => {
+      const tr = await studioTranslator();
+      const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
+      const options: OpenDialogOptions = { title: tr('Import a template'), properties: ['openFile'], filters: [{ name: tr('Template file'), extensions: [OMT_EXTENSION.slice(1)] }] };
+      const chosen = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+      const file = chosen.canceled ? undefined : chosen.filePaths[0];
+      if (!file) return null;
+      if (!file.toLowerCase().endsWith(OMT_EXTENSION)) throw new Error('Choose a template file (.omt).');
+      const warning: Electron.MessageBoxOptions = {
+        type: 'warning',
+        title: tr('Import a template'),
+        message: tr('Only import a template from someone you trust.'),
+        detail: tr('A template holds code the Studio runs in its preview and export, and a SERIES.md every agent is given at every turn, which can direct the agent’s commands, MCP servers and coding agent. Templates built into the Studio and those on openmotion.studio were reviewed; this one was not.'),
+        buttons: [tr('Cancel'), tr('Import')],
+        defaultId: 0,
+        cancelId: 0,
+      };
+      const answer = window ? await dialog.showMessageBox(window, warning) : await dialog.showMessageBox(warning);
+      if (answer.response !== 1) return null;
+      if ((await stat(file)).size > OMT_MOST) throw new Error(`The template file is larger than ${OMT_MOST / 1024 / 1024} MB.`);
+      return installTemplate(await readFile(file), 'mine', templateLibrary(), app.getVersion());
+    });
+    handle(CHANNELS.shareTemplate, async (event, folder: unknown) => {
+      const source = templateSource({ folder });
+      if (!('folder' in source)) throw new Error('Choose one of My templates.');
+      const tr = await studioTranslator();
+      const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
+      const result = await askWhereToSave(window, {
+        title: tr('Share the template'),
+        defaultPath: join(app.getPath('documents'), `${source.folder}${OMT_EXTENSION}`),
+        filters: [{ name: tr('Template file'), extensions: [OMT_EXTENSION.slice(1)] }],
+      });
+      if (result.canceled || !result.filePath) return null;
+      const bytes = await packTemplate(join(templateLibrary(), source.folder));
+      const partial = `${result.filePath}.partial`;
+      await writeFile(partial, bytes);
+      await rename(partial, result.filePath);
+      return result.filePath;
     });
 
     // Only the person confirms a reminder: the agent has no tool for it.

@@ -79,7 +79,7 @@ export { confirmReminder } from '../desktop/src/main/film/reminders';
 import { builtinTemplatesAt } from '../desktop/src/main/templates';
 // The built-in templates, as oms's package carries them (build-cli.mjs).
 builtinTemplatesAt(join(__dirname, 'resources', 'templates'));
-export { builtinTemplates, listTemplates, namedSource, newFromTemplate, saveTemplate, templateChanges, updateTemplate } from '../desktop/src/main/templates';
+export { OMT_MOST, builtinFolder, builtinTemplates, installTemplate, listTemplates, namedSource, newFromTemplate, packTemplate, saveTemplate, templateChanges, templateLibrary, updateTemplate } from '../desktop/src/main/templates';
 
 /** The film's review: build errors, its scenes and layers, a draw of its start, each scene's middle and its end, and its sounds. */
 export async function check(dir: string, scratch: string): Promise<FilmReview> {

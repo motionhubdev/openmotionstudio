@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | template list | template new <template> <folder> | template save <folder> --name <name> [--description <text>] [--leave <folder,…>] | template update <folder> --note <text> [--files <a,b>] | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
+const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | template list | template new <template> <folder> | template save <folder> --name <name> [--description <text>] [--leave <folder,…>] | template update <folder> --note <text> [--files <a,b>] | template pack <template|folder> [--out <file.omt>] | template import <file.omt> --yes | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
 
 /** `oms motion search <words…> [--json]` and `oms motion use <@scope/slug> <folder>`: motions from motionhub, on demand. */
 async function motion(args) {
@@ -159,12 +159,13 @@ async function voice(args) {
 }
 
 /**
- * `oms template list | new <template> <folder> | save <folder> --name <name> | update <folder> --note <text> [--files a,b]`:
+ * `oms template list | new <template> <folder> | save <folder> --name <name> | update <folder> --note <text> [--files a,b] |
+ * pack <template> [--out <file.omt>] | import <file.omt> --yes`:
  * templates (ADR 0047), built in or in My templates (~/.oms/templates), each film started from its files, its method
  * (SERIES.md) and the lessons of the films before it (LESSONS.md).
  */
 async function template(args) {
-  const { values, positionals } = parseArgs({ args, options: { name: { type: 'string' }, description: { type: 'string' }, note: { type: 'string' }, files: { type: 'string' }, leave: { type: 'string' } }, allowPositionals: true });
+  const { values, positionals } = parseArgs({ args, options: { name: { type: 'string' }, description: { type: 'string' }, note: { type: 'string' }, files: { type: 'string' }, leave: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean' } }, allowPositionals: true });
   const [action, ...rest] = positionals;
   const worker = createRequire(import.meta.url)(join(root, 'dist/worker.cjs'));
   if (action === 'list' && !rest.length) {
@@ -184,6 +185,31 @@ async function template(args) {
     if (left.length) console.error(`Left out, as an episode's own footage (over 20 MB): ${left.join(', ')}.`);
     if (unmet.length) console.error(`Its code names media the template does not keep, which a new film replaces first (its agent is told): ${unmet.join(', ')}.`);
     return console.error(`Saved the template "${saved.name}". Write its method in the project's SERIES.md and its lessons in LESSONS.md, and carry them back with oms template update.`);
+  }
+  if (action === 'pack' && rest.length === 1) {
+    // A template's folder by its path, else one of My templates or a built-in one by its name.
+    let folder = resolve(rest[0]);
+    if (!existsSync(join(folder, 'template.json'))) {
+      const source = await worker.namedSource(rest[0]);
+      folder = 'from' in source ? worker.builtinFolder(source.id) : join(worker.templateLibrary(), source.folder);
+      if (!existsSync(join(folder, 'template.json'))) throw new Error(`No template is at ${rest[0]}: name a template's folder, or one oms template list names.`);
+    }
+    const out = resolve(values.out ?? `${folder.split(/[\\/]/).filter(Boolean).pop()}.omt`);
+    const bytes = await worker.packTemplate(folder);
+    await writeFile(`${out}.partial`, bytes);
+    const { rename } = await import('node:fs/promises');
+    await rename(`${out}.partial`, out);
+    console.log(out);
+    return console.error(`Packed ${(bytes.length / 1024 / 1024).toFixed(1)} MB: its template.json, SERIES.md and files/, never its LESSONS.md.`);
+  }
+  if (action === 'import' && rest.length === 1) {
+    const warning = 'A template holds code the preview and export run, and a SERIES.md every agent is given at every turn, which can direct its commands. Import one only from someone you trust.';
+    if (!values.yes) throw new Error(`${warning} Run again with --yes to import ${rest[0]}.`);
+    const { readFile, stat } = await import('node:fs/promises');
+    if ((await stat(resolve(rest[0]))).size > worker.OMT_MOST) throw new Error(`${rest[0]} is larger than ${worker.OMT_MOST / 1024 / 1024} MB.`);
+    const installed = await worker.installTemplate(await readFile(resolve(rest[0])), 'mine');
+    console.log(installed.folder);
+    return console.error(`Imported "${installed.name}" into My templates: oms template new ${installed.folder} <folder> starts a film from it.`);
   }
   if (action === 'update' && rest.length === 1 && values.note) {
     const files = values.files ? values.files.split(',').map((f) => f.trim()).filter(Boolean) : [];

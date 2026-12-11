@@ -12,8 +12,9 @@ import { homedir } from 'node:os';
 import { dirname, join, normalize, posix, relative, sep } from 'node:path';
 import { LESSONS_MD, SERIES_MD } from './film/film';
 import { type ProjectOrigin, mediaImports, originFile, projectTemplate } from './film/series';
+import { type PackedKind, packedFiles, tarOf, unpackedFiles } from './oms-file';
 import { STATE_DIR, createInWorkspace, projectAt, requireEmpty } from './project';
-import type { Project, Template, TemplateOrigin, TemplateSource, TemplateStatus } from '../shared/api';
+import type { Project, Template, TemplateFrom, TemplateOrigin, TemplateSource, TemplateStatus } from '../shared/api';
 
 export { LESSONS_MD, SERIES_MD, projectTemplate };
 /** A media file larger than this is an episode's own footage, not the template's: a template leaves it out. */
@@ -409,4 +410,119 @@ export async function templateInWorkspace(workspace: string, source: TemplateSou
   const project = await createInWorkspace(workspace, name.replace(/[\\/:*?"<>|]/g, ' '));
   await newFromTemplate(source, project.path, library, true);
   return projectAt(project.path);
+}
+
+/** How a template travels (ADR 0048): a gzipped tar packed as a film file is, of its template.json, SERIES.md and files/. */
+export const OMT_EXTENSION = '.omt';
+/** Most bytes a .omt is, packed: one of openmotion.studio's static files. */
+export const OMT_MOST = 24 * 1024 * 1024;
+export const TEMPLATE_FILE: PackedKind = { name: 'template file', extension: OMT_EXTENSION, inside: 'template', most: 64 * 1024 * 1024, files: 2_000, requires: [TEMPLATE_JSON, SERIES_MD] };
+/** An id a template travels under: lower case letters, digits and single hyphens. */
+const TRAVELLING_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/**
+ * A template's folder as a .omt's bytes: its template.json without what is the person's (origin, history, when it was
+ * updated), its SERIES.md and its files/; never LESSONS.md. Refused over OMT_MOST, naming its largest files.
+ */
+export async function packTemplate(folder: string): Promise<Buffer> {
+  const raw = JSON.parse(await readFile(join(folder, TEMPLATE_JSON), 'utf8')) as Record<string, unknown>;
+  const { origin: _origin, history: _history, updated: _updated, ...kept } = raw;
+  const id = TRAVELLING_ID.test(String(kept.id ?? '')) ? String(kept.id) : templateSlug(String(kept.name ?? 'template')).replace(/[^a-z0-9-]/g, '') || 'template';
+  const entries: [string, Buffer][] = [
+    [TEMPLATE_JSON, Buffer.from(`${JSON.stringify({ ...kept, id, version: Number(kept.version) || 1 }, null, 2)}\n`)],
+    [SERIES_MD, await readFile(join(folder, SERIES_MD))],
+  ];
+  const paths = await packedFiles(join(folder, 'files')).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  });
+  for (const path of paths) entries.push([`files/${path}`, await readFile(join(folder, 'files', path))]);
+  const bytes = tarOf(entries);
+  if (bytes.length > OMT_MOST) {
+    const largest = entries.sort((a, b) => b[1].length - a[1].length).slice(0, 3).map(([path, data]) => `${path} (${(data.length / 1024 / 1024).toFixed(1)} MB)`);
+    throw new Error(`The template packs to ${(bytes.length / 1024 / 1024).toFixed(1)} MB, more than ${OMT_MOST / 1024 / 1024} MB: leave its largest media to each film (${largest.join(', ')}).`);
+  }
+  return bytes;
+}
+
+/**
+ * Installs a template from a .omt's bytes into My templates, checked as a film file is (relative plain paths, regular
+ * files only) and holding nothing but template.json, SERIES.md and files/. One from the catalog or a built-in source
+ * replaces the template of the same origin there, keeping its LESSONS.md and history; anything else is a new template of
+ * the person's own. A template asking for a newer Studio than `studio` is refused. Nothing is left behind on failure.
+ */
+export async function installTemplate(bytes: Buffer, from: 'catalog' | 'mine', library = templateLibrary(), studio?: string): Promise<Template> {
+  return installFiles(await unpackedFiles(bytes, TEMPLATE_FILE), from, library, studio);
+}
+
+/** A built-in template's files, as a .omt would hold them, to update a copy of it in My templates. */
+async function builtinFiles(id: string): Promise<Map<string, Buffer>> {
+  const folder = builtinFolder(id);
+  const files = new Map<string, Buffer>([[TEMPLATE_JSON, await readFile(join(folder, TEMPLATE_JSON))], [SERIES_MD, await readFile(join(folder, SERIES_MD))]]);
+  for (const path of await packedFiles(join(folder, 'files'))) files.set(`files/${path}`, await readFile(join(folder, 'files', path)));
+  return files;
+}
+
+/** Updates the copy in My templates of built-in template `id` to the version this Studio ships, keeping its lessons. */
+export async function updateFromBuiltin(id: string, library = templateLibrary()): Promise<Template> {
+  if (!BUILTIN_IDS.includes(id as never)) throw new Error(`No built-in template is called "${id}".`);
+  return installFiles(await builtinFiles(id), 'builtin', library);
+}
+
+/** What an update of the template in My templates named `folder` would replace: its SERIES.md and each of its files. */
+export async function replacedByUpdate(folder: string, library = templateLibrary()): Promise<string[]> {
+  const at = join(library, folder);
+  const files = await packedFiles(join(at, 'files')).catch(() => []);
+  return [SERIES_MD, ...files];
+}
+
+async function installFiles(files: Map<string, Buffer>, from: TemplateFrom, library: string, studio?: string): Promise<Template> {
+  for (const path of files.keys()) {
+    if (path !== TEMPLATE_JSON && path !== SERIES_MD && !path.startsWith('files/')) throw new Error(`The template file holds ${path}, which is not a template's: only template.json, SERIES.md and files/.`);
+  }
+  let raw: Record<string, unknown>;
+  try {
+    raw = JSON.parse(files.get(TEMPLATE_JSON)!.toString('utf8')) as Record<string, unknown>;
+  } catch {
+    throw new Error("The template file's template.json does not read.");
+  }
+  if (typeof raw.id !== 'string' || !TRAVELLING_ID.test(raw.id)) throw new Error("The template file's template.json has no id of lower-case letters, digits and hyphens.");
+  if (typeof raw.name !== 'string' || !raw.name.trim()) throw new Error("The template file's template.json has no name.");
+  const incoming = templateFrom(raw, raw.id, 'mine');
+  if (studio && tooNew(incoming.minStudio, studio)) throw new Error(`“${incoming.name}” needs OpenMotionStudio ${incoming.minStudio} or later.`);
+  const existing = from === 'mine' ? undefined : (await listTemplates(library)).find((t) => t.origin.from === from && t.origin.id === incoming.id);
+  await mkdir(library, { recursive: true });
+  const name = existing?.folder ?? (await freeFolder(library, incoming.id));
+  const partial = join(library, `.${name}-${process.pid}`);
+  const old = join(library, `.${name}-${process.pid}-old`);
+  await rm(partial, { recursive: true, force: true });
+  try {
+    for (const [path, data] of files) {
+      if (path === TEMPLATE_JSON) continue;
+      await mkdir(dirname(join(partial, path)), { recursive: true });
+      await writeFile(join(partial, path), data);
+    }
+    if (existing) await cp(join(library, name, LESSONS_MD), join(partial, LESSONS_MD)).catch(() => undefined);
+    const origin: TemplateOrigin = from === 'mine' ? { from, id: name, version: incoming.version } : { from, id: incoming.id, version: incoming.version };
+    const note = existing ? `Updated to version ${incoming.version}.` : from === 'mine' ? 'Imported from a template file.' : `Downloaded from ${from === 'catalog' ? 'openmotion.studio' : 'the Studio'}.`;
+    const template: Template = {
+      ...incoming,
+      folder: name,
+      ...(from === 'mine' ? { id: name } : {}),
+      origin,
+      updated: today(),
+      history: [...(existing?.history ?? []), { version: incoming.version, date: today(), project: '', note }],
+    };
+    await writeTemplate(partial, template);
+    if (existing) await rename(join(library, name), old);
+    await rename(partial, join(library, name));
+    return template;
+  } catch (error) {
+    // The template it would have replaced goes back where it was.
+    if (existing && !(await lstat(join(library, name)).catch(() => null)) && (await lstat(old).catch(() => null))) await rename(old, join(library, name));
+    throw error;
+  } finally {
+    await rm(partial, { recursive: true, force: true });
+    await rm(old, { recursive: true, force: true });
+  }
 }

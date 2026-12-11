@@ -957,6 +957,10 @@ export interface StudioApi {
   saveTemplate(): Promise<{ template: Template; unmet: string[] }>;
   /** Carries the open project's lessons (and, for a template of the person's own, its SERIES.md) back to its template. */
   updateTemplate(): Promise<Template>;
+  /** Imports a template file (.omt) the person picks into My templates, after warning them what a template can do. */
+  importTemplate(): Promise<Template | null>;
+  /** Packs one of My templates into a template file (.omt) where the person chooses; its path, or null if they did not. */
+  shareTemplate(folder: string): Promise<string | null>;
   projectAssets(): Promise<Asset[]>;
   importAssets(): Promise<Asset[]>;
   /** The open project's files for the code view: everything but its dot folders and node_modules, then the managed .oms/jobs/. */
@@ -1180,6 +1184,8 @@ export const CHANNELS = {
   templateStatus: 'templates:status',
   saveTemplate: 'templates:save',
   updateTemplate: 'templates:update',
+  importTemplate: 'templates:import',
+  shareTemplate: 'templates:share',
   projectAssets: 'assets:list',
   importAssets: 'assets:import',
   references: 'references:list',
