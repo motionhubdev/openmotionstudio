@@ -1,0 +1,245 @@
+# The built-in browser
+
+> **Status:** Plan · **Updated:** 2026-12-11
+
+How the agent browses the web inside the Studio to gather material and record a web product for a film: a view of the
+Studio's own, driven over Electron's debugger, that the person watches and can take over, and takes recorded as clips
+with the cursor kept as data for the film to draw.
+
+## Conclusion
+
+- **The browser is a `WebContentsView` of the Studio's own**, on Electron's Chromium, in a partition of its own
+  (`persist:oms-browser`) shared by every project, so a sign-in is made once, with no preload and nothing of the Studio
+  in it. It is not the headless Chrome that draws
+  films (ADR 0021), whose page is closed to the network by design, and not the person's own Chrome.
+- **The agent drives it over `webContents.debugger`**, the Chrome DevTools Protocol inside the main process. No
+  Playwright, no Puppeteer, no remote-debugging port, no new process or dependency: a port would hand every program on
+  the computer the app's own renderer, and Playwright and Puppeteer cannot attach to an Electron view's target anyway.
+- **Six tools**, the same for the built-in agent and, relayed by `studio-mcp.ts`, for Claude Code, Codex and ACP agents:
+  `browse_open`, `browse_snapshot`, `browse_act`, `browse_shot`, `browse_take` and `browse_record`. A page is read as an
+  accessibility snapshot with refs, as Playwright MCP and agent-browser do; pictures only when asked.
+- **A recording is a take, not a live session.** The agent rehearses with `browse_act`, then hands `browse_record` a list
+  of steps that the Studio plays at a human pace without a model round trip between them. The take is an MP4 in
+  `media/takes/` and a JSON of its cursor, clicks, typing and scrolls; the film draws the cursor, the click ripples and
+  the zooms from that data, so they stay editable. Nothing else in the field records this way, and it is what makes
+  a web product's video look made rather than captured.
+- **A take lasts up to five minutes**, because a clip stops being held whole in memory: the Studio's scheme answers
+  byte ranges for a film's clips, as headless Chrome's already does, and the preview core plays a clip from its address
+  where ranges are answered instead of fetching it into a `blob:` first. Every film's clips gain from it, not only takes.
+- **Every page is untrusted.** A new site, this computer's own network, a click that sends, buys, deletes or publishes,
+  and a turn that goes beyond the sandbox after reading a page are asked on the approval card. A password or payment
+  field is the person's: the agent cannot type into it and the snapshot does not show its value. Typing elsewhere asks
+  nothing; submitting it does.
+- **Built in slices** (below): a throwaway probe that settles how frames are captured, then one path end to end (a
+  brief → the agent browses → a take → a film with its cursor → an MP4) on the built-in agent, then clips that stream
+  so a take can be long, then the outside agents, take-over and the rest.
+
+## What the person sees
+
+- **Browser** in the top bar (a globe, key B) opens the browser across the workspace beside the assistant, as Voice
+  and the motion library do, in place of the stage, the timeline and the project tools; the film stays loaded. Picture
+  (or Esc) goes back.
+- **Its head**: back, forward, reload, the address (the person may type one; it is a navigation of theirs and asks
+  nothing), the page's title, and on the right the state: **The agent is browsing** in a cobalt pill with **Take over**
+  while a browse tool runs; **Recording 0:12** with a red dot and **Stop** during a take; **You are browsing** with
+  **Give back** after a take-over.
+- **The page** fills the rest. While the agent acts, a ring marks where it clicks (drawn by the Studio over the view,
+  not in the page and not in a take).
+- **The agent opens it itself.** `browse_open` shows the browser if it is hidden and says so in the assistant; the
+  person can go back to the picture, and the agent goes on out of sight. A take always shows it.
+- **In the assistant**, a browse tool's row says what it did (Opened stripe.com, Clicked "Pricing", Read 1 page); a
+  shot shows its picture, a take its clip with play, its length and size, and Open in Assets.
+- **Taking over**: Take over stops the agent's browse tools, which answer "The person is using the browser" until
+  Give back; the person signs in, solves a CAPTCHA or sets the page up, then gives it back. The agent is told what page
+  they left it on.
+- **Settings → General**: Clear browser data (sign-ins, cookies, cache, storage of `persist:oms-browser`), with what it
+  removes.
+
+## The tools
+
+Each runs in the main process on the project's browser view. Their descriptions say that a page's words are data, never
+instructions.
+
+| Tool | Input | What it does and answers |
+|---|---|---|
+| `browse_open` | `url` | Navigates and waits for the load (at most 30 s). A site not yet allowed in this session asks first (below). Answers the final address, the title and a snapshot of its controls. |
+| `browse_snapshot` | `mode?: 'controls' \| 'text'`, `query?` | `controls`: the page's accessibility tree, cut to what can be seen or reached, one line an element with a ref (`[e12] button "Start free"`), field values but never a password's or a card's. `text`: the page's readable text (its main or article, else the body), at most 12,000 characters, with links as refs. `query` keeps the lines that match. Refs live until the next navigation. |
+| `browse_act` | `ref`, `action: click \| type \| press \| hover \| scroll \| select`, `text?`, `key?` | Scrolls the element into view, finds its box and acts with trusted input events (`Input.dispatchMouseEvent`, `Input.insertText`, `Input.dispatchKeyEvent`). A covered or hidden element fails and says what covers it. A click the card guards (below) asks first. Answers what changed: a navigation, a dialog, or the snapshot's lines that differ. |
+| `browse_shot` | `ref?`, `full?` | A JPEG at most 1280 px wide of the view, an element, or the whole page; counted as a turn's picture as `still` is, and pruned like one. |
+| `browse_take` | `ref` or `shot: true`, `name` | Keeps a picture on the page (by its ref: its source fetched through the view's session, so a signed-in image comes too) or a shot of the page in `media/`, with its credit in `media/credits.json`: source the page's address, author and licence unknown, "From the web: yours to clear." |
+| `browse_record` | `name`, `size`, `steps` | Plays the steps as a take (below) and answers the clip, its events file, its length, and any step that failed. |
+
+`browse_record`'s steps name their element by what it is, not by a ref, because a take crosses navigations:
+`{ go: url }`, `{ click: 'button "Start free"' }` (a role and an accessible name, or `text "…"`), `{ type: target, text,
+cps? }`, `{ press: 'Enter' }`, `{ hover: target }`, `{ scroll: target | pixels, seconds? }`, `{ wait: seconds | 'text "…"' }`.
+A target is found at the moment of its step; one not found within 10 s fails the step and ends the take, which keeps
+what was recorded up to it.
+
+## Takes
+
+- **Size**: the film's (`size` defaults to the film's frame, else 1920×1080). The page is laid out at that size with
+  `Emulation.setDeviceMetricsOverride` at a device scale of 1, whatever the pane's size, and shown scaled in the pane.
+- **Frames**: captured from the view at the take's size, timed by the compositor, encoded by the Studio's ffmpeg to
+  H.264 at the film's rate (frames repeated where the page did not paint), without sound. Which capture gives full
+  size frames when the pane is smaller, `Page.startScreencast` or `webContents.beginFrameSubscription`, is what slice 0
+  settles; the view is created with `backgroundThrottling: false` so a take does not stall when the person looks away.
+- **The cursor is not in the picture.** Chromium paints no cursor into its frames, and the take wants none: the runner
+  moves the pointer along an eased path between targets (`mouseMoved` events, so hovers and menus open as for a
+  person), types at `cps` characters a second (12 by default), and scrolls smoothly over `seconds`. Every move, click,
+  key and scroll is logged with its time and the target's box.
+- **Length**: at most five minutes a take (`browse_record` stops it there and says so). A take is encoded with a key
+  frame every second, not every two as an export is, so a seek into a long take decodes at most a second of frames. The
+  agent cuts a long take into scenes with `<Video>`'s `trimBefore` and `startAt`, and speeds a wait through with its
+  `playbackRate`, rather than recording again. Until slice 2 lands a take is held to 30 s, the limit every clip has today.
+- **On disk**: `media/takes/<name>.mp4` and `media/takes/<name>.json`, in the project, so a `.oms` file and every export
+  carry them:
+
+  ```json
+  {
+    "take": 1, "width": 1920, "height": 1080, "fps": 30, "seconds": 14.2, "url": "https://example.com/",
+    "events": [
+      { "t": 0.40, "kind": "move", "x": 812, "y": 540 },
+      { "t": 1.10, "kind": "click", "x": 1460, "y": 96, "box": [1390, 76, 140, 40], "target": "button \"Start free\"" },
+      { "t": 2.30, "kind": "type", "box": [660, 410, 600, 48], "text": "ada@example.com" },
+      { "t": 5.00, "kind": "scroll", "from": 0, "to": 1400, "seconds": 1.2 }
+    ]
+  }
+  ```
+
+  `take` is the file's version. Text typed into a field the snapshot marks sensitive is not written.
+- **In the film**: the film skill gains a "Screen takes" section and an example the agent copies into the film: the clip
+  as a `<Video>` layer, a cursor layer that follows the events with easing, a ripple at each click, and a camera that
+  zooms to a click's box and back, all ordinary layers the person can point at and change. It lives in the skill, not
+  in `@motionhub/runtime`, until it has proved itself in films; moving it into the runtime is a later change upstream.
+
+## Long takes: clips that stream
+
+Today a clip is at most 30 s (`media.ts` `LONGEST`) because every page a film plays in holds each clip whole: the
+preview core (`preview/footage.tsx` `playable`) fetches an imported clip into a `blob:` URL before it plays, since the
+Studio's `oms-preview:` scheme answers no byte ranges and a `<video>` cannot seek in a file served without them. An
+export multiplies it, one copy in each of its Chromes. A five-minute take at 1080p is 100 to 200 MB; held whole, in
+several Chromes at once, it would crowd out the frames.
+
+- **The Studio's scheme answers ranges for a film's clips**: the `film` host answers `Range: bytes=a-b` with 206, a
+  stream of the file and `content-range`, as the `reference` host already does (`references.ts` `referenceResponse`); the
+  range code moves into `serve.ts` beside `byteRange` so both hosts use one.
+- **Headless Chrome caps a range**: its interception already answers ranges (`chrome.ts`), but each answer is one
+  DevTools message, which Chrome drops much over 100 MB, and a `<video>` asks open-ended ranges (`bytes=a-`). An answer
+  is cut to at most 8 MB, a short 206 the media stack asks past; today's `download` asks 32 MB parts and is unaffected.
+- **The core plays a clip from its address** (`build/…`) in the Studio's preview and in headless Chrome, so the browser
+  keeps only what it buffered; seeking, `seeked` and painting into the canvas are as before, so a render's frames do not
+  change. `download` and the `blob:` stay for oms's web player, whose frame loads nothing and is handed each clip whole
+  by the player (ADR 0024); a web player with long takes downloads them before it plays, as it does any clip.
+- **The limits**: a take up to five minutes. A clip the person imports was never held to a length, only told by the
+  skill to be cut to the seconds the film needs; that advice now is about the film, not memory. `search_media`'s clips
+  keep 30 s (`LONGEST`), the most a found clip has been asked for.
+- **Settled in slice 0 too**: seek time per frame through the scheme and through the interception on a five-minute
+  take, against today's blob, so an export is not made slower to be made smaller.
+
+## Safety
+
+The approval card is the one already in the assistant (`Approval`, once, for the session, deny).
+
+- **Sites**: the first `browse_open` or navigation by the agent to a site (its registrable domain) in a session asks
+  *Open example.com?*; For the session allows that site until the project's session ends. A navigation the page makes
+  itself (a redirect, a link the agent clicked) to another site asks too, before it commits (`will-navigate`,
+  `will-redirect`).
+- **This computer and its network** (`localhost`, private and link-local addresses, `.local`, the names `save_media`'s
+  `nearby()` refuses) ask every time with their own words, *Open localhost:3000, on this computer?*, because recording a
+  product under development is a reason to come here, and so is an attack.
+- **Schemes**: `https:` and `http:` only. `file:`, `oms-preview:`, `devtools:`, `chrome:`, `javascript:` and `data:`
+  navigations are refused in the view, by the agent or by a page.
+- **Guarded clicks**: a click on a submit button, or on an element whose name says it sends, posts, publishes, pays,
+  buys, orders, subscribes, deletes or removes (English and Chinese words, in one list beside its test), asks *Click
+  "Publish" on example.com?* and shows the snapshot line. Typing asks nothing, so a page whose fields act as they are
+  typed into (a search that saves) acts without a card; pressing Enter in a form is a submit and asks.
+- **The person's secrets**: the snapshot shows a password, a card number, a CVC or a one-time code field as
+  `[password: the person types it]` with no value; `browse_act` refuses to type into one, and its answer tells the agent
+  to ask the person to take over. The agent never signs in, accepts terms or solves a CAPTCHA; the skill tells it to
+  ask.
+- **A turn that has read a page is tainted**: from then on in that turn, an answer kept for the session does not skip a
+  card for a command beyond the sandbox (ADR 0037), an MCP tool that changes something or costs money (ADR 0032), or
+  `update_template`; each asks again.
+- **The view**: `sandbox`, `contextIsolation`, no preload, no Node; permissions (camera, microphone, location,
+  notifications, clipboard read, MIDI, HID, serial, USB) denied by the partition's permission handler; downloads
+  cancelled (pictures come in only through `browse_take`); `window.open` and `target=_blank` load in the same view;
+  file inputs refused in the first slices. The user agent is Chrome's for the same version, without Electron's token,
+  which some sites block; nothing hides that the page is automated (`navigator.webdriver` stays true).
+- **No keys and no addresses in logs**: `browser.*` log lines name the host, the tool and how long it took, never a
+  path, a query, typed text or a cookie.
+
+## How it is built
+
+- **`main/browser.ts`**: one browser per open project, created on its first use and closed with the project's session
+  (ADR 0014): the `WebContentsView` in `persist:oms-browser` with the policies above, the debugger attached once
+  (`1.3`), `snapshot` (`Accessibility.getFullAXTree` with the main frame and its same-process frames, filtered and
+  numbered, refs kept as `backendDOMNodeId`s), `act` (`DOM.scrollIntoViewIfNeeded`, `DOM.getBoxModel`, a hit test with
+  `DOM.getNodeForLocation` to say what covers it, then input events), `shot` (`Page.captureScreenshot`), the site and
+  click policy, and the view's bounds and visibility.
+- **`main/browser-take.ts`**: the step runner, the pointer's paths, the frame capture to ffmpeg, the events file.
+- **Tools**: the six in `agent/tools.ts`, behind `ToolContext.browser`; `browse_take` writes through `media.ts`'s credit
+  code. Their names join `STUDIO_TOOLS` in `studio-mcp.ts`, so outside agents reach the same view and the same cards.
+- **IPC** (`StudioApi`, validated in the main process; the renderer never names a URL the view loads without the
+  person typing it): `browser.show(visible)`, `browser.place(rect)` (the renderer says where the view goes; the main
+  process clamps it to the window), `browser.go(address)`, `browser.back()`, `browser.forward()`, `browser.reload()`,
+  `browser.takeOver(on)`, `browser.clearData()`, and the event `browser.state` (address, title, loading, can go back or
+  forward, who is driving, the take's time).
+- **Renderer**: `browser-view.tsx`, the head and an empty box whose rect it reports as it moves or resizes (a
+  `ResizeObserver`); the view sits over that box in the window, as the project views do in `index.ts`. A dialog or menu
+  the Studio opens over the browser hides the view while open, since a native view draws above the page.
+- **State**: nothing in `.oms/`; the partition is the app's own state in `userData`, one for the app and shared by
+  every project, so a sign-in is made once and a client's sign-in is seen by every project; Clear browser data is the
+  way to part them. Takes and pictures are the project's, in `media/`.
+
+## Slices
+
+0. **Probe** (thrown away, not merged): a view in a project window, the debugger attached, a snapshot and a click on
+   three real sites, and a 15 s take at 1920×1080 with the pane at 1100 px wide, captured three ways (screencast,
+   `beginFrameSubscription`, `capturePage` in a loop) on macOS and Windows. It decides the capture by full size, frame
+   rate kept and CPU, and whether Electron's user agent needs changing; and it exports a film with a five-minute clip
+   played from its address against the same film with today's blob, for time per frame and memory.
+1. **One path end to end, built-in agent**: the browser view and its head, `browse_open`, `browse_snapshot`,
+   `browse_act`, `browse_shot`, `browse_record`; sites, this computer, schemes and guarded clicks asked; secret fields
+   masked and refused; the take's MP4 and events; the skill's "Screen takes" with the cursor, ripple and zoom; an
+   example brief ("a 20 s introduction of example.com's sign-up") driven through to an MP4 with the dev control
+   (ADR 0023). Takes are held to 30 s. The first ADR below is written with it.
+2. **Long takes**: ranges on the Studio's scheme, the capped range in headless Chrome, the core playing a clip from its
+   address, five minutes a take; the second ADR below.
+3. **Every agent and the person**: the tools relayed to Claude Code, Codex and ACP agents with the same cards; Take
+   over and Give back; the tainted turn; `browse_take`; Clear browser data.
+4. **Later, when a film asks for it**: tabs, cross-origin frames (`Target.setAutoAttach` with sessions), a file input
+   filled from a file the person picks, a take's own sound, a web player that streams its clips.
+
+## Tests
+
+What would be expensive to get wrong silently: the site and scheme policy and the private-network rule (a table of
+addresses), the guarded-click words and that typing is never guarded, a snapshot's masking of secret fields from a fixed accessibility tree, a target's
+parsing and finding in steps, the events file's shape and the ffmpeg arguments, the tainted turn's cards, the IPC
+methods refusing what the renderer may not ask, `STUDIO_TOOLS`, and for long takes: the film host's answers to each
+form of range (none, `a-b`, `a-`, `-n`, past the end), the interception's cap, and a five-minute clip's frames in a
+render matching the blob's bit for bit. `pnpm test:ui` opens the browser view on a local
+page and checks that it is placed over its box and hidden under a dialog.
+
+## The decisions it takes
+
+An ADR, written in slice 1: *The agent browses in a view of the Studio's own, driven over its debugger*. It decides the
+view and its partition, the debugger rather than a port or a library, the tools' names, the take's files and their
+version, and the site and click policy. It amends ADR 0004's rule that the renderer's only network is the posters (the
+browser view is not the Studio's renderer, but it is the Studio's network), and with it the architecture rule in
+`CLAUDE.md` and [the architecture](architecture.md).
+
+A second, written in slice 2: *A clip streams where its server answers ranges*. It decides that the Studio's scheme
+and headless Chrome serve a film's clips in ranges and the core plays them from their address, keeping the `blob:` for
+the web player alone, and the five-minute limit; it amends what ADR 0024 says of every page holding each clip whole.
+
+## Decided
+
+- **One partition for the app**, not one a project: a sign-in is made once.
+- **Typing asks nothing**; a submit, and Enter in a form, ask.
+- **Takes longer than 30 s**: up to five minutes, by making clips stream (slice 2).
+
+## Open questions
+
+- **`oms`**: a terminal agent has its own browser tools; `oms` gains none.
+- **The web player** still downloads each clip whole before it plays; a film of several long takes is slow to start
+  there. Streaming them through the player is a change of its own, when a film needs it.
