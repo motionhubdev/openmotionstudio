@@ -61,8 +61,8 @@ importers:
         specifier: 5.3.0
         version: 5.3.0
       '@motionhub/runtime':
-        specifier: 0.12.0
-        version: 0.12.0(react@19.3.1)
+        specifier: 0.14.0
+        version: 0.14.0(react@19.3.1)
       '@types/node':
         specifier: 22.20.5
         version: 22.20.5
@@ -449,8 +449,8 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  '@motionhub/runtime@0.12.0':
-    resolution: {integrity: sha512-LlQ7xjb5/8GsdZgfbeElgaUHMuKOhvqq17ymDtg5nEE3yhE0v4RmYjbq9J8Z/CGLsaFrwCjDvGIDSpwsg+neWA==}
+  '@motionhub/runtime@0.14.0':
+    resolution: {integrity: sha512-oeFG7CEfqfBptDZdwqIzPED90utmRC43Sl5JVHEp+c74OlKpmO8anYiBsvuEWi6yebMKX99kzQZaeASLiCAC6A==}
     hasBin: true
     peerDependencies:
       react: '>=18'
@@ -2391,7 +2391,7 @@ snapshots:
 
   '@motionhub/cli@0.8.1': {}
 
-  '@motionhub/runtime@0.12.0(react@19.3.1)':
+  '@motionhub/runtime@0.14.0(react@19.3.1)':
     dependencies:
       react: 19.3.1
 
