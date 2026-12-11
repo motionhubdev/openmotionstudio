@@ -89,3 +89,14 @@ describe('the weights a picked text is offered', () => {
     expect(weightChoices(text, '400')).toHaveLength(9);
   });
 });
+
+describe('a build error in one line', () => {
+  it('says what and where, without the marker', async () => {
+    const { problemLine } = await import('../preview');
+    expect(problemLine('X [ERROR] Could not resolve "../media/audio/ep02/music-main.mp3"\n\n    parts/files.ts:2:15:\n      2 │ import f0 from ...')).toEqual({
+      what: 'Could not resolve "../media/audio/ep02/music-main.mp3"',
+      where: 'parts/files.ts:2',
+    });
+    expect(problemLine('TypeError: x is undefined')).toEqual({ what: 'TypeError: x is undefined', where: undefined });
+  });
+});

@@ -572,7 +572,7 @@ export type AgentEvent =
   | { type: 'approval'; approval: Approval }
   | { type: 'approval-done'; id: string; answer: ApprovalAnswer }
   /** A call to one of the person's MCP servers under way (`label`, as `fal: generate_video`) and what it reports; none once it ends. */
-  | { type: 'progress'; label?: string; progress?: number; total?: number; message?: string; /** What progress counts, where it is a count the panel says: real frames of a Blender render. */ unit?: 'frames' }
+  | { type: 'progress'; label?: string; progress?: number; total?: number; message?: string; /** What progress counts, where it is a count the panel says: real frames of a Blender render, or the bytes of a file save_media fetches. */ unit?: 'frames' | 'bytes' }
   /** The agent's plan, whole (`Plan`); a turn has one source of plans. */
   | { type: 'plan'; plan: Plan }
   /**
@@ -908,7 +908,8 @@ export interface StudioApi {
   /** The series template the open project was made from, if any, with what an update would carry back. */
   seriesStatus(): Promise<{ template: SeriesTemplate; series: boolean; files: string[] } | null>;
   /** Saves the open project as a new series template named for it. */
-  saveSeriesTemplate(): Promise<SeriesTemplate>;
+  /** The template saved, and the media its code names that it does not keep: what a new episode replaces first. */
+  saveSeriesTemplate(): Promise<{ template: SeriesTemplate; unmet: string[] }>;
   /** Carries the open project's SERIES.md back to its series template. */
   updateSeriesTemplate(): Promise<SeriesTemplate>;
   openExample(id: string): Promise<Project | null>;

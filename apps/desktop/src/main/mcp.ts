@@ -11,7 +11,8 @@
 
 import type Anthropic from '@anthropic-ai/sdk';
 import { Client, SSEClientTransport, SdkHttpError, StreamableHTTPClientTransport, UnauthorizedError, type CallToolResult, type Tool } from '@modelcontextprotocol/client';
-import { lstat, mkdir, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { isIP } from 'node:net';
 import { join } from 'node:path';
 import type { AgentEvent, Approval, ApprovalAnswer, McpChoice, McpToolView } from '../shared/api';
 import type { ToolOutcome } from './agent/tools';
@@ -19,7 +20,7 @@ import { app } from 'electron';
 import { log, logFailure } from './log';
 import { SignInNeeded, signedIn } from './mcp-oauth';
 import { RUNTIME_PAGES, findRuntime, stdioTransport } from './mcp-stdio';
-import { type MediaKind, howToUse, pictureType } from './media';
+import { CREDITS, type Credit, type MediaKind, NOT_STATED, howToUse, pictureType, readCredits, runFfmpeg } from './media';
 import { type McpConnection, providers } from './providers';
 
 /** A tool of one of the person's servers, offered to agents: one the person did not turn off. */
@@ -422,21 +423,175 @@ async function kept(user: McpUser, t: McpTool, result: CallToolResult): Promise<
   return { ...result, content };
 }
 
+/** What save_media is given: the link, the file's name, and for a work found elsewhere, where it is and whose. */
+export interface SaveMediaInput {
+  url: string;
+  name: string;
+  /** The page that shows the work (its post, its project page): asked for any link no server answered with. */
+  source?: string;
+  author?: string;
+  title?: string;
+  /** For a clip or sound: the part the film plays, in seconds from its start. The whole file stays out of the project. */
+  from?: number;
+  seconds?: number;
+}
+
+/** Where the whole files a part was cut from are kept: beside the project's state, out of its media/ and its templates. */
+export const ORIGINALS = '.oms/originals';
+
+/** Each project's credits written one after another: parallel calls each read, add and write the whole file. */
+const crediting = new Map<string, Promise<unknown>>();
+function credit(dir: string, file: string, entry: Credit): Promise<void> {
+  const next = (crediting.get(dir) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(async () => writeFile(join(dir, CREDITS), `${JSON.stringify({ ...(await readCredits(dir)), [file]: entry }, null, 2)}\n`));
+  crediting.set(dir, next);
+  return next.finally(() => {
+    if (crediting.get(dir) === next) crediting.delete(dir);
+  });
+}
+
+/** Whether a host is this machine or its own network, which a film's file never comes from. */
+function nearby(host: string): boolean {
+  const bare = host.replace(/^\[|\]$/g, '').toLowerCase();
+  if (bare === 'localhost' || bare.endsWith('.localhost') || bare.endsWith('.local')) return true;
+  if (isIP(bare) === 4) {
+    const [a, b] = bare.split('.').map(Number) as [number, number];
+    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  }
+  if (isIP(bare) === 6) return bare === '::1' || bare.startsWith('fc') || bare.startsWith('fd') || bare.startsWith('fe80') || bare.startsWith('::ffff:');
+  return false;
+}
+
+/** How the Studio's words are put to the person: its translator, or the English as it is. */
+type Words = (text: string, values?: Record<string, string | number>) => string;
+const english: Words = (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
+
+const sizeOf = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`);
+
 /**
- * Fetches a link a server answered with into the project's media/ as `<name>.<ext>`, when it is a picture, clip or
- * sound a film plays: only a link from an answer this project's agent was given, fetched without any key.
+ * Fetches a picture, clip or sound into the project's media/ as `<name>.<ext>`. A link a server answered with in this
+ * project is fetched as it is; any other only once the person, shown the file, where it is from and its size, says yes.
+ * A clip or sound given `from` and `seconds` is kept whole in .oms/originals/ and only that part, with its sound, comes
+ * into media/. A file given a `source` gets its credit in media/credits.json. Fetched without any key.
  */
-export async function saveLink(user: Pick<McpUser, 'dir' | 'links'>, url: string, name: string, get: typeof fetch = fetch): Promise<string[]> {
+export async function saveLink(
+  user: Pick<McpUser, 'dir' | 'links' | 'ask' | 'emit'>,
+  input: SaveMediaInput,
+  deps: { get?: typeof fetch; ffmpeg?: () => Promise<string> | string; t?: Words } = {},
+): Promise<string[]> {
+  const { url, name, source } = input;
+  const get = deps.get ?? fetch;
+  const t = deps.t ?? english;
   if (!/^[a-z0-9][a-z0-9-]{0,47}$/.test(name)) throw new Error(`name is the file's name in media/, lower case with digits and hyphens, as hero-shot (got ${name}).`);
-  if (!user.links.has(url)) throw new Error('save_media takes only a link an MCP server answered with in this project: copy it exactly as the answer gave it.');
-  const response = await get(url, { signal: AbortSignal.timeout(5 * 60_000) });
-  if (!response.ok) throw new Error(`The link answered ${response.status}.`);
-  if (Number(response.headers.get('content-length') ?? 0) > LARGEST) throw new Error(`The file is over ${LARGEST / 1024 / 1024} MB.`);
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length > LARGEST) throw new Error(`The file is over ${LARGEST / 1024 / 1024} MB.`);
+  let address: URL;
+  try {
+    address = new URL(url);
+  } catch {
+    throw new Error(`url is not a link: ${url}`);
+  }
+  if (address.protocol !== 'https:') throw new Error('save_media fetches only https links.');
+  if (nearby(address.hostname)) throw new Error('save_media does not fetch from this computer or its own network.');
+  const part = input.from !== undefined || input.seconds !== undefined;
+  if (part && !(Number(input.from ?? 0) >= 0 && Number(input.seconds) > 0)) throw new Error('from and seconds are seconds from the start of the file, seconds above 0.');
+  if (!user.links.has(url)) {
+    if (!source) throw new Error('A link no MCP server answered with needs source: the page that shows the work, as its post, so the person can see where it is from.');
+    if (!user.ask) throw new Error('No turn is running, so the person cannot be asked to let the file be fetched.');
+    const head = await get(url, { method: 'HEAD', signal: AbortSignal.timeout(30_000) }).catch(() => undefined);
+    const length = Number(head?.headers.get('content-length') ?? 0);
+    const from = Number(input.from ?? 0);
+    const answer = await user.ask({
+      title: t('Download “{0}” from {1}?', { 0: name, 1: address.host }),
+      detail: [
+        url,
+        t('Size: {0}', { 0: length ? sizeOf(length) : t('not given') }),
+        t('From: {0}', { 0: source }),
+        ...(input.author ? [t('By: {0}', { 0: input.author })] : []),
+        ...(part ? [t('Keeps {0}–{1} s in media/; the whole file in {2}/', { 0: from, 1: from + Number(input.seconds), 2: ORIGINALS })] : []),
+      ].join('\n'),
+      reason: input.title ?? t('A file for the film, from {0}', { 0: source }),
+      choices: ['once', 'deny'],
+    });
+    if (answer === 'deny') return ['The person declined: nothing was fetched. Ask what to use instead, if anything.'];
+  }
+  // The panel says the file and how much of it has come, until it is in media/ (or the fetch fails).
+  const label = `${name} · ${address.host}`;
+  const say = (event: Omit<Extract<AgentEvent, { type: 'progress' }>, 'type'>) => user.emit?.({ type: 'progress', ...event });
+  try {
+    say({ label, unit: 'bytes', progress: 0 });
+    const response = await get(url, { signal: AbortSignal.timeout(5 * 60_000) });
+    if (!response.ok) throw new Error(`The link answered ${response.status}.`);
+    const total = Number(response.headers.get('content-length') ?? 0);
+    if (total > LARGEST) throw new Error(`The file is over ${LARGEST / 1024 / 1024} MB.`);
+    const bytes = await received(response, (done) => say({ label, unit: 'bytes', progress: done, ...(total ? { total } : {}) }));
+    return await keep(bytes, (message) => say({ label, unit: 'bytes', progress: bytes.length, total: bytes.length, message }));
+  } finally {
+    say({});
+  }
+
+  async function keep(bytes: Buffer, saying: (message: string) => void): Promise<string[]> {
   const type = mediaTypeOf(bytes);
   if (!type) throw new Error('What the link gave is not a picture (JPEG, PNG, WebP, GIF), clip (MP4, WebM) or sound (MP3, M4A, WAV, Ogg): nothing was saved.');
-  const file = await intoMedia(user.dir, name, bytes, type.ext, true);
-  return [`Saved ${file} (${Math.round(bytes.length / 1024)} KB). Use it as:`, ...howToUse(file, type.kind)];
+  let file: string;
+  const changes: string[] = [];
+  if (part && type.kind !== 'image') {
+    if (!deps.ffmpeg) throw new Error('No ffmpeg here to cut the part: fetch the whole file without from and seconds.');
+    const originals = join(user.dir, ORIGINALS);
+    await mkdir(originals, { recursive: true });
+    const whole = join(originals, `${name}.${type.ext}`);
+    await writeFile(whole, bytes);
+    const from = Number(input.from ?? 0);
+    const seconds = Number(input.seconds);
+    const ext = type.kind === 'video' ? 'mp4' : 'm4a';
+    file = `media/${name}.${ext}`;
+    if (await lstat(join(user.dir, file)).then(() => true, () => false)) throw new Error(`${file} is there already: give another name.`);
+    // Cut beside the whole file, then moved in whole: the film never sees a part-written clip.
+    const cut = join(originals, `${name}.part.${ext}`);
+    const coded =
+      type.kind === 'video'
+        ? ['-c:v', 'libx264', '-crf', '18', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-vf', "scale='min(1920,iw)':-2", '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart']
+        : ['-vn', '-c:a', 'aac', '-b:a', '192k'];
+    await mkdir(join(user.dir, 'media'), { recursive: true });
+    if ((await lstat(join(user.dir, 'media'))).isSymbolicLink()) throw new Error('media/ is a symbolic link: the Studio writes only inside the project.');
+    try {
+      saying(`Cutting ${from}–${from + seconds} s`);
+      await runFfmpeg(await deps.ffmpeg(), ['-ss', String(from), '-t', String(seconds), '-i', whole, ...coded, cut]);
+      await rename(cut, join(user.dir, file));
+    } finally {
+      await rm(cut, { force: true });
+    }
+    changes.push(`cut to ${from}–${from + seconds} s`);
+  } else file = await intoMedia(user.dir, name, bytes, type.ext, true);
+  if (source)
+    await credit(user.dir, file, {
+      title: input.title ?? name,
+      author: input.author ?? 'not given',
+      licence: NOT_STATED,
+      source: address.host,
+      page: source,
+      ...(changes.length ? { changes: changes.join(', ') } : {}),
+    });
+  const kept = part && type.kind !== 'image' ? ` The whole file is in ${ORIGINALS}/${name}.${type.ext}, out of the project's media/.` : '';
+  return [`Saved ${file} (${sizeOf(bytes.length)} fetched).${kept}${source ? ` Its credit is in ${CREDITS}; its licence is for the person to confirm in the check.` : ''} Use it as:`, ...howToUse(file, type.kind)];
+  }
+}
+
+/** A response's body, read as it comes: `done` is told the bytes so far, at most four times a second; refused past LARGEST. */
+async function received(response: Response, done: (bytes: number) => void): Promise<Buffer> {
+  if (!response.body) return Buffer.from(await response.arrayBuffer());
+  const chunks: Buffer[] = [];
+  let size = 0;
+  let told = 0;
+  for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.length;
+    if (size > LARGEST) throw new Error(`The file is over ${LARGEST / 1024 / 1024} MB.`);
+    chunks.push(Buffer.from(chunk));
+    if (Date.now() - told >= 250) {
+      told = Date.now();
+      done(size);
+    }
+  }
+  done(size);
+  return Buffer.concat(chunks);
 }
 

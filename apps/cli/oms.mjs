@@ -179,9 +179,10 @@ async function template(args) {
   }
   if (action === 'save' && rest.length === 1 && values.name) {
     const leave = values.leave ? values.leave.split(',').map((f) => f.trim()).filter(Boolean) : [];
-    const { template: saved, left } = await worker.saveTemplate(resolve(rest[0]), values.name, values.description ?? '', undefined, leave);
+    const { template: saved, left, unmet } = await worker.saveTemplate(resolve(rest[0]), values.name, values.description ?? '', undefined, leave);
     console.log(saved.slug);
     if (left.length) console.error(`Left out, as an episode's own footage (over 20 MB): ${left.join(', ')}.`);
+    if (unmet.length) console.error(`Its code names media the template does not keep, which a new episode replaces first (its agent is told): ${unmet.join(', ')}.`);
     return console.error(`Saved the series template "${saved.name}". Write its method and lessons in the project's SERIES.md, and carry them back with oms template update.`);
   }
   if (action === 'update' && rest.length === 1 && values.note) {

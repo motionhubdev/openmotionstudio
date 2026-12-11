@@ -14,7 +14,7 @@ export function translate(text: string, chinese: boolean, values?: MessageValues
 const systemTemplates = [
   'Codex asks for {0}', 'Exported {0}', 'Exported a Remotion project to {0}',
   'Imported {0} files; a message carries up to eight references, so {1} wait in Assets.',
-  'Listing {0}', 'Looking at {0} s', 'Searching motionhub for "{0}"', 'Taking {0}', 'Reading outside the project: {0}', 'Reading {0}', 'Writing {0}', 'Editing {0}', 'Running {0}', 'Searching for {0}',
+  'Listing {0}', 'Downloading {0}', 'Cutting {0}–{1} s', 'Looking at {0} s', 'Searching motionhub for "{0}"', 'Taking {0}', 'Reading outside the project: {0}', 'Reading {0}', 'Writing {0}', 'Editing {0}', 'Running {0}', 'Searching for {0}',
   'Voicing {0} of {1} lines', 'Rendering {0} of {1} frames in Blender', 'Layer “{0}” extends beyond the frame. This may be intentional.',
   '{0} needs its key.', '{0} is not set up: add it in Models, under Voices.',
   "Type {0}'s key to test it.", "Type {0}'s key again for its new address.", '{0} has no key: add one in Settings.',
@@ -22,6 +22,7 @@ const systemTemplates = [
   'Stopped after {0} model calls. Send a message to let it go on.',
   'The files are back as they were. {0} still remembers the turn you undid.',
   'Now talking to {0}.',
+  "This episode's SERIES.md has lessons the series template “{0}” does not have yet.",
   '{0} offers no model by that name that reads images and calls tools.',
   "The Studio could not get {0}'s models from openmotion.studio. Check the connection, then try again.",
   'The Studio could not get the models from openmotion.studio: {0} Check the connection, then try again.',

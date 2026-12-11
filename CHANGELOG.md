@@ -3,6 +3,26 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-10 — What a sample Weekly episode taught the Studio
+
+- **What:**
+  - `save_media` fetches any https link a film needs (an author's clip), once the person approves a card naming its host, size and source page. It keeps a part of a long clip or sound in `media/` and the whole file in `.oms/originals/`, and credits it in `media/credits.json`. Every agent has it, built-in or outside.
+  - In an episode of a series, the agent is told what the series already has, read from the project: missing media, `media/brand/` logos, media folders, and the scenes and pieces with their comments. `SERIES.md` is given up to 6 KB, by its sections, with the headings of the rest.
+  - A logo from outside `media/brand/` is a warning. Saving a template names the media its code imports but does not keep. When a turn ends with lessons the template lacks, a toast offers to update it.
+  - Agents reply in the Studio's language, whatever language the project's files are in.
+  - The numbers reminder leaves out handles, links, dates, versions and ids. A check warns of large unused media and of pictures or clips at the project's root, and the film skill says to keep scratch work in `.oms/scratch/`.
+  - A build error is now a pill at the stage's top right that opens to the whole text, with the last good preview left in view. An approval card puts its question first, folds a long command, and shrinks to one line once answered. While save_media fetches, the conversation panel says the file, its host, the MB come so far and the percent, then the part it cuts.
+- **Why:** Making a sample AwesomeBuilders Weekly episode with Codex:
+  - The agent downloaded authors' clips with curl, with no credit and with the whole files left in `media/` (401 MB).
+  - It fetched logos the series already had.
+  - It replied in Chinese because `SERIES.md` is in Chinese.
+  - It flagged `@handles` as figures.
+  - A new episode did not build until its left-out media were replaced.
+  - A red build error covered the preview while the agent was still editing.
+- **Breaking:** None.
+- **Upgrade:** Nothing. A numbers reminder already confirmed may ask once more, since its list is now shorter. A change of the Studio's language reaches an outside agent at its next session.
+- **Refs:** [ADR 0046](docs/adr/0046-a-series-template-carries-its-episodes-lessons.md), [MCP servers](docs/tech/mcp-servers.md), `apps/desktop/src/main/mcp.ts`, `apps/desktop/src/main/film/series.ts`, `apps/desktop/src/main/film/reminders.ts`, `apps/desktop/src/renderer/src/preview.tsx`, `apps/desktop/src/renderer/src/assistant.tsx`
+
 ## 2026-12-10 — Checks of the media a film draws and plays
 
 - **What:** A check, in the Studio and in `oms check`, also warns of a picture or clip drawn more than 1.5× its size (soft), a clip that is black for a second or stands still for four (with where in it), and a sound under -40 LUFS or clipped. ffmpeg reads each file once; `.oms/media-report.json` keeps what it found.

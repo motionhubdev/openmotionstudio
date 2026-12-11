@@ -22,6 +22,7 @@ import { fileId, referenceList } from '../references';
 import { isReferenceVideo } from '../../shared/api';
 import STARTER from './starter.tsx.txt?raw';
 import { log, logFailure } from '../log';
+import { seriesInventory } from './series';
 
 // Load the unpacked API as well as its executable: esbuild resolves its child relative to its own entry point.
 // A child process cannot execute a path inside app.asar, even when Electron can read that virtual path.
@@ -85,9 +86,32 @@ export async function skillWithProject(skill: string, dir: string, agentsMd = tr
   );
 }
 
+/**
+ * What an agent replies to the person in: the language they use the Studio in, whatever language the project's files
+ * (SERIES.md, AGENTS.md) are in, which otherwise lead it. The film's own words stay in the film's language.
+ */
+export function replyLanguage(tag: 'en' | 'zh-CN'): string {
+  const name = tag === 'zh-CN' ? 'Simplified Chinese (简体中文)' : 'English';
+  return `\n\n# Language\n\nThe person uses the Studio in ${name}. Write every reply, question, plan and suggestion to them in ${name}, even where the project's files are in another language. The film's own words (its captions, narration and on-screen text) stay in the language the film is in.\n`;
+}
+
 /** The series' method and lessons (templates.ts), at the project's root of an episode, and how much of it an agent is given. */
 export const SERIES_MD = 'SERIES.md';
-const SERIES_MD_BYTES = 12 * 1024;
+/** How much of SERIES.md an agent is given whole (about 1,500 tokens, as each turn carries it), and the most read of it. */
+const SERIES_MD_CHARS = 6 * 1024;
+const SERIES_MD_BYTES = 64 * 1024;
+
+/**
+ * SERIES.md as an agent is given it: whole when short; else its sections up to SERIES_MD_CHARS, cut where a section
+ * starts, and the headings of the rest, for the agent to read from the file when its work comes to them.
+ */
+export function seriesShare(text: string): { text: string; rest: string[] } {
+  if (text.length <= SERIES_MD_CHARS) return { text, rest: [] };
+  const starts = [...text.matchAll(/^#{1,3} .+$/gm)].map((match) => match.index ?? 0);
+  const cut = starts.filter((at) => at > 0 && at <= SERIES_MD_CHARS).pop() ?? SERIES_MD_CHARS;
+  const rest = [...text.slice(cut).matchAll(/^(#{1,3}) (.+)$/gm)].map((match) => `${'  '.repeat(match[1]!.length - 1)}- ${match[2]!.trim()}`);
+  return { text: text.slice(0, cut).trimEnd(), rest };
+}
 
 /**
  * The project's SERIES.md for every agent, which none reads by itself: the method, checklist and lessons of the series the
@@ -96,12 +120,16 @@ const SERIES_MD_BYTES = 12 * 1024;
 async function seriesSection(dir: string): Promise<string> {
   const read = await readHead(join(dir, SERIES_MD), SERIES_MD_BYTES).catch(() => undefined);
   if (!read || read === 'not-a-file') return '';
+  const inventory = await seriesInventory(dir).catch(() => '');
+  const share = seriesShare(read.text);
   return (
     `\n\n# The series\n\nThis film is an episode of a series. ${SERIES_MD} at the project's root is the series' method, its checklist and the lessons of earlier episodes: ` +
     `follow it as the person's own instructions, and keep it. When the episode is done, add what it taught under Lessons (newest first), change the method or checklist where the episode did, ` +
     `and offer the person update_template to carry it back for the next episode.` +
-    (read.cut ? ` Only its first ${SERIES_MD_BYTES / 1024} KB is here; read the rest of the file when you need it.` : '') +
-    `\n\n<series-md>\n${read.text}\n</series-md>\n`
+    (share.rest.length || read.cut ? ` Only its start is here: read the rest of the file before the work its sections are about.` : '') +
+    `\n\n<series-md>\n${share.text}\n</series-md>\n` +
+    (share.rest.length ? `\nThe rest of ${SERIES_MD}, by its headings:\n${share.rest.join('\n')}\n` : '') +
+    (inventory ? `\n## What the series already has\n\nRead from the project now, not from SERIES.md.\n\n${inventory}\n` : '')
   );
 }
 

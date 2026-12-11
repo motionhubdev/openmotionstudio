@@ -25,6 +25,15 @@ the last one learned.
   named into the template, raises its version, and adds a line to its history. It is made:
   - by the person, from the export menu or with `oms template update`;
   - or by the agent's `update_template`, which puts a card to the person and changes nothing until they approve it.
+- **An episode's agent is told what the series already has**, read from the project each time and never kept in
+  `SERIES.md`, which would drift from it: the media its code names that the episode lacks (first, since a new episode
+  does not build until they are replaced), the logos in `media/brand/`, the media folders, and the scenes and pieces
+  with the comment above each. A logo drawn from outside `media/brand/` is a warning in an episode's check, and saving
+  a template names the media its code imports that it does not keep.
+- **A long `SERIES.md` is given by its sections**: up to 6 KB, cut where a section starts, and the headings of the
+  rest, which the agent reads from the file when its work comes to them.
+- **The lessons are offered back.** When a turn ends with the episode's `SERIES.md` ahead of the template, the Studio
+  offers, once a visit, to update the template.
 - **No merge.** An update replaces the template's copy of each file named. A later episode does not change an episode
   made earlier.
 
@@ -39,6 +48,6 @@ apart from the files drifts from them.
 
 - A template is a copy, not a link: an improvement made in an episode reaches the template only when it is carried back,
   and reaches no episode already made.
-- `SERIES.md` takes up to 12 KB of every turn's instructions in an episode's project.
+- `SERIES.md` takes up to 6 KB of every turn's instructions in an episode's project, and the inventory up to 3 KB.
 - The library is on one machine. Sharing a series means sharing the folder (or a project made from it, saved again as a
   template).

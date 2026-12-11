@@ -831,6 +831,17 @@ export class ProviderStore {
 let sharedStore: ProviderStore | null = null;
 export const providers = (): ProviderStore => (sharedStore ??= new ProviderStore(app.getPath('userData')));
 
+/** The language the person uses the Studio in, as a tag: what an agent replies to them in. */
+export async function studioLanguage(): Promise<'en' | 'zh-CN'> {
+  // Preferences that cannot be read, or no locale (outside Electron), leave the agent in English.
+  try {
+    const { language } = await providers().preferences();
+    return (language === 'system' ? app.getLocale() : language).toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
+  } catch {
+    return 'en';
+  }
+}
+
 /** Native dialogs use the same preference as every renderer window. */
 export async function studioTranslator(): Promise<(text: string, values?: MessageValues) => string> {
   const { language } = await providers().preferences();

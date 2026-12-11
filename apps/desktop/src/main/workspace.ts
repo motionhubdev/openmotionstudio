@@ -1,6 +1,6 @@
 // A project-owned session: its editor view, agent, previews and tasks survive moving between native windows.
 
-import { studioTranslator } from './providers';
+import { studioLanguage, studioTranslator } from './providers';
 import { BrowserWindow, Notification, app, dialog, powerSaveBlocker, shell, type BaseWindow, type IpcMainInvokeEvent, type OpenDialogOptions, type WebContents } from 'electron';
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -67,7 +67,7 @@ import { SERIES_MD, checkUpdate, listTemplates, projectTemplate, saveTemplate, t
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
 import { currentVerification, isLive3d, verifyFilm } from './film/verify';
-import { FILM, buildDir, filmSkill, handoff, skillWithProject, startFilm, watchFilm } from './film/film';
+import { FILM, buildDir, filmSkill, handoff, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
 import { type ExportedSpeech, exportedSpeech, writeRemotionProject } from './film/remotion-export';
 import { motionDetail, motionReel, projectMotions, searchMotions, useMotion, removeMotion } from './motions';
 import { STATE_DIR, projectAt, rememberProject } from './project';
@@ -480,6 +480,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (event.type === 'progress' && event.unit === 'frames' && event.total) {
           task.progress = (event.progress ?? 0) / event.total;
           task.activity = `Rendering ${event.progress ?? 0} of ${event.total} frames in Blender`;
+        }
+        if (event.type === 'progress' && event.unit === 'bytes' && event.label) {
+          task.progress = event.total ? (event.progress ?? 0) / event.total : undefined;
+          task.activity = `Downloading ${event.label.split(' · ')[0]}`;
         }
         if (event.type === 'approval') { needsInput = true; task.status = 'waiting'; task.activity = 'Needs your approval'; }
         if (event.type === 'approval-done') { needsInput = approvals.size > 0; task.status = needsInput ? 'waiting' : 'running'; }
@@ -928,7 +932,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       messages: await conversation(state),
       // save_media keeps what an MCP server linked to, so it is offered only beside their tools.
       // The render job tools only with MCP for Blender's code tool on.
-      call: caller(provider, await skillWithProject(filmSkill(), dir), [...TOOLS.filter((t) => (t.name !== 'save_media' || tools.saveMedia) && (!RENDER_TOOLS.includes(t.name) || tools.render) && (t.name !== 'update_template' || tools.updateTemplate)), ...relayed]),
+      call: caller(provider, (await skillWithProject(filmSkill(), dir)) + replyLanguage(await studioLanguage()), [...TOOLS.filter((t) => (t.name !== 'save_media' || tools.saveMedia) && (!RENDER_TOOLS.includes(t.name) || tools.render) && (t.name !== 'update_template' || tools.updateTemplate)), ...relayed]),
       tools,
       save: (messages) => saveConversation(dir, messages),
       window: contextWindow(provider),
@@ -1033,7 +1037,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
             // Written by the Studio, so published as it is now: the turn's end must not put it back to absent.
             if (state.published) for (const [path, bytes] of await noteFiles(dir, true)) if (taken(path)) state.published.set(path, bytes);
           }),
-          saveMedia: (url, file) => saveLink({ dir, links: state.mcpLinks }, url, file),
+          // A link no server gave is fetched only once the person says yes, through the turn running when it comes.
+          saveMedia: async (input) => saveLink({ dir, links: state.mcpLinks, ask: state.ask, emit: state.emit }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() }),
           render: state.renders,
           // Asked through the turn running when it comes; with none running, it is not done.
           updateTemplate: (note, files) => {
@@ -1077,7 +1082,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const had = agent.thread;
       agent.thread = await session.open({
         thread: agent.thread,
-        skill: async (withProject) => skillWithProject(filmSkill(), dir, withProject),
+        skill: async (withProject) => (await skillWithProject(filmSkill(), dir, withProject)) + replyLanguage(await studioLanguage()),
         studioUrl: state.studioMcp.url,
         relayed: relayedTools.map((t) => ({ server: t.server, tool: t.tool.name })),
         settings,
@@ -1252,7 +1257,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.seriesStatus, () => templateChanges(requireOpen().project.path));
     handle(CHANNELS.saveSeriesTemplate, async () => {
       const state = requireOpen();
-      return (await saveTemplate(state.project.path, state.project.name)).template;
+      const { template, unmet } = await saveTemplate(state.project.path, state.project.name);
+      return { template, unmet };
     });
     handle(CHANNELS.updateSeriesTemplate, () => {
       const state = requireOpen();
@@ -1658,9 +1664,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const relayed = provider ? modelTools(listed) : undefined;
         if (provider && beginRenders(state, listed, ask, show, controller.signal, STATUS_WAIT_MS)) tools.render = state.renders;
         if (await projectTemplate(dir)) tools.updateTemplate = (note, files) => proposeTemplateUpdate(dir, note, files, ask);
+        // Any file the film uses comes in through save_media: a link no server gave only once the person says yes.
+        tools.saveMedia = async (input) => saveLink({ dir, links: state.mcpLinks, ask, emit: show }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() });
         if (relayed?.offered.length) {
           const user: McpUser = { dir, allowed: state.mcpAllowed, links: state.mcpLinks, ask, emit: show };
-          tools.saveMedia = (url, file) => saveLink(user, url, file);
           tools.relay = (name, input) => {
             const tool = relayed.named.get(name);
             if (!tool) return undefined;

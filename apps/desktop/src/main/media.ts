@@ -234,7 +234,7 @@ export function pictureType(bytes: Buffer): 'jpg' | 'png' | 'webp' | undefined {
   return undefined;
 }
 
-const run = (ffmpeg: string, args: string[]) =>
+export const runFfmpeg = (ffmpeg: string, args: string[]) =>
   new Promise<void>((done, fail) =>
     execFile(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', ...args], { maxBuffer: 16 * 1024 * 1024 }, (error, _out, err) =>
       error ? fail(new Error(`ffmpeg could not make the file: ${(err || error.message).trim().split('\n').slice(-3).join(' ')}`)) : done(),
@@ -243,6 +243,8 @@ const run = (ffmpeg: string, args: string[]) =>
 
 /** The credits file of the project in `dir`: each taken file's credit, by its path in the project. */
 export const CREDITS = 'media/credits.json';
+/** What a credit says of a work whose licence its author did not state: its use is for the person to confirm (film/reminders.ts). */
+export const NOT_STATED = 'not stated';
 
 export async function readCredits(dir: string): Promise<Record<string, Credit>> {
   try {
@@ -308,8 +310,8 @@ export async function takeMedia(
       const range = ['-ss', String(from), '-t', String(seconds)];
       const exe = typeof ffmpeg === 'string' ? ffmpeg : await ffmpeg();
       if (find.kind === 'video')
-        await run(exe, [...range, '-i', source, '-an', '-vf', "scale='min(1920,iw)':-2,format=yuv420p", '-c:v', 'libx264', '-crf', '20', '-preset', 'medium', '-movflags', '+faststart', out]);
-      else await run(exe, [...range, '-i', source, '-vn', '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11', '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', out]);
+        await runFfmpeg(exe, [...range, '-i', source, '-an', '-vf', "scale='min(1920,iw)':-2,format=yuv420p", '-c:v', 'libx264', '-crf', '20', '-preset', 'medium', '-movflags', '+faststart', out]);
+      else await runFfmpeg(exe, [...range, '-i', source, '-vn', '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11', '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', out]);
       changes.push(from || cut.seconds !== undefined ? `${from}–${Math.round((from + seconds) * 10) / 10} s` : 'whole', ...(find.kind === 'sound' ? ['levelled'] : []), 'encoded again');
       await writeFile(join(dir, file), await readFile(out), { flag: flag(file) }).catch(taken(file));
     } finally {

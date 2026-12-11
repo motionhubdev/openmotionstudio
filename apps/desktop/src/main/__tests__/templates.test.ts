@@ -58,9 +58,11 @@ it("saves an episode as a template of what every episode shares, and starts the 
 it('leaves the folders a series names to each episode, now and at every update', async () => {
   await mkdir(join(episode, 'media', 'clips'), { recursive: true });
   await writeFile(join(episode, 'media', 'clips', 'builder.mp4'), 'a builder\'s clip');
+  await writeFile(join(episode, 'clips.ts'), "import clip from './media/clips/builder.mp4';\nexport default clip;\n");
   await expect(saveTemplate(episode, 'Weekly', '', library, ['media/clip'])).rejects.toThrow('names nothing in the project');
-  const { template } = await saveTemplate(episode, 'Weekly', '', library, ['media/clips/']);
+  const { template, unmet } = await saveTemplate(episode, 'Weekly', '', library, ['media/clips/']);
   expect(template.leave).toEqual(['media/clips']);
+  expect(unmet).toEqual(['media/clips/builder.mp4']);
   await expect(readFile(join(library, 'weekly', 'files', 'media', 'clips', 'builder.mp4'))).rejects.toThrow();
   expect(await readFile(join(library, 'weekly', 'files', 'media', 'logo.svg'), 'utf8')).toBe('<svg/>');
   await expect(updateTemplate(episode, 'clips', ['media/clips/builder.mp4'], library)).rejects.toThrow('leaves to each episode');

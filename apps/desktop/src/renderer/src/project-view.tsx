@@ -64,7 +64,7 @@ import { Stage, silence, usePlayer } from './preview';
 import { Fold, Timeline } from './timeline';
 import { reason } from './reason';
 
-type ToastMessage = { text: string; error: boolean; file?: string };
+type ToastMessage = { text: string; error: boolean; file?: string; update?: boolean };
 
 /** The width of a side panel put away to its rail, in pixels. */
 const RAIL = 40;
@@ -441,6 +441,29 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     window.studio.takeBrief().then(setBrief, (e) => setToast({ text: reason(e), error: true }));
   }, []);
   const [busy, setBusy] = useState(false);
+  // When a turn ends with SERIES.md ahead of the series template, the person is offered to carry it back, once a visit (ADR 0046).
+  const turnRan = useRef(false);
+  const offered = useRef(false);
+  useEffect(() => {
+    if (busy) {
+      turnRan.current = true;
+      return;
+    }
+    if (!turnRan.current || offered.current) return;
+    turnRan.current = false;
+    window.studio.seriesStatus().then(
+      (status) => {
+        if (!status?.series || offered.current) return;
+        // Never over another toast (an error the turn raised): offered at a later turn's end instead.
+        setToast((open) => {
+          if (open) return open;
+          offered.current = true;
+          return { text: translate("This episode's SERIES.md has lessons the series template “{0}” does not have yet.", false, { 0: status.template.name }), error: false, update: true };
+        });
+      },
+      () => undefined,
+    );
+  }, [busy]);
   const [historyRevision, setHistoryRevision] = useState(0);
   /** What the agent's last turn changed (activity.ts changeKey), lit in the outline and the timeline for a moment. */
   const [fresh, setFresh] = useState<Set<string>>(new Set());
@@ -739,12 +762,15 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     }
   }
 
-  async function seriesAction(action: () => Promise<{ name: string }>, done: string) {
+  async function seriesAction(action: () => Promise<{ name: string; unmet?: string[] }>, done: string) {
     setMenu(false);
     setToast(null);
     try {
       const template = await action();
-      setToast({ text: translate(done, false, { 0: template.name }), error: false });
+      const unmet = template.unmet?.length
+        ? ` ${translate("Its code names {0} media files it leaves to each episode: a new episode replaces them first.", false, { 0: template.unmet.length })}`
+        : '';
+      setToast({ text: translate(done, false, { 0: template.name }) + unmet, error: false });
     } catch (e) {
       setToast({ text: reason(e), error: true });
     }
@@ -982,7 +1008,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
                     <span>{tr("The film as a Remotion project, each scene a Series.Sequence")}</span>
                   </button>
                   {series === null && (
-                    <button type="button" role="menuitem" onClick={() => void seriesAction(() => window.studio.saveSeriesTemplate(), "Saved the series template “{0}”")}>
+                    <button type="button" role="menuitem" onClick={() => void seriesAction(async () => { const { template, unmet } = await window.studio.saveSeriesTemplate(); return { ...template, unmet }; }, "Saved the series template “{0}”")}>
                       <strong>{tr("Save as a series template")}</strong>
                       <span>{tr("Start each next episode from this one: its files, and a SERIES.md for its method and lessons")}</span>
                     </button>
@@ -1419,11 +1445,15 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
           duration={toast.error ? 12000 : 8000}
           onClose={() => setToast(null)}
           actions={
-            toast.file && (
+            toast.file ? (
               <button type="button" className="button" onClick={() => void window.studio.showExported()}>
                 {tr("Show in folder")}
               </button>
-            )
+            ) : toast.update ? (
+              <button type="button" className="button" onClick={() => void seriesAction(() => window.studio.updateSeriesTemplate(), "Updated the series template “{0}”")}>
+                {tr("Update the template")}
+              </button>
+            ) : undefined
           }
         >
           <SystemMessage text={toast.text} error={toast.error} />
