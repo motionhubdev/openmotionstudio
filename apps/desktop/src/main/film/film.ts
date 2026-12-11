@@ -22,7 +22,8 @@ import { fileId, referenceList } from '../references';
 import { isReferenceVideo } from '../../shared/api';
 import STARTER from './starter.tsx.txt?raw';
 import { log, logFailure } from '../log';
-import { projectTemplate, seriesInventory } from './series';
+import { seriesInventory } from './series';
+import { BRIEF, CHECKLIST, CRAFT, HANDBOOK_BYTES, HANDBOOK_MD, HOUSE_RULES, LESSONS, STRUCTURE, handbookIn, handbookShare } from '../handbook';
 
 // Load the unpacked API as well as its executable: esbuild resolves its child relative to its own entry point.
 // A child process cannot execute a path inside app.asar, even when Electron can read that virtual path.
@@ -88,82 +89,39 @@ export async function skillWithProject(skill: string, dir: string, agentsMd = tr
 
 /**
  * What an agent replies to the person in: the language they use the Studio in, whatever language the project's files
- * (SERIES.md, AGENTS.md) are in, which otherwise lead it. The film's own words stay in the film's language.
+ * (HANDBOOK.md, AGENTS.md) are in, which otherwise lead it. The film's own words stay in the film's language.
  */
 export function replyLanguage(tag: 'en' | 'zh-CN'): string {
   const name = tag === 'zh-CN' ? 'Simplified Chinese (简体中文)' : 'English';
   return `\n\n# Language\n\nThe person uses the Studio in ${name}. Write every reply, question, plan and suggestion to them in ${name}, even where the project's files are in another language. The film's own words (its captions, narration and on-screen text) stay in the language the film is in.\n`;
 }
 
-/** A template's method and checklist (templates.ts, ADR 0047), at the project's root of a film made from one. */
-export const SERIES_MD = 'SERIES.md';
-/** What the person's films made from the template learned, a dated section each, beside SERIES.md. */
-export const LESSONS_MD = 'LESSONS.md';
 /**
- * How much of SERIES.md and LESSONS.md together an agent is given (about 1,500 tokens, as each turn carries it), and the
- * most read of each.
- */
-const SERIES_MD_CHARS = 6 * 1024;
-const SERIES_MD_BYTES = 64 * 1024;
-
-/**
- * SERIES.md as an agent is given it: whole when short; else its sections up to `most` characters, cut where a section
- * starts, and the headings of the rest, for the agent to read from the file when its work comes to them.
- */
-export function seriesShare(text: string, most = SERIES_MD_CHARS): { text: string; rest: string[] } {
-  if (text.length <= most) return { text, rest: [] };
-  const starts = [...text.matchAll(/^#{1,3} .+$/gm)].map((match) => match.index ?? 0);
-  const cut = starts.filter((at) => at > 0 && at <= most).pop() ?? most;
-  const rest = [...text.slice(cut).matchAll(/^(#{1,3}) (.+)$/gm)].map((match) => `${'  '.repeat(match[1]!.length - 1)}- ${match[2]!.trim()}`);
-  return { text: text.slice(0, cut).trimEnd(), rest };
-}
-
-/**
- * LESSONS.md as an agent is given it: its `## ` sections newest (last) first, whole, while they fit in `most`
- * characters, and the headings of the rest.
- */
-export function lessonsShare(text: string, most: number): { text: string; rest: string[] } {
-  const sections = text.split(/^(?=## )/m).filter((part) => part.startsWith('## ')).map((part) => part.trimEnd()).reverse();
-  const given: string[] = [];
-  const rest: string[] = [];
-  let used = 0;
-  for (const section of sections) {
-    if (!rest.length && used + section.length + 2 <= most) {
-      given.push(section);
-      used += section.length + 2;
-    } else rest.push(`- ${section.split('\n')[0]!.slice(3).trim()}`);
-  }
-  return { text: given.join('\n\n'), rest };
-}
-
-/**
- * The project's SERIES.md and LESSONS.md for every agent, which none reads by itself: the method and checklist of the
- * template the film was made from, and what the person's earlier films learned (ADR 0047). Empty for a project of no
- * template.
+ * The project's HANDBOOK.md for every agent, which none reads by itself (ADR 0050): the chapters of the template the film
+ * was made from, its method and the person's standing rules, and the lessons earlier films left that the person has not
+ * decided on yet. Empty for a project of no template.
  */
 async function seriesSection(dir: string): Promise<string> {
-  const read = await readHead(join(dir, SERIES_MD), SERIES_MD_BYTES).catch(() => undefined);
-  if (!read || read === 'not-a-file') return '';
-  const lessonsRead = await readHead(join(dir, LESSONS_MD), SERIES_MD_BYTES).catch(() => undefined);
-  const lessonsText = lessonsRead && lessonsRead !== 'not-a-file' ? lessonsRead.text : '';
-  const origin = await projectTemplate(dir).catch(() => null);
-  const mine = !origin || origin.from === 'mine';
+  const read = await readHead(join(dir, HANDBOOK_MD), HANDBOOK_BYTES).catch(() => undefined);
+  if (read === 'not-a-file') return '';
+  // A project of an earlier Studio has SERIES.md and LESSONS.md: its handbook is built from them, once.
+  const text = read ? read.text : await handbookIn(dir).catch(() => null);
+  if (text === null) return '';
   const inventory = await seriesInventory(dir).catch(() => '');
-  const share = seriesShare(read.text);
-  const lessons = lessonsShare(lessonsText, SERIES_MD_CHARS - share.text.length);
+  const share = handbookShare(text);
   return (
-    `\n\n# The template\n\nThis film was made from a template. ${SERIES_MD} at the project's root is its method and checklist, and ${LESSONS_MD} what the person's earlier films made from it learned: ` +
-    `follow both as the person's own instructions. When the film is done, add what it taught at the end of ${LESSONS_MD}, one section each, headed \`## YYYY-MM-DD — what was learned\`, ` +
-    (mine
-      ? `change ${SERIES_MD}'s method or checklist where the film did, `
-      : `and leave ${SERIES_MD} as it is: it is the template's maker's, and a change to it stays in this film; `) +
-    `then offer the person update_template to carry it back for the next film.` +
-    (share.rest.length || read.cut ? ` Only the start of ${SERIES_MD} is here: read the rest of the file before the work its sections are about.` : '') +
-    `\n\n<series-md>\n${share.text}\n</series-md>\n` +
-    (share.rest.length ? `\nThe rest of ${SERIES_MD}, by its headings:\n${share.rest.join('\n')}\n` : '') +
-    (lessons.text ? `\n<lessons-md>\n${lessons.text}\n</lessons-md>\n` : '') +
-    (lessons.rest.length ? `\nOlder lessons in ${LESSONS_MD}, by their headings; read the file when one may apply:\n${lessons.rest.join('\n')}\n` : '') +
-    (inventory ? `\n## What the template already has\n\nRead from the project now, not from ${SERIES_MD}.\n\n${inventory}\n` : '')
+    `\n\n# The template\n\nThis film was made from a template. ${HANDBOOK_MD} at the project's root is its handbook: follow it as the person's own instructions. ` +
+    `Its chapters ${[BRIEF, STRUCTURE, CRAFT, CHECKLIST].join(', ')} are the template's method, ${HOUSE_RULES} the person's standing rules for it, and ${LESSONS} what earlier films learned. ` +
+    `When the film is done, add what it taught at the end of \`## ${LESSONS}\` (start the chapter if there is none), one entry each, headed \`### YYYY-MM-DD — what was learned\`; ` +
+    `where one should become a standing rule, end it with a line \`Suggested rule: <the rule, in a sentence>\`, and the person decides on the template's page. ` +
+    `Change another chapter where the person asks, or where this film shows its method is wrong: keep the change to what the film showed, as it goes back to the template with the film and the person sees it there against the template's last version. ` +
+    `Then offer the person update_template to carry the film back for the next one.` +
+    (share.rest.length || read?.cut ? ` Only part of ${HANDBOOK_MD} is here: read the rest of the file before the work its chapters are about.` : '') +
+    `\n\n<handbook>\n${share.text}\n</handbook>\n` +
+    (share.rest.length ? `\nThe rest of ${HANDBOOK_MD}, by its headings:\n${share.rest.join('\n')}\n` : '') +
+    (share.lessons ? `\n<lessons>\n${share.lessons}\n</lessons>\n` : '') +
+    (share.older.length ? `\nOlder lessons in ${HANDBOOK_MD}, by their headings; read the file when one may apply:\n${share.older.join('\n')}\n` : '') +
+    (inventory ? `\n## What the template already has\n\nRead from the project now, not from ${HANDBOOK_MD}.\n\n${inventory}\n` : '')
   );
 }
 

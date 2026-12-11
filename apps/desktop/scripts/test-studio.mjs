@@ -99,10 +99,14 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert(saved.providers.some(p=>p.offering==='deepseek' && p.model==='deepseek-flash' && p.baseUrl==='https://api.deepseek.com' && !('images' in p))); pass('real provider save and return to onboarding step');
   await button(home,'先体验模板');
   assert.equal(await firstRun(home),null,'onboarding shown after it was finished');
-  await click(home,'.home-template');
+  // With no template of the person's yet, the library opens on the built-in ones.
+  await until(()=>has(home,'button.home-template'),'built-in templates listed');
+  await click(home,'button.home-template');
   assert.equal((await fs.readdir(path.join(temp,'projects'))).length,0,'preview created project');
-  await button(home,'暂停'); await shot(home,'template-small');
-  assert(await js(home,'document.querySelector(".template-description button").getBoundingClientRect().bottom <= innerHeight'), 'template action is below fold');
+  // Its example builds into the player, above what the template is and its action.
+  await until(()=>has(home,'.template-page .play:not(:disabled)'),'template example loads');
+  await shot(home,'template-small');
+  assert(await has(home,'.template-page-actions button:not(:disabled)'), 'template has no action to use it');
   pass('template preview does not create project');
   await button(home,'使用此模板');
   const editor=await until(()=>webContents.getAllWebContents().find(w=>w.id!==home.id&&w.getURL()===home.getURL()),'editor');
@@ -261,12 +265,15 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   pass('Settings installs an agent and uninstalls a voice into userData');
   pass('all settings pages at minimum window size');
   win.setSize(1440,900); await button(home,'首页','.home-nav ');
-  assert(await js(home,'!!document.querySelector(".home-project.featured") && !document.querySelector(".home-projects.list")'),'library layout leaked into home');
+  assert(await js(home,'!!document.querySelector(".home-projects.recent .home-project") && !document.querySelector(".home-projects.list")'),'library layout leaked into home');
+  // Home fits in one screen: the hero, the composer and one row of the latest films.
+  assert(await js(home,'(e=>e.scrollHeight<=e.clientHeight+1)(document.querySelector(".home-content")) && new Set([...document.querySelectorAll(".home-projects.recent .home-project")].filter(e=>e.offsetParent).map(e=>e.offsetTop)).size===1'),'home needs no scrolling');
   await shot(home,'home');
   console.log('Artifacts: '+temp); app.exit(0);
 })().catch(error=>{console.error(error);console.error('Artifacts: '+temp);app.exit(1);});
 `);
-const env = { ...process.env };
+// My templates live in the person's home folder: the run keeps its own, so it never reads or writes theirs.
+const env = { ...process.env, OMS_TEMPLATES_DIR: join(temp, 'templates') };
 delete env.ELECTRON_RUN_AS_NODE;
 async function run(args = []) {
   return new Promise(resolve => {

@@ -3,6 +3,53 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-11 — Home is one screen
+
+- **What:** Home shows its title and composer, and under them, once the person has projects, one row of the projects opened last under Continue creating. The large card of the last project and the templates sections are gone from Home (templates are on the Template library page), and nothing needs scrolling from about 1280 × 800 up. A project card's menu opens upward or rightward where it would leave the page.
+- **Why:** Home is for starting or going back to a film; what was under the composer pushed the latest films below the fold and repeated the template library.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [design](docs/design.md), `apps/desktop/src/renderer/src/home.tsx`
+
+## 2026-12-11 — A template keeps one handbook, in chapters
+
+- **What:** A template's `SERIES.md` and `LESSONS.md` become one `HANDBOOK.md` (手册) in fixed chapters: Brief, Structure, Craft, Checklist, House rules (我的规则) and Lessons (经验记录), which each film's agent adds to and may end with a suggested rule. Any chapter may be changed, on the template's page or by an agent in a film. The template keeps the handbook of its last version (`HANDBOOK.previous.md`), and its page's Handbook tab puts a yellow dot on each chapter changed since and shows the change line by line; a lesson is promoted into a rule or dismissed there, and only new lessons go to the agent. An update from a template's maker merges by chapter against the maker's text of the version the copy had (`HANDBOOK.maker.md`): the chapters the person changed stay theirs, the rest are the new version's, and every lesson stays. A `.omt` carries the handbook whole, lessons included. The six built-in templates are rewritten as handbooks.
+- **Why:** With two files the same lesson landed in either or both, a copy of a maker's template had nowhere for the person's own rules, and a lesson already folded into the method kept being given to every agent.
+- **Breaking:** A `.omt` made now holds `HANDBOOK.md`, lessons included, and does not install in an earlier Studio. `SERIES.md` and `LESSONS.md` are no longer read once a handbook has been built from them, so a later edit to them is not seen. `oms` has no promote or dismiss: edit the template's `HANDBOOK.md` in My templates.
+- **Upgrade:** Nothing: a template or project of an earlier Studio gets a `HANDBOOK.md` built from its `SERIES.md` (under Craft) and `LESSONS.md` (as new lessons) the first time it is read; both files stay where they are. Sort a copy's lessons into rules on its page.
+- **Refs:** [ADR 0050](docs/adr/0050-a-template-keeps-one-handbook-in-chapters.md), [templates](docs/tech/templates.md), `apps/desktop/src/main/handbook.ts`
+
+## 2026-12-11 — A template's page plays its own film; every template carries its cover
+
+- **What:** Every template, built in, in My templates or on openmotion.studio, opens one page: its example plays on the stage from the template's own source (or from the newest film made from it, when the template leaves footage to each film), beside its name, facts and New film or Use this template; below are tabs for its method, lessons (the ones an agent is given marked), the films made from it, its versions and its files. A film can be carried back to its template from that page, the stage playing it first. The cover of one of My templates is set from a frame of its example, a film made from it or a picture, and from the editor's template menu; a cover chosen for a copy of a built-in or catalog template survives its maker's updates. Template cards show the cover and play nothing.
+- **Why:** A video of a template went out of date with every change to it, and the person's own templates had none; the source is always there and is what a new film starts from.
+- **Breaking:** A `.omt` without `cover.jpg` or `files/film.tsx` no longer installs, and a template without a cover cannot be shared until it has one. The catalog's `preview` is no longer read, and the six bundled template videos are gone (the app is about 3 MB smaller). Saving a film as a template waits for its cover.
+- **Upgrade:** Give a template in My templates without a cover one on its page (Use this frame) before sharing it.
+- **Refs:** [ADR 0049](docs/adr/0049-a-templates-example-is-its-own-film.md), [templates](docs/tech/templates.md), `apps/desktop/src/renderer/src/template-page.tsx`
+
+## 2026-12-11 — A film's template is always one in My templates
+
+- **What:** A film made from a built-in template copies it into My templates first, and every later film starts from that copy. A project imported or opened from the library that names a template outside My templates has it taken in (a built-in one, or a series still in `~/.oms/series/`), and is pointed at the copy; one that names a template that is nowhere no longer names one. A message box says which happened.
+- **Why:** A film whose template lived elsewhere (a series in `~/.oms/series/`) showed in My projects under a template that could not be opened and was missing from My templates.
+- **Breaking:** Using a built-in template now adds it to My templates at once, not when a film first carries lessons back. A project whose template cannot be found loses its `.oms/template.json`; its files are untouched.
+- **Upgrade:** Nothing: opening each project settles its template. A series in `~/.oms/series/` is copied, never moved or deleted.
+- **Refs:** [templates](docs/tech/templates.md), `apps/desktop/src/main/templates.ts` (`settleTemplate`)
+
+## 2026-12-10 — Templates, series and projects explained where they are
+
+- **What:**
+  - The template library (模板库) has two tabs, My templates and Discover, each a grid of cards. Discover tags each card Built in or openmotion.studio.
+  - A template has a cover, `cover.jpg` named in its `template.json`, carried in its `.omt`. A template saved from a film takes the film's still.
+  - Each of My templates has a page of its own: its method (`SERIES.md`) and lessons (`LESSONS.md`), both readable and the lessons editable (the method too, for your own template), the films made from it, and its versions.
+  - My projects says which template each film came from, and can group the films by template; a group's heading opens its template. Its grid narrows a column at a time.
+  - Both pages keep their search, filters, order and view at the right of the title; the template library gains a search.
+  - In the editor, a film made from a template shows it beside its name, with a dot when the film has lessons to carry back; carrying them back moved there from the export menu.
+- **Why:** Templates, series and projects were separate lists with nothing linking them, and a template's method and lessons could not be seen.
+  A template had no picture of its own: a saved one showed only initials.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [templates](docs/tech/templates.md), [design](docs/design.md), `apps/desktop/src/renderer/src/template-page.tsx`
+
 ## 2026-12-10 — Templates: built in or yours, shared as .omt, and from openmotion.studio
 
 - **What:**

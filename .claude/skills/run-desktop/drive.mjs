@@ -104,7 +104,9 @@ fs.writeFileSync(
 if (folder) fs.writeFileSync(path.join(profile, 'projects.json'), JSON.stringify([{ path: folder, lastOpened: Date.now() }]));
 const args = [...(packagedExecutable ? [] : [appDir]), `--user-data-dir=${profile}`];
 if (process.platform === 'linux') args.push('--no-sandbox');
-let app = await electron.launch({ executablePath: bin, args, timeout: 60_000 });
+// My templates live in the home folder, not the profile: the run keeps its own inside the profile.
+const env = { ...process.env, OMS_TEMPLATES_DIR: path.join(profile, 'templates') };
+let app = await electron.launch({ executablePath: bin, args, env, timeout: 60_000 });
 try {
   let home = await app.firstWindow();
   let page;
@@ -120,7 +122,7 @@ try {
   const restartProject = async (project) => {
     // A project session outlives its native editor window. Fixture changes on disk need a cold app restart.
     await app.close();
-    app = await electron.launch({ executablePath: bin, args, timeout: 60_000 });
+    app = await electron.launch({ executablePath: bin, args, env, timeout: 60_000 });
     home = await app.firstWindow();
     await home.waitForSelector('.studio-home', { timeout: 30_000 });
     await home.evaluate((path) => window.studio.openRecent(path), project);
@@ -136,9 +138,9 @@ try {
     await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); }, path.resolve(example));
     await home.evaluate(() => window.studio.openProject());
   } else {
-    const ids = await home.evaluate(() => window.studio.examples().then((all) => all.map((e) => e.id)));
-    if (!ids.includes(example)) throw new Error(`No example "${example}": there are ${ids.join(', ')}, or give a project folder.`);
-    await home.evaluate((id) => window.studio.openExample(id), example);
+    const ids = await home.evaluate(() => window.studio.templates().then((all) => all.filter((e) => e.place === 'builtin').map((e) => e.id)));
+    if (!ids.includes(example)) throw new Error(`No built-in template "${example}": there are ${ids.join(', ')}, or give a project folder.`);
+    await home.evaluate((id) => window.studio.newFromTemplate({ from: 'builtin', id }), example);
   }
   page = await editorPage();
   await page.waitForSelector('.stage-bar', { timeout: 30_000 });
@@ -152,6 +154,11 @@ try {
       await page.screenshot({ path: file });
       console.log('screenshot:', file);
     } else if (verb === 'key') await page.keyboard.press(arg);
+    else if (verb === 'page') {
+      // The steps after it act on Home (the main window's page) or on the project's editor again.
+      page = arg === 'home' ? home : await editorPage();
+      await page.waitForTimeout(800);
+    }
     else if (verb === 'click') {
       const found = await page.evaluate((s) => {
         const el = document.querySelector(s);

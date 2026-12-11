@@ -10,10 +10,10 @@ const policy = (): Map<string, string[]> => {
   return new Map(content.split(';').map((part) => part.trim().split(/\s+/)).map(([name, ...sources]) => [name!, sources]));
 };
 
-it('plays a voice sample, which comes as data: audio, and lets media reach only the template previews on openmotion.studio', () => {
+it("plays a voice sample, which comes as data: audio, and no media from the network: a template's example is its own film (ADR 0049)", () => {
   const media = policy().get('media-src') ?? [];
   expect(media).toContain('data:');
-  expect(media.filter((source) => /^(https?:|\*)/.test(source))).toEqual(['https://openmotion.studio']);
+  expect(media.filter((source) => /^(https?:|\*)/.test(source))).toEqual([]);
 });
 
 it("shows pictures from the network only as motionhub.dev's posters and openmotion.studio's template posters (ADR 0048)", () => {

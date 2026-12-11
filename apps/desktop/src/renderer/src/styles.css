@@ -27,6 +27,8 @@
   --on-cobalt: #fbf8f2;
   --good: #2e7d4f;
   --bad: #b3243f;
+  /* What changed since a template's last version: its handbook's dots. */
+  --changed: #d9a514;
   --bad-ground: #fbedf0;
   --bad-line: #ecb6c1;
   --raised: #ffffff;
@@ -68,6 +70,7 @@
     --on-cobalt: #0f0d0b;
     --good: #6cc08b;
     --bad: #ff8099;
+    --changed: #f0c43c;
     --bad-ground: #2b161b;
     --bad-line: #5e2633;
     --raised: #2a2520;
@@ -612,6 +615,49 @@ button.status:hover {
   border-bottom-left-radius: 0;
 }
 
+/* The template a film was made from, beside its name in the top bar, with what it would carry back. */
+.template-chip-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.template-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  max-width: 260px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--sheet);
+  color: var(--text2);
+  font-size: 12px;
+}
+.template-chip:hover,
+.template-chip[aria-expanded='true'] {
+  background: var(--s2);
+  color: var(--text);
+}
+.template-chip .verbatim {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.template-chip .mono {
+  color: var(--muted);
+  font-size: 11px;
+}
+.template-menu {
+  left: 0;
+  right: auto;
+  width: 320px;
+}
+.template-menu-note {
+  padding: 8px 10px 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .menu {
   position: absolute;
   top: calc(100% + 6px);
@@ -1084,7 +1130,7 @@ button.status:hover {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 16px;
 }
 .library-card {
@@ -7040,37 +7086,419 @@ input.switch:disabled {
 }
 
 .home-projects,
-.series-list {
-  display: grid;
-  gap: 8px;
+.template-none {
   margin: 0 0 28px;
+}
+.home-projects {
+  display: grid;
+  gap: 18px;
+}
+
+.project-from {
+  color: var(--muted);
+}
+
+/* A template on its own page: its example and what it is side by side, then what it holds, in tabs. */
+.template-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.template-page .template-back {
+  align-self: flex-start;
+}
+.template-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+@media (max-width: 1000px) {
+  .template-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.template-hero-picture {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.template-hero-picture > .note {
+  margin: 0;
+}
+.template-hero-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+.template-hero-text h1 {
+  font-size: 26px;
+  margin: 0;
+}
+.template-hero-text p {
+  margin: 0;
+}
+.template-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+}
+.template-facts div {
+  display: grid;
+  gap: 2px;
+}
+.template-facts dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.template-facts dd {
+  margin: 0;
+  font-size: 15px;
+}
+.template-newer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.template-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.template-cover-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 4px;
+}
+.template-cover-actions .note {
+  margin: 0 0 4px;
+}
+.template-cover-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.template-tabs {
+  align-self: flex-start;
+}
+.template-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.template-tab h3 {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+.template-tab-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.template-tab-head p {
+  margin: 0;
+}
+.template-tab-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.template-markdown {
+  max-width: 76ch;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.template-lessons {
+  display: grid;
+  gap: 10px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
-.series-list li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+.template-lessons li {
+  display: grid;
+  gap: 6px;
   padding: 14px 16px;
   border: 1px solid var(--line);
   border-radius: var(--r-panel);
+  background: var(--sheet);
 }
-.series-list li > div {
+.template-lesson-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.template-tag.given {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+/* The handbook (ADR 0050): its chapters down the left, each tagged whose it is, the chosen one on the right. */
+.template-handbook {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.template-chapters {
+  display: grid;
+  gap: 2px;
+  position: sticky;
+  top: 0;
+}
+.template-chapters button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--text2);
+  text-align: left;
+}
+.template-chapters button:hover {
+  background: var(--s2);
+  color: var(--text);
+}
+.template-chapters button[aria-current='true'] {
+  background: var(--s2);
+  color: var(--text);
+  font-weight: 600;
+}
+.template-chapters button > span:first-child {
+  flex: 1;
+}
+.template-chapter {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.template-changed {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--changed);
+}
+.template-chapter-tools {
+  display: flex;
+  gap: 4px;
+}
+.template-diff {
+  margin: 0;
+  padding: 10px 0;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--sheet);
+  font: 12.5px/1.6 var(--font-mono);
+  white-space: pre-wrap;
+}
+.template-diff > div {
+  padding: 0 14px;
+}
+.template-diff > div > span {
+  display: inline-block;
+  width: 16px;
+  color: var(--muted);
+}
+.template-diff .added {
+  background: color-mix(in srgb, var(--good) 14%, transparent);
+}
+.template-diff .removed {
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  color: var(--text2);
+}
+.template-tag.promoted {
+  border-color: var(--good);
+  background: transparent;
+  color: var(--good);
+}
+.template-lesson-head > strong {
+  flex: 1;
+  min-width: 0;
+}
+.template-lessons li.decided {
+  background: transparent;
+  color: var(--muted);
+}
+.template-suggested {
+  margin: 0;
+  color: var(--text2);
+  font-style: italic;
+}
+.template-lesson-actions {
+  display: flex;
+  gap: 8px;
+}
+.template-lesson-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.template-promote {
+  display: grid;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.template-promote label {
+  display: grid;
+  gap: 4px;
+}
+.template-promote label > span {
+  color: var(--text2);
+  font-size: 12px;
+}
+.template-promote textarea {
+  resize: vertical;
+}
+@media (max-width: 760px) {
+  .template-handbook {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .template-chapters {
+    position: static;
+    grid-auto-flow: column;
+    overflow-x: auto;
+  }
+}
+.template-films {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.template-films li {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+}
+.template-films li.shown {
+  border-color: var(--cobalt);
+}
+.template-film-cover {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--stage);
+}
+.template-film-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.template-film-text {
   display: grid;
   gap: 4px;
   min-width: 0;
 }
-.series-actions {
+.template-film-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.template-carry {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--cobalt);
+  border-radius: var(--r-panel);
+  background: var(--sheet);
+}
+.template-carry h3 {
+  margin: 0;
+}
+.template-carry p,
+.template-carry ul {
+  margin: 0;
+}
+.template-carry fieldset {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.template-carry legend {
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.template-files {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.template-files li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.template-text-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.template-text-edit {
+  min-height: 320px;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.template-text-actions {
+  display: flex;
+  justify-content: flex-end;
   gap: 8px;
-  flex: none;
+}
+.template-history {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.template-history li {
+  display: grid;
+  grid-template-columns: 48px 110px minmax(0, 1fr);
+  gap: 12px;
+  font-size: 13px;
 }
 .home-templates {
   display: grid;
-  grid-template-columns: repeat(3,minmax(0,1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 18px;
+}
+
+/* Projects in a grid lose a column at a time as the window narrows, never jumping to one. */
+.home-projects.grid {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
 }
 
 .home-project {
@@ -7165,6 +7593,16 @@ input.switch:disabled {
   box-shadow: var(--float-shadow);
 }
 
+.home-menu.up {
+  top: auto;
+  bottom: 30px;
+}
+
+.home-menu.right {
+  right: auto;
+  left: 0;
+}
+
 .home-menu button {
   display: block;
   width: 100%;
@@ -7187,6 +7625,7 @@ input.switch:disabled {
 
 .home-projects.list {
   grid-template-columns: 1fr;
+  gap: 10px;
 }
 
 .home-projects.list .project-open {
@@ -7203,25 +7642,86 @@ input.switch:disabled {
   padding: 14px 52px 14px 18px;
 }
 
-.library-toolbar {
+/* A page's title, with its tools at the far right of the same row: search, filters, order and view. */
+.page-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+  margin: 8px 0 20px;
 }
-
-.project-search {
-  flex: 1;
+.page-head .home-title {
+  margin: 0;
+}
+.page-tools {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+  flex-wrap: wrap;
+}
+.page-tools .studio-select {
+  min-width: 128px;
 }
 
-.project-search input {
-  width: 100%;
+/* The search: narrow at rest, wider while it is used or holds words. */
+.page-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 200px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-button);
+  background: var(--sheet);
+  color: var(--muted);
+  transition: width 0.18s ease-out, border-color 0.15s;
+}
+.page-search:focus-within,
+.page-search.filled {
+  width: 280px;
+  border-color: var(--text);
+  color: var(--text);
+}
+.page-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+}
+.page-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.page-search kbd {
+  flex: none;
 }
 
-.library-toolbar .studio-select {
-  min-width: 140px;
+/* A switch with its words, as Group by template: inked while on. */
+.tool-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-button);
+  background: var(--sheet);
+  color: var(--text2);
+  font-weight: 500;
+}
+.tool-toggle:hover {
+  color: var(--text);
+}
+.tool-toggle[aria-pressed='true'] {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
 }
 
 .home-template {
@@ -7246,7 +7746,163 @@ input.switch:disabled {
   color: var(--muted);
 }
 
-/* A template card's picture is its film's poster frame; it plays while the card is hovered or focused. */
+/* A segmented switch: the template library's two tabs, My projects' grid and list. */
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-button);
+  background: var(--s2);
+}
+.segmented [role='tab'] {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  padding: 0 14px;
+  border: none;
+  border-radius: var(--r-control);
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+}
+.segmented [role='tab']:hover {
+  color: var(--text);
+}
+.segmented.icons button {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-control);
+  background: none;
+  color: var(--muted);
+}
+.segmented.icons button:hover {
+  color: var(--text);
+}
+.segmented.icons button[aria-pressed='true'],
+.segmented [role='tab'][aria-selected='true'] {
+  background: var(--sheet);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}
+.segmented .count,
+.project-group .count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.library-note {
+  margin: 0 0 18px;
+}
+
+/* Where a template is from, a pill before its length. */
+.home-template > small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.template-tag {
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--s2);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+.template-tag.catalog {
+  border-color: transparent;
+  background: var(--cobalt);
+  color: var(--on-cobalt);
+}
+/* A newer version of one of My templates, on its cover's corner. */
+.template-tag.newer {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* One of My templates: its cover opens its page; New film starts the next film from it. */
+.mine-template {
+  padding-bottom: 16px;
+}
+.mine-open {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+.mine-open > strong,
+.mine-open > small {
+  margin: 0 16px;
+}
+.mine-open > small {
+  color: var(--muted);
+}
+.mine-open img,
+.template-initials {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--stage);
+  color: var(--on-stage-muted);
+  font-size: 28px;
+  font-weight: 600;
+}
+.mine-new {
+  align-self: flex-start;
+  margin: 4px 16px 0;
+}
+
+/* My projects grouped by template: a heading with its count over each group's grid. */
+.project-group h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+/* A group's template name opens the template: its own page, or a built-in one's preview. */
+.group-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.group-open svg {
+  color: var(--muted);
+  transition: transform 0.15s ease-out, color 0.15s;
+}
+.group-open:hover {
+  color: var(--cobalt);
+}
+.group-open:hover svg {
+  color: var(--cobalt);
+  transform: translateX(2px);
+}
+
+/* A template card's picture is its cover; its page plays its example. */
 .template-art {
   position: relative;
   margin-bottom: 8px;
@@ -7442,13 +8098,6 @@ input.switch:disabled {
   color: var(--muted);
 }
 
-.template-detail {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
-  align-items: center;
-  gap: 32px;
-}
-
 .template-back {
   grid-column: 1/-1;
   justify-self: start;
@@ -7457,39 +8106,7 @@ input.switch:disabled {
   gap: 6px;
 }
 
-.template-description {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 18px;
-}
-
-.template-description h1 {
-  font-size: 24px;
-  margin: 0;
-}
-
-.template-description p {
-  margin: 0;
-}
-
-@media (max-width: 700px) {
-  .template-detail {
-    grid-template-columns: minmax(0,1fr);
-  }
-}
-
-@media (min-width: 1500px) {
-  .home-projects {
-    grid-template-columns: repeat(4,minmax(0,1fr));
-  }
-}
-
 @media (max-width: 1050px) {
-  .home-projects,
-  .home-templates {
-    grid-template-columns: repeat(2,minmax(0,1fr));
-  }
   .studio-home {
     grid-template-columns: 160px minmax(0,1fr);
   }
@@ -7505,10 +8122,6 @@ input.switch:disabled {
   .home-content {
     padding: 20px 14px;
   }
-  .home-projects,
-  .home-templates {
-    grid-template-columns: 1fr;
-  }
   .home-header {
     padding: 0 12px;
   }
@@ -7517,9 +8130,6 @@ input.switch:disabled {
   }
   .setup-steps {
     flex-direction: column;
-  }
-  .library-toolbar {
-    flex-wrap: wrap;
   }
   .setup-actions {
     flex-wrap: wrap;
@@ -7563,12 +8173,25 @@ input.switch:disabled {
 }
 
 .template-picture {
-  padding: 16px 16px 4px;
+  position: relative;
+  margin: 16px 16px 4px;
+  overflow: hidden;
+  border-radius: var(--r-control);
+  background: var(--stage);
 }
 
-/* A template's film as the Studio exported it, drawn at its own 16:9. */
-.template-picture video,
-.template-art video {
+/* The example's frame and the cover standing in for it, each the whole picture. */
+.template-picture iframe,
+.template-picture img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: cover;
+}
+
+.template-art img {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -7576,8 +8199,26 @@ input.switch:disabled {
   background: var(--stage);
 }
 
-.template-picture video {
+.template-building,
+.template-example-problem {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  margin: 0;
+  padding: 6px 10px;
   border-radius: var(--r-control);
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 12px;
+}
+.template-example-problem {
+  right: 12px;
+}
+
+.template-poster-note {
+  margin: 0;
+  padding: 8px 16px 12px;
+  color: rgb(255 255 255 / 0.7);
 }
 
 .template-stage .timecode {
@@ -7622,7 +8263,7 @@ input.switch:disabled {
 
 /* Home's prompt: what to make, in the person's words, as the first thing on Home. */
 .home-hero h1 {
-  margin: 28px 0 28px;
+  margin: 0 0 clamp(20px, 5vh - 4px, 44px);
   font-size: 44px;
   font-weight: 650;
   line-height: 1.1;
@@ -7743,63 +8384,98 @@ input.switch:disabled {
   flex-shrink: 0;
 }
 
-/* The project opened last, large: its cover beside its name and a way back into it. */
-.home-project.featured .project-open {
-  display: grid;
-  grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
-  align-items: stretch;
+/* Home's latest films: one row, as many as its width holds, so Home fits in one screen. */
+/* Home is one screen: the hero takes the height the latest films leave, its composer in the middle of it. */
+.home-content:has(.home-start) {
+  padding-bottom: 28px;
+}
+.home-content-inner:has(> .home-page > .home-start) {
+  min-height: 100%;
+}
+.home-page:has(> .home-start) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.home-start {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.home-start .home-hero {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding-top: clamp(8px, 4vh - 12px, 40px);
+}
+/* The space it is given goes mostly above the title: the composer stays near the films it continues. */
+.home-start .home-hero::before {
+  content: '';
+  flex: 3;
+}
+.home-start .home-hero::after {
+  content: '';
+  flex: 1;
+}
+/* With no films it is alone on Home, a little above the middle. */
+.home-start:not(:has(.home-recent)) .home-hero::before {
+  flex: 2;
+}
+.home-start:not(:has(.home-recent)) .home-hero::after {
+  flex: 3;
 }
 
-.home-project.featured .project-caption {
-  justify-content: center;
-  gap: 10px;
-  padding: 28px 32px;
+.home-recent {
+  container-type: inline-size;
 }
-
-.home-project.featured .project-caption strong {
-  font-size: 22px;
-  letter-spacing: -0.3px;
-  white-space: normal;
+.home-recent .section-heading {
+  margin-bottom: 12px;
 }
-
-.home-project.featured .project-more {
-  top: 12px;
-  bottom: auto;
+.home-recent .home-projects {
+  margin-bottom: 0;
 }
-
-.project-continue {
-  display: inline-flex;
-  align-self: flex-start;
-  align-items: center;
-  gap: 6px;
-  margin-top: 12px;
-  padding: 8px 14px;
-  border-radius: var(--r-button);
-  background: var(--text);
-  color: var(--bg);
-  font-weight: 600;
+@media (max-height: 820px) {
+  .home-recent .project-caption {
+    padding-block: 10px;
+  }
+  .studio-home .home-hero h1 {
+    font-size: 36px;
+  }
 }
 
 .home-projects.recent {
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-top: 18px;
 }
 
-.project-search kbd {
-  flex: none;
+@container (max-width: 880px) {
+  .home-projects.recent {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .home-projects.recent > :nth-child(n + 4) {
+    display: none;
+  }
 }
 
-@media (max-width: 1050px) {
+@container (max-width: 620px) {
   .home-projects.recent {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .home-projects.recent > :nth-child(n + 3) {
+    display: none;
+  }
+}
+
+@container (max-width: 380px) {
+  .home-projects.recent {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home-projects.recent > :nth-child(n + 2) {
+    display: none;
   }
 }
 
 @media (max-width: 700px) {
-  .home-project.featured .project-open {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .home-prompt-foot {
     flex-wrap: wrap;
   }

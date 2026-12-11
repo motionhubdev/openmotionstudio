@@ -6,6 +6,7 @@
 // GPU or SwiftShader, chrome.ts drawPath, ADR 0022): one export draws on one.
 
 import { spawn } from 'node:child_process';
+import type { NativeImage } from 'electron';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -55,15 +56,30 @@ export const COVER_SIDE = 1280;
 /** How far into the first scene the cover is taken: after an entrance has settled, before an exit. */
 const COVER_AT = 0.6;
 
+/** A picture as a cover is kept: a JPEG COVER_SIDE on its long side. */
+export function coverJpeg(image: NativeImage): Buffer {
+  const { width, height } = image.getSize();
+  return image.resize(width >= height ? { width: COVER_SIDE } : { height: COVER_SIDE }).toJPEG(85);
+}
+
 /** Takes the project's cover from the first scene and keeps it as `.oms/cover.jpg`, written whole. */
 async function takeCover(dir: string, stage: Stage): Promise<void> {
   const first = stage.film.scenes[0];
   if (!first) return;
-  const image = await stage.frame(first.start + COVER_AT * first.duration);
-  const { width, height } = image.getSize();
   const file = join(dir, STATE_DIR, COVER);
-  await writeFile(`${file}.partial`, image.resize(width >= height ? { width: COVER_SIDE } : { height: COVER_SIDE }).toJPEG(85));
+  await writeFile(`${file}.partial`, coverJpeg(await stage.frame(first.start + COVER_AT * first.duration)));
   await rename(`${file}.partial`, file);
+}
+
+/** Takes the project's cover from build `version` unless it has one as sharp as the Studio takes them. */
+export async function keepCover(dir: string, version: number, open: (version: number) => Promise<Stage>): Promise<void> {
+  if (await covered(dir)) return;
+  const stage = await open(version);
+  try {
+    await takeCover(dir, stage);
+  } finally {
+    await stage.close();
+  }
 }
 
 /** A JPEG's size from its frame header, or null for bytes that are not a JPEG whose size can be read. */

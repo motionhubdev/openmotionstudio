@@ -1,10 +1,9 @@
-// Home: the person's projects (covers, search, sort, the actions on each), the bundled templates with a preview
-// before a copy is made, the tasks still running in the background, and a first-run walk through appearance, the
+// Home: the person's projects (covers, search, sort, the actions on each), the templates, each on a page that plays its
+// example before a copy is made, the tasks still running in the background, and a first-run walk through appearance, the
 // workspace and an assistant. A project's name and a template's film are content: they are never translated.
 
-import { type CSSProperties, type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   ArrowRight,
   Check,
   CircleHelp,
@@ -18,7 +17,6 @@ import {
   List,
   Moon,
   MoreHorizontal,
-  Pause,
   Play,
   Search,
   Cpu,
@@ -26,10 +24,9 @@ import {
   SlidersHorizontal,
   TerminalSquare,
   Sun,
-  Volume2,
-  VolumeX,
   Plug,
   Puzzle,
+  Layers,
 } from 'lucide-react';
 import { MAX_BRIEF } from '../../shared/api';
 import type { AgentKind, Agents, LibraryProject, Project, ProjectTask, Providers, TemplateEntry, WorkspaceSettings } from '../../shared/api';
@@ -41,34 +38,14 @@ import { SETTINGS_SECTIONS, Settings, type SettingsSection, type SettingsTarget,
 import { Select } from './select';
 import { SystemMessage, usePreferences } from './preferences';
 import { reason } from './reason';
-import { timecode } from './preview';
+import { TemplatePage } from './template-page';
 
 type Page = 'home' | 'projects' | 'templates' | 'help';
 /** Each section's icon in Home's sidebar. */
 const SECTION_ICONS = { general: SlidersHorizontal, models: Cpu, agents: TerminalSquare, voices: Mic, mcp: Plug, plugins: Puzzle } as const;
 
-/**
- * Each template's film as the Studio's own export drew it, and its poster frame (scripts/render-templates.mjs, run by
- * `pnpm templates`); a test keeps them in step with the templates' sources.
- */
-const RENDERED = import.meta.glob('./templates/*.{mp4,jpg}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
-const rendered = (id: string, kind: 'mp4' | 'jpg'): string | undefined => RENDERED[`./templates/${id}.${kind}`];
-
-/** The moment a template's poster is taken, where its card's video rests (render-templates.mjs takes the same). */
-const POSTER_AT = 1.5;
-
-/** Whether the person asked the system for less motion: nothing then plays by itself. */
-const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/**
- * Starts a template's video. It is local and the window lets a video start with its sound (Electron's default autoplay
- * policy), so playing fails only when a pause or a seek interrupts it, which is the person's own doing and needs no word.
- */
-const play = (video: HTMLVideoElement | null) => void video?.play().catch(() => undefined);
-
-/** A template's film and poster: bundled for a built-in one, on openmotion.studio for one in its catalog. */
-const previewOf = (template: TemplateEntry) => (template.place === 'catalog' ? template.preview : rendered(template.id, 'mp4'));
-const posterOf = (template: TemplateEntry) => (template.place === 'catalog' ? template.poster : rendered(template.id, 'jpg'));
+/** A template's cover: in its folder for a built-in one or one in My templates, on openmotion.studio for one in its catalog. */
+const posterOf = (template: TemplateEntry) => (template.place === 'catalog' ? template.poster : template.coverImage);
 
 /** A template's name and summary in the interface's language: content of the template, never sent through t(). */
 const described = (template: TemplateEntry, chinese: boolean) => ({
@@ -76,132 +53,71 @@ const described = (template: TemplateEntry, chinese: boolean) => ({
   summary: (chinese && template.summary_zh) || template.summary,
 });
 
-/** A template's film on the stage, as the editor plays a film: on ink, with play, its sound (on at first), a seek and the time. */
-function TemplatePlayer({ example }: { example: TemplateEntry }) {
-  const { t } = usePreferences();
-  const video = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const [time, setTime] = useState(0);
-  const [duration, setDuration] = useState(example.seconds ?? 0);
-  useEffect(() => {
-    if (!reducedMotion()) play(video.current);
-  }, []);
-  // The time follows each frame while it plays; the element itself reports it only a few times a second.
-  useEffect(() => {
-    if (!playing) return;
-    let frame = requestAnimationFrame(function tick() {
-      setTime(video.current?.currentTime ?? 0);
-      frame = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [playing]);
-  return (
-    <div className="stage template-stage" role="group" aria-label={t('Template preview')}>
-      <div className="template-picture">
-        <video
-          ref={video}
-          src={previewOf(example)}
-          poster={posterOf(example)}
-          muted={muted}
-          loop
-          playsInline
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
-          onSeeked={(event) => setTime(event.currentTarget.currentTime)}
-        />
-      </div>
-      <div className="stage-bar">
-        <button
-          type="button"
-          className="play"
-          aria-label={t(playing ? 'Pause' : 'Play')}
-          onClick={() => (video.current?.paused ? play(video.current) : video.current?.pause())}
-        >
-          {playing ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
-        </button>
-        <button
-          type="button"
-          className="icon-button"
-          aria-pressed={muted}
-          aria-label={t(muted ? 'Sound off' : 'Sound on')}
-          data-tip={t(muted ? 'Turn the sound on' : 'Turn the sound off')}
-          onClick={() => setMuted(!muted)}
-        >
-          {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-        </button>
-        <input
-          type="range"
-          className="stage-seek"
-          aria-label={t('Seek the film')}
-          min={0}
-          max={duration}
-          step={0.01}
-          value={time}
-          style={{ '--progress': `${(time / duration) * 100}%` } as CSSProperties}
-          onChange={(event) => {
-            const element = video.current;
-            if (!element) return;
-            element.pause();
-            element.currentTime = Number(event.target.value);
-            setTime(element.currentTime);
-          }}
-        />
-        <span className="timecode mono">
-          {timecode(time)} <span>/ {timecode(duration)}</span>
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/** A template's card: its film's poster frame, played from its start while the pointer or focus is on it. */
+/** A template's card: its cover, its name and summary, where it comes from. Its page plays its example. */
 function TemplateCard({ example, onOpen }: { example: TemplateEntry; onOpen(): void }) {
   const { t, chinese } = usePreferences();
   const { name, summary } = described(example, chinese);
-  const video = useRef<HTMLVideoElement>(null);
-  const start = () => {
-    if (!video.current || reducedMotion()) return;
-    video.current.currentTime = 0;
-    play(video.current);
-  };
-  const stop = () => {
-    if (!video.current) return;
-    video.current.pause();
-    video.current.currentTime = POSTER_AT;
-  };
+  const poster = posterOf(example);
   return (
-    <button
-      className="home-template"
-      onClick={onOpen}
-      onPointerEnter={start}
-      onPointerLeave={stop}
-      onFocus={start}
-      onBlur={stop}
-    >
+    <button className="home-template" onClick={onOpen}>
       <div className="template-art">
-        <video
-          ref={video}
-          src={previewOf(example)}
-          poster={posterOf(example)}
-          muted
-          loop
-          playsInline
-          preload="metadata"
-          aria-hidden="true"
-          onLoadedMetadata={(event) => {
-            event.currentTarget.currentTime = POSTER_AT;
-          }}
-        />
+        {poster ? <img src={poster} alt="" /> : <span className="template-initials">{name.slice(0, 2)}</span>}
         <span className="template-play" aria-hidden="true">
           <Play size={14} fill="currentColor" />
         </span>
       </div>
       <strong>{name}</strong>
       <span className="note">{summary}</span>
-      <small>{t('{0} seconds', { 0: example.seconds ?? 0 })}</small>
+      <small>
+        <span className={`template-tag ${example.place}`}>{example.place === 'catalog' ? 'openmotion.studio' : t('Built in')}</span>
+        {example.seconds ? t('{0} seconds', { 0: example.seconds }) : null}
+      </small>
     </button>
+  );
+}
+
+/** A page's search, at the right of its title: narrow until used; Escape clears it. */
+function PageSearch({ field, label, value, onChange }: { field: RefObject<HTMLInputElement | null>; label: string; value: string; onChange(value: string): void }) {
+  return (
+    <label className={`page-search${value ? ' filled' : ''}`}>
+      <Search size={15} />
+      <input
+        ref={field}
+        type="search"
+        aria-label={label}
+        placeholder={label}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || !value) return;
+          event.preventDefault();
+          onChange('');
+        }}
+      />
+      {!value && <kbd aria-hidden="true">/</kbd>}
+    </label>
+  );
+}
+
+/** One of My templates as a card: its cover, its name and what it holds; it opens the template's page. */
+function MineCard({ template, films, disabled, onOpen, onNewFilm }: { template: TemplateEntry; films: number; disabled: boolean; onOpen(): void; onNewFilm(): void }) {
+  const { t, chinese } = usePreferences();
+  const { name } = described(template, chinese);
+  return (
+    <article className="home-template mine-template">
+      <button className="mine-open" onClick={onOpen}>
+        <div className="template-art">
+          {template.coverImage ? <img src={template.coverImage} alt="" decoding="async" /> : <span className="template-initials">{name.slice(0, 2).toUpperCase()}</span>}
+          {template.newer ? <span className="template-tag newer">{t('Version {0} is out', { 0: template.newer })}</span> : null}
+        </div>
+        <strong>{name}</strong>
+        <small>{t('Version {0} · films: {1} · lessons: {2}', { 0: template.version, 1: films, 2: template.lessons ?? 0 })}</small>
+      </button>
+      <button className="button primary mine-new" disabled={disabled || template.tooNew} onClick={onNewFilm}>
+        {t('New film')}
+        <ArrowRight size={15} />
+      </button>
+    </article>
   );
 }
 
@@ -332,14 +248,12 @@ function Onboarding({ workspace, agents, available, disabled, work, onSettings, 
   );
 }
 
-/**
- * A project's card: its cover, name and when it was last opened, and the actions that never touch its files. The
- * featured one, the project opened last, is drawn large with a way back into it.
- */
-function ProjectCard({ project, task, featured = false, menuOpen, disabled, work, onOpen, onMenu }: {
+/** A project's card: its cover, name and when it was last opened, and the actions that never touch its files. */
+function ProjectCard({ project, from, task, menuOpen, disabled, work, onOpen, onMenu }: {
   project: LibraryProject;
+  /** The name of the template it was made from. */
+  from?: string;
   task: ProjectTask | undefined;
-  featured?: boolean;
   menuOpen: boolean;
   disabled: boolean;
   work(action: () => Promise<unknown>): Promise<void>;
@@ -358,8 +272,20 @@ function ProjectCard({ project, task, featured = false, menuOpen, disabled, work
       })
     : t('Previously opened');
   const locate = () => void work(() => window.studio.libraryAction(project.path, 'locate'));
+  // The menu opens where it fits in what the page shows: up when there is no room below, rightward at its left edge.
+  const menu = useRef<HTMLDivElement>(null);
+  const [side, setSide] = useState('');
+  useLayoutEffect(() => {
+    if (!menuOpen || !menu.current) return setSide('');
+    const box = menu.current.getBoundingClientRect();
+    const button = menu.current.parentElement!.getBoundingClientRect();
+    const view = menu.current.closest('.home-content')?.getBoundingClientRect() ?? new DOMRect(0, 0, innerWidth, innerHeight);
+    const up = view.bottom - button.bottom < box.height + 8 && button.top - view.top > view.bottom - button.bottom;
+    const right = button.right - box.width < view.left + 8;
+    setSide(`${up ? ' up' : ''}${right ? ' right' : ''}`);
+  }, [menuOpen]);
   return (
-    <article className={`home-project${featured ? ' featured' : ''}`}>
+    <article className="home-project">
       <button className="project-open" disabled={disabled || project.missing} onClick={onOpen}>
         <div className="project-art">
           {project.cover ? <img src={project.cover} alt="" decoding="async" /> : <span>{project.name.slice(0, 2).toUpperCase()}</span>}
@@ -371,12 +297,7 @@ function ProjectCard({ project, task, featured = false, menuOpen, disabled, work
         <div className="project-caption">
           <strong>{project.name}</strong>
           <small>{project.missing ? t('Project folder not found') : opened}</small>
-          {featured && !project.missing && (
-            <span className="project-continue">
-              {t('Continue editing')}
-              <ArrowRight size={15} />
-            </span>
-          )}
+          {from && <small className="project-from">{t('From {0}', { 0: from })}</small>}
         </div>
       </button>
       <div className="project-more">
@@ -392,7 +313,7 @@ function ProjectCard({ project, task, featured = false, menuOpen, disabled, work
           <MoreHorizontal size={18} />
         </button>
         {menuOpen && (
-          <div className="home-menu" role="menu">
+          <div ref={menu} className={`home-menu${side}`} role="menu">
             {project.missing ? (
               <button role="menuitem" disabled={disabled} onClick={locate}>
                 {t('Locate project folder')}
@@ -599,6 +520,8 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   const [problem, setProblem] = useState('');
   const [pending, setPending] = useState(false);
   const [query, setQuery] = useState('');
+  /** The template library's search, over both tabs' names and summaries. */
+  const [templateQuery, setTemplateQuery] = useState('');
   const [sort, setSort] = useState('opened');
   const [view, setView] = useState('grid');
   const [menu, setMenu] = useState<string | null>(null);
@@ -608,6 +531,12 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   const builtin = entries.filter((template) => template.place === 'builtin');
   const mine = entries.filter((template) => template.place === 'mine');
   const [showTasks, setShowTasks] = useState(false);
+  /** The template library's tab: the person's templates, or those to discover; theirs first once they have some. */
+  const [libraryTab, setLibraryTab] = useState<'mine' | 'discover' | null>(null);
+  /** The folder of the one of My templates shown on its own page. */
+  const [opened, setOpened] = useState<string | null>(null);
+  /** Whether My projects groups its films by the template each came from. */
+  const [grouped, setGrouped] = useState(false);
   const prompt = useRef<HTMLTextAreaElement>(null);
   const search = useRef<HTMLInputElement>(null);
 
@@ -654,14 +583,14 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     const key = (event: KeyboardEvent) => {
       if (event.key !== '/' || typing(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
       if (document.querySelector('.studio-settings, dialog[open], [role=dialog]')) return;
-      const field = page === 'projects' ? search.current : page === 'home' && !preview ? prompt.current : null;
+      const field = page === 'projects' || (page === 'templates' && !opened) ? search.current : page === 'home' && !preview ? prompt.current : null;
       if (!field) return;
       event.preventDefault();
       field.focus();
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [page, preview]);
+  }, [page, preview, opened]);
 
   const firstRun = ready && library !== null && !preferences.onboardingComplete && library.length === 0;
   const available = !!providers?.providers.some((p) => p.ready) || !!agents?.harnesses.some((a) => a.state === 'ready');
@@ -701,19 +630,39 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     }
     setPage(next);
     setPreview(null);
+    setOpened(null);
     setQuery('');
     setMenu(null);
   }
 
   const recent = [...(library ?? [])].sort((a, b) => b.lastOpened - a.lastOpened);
+  /** Which template a project came from, as one key: its folder in My templates, else its source. */
+  const originKey = (project: LibraryProject) => (project.origin ? (project.origin.folder ?? `${project.origin.from}:${project.origin.id}`) : '');
+  /** The name of the template a project came from, as the templates page lists it. */
+  const originName = (project: LibraryProject): string | undefined => {
+    const origin = project.origin;
+    if (!origin) return undefined;
+    const template = (origin.folder && mine.find((m) => m.folder === origin.folder)) || builtin.find((b) => origin.from === 'builtin' && b.id === origin.id);
+    return template ? described(template, chinese).name : origin.id;
+  };
+  /** What a group's heading opens: the page of one of My templates, or a built-in template's preview; none for no template. */
+  const groupOpener = (key: string): (() => void) | null => {
+    if (!key) return null;
+    if (mine.some((m) => m.folder === key)) return () => openTemplate(key);
+    const [from, id] = key.split(':');
+    const template = from === 'builtin' ? builtin.find((b) => b.id === id) : catalog?.entries.find((c) => c.id === id);
+    return template ? () => setPreview(template) : null;
+  };
+  const filmsFrom = (folder: string) => recent.filter((p) => p.origin?.folder === folder);
+  const origins = [...new Map(recent.filter((p) => p.origin).map((p) => [originKey(p), originName(p)!])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const found = recent
     .filter((p) => p.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
     .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : sort === 'modified' ? b.modified - a.modified : 0));
-  const card = (project: LibraryProject, featured = false) => (
+  const card = (project: LibraryProject) => (
     <ProjectCard
       key={project.path}
       project={project}
-      featured={featured}
+      from={originName(project)}
       task={active.find((task) => task.project.path === project.path)}
       menuOpen={menu === project.path}
       disabled={disabled}
@@ -749,7 +698,10 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
 
   async function importTemplate() {
     try {
-      if (await window.studio.importTemplate()) refresh();
+      if (!(await window.studio.importTemplate())) return;
+      refresh();
+      // What was imported is the person's: show it.
+      setLibraryTab('mine');
     } catch (e) {
       setProblem(reason(e));
     }
@@ -771,109 +723,154 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     return t('Set up first: {0}', { 0: named.join(', ') });
   }
 
-  /** My templates: each a film made again and again, the next one starting from its files, method and lessons. */
-  function mineSection(always: boolean) {
-    if (!mine.length && !always) return null;
+  /**
+   * My templates: each a series, every film made from it an episode that starts from its files, method and lessons,
+   * with what makes one when there are none.
+   */
+  function mineSection() {
     return (
       <section>
-        <div className="section-heading">
-          <div>
-            <h2>{t('My templates')}</h2>
-            <p className="note">{t('Each new film starts from the template as the last one left it: its files, method and lessons.')}</p>
-          </div>
-          {always && (
-            <button className="quiet" disabled={disabled} onClick={() => void importTemplate()}>
-              {t('Import a template…')}
-            </button>
-          )}
-        </div>
-        <ul className="series-list">
-          {mine.map((template) => {
-            const note = needsNote(template);
-            return (
-              <li key={template.folder}>
-                <div>
-                  <strong>{described(template, chinese).name}</strong>
-                  <span className="note">
-                    {t('Version {0} · updated {1}', { 0: template.version, 1: template.updated })}
-                    {template.history.at(-1) ? ` · ${template.history.at(-1)!.note}` : ''}
-                  </span>
-                  {note && <span className="note">{note}</span>}
-                </div>
-                <span className="series-actions">
-                  {template.newer && (
-                    <button className="quiet" disabled={disabled} onClick={() => void updateFrom(template.folder)}>
-                      {t('Update to version {0}', { 0: template.newer })}
-                    </button>
-                  )}
-                  <button className="quiet" disabled={disabled} onClick={() => void shareTemplate(template.folder)}>
-                    {t('Share…')}
-                  </button>
-                  <button className="button primary" disabled={disabled || template.tooNew} onClick={() => void onAction(() => window.studio.newFromTemplate({ folder: template.folder }))}>
-                    {t('New film')}
-                    <ArrowRight size={16} />
-                  </button>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-    );
-  }
-
-  function templates(heading: boolean) {
-    return (
-      <section>
-        {heading && (
-          <div className="section-heading">
-            <div>
-              <h2>{t('Start from a template')}</h2>
-              <p className="note">{t('Preview first. Create your own copy when you are ready.')}</p>
-            </div>
-            <button className="quiet" onClick={() => visit('templates')}>
-              {t('All templates')} →
-            </button>
-          </div>
-        )}
-        {heading && mineSection(false)}
-        {!heading && mine.length > 0 && (
-          <div className="section-heading">
-            <h2>{t('Built in')}</h2>
-          </div>
-        )}
-        <div className="home-templates">
-          {builtin.map((example) => (
-            <TemplateCard key={example.id} example={example} onOpen={() => setPreview(example)} />
-          ))}
-        </div>
-        {!heading && catalogSection()}
-      </section>
-    );
-  }
-
-  /** openmotion.studio's templates not in My templates yet: each previewed from the site, and downloaded when used. */
-  function catalogSection() {
-    return (
-      <>
-        <div className="section-heading">
-          <div>
-            <h2>{t('From openmotion.studio')}</h2>
-            <p className="note">{t('Templates the OpenMotionStudio project reviewed. Using one downloads it into My templates.')}</p>
-          </div>
-        </div>
-        {catalog === null ? (
-          <p className="note">{t('Loading…')}</p>
-        ) : catalog.entries.length ? (
+        {mine.length && templateQuery && !mine.some(matches) ? (
+          <p className="home-empty">{t('No templates match your search.')}</p>
+        ) : mine.length ? (
           <div className="home-templates">
-            {catalog.entries.map((example) => (
-              <TemplateCard key={example.id} example={example} onOpen={() => setPreview(example)} />
+            {mine.filter(matches).map((template) => (
+              <MineCard
+                key={template.folder}
+                template={template}
+                films={filmsFrom(template.folder).length}
+                disabled={disabled}
+                onOpen={() => openTemplate(template.folder)}
+                onNewFilm={() => void onAction(() => window.studio.newFromTemplate({ folder: template.folder }))}
+              />
             ))}
           </div>
         ) : (
-          <p className="note">{catalog.error ? <SystemMessage text={catalog.error} error={false} /> : t('No templates there yet.')}</p>
+          <p className="note template-none">{t('None yet. Start a film from a template under Discover, and the template is kept here.')}</p>
         )}
+      </section>
+    );
+  }
+
+  function openTemplate(folder: string) {
+    if (page !== 'templates') visit('templates');
+    setOpened(folder);
+  }
+
+  /** The template library: the person's templates and those to discover, one at a time, switched like the theme is. */
+  /** Whether a template is one the library's search names. */
+  function matches(template: TemplateEntry) {
+    const { name, summary } = described(template, chinese);
+    const words = templateQuery.trim().toLocaleLowerCase();
+    return !words || `${name} ${summary} ${template.name}`.toLocaleLowerCase().includes(words);
+  }
+
+  /** My projects' tools, at the right of its title: the search, grouping, the order and the view. */
+  function projectTools() {
+    return (
+      <>
+        <PageSearch field={search} label={t('Search projects')} value={query} onChange={setQuery} />
+        {origins.length > 0 && (
+          <button className="tool-toggle" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
+            <Layers size={15} />
+            {t('Group by template')}
+          </button>
+        )}
+        <Select
+          aria-label={t('Sort projects')}
+          value={sort}
+          onValueChange={setSort}
+          options={[
+            { value: 'opened', label: t('Recently opened') },
+            { value: 'modified', label: t('Recently modified') },
+            { value: 'name', label: t('Name') },
+          ]}
+        />
+        <div className="segmented icons" role="group" aria-label={t('View')}>
+          <button type="button" aria-label={t('Grid view')} data-tip={t('Grid view')} aria-pressed={view === 'grid'} onClick={() => setView('grid')}>
+            <LayoutGrid size={16} />
+          </button>
+          <button type="button" aria-label={t('List view')} data-tip={t('List view')} aria-pressed={view === 'list'} onClick={() => setView('list')}>
+            <List size={16} />
+          </button>
+        </div>
       </>
+    );
+  }
+
+  /** The template library's tab: the one picked, else the person's own once they have any. */
+  const libraryTabNow = libraryTab ?? (mine.length ? 'mine' : 'discover');
+
+  /** The template library's tools, at the right of its title: the search, the two tabs and Import. */
+  function libraryTools() {
+    const tab = libraryTabNow;
+    const tabs = [
+      ['mine', 'My templates', mine.length],
+      ['discover', 'Discover', builtin.length + (catalog?.entries.length ?? 0)],
+    ] as const;
+    return (
+      <>
+        <PageSearch field={search} label={t('Search templates')} value={templateQuery} onChange={setTemplateQuery} />
+        <div className="segmented" role="tablist" aria-label={t('Templates')}>
+          {tabs.map(([id, label, count]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setLibraryTab(id)}
+              onKeyDown={(event) => {
+                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                event.preventDefault();
+                setLibraryTab(id === 'mine' ? 'discover' : 'mine');
+              }}
+            >
+              {t(label)}
+              <span className="count">{count}</span>
+            </button>
+          ))}
+        </div>
+        <button className="icon-button" aria-label={t('Import a template…')} data-tip={t('Import a template…')} disabled={disabled} onClick={() => void importTemplate()}>
+          <FileInput size={17} />
+        </button>
+      </>
+    );
+  }
+
+  /** The template library's open tab, filtered by its search. */
+  function libraryBody() {
+    return libraryTabNow === 'mine' ? (
+      <>
+        <p className="note library-note">{t('Each is a series: every film made from it starts from its method and the lessons the last ones left.')}</p>
+        {mineSection()}
+      </>
+    ) : (
+      discover()
+    );
+  }
+
+  /** The templates page's: everything there is to start from, built in or reviewed on openmotion.studio. */
+  function discover() {
+    const listed = [...builtin, ...(catalog?.entries ?? [])].filter(matches);
+    return (
+      <section>
+        <p className="note library-note">{t('Templates to start from: built into the Studio, or reviewed on openmotion.studio. Using one creates a project and keeps the template in My templates, where every film takes its template from.')}</p>
+        <div className="home-templates">
+          {listed.map((example) => (
+            <TemplateCard key={`${example.place}:${example.id}`} example={example} onOpen={() => setPreview(example)} />
+          ))}
+        </div>
+        {templateQuery && !listed.length && <p className="home-empty">{t('No templates match your search.')}</p>}
+        {catalog === null ? (
+          <p className="note">{t('Loading templates from openmotion.studio…')}</p>
+        ) : (
+          catalog.error && (
+            <p className="note">
+              <SystemMessage text={catalog.error} error={false} />
+            </p>
+          )
+        )}
+      </section>
     );
   }
 
@@ -904,37 +901,40 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
         <div className="home-skeleton" role="status" aria-label={t('Loading…')}>
           <div className="skeleton skeleton-title" />
           <div className="skeleton skeleton-prompt" />
-          <div className="home-projects grid recent">
-            {[0, 1, 2, 3].map((index) => (
-              <div key={index} className="skeleton skeleton-card" />
-            ))}
+          <div className="home-recent">
+            <div className="home-projects recent">
+              {[0, 1, 2, 3].map((index) => (
+                <div key={index} className="skeleton skeleton-card" />
+              ))}
+            </div>
           </div>
         </div>
       );
     }
-    if (preview) {
+    const shown = page === 'templates' && opened ? mine.find((m) => m.folder === opened) : undefined;
+    const detail = preview ?? shown;
+    if (detail) {
+      const needs = needsNote(detail);
       return (
-        <section className="template-detail">
-          <button className="quiet template-back" onClick={() => setPreview(null)}>
-            <ArrowLeft size={14} />
-            {t('Back')}
-          </button>
-          <TemplatePlayer key={preview.id} example={preview} />
-          <div className="template-description">
-            <h1>{described(preview, chinese).name}</h1>
-            <p>{described(preview, chinese).summary}</p>
-            <p className="note">
-              {t('{0} seconds', { 0: preview.seconds ?? 0 })} · 16:9 · {t('No model required')}
-            </p>
-            {needsNote(preview) && <p className="note">{needsNote(preview)}</p>}
-            <p className="note">{t('Using a template creates a separate project in your workspace.')}</p>
-            {preview.place === 'catalog' && preview.bytes && <p className="note">{t('Downloads {0} MB from openmotion.studio.', { 0: (preview.bytes / 1024 / 1024).toFixed(1) })}</p>}
-            <button className="button primary" disabled={disabled || preview.tooNew} onClick={() => void startFrom(preview)}>
-              {t('Use this template')}
-              <ArrowRight size={16} />
-            </button>
-          </div>
-        </section>
+        <TemplatePage
+          key={`${detail.place}:${detail.folder}`}
+          template={detail}
+          films={detail.place === 'mine' ? filmsFrom(detail.folder) : []}
+          disabled={disabled}
+          notes={
+            <>
+              {needs && <p className="note">{needs}</p>}
+              {detail.place !== 'mine' && <p className="note">{t('Using a template creates a separate project in your workspace, and keeps the template in My templates.')}</p>}
+              {detail.place === 'catalog' && detail.bytes && <p className="note">{t('Downloads {0} MB from openmotion.studio.', { 0: (detail.bytes / 1024 / 1024).toFixed(1) })}</p>}
+            </>
+          }
+          onBack={() => (preview ? setPreview(null) : setOpened(null))}
+          onUse={() => void startFrom(detail)}
+          onOpenFilm={(path) => void onAction(() => window.studio.openRecent(path))}
+          onShare={() => void shareTemplate(detail.folder)}
+          onUpdate={() => void updateFrom(detail.folder)}
+          onChanged={refresh}
+        />
       );
     }
     if (firstRun && page === 'home') {
@@ -951,8 +951,9 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
       );
     }
     if (page === 'home') {
+      // Home fills the screen: the hero takes what the latest films leave, above and below its composer.
       return (
-        <>
+        <div className="home-start">
           <section className="home-hero">
             <h1>
               {t('What do you want ')}<em>{t(library.length ? 'to make next?' : 'to make?')}</em>
@@ -975,61 +976,56 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
             />
           </section>
           {active.length > 0 && tasksSummary()}
+          {/* With films, one row of the latest, as many as the width holds: Home fits in one screen. */}
           {library.length > 0 && (
-            <section>
+            <section className="home-recent">
               <div className="section-heading">
                 <h2>{t('Continue creating')}</h2>
                 <button className="quiet" onClick={() => visit('projects')}>
                   {t('All projects')} →
                 </button>
               </div>
-              {card(recent[0]!, true)}
-              {recent.length > 1 && <div className="home-projects grid recent">{recent.slice(1, 5).map((project) => card(project))}</div>}
+              <div className="home-projects recent">{recent.slice(0, 4).map((project) => card(project))}</div>
             </section>
           )}
-          {templates(true)}
-        </>
+        </div>
       );
     }
     return (
       <>
-        <h1 className="home-title">{t(page === 'projects' ? 'My projects' : 'Templates')}</h1>
-        {page === 'templates' && mineSection(true)}
-        {page === 'templates' && templates(false)}
+        <div className="page-head">
+          <h1 className="home-title">{t(page === 'projects' ? 'My projects' : 'Templates')}</h1>
+          <div className="page-tools">{page === 'templates' ? libraryTools() : projectTools()}</div>
+        </div>
+        {page === 'templates' && libraryBody()}
         {page === 'projects' && (
           <>
-            <div className="library-toolbar">
-              <label className="project-search">
-                <Search size={16} />
-                <input
-                  ref={search}
-                  type="search"
-                  aria-label={t('Search projects')}
-                  placeholder={t('Search projects')}
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-                <kbd aria-hidden="true">/</kbd>
-              </label>
-              <Select
-                aria-label={t('Sort projects')}
-                value={sort}
-                onValueChange={setSort}
-                options={[
-                  { value: 'opened', label: t('Recently opened') },
-                  { value: 'modified', label: t('Recently modified') },
-                  { value: 'name', label: t('Name') },
-                ]}
-              />
-              <button className="icon-button" aria-label={t('Grid view')} aria-pressed={view === 'grid'} onClick={() => setView('grid')}>
-                <LayoutGrid size={17} />
-              </button>
-              <button className="icon-button" aria-label={t('List view')} aria-pressed={view === 'list'} onClick={() => setView('list')}>
-                <List size={17} />
-              </button>
-            </div>
             {library.length ? (
-              <div className={`home-projects ${view}`}>{found.map((project) => card(project))}</div>
+              grouped && origins.length ? (
+                // A group a template, in the order its films were last opened; then the films from none.
+                [...origins.sort((a, b) => found.findIndex((p) => originKey(p) === a[0]) - found.findIndex((p) => originKey(p) === b[0])), ['', t('Not from a template')] as const].map(([key, label]) => {
+                  const films = found.filter((p) => originKey(p) === key);
+                  if (!films.length) return null;
+                  return (
+                    <section key={key || 'none'} className="project-group">
+                      <h2>
+                        {groupOpener(key) ? (
+                          <button className="group-open" onClick={groupOpener(key)!} data-tip={t('Open the template')}>
+                            {label}
+                            <ArrowRight size={15} />
+                          </button>
+                        ) : (
+                          label
+                        )}
+                        <span className="count">{films.length}</span>
+                      </h2>
+                      <div className={`home-projects ${view}`}>{films.map((project) => card(project))}</div>
+                    </section>
+                  );
+                })
+              ) : (
+                <div className={`home-projects ${view}`}>{found.map((project) => card(project))}</div>
+              )
             ) : (
               <p className="home-empty">{t('Projects you create or open appear here.')}</p>
             )}

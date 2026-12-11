@@ -1,7 +1,7 @@
-// Renders each built-in template (src/main/templates.ts) through the Studio's own export, then keeps a small MP4 and a
-// poster frame of it beside the renderer (src/renderer/src/templates/), where Home plays them. manifest.json holds the
-// hash of each template's files (resources/templates/<id>/files/), so a test fails when any file a film is made from
-// changes and its video was not rendered again. Run after a build: `pnpm templates`.
+// Takes each built-in template's cover (resources/templates/<id>/cover.jpg): its film exported through the Studio's own
+// export, a frame of it kept. Home plays a template's example from its own source (ADR 0049); the cover is what a card
+// shows. template-covers.json beside this script holds the hash of each template's files, so a test fails when any file
+// a film is made from changes and its cover was not taken again. Run after a build: `pnpm templates`.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -12,8 +12,7 @@ import electron from 'electron';
 import ffmpeg from 'ffmpeg-static';
 
 const desktop = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const out = join(desktop, 'src', 'renderer', 'src', 'templates');
-/** The moment a template's poster is taken: its first scene, settled (home.tsx shows the same). */
+/** The moment a template's cover is taken: its first scene, settled. */
 const POSTER_AT = 1.5;
 /** A template folder's hash: each file's path and bytes, in path order (examples.test.ts takes it the same way). */
 async function folderHash(dir) {
@@ -90,22 +89,18 @@ if (code) {
   process.exit(code);
 }
 
-// Home shows a template at most a few hundred pixels wide: 960 px, its sound at a modest bitrate and no subtitles, small
-// enough to bundle.
 const manifest = JSON.parse(await readFile(join(temp, 'manifest.json'), 'utf8'));
 for (const id of Object.keys(manifest)) manifest[id].files = await folderHash(join(desktop, 'resources', 'templates', id, 'files'));
-await mkdir(out, { recursive: true });
 const run = (args) => {
   const result = spawnSync(ffmpeg, ['-y', '-loglevel', 'error', ...args], { stdio: 'inherit' });
   if (result.status !== 0) throw new Error('ffmpeg failed: ' + args.join(' '));
 };
 for (const id of Object.keys(manifest)) {
   const full = join(temp, `${id}.mp4`);
-  run(['-i', full, '-sn', '-vf', 'scale=960:-2', '-c:v', 'libx264', '-preset', 'slow', '-crf', '26',
-    '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', join(out, `${id}.mp4`)]);
-  run(['-ss', String(POSTER_AT), '-i', full, '-frames:v', '1', '-vf', 'scale=960:-2', '-q:v', '3', join(out, `${id}.jpg`)]);
-  console.log(`Kept ${id}.mp4 and ${id}.jpg`);
+  // As sharp as the Studio keeps a project's cover (capture.ts COVER_SIDE).
+  run(['-ss', String(POSTER_AT), '-i', full, '-frames:v', '1', '-vf', 'scale=1280:-2', '-q:v', '3', join(desktop, 'resources', 'templates', id, 'cover.jpg')]);
+  console.log(`Took ${id}'s cover.jpg`);
 }
-await writeFile(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+await writeFile(join(desktop, 'scripts', 'template-covers.json'), JSON.stringify(manifest, null, 2) + '\n');
 await rm(temp, { recursive: true, force: true });
-console.log('Templates rendered into ' + out);
+console.log('Covers taken.');

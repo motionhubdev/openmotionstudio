@@ -1,5 +1,5 @@
 // openmotion.studio's template catalog (ADR 0048): a static index.json of templates the project reviewed, each a .omt
-// with its size and SHA-256, a poster and a preview. Read like the model catalogue (models/catalogue.ts): asked of the
+// with its size and SHA-256 and a poster (its cover; a template's example is its own film, played once downloaded). Read like the model catalogue (models/catalogue.ts): asked of the
 // site, kept an hour, a failure kept 30 seconds; nothing about the person goes with a request. An entry pointing
 // anywhere but the site's /templates/, too large or without a digest is dropped. A download is checked against its
 // entry's size and digest before installTemplate unpacks it.
@@ -26,7 +26,6 @@ export interface CatalogEntry {
   bytes: number;
   sha256: string;
   poster?: string;
-  preview?: string;
   minStudio?: string;
   needs: string[];
 }
@@ -56,7 +55,6 @@ export function catalogEntry(value: unknown, index = TEMPLATES_INDEX): CatalogEn
   if (!id || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) || !name || !url || !sha256) return undefined;
   if (!Number.isInteger(version) || version < 1 || !Number.isInteger(bytes) || bytes < 1 || bytes > OMT_MOST) return undefined;
   const poster = sitePath(raw.poster, index);
-  const preview = sitePath(raw.preview, index);
   return {
     id,
     version,
@@ -68,7 +66,6 @@ export function catalogEntry(value: unknown, index = TEMPLATES_INDEX): CatalogEn
     bytes,
     sha256,
     ...(poster ? { poster } : {}),
-    ...(preview ? { preview } : {}),
     ...(text(raw.minStudio) ? { minStudio: text(raw.minStudio) } : {}),
     needs: Array.isArray(raw.needs) ? raw.needs.filter((need): need is string => typeof need === 'string') : [],
   };
@@ -126,7 +123,6 @@ export function catalogListing(entry: CatalogEntry): Omit<TemplateEntry, 'missin
     history: [],
     leave: [],
     ...(entry.poster ? { poster: entry.poster } : {}),
-    ...(entry.preview ? { preview: entry.preview } : {}),
     bytes: entry.bytes,
   };
 }
@@ -155,7 +151,7 @@ async function downloaded(entry: CatalogEntry, get: typeof fetch): Promise<Buffe
 }
 
 /**
- * Downloads catalog template `id` and installs it into My templates, or updates the copy there, keeping its LESSONS.md.
+ * Downloads catalog template `id` and installs it into My templates, or updates the copy there, keeping the chapters the person changed and its lessons.
  * A template asking for a newer Studio than `studio` is refused.
  */
 export async function downloadTemplate(id: unknown, studio: string, library = templateLibrary(), get: typeof fetch = fetch) {

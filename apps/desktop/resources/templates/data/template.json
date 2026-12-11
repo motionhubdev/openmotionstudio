@@ -8,5 +8,6 @@
   "minStudio": "0.3.0",
   "needs": [],
   "seconds": 20,
+  "cover": "cover.jpg",
   "leave": []
 }

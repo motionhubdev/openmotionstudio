@@ -16,7 +16,8 @@ afterEach(() => rm(library, { recursive: true, force: true }));
 const omt = (version: number, film = `film v${version}`) =>
   tarOf([
     ['template.json', Buffer.from(JSON.stringify({ id: 'data-story', name: 'Data story', version }))],
-    ['SERIES.md', Buffer.from('# Data story\n')],
+    ['HANDBOOK.md', Buffer.from('# Data story\n')],
+    ['cover.jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0])],
     ['files/film.tsx', Buffer.from(film)],
   ]);
 const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
@@ -61,6 +62,8 @@ it('keeps only entries on the site under /templates/, within the size, with a di
     expect(catalogEntry(entry(bytes, bad)), JSON.stringify(bad)).toBeUndefined();
   // A poster elsewhere is dropped, not the template.
   expect(catalogEntry(entry(bytes, { poster: 'https://tracker.example/p.webp' }))?.poster).toBeUndefined();
+  // A template's example is its own film, played once it is downloaded: a video beside it is not read.
+  expect(catalogEntry(entry(bytes))).not.toHaveProperty('preview');
 });
 
 it('says why there are no templates when the site cannot be read, and keeps the failure for a while', async () => {
@@ -83,6 +86,8 @@ it('downloads a template checked against its size and digest, and updates it in 
   const installed = await downloadTemplate('data-story', '0.3.0', library, site({ templates: [entry(first)] }, { '/templates/data-story-1.omt': first }, calls));
   expect(installed).toMatchObject({ folder: 'data-story', origin: { from: 'catalog', id: 'data-story', version: 1 } });
   expect(calls).toEqual(['/templates/index.json', '/templates/data-story-1.omt']);
+  // A copy of an earlier Studio, with LESSONS.md and no handbook: it keeps LESSONS.md, and its lessons go into the handbook.
+  await rm(join(library, 'data-story', 'HANDBOOK.md'));
   await writeFile(join(library, 'data-story', 'LESSONS.md'), '## 2026-12-10 — Kept\n\nkept\n');
 
   forgetTemplateCatalog();
@@ -91,6 +96,7 @@ it('downloads a template checked against its size and digest, and updates it in 
   expect(updated.version).toBe(2);
   expect(await readFile(join(library, 'data-story', 'files', 'film.tsx'), 'utf8')).toBe('film v2');
   expect(await readFile(join(library, 'data-story', 'LESSONS.md'), 'utf8')).toContain('kept');
+  expect(await readFile(join(library, 'data-story', 'HANDBOOK.md'), 'utf8')).toContain('### 2026-12-10 — Kept');
 });
 
 it('installs nothing from a download of the wrong size or digest, or one the catalog no longer lists', async () => {

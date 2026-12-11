@@ -33,7 +33,9 @@ it('describes every built-in template in both languages, with its method', async
     expect(template, template.id).toMatchObject({ place: 'builtin', folder: template.id, origin: { from: 'builtin', id: template.id, version: template.version } });
     for (const field of ['name', 'name_zh', 'summary', 'summary_zh'] as const) expect(template[field], `${template.id} ${field}`).toBeTruthy();
     expect(template.seconds).toBeGreaterThan(0);
-    expect(await readFile(join(builtinFolder(template.id), 'SERIES.md'), 'utf8')).toContain('## Checklist before export');
+    const handbook = await readFile(join(builtinFolder(template.id), 'HANDBOOK.md'), 'utf8');
+    for (const chapter of ['## Brief', '## Structure', '## Craft', '## Checklist']) expect(handbook).toContain(`\n${chapter}\n`);
+    expect(handbook).not.toContain('## Lessons');
   }
 });
 
@@ -55,7 +57,7 @@ it('builds every built-in template as a normal film, at the 16:9 frame Home says
   }
 });
 
-it('copies a pristine built-in template into a fresh project on every click, and writes nothing to My templates', async () => {
+it('copies a built-in template into My templates once, and each click into a fresh project from that copy', async () => {
   const first = await templateInWorkspace(dir, { from: 'builtin', id: 'kinetic' }, library);
   await writeFile(join(first.path, 'film.tsx'), 'mine');
   const second = await templateInWorkspace(dir, { from: 'builtin', id: 'kinetic' }, library);
@@ -64,11 +66,11 @@ it('copies a pristine built-in template into a fresh project on every click, and
   expect(await readFile(join(first.path, 'film.tsx'), 'utf8')).toBe('mine');
   const files = join(builtinFolder('kinetic'), 'files');
   expect(await readFile(join(second.path, 'film.tsx'), 'utf8')).toBe(await readFile(join(files, 'film.tsx'), 'utf8'));
-  const copied = (await filesOf(second.path)).filter((file) => !file.startsWith('.oms/') && file !== '.gitignore' && file !== 'SERIES.md');
+  const copied = (await filesOf(second.path)).filter((file) => !file.startsWith('.oms/') && file !== '.gitignore' && file !== 'HANDBOOK.md');
   expect(copied).toEqual(await filesOf(files));
-  expect(await readFile(join(second.path, 'SERIES.md'), 'utf8')).toBe(await readFile(join(builtinFolder('kinetic'), 'SERIES.md'), 'utf8'));
-  expect(JSON.parse(await readFile(join(second.path, '.oms', 'template.json'), 'utf8'))).toEqual({ from: 'builtin', id: 'kinetic', version: 1 });
-  await expect(stat(library)).rejects.toThrow();
+  expect(await readFile(join(second.path, 'HANDBOOK.md'), 'utf8')).toBe(await readFile(join(builtinFolder('kinetic'), 'HANDBOOK.md'), 'utf8'));
+  expect(JSON.parse(await readFile(join(second.path, '.oms', 'template.json'), 'utf8'))).toEqual({ from: 'builtin', id: 'kinetic', version: 1, folder: 'kinetic' });
+  expect(await readdir(library)).toEqual(['kinetic']);
   expect(() => templateSource({ from: 'builtin', id: '../escape' })).toThrow('Choose one of the templates');
   expect(() => templateSource({ folder: '../escape' })).toThrow('Choose one of the templates');
 });
@@ -84,17 +86,18 @@ it('ships a licence beside every face and track a template plays', async () => {
   }
 });
 
-it('has each template rendered from its current files, for Home to play', async () => {
-  const folder = fileURLToPath(new URL('../../renderer/src/templates/', import.meta.url));
-  const manifest = JSON.parse(await readFile(join(folder, 'manifest.json'), 'utf8')) as Record<string, { seconds: number; files: string }>;
+it("has each template's cover taken from its current files", async () => {
+  const manifest = JSON.parse(await readFile(fileURLToPath(new URL('../../../scripts/template-covers.json', import.meta.url)), 'utf8')) as Record<string, { seconds: number; files: string }>;
   expect(Object.keys(manifest).sort()).toEqual([...BUILTIN_IDS].sort());
   for (const template of await builtinTemplates()) {
     // The same hash render-templates.mjs takes: each file's path and bytes, in path order.
     const hash = createHash('sha256');
     const root = join(builtinFolder(template.id), 'files');
     for (const file of await filesOf(root)) hash.update(`${file}\0`).update(await readFile(join(root, file))).update('\0');
-    // Changed a template's files? Run `pnpm templates` to render it again.
+    // Changed a template's files? Run `pnpm templates` to take its cover again.
     expect(manifest[template.id], template.id).toEqual({ seconds: template.seconds, files: hash.digest('hex') });
-    for (const kind of ['mp4', 'jpg']) expect((await stat(join(folder, `${template.id}.${kind}`))).size).toBeGreaterThan(0);
+    // Every template carries its cover, named in its template.json; its example is its own film.
+    expect(template.cover, template.id).toBe('cover.jpg');
+    expect((await stat(join(builtinFolder(template.id), 'cover.jpg'))).size).toBeGreaterThan(0);
   }
 });
