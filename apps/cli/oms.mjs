@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | template list | template new <template> <folder> | template save <folder> --name <name> [--description <text>] | template update <folder> --note <text> [--files <a,b>] | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
+const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | template list | template new <template> <folder> | template save <folder> --name <name> [--description <text>] [--leave <folder,…>] | template update <folder> --note <text> [--files <a,b>] | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
 
 /** `oms motion search <words…> [--json]` and `oms motion use <@scope/slug> <folder>`: motions from motionhub, on demand. */
 async function motion(args) {
@@ -163,7 +163,7 @@ async function voice(args) {
  * series templates (ADR 0046), each episode started from the last one's files, method and lessons (SERIES.md).
  */
 async function template(args) {
-  const { values, positionals } = parseArgs({ args, options: { name: { type: 'string' }, description: { type: 'string' }, note: { type: 'string' }, files: { type: 'string' } }, allowPositionals: true });
+  const { values, positionals } = parseArgs({ args, options: { name: { type: 'string' }, description: { type: 'string' }, note: { type: 'string' }, files: { type: 'string' }, leave: { type: 'string' } }, allowPositionals: true });
   const [action, ...rest] = positionals;
   const worker = createRequire(import.meta.url)(join(root, 'dist/worker.cjs'));
   if (action === 'list' && !rest.length) {
@@ -178,7 +178,8 @@ async function template(args) {
     return console.error(`A new episode of ${made.name}, from version ${made.version}. Read its SERIES.md first: the series' method, checklist and lessons.`);
   }
   if (action === 'save' && rest.length === 1 && values.name) {
-    const { template: saved, left } = await worker.saveTemplate(resolve(rest[0]), values.name, values.description ?? '');
+    const leave = values.leave ? values.leave.split(',').map((f) => f.trim()).filter(Boolean) : [];
+    const { template: saved, left } = await worker.saveTemplate(resolve(rest[0]), values.name, values.description ?? '', undefined, leave);
     console.log(saved.slug);
     if (left.length) console.error(`Left out, as an episode's own footage (over 20 MB): ${left.join(', ')}.`);
     return console.error(`Saved the series template "${saved.name}". Write its method and lessons in the project's SERIES.md, and carry them back with oms template update.`);

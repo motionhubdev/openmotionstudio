@@ -34,6 +34,8 @@ beforeAll(async () => {
   await run(['-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-af', 'volume=-50dB', join(dir, 'media', 'quiet.wav')]);
   await run(['-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-af', 'volume=20dB', join(dir, 'media', 'loud.wav')]);
   await run(['-f', 'lavfi', '-i', 'color=red:s=200x100:d=1', '-frames:v', '1', join(dir, 'media', 'small.png')]);
+  // A 50 ms click: near -70 LUFS integrated, but heard.
+  await run(['-f', 'lavfi', '-i', 'sine=frequency=1000:duration=0.05', '-af', 'volume=12dB', join(dir, 'media', 'click.wav')]);
 }, 60_000);
 afterAll(() => rm(dir, { recursive: true, force: true, maxRetries: 4 }));
 
@@ -57,11 +59,11 @@ it('says what a film draws soft, and the clips and sounds it uses, once, keeping
     { layer: 'logo', src: '/project/media/small.png', width: 200, height: 100, scale: 3.4, time: 2 },
     { layer: 'demo', src: 'http://127.0.0.1:1/project/media/clip.mp4', width: 320, height: 180, scale: 1, time: 1 },
   ];
-  const issues = await mediaIssues(dir, output, ffmpeg, { sounds: [sound('media/quiet.wav'), sound('./media/loud.wav')] }, drawn);
+  const issues = await mediaIssues(dir, output, ffmpeg, { sounds: [sound('media/quiet.wav'), sound('./media/loud.wav'), sound('media/click.wav')] }, drawn);
   expect(issues.map((issue) => issue.id).sort()).toEqual(['black-media/clip.mp4', 'clipped-media/loud.wav', 'quiet-media/quiet.wav', 'soft-media/small.png', 'still-media/clip.mp4']);
   expect(issues.find((issue) => issue.id === 'soft-media/small.png')).toMatchObject({ time: 2, text: expect.stringContaining('3.4× its size in layer “logo”') });
   const report = JSON.parse(await readFile(join(dir, '.oms', 'media-report.json'), 'utf8'));
-  expect(Object.keys(report).sort()).toEqual(['media/clip.mp4', 'media/loud.wav', 'media/quiet.wav']);
+  expect(Object.keys(report).sort()).toEqual(['media/click.wav', 'media/clip.mp4', 'media/loud.wav', 'media/quiet.wav']);
   // Kept: the same findings again without ffmpeg reading anything (a missing ffmpeg would throw otherwise).
   expect((await mediaIssues(dir, output, join(dir, 'no-ffmpeg'), { sounds: [sound('media/quiet.wav')] }, drawn)).map((i) => i.id).sort()).toEqual([
     'black-media/clip.mp4',

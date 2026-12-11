@@ -55,6 +55,18 @@ it("saves an episode as a template of what every episode shares, and starts the 
   await expect(newFromTemplate('nope', join(root, 'x'), library)).rejects.toThrow('No series template is called "nope": awesomebuilders-weekly');
 });
 
+it('leaves the folders a series names to each episode, now and at every update', async () => {
+  await mkdir(join(episode, 'media', 'clips'), { recursive: true });
+  await writeFile(join(episode, 'media', 'clips', 'builder.mp4'), 'a builder\'s clip');
+  await expect(saveTemplate(episode, 'Weekly', '', library, ['media/clip'])).rejects.toThrow('names nothing in the project');
+  const { template } = await saveTemplate(episode, 'Weekly', '', library, ['media/clips/']);
+  expect(template.leave).toEqual(['media/clips']);
+  await expect(readFile(join(library, 'weekly', 'files', 'media', 'clips', 'builder.mp4'))).rejects.toThrow();
+  expect(await readFile(join(library, 'weekly', 'files', 'media', 'logo.svg'), 'utf8')).toBe('<svg/>');
+  await expect(updateTemplate(episode, 'clips', ['media/clips/builder.mp4'], library)).rejects.toThrow('leaves to each episode');
+  expect((await templateChanges(episode, library))!.files).not.toContain('media/clips/builder.mp4');
+});
+
 it("carries an episode's lessons and chosen files back, as the template's next version", async () => {
   await saveTemplate(episode, 'Weekly', '', library);
   const next = join(root, 'Weekly 2');
