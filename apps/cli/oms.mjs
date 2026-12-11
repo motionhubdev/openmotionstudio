@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
+const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | template list | template new <template> <folder> | template save <folder> --name <name> [--description <text>] | template update <folder> --note <text> [--files <a,b>] | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
 
 /** `oms motion search <words…> [--json]` and `oms motion use <@scope/slug> <folder>`: motions from motionhub, on demand. */
 async function motion(args) {
@@ -158,6 +158,39 @@ async function voice(args) {
   }
 }
 
+/**
+ * `oms template list | new <template> <folder> | save <folder> --name <name> | update <folder> --note <text> [--files a,b]`:
+ * series templates (ADR 0046), each episode started from the last one's files, method and lessons (SERIES.md).
+ */
+async function template(args) {
+  const { values, positionals } = parseArgs({ args, options: { name: { type: 'string' }, description: { type: 'string' }, note: { type: 'string' }, files: { type: 'string' } }, allowPositionals: true });
+  const [action, ...rest] = positionals;
+  const worker = createRequire(import.meta.url)(join(root, 'dist/worker.cjs'));
+  if (action === 'list' && !rest.length) {
+    const found = await worker.listTemplates();
+    if (!found.length) return console.log('No series templates yet: oms template save <folder> --name <name> makes one from a finished episode.');
+    for (const t of found) console.log(`${t.slug}\tv${t.version}\t${t.updated}\t${t.name}${t.description ? ` — ${t.description}` : ''}`);
+    return;
+  }
+  if (action === 'new' && rest.length === 2) {
+    const made = await worker.newFromTemplate(rest[0], resolve(rest[1]));
+    console.log(resolve(rest[1]));
+    return console.error(`A new episode of ${made.name}, from version ${made.version}. Read its SERIES.md first: the series' method, checklist and lessons.`);
+  }
+  if (action === 'save' && rest.length === 1 && values.name) {
+    const { template: saved, left } = await worker.saveTemplate(resolve(rest[0]), values.name, values.description ?? '');
+    console.log(saved.slug);
+    if (left.length) console.error(`Left out, as an episode's own footage (over 20 MB): ${left.join(', ')}.`);
+    return console.error(`Saved the series template "${saved.name}". Write its method and lessons in the project's SERIES.md, and carry them back with oms template update.`);
+  }
+  if (action === 'update' && rest.length === 1 && values.note) {
+    const files = values.files ? values.files.split(',').map((f) => f.trim()).filter(Boolean) : [];
+    const updated = await worker.updateTemplate(resolve(rest[0]), values.note, files);
+    return console.log(`${updated.name} is now version ${updated.version}: SERIES.md${files.length ? ` and ${files.join(', ')}` : ''} carried back.`);
+  }
+  throw new Error(usage);
+}
+
 async function run() {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === '--help') return console.log(usage);
@@ -166,6 +199,7 @@ async function run() {
   if (command === 'sound') return sound(args);
   if (command === 'font') return font(args);
   if (command === 'voice') return voice(args);
+  if (command === 'template') return template(args);
   if (command === 'confirm') {
     // The person's word that a reminder of check (a licence, a number's source) is seen to: kept until what it is about changes.
     if (args.length !== 2) throw new Error(usage);

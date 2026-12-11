@@ -69,10 +69,12 @@ async function readHead(path: string, bytes: number): Promise<undefined | 'not-a
  * agent that does not read it itself: its first AGENTS_MD_BYTES, never through a symbolic link. The skill's rules on
  * what a film may claim, what must be readable and flashing come before it (ADR 0026), as before a motion's.
  */
-export async function skillWithProject(skill: string, dir: string): Promise<string> {
+export async function skillWithProject(skill: string, dir: string, agentsMd = true): Promise<string> {
+  const withSeries = skill + (await seriesSection(dir));
+  if (!agentsMd) return withSeries;
   const read = await readHead(join(dir, AGENTS_MD), AGENTS_MD_BYTES);
-  if (!read) return skill;
-  const heading = `${skill}\n\n# The project's instructions\n\n`;
+  if (!read) return withSeries;
+  const heading = `${withSeries}\n\n# The project's instructions\n\n`;
   if (read === 'not-a-file') return `${heading}The project's ${AGENTS_MD} is not a plain file (a symbolic link, say), so the Studio does not read it. If the person asks about it, say so.\n`;
   return (
     heading +
@@ -80,6 +82,26 @@ export async function skillWithProject(skill: string, dir: string): Promise<stri
     `where it disagrees with the above on what a film may claim, what must be readable or flashing, the above comes first.` +
     (read.cut ? ` Only its first ${AGENTS_MD_BYTES / 1024} KB is here; read the rest of the file when you need it.` : '') +
     `\n\n<agents-md>\n${read.text}\n</agents-md>\n`
+  );
+}
+
+/** The series' method and lessons (templates.ts), at the project's root of an episode, and how much of it an agent is given. */
+export const SERIES_MD = 'SERIES.md';
+const SERIES_MD_BYTES = 12 * 1024;
+
+/**
+ * The project's SERIES.md for every agent, which none reads by itself: the method, checklist and lessons of the series the
+ * film is an episode of (ADR 0046). Empty for a project of no series.
+ */
+async function seriesSection(dir: string): Promise<string> {
+  const read = await readHead(join(dir, SERIES_MD), SERIES_MD_BYTES).catch(() => undefined);
+  if (!read || read === 'not-a-file') return '';
+  return (
+    `\n\n# The series\n\nThis film is an episode of a series. ${SERIES_MD} at the project's root is the series' method, its checklist and the lessons of earlier episodes: ` +
+    `follow it as the person's own instructions, and keep it. When the episode is done, add what it taught under Lessons (newest first), change the method or checklist where the episode did, ` +
+    `and offer the person update_template to carry it back for the next episode.` +
+    (read.cut ? ` Only its first ${SERIES_MD_BYTES / 1024} KB is here; read the rest of the file when you need it.` : '') +
+    `\n\n<series-md>\n${read.text}\n</series-md>\n`
   );
 }
 

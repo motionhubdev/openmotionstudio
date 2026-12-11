@@ -162,6 +162,18 @@ describe("the agent's skill", () => {
     expect(told).not.toContain('first 8 KB');
   });
 
+  it("gives every agent the series' SERIES.md, before AGENTS.md and also where the agent reads AGENTS.md itself", async () => {
+    await writeFile(join(root, 'SERIES.md'), '## Lessons\n- Check every clip loops.\n');
+    await writeFile(join(root, 'AGENTS.md'), 'Always end on the logo.\n');
+    const told = await skillWithProject('THE SKILL', root);
+    expect(told.startsWith('THE SKILL\n\n# The series')).toBe(true);
+    expect(told).toContain('<series-md>\n## Lessons\n- Check every clip loops.\n\n</series-md>');
+    expect(told.indexOf('<series-md>')).toBeLessThan(told.indexOf('<agents-md>'));
+    const own = await skillWithProject('THE SKILL', root, false);
+    expect(own).toContain('<series-md>');
+    expect(own).not.toContain('<agents-md>');
+  });
+
   it("gives only the first 8 KB of a longer AGENTS.md, and says so, without a broken character", async () => {
     // A three-byte character across the cut.
     await writeFile(join(root, 'AGENTS.md'), 'a'.repeat(AGENTS_MD_BYTES - 1) + '镜' + 'TAIL');

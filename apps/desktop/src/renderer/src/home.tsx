@@ -32,7 +32,7 @@ import {
   Puzzle,
 } from 'lucide-react';
 import { MAX_BRIEF } from '../../shared/api';
-import type { AgentKind, Agents, Example, LibraryProject, Project, ProjectTask, Providers, WorkspaceSettings } from '../../shared/api';
+import type { AgentKind, Agents, Example, LibraryProject, Project, ProjectTask, Providers, SeriesTemplate, WorkspaceSettings } from '../../shared/api';
 import { Logo, Wordmark } from './logo';
 import { ServiceMark } from './provider-logo';
 import { InstalledVersion } from './updates';
@@ -593,6 +593,7 @@ export function Home({ providers, workspace, tasks, examples, busy, error, revis
   const [view, setView] = useState('grid');
   const [menu, setMenu] = useState<string | null>(null);
   const [preview, setPreview] = useState<Example | null>(null);
+  const [series, setSeries] = useState<SeriesTemplate[]>([]);
   const [showTasks, setShowTasks] = useState(false);
   const prompt = useRef<HTMLTextAreaElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -600,6 +601,7 @@ export function Home({ providers, workspace, tasks, examples, busy, error, revis
   const refresh = () => {
     window.studio.projectLibrary().then(setLibrary, (e) => setProblem(reason(e)));
     window.studio.agents().then(setAgents, (e) => setProblem(reason(e)));
+    window.studio.seriesTemplates().then(setSeries, (e) => setProblem(reason(e)));
   };
   useEffect(() => {
     refresh();
@@ -721,6 +723,38 @@ export function Home({ providers, workspace, tasks, examples, busy, error, revis
     );
   }
 
+  /** The person's series templates: each a film made episode by episode, its newest version a new episode's start. */
+  function seriesSection() {
+    if (!series.length) return null;
+    return (
+      <section>
+        <div className="section-heading">
+          <div>
+            <h2>{t('Your series')}</h2>
+            <p className="note">{t('Each new episode starts from the series as its last episode left it: its files, method and lessons.')}</p>
+          </div>
+        </div>
+        <ul className="series-list">
+          {series.map((template) => (
+            <li key={template.slug}>
+              <div>
+                <strong>{template.name}</strong>
+                <span className="note">
+                  {t('Version {0} · updated {1}', { 0: template.version, 1: template.updated })}
+                  {template.history.at(-1) ? ` · ${template.history.at(-1)!.note}` : ''}
+                </span>
+              </div>
+              <button className="button primary" disabled={disabled} onClick={() => void onAction(() => window.studio.newEpisode(template.slug))}>
+                {t('New episode')}
+                <ArrowRight size={16} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+
   function templates(heading: boolean) {
     return (
       <section>
@@ -735,6 +769,7 @@ export function Home({ providers, workspace, tasks, examples, busy, error, revis
             </button>
           </div>
         )}
+        {heading && seriesSection()}
         <div className="home-templates">
           {examples.map((example) => (
             <TemplateCard key={example.id} example={example} onOpen={() => setPreview(example)} />
@@ -840,6 +875,7 @@ export function Home({ providers, workspace, tasks, examples, busy, error, revis
     return (
       <>
         <h1 className="home-title">{t(page === 'projects' ? 'My projects' : 'Templates')}</h1>
+        {page === 'templates' && seriesSection()}
         {page === 'templates' && templates(false)}
         {page === 'projects' && (
           <>

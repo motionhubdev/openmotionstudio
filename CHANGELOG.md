@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-10 — Series templates that learn from each episode
+
+- **What:** A project can be saved as a series template (the export menu, or `oms template save`): its files and a `SERIES.md` for the series' method, checklist and lessons, kept in `~/.oms/series/`. Home's templates page lists the series and makes a new episode from one (`oms template new`). Every agent in an episode's project is given its `SERIES.md`, and adds the episode's lessons to it; `update_template` (once the person approves its card), the export menu or `oms template update` carries it back with the files every later episode should start from, as the template's next version.
+- **Why:** Making AwesomeBuilders Weekly, each episode relearned what the last had found, from a playbook the agent never saw.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [ADR 0046](docs/adr/0046-a-series-template-carries-its-episodes-lessons.md), `apps/desktop/src/main/templates.ts`, `apps/desktop/src/main/film/film.ts`, `apps/cli/oms.mjs`
+
 ## 2026-12-10 — Reminders of licences and numbers' sources, and export presets for loudness
 
 - **What:** A check reminds the person of the media files the film uses that are not from the media library (their licence and credit) and of the figures it says and shows (their sources); they confirm each in the check panel or with `oms confirm <folder> <id>`, and `.oms/acknowledged.json` keeps it until a file or a number changes. The export dialog and `oms render --preset` make the sound for a place: as mixed, the web (-14 LUFS), speech (-16) or broadcast (-23), measured and set by ffmpeg's `loudnorm` in two passes.

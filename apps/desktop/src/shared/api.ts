@@ -732,6 +732,17 @@ export interface FilmReview {
   assets?: string[];
 }
 
+/** A series template (main/templates.ts): a film made episode by episode, its method and lessons in its SERIES.md. */
+export interface SeriesTemplate {
+  slug: string;
+  name: string;
+  description: string;
+  version: number;
+  /** YYYY-MM-DD. */
+  updated: string;
+  history: { version: number; date: string; project: string; note: string }[];
+}
+
 export interface Example {
   id: string;
   name: string;
@@ -888,6 +899,16 @@ export interface StudioApi {
   /** Opens or focuses the project of a task reported by the main process. */
   openTask(path: string, separate?: boolean): Promise<void>;
   examples(): Promise<Example[]>;
+  /** The person's series templates (templates.ts), the latest updated first. */
+  seriesTemplates(): Promise<SeriesTemplate[]>;
+  /** Makes a new episode's project from series template `slug` and opens it. */
+  newEpisode(slug: string): Promise<Project | null>;
+  /** The series template the open project was made from, if any, with what an update would carry back. */
+  seriesStatus(): Promise<{ template: SeriesTemplate; series: boolean; files: string[] } | null>;
+  /** Saves the open project as a new series template named for it. */
+  saveSeriesTemplate(): Promise<SeriesTemplate>;
+  /** Carries the open project's SERIES.md back to its series template. */
+  updateSeriesTemplate(): Promise<SeriesTemplate>;
   openExample(id: string): Promise<Project | null>;
   projectAssets(): Promise<Asset[]>;
   importAssets(): Promise<Asset[]>;
@@ -1108,6 +1129,11 @@ export const CHANNELS = {
   openTask: 'tasks:open',
   newWindow: 'app:new-window',
   examples: 'examples:list',
+  seriesTemplates: 'series:list',
+  newEpisode: 'series:new-episode',
+  seriesStatus: 'series:status',
+  saveSeriesTemplate: 'series:save',
+  updateSeriesTemplate: 'series:update',
   openExample: 'examples:open',
   projectAssets: 'assets:list',
   importAssets: 'assets:import',

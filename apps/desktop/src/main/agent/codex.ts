@@ -14,7 +14,7 @@ import { moment, question, summary } from './loop';
 import { NO_TOKENS, type Spent, addSpent, codexTokens } from '../usage';
 import { type Launch, type Opening, type OutsideSession, COMPACTED, agentEnv, planStatus, recovered, relayedServers, withHandoff } from './harness';
 import { type Params, Refused, RpcChild } from './rpc';
-import { STUDIO_TOOLS } from './studio-mcp';
+import { PROJECT_TOOLS, STUDIO_TOOLS } from './studio-mcp';
 
 /** The name the Studio's MCP server has in a Codex session. */
 export const STUDIO_SERVER = 'open_motion_studio';
@@ -170,7 +170,7 @@ async function requireStudioTools(server: AppServer, threadId: string): Promise<
     detail: 'toolsAndAuthOnly',
   });
   const tools = listed.data.find((s) => s.name === STUDIO_SERVER)?.tools ?? {};
-  const missing = STUDIO_TOOLS.filter((name) => !tools[name]);
+  const missing = STUDIO_TOOLS.filter((name) => !PROJECT_TOOLS.includes(name) && !tools[name]);
   if (missing.length) throw new Error(`Codex could not connect to the Studio’s tools (${missing.join(', ')}). Reopen the project to reconnect, then try again.`);
 }
 
