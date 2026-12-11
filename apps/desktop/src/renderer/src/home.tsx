@@ -2,7 +2,7 @@
 // example before a copy is made, the tasks still running in the background, and a first-run walk through appearance, the
 // workspace and an assistant. A project's name and a template's film are content: they are never translated.
 
-import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -248,16 +248,12 @@ function Onboarding({ workspace, agents, available, disabled, work, onSettings, 
   );
 }
 
-/**
- * A project's card: its cover, name and when it was last opened, and the actions that never touch its files. The
- * featured one, the project opened last, is drawn large with a way back into it.
- */
-function ProjectCard({ project, from, task, featured = false, menuOpen, disabled, work, onOpen, onMenu }: {
+/** A project's card: its cover, name and when it was last opened, and the actions that never touch its files. */
+function ProjectCard({ project, from, task, menuOpen, disabled, work, onOpen, onMenu }: {
   project: LibraryProject;
   /** The name of the template it was made from. */
   from?: string;
   task: ProjectTask | undefined;
-  featured?: boolean;
   menuOpen: boolean;
   disabled: boolean;
   work(action: () => Promise<unknown>): Promise<void>;
@@ -276,8 +272,20 @@ function ProjectCard({ project, from, task, featured = false, menuOpen, disabled
       })
     : t('Previously opened');
   const locate = () => void work(() => window.studio.libraryAction(project.path, 'locate'));
+  // The menu opens where it fits in what the page shows: up when there is no room below, rightward at its left edge.
+  const menu = useRef<HTMLDivElement>(null);
+  const [side, setSide] = useState('');
+  useLayoutEffect(() => {
+    if (!menuOpen || !menu.current) return setSide('');
+    const box = menu.current.getBoundingClientRect();
+    const button = menu.current.parentElement!.getBoundingClientRect();
+    const view = menu.current.closest('.home-content')?.getBoundingClientRect() ?? new DOMRect(0, 0, innerWidth, innerHeight);
+    const up = view.bottom - button.bottom < box.height + 8 && button.top - view.top > view.bottom - button.bottom;
+    const right = button.right - box.width < view.left + 8;
+    setSide(`${up ? ' up' : ''}${right ? ' right' : ''}`);
+  }, [menuOpen]);
   return (
-    <article className={`home-project${featured ? ' featured' : ''}`}>
+    <article className="home-project">
       <button className="project-open" disabled={disabled || project.missing} onClick={onOpen}>
         <div className="project-art">
           {project.cover ? <img src={project.cover} alt="" decoding="async" /> : <span>{project.name.slice(0, 2).toUpperCase()}</span>}
@@ -290,12 +298,6 @@ function ProjectCard({ project, from, task, featured = false, menuOpen, disabled
           <strong>{project.name}</strong>
           <small>{project.missing ? t('Project folder not found') : opened}</small>
           {from && <small className="project-from">{t('From {0}', { 0: from })}</small>}
-          {featured && !project.missing && (
-            <span className="project-continue">
-              {t('Continue editing')}
-              <ArrowRight size={15} />
-            </span>
-          )}
         </div>
       </button>
       <div className="project-more">
@@ -311,7 +313,7 @@ function ProjectCard({ project, from, task, featured = false, menuOpen, disabled
           <MoreHorizontal size={18} />
         </button>
         {menuOpen && (
-          <div className="home-menu" role="menu">
+          <div ref={menu} className={`home-menu${side}`} role="menu">
             {project.missing ? (
               <button role="menuitem" disabled={disabled} onClick={locate}>
                 {t('Locate project folder')}
@@ -656,12 +658,11 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   const found = recent
     .filter((p) => p.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
     .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : sort === 'modified' ? b.modified - a.modified : 0));
-  const card = (project: LibraryProject, featured = false) => (
+  const card = (project: LibraryProject) => (
     <ProjectCard
       key={project.path}
       project={project}
       from={originName(project)}
-      featured={featured}
       task={active.find((task) => task.project.path === project.path)}
       menuOpen={menu === project.path}
       disabled={disabled}
@@ -723,21 +724,12 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   }
 
   /**
-   * My templates: each a series, every film made from it an episode that starts from its files, method and lessons. On
-   * Home only when there are some; on the templates page always, with what makes one when there are none.
+   * My templates: each a series, every film made from it an episode that starts from its files, method and lessons,
+   * with what makes one when there are none.
    */
-  function mineSection(always: boolean) {
-    if (!mine.length && !always) return null;
+  function mineSection() {
     return (
       <section>
-        {!always && (
-          <div className="section-heading">
-            <div>
-              <h2>{t('My templates')}</h2>
-              <p className="note">{t('Each is a series: every film made from it starts from its method and the lessons the last ones left.')}</p>
-            </div>
-          </div>
-        )}
         {mine.length && templateQuery && !mine.some(matches) ? (
           <p className="home-empty">{t('No templates match your search.')}</p>
         ) : mine.length ? (
@@ -850,35 +842,10 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     return libraryTabNow === 'mine' ? (
       <>
         <p className="note library-note">{t('Each is a series: every film made from it starts from its method and the lessons the last ones left.')}</p>
-        {mineSection(true)}
+        {mineSection()}
       </>
     ) : (
       discover()
-    );
-  }
-
-  /** Home's: the person's templates, then the built-in ones to start from. */
-  function homeTemplates() {
-    return (
-      <>
-        {mineSection(false)}
-        <section>
-          <div className="section-heading">
-            <div>
-              <h2>{t('Start from a template')}</h2>
-              <p className="note">{t('Preview first. Create your own copy when you are ready.')}</p>
-            </div>
-            <button className="quiet" onClick={() => visit('templates')}>
-              {t('All templates')} →
-            </button>
-          </div>
-          <div className="home-templates">
-            {builtin.map((example) => (
-              <TemplateCard key={example.id} example={example} onOpen={() => setPreview(example)} />
-            ))}
-          </div>
-        </section>
-      </>
     );
   }
 
@@ -934,10 +901,12 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
         <div className="home-skeleton" role="status" aria-label={t('Loading…')}>
           <div className="skeleton skeleton-title" />
           <div className="skeleton skeleton-prompt" />
-          <div className="home-projects grid recent">
-            {[0, 1, 2, 3].map((index) => (
-              <div key={index} className="skeleton skeleton-card" />
-            ))}
+          <div className="home-recent">
+            <div className="home-projects recent">
+              {[0, 1, 2, 3].map((index) => (
+                <div key={index} className="skeleton skeleton-card" />
+              ))}
+            </div>
           </div>
         </div>
       );
@@ -982,8 +951,9 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
       );
     }
     if (page === 'home') {
+      // Home fills the screen: the hero takes what the latest films leave, above and below its composer.
       return (
-        <>
+        <div className="home-start">
           <section className="home-hero">
             <h1>
               {t('What do you want ')}<em>{t(library.length ? 'to make next?' : 'to make?')}</em>
@@ -1006,20 +976,19 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
             />
           </section>
           {active.length > 0 && tasksSummary()}
+          {/* With films, one row of the latest, as many as the width holds: Home fits in one screen. */}
           {library.length > 0 && (
-            <section>
+            <section className="home-recent">
               <div className="section-heading">
                 <h2>{t('Continue creating')}</h2>
                 <button className="quiet" onClick={() => visit('projects')}>
                   {t('All projects')} →
                 </button>
               </div>
-              {card(recent[0]!, true)}
-              {recent.length > 1 && <div className="home-projects grid recent">{recent.slice(1, 5).map((project) => card(project))}</div>}
+              <div className="home-projects recent">{recent.slice(0, 4).map((project) => card(project))}</div>
             </section>
           )}
-          {homeTemplates()}
-        </>
+        </div>
       );
     }
     return (

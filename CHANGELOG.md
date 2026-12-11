@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-11 — Home is one screen
+
+- **What:** Home shows its title and composer, and under them, once the person has projects, one row of the projects opened last under Continue creating. The large card of the last project and the templates sections are gone from Home (templates are on the Template library page), and nothing needs scrolling from about 1280 × 800 up. A project card's menu opens upward or rightward where it would leave the page.
+- **Why:** Home is for starting or going back to a film; what was under the composer pushed the latest films below the fold and repeated the template library.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [design](docs/design.md), `apps/desktop/src/renderer/src/home.tsx`
+
 ## 2026-12-11 — A template keeps one handbook, in chapters
 
 - **What:** A template's `SERIES.md` and `LESSONS.md` become one `HANDBOOK.md` (手册) in fixed chapters: Brief, Structure, Craft, Checklist, House rules (我的规则) and Lessons (经验记录), which each film's agent adds to and may end with a suggested rule. Any chapter may be changed, on the template's page or by an agent in a film. The template keeps the handbook of its last version (`HANDBOOK.previous.md`), and its page's Handbook tab puts a yellow dot on each chapter changed since and shows the change line by line; a lesson is promoted into a rule or dismissed there, and only new lessons go to the agent. An update from a template's maker merges by chapter against the maker's text of the version the copy had (`HANDBOOK.maker.md`): the chapters the person changed stay theirs, the rest are the new version's, and every lesson stays. A `.omt` carries the handbook whole, lessons included. The six built-in templates are rewritten as handbooks.

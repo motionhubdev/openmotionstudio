@@ -205,8 +205,12 @@ shortcuts) and the content.
   are the picked assistant's first message, the project's agent from then on, sent as soon as the agent and the film are ready; with no assistant connected,
   the prompt says so and the words wait in the composer. The field keeps them until the project exists. Below it, while
   tasks run in the background, a line counts those that need the person and those running and opens to a row per task.
-  Then Continue creating: the project opened last as a large card (its cover beside its name and **Continue
-  editing**), the next four in a row, then My templates (when the person has any) and Start from a template.
+  Home is one screen, with nothing to scroll from about 1280 × 800 up. With no projects it is the title and the
+  composer alone, a little above the middle. With projects, Continue creating closes it: one row of the projects
+  opened last, four where the width holds them and fewer as it narrows (never a second row), with All projects at
+  its right; the height left over goes above the title, which keeps its distance from the composer. Templates are on
+  their own page. A card's menu opens where it fits: above its button near the bottom of the page, rightward near its
+  left edge.
 - **My projects** is every project in the library. Its tools sit at the right of its title, on the same row (wrapping
   under it when the window is narrow): a search (`/` goes to it, Escape clears it; it widens while used), Group by
   template once any project came from a template, a sort (recently opened, recently modified, name), and grid or list

@@ -7593,6 +7593,16 @@ input.switch:disabled {
   box-shadow: var(--float-shadow);
 }
 
+.home-menu.up {
+  top: auto;
+  bottom: 30px;
+}
+
+.home-menu.right {
+  right: auto;
+  left: 0;
+}
+
 .home-menu button {
   display: block;
   width: 100%;
@@ -8253,7 +8263,7 @@ input.switch:disabled {
 
 /* Home's prompt: what to make, in the person's words, as the first thing on Home. */
 .home-hero h1 {
-  margin: 28px 0 28px;
+  margin: 0 0 clamp(20px, 5vh - 4px, 44px);
   font-size: 44px;
   font-weight: 650;
   line-height: 1.1;
@@ -8374,59 +8384,98 @@ input.switch:disabled {
   flex-shrink: 0;
 }
 
-/* The project opened last, large: its cover beside its name and a way back into it. */
-.home-project.featured .project-open {
-  display: grid;
-  grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
-  align-items: stretch;
+/* Home's latest films: one row, as many as its width holds, so Home fits in one screen. */
+/* Home is one screen: the hero takes the height the latest films leave, its composer in the middle of it. */
+.home-content:has(.home-start) {
+  padding-bottom: 28px;
+}
+.home-content-inner:has(> .home-page > .home-start) {
+  min-height: 100%;
+}
+.home-page:has(> .home-start) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.home-start {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.home-start .home-hero {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding-top: clamp(8px, 4vh - 12px, 40px);
+}
+/* The space it is given goes mostly above the title: the composer stays near the films it continues. */
+.home-start .home-hero::before {
+  content: '';
+  flex: 3;
+}
+.home-start .home-hero::after {
+  content: '';
+  flex: 1;
+}
+/* With no films it is alone on Home, a little above the middle. */
+.home-start:not(:has(.home-recent)) .home-hero::before {
+  flex: 2;
+}
+.home-start:not(:has(.home-recent)) .home-hero::after {
+  flex: 3;
 }
 
-.home-project.featured .project-caption {
-  justify-content: center;
-  gap: 10px;
-  padding: 28px 32px;
+.home-recent {
+  container-type: inline-size;
 }
-
-.home-project.featured .project-caption strong {
-  font-size: 22px;
-  letter-spacing: -0.3px;
-  white-space: normal;
+.home-recent .section-heading {
+  margin-bottom: 12px;
 }
-
-.home-project.featured .project-more {
-  top: 12px;
-  bottom: auto;
+.home-recent .home-projects {
+  margin-bottom: 0;
 }
-
-.project-continue {
-  display: inline-flex;
-  align-self: flex-start;
-  align-items: center;
-  gap: 6px;
-  margin-top: 12px;
-  padding: 8px 14px;
-  border-radius: var(--r-button);
-  background: var(--text);
-  color: var(--bg);
-  font-weight: 600;
+@media (max-height: 820px) {
+  .home-recent .project-caption {
+    padding-block: 10px;
+  }
+  .studio-home .home-hero h1 {
+    font-size: 36px;
+  }
 }
 
 .home-projects.recent {
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-top: 18px;
 }
 
-@media (max-width: 1050px) {
+@container (max-width: 880px) {
+  .home-projects.recent {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .home-projects.recent > :nth-child(n + 4) {
+    display: none;
+  }
+}
+
+@container (max-width: 620px) {
   .home-projects.recent {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .home-projects.recent > :nth-child(n + 3) {
+    display: none;
+  }
+}
+
+@container (max-width: 380px) {
+  .home-projects.recent {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home-projects.recent > :nth-child(n + 2) {
+    display: none;
   }
 }
 
 @media (max-width: 700px) {
-  .home-project.featured .project-open {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .home-prompt-foot {
     flex-wrap: wrap;
   }
