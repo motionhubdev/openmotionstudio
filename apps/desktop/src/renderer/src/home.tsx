@@ -210,6 +210,29 @@ function TemplateCard({ example, onOpen }: { example: TemplateEntry; onOpen(): v
   );
 }
 
+/** A page's search, at the right of its title: narrow until used; Escape clears it. */
+function PageSearch({ field, label, value, onChange }: { field: RefObject<HTMLInputElement | null>; label: string; value: string; onChange(value: string): void }) {
+  return (
+    <label className={`page-search${value ? ' filled' : ''}`}>
+      <Search size={15} />
+      <input
+        ref={field}
+        type="search"
+        aria-label={label}
+        placeholder={label}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || !value) return;
+          event.preventDefault();
+          onChange('');
+        }}
+      />
+      {!value && <kbd aria-hidden="true">/</kbd>}
+    </label>
+  );
+}
+
 /** One of My templates as a card: its cover, its name and what it holds; it opens the template's page. */
 function MineCard({ template, films, disabled, onOpen, onNewFilm }: { template: TemplateEntry; films: number; disabled: boolean; onOpen(): void; onNewFilm(): void }) {
   const { t, chinese } = usePreferences();
@@ -629,6 +652,8 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   const [problem, setProblem] = useState('');
   const [pending, setPending] = useState(false);
   const [query, setQuery] = useState('');
+  /** The template library's search, over both tabs' names and summaries. */
+  const [templateQuery, setTemplateQuery] = useState('');
   const [sort, setSort] = useState('opened');
   const [view, setView] = useState('grid');
   const [menu, setMenu] = useState<string | null>(null);
@@ -690,14 +715,14 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     const key = (event: KeyboardEvent) => {
       if (event.key !== '/' || typing(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
       if (document.querySelector('.studio-settings, dialog[open], [role=dialog]')) return;
-      const field = page === 'projects' ? search.current : page === 'home' && !preview ? prompt.current : null;
+      const field = page === 'projects' || (page === 'templates' && !opened) ? search.current : page === 'home' && !preview ? prompt.current : null;
       if (!field) return;
       event.preventDefault();
       field.focus();
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [page, preview]);
+  }, [page, preview, opened]);
 
   const firstRun = ready && library !== null && !preferences.onboardingComplete && library.length === 0;
   const available = !!providers?.providers.some((p) => p.ready) || !!agents?.harnesses.some((a) => a.state === 'ready');
@@ -752,6 +777,14 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     const template = (origin.folder && mine.find((m) => m.folder === origin.folder)) || builtin.find((b) => origin.from === 'builtin' && b.id === origin.id);
     return template ? described(template, chinese).name : origin.id;
   };
+  /** What a group's heading opens: the page of one of My templates, or a built-in template's preview; none for no template. */
+  const groupOpener = (key: string): (() => void) | null => {
+    if (!key) return null;
+    if (mine.some((m) => m.folder === key)) return () => openTemplate(key);
+    const [from, id] = key.split(':');
+    const template = from === 'builtin' ? builtin.find((b) => b.id === id) : catalog?.entries.find((c) => c.id === id);
+    return template ? () => setPreview(template) : null;
+  };
   const filmsFrom = (folder: string) => recent.filter((p) => p.origin?.folder === folder);
   const origins = [...new Map(recent.filter((p) => p.origin).map((p) => [originKey(p), originName(p)!])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const found = recent
@@ -798,7 +831,10 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
 
   async function importTemplate() {
     try {
-      if (await window.studio.importTemplate()) refresh();
+      if (!(await window.studio.importTemplate())) return;
+      refresh();
+      // What was imported is the person's: show it.
+      setLibraryTab('mine');
     } catch (e) {
       setProblem(reason(e));
     }
@@ -836,9 +872,11 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
             </div>
           </div>
         )}
-        {mine.length ? (
+        {mine.length && templateQuery && !mine.some(matches) ? (
+          <p className="home-empty">{t('No templates match your search.')}</p>
+        ) : mine.length ? (
           <div className="home-templates">
-            {mine.map((template) => (
+            {mine.filter(matches).map((template) => (
               <MineCard
                 key={template.folder}
                 template={template}
@@ -862,49 +900,94 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   }
 
   /** The template library: the person's templates and those to discover, one at a time, switched like the theme is. */
-  function libraryTabs() {
-    const tab = libraryTab ?? (mine.length ? 'mine' : 'discover');
+  /** Whether a template is one the library's search names. */
+  function matches(template: TemplateEntry) {
+    const { name, summary } = described(template, chinese);
+    const words = templateQuery.trim().toLocaleLowerCase();
+    return !words || `${name} ${summary} ${template.name}`.toLocaleLowerCase().includes(words);
+  }
+
+  /** My projects' tools, at the right of its title: the search, grouping, the order and the view. */
+  function projectTools() {
+    return (
+      <>
+        <PageSearch field={search} label={t('Search projects')} value={query} onChange={setQuery} />
+        {origins.length > 0 && (
+          <button className="tool-toggle" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
+            <Layers size={15} />
+            {t('Group by template')}
+          </button>
+        )}
+        <Select
+          aria-label={t('Sort projects')}
+          value={sort}
+          onValueChange={setSort}
+          options={[
+            { value: 'opened', label: t('Recently opened') },
+            { value: 'modified', label: t('Recently modified') },
+            { value: 'name', label: t('Name') },
+          ]}
+        />
+        <div className="segmented icons" role="group" aria-label={t('View')}>
+          <button type="button" aria-label={t('Grid view')} data-tip={t('Grid view')} aria-pressed={view === 'grid'} onClick={() => setView('grid')}>
+            <LayoutGrid size={16} />
+          </button>
+          <button type="button" aria-label={t('List view')} data-tip={t('List view')} aria-pressed={view === 'list'} onClick={() => setView('list')}>
+            <List size={16} />
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  /** The template library's tab: the one picked, else the person's own once they have any. */
+  const libraryTabNow = libraryTab ?? (mine.length ? 'mine' : 'discover');
+
+  /** The template library's tools, at the right of its title: the search, the two tabs and Import. */
+  function libraryTools() {
+    const tab = libraryTabNow;
     const tabs = [
       ['mine', 'My templates', mine.length],
       ['discover', 'Discover', builtin.length + (catalog?.entries.length ?? 0)],
     ] as const;
     return (
       <>
-        <div className="library-tabs">
-          <div className="segmented" role="tablist" aria-label={t('Templates')}>
-            {tabs.map(([id, label, count]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={tab === id}
-                onClick={() => setLibraryTab(id)}
-                onKeyDown={(event) => {
-                  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-                  event.preventDefault();
-                  setLibraryTab(id === 'mine' ? 'discover' : 'mine');
-                }}
-              >
-                {t(label)}
-                <span className="count">{count}</span>
-              </button>
-            ))}
-          </div>
-          {tab === 'mine' && (
-            <button className="quiet" disabled={disabled} onClick={() => void importTemplate()}>
-              {t('Import a template…')}
+        <PageSearch field={search} label={t('Search templates')} value={templateQuery} onChange={setTemplateQuery} />
+        <div className="segmented" role="tablist" aria-label={t('Templates')}>
+          {tabs.map(([id, label, count]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setLibraryTab(id)}
+              onKeyDown={(event) => {
+                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                event.preventDefault();
+                setLibraryTab(id === 'mine' ? 'discover' : 'mine');
+              }}
+            >
+              {t(label)}
+              <span className="count">{count}</span>
             </button>
-          )}
+          ))}
         </div>
-        {tab === 'mine' ? (
-          <>
-            <p className="note library-note">{t('Each is a series: every film made from it starts from its method and the lessons the last ones left.')}</p>
-            {mineSection(true)}
-          </>
-        ) : (
-          discover()
-        )}
+        <button className="icon-button" aria-label={t('Import a template…')} data-tip={t('Import a template…')} disabled={disabled} onClick={() => void importTemplate()}>
+          <FileInput size={17} />
+        </button>
       </>
+    );
+  }
+
+  /** The template library's open tab, filtered by its search. */
+  function libraryBody() {
+    return libraryTabNow === 'mine' ? (
+      <>
+        <p className="note library-note">{t('Each is a series: every film made from it starts from its method and the lessons the last ones left.')}</p>
+        {mineSection(true)}
+      </>
+    ) : (
+      discover()
     );
   }
 
@@ -935,7 +1018,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
 
   /** The templates page's: everything there is to start from, built in or reviewed on openmotion.studio. */
   function discover() {
-    const listed = [...builtin, ...(catalog?.entries ?? [])];
+    const listed = [...builtin, ...(catalog?.entries ?? [])].filter(matches);
     return (
       <section>
         <p className="note library-note">{t('Templates to start from: built into the Studio, or reviewed on openmotion.studio. Using one creates a project; a downloaded one is kept in My templates.')}</p>
@@ -944,6 +1027,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
             <TemplateCard key={`${example.place}:${example.id}`} example={example} onOpen={() => setPreview(example)} />
           ))}
         </div>
+        {templateQuery && !listed.length && <p className="home-empty">{t('No templates match your search.')}</p>}
         {catalog === null ? (
           <p className="note">{t('Loading templates from openmotion.studio…')}</p>
         ) : (
@@ -1089,45 +1173,13 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     }
     return (
       <>
-        <h1 className="home-title">{t(page === 'projects' ? 'My projects' : 'Templates')}</h1>
-        {page === 'templates' && libraryTabs()}
+        <div className="page-head">
+          <h1 className="home-title">{t(page === 'projects' ? 'My projects' : 'Templates')}</h1>
+          <div className="page-tools">{page === 'templates' ? libraryTools() : projectTools()}</div>
+        </div>
+        {page === 'templates' && libraryBody()}
         {page === 'projects' && (
           <>
-            <div className="library-toolbar">
-              <label className="project-search">
-                <Search size={16} />
-                <input
-                  ref={search}
-                  type="search"
-                  aria-label={t('Search projects')}
-                  placeholder={t('Search projects')}
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-                <kbd aria-hidden="true">/</kbd>
-              </label>
-              {origins.length > 0 && (
-                <button className="icon-button" aria-label={t('Group by template')} data-tip={t('Group by template')} aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
-                  <Layers size={17} />
-                </button>
-              )}
-              <Select
-                aria-label={t('Sort projects')}
-                value={sort}
-                onValueChange={setSort}
-                options={[
-                  { value: 'opened', label: t('Recently opened') },
-                  { value: 'modified', label: t('Recently modified') },
-                  { value: 'name', label: t('Name') },
-                ]}
-              />
-              <button className="icon-button" aria-label={t('Grid view')} aria-pressed={view === 'grid'} onClick={() => setView('grid')}>
-                <LayoutGrid size={17} />
-              </button>
-              <button className="icon-button" aria-label={t('List view')} aria-pressed={view === 'list'} onClick={() => setView('list')}>
-                <List size={17} />
-              </button>
-            </div>
             {library.length ? (
               grouped && origins.length ? (
                 // A group a template, in the order its films were last opened; then the films from none.
@@ -1137,7 +1189,14 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
                   return (
                     <section key={key || 'none'} className="project-group">
                       <h2>
-                        {label}
+                        {groupOpener(key) ? (
+                          <button className="group-open" onClick={groupOpener(key)!} data-tip={t('Open the template')}>
+                            {label}
+                            <ArrowRight size={15} />
+                          </button>
+                        ) : (
+                          label
+                        )}
                         <span className="count">{films.length}</span>
                       </h2>
                       <div className={`home-projects ${view}`}>{films.map((project) => card(project))}</div>

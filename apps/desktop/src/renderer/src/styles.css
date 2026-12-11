@@ -7364,25 +7364,86 @@ input.switch:disabled {
   padding: 14px 52px 14px 18px;
 }
 
-.library-toolbar {
+/* A page's title, with its tools at the far right of the same row: search, filters, order and view. */
+.page-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+  margin: 8px 0 20px;
 }
-
-.project-search {
-  flex: 1;
+.page-head .home-title {
+  margin: 0;
+}
+.page-tools {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+  flex-wrap: wrap;
+}
+.page-tools .studio-select {
+  min-width: 128px;
 }
 
-.project-search input {
-  width: 100%;
+/* The search: narrow at rest, wider while it is used or holds words. */
+.page-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 200px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-button);
+  background: var(--sheet);
+  color: var(--muted);
+  transition: width 0.18s ease-out, border-color 0.15s;
+}
+.page-search:focus-within,
+.page-search.filled {
+  width: 280px;
+  border-color: var(--text);
+  color: var(--text);
+}
+.page-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+}
+.page-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.page-search kbd {
+  flex: none;
 }
 
-.library-toolbar .studio-select {
-  min-width: 140px;
+/* A switch with its words, as Group by template: inked while on. */
+.tool-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-button);
+  background: var(--sheet);
+  color: var(--text2);
+  font-weight: 500;
+}
+.tool-toggle:hover {
+  color: var(--text);
+}
+.tool-toggle[aria-pressed='true'] {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
 }
 
 .home-template {
@@ -7407,13 +7468,7 @@ input.switch:disabled {
   color: var(--muted);
 }
 
-/* The template library's two tabs, one segmented switch as Settings' choices are. */
-.library-tabs {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
+/* A segmented switch: the template library's two tabs, My projects' grid and list. */
 .segmented {
   display: inline-flex;
   gap: 2px;
@@ -7426,7 +7481,7 @@ input.switch:disabled {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 32px;
+  height: 26px;
   padding: 0 14px;
   border: none;
   border-radius: var(--r-control);
@@ -7437,6 +7492,21 @@ input.switch:disabled {
 .segmented [role='tab']:hover {
   color: var(--text);
 }
+.segmented.icons button {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-control);
+  background: none;
+  color: var(--muted);
+}
+.segmented.icons button:hover {
+  color: var(--text);
+}
+.segmented.icons button[aria-pressed='true'],
 .segmented [role='tab'][aria-selected='true'] {
   background: var(--sheet);
   color: var(--text);
@@ -7453,7 +7523,7 @@ input.switch:disabled {
   font-variant-numeric: tabular-nums;
 }
 .library-note {
-  margin: 14px 0 18px;
+  margin: 0 0 18px;
 }
 
 /* Where a template is from, a pill before its length. */
@@ -7530,6 +7600,28 @@ input.switch:disabled {
   align-items: center;
   gap: 8px;
   margin: 8px 0 12px;
+}
+/* A group's template name opens the template: its own page, or a built-in one's preview. */
+.group-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.group-open svg {
+  color: var(--muted);
+  transition: transform 0.15s ease-out, color 0.15s;
+}
+.group-open:hover {
+  color: var(--cobalt);
+}
+.group-open:hover svg {
+  color: var(--cobalt);
+  transform: translateX(2px);
 }
 
 /* A template card's picture is its film's poster frame; it plays while the card is hovered or focused. */
@@ -7789,9 +7881,6 @@ input.switch:disabled {
   }
   .setup-steps {
     flex-direction: column;
-  }
-  .library-toolbar {
-    flex-wrap: wrap;
   }
   .setup-actions {
     flex-wrap: wrap;
@@ -8055,10 +8144,6 @@ input.switch:disabled {
 .home-projects.recent {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-top: 18px;
-}
-
-.project-search kbd {
-  flex: none;
 }
 
 @media (max-width: 1050px) {

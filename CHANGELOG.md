@@ -9,7 +9,8 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
   - The template library (模板库) has two tabs, My templates and Discover, each a grid of cards. Discover tags each card Built in or openmotion.studio.
   - A template has a cover, `cover.jpg` named in its `template.json`, carried in its `.omt`. A template saved from a film takes the film's still.
   - Each of My templates has a page of its own: its method (`SERIES.md`) and lessons (`LESSONS.md`), both readable and the lessons editable (the method too, for your own template), the films made from it, and its versions.
-  - My projects says which template each film came from, and can group the films by template. Its grid narrows a column at a time.
+  - My projects says which template each film came from, and can group the films by template; a group's heading opens its template. Its grid narrows a column at a time.
+  - Both pages keep their search, filters, order and view at the right of the title; the template library gains a search.
   - In the editor, a film made from a template shows it beside its name, with a dot when the film has lessons to carry back; carrying them back moved there from the export menu.
 - **Why:** Templates, series and projects were separate lists with nothing linking them, and a template's method and lessons could not be seen.
   A template had no picture of its own: a saved one showed only initials.

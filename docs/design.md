@@ -207,18 +207,21 @@ shortcuts) and the content.
   tasks run in the background, a line counts those that need the person and those running and opens to a row per task.
   Then Continue creating: the project opened last as a large card (its cover beside its name and **Continue
   editing**), the next four in a row, then My templates (when the person has any) and Start from a template.
-- **My projects** is every project in the library with search (`/` goes to it), a sort (recently opened, recently modified, name), and a
-  grid or a list, and, once any project came from a template, Group by template: a heading per template (and one for
-  films from none) over its own grid. The grid loses a column at a time as the window narrows. A card is the project's cover (a still of its film from `.oms/cover.jpg`, drawn whole
+- **My projects** is every project in the library. Its tools sit at the right of its title, on the same row (wrapping
+  under it when the window is narrow): a search (`/` goes to it, Escape clears it; it widens while used), Group by
+  template once any project came from a template, a sort (recently opened, recently modified, name), and grid or list
+  on one segmented switch. Grouped, each template is a heading over its own grid (films from none last); the heading
+  opens the template: its own page for one of My templates, the preview for a built-in one. The grid loses a column at a time as the window narrows. A card is the project's cover (a still of its film from `.oms/cover.jpg`, drawn whole
   on the stage's dark, so a portrait or square film is not cropped; else its initials), its name, when it was last opened and, for one made from a template, From that template. A task over it is a badge: a ring filling with its progress (turning
   while it has none) and Working, or a pulsing cobalt dot and Needs you; a running task with progress also draws a
   line along the cover's foot. Home's task line takes the same cobalt dot while anything needs the person. Its ⋯ menu opens it in an editor
   window, shows its folder, or removes it from the list, saying that the files stay. A project whose folder is gone
   stays in the list, marked, with Locate project folder.
-- **The template library** (模板库 in Chinese) is two tabs on a segmented switch, as Settings' choices are: **My
-  templates** (first once the person has any) and **Discover**, each with its count. Both are grids of cards that lose a
+- **The template library** (模板库 in Chinese) has its tools at the right of its title as My projects does: a search
+  over both tabs' names and summaries, the two tabs on a segmented switch, **My templates** (first once the person has
+  any) and **Discover**, each with its count, and Import a template (whose template then shows under My templates). Both are grids of cards that lose a
   column at a time. One of My templates is its cover, its name, its version and how many films and lessons it has, and
-  **New film**; with none, a line saying how one becomes the person's; beside the tabs, Import a template. A card opens
+  **New film**; with none, a line saying how one becomes the person's. A card opens
   the template's own page: its method (`SERIES.md`, editable only in a template of the person's own) and its lessons
   (`LESSONS.md`, editable) side by side, the films made from it, its versions, and New film, Share and Update.
   Discover's cards are the built-in templates and openmotion.studio's, each tagged on its picture's corner: Built in
