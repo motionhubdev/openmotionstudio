@@ -54,7 +54,7 @@ const api = {
   onPreferencesChanged: (callback: () => void) => { listeners.add(callback); return () => listeners.delete(callback); },
   savePreferences: async (input: any) => { if (input.onboardingComplete !== undefined) complete = input.onboardingComplete; if (input.language) language = input.language; if (input.checkUpdatesAutomatically !== undefined) automaticUpdates = input.checkUpdatesAutomatically; listeners.forEach(callback => callback()); return {theme:'light',language,onboardingComplete:complete,checkUpdatesAutomatically:automaticUpdates}; },
   projectLibrary: async () => library, validateWorkspace: async () => {},
-  openExample: async () => { created++; return null; },
+  newFromTemplate: async () => { created++; return null; },
   libraryAction: async (path: string, action: string) => { if (action === 'remove') library = library.filter(project => project.path !== path); },
   currentProject: async () => editor ? {name: 'English project name', path: '/test', film: true, display: '/test'} : null,
   providers: async () => providers, workspace: async () => ({path: '/English/workspace'}),
@@ -66,7 +66,7 @@ const api = {
     { kind: 'skill', id: 'film', name: 'Film', note: null, version: '1.0.0', installed: true, required: true, setUp: false, translations: {} },
   ], systemStartup: async () => ({supported: false, enabled: false}),
   tasks: async () => [],
-  examples: async () => [{id:'data', name:'A story in numbers', title:'SMALL STEPS. BIG CHANGE.', line:'Turn a change into a clear visual.', seconds:7}],
+  templates: async () => [{place:'builtin', folder:'data', id:'data', name:'A story in numbers', name_zh:'用数字讲故事', summary:'Turn a change into a clear visual.', summary_zh:'把变化讲成清楚的画面。', version:1, needs:[], seconds:7, origin:{from:'builtin', id:'data', version:1}, updated:'', history:[], leave:[], missing:[], tooNew:false}],
   lastBuild: async () => null, projectUsage: async () => null,
   conversation: async () => [], projectAssets: async () => [], projectMotions: async () => [], history: async () => [],
 };

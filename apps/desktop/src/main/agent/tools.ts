@@ -64,8 +64,9 @@ export interface ToolContext {
   /** Shows the agent's plan, whole, to the person (`update_plan`): the built-in agent's turn alone gives it. */
   plan?(plan: Omit<Plan, 'revision'>): void;
   /**
-   * Carries the episode back to the series template the project was made from (templates.ts updateTemplate): its SERIES.md
-   * and `files`, once the person approves the card; says what was done, or that they declined.
+   * Carries the film back to the template the project was made from (templates.ts updateTemplate): its LESSONS.md, its
+   * SERIES.md for a template of the person's own, and `files`, once the person approves the card; says what was done, or
+   * that they declined.
    */
   updateTemplate?(note: string, files: string[]): Promise<string>;
   /** Offers the person the message they would likely send next (`suggest_next`), in their composer, for this turn's end only. */
@@ -274,7 +275,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'update_template',
     description:
-      "Carries this episode back to the series template the project was made from, once the person approves: the project's SERIES.md as it now is (update its Lessons, and its method or checklist where the episode changed them, before you call this) and the files you name, which replace the template's. Name only what every later episode should start from (a part redrawn better, a shared component, a logo), never this episode's own words or footage. Only a project made from a series template has one to update; call it when the episode is done and the person agrees.",
+      "Carries this film back to the template the project was made from, once the person approves: the project's LESSONS.md as it now is (add what the film taught at its end, one dated section each, before you call this), its SERIES.md when the template is the person's own (a built-in or catalog template's method is its maker's and stays as it is), and the files you name, which replace the template's. Name only what every later film should start from (a part redrawn better, a shared component, a logo), never this film's own words or footage. Only a project made from a template has one to update; call it when the film is done and the person agrees.",
     input_schema: {
       type: 'object',
       properties: {
@@ -552,7 +553,7 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
         );
       }
       case 'update_template': {
-        if (!ctx.updateTemplate) return text('This project was not made from a series template, or no turn is running to ask the person.', false);
+        if (!ctx.updateTemplate) return text('This project was not made from a template, or no turn is running to ask the person.', false);
         const files = Array.isArray(input.files) ? input.files.map(String) : [];
         return text(await ctx.updateTemplate(field(input, 'note'), files));
       }

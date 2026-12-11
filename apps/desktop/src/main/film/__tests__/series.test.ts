@@ -76,3 +76,12 @@ it('gives a long SERIES.md whole sections up to its share, cut at a heading, and
   expect(share.text.endsWith('m'.repeat(10))).toBe(true);
   expect(share.rest).toEqual(['  - Checklist', '  - Lessons', '    - Episode 2']);
 });
+
+it('gives LESSONS.md newest section first, whole, in what SERIES.md left, and the headings of older ones', async () => {
+  const { lessonsShare } = await import('../film');
+  const lessons = `# Lessons\n\n## 2026-12-01 — First\n${'a'.repeat(300)}\n\n## 2026-12-02 — Second\n${'b'.repeat(300)}\n\n## 2026-12-03 — Third\nshort\n`;
+  const share = lessonsShare(lessons, 400);
+  expect(share.text.startsWith('## 2026-12-03 — Third\nshort\n\n## 2026-12-02 — Second')).toBe(true);
+  expect(share.rest).toEqual(['- 2026-12-01 — First']);
+  expect(lessonsShare(lessons, 0)).toEqual({ text: '', rest: ['- 2026-12-03 — Third', '- 2026-12-02 — Second', '- 2026-12-01 — First'] });
+});

@@ -1,0 +1,12 @@
+{
+  "id": "kinetic",
+  "name": "Kinetic type",
+  "name_zh": "动态文字",
+  "summary": "Words on a beat, in one face at every weight.",
+  "summary_zh": "一款字体的全部字重，随节拍跳动的文字。",
+  "version": 1,
+  "minStudio": "0.3.0",
+  "needs": [],
+  "seconds": 20,
+  "leave": []
+}

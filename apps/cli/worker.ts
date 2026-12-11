@@ -76,7 +76,10 @@ async function opener(dir: string, scratch: string) {
 /** How many Chromes draw a render at once: one a core, as memory allows (about 1.5 GB each, as VisoTalk measured), at most 8. */
 export { renderStages } from '../desktop/src/main/film/capture';
 export { confirmReminder } from '../desktop/src/main/film/reminders';
-export { listTemplates, newFromTemplate, saveTemplate, templateChanges, updateTemplate } from '../desktop/src/main/templates';
+import { builtinTemplatesAt } from '../desktop/src/main/templates';
+// The built-in templates, as oms's package carries them (build-cli.mjs).
+builtinTemplatesAt(join(__dirname, 'resources', 'templates'));
+export { builtinTemplates, listTemplates, namedSource, newFromTemplate, saveTemplate, templateChanges, updateTemplate } from '../desktop/src/main/templates';
 
 /** The film's review: build errors, its scenes and layers, a draw of its start, each scene's middle and its end, and its sounds. */
 export async function check(dir: string, scratch: string): Promise<FilmReview> {

@@ -1,0 +1,12 @@
+{
+  "id": "ranking",
+  "name": "A top five",
+  "name_zh": "前五排行榜",
+  "summary": "A countdown from a table: change the items, and the bars follow.",
+  "summary_zh": "由一张表生成的倒数排行：改条目，柱子随之变化。",
+  "version": 1,
+  "minStudio": "0.3.0",
+  "needs": [],
+  "seconds": 20,
+  "leave": []
+}

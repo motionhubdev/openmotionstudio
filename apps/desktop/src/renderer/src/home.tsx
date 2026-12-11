@@ -32,7 +32,7 @@ import {
   Puzzle,
 } from 'lucide-react';
 import { MAX_BRIEF } from '../../shared/api';
-import type { AgentKind, Agents, Example, LibraryProject, Project, ProjectTask, Providers, SeriesTemplate, WorkspaceSettings } from '../../shared/api';
+import type { AgentKind, Agents, LibraryProject, Project, ProjectTask, Providers, TemplateEntry, WorkspaceSettings } from '../../shared/api';
 import { Logo, Wordmark } from './logo';
 import { ServiceMark } from './provider-logo';
 import { InstalledVersion } from './updates';
@@ -66,14 +66,20 @@ const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').match
  */
 const play = (video: HTMLVideoElement | null) => void video?.play().catch(() => undefined);
 
+/** A template's name and summary in the interface's language: content of the template, never sent through t(). */
+const described = (template: TemplateEntry, chinese: boolean) => ({
+  name: (chinese && template.name_zh) || template.name,
+  summary: (chinese && template.summary_zh) || template.summary,
+});
+
 /** A template's film on the stage, as the editor plays a film: on ink, with play, its sound (on at first), a seek and the time. */
-function TemplatePlayer({ example }: { example: Example }) {
+function TemplatePlayer({ example }: { example: TemplateEntry }) {
   const { t } = usePreferences();
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [time, setTime] = useState(0);
-  const [duration, setDuration] = useState(example.seconds);
+  const [duration, setDuration] = useState(example.seconds ?? 0);
   useEffect(() => {
     if (!reducedMotion()) play(video.current);
   }, []);
@@ -147,8 +153,9 @@ function TemplatePlayer({ example }: { example: Example }) {
 }
 
 /** A template's card: its film's poster frame, played from its start while the pointer or focus is on it. */
-function TemplateCard({ example, onOpen }: { example: Example; onOpen(): void }) {
-  const { t } = usePreferences();
+function TemplateCard({ example, onOpen }: { example: TemplateEntry; onOpen(): void }) {
+  const { t, chinese } = usePreferences();
+  const { name, summary } = described(example, chinese);
   const video = useRef<HTMLVideoElement>(null);
   const start = () => {
     if (!video.current || reducedMotion()) return;
@@ -187,9 +194,9 @@ function TemplateCard({ example, onOpen }: { example: Example; onOpen(): void })
           <Play size={14} fill="currentColor" />
         </span>
       </div>
-      <strong>{t(example.name)}</strong>
-      <span className="note">{t(example.line)}</span>
-      <small>{t('{0} seconds', { 0: example.seconds })}</small>
+      <strong>{name}</strong>
+      <span className="note">{summary}</span>
+      <small>{t('{0} seconds', { 0: example.seconds ?? 0 })}</small>
     </button>
   );
 }
@@ -546,11 +553,10 @@ function Prompt({ field, available, assistants, inUse, disabled, onCreate, onImp
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
-export function Home({ providers, workspace, tasks, examples, busy, error, revision, settings, onAction, onDismissError, onSettingsShown, onSettingsLeft, onProviders }: {
+export function Home({ providers, workspace, tasks, busy, error, revision, settings, onAction, onDismissError, onSettingsShown, onSettingsLeft, onProviders }: {
   providers: Providers | null;
   workspace: WorkspaceSettings | null;
   tasks: ProjectTask[];
-  examples: Example[];
   /** Changes whenever Settings closes or changes elsewhere, so the library and agents are read again. */
   revision: number;
   busy: boolean;
@@ -592,8 +598,10 @@ export function Home({ providers, workspace, tasks, examples, busy, error, revis
   const [sort, setSort] = useState('opened');
   const [view, setView] = useState('grid');
   const [menu, setMenu] = useState<string | null>(null);
-  const [preview, setPreview] = useState<Example | null>(null);
-  const [series, setSeries] = useState<SeriesTemplate[]>([]);
+  const [preview, setPreview] = useState<TemplateEntry | null>(null);
+  const [entries, setEntries] = useState<TemplateEntry[]>([]);
+  const builtin = entries.filter((template) => template.place === 'builtin');
+  const mine = entries.filter((template) => template.place === 'mine');
   const [showTasks, setShowTasks] = useState(false);
   const prompt = useRef<HTMLTextAreaElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -601,7 +609,7 @@ export function Home({ providers, workspace, tasks, examples, busy, error, revis
   const refresh = () => {
     window.studio.projectLibrary().then(setLibrary, (e) => setProblem(reason(e)));
     window.studio.agents().then(setAgents, (e) => setProblem(reason(e)));
-    window.studio.seriesTemplates().then(setSeries, (e) => setProblem(reason(e)));
+    window.studio.templates().then(setEntries, (e) => setProblem(reason(e)));
   };
   useEffect(() => {
     refresh();
@@ -723,33 +731,45 @@ export function Home({ providers, workspace, tasks, examples, busy, error, revis
     );
   }
 
-  /** The person's series templates: each a film made episode by episode, its newest version a new episode's start. */
-  function seriesSection() {
-    if (!series.length) return null;
+  /** What a template needs that is missing, or that it asks for a newer Studio: said on its card and its preview. */
+  function needsNote(template: TemplateEntry) {
+    if (template.tooNew) return t('Needs OpenMotionStudio {0} or later', { 0: template.minStudio ?? '' });
+    if (!template.missing.length) return null;
+    const named = template.missing.map((need) => (need === 'voice' ? t('a voice service') : t('the MCP server “{0}”', { 0: need.slice(4) })));
+    return t('Set up first: {0}', { 0: named.join(', ') });
+  }
+
+  /** My templates: each a film made again and again, the next one starting from its files, method and lessons. */
+  function mineSection() {
+    if (!mine.length) return null;
     return (
       <section>
         <div className="section-heading">
           <div>
-            <h2>{t('Your series')}</h2>
-            <p className="note">{t('Each new episode starts from the series as its last episode left it: its files, method and lessons.')}</p>
+            <h2>{t('My templates')}</h2>
+            <p className="note">{t('Each new film starts from the template as the last one left it: its files, method and lessons.')}</p>
           </div>
         </div>
         <ul className="series-list">
-          {series.map((template) => (
-            <li key={template.slug}>
-              <div>
-                <strong>{template.name}</strong>
-                <span className="note">
-                  {t('Version {0} · updated {1}', { 0: template.version, 1: template.updated })}
-                  {template.history.at(-1) ? ` · ${template.history.at(-1)!.note}` : ''}
-                </span>
-              </div>
-              <button className="button primary" disabled={disabled} onClick={() => void onAction(() => window.studio.newEpisode(template.slug))}>
-                {t('New episode')}
-                <ArrowRight size={16} />
-              </button>
-            </li>
-          ))}
+          {mine.map((template) => {
+            const note = needsNote(template);
+            return (
+              <li key={template.folder}>
+                <div>
+                  <strong>{described(template, chinese).name}</strong>
+                  <span className="note">
+                    {t('Version {0} · updated {1}', { 0: template.version, 1: template.updated })}
+                    {template.history.at(-1) ? ` · ${template.history.at(-1)!.note}` : ''}
+                  </span>
+                  {note && <span className="note">{note}</span>}
+                </div>
+                <button className="button primary" disabled={disabled || template.tooNew} onClick={() => void onAction(() => window.studio.newFromTemplate({ folder: template.folder }))}>
+                  {t('New film')}
+                  <ArrowRight size={16} />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </section>
     );
@@ -769,9 +789,14 @@ export function Home({ providers, workspace, tasks, examples, busy, error, revis
             </button>
           </div>
         )}
-        {heading && seriesSection()}
+        {heading && mineSection()}
+        {!heading && mine.length > 0 && (
+          <div className="section-heading">
+            <h2>{t('Built in')}</h2>
+          </div>
+        )}
         <div className="home-templates">
-          {examples.map((example) => (
+          {builtin.map((example) => (
             <TemplateCard key={example.id} example={example} onOpen={() => setPreview(example)} />
           ))}
         </div>
@@ -804,13 +829,14 @@ export function Home({ providers, workspace, tasks, examples, busy, error, revis
           </button>
           <TemplatePlayer key={preview.id} example={preview} />
           <div className="template-description">
-            <h1>{t(preview.name)}</h1>
-            <p>{t(preview.line)}</p>
+            <h1>{described(preview, chinese).name}</h1>
+            <p>{described(preview, chinese).summary}</p>
             <p className="note">
-              {t('{0} seconds', { 0: preview.seconds })} · 16:9 · {t('No model required')}
+              {t('{0} seconds', { 0: preview.seconds ?? 0 })} · 16:9 · {t('No model required')}
             </p>
+            {needsNote(preview) && <p className="note">{needsNote(preview)}</p>}
             <p className="note">{t('Using a template creates a separate project in your workspace.')}</p>
-            <button className="button primary" disabled={disabled} onClick={() => void onAction(() => window.studio.openExample(preview.id))}>
+            <button className="button primary" disabled={disabled || preview.tooNew} onClick={() => void onAction(() => window.studio.newFromTemplate({ from: 'builtin', id: preview.id }))}>
               {t('Use this template')}
               <ArrowRight size={16} />
             </button>
@@ -875,7 +901,7 @@ export function Home({ providers, workspace, tasks, examples, busy, error, revis
     return (
       <>
         <h1 className="home-title">{t(page === 'projects' ? 'My projects' : 'Templates')}</h1>
-        {page === 'templates' && seriesSection()}
+        {page === 'templates' && mineSection()}
         {page === 'templates' && templates(false)}
         {page === 'projects' && (
           <>

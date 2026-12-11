@@ -160,35 +160,35 @@ async function voice(args) {
 
 /**
  * `oms template list | new <template> <folder> | save <folder> --name <name> | update <folder> --note <text> [--files a,b]`:
- * series templates (ADR 0046), each episode started from the last one's files, method and lessons (SERIES.md).
+ * templates (ADR 0047), built in or in My templates (~/.oms/templates), each film started from its files, its method
+ * (SERIES.md) and the lessons of the films before it (LESSONS.md).
  */
 async function template(args) {
   const { values, positionals } = parseArgs({ args, options: { name: { type: 'string' }, description: { type: 'string' }, note: { type: 'string' }, files: { type: 'string' }, leave: { type: 'string' } }, allowPositionals: true });
   const [action, ...rest] = positionals;
   const worker = createRequire(import.meta.url)(join(root, 'dist/worker.cjs'));
   if (action === 'list' && !rest.length) {
-    const found = await worker.listTemplates();
-    if (!found.length) return console.log('No series templates yet: oms template save <folder> --name <name> makes one from a finished episode.');
-    for (const t of found) console.log(`${t.slug}\tv${t.version}\t${t.updated}\t${t.name}${t.description ? ` — ${t.description}` : ''}`);
+    for (const t of await worker.builtinTemplates()) console.log(`${t.id}\tbuilt in\tv${t.version}\t${t.name} — ${t.summary}`);
+    for (const t of await worker.listTemplates()) console.log(`${t.folder}\t${t.origin.from === 'mine' ? 'mine' : `from ${t.origin.from} ${t.origin.id}`}\tv${t.version}\t${t.updated}\t${t.name}${t.summary ? ` — ${t.summary}` : ''}`);
     return;
   }
   if (action === 'new' && rest.length === 2) {
-    const made = await worker.newFromTemplate(rest[0], resolve(rest[1]));
+    const made = await worker.newFromTemplate(await worker.namedSource(rest[0]), resolve(rest[1]));
     console.log(resolve(rest[1]));
-    return console.error(`A new episode of ${made.name}, from version ${made.version}. Read its SERIES.md first: the series' method, checklist and lessons.`);
+    return console.error(`A new film from ${made.name}, version ${made.version}. Read its SERIES.md (the method and checklist) and LESSONS.md (what earlier films learned) first.`);
   }
   if (action === 'save' && rest.length === 1 && values.name) {
     const leave = values.leave ? values.leave.split(',').map((f) => f.trim()).filter(Boolean) : [];
     const { template: saved, left, unmet } = await worker.saveTemplate(resolve(rest[0]), values.name, values.description ?? '', undefined, leave);
-    console.log(saved.slug);
+    console.log(saved.folder);
     if (left.length) console.error(`Left out, as an episode's own footage (over 20 MB): ${left.join(', ')}.`);
-    if (unmet.length) console.error(`Its code names media the template does not keep, which a new episode replaces first (its agent is told): ${unmet.join(', ')}.`);
-    return console.error(`Saved the series template "${saved.name}". Write its method and lessons in the project's SERIES.md, and carry them back with oms template update.`);
+    if (unmet.length) console.error(`Its code names media the template does not keep, which a new film replaces first (its agent is told): ${unmet.join(', ')}.`);
+    return console.error(`Saved the template "${saved.name}". Write its method in the project's SERIES.md and its lessons in LESSONS.md, and carry them back with oms template update.`);
   }
   if (action === 'update' && rest.length === 1 && values.note) {
     const files = values.files ? values.files.split(',').map((f) => f.trim()).filter(Boolean) : [];
     const updated = await worker.updateTemplate(resolve(rest[0]), values.note, files);
-    return console.log(`${updated.name} is now version ${updated.version}: SERIES.md${files.length ? ` and ${files.join(', ')}` : ''} carried back.`);
+    return console.log(`${updated.name} (version ${updated.version}) now has this film's LESSONS.md${updated.origin.from === 'mine' ? ' and SERIES.md' : ''}${files.length ? ` and ${files.join(', ')}` : ''}.`);
   }
   throw new Error(usage);
 }

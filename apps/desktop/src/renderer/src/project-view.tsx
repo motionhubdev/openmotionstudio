@@ -377,8 +377,8 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   const [shortcuts, setShortcuts] = useState(false);
   /** Whether the menu of other ways to export is open. */
   const [menu, setMenu] = useState(false);
-  /** The series template the project was made from, read as the export menu opens; undefined until then. */
-  const [series, setSeries] = useState<Awaited<ReturnType<typeof window.studio.seriesStatus>> | undefined>(undefined);
+  /** The template the project was made from, read as the export menu opens; undefined until then. */
+  const [series, setSeries] = useState<Awaited<ReturnType<typeof window.studio.templateStatus>> | undefined>(undefined);
   const [layout, setLayout] = useLayout();
   const [compact, setCompact] = useState(() => matchMedia('(max-width: 1100px)').matches);
   const [compactSide, setCompactSide] = useState(false);
@@ -441,7 +441,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     window.studio.takeBrief().then(setBrief, (e) => setToast({ text: reason(e), error: true }));
   }, []);
   const [busy, setBusy] = useState(false);
-  // When a turn ends with SERIES.md ahead of the series template, the person is offered to carry it back, once a visit (ADR 0046).
+  // When a turn ends with lessons the template does not have, the person is offered to carry them back, once a visit (ADR 0047).
   const turnRan = useRef(false);
   const offered = useRef(false);
   useEffect(() => {
@@ -451,14 +451,14 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     }
     if (!turnRan.current || offered.current) return;
     turnRan.current = false;
-    window.studio.seriesStatus().then(
+    window.studio.templateStatus().then(
       (status) => {
-        if (!status?.series || offered.current) return;
+        if (!(status?.lessons || status?.series) || offered.current) return;
         // Never over another toast (an error the turn raised): offered at a later turn's end instead.
         setToast((open) => {
           if (open) return open;
           offered.current = true;
-          return { text: translate("This episode's SERIES.md has lessons the series template “{0}” does not have yet.", false, { 0: status.template.name }), error: false, update: true };
+          return { text: translate("This film has lessons the template “{0}” does not have yet.", false, { 0: status.template.name }), error: false, update: true };
         });
       },
       () => undefined,
@@ -768,7 +768,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     try {
       const template = await action();
       const unmet = template.unmet?.length
-        ? ` ${translate("Its code names {0} media files it leaves to each episode: a new episode replaces them first.", false, { 0: template.unmet.length })}`
+        ? ` ${translate("Its code names {0} media files it leaves to each film: a new film replaces them first.", false, { 0: template.unmet.length })}`
         : '';
       setToast({ text: translate(done, false, { 0: template.name }) + unmet, error: false });
     } catch (e) {
@@ -991,7 +991,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
                 data-tip={t("Other ways to export")}
                 disabled={!build?.ok || busy || importing || checking}
                 onClick={() => {
-                  if (!menu) window.studio.seriesStatus().then(setSeries, () => setSeries(null));
+                  if (!menu) window.studio.templateStatus().then(setSeries, () => setSeries(null));
                   setMenu((open) => !open);
                 }}
               >
@@ -1007,16 +1007,22 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
                     <strong><Translated text="Remotion project…" /></strong>
                     <span>{tr("The film as a Remotion project, each scene a Series.Sequence")}</span>
                   </button>
-                  {series === null && (
-                    <button type="button" role="menuitem" onClick={() => void seriesAction(async () => { const { template, unmet } = await window.studio.saveSeriesTemplate(); return { ...template, unmet }; }, "Saved the series template “{0}”")}>
-                      <strong>{tr("Save as a series template")}</strong>
-                      <span>{tr("Start each next episode from this one: its files, and a SERIES.md for its method and lessons")}</span>
+                  {series !== undefined && series?.template.origin.from !== 'mine' && (
+                    <button type="button" role="menuitem" onClick={() => void seriesAction(async () => { const { template, unmet } = await window.studio.saveTemplate(); return { ...template, unmet }; }, "Saved the template “{0}”")}>
+                      <strong>{tr("Save as a template")}</strong>
+                      <span>{tr("Start each next film from this one: its files, a SERIES.md for its method and a LESSONS.md for what it teaches")}</span>
                     </button>
                   )}
                   {series && (
-                    <button type="button" role="menuitem" disabled={!series.series} onClick={() => void seriesAction(() => window.studio.updateSeriesTemplate(), "Updated the series template “{0}”")}>
-                      <strong>{tr("Update the series template “{0}”", { 0: series.template.name })}</strong>
-                      <span>{series.series ? tr("Carry this episode's SERIES.md back, as version {0}", { 0: series.template.version + 1 }) : tr("SERIES.md is as the template has it")}</span>
+                    <button type="button" role="menuitem" disabled={!series.lessons && !series.series} onClick={() => void seriesAction(() => window.studio.updateTemplate(), "Updated the template “{0}”")}>
+                      <strong>{tr("Update the template “{0}”", { 0: series.template.name })}</strong>
+                      <span>
+                        {series.series
+                          ? tr("Carry this film's LESSONS.md and SERIES.md back, as version {0}", { 0: series.template.version + 1 })
+                          : series.lessons
+                            ? tr("Carry this film's LESSONS.md back")
+                            : tr("LESSONS.md is as the template has it")}
+                      </span>
                     </button>
                   )}
                 </span>
@@ -1450,7 +1456,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
                 {tr("Show in folder")}
               </button>
             ) : toast.update ? (
-              <button type="button" className="button" onClick={() => void seriesAction(() => window.studio.updateSeriesTemplate(), "Updated the series template “{0}”")}>
+              <button type="button" className="button" onClick={() => void seriesAction(() => window.studio.updateTemplate(), "Updated the template “{0}”")}>
                 {tr("Update the template")}
               </button>
             ) : undefined

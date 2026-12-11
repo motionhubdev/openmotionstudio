@@ -42,6 +42,8 @@ await cp(join(desktop, 'resources/preview/core.js'), join(dist, 'resources/previ
 await cp(join(desktop, 'resources/preview/pick.js'), join(dist, 'resources/preview/pick.js'));
 // The voices oms speaks through, run in its headless Chrome as the Studio runs them (docs/tech/plugins.md).
 await cp(join(desktop, 'resources/plugins'), join(dist, 'resources/plugins'), { recursive: true });
+// The built-in templates, so `oms template new kinetic` makes a film as the Studio does (ADR 0047).
+await cp(join(desktop, 'resources/templates'), join(dist, 'resources/templates'), { recursive: true });
 await cp(join(desktop, 'src/main/film/starter.tsx.txt'), join(dist, 'starter.tsx'));
 // The film format as the Studio's agent has it, written into the skill, so the skill is whole however it is installed
 // (`oms install`, or `npx skills add`, which copies the folder from the repository); the skill says which oms command

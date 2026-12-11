@@ -4,9 +4,36 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
-import type { FilmIssue } from '../../shared/api';
+import type { FilmIssue, TemplateFrom } from '../../shared/api';
 import { STATE_DIR } from '../project';
 import { NOT_SOURCES, SOURCE, files } from './reminders';
+
+/** Where a project made from a template says which (templates.ts, ADR 0047); a function, as project.ts loads this module. */
+export const originFile = (dir: string): string => join(dir, STATE_DIR, 'template.json');
+
+/** The template a project was made from: its source and version, and its folder in My templates once it has one. */
+export interface ProjectOrigin {
+  from: TemplateFrom;
+  id: string;
+  version: number;
+  folder?: string;
+}
+
+/**
+ * The template a project was made from; null for a project made from none. A record of 0046's ({ template, version }) is
+ * a template of the person's own, in the folder it names.
+ */
+export async function projectTemplate(dir: string): Promise<ProjectOrigin | null> {
+  try {
+    const raw = JSON.parse(await readFile(originFile(dir), 'utf8')) as Record<string, unknown>;
+    const version = Number(raw.version) || 1;
+    if (typeof raw.template === 'string') return { from: 'mine', id: raw.template, version, folder: raw.template };
+    if ((raw.from !== 'builtin' && raw.from !== 'catalog' && raw.from !== 'mine') || typeof raw.id !== 'string') return null;
+    return { from: raw.from, id: raw.id, version, ...(typeof raw.folder === 'string' ? { folder: raw.folder } : {}) };
+  } catch {
+    return null;
+  }
+}
 
 /** The most the inventory says, in characters: a few hundred tokens beside SERIES.md. */
 const INVENTORY_CHARS = 3 * 1024;
@@ -95,7 +122,7 @@ export async function seriesInventory(dir: string): Promise<string> {
  * there, which is either a copy of one it has or a mark a tool's own site did not give. Empty for a project of no series.
  */
 export async function seriesIssues(dir: string): Promise<FilmIssue[]> {
-  if (!existsSync(join(dir, STATE_DIR, 'template.json')) || !existsSync(join(dir, BRAND))) return [];
+  if (!existsSync(originFile(dir)) || !existsSync(join(dir, BRAND))) return [];
   const strays = [...new Set((await mediaImports(dir)).map(({ path }) => path).filter((path) => /logo/i.test(posix.basename(path)) && !path.startsWith(`${BRAND}/`)))];
   return strays.map((path) => ({
     id: `logo-${path}`,

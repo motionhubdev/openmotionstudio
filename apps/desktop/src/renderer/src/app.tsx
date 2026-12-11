@@ -8,7 +8,7 @@ import { Home } from './home';
 import { type SettingsTarget } from './settings';
 import { SystemMessage, usePreferences } from './preferences';
 import { useEffect, useState } from 'react';
-import type { Example, HarnessView, Project, ProjectTask, Providers, VoiceKind, WorkspaceSettings } from '../../shared/api';
+import type { HarnessView, Project, ProjectTask, Providers, VoiceKind, WorkspaceSettings } from '../../shared/api';
 import { ProjectView } from './project-view';
 import { reason } from './reason';
 import { Settings } from './settings';
@@ -22,7 +22,6 @@ function WorkspaceApp() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [providers, setProviders] = useState<Providers | null>(null);
-  const [examples, setExamples] = useState<Example[]>([]);
   /** Models, when open: on the providers, or on one of the person's own coding agents. */
   const [settings, setSettings] = useState<false | SettingsTarget>(false);
   const [workspace, setWorkspace] = useState<WorkspaceSettings | null>(null);
@@ -66,9 +65,6 @@ function WorkspaceApp() {
     return () => window.removeEventListener('keydown', shortcut, true);
   }, []);
 
-  useEffect(() => {
-    window.studio.examples().then(setExamples, (e) => setError(reason(e)));
-  }, []);
   useEffect(() => {
     const refresh = () => {
       window.studio.providers().then(setProviders, (e) => setError(reason(e)));
@@ -148,7 +144,6 @@ function WorkspaceApp() {
       providers={providers}
       workspace={workspace}
       tasks={tasks}
-      examples={examples}
       busy={busy}
       error={error}
       onAction={run}

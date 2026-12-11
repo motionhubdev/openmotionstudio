@@ -162,13 +162,22 @@ describe("the agent's skill", () => {
     expect(told).not.toContain('first 8 KB');
   });
 
-  it("gives every agent the series' SERIES.md, before AGENTS.md and also where the agent reads AGENTS.md itself", async () => {
-    await writeFile(join(root, 'SERIES.md'), '## Lessons\n- Check every clip loops.\n');
+  it("gives every agent the template's SERIES.md and LESSONS.md, before AGENTS.md and also where the agent reads AGENTS.md itself", async () => {
+    await writeFile(join(root, 'SERIES.md'), '## Method\n- Check every clip loops.\n');
+    await writeFile(join(root, 'LESSONS.md'), '# Lessons\n\n## 2026-12-01 — Old\n\nold\n\n## 2026-12-08 — New\n\nnew\n');
     await writeFile(join(root, 'AGENTS.md'), 'Always end on the logo.\n');
     const told = await skillWithProject('THE SKILL', root);
-    expect(told.startsWith('THE SKILL\n\n# The series')).toBe(true);
-    expect(told).toContain('<series-md>\n## Lessons\n- Check every clip loops.\n\n</series-md>');
-    expect(told.indexOf('<series-md>')).toBeLessThan(told.indexOf('<agents-md>'));
+    expect(told.startsWith('THE SKILL\n\n# The template')).toBe(true);
+    expect(told).toContain('<series-md>\n## Method\n- Check every clip loops.\n\n</series-md>');
+    // The newest lesson first.
+    expect(told).toContain('<lessons-md>\n## 2026-12-08 — New\n\nnew\n\n## 2026-12-01 — Old\n\nold\n</lessons-md>');
+    expect(told.indexOf('<series-md>')).toBeLessThan(told.indexOf('<lessons-md>'));
+    expect(told.indexOf('<lessons-md>')).toBeLessThan(told.indexOf('<agents-md>'));
+    // A project of no template, or of the person's own, may change its method; one of a built-in template may not.
+    expect(told).toContain("change SERIES.md's method");
+    await mkdir(join(root, '.oms'), { recursive: true });
+    await writeFile(join(root, '.oms', 'template.json'), JSON.stringify({ from: 'builtin', id: 'kinetic', version: 1 }));
+    expect(await skillWithProject('THE SKILL', root)).toContain("leave SERIES.md as it is: it is the template's maker's");
     const own = await skillWithProject('THE SKILL', root, false);
     expect(own).toContain('<series-md>');
     expect(own).not.toContain('<agents-md>');

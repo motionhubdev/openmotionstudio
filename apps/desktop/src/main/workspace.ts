@@ -20,6 +20,7 @@ import {
   type HarnessView,
   type Project,
   type ProjectTask,
+  type TemplateEntry,
   type TurnUsage,
   type VoicedFilm,
   type PluginListing,
@@ -58,12 +59,11 @@ import { voiceFilm } from './narration';
 import { speak, voicesOf } from './voice';
 import { agentPlugin, agentPlugins, mcpPlugin, pluginMark, voicePlugins } from './plugins/registry';
 import { pluginInstalls } from './plugins/installs';
-import { EXAMPLES } from './examples';
 import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { confirmReminder } from './film/reminders';
-import { SERIES_MD, checkUpdate, listTemplates, projectTemplate, saveTemplate, templateChanges, updateTemplate } from './templates';
+import { LESSONS_MD, SERIES_MD, builtinTemplates, checkUpdate, listTemplates, projectTemplate, saveTemplate, templateChanges, tooNew, updateTemplate } from './templates';
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
 import { currentVerification, isLive3d, verifyFilm } from './film/verify';
@@ -685,25 +685,61 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   const approvals = new Map<string, (answer: ApprovalAnswer) => void>();
 
   /** Puts a card to the person in the panel; Stop answers what is still asked with deny. */
+  /** What a template needs that this Studio does not have set up: a voice service, or an MCP server by its name. */
+  async function missingNeeds(needs: string[]): Promise<string[]> {
+    if (!needs.length) return [];
+    const [voices, servers] = await Promise.all([providers().voices(), providers().mcpServers()]);
+    return needs.filter((need) => (need === 'voice' ? !voices.length : need.startsWith('mcp:') ? !servers.some((s) => s.name === need.slice(4)) : true));
+  }
+
   /**
-   * Puts an update of the project's series template to the person on a card, and makes it once they approve: the project's
-   * SERIES.md and `files` carried back (templates.ts updateTemplate).
+   * The templates page's list: the built-in templates, then My templates; each with what it needs that is missing, whether
+   * it asks for a newer Studio, and for one in My templates a higher version its built-in source now has.
+   */
+  async function templateEntries(): Promise<TemplateEntry[]> {
+    const [builtin, mine] = await Promise.all([builtinTemplates(), listTemplates()]);
+    const shipped = new Map(builtin.map((t) => [t.id, t.version]));
+    return Promise.all(
+      [...builtin, ...mine].map(async (template) => {
+        const newer = template.place === 'mine' && template.origin.from === 'builtin' ? shipped.get(template.origin.id) : undefined;
+        return {
+          ...template,
+          missing: await missingNeeds(template.needs),
+          tooNew: tooNew(template.minStudio, app.getVersion()),
+          ...(newer && newer > template.origin.version ? { newer } : {}),
+        };
+      }),
+    );
+  }
+
+  /**
+   * Puts an update of the project's template to the person on a card, and makes it once they approve: the project's
+   * LESSONS.md, its SERIES.md for a template of the person's own, and `files` carried back (templates.ts updateTemplate).
    */
   async function proposeTemplateUpdate(dir: string, note: string, files: string[], ask: (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>): Promise<string> {
     const changes = await templateChanges(dir);
-    if (!changes) return 'This project was not made from a series template: the person can save it as one from the menu beside Export, or with oms template save.';
+    if (!changes) return 'This project was not made from a template: the person can save it as one from the menu beside Export, or with oms template save.';
     // Checked before the person is asked: a yes is never followed by a refusal.
-    await checkUpdate(dir, note, files);
+    const { series } = await checkUpdate(dir, note, files);
     const t = await studioTranslator();
+    const mine = changes.template.origin.from === 'mine';
     const answer = await ask({
-      title: t('Update the series template “{0}” to version {1}?', { 0: changes.template.name, 1: changes.template.version + 1 }),
-      detail: [`${SERIES_MD}${changes.series ? '' : ' (unchanged)'}`, ...files].join('\n'),
+      title: mine
+        ? t('Update the template “{0}” to version {1}?', { 0: changes.template.name, 1: changes.template.version + 1 })
+        : t('Carry this film’s lessons back to the template “{0}”?', { 0: changes.template.name }),
+      detail: [
+        `${LESSONS_MD}${changes.lessons ? '' : ` (${t('unchanged')})`}`,
+        ...(series !== null ? [`${SERIES_MD}${changes.series ? '' : ` (${t('unchanged')})`}`] : []),
+        ...files,
+        ...(changes.seriesKept ? [t('The changes to {0} stay in this film: the template’s method is its maker’s.', { 0: SERIES_MD })] : []),
+      ].join('\n'),
       reason: note,
       choices: ['once', 'deny'],
     });
     if (answer === 'deny') return 'The person declined: the template is unchanged. Ask what they would carry back instead, if anything.';
     const updated = await updateTemplate(dir, note, files);
-    return `The series template "${updated.name}" is now version ${updated.version}: ${SERIES_MD}${files.length ? ` and ${files.join(', ')}` : ''} carried back. The next episode made from it starts from them.`;
+    const carried = [LESSONS_MD, ...(series !== null ? [SERIES_MD] : []), ...files].join(', ');
+    return `The template "${updated.name}" (version ${updated.version}) now has ${carried} from this film. The next film made from it starts from them.`;
   }
 
   function asker(emit: (event: AgentEvent) => void, signal: AbortSignal) {
@@ -1131,7 +1167,6 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   }
 
   function registerHandlers(): void {
-    handle(CHANNELS.examples, () => EXAMPLES);
     handle(CHANNELS.projectAssets, () => projectAssets(requireOpen().project.path));
     handle(CHANNELS.importAssets, async (event) => {
       const state = requireOpen();
@@ -1253,14 +1288,14 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
     });
 
-    handle(CHANNELS.seriesTemplates, () => listTemplates());
-    handle(CHANNELS.seriesStatus, () => templateChanges(requireOpen().project.path));
-    handle(CHANNELS.saveSeriesTemplate, async () => {
+    handle(CHANNELS.templates, () => templateEntries());
+    handle(CHANNELS.templateStatus, () => templateChanges(requireOpen().project.path));
+    handle(CHANNELS.saveTemplate, async () => {
       const state = requireOpen();
       const { template, unmet } = await saveTemplate(state.project.path, state.project.name);
       return { template, unmet };
     });
-    handle(CHANNELS.updateSeriesTemplate, () => {
+    handle(CHANNELS.updateTemplate, () => {
       const state = requireOpen();
       return updateTemplate(state.project.path, `Lessons from ${state.project.name}.`);
     });
