@@ -188,6 +188,11 @@ export interface Inspection {
   assets?: string[];
   /** The text visible in the frame now, each run of it once: what a check reads the film's numbers from. */
   texts?: string[];
+  /**
+   * Each picture and clip drawn now, by layer: its URL in the page, its own size in pixels, and how many times that it is
+   * drawn (the larger of width and height for a cover or fill, the smaller for contain).
+   */
+  media?: { layer: string; src: string; width: number; height: number; scale: number }[];
 }
 
 /** The script that inspects a render page as it now is (after a seek), giving an Inspection. */
@@ -268,6 +273,31 @@ export const inspectScript = `(() => {
       unloaded.set(id + '|' + bare(family), { layer: id, family, chars });
     }
   }
+  // Pictures and clips as drawn: an <img>, or the canvas a clip's frame is painted into beside its hidden <video>.
+  const media = [];
+  for (const element of document.querySelectorAll('img, canvas')) {
+    const box = element.getBoundingClientRect();
+    if (box.width < 2 || box.height < 2 || box.right <= 0 || box.bottom <= 0 || box.left >= width || box.top >= height) continue;
+    if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    let src = '', w = 0, h = 0;
+    if (element.tagName === 'IMG') {
+      src = element.currentSrc || element.src; w = element.naturalWidth; h = element.naturalHeight;
+    } else {
+      // The clip's own <video>, just before its canvas: a parent may hold several clips.
+      const video = element.previousElementSibling;
+      if (!video || video.tagName !== 'VIDEO' || !video.dataset.url) continue;
+      src = video.dataset.src || video.dataset.url; w = video.videoWidth; h = video.videoHeight;
+    }
+    if (!src || !w || !h || src.startsWith('data:') || /\\.svg(\\?|$)/i.test(src)) continue;
+    // A picture blurred on purpose (a backdrop) is meant to be soft.
+    let blurred = false;
+    for (let e = element; e && !blurred; e = e.parentElement) blurred = /blur\\(/.test(getComputedStyle(e).filter);
+    if (blurred) continue;
+    const fit = getComputedStyle(element).objectFit;
+    const across = box.width / w, down = box.height / h;
+    const scale = fit === 'contain' || fit === 'scale-down' ? Math.min(across, down) : Math.max(across, down);
+    media.push({ layer: placeOf(element), src, width: w, height: h, scale: Math.round(scale * 100) / 100 });
+  }
   // A layer draws something when any element in it, seen and of some size, holds text, is a picture or a shape, or
   // paints a ground, an image or a border.
   const PAINTED = new Set(['img', 'canvas', 'video', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse', 'text', 'image', 'use']);
@@ -287,5 +317,5 @@ export const inspectScript = `(() => {
       if (painted) { shown.add(id); break; }
     }
   }
-  return { outside: [...outside.values()], unloaded: [...unloaded.values()], shown: [...shown], assets: window.__oms?.assets?.() ?? [], texts: [...texts] };
+  return { outside: [...outside.values()], unloaded: [...unloaded.values()], shown: [...shown], assets: window.__oms?.assets?.() ?? [], texts: [...texts], media };
 })()`;

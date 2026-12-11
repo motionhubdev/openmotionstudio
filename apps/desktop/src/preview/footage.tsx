@@ -266,8 +266,9 @@ function openingFrame(video: HTMLVideoElement): number | null {
   return at;
 }
 
-/** Puts `video` on `url` and waits until it has a frame. */
-async function open(video: HTMLVideoElement, url: string): Promise<void> {
+/** Puts `video` on `url` (made of `src`, the film's own, which a check reads it by) and waits until it has a frame. */
+async function open(video: HTMLVideoElement, url: string, src: string): Promise<void> {
+  video.dataset.src = src;
   if (video.dataset.url !== url) {
     video.dataset.url = url;
     video.src = url;
@@ -316,7 +317,7 @@ function StillFootage({ src, t, props, style }: { src: string; t: number; props:
     const picture = canvas.current;
     if (!clip || !picture) return;
     const job = after(clip, async () => {
-      await open(clip, await playable(src));
+      await open(clip, await playable(src), src);
       const time = footageTime(t, { startAt, trimBefore, playbackRate, loop }, clip.duration);
       if (time === null) return;
       const opening = openingFrame(clip);
@@ -350,7 +351,7 @@ function PlayingFootage({ src, t, props, playing, style }: { src: string; t: num
     const move = ++newest.current;
     const job = after(video, async () => {
       if (move !== newest.current) return;
-      await open(video, await playable(src));
+      await open(video, await playable(src), src);
       if (move !== newest.current) return;
       const time = footageTime(t, { startAt, trimBefore, playbackRate, loop }, video.duration);
       // A rate slower than a browser plays (Chrome refuses below 1/16) holds the clip on its frame instead.

@@ -362,6 +362,18 @@ which the person confirms in the check panel (`oms confirm <folder> <id>`); `.om
 confirmed by its size and modification time and the numbers by the hash of their list, so a reminder comes back when a file
 is replaced or a number changes. The agent passes reminders on and has no tool to confirm them.
 
+A check also looks at the **media** the film draws and plays (`film/media-check.ts`), where an ffmpeg is at hand (the
+Studio's own; the person's for `oms check`):
+- **Soft pictures and clips:** each drawn more than 1.5 times its own size in a frame checked (the inspection
+  measures every `<img>` and clip canvas against the file's pixels).
+- **Clips that go black or stand still:** a clip black for a second or more, or standing still for four, by ffmpeg's
+  `blackdetect` and `freezedetect` read at 5 frames a second.
+- **Sounds too quiet or clipped:** a sound quieter than -40 LUFS, or one whose true peak reaches -0.1 dBTP.
+
+ffmpeg reads each file once: `.oms/media-report.json` keeps what it found, by a project file's size and modification
+time, or by an imported file's content-hashed bundle name. Every finding is a warning, and a file that cannot be read is
+left out.
+
 - **What is written**: into an empty folder outside the film's own, the project's files as they are (`.oms/`,
   `node_modules/` and `.git/` left out), a `package.json` pinning Remotion 4, `@motionhub/remotion` and
   `@motionhub/runtime` (a project's own `package.json` keeps its dependencies), `src/index.ts`, `src/Root.tsx`, a

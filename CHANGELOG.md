@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-10 — Checks of the media a film draws and plays
+
+- **What:** A check, in the Studio and in `oms check`, also warns of a picture or clip drawn more than 1.5× its size (soft), a clip that is black for a second or stands still for four (with where in it), and a sound under -40 LUFS or clipped. ffmpeg reads each file once; `.oms/media-report.json` keeps what it found.
+- **Why:** Making AwesomeBuilders Weekly, builders' clips with black openings, long still screens and small logos drawn large were found only by watching the render.
+- **Breaking:** None.
+- **Upgrade:** Nothing. The first check of a film with long clips takes longer while ffmpeg reads them.
+- **Refs:** `apps/desktop/src/main/film/media-check.ts`, `apps/desktop/src/shared/preview.ts` (inspection), [architecture](docs/tech/architecture.md), "Export"
+
 ## 2026-12-10 — Series templates that learn from each episode
 
 - **What:** A project can be saved as a series template (the export menu, or `oms template save`): its files and a `SERIES.md` for the series' method, checklist and lessons, kept in `~/.oms/series/`. Home's templates page lists the series and makes a new episode from one (`oms template new`). Every agent in an episode's project is given its `SERIES.md`, and adds the episode's lessons to it; `update_template` (once the person approves its card), the export menu or `oms template update` carries it back with the files every later episode should start from, as the template's next version.

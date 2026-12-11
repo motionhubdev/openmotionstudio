@@ -81,7 +81,9 @@ export { listTemplates, newFromTemplate, saveTemplate, templateChanges, updateTe
 /** The film's review: build errors, its scenes and layers, a draw of its start, each scene's middle and its end, and its sounds. */
 export async function check(dir: string, scratch: string): Promise<FilmReview> {
   const { build, output, open } = await opener(dir, scratch);
-  const review = await reviewBuild(build, open, undefined, { bundle: join(output, `film-${build.version}.js`), dir });
+  // The media check reads clips and sounds with the person's ffmpeg, where they have one.
+  const ffmpeg = await findFfmpeg().catch(() => undefined);
+  const review = await reviewBuild(build, open, undefined, { bundle: join(output, `film-${build.version}.js`), dir, ffmpeg });
   // The narration, as the Studio's agent hears of it: lines its voice has not spoken yet, and speech cut short.
   const lines = (review.film?.scenes ?? []).flatMap((scene) => scene.lines.map((line) => ({ ...line, scene: scene.id }))).filter((line) => line.text.trim());
   const unvoiced = lines.filter((line) => !line.voiced);
