@@ -908,7 +908,8 @@ export interface StudioApi {
   /** The series template the open project was made from, if any, with what an update would carry back. */
   seriesStatus(): Promise<{ template: SeriesTemplate; series: boolean; files: string[] } | null>;
   /** Saves the open project as a new series template named for it. */
-  saveSeriesTemplate(): Promise<SeriesTemplate>;
+  /** The template saved, and the media its code names that it does not keep: what a new episode replaces first. */
+  saveSeriesTemplate(): Promise<{ template: SeriesTemplate; unmet: string[] }>;
   /** Carries the open project's SERIES.md back to its series template. */
   updateSeriesTemplate(): Promise<SeriesTemplate>;
   openExample(id: string): Promise<Project | null>;

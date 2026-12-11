@@ -8,13 +8,13 @@ import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { join, posix, relative, sep } from 'node:path';
 import type { FilmIssue } from '../../shared/api';
 import type { FilmInfo } from '../../shared/preview';
-import { CREDITS, readCredits } from '../media';
+import { CREDITS, NOT_STATED, type Credit, readCredits } from '../media';
 
 const ACKNOWLEDGED = join('.oms', 'acknowledged.json');
 /** The project's own folders that hold no source of the film. */
-const NOT_SOURCES = new Set(['node_modules', '.oms', '.git', 'voice', 'build', 'out', 'dist', 'media']);
+export const NOT_SOURCES = new Set(['node_modules', '.oms', '.git', 'voice', 'build', 'out', 'dist', 'media']);
 /** The files that can load media: not notes, which may name a file the film never uses. */
-const SOURCE = /\.(tsx?|jsx?|mjs|css|json)$/;
+export const SOURCE = /\.(tsx?|jsx?|mjs|css|json)$/;
 /** At most this many of a reminder's items are named in it. */
 const NAMED = 8;
 
@@ -35,7 +35,8 @@ async function readAcknowledged(dir: string): Promise<Acknowledged> {
   }
 }
 
-async function files(dir: string, under: string, skip: (name: string) => boolean): Promise<string[]> {
+/** The files under `under` in the project, by their paths in it, leaving out dot names and what `skip` names. */
+export async function files(dir: string, under: string, skip: (name: string) => boolean): Promise<string[]> {
   const found: string[] = [];
   const walk = async (folder: string): Promise<void> => {
     let entries;
@@ -62,12 +63,14 @@ async function files(dir: string, under: string, skip: (name: string) => boolean
 export async function unlistedMedia(dir: string): Promise<{ path: string; hash: string }[]> {
   const media = (await files(dir, 'media', () => false)).filter((path) => path !== CREDITS && !path.startsWith('media/fonts/'));
   if (!media.length) return [];
-  const credited = await readCredits(dir).catch(() => ({}) as Record<string, unknown>);
+  const credited = await readCredits(dir).catch(() => ({}) as Record<string, Credit>);
+  // A work fetched with its source is credited, but its licence, which its author did not state, is still the person's to confirm.
+  const settled = (path: string) => path in credited && credited[path]?.licence !== NOT_STATED;
   const sources = await Promise.all(
     (await files(dir, '', (name) => NOT_SOURCES.has(name))).filter((path) => SOURCE.test(path)).map((path) => readFile(join(dir, path), 'utf8').catch(() => '')),
   );
   const text = sources.join('\n');
-  const used = media.filter((path) => !(path in credited) && (text.includes(path) || text.includes(posix.basename(path))));
+  const used = media.filter((path) => !settled(path) && (text.includes(path) || text.includes(posix.basename(path))));
   // A file as it is now by its size and when it was written: a clip of 160 MB is not read on every check.
   return Promise.all(
     used.map(async (path) => {

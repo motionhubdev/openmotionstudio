@@ -77,7 +77,7 @@ export async function permissionAnswer(message: Rpc, permission: Permission): Pr
 export const HANDOVER_MS = 10_000;
 
 /** The Studio's own tools offered beside STUDIO_TOOLS once the person's servers are relayed: `wait` only to an agent with a limit, the render tools only with MCP for Blender. */
-export const RELAY_TOOLS = ['save_media', 'wait', ...RENDER_TOOLS];
+export const RELAY_TOOLS = ['wait', ...RENDER_TOOLS];
 
 const WAIT_TOOL = {
   name: 'wait',
@@ -111,9 +111,12 @@ const stillRunning = (job: string, label: string): CallToolResult => ({
 export const KEEPALIVE_MS = 15_000;
 
 /** The tools an outside agent gets from the Studio: what only the Studio can do; files it reads and writes itself. */
-export const STUDIO_TOOLS = ['check', 'verify_film', 'still', 'study_reference', 'search_motions', 'use_motion', 'use_font', 'search_media', 'use_media', 'ask_person', 'suggest_next', 'list_voices', 'voice_lines', 'update_template'];
-/** STUDIO_TOOLS only some projects use (an episode of a series): a check that the Studio's server is connected does not wait for them. */
-export const PROJECT_TOOLS = ['update_template'];
+export const STUDIO_TOOLS = ['check', 'verify_film', 'still', 'study_reference', 'search_motions', 'use_motion', 'use_font', 'search_media', 'use_media', 'ask_person', 'suggest_next', 'list_voices', 'voice_lines', 'update_template', 'save_media'];
+/**
+ * STUDIO_TOOLS a check that the Studio's server is connected does not wait for: one only some projects use (an episode of
+ * a series), and save_media, which came later than the sessions recorded with the rest.
+ */
+export const PROJECT_TOOLS = ['update_template', 'save_media'];
 
 /** The largest request the server reads. */
 const MAX_BODY = 1024 * 1024;
@@ -297,10 +300,10 @@ export async function startStudioMcp(tools: ToolContext, version: string, relay?
   // The render job tools only while the turn has MCP for Blender's code tool on (blender-render.ts).
   const more: MoreTools | undefined = relay && {
     get tools() {
-      return [...TOOLS.filter((tool) => tool.name === 'save_media' || (RENDER_TOOLS.includes(tool.name) && tools.render?.offered())), ...(relay.limit ? [WAIT_TOOL] : [])];
+      return [...TOOLS.filter((tool) => RENDER_TOOLS.includes(tool.name) && tools.render?.offered()), ...(relay.limit ? [WAIT_TOOL] : [])];
     },
     call: (name, args) => {
-      if (name === 'save_media' || (RENDER_TOOLS.includes(name) && tools.render)) return runTool(name, args, tools).then(mcpContent);
+      if (RENDER_TOOLS.includes(name) && tools.render) return runTool(name, args, tools).then(mcpContent);
       if (name !== 'wait' || !relay.limit) return undefined;
       return (async (): Promise<CallToolResult> => {
         const id = String(args.job ?? '');

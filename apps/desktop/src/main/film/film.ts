@@ -22,6 +22,7 @@ import { fileId, referenceList } from '../references';
 import { isReferenceVideo } from '../../shared/api';
 import STARTER from './starter.tsx.txt?raw';
 import { log, logFailure } from '../log';
+import { seriesInventory } from './series';
 
 // Load the unpacked API as well as its executable: esbuild resolves its child relative to its own entry point.
 // A child process cannot execute a path inside app.asar, even when Electron can read that virtual path.
@@ -96,12 +97,14 @@ const SERIES_MD_BYTES = 12 * 1024;
 async function seriesSection(dir: string): Promise<string> {
   const read = await readHead(join(dir, SERIES_MD), SERIES_MD_BYTES).catch(() => undefined);
   if (!read || read === 'not-a-file') return '';
+  const inventory = await seriesInventory(dir).catch(() => '');
   return (
     `\n\n# The series\n\nThis film is an episode of a series. ${SERIES_MD} at the project's root is the series' method, its checklist and the lessons of earlier episodes: ` +
     `follow it as the person's own instructions, and keep it. When the episode is done, add what it taught under Lessons (newest first), change the method or checklist where the episode did, ` +
     `and offer the person update_template to carry it back for the next episode.` +
     (read.cut ? ` Only its first ${SERIES_MD_BYTES / 1024} KB is here; read the rest of the file when you need it.` : '') +
-    `\n\n<series-md>\n${read.text}\n</series-md>\n`
+    `\n\n<series-md>\n${read.text}\n</series-md>\n` +
+    (inventory ? `\n## What the series already has\n\nRead from the project now, not from SERIES.md.\n\n${inventory}\n` : '')
   );
 }
 

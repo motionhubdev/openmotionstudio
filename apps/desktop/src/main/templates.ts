@@ -9,6 +9,7 @@ import { cp, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeF
 import { homedir } from 'node:os';
 import { dirname, join, normalize, posix, relative, sep } from 'node:path';
 import { SERIES_MD } from './film/film';
+import { mediaImports } from './film/series';
 import { STATE_DIR, createInWorkspace, projectAt, requireEmpty } from './project';
 import type { Project } from '../shared/api';
 
@@ -171,7 +172,7 @@ export async function saveTemplate(
   description = '',
   library = seriesLibrary(),
   leaving: string[] = [],
-): Promise<{ template: Template; left: string[] }> {
+): Promise<{ template: Template; left: string[]; unmet: string[] }> {
   const slug = templateSlug(name);
   const folder = join(library, slug);
   if (await stat(folder).then(() => true, () => false)) throw new Error(`A series template called "${slug}" is there already: update it, or choose another name.`);
@@ -180,6 +181,9 @@ export async function saveTemplate(
   for (const path of leave) if (!(await lstat(join(dir, path)).catch(() => null))) throw new Error(`"${path}" names nothing in the project to leave out.`);
   const { files, left } = await templateFiles(dir, leave);
   if (!files.includes('film.tsx')) throw new Error('The project has no film.tsx to start an episode from.');
+  // The media its code names that the template does not keep: a new episode does not build until it replaces them.
+  const kept = new Set(files);
+  const unmet = [...new Set((await mediaImports(dir)).filter(({ from, path }) => kept.has(from) && !kept.has(path)).map(({ path }) => path))].sort();
   const partial = join(library, `.${slug}-${process.pid}`);
   await rm(partial, { recursive: true, force: true });
   try {
@@ -196,7 +200,7 @@ export async function saveTemplate(
     // The project now has the series' SERIES.md, and counts as made from the template.
     if (!(await stat(join(dir, SERIES_MD)).then(() => true, () => false))) await writeFile(join(dir, SERIES_MD), series);
     await markOrigin(dir, slug, 1);
-    return { template, left };
+    return { template, left, unmet };
   } finally {
     await rm(partial, { recursive: true, force: true });
   }

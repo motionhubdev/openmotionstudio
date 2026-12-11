@@ -18,6 +18,7 @@ import { voicePlugins } from '../plugins/registry';
 import { describeFind, takenReport, type MediaFind, type MediaKind, type takeMedia } from '../media';
 import { MAX_STUDY_FRAMES, contactSheet, findReference, referenceFile, referenceList, studyTimes } from '../references';
 import { MAX_TIMEOUT, type ShellHost, runShell } from './shell';
+import type { SaveMediaInput } from '../mcp';
 
 type Tool = Anthropic.Beta.BetaTool;
 type Block = Anthropic.Beta.BetaToolResultBlockParam['content'];
@@ -49,7 +50,7 @@ export interface ToolContext {
   /** The ffmpeg the Studio ships, which reads the reference videos. */
   ffmpeg(): string;
   /** Keeps a picture, clip or sound an MCP server's answer linked to in media/ (mcp.ts); offered only with MCP servers. */
-  saveMedia?(url: string, name: string): Promise<string[]>;
+  saveMedia?(input: SaveMediaInput): Promise<string[]>;
   /** Calls a tool of one of the person's MCP servers by the name the model was offered (mcp.ts), if it is one. */
   relay?(name: string, input: Record<string, unknown>): Promise<ToolOutcome> | undefined;
   /** What the shell tool runs commands through (shell.ts); the tool is offered only with it. */
@@ -191,12 +192,17 @@ export const TOOLS: Tool[] = [
   {
     name: 'save_media',
     description:
-      "Keeps a picture, clip or sound that one of the person's MCP servers answered with as a link (a generated image or video) in the project's media/, and says how to draw or play it. Only a link an MCP server gave in this project, copied exactly. A file a server sent whole is kept without it.",
+      "Keeps a picture, clip or sound in the project's media/ and says how to draw or play it: a link one of the person's MCP servers answered with (a generated image or video), or a work's own file found elsewhere (an author's video, its cover), which the person is first shown with its source and size and says yes to. Use it, not a download command, for every file the film uses. Give a work's source, author and title, and its credit goes into media/credits.json. For a long clip or sound give from and seconds: only that part, with its sound, comes into media/; the whole file is kept in .oms/originals/. A file a server sent whole is kept without it.",
     input_schema: {
       type: 'object',
       properties: {
-        url: { type: 'string', description: 'The https link, exactly as the server gave it.' },
+        url: { type: 'string', description: 'The https link to the file itself, exactly as found.' },
         name: { type: 'string', description: 'Its file name in media/, lower case with hyphens, as hero-shot.' },
+        source: { type: 'string', description: "The page that shows the work, as the author's post: needed for a link no MCP server gave." },
+        author: { type: 'string', description: 'Whose work it is, as @handle or name.' },
+        title: { type: 'string', description: "The work's title." },
+        from: { type: 'number', description: 'For a clip or sound: where the part the film plays starts, in seconds.' },
+        seconds: { type: 'number', description: 'For a clip or sound: how long that part is, in seconds.' },
       },
       required: ['url', 'name'],
     },
@@ -505,8 +511,22 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
         return text(takenReport(taken).join('\n'));
       }
       case 'save_media': {
-        if (!ctx.saveMedia) return text('No MCP server is turned on, so there is no link to keep.', false);
-        return text((await ctx.saveMedia(field(input, 'url'), field(input, 'name'))).join('\n'));
+        if (!ctx.saveMedia) return text('The Studio cannot keep files in this project now.', false);
+        const optional = (key: string) => (typeof input[key] === 'string' && input[key] ? (input[key] as string) : undefined);
+        const number = (key: string) => (input[key] === undefined || input[key] === null ? undefined : Number(input[key]));
+        return text(
+          (
+            await ctx.saveMedia({
+              url: field(input, 'url'),
+              name: field(input, 'name'),
+              source: optional('source'),
+              author: optional('author'),
+              title: optional('title'),
+              from: number('from'),
+              seconds: number('seconds'),
+            })
+          ).join('\n'),
+        );
       }
       case 'ask_person': {
         askOf(input);

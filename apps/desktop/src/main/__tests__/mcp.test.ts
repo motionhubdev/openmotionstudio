@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { execFile } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Approval, ApprovalAnswer } from '../../shared/api';
 
@@ -160,15 +161,59 @@ describe('a call, as every agent makes it', () => {
     expect(JSON.stringify(again.content)).toContain('media/fal-make-video-2.png');
   });
 
-  it('fetches only a link a server answered with, without a key, and only a file a film plays', async () => {
+  it('fetches a link a server answered with as it is, without a key, and only a file a film plays', async () => {
     const links = new Set(['https://cdn.fal.media/out.mp4', 'https://cdn.fal.media/page.html']);
     const get = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => new Response(String(url).endsWith('.mp4') ? mp4 : '<html>'));
-    await expect(saveLink({ dir, links }, 'https://elsewhere.example/a.mp4', 'clip', get)).rejects.toThrow('only a link an MCP server answered');
-    await expect(saveLink({ dir, links }, 'https://cdn.fal.media/out.mp4', '../clip', get)).rejects.toThrow('name is');
-    expect((await saveLink({ dir, links }, 'https://cdn.fal.media/out.mp4', 'clip', get))[0]).toContain('media/clip.mp4');
-    await expect(saveLink({ dir, links }, 'https://cdn.fal.media/out.mp4', 'clip', get)).rejects.toThrow('there already');
-    await expect(saveLink({ dir, links }, 'https://cdn.fal.media/page.html', 'page', get)).rejects.toThrow('nothing was saved');
+    await expect(saveLink({ dir, links }, { url: 'https://cdn.fal.media/out.mp4', name: '../clip' }, { get })).rejects.toThrow('name is');
+    await expect(saveLink({ dir, links }, { url: 'http://cdn.fal.media/out.mp4', name: 'clip' }, { get })).rejects.toThrow('only https');
+    expect((await saveLink({ dir, links }, { url: 'https://cdn.fal.media/out.mp4', name: 'clip' }, { get }))[0]).toContain('media/clip.mp4');
+    await expect(saveLink({ dir, links }, { url: 'https://cdn.fal.media/out.mp4', name: 'clip' }, { get })).rejects.toThrow('there already');
+    await expect(saveLink({ dir, links }, { url: 'https://cdn.fal.media/page.html', name: 'page' }, { get })).rejects.toThrow('nothing was saved');
     expect(get.mock.calls.every(([, init]) => !(init as RequestInit | undefined)?.headers)).toBe(true);
+    await expect(readFile(join(dir, 'media', 'credits.json'))).rejects.toThrow();
+  });
+
+  it("fetches a work's file found elsewhere only once the person, shown its source and size, says yes, and credits it", async () => {
+    const links = new Set<string>();
+    const url = 'https://video.example/amplify/work.mp4';
+    const get = vi.fn(async (_url: string | URL | Request, init?: RequestInit) =>
+      init?.method === 'HEAD' ? new Response(null, { headers: { 'content-length': String(3 * 1024 * 1024) } }) : new Response(mp4),
+    );
+    await expect(saveLink({ dir, links }, { url, name: 'work' }, { get })).rejects.toThrow('needs source');
+    await expect(saveLink({ dir, links, ask: async () => 'once' }, { url: 'https://192.168.1.1/a.mp4', name: 'a', source: 'https://x.com/a' }, { get })).rejects.toThrow('own network');
+    await expect(saveLink({ dir, links, ask: async () => 'once' }, { url: 'https://localhost/a.mp4', name: 'a', source: 'https://x.com/a' }, { get })).rejects.toThrow('own network');
+    await expect(saveLink({ dir, links }, { url, name: 'work', source: 'https://x.com/a/status/1' }, { get })).rejects.toThrow('No turn is running');
+    const deny = vi.fn(async (_asked: Omit<Approval, 'id'>) => 'deny' as const);
+    expect((await saveLink({ dir, links, ask: deny }, { url, name: 'work', source: 'https://x.com/a/status/1', author: '@a' }, { get }))[0]).toContain('declined');
+    expect(deny.mock.calls[0]![0]).toMatchObject({ title: 'Download “work” from video.example?', choices: ['once', 'deny'] });
+    expect(deny.mock.calls[0]![0].detail).toContain('Size: 3.0 MB');
+    expect(deny.mock.calls[0]![0].detail).toContain('From: https://x.com/a/status/1');
+    expect(get.mock.calls.filter(([, init]) => init?.method !== 'HEAD')).toHaveLength(0);
+    const yes = vi.fn(async (_asked: Omit<Approval, 'id'>) => 'once' as const);
+    const said = await saveLink({ dir, links, ask: yes }, { url, name: 'work', source: 'https://x.com/a/status/1', author: '@a', title: 'A work' }, { get });
+    expect(said[0]).toContain('media/work.mp4');
+    expect(JSON.parse(await readFile(join(dir, 'media', 'credits.json'), 'utf8'))).toEqual({
+      'media/work.mp4': { title: 'A work', author: '@a', licence: 'not stated', source: 'video.example', page: 'https://x.com/a/status/1' },
+    });
+  });
+
+  it("keeps only the part a film plays of a long clip, with its sound, and the whole file out of media/", async () => {
+    const ffmpeg = (await import('ffmpeg-static')).default!;
+    const whole = join(dir, 'whole.mp4');
+    await new Promise<void>((done, fail) =>
+      execFile(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=s=320x180:d=4:r=24', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=4', '-shortest', '-c:v', 'libx264', '-c:a', 'aac', whole], (error) => (error ? fail(error) : done())),
+    );
+    const bytes = await readFile(whole);
+    const get = vi.fn(async () => new Response(bytes));
+    const links = new Set(['https://cdn.fal.media/long.mp4']);
+    const said = await saveLink({ dir, links }, { url: 'https://cdn.fal.media/long.mp4', name: 'long', from: 1, seconds: 2 }, { get, ffmpeg: () => ffmpeg });
+    expect(said[0]).toContain('media/long.mp4');
+    expect(said[0]).toContain('.oms/originals/long.mp4');
+    expect((await readFile(join(dir, '.oms', 'originals', 'long.mp4'))).equals(bytes)).toBe(true);
+    const probe = await new Promise<string>((done) => execFile(ffmpeg, ['-hide_banner', '-i', join(dir, 'media', 'long.mp4')], (_e, _o, err) => done(String(err))));
+    expect(probe).toMatch(/Duration: 00:00:0(1\.9|2\.0)/);
+    expect(probe).toContain('Audio: aac');
+    await expect(saveLink({ dir, links }, { url: 'https://cdn.fal.media/long.mp4', name: 'bad', from: 1 }, { get })).rejects.toThrow('seconds above 0');
   });
 
   it('knows a file by its first bytes', () => {
@@ -195,5 +240,18 @@ describe('a remote server that asks for a sign-in (ADR 0034)', () => {
     } finally {
       server.close();
     }
+  });
+});
+
+describe('credits written together', () => {
+  let dir: string;
+  beforeEach(async () => (dir = await mkdtemp(join(tmpdir(), 'oms-credit-'))));
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+  it('keeps every credit when several files come in at once', async () => {
+    const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(16)]);
+    const get = vi.fn(async () => new Response(mp4));
+    const ask = async () => 'once' as const;
+    await Promise.all(['a', 'b', 'c', 'd'].map((name) => saveLink({ dir, links: new Set(), ask }, { url: `https://v.example/${name}.mp4`, name, source: `https://x.com/${name}` }, { get })));
+    expect(Object.keys(JSON.parse(await readFile(join(dir, 'media', 'credits.json'), 'utf8'))).sort()).toEqual(['media/a.mp4', 'media/b.mp4', 'media/c.mp4', 'media/d.mp4']);
   });
 });

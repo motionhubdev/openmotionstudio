@@ -1033,7 +1033,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
             // Written by the Studio, so published as it is now: the turn's end must not put it back to absent.
             if (state.published) for (const [path, bytes] of await noteFiles(dir, true)) if (taken(path)) state.published.set(path, bytes);
           }),
-          saveMedia: (url, file) => saveLink({ dir, links: state.mcpLinks }, url, file),
+          // A link no server gave is fetched only once the person says yes, through the turn running when it comes.
+          saveMedia: async (input) => saveLink({ dir, links: state.mcpLinks, ask: state.ask }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() }),
           render: state.renders,
           // Asked through the turn running when it comes; with none running, it is not done.
           updateTemplate: (note, files) => {
@@ -1252,7 +1253,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.seriesStatus, () => templateChanges(requireOpen().project.path));
     handle(CHANNELS.saveSeriesTemplate, async () => {
       const state = requireOpen();
-      return (await saveTemplate(state.project.path, state.project.name)).template;
+      const { template, unmet } = await saveTemplate(state.project.path, state.project.name);
+      return { template, unmet };
     });
     handle(CHANNELS.updateSeriesTemplate, () => {
       const state = requireOpen();
@@ -1658,9 +1660,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const relayed = provider ? modelTools(listed) : undefined;
         if (provider && beginRenders(state, listed, ask, show, controller.signal, STATUS_WAIT_MS)) tools.render = state.renders;
         if (await projectTemplate(dir)) tools.updateTemplate = (note, files) => proposeTemplateUpdate(dir, note, files, ask);
+        // Any file the film uses comes in through save_media: a link no server gave only once the person says yes.
+        tools.saveMedia = async (input) => saveLink({ dir, links: state.mcpLinks, ask }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() });
         if (relayed?.offered.length) {
           const user: McpUser = { dir, allowed: state.mcpAllowed, links: state.mcpLinks, ask, emit: show };
-          tools.saveMedia = (url, file) => saveLink(user, url, file);
           tools.relay = (name, input) => {
             const tool = relayed.named.get(name);
             if (!tool) return undefined;

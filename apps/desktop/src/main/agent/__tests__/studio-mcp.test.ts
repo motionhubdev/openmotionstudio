@@ -91,8 +91,8 @@ describe('the person’s MCP servers, relayed (ADR 0032)', () => {
     expect((await rpc(`${server.url}/exa`, { id: 4, method: 'tools/list' }, { origin: 'https://example.com' })).status).toBe(404);
     const without = await startStudioMcp(tools, '1.0.0');
     expect((await rpc(`${without.url}/exa`, { id: 5, method: 'tools/list' })).status).toBe(404);
-    // save_media and wait are the Studio's own only beside relayed servers, and wait only for an agent with a limit.
-    expect(await listed(without.url)).not.toContain('save_media');
+    // save_media is the Studio's own always; wait only beside relayed servers, for an agent with a limit.
+    expect(await listed(without.url)).toContain('save_media');
     expect(await listed(server.url)).toEqual(expect.arrayContaining(['save_media']));
     expect(await listed(server.url)).not.toContain('wait');
     without.close();

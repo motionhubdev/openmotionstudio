@@ -3,6 +3,7 @@ import { inflateSync } from 'node:zlib';
 import type { BuildResult, FilmReview } from '../../shared/api';
 import { located } from './film';
 import { reminders } from './reminders';
+import { seriesIssues } from './series';
 import { mediaIssues } from './media-check';
 import type { PhotoStage } from './stage';
 
@@ -255,7 +256,7 @@ export async function reviewBuild(
     }
     // What the person confirms, not the Studio: the licence of files not from the media library, the sources of numbers.
     // A reminder never blocks: one that cannot be gathered (a file locked or unreadable) is left out of this check.
-    if (where) review.issues.push(...(await reminders(where.dir, film, [...texts]).catch(() => [])));
+    if (where) review.issues.push(...(await reminders(where.dir, film, [...texts]).catch(() => [])), ...(await seriesIssues(where.dir).catch(() => [])));
     // What ffmpeg finds in the media it draws and plays; like a reminder, it never blocks: a file it cannot read is left out.
     if (where?.ffmpeg)
       review.issues.push(
