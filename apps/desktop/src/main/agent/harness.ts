@@ -120,6 +120,8 @@ export interface Opening {
   settings: AgentChoice;
   /** The panel, for what opening has to tell the person. */
   emit(event: AgentEvent): void;
+  /** A picture the agent's own image generation made (Codex's), by the path it saved it at, which save_media may then keep. */
+  generated?(path: string): void;
   /**
    * The handoff (film.ts) for a new native session, when the panel holds earlier turns: given with the next message
    * whenever the agent opens a new session rather than going on with `thread`. When `thread` was given and could not

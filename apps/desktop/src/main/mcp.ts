@@ -11,9 +11,9 @@
 
 import type Anthropic from '@anthropic-ai/sdk';
 import { Client, SSEClientTransport, SdkHttpError, StreamableHTTPClientTransport, UnauthorizedError, type CallToolResult, type Tool } from '@modelcontextprotocol/client';
-import { lstat, mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
-import { join } from 'node:path';
+import { isAbsolute, join, normalize } from 'node:path';
 import type { AgentEvent, Approval, ApprovalAnswer, McpChoice, McpToolView } from '../shared/api';
 import type { ToolOutcome } from './agent/tools';
 import { app } from 'electron';
@@ -317,7 +317,7 @@ export interface McpUser {
   agent?: string;
   /** The tools the person allowed for the session (`server/tool`). */
   allowed: Set<string>;
-  /** The links servers answered with, which save_media may fetch. */
+  /** The links servers answered with, which save_media may fetch, and the paths of pictures the agent's own image generation saved (Codex's), which it may keep. */
   links: Set<string>;
   /** How the running turn puts a card to the person; with none running, a tool that asks is not let run. */
   ask?: Asker;
@@ -390,7 +390,8 @@ function linksIn(text: string): string[] {
   return [...text.matchAll(/https:\/\/[^\s"'<>()[\]{}\\]+/g)].map((m) => m[0].replace(/[.,;:!?]+$/, ''));
 }
 
-function remember(user: McpUser, link: string): void {
+/** Remembers a link (or a generated picture's path) save_media may then take, the oldest forgotten past MAX_LINKS. */
+export function remember(user: Pick<McpUser, 'links'>, link: string): void {
   user.links.delete(link);
   user.links.add(link);
   while (user.links.size > MAX_LINKS) user.links.delete(user.links.values().next().value!);
@@ -484,6 +485,12 @@ export async function saveLink(
   const get = deps.get ?? fetch;
   const t = deps.t ?? english;
   if (!/^[a-z0-9][a-z0-9-]{0,47}$/.test(name)) throw new Error(`name is the file's name in media/, lower case with digits and hyphens, as hero-shot (got ${name}).`);
+  if (isAbsolute(url)) {
+    // A file on this computer only when the agent's own image generation saved it this session (remembered from its event).
+    const path = user.links.has(url) ? url : normalize(url);
+    if (!user.links.has(path)) throw new Error('save_media keeps a file on this computer only when it is a picture your image generation made, given by the path it was saved at.');
+    return keepGenerated(user.dir, path, name);
+  }
   let address: URL;
   try {
     address = new URL(url);
@@ -574,6 +581,18 @@ export async function saveLink(
   const kept = part && type.kind !== 'image' ? ` The whole file is in ${ORIGINALS}/${name}.${type.ext}, out of the project's media/.` : '';
   return [`Saved ${file} (${sizeOf(bytes.length)} fetched).${kept}${source ? ` Its credit is in ${CREDITS}; its licence is for the person to confirm in the check.` : ''} Use it as:`, ...howToUse(file, type.kind)];
   }
+}
+
+/** A picture the agent's own image generation saved at `path`, kept in media/ as `name` (never over a file); the original stays where it is. */
+async function keepGenerated(dir: string, path: string, name: string): Promise<string[]> {
+  const info = await lstat(path).catch(() => undefined);
+  if (!info?.isFile()) throw new Error(`${path} is not there any more: generate the picture again.`);
+  if (info.size > LARGEST) throw new Error(`The file is over ${LARGEST / 1024 / 1024} MB.`);
+  const bytes = await readFile(path);
+  const type = mediaTypeOf(bytes);
+  if (type?.kind !== 'image') throw new Error(`${path} is not a picture (JPEG, PNG, WebP, GIF): nothing was saved.`);
+  const file = await intoMedia(dir, name, bytes, type.ext, true);
+  return [`Saved ${file} (${sizeOf(bytes.length)}), the picture generated at ${path}, which stays there. Use it as:`, ...howToUse(file, type.kind)];
 }
 
 /** A response's body, read as it comes: `done` is told the bytes so far, at most four times a second; refused past LARGEST. */

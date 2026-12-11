@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-11 — A picture Codex generates shows in the panel and is kept with save_media
+
+- **What:** When Codex makes a picture with its own image generation (on the person's OpenAI or ChatGPT account), the assistant panel shows it as a "Generating a picture" step with the picture and its prompt, or why it failed (the account's image limit among the reasons). The agent keeps it in the project with `save_media`, given the path Codex saved it at, into `media/` under the name it chose and never over a file; the original stays in Codex's own folder. The film skill tells every agent to generate a picture only when the person asked or agreed, at the size the film draws it, and never to copy or shrink it with a command.
+- **Why:** Codex's image generation is on by default and already ran in the Studio's sessions, but its pictures showed as nothing, cost the person's plan without a word, and reached `media/` through improvised copy commands.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [MCP servers](docs/tech/mcp-servers.md), [positioning](docs/prd/positioning.md), `apps/desktop/src/main/agent/codex.ts`, `apps/desktop/src/main/mcp.ts`
+
 ## 2026-12-11 — Home is one screen
 
 - **What:** Home shows its title and composer, and under them, once the person has projects, one row of the projects opened last under Continue creating. The large card of the last project and the templates sections are gone from Home (templates are on the Template library page), and nothing needs scrolling from about 1280 × 800 up. A project card's menu opens upward or rightward where it would leave the page.

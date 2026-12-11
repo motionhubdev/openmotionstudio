@@ -11,6 +11,7 @@ import {
   codexInput,
   codexModels,
   codexTurn,
+  generatedPicture,
   sessionConfig,
   signInCodex,
   startCodex,
@@ -75,6 +76,33 @@ describe('a turn of Codex, as the panel tells it', () => {
       { type: 'text', text: 'Make 1 bigger\n\n<marks>…</marks>', text_elements: [] },
       { type: 'image', url: 'data:image/jpeg;base64,AAAA' },
     ]);
+  });
+});
+
+describe('a picture Codex’s own image generation makes', () => {
+  const made = { type: 'imageGeneration', id: 'exec-1', status: 'completed', revisedPrompt: 'A red paper kite', result: 'iVBORw0KGgo=', failure: null, savedPath: '/home/a/.codex/generated_images/t/exec-1.png' };
+
+  it('is a step that shows it with its prompt, or says why there is none', () => {
+    const reading: Reading = { said: false, plans: 0 };
+    expect(translate('item/started', { item: { ...made, status: 'in_progress', result: '' } }, reading)).toEqual([
+      { type: 'tool', id: 'exec-1', name: 'generate_image', summary: 'Generating a picture' },
+    ]);
+    expect(translate('item/completed', { item: made }, reading)).toEqual([
+      { type: 'tool-result', id: 'exec-1', ok: true, text: 'A red paper kite', image: 'data:image/png;base64,iVBORw0KGgo=' },
+    ]);
+    const limited = { ...made, status: 'failed', result: '', savedPath: undefined, failure: { type: 'usageLimitExceeded', limitId: 'images', resetsAt: null } };
+    expect(translate('item/completed', { item: limited }, reading)).toEqual([
+      { type: 'tool-result', id: 'exec-1', ok: false, text: 'Over the image limit of the Codex account.' },
+    ]);
+    expect(translate('item/completed', { item: { ...made, status: 'failed', result: '', savedPath: undefined } }, reading)[0]).toMatchObject({ ok: false, text: 'Image generation failed.' });
+  });
+
+  it('is remembered by the path Codex saved it at only once it was made', () => {
+    expect(generatedPicture('item/completed', { item: made })).toBe(made.savedPath);
+    expect(generatedPicture('item/started', { item: made })).toBeUndefined();
+    expect(generatedPicture('item/completed', { item: { ...made, status: 'failed' } })).toBeUndefined();
+    expect(generatedPicture('item/completed', { item: { ...made, savedPath: undefined } })).toBeUndefined();
+    expect(generatedPicture('item/completed', { item: { type: 'commandExecution', id: 'c', status: 'completed' } })).toBeUndefined();
   });
 });
 

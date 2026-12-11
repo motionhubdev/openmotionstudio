@@ -1,6 +1,6 @@
 # MCP servers
 
-> **Status:** Current · **Updated:** 2026-12-10
+> **Status:** Current · **Updated:** 2026-12-11
 
 How the person's MCP servers reach every agent: the built-in one and the coding agents the Studio drives. Covers the
 Studio as the one MCP client and a gateway, the recommended catalogue, custom servers, keys, permissions, and the
@@ -269,6 +269,9 @@ and listens for the browser's return.
   network. `from` and `seconds` keep a part of a long clip or sound in `media/` and the whole file in
   `.oms/originals/`, and a link with a source is credited in `media/credits.json` with its licence `not stated`, which
   the licence reminder keeps asking about. Every agent, built-in or outside, has `save_media` in every project.
+  It also keeps a picture the agent's own image generation made (Codex's, which saves it under its own home), given
+  by the path in Codex's `imageGeneration` item: the Studio remembers that path with the session's links and reads
+  that file and no other on this computer, into `media/` under the name the agent gave, never over a file.
 - **Limits.** A result over 1 MB of text is cut, and the agent is told. A call's deadline is 10 minutes, or the
   manifest's for a video model, and Stop sends `notifications/cancelled`. Tools come from `tools/list` with
   `listChanged` honoured, and a server with more than 40 tools offers its first 40 and says so in Settings, where the
@@ -367,7 +370,9 @@ label goes through `t()` with its Chinese.
   decision") and ADR 0029 (the `mcp` kind), and states that ADR 0008 and 0030's "only server" now means the Studio's
   loopback servers.
 - **Positioning's non-goal "No image, video or music generation"** stays true of the Studio itself. Generation through a
-  service the person connected is a choice the person makes; positioning says so in the same commit as slice 3.
+  service the person connected, or by their own coding agent on its account, is a choice the person makes; positioning
+  says so. Codex's image generation is not an MCP tool, so no card asks before it spends: the panel shows each picture
+  as a step once made, and the skill tells the agent to make one only when the person asked or agreed.
 - **Telemetry** (ADR 0025) gets at most "an MCP server was turned on", with the catalogue id only, and never a custom
   server's name or URL.
 - **On disk:** `settings.json` gains `mcp`, and `keys.json` gains `mcp:` keys. Older versions ignore both, and a newer

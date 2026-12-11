@@ -4,7 +4,8 @@
 // servers switched off for the session and their hooks, notify program, memories, skills list, apps and plugins for
 // the process (ISOLATION), and runs a turn as the panel's events: the agent's words as
 // text, each command, file change or tool call as a tool line with its result, a Studio tool as the built-in agent's
-// would be, its plan as the panel's plan, how full its context is, and a divider where it compacted the thread. Codex works in its workspace sandbox; what it asks leave to do beyond it is a card the person answers
+// would be, a picture its own image generation made as a tool line showing it (kept for save_media by the path Codex
+// saved it at), its plan as the panel's plan, how full its context is, and a divider where it compacted the thread. Codex works in its workspace sandbox; what it asks leave to do beyond it is a card the person answers
 // (allow once, for the session, or deny), except an edit inside the project's writable files, allowed, and one into
 // a protected path, refused. Nothing of the person's sign-in passes through here but whether there is one.
 
@@ -243,6 +244,21 @@ export interface Reading {
   plans: number;
 }
 
+/** The type of a picture Codex sent as base64, by its first bytes: PNG unless it is a JPEG, WebP or GIF. */
+function pictureMime(base64: string): string {
+  if (base64.startsWith('/9j/')) return 'image/jpeg';
+  if (base64.startsWith('UklGR')) return 'image/webp';
+  if (base64.startsWith('R0lGOD')) return 'image/gif';
+  return 'image/png';
+}
+
+/** Where Codex saved a picture its image generation made, for save_media to keep: none until one was made. */
+export function generatedPicture(method: string, params: Params): string | undefined {
+  const item = params.item as Item | undefined;
+  if (method !== 'item/completed' || item?.type !== 'imageGeneration' || item.status !== 'completed' || item.failure) return undefined;
+  return typeof item.savedPath === 'string' && item.savedPath ? item.savedPath : undefined;
+}
+
 /** What one of Codex's notifications means to the panel, for the turn under way. */
 export function translate(method: string, params: Params, reading: Reading): AgentEvent[] {
   const item = params.item as Item | undefined;
@@ -286,6 +302,8 @@ export function translate(method: string, params: Params, reading: Reading): Age
       }
       case 'webSearch':
         return [{ type: 'tool', id: item.id, name: 'web_search', summary: 'Searching the web' }];
+      case 'imageGeneration':
+        return [{ type: 'tool', id: item.id, name: 'generate_image', summary: 'Generating a picture' }];
       default:
         return [];
     }
@@ -320,6 +338,16 @@ export function translate(method: string, params: Params, reading: Reading): Age
       }
       case 'webSearch':
         return [{ type: 'tool-result', id: item.id, ok: true, text: '' }];
+      case 'imageGeneration': {
+        // Codex's own image tool (OpenAI's account, not an MCP server): the picture shown, its prompt as Codex rewrote
+        // it, or why there is none. Its file stays where Codex saved it until save_media keeps it in media/.
+        const failure = item.failure as { type?: string } | null | undefined;
+        const ok = item.status === 'completed' && !failure;
+        const prompt = typeof item.revisedPrompt === 'string' ? item.revisedPrompt : '';
+        const result = typeof item.result === 'string' && item.result ? item.result : undefined;
+        const why = failure?.type === 'usageLimitExceeded' ? 'Over the image limit of the Codex account.' : `Image generation ${String(item.status)}.`;
+        return [{ type: 'tool-result', id: item.id, ok, text: ok ? prompt : why, ...(ok && result ? { image: `data:${pictureMime(result)};base64,${result}` } : {}) }];
+      }
       default:
         return [];
     }
@@ -404,6 +432,7 @@ export async function codexTurn(
   ask: (approval: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>,
   place: (path: string) => Place,
   relayed: string[] = [],
+  generated: (path: string) => void = () => undefined,
 ): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
   const reading: Reading = { said: false, plans: 0 };
   // Codex says what each of its model calls took (`last`, under the turn's id); the turn took their sum.
@@ -431,6 +460,8 @@ export async function codexTurn(
     const item = params.item as Item | undefined;
     if (method === 'item/started' && item?.type === 'fileChange')
       changing.set(item.id, ((item.changes as { path: string }[] | undefined) ?? []).map((c) => c.path));
+    const picture = generatedPicture(method, params);
+    if (picture) generated(picture);
     for (const event of translate(method, params, reading)) emit(event);
     if (method === 'turn/completed') finished(turnEnd(params));
     if (method === 'error' && params.willRetry === false) {
@@ -481,7 +512,7 @@ export class CodexAdapter implements OutsideSession {
   readonly caps = { steer: false, compact: true };
   /** The app-server, once started: the Studio asks it whether the person is signed in, and signs them in through it. */
   server?: AppServer;
-  private opened?: { thread: string; choice: { model: string; effort?: string }; relayed: string[]; handoff?: string };
+  private opened?: { thread: string; choice: { model: string; effort?: string }; relayed: string[]; handoff?: string; generated?: (path: string) => void };
 
   constructor(
     private readonly launch: Launch,
@@ -504,7 +535,7 @@ export class CodexAdapter implements OutsideSession {
       server.request<{ config: Parameters<typeof codexChoice>[1] }>('config/read', { cwd: this.dir }),
       this.models(server),
     ]);
-    this.opened = { thread, choice: codexChoice(opening.settings, read.config, models), relayed, handoff };
+    this.opened = { thread, choice: codexChoice(opening.settings, read.config, models), relayed, handoff, generated: opening.generated };
     return thread;
   }
 
@@ -514,8 +545,8 @@ export class CodexAdapter implements OutsideSession {
     signal: AbortSignal,
     ask: (approval: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>,
   ): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
-    const { thread, choice, relayed, handoff } = this.opened!;
-    return codexTurn(this.server!, thread, codexInput(withHandoff(content, handoff)), choice, emit, signal, ask, this.place, relayed);
+    const { thread, choice, relayed, handoff, generated } = this.opened!;
+    return codexTurn(this.server!, thread, codexInput(withHandoff(content, handoff)), choice, emit, signal, ask, this.place, relayed, generated);
   }
 
   /** The thread compacted by Codex, on request (`thread/compact/start`), as a turn of its own. */
