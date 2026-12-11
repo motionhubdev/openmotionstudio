@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-11 — A template's page plays its own film; every template carries its cover
+
+- **What:** Every template, built in, in My templates or on openmotion.studio, opens one page: its example plays on the stage from the template's own source (or from the newest film made from it, when the template leaves footage to each film), beside its name, facts and New film or Use this template; below are tabs for its method, lessons (the ones an agent is given marked), the films made from it, its versions and its files. A film can be carried back to its template from that page, the stage playing it first. The cover of one of My templates is set from a frame of its example, a film made from it or a picture, and from the editor's template menu; a cover chosen for a copy of a built-in or catalog template survives its maker's updates. Template cards show the cover and play nothing.
+- **Why:** A video of a template went out of date with every change to it, and the person's own templates had none; the source is always there and is what a new film starts from.
+- **Breaking:** A `.omt` without `cover.jpg` or `files/film.tsx` no longer installs, and a template without a cover cannot be shared until it has one. The catalog's `preview` is no longer read, and the six bundled template videos are gone (the app is about 3 MB smaller). Saving a film as a template waits for its cover.
+- **Upgrade:** Give a template in My templates without a cover one on its page (Use this frame) before sharing it.
+- **Refs:** [ADR 0049](docs/adr/0049-a-templates-example-is-its-own-film.md), [templates](docs/tech/templates.md), `apps/desktop/src/renderer/src/template-page.tsx`
+
 ## 2026-12-11 — A film's template is always one in My templates
 
 - **What:** A film made from a built-in template copies it into My templates first, and every later film starts from that copy. A project imported or opened from the library that names a template outside My templates has it taken in (a built-in one, or a series still in `~/.oms/series/`), and is pointed at the copy; one that names a template that is nowhere no longer names one. A message box says which happened.

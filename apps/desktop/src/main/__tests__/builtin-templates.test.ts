@@ -84,19 +84,17 @@ it('ships a licence beside every face and track a template plays', async () => {
   }
 });
 
-it('has each template rendered from its current files, for Home to play', async () => {
-  const folder = fileURLToPath(new URL('../../renderer/src/templates/', import.meta.url));
-  const manifest = JSON.parse(await readFile(join(folder, 'manifest.json'), 'utf8')) as Record<string, { seconds: number; files: string }>;
+it("has each template's cover taken from its current files", async () => {
+  const manifest = JSON.parse(await readFile(fileURLToPath(new URL('../../../scripts/template-covers.json', import.meta.url)), 'utf8')) as Record<string, { seconds: number; files: string }>;
   expect(Object.keys(manifest).sort()).toEqual([...BUILTIN_IDS].sort());
   for (const template of await builtinTemplates()) {
     // The same hash render-templates.mjs takes: each file's path and bytes, in path order.
     const hash = createHash('sha256');
     const root = join(builtinFolder(template.id), 'files');
     for (const file of await filesOf(root)) hash.update(`${file}\0`).update(await readFile(join(root, file))).update('\0');
-    // Changed a template's files? Run `pnpm templates` to render it again.
+    // Changed a template's files? Run `pnpm templates` to take its cover again.
     expect(manifest[template.id], template.id).toEqual({ seconds: template.seconds, files: hash.digest('hex') });
-    expect((await stat(join(folder, `${template.id}.mp4`))).size).toBeGreaterThan(0);
-    // Its poster frame is its cover, named in its template.json.
+    // Every template carries its cover, named in its template.json; its example is its own film.
     expect(template.cover, template.id).toBe('cover.jpg');
     expect((await stat(join(builtinFolder(template.id), 'cover.jpg'))).size).toBeGreaterThan(0);
   }

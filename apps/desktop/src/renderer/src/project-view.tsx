@@ -811,6 +811,10 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
                     : tr("LESSONS.md is as the template has it")}
               </span>
             </button>
+            <button type="button" role="menuitem" onClick={() => void seriesAction(() => window.studio.updateTemplate(true), "Updated the template “{0}”")}>
+              <strong>{tr("Use this film's cover for the template")}</strong>
+              <span>{tr("And carry back what it taught, if anything")}</span>
+            </button>
             {status.template.origin.from !== 'mine' && (
               <button type="button" role="menuitem" onClick={() => void seriesAction(async () => { const { template, unmet } = await window.studio.saveTemplate(); return { ...template, unmet }; }, "Saved the template “{0}”")}>
                 <strong>{tr("Save as a template of my own")}</strong>

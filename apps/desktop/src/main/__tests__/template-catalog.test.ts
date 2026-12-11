@@ -17,6 +17,7 @@ const omt = (version: number, film = `film v${version}`) =>
   tarOf([
     ['template.json', Buffer.from(JSON.stringify({ id: 'data-story', name: 'Data story', version }))],
     ['SERIES.md', Buffer.from('# Data story\n')],
+    ['cover.jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0])],
     ['files/film.tsx', Buffer.from(film)],
   ]);
 const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
@@ -61,6 +62,8 @@ it('keeps only entries on the site under /templates/, within the size, with a di
     expect(catalogEntry(entry(bytes, bad)), JSON.stringify(bad)).toBeUndefined();
   // A poster elsewhere is dropped, not the template.
   expect(catalogEntry(entry(bytes, { poster: 'https://tracker.example/p.webp' }))?.poster).toBeUndefined();
+  // A template's example is its own film, played once it is downloaded: a video beside it is not read.
+  expect(catalogEntry(entry(bytes))).not.toHaveProperty('preview');
 });
 
 it('says why there are no templates when the site cannot be read, and keeps the failure for a while', async () => {

@@ -2,7 +2,8 @@
 // headless Chrome (chrome.ts) and encoded by the person's ffmpeg (ffmpeg.ts). Bundled into dist/worker.cjs beside the
 // Studio's preview scripts (resources/preview/).
 import { createHash } from 'node:crypto';
-import { readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import type { FilmReview } from '../desktop/src/shared/api';
@@ -301,6 +302,36 @@ export async function still(dir: string, scratch: string, seconds: number): Prom
   } finally {
     await stage.close();
   }
+}
+
+/**
+ * Takes the project's cover, `.oms/cover.jpg`, unless it has one: the first scene's frame 60 % through it, as the Studio
+ * takes it (capture.ts), made a JPEG 1280 px on its long side by the person's ffmpeg. A template carries its cover.
+ */
+export async function keepCover(dir: string, scratch: string): Promise<void> {
+  const file = join(dir, '.oms', 'cover.jpg');
+  if (await stat(file).then(() => true, () => false)) return;
+  const { build, open, where } = await opener(dir, scratch);
+  if (!build.ok) throw new Error(`The film does not build, so it has no cover to take:\n${build.errors.join('\n')}`);
+  const stage = await open();
+  let png: Buffer;
+  try {
+    const first = stage.film.scenes[0];
+    png = await stage.png(first ? first.start + 0.6 * first.duration : 0).catch(async (error) => Promise.reject(await where(error)));
+  } finally {
+    await stage.close();
+  }
+  await writeFile(join(scratch, 'cover.png'), png);
+  await mkdir(join(dir, '.oms'), { recursive: true });
+  const ffmpeg = await findFfmpeg();
+  await new Promise<void>((done, fail) => {
+    const child = spawn(ffmpeg, ['-y', '-loglevel', 'error', '-i', join(scratch, 'cover.png'), '-vf', "scale='if(gte(iw,ih),1280,-2)':'if(gte(iw,ih),-2,1280)'", '-q:v', '3', `${file}.partial.jpg`], { stdio: ['ignore', 'ignore', 'pipe'] });
+    let said = '';
+    child.stderr.on('data', (chunk) => (said += chunk));
+    child.on('error', fail);
+    child.on('exit', (code) => (code === 0 ? done() : fail(new Error(`ffmpeg could not write the cover: ${said.trim()}`))));
+  });
+  await rename(`${file}.partial.jpg`, file);
 }
 
 /** The voice providers oms speaks through: its voice plugins' ids. */

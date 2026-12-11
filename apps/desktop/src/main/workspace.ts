@@ -1,8 +1,8 @@
 // A project-owned session: its editor view, agent, previews and tasks survive moving between native windows.
 
 import { studioLanguage, studioTranslator } from './providers';
-import { BrowserWindow, Notification, app, dialog, powerSaveBlocker, shell, type BaseWindow, type IpcMainInvokeEvent, type OpenDialogOptions, type WebContents } from 'electron';
-import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { BrowserWindow, Notification, app, dialog, nativeImage, powerSaveBlocker, shell, type BaseWindow, type IpcMainInvokeEvent, type OpenDialogOptions, type WebContents } from 'electron';
+import { cp, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
 import { log, logFailure } from './log';
@@ -49,7 +49,7 @@ import { seesPicture, serviceModels, testProvider } from './agent/test-connectio
 import { TOOLS, type ToolContext, projectPath } from './agent/tools';
 import { findSandbox } from './agent/shell';
 import type { BuildContext } from 'esbuild';
-import { exportFrames, renderStages, sceneStills, type Stage } from './film/capture';
+import { coverJpeg, exportFrames, keepCover, renderStages, sceneStills, type Stage } from './film/capture';
 import { describePath, drawPath, openChromeStage, studioChrome } from './film/chrome';
 import { studioStage } from './film/stage';
 import { studioScripts } from './film/preview';
@@ -63,15 +63,15 @@ import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset 
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { confirmReminder } from './film/reminders';
-import { builtinFolder, LESSONS_MD, OMT_EXTENSION, OMT_MOST, SERIES_MD, builtinTemplates, checkUpdate, installTemplate, listTemplates, packTemplate, projectTemplate, replacedByUpdate, saveTemplate, templateChanges, templateLibrary, templateSource, templateTexts, writeTemplateText, tooNew, updateFromBuiltin, updateTemplate } from './templates';
+import { builtinFolder, exampleSource, writeTemplateCover, LESSONS_MD, OMT_EXTENSION, OMT_MOST, SERIES_MD, builtinTemplates, checkUpdate, installTemplate, listTemplates, packTemplate, projectTemplate, replacedByUpdate, saveTemplate, templateChanges, templateLibrary, templateSource, templateTexts, writeTemplateText, tooNew, updateFromBuiltin, updateTemplate } from './templates';
 import { catalogListing, downloadTemplate, knownCatalog, templateCatalog } from './template-catalog';
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
 import { currentVerification, isLive3d, verifyFilm } from './film/verify';
-import { FILM, buildDir, filmSkill, handoff, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
+import { FILM, buildDir, buildFilmOnce, filmSkill, handoff, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
 import { type ExportedSpeech, exportedSpeech, writeRemotionProject } from './film/remotion-export';
 import { motionDetail, motionReel, projectMotions, searchMotions, useMotion, removeMotion } from './motions';
-import { STATE_DIR, projectAt, rememberProject } from './project';
+import { COVER, STATE_DIR, inLibrary, projectAt, projectLibrary, rememberProject } from './project';
 import { describeReferences, readReferences } from './agent/references';
 import { filmSpans } from '../shared/spans';
 import { type FileNote, ProjectHistory, changesBetween, inProject, noteFiles, putBack, recordAround } from './history';
@@ -464,6 +464,22 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
 
   /** The folder whose film the preview scheme serves, while one is open. */
   const previewSource = (): string | null => (open?.project.film ? open.project.path : null);
+
+  // Home's template example (ADR 0049): a template's own film, or a film made from it, built into a folder of the
+  // Studio's own in the system's temp (a template is never written to build it) and served on Home's oms-preview: scheme.
+  let example: { dir: string; output: string; key: number; folder?: string } | null = null;
+  let examples = 0;
+  let exampleRoot: Promise<string> | null = null;
+  const exampleDir = (): string | null => example?.dir ?? null;
+  const exampleOutput = (): string => example?.output ?? '';
+  /** The films in the library made from template `folder`, the most recently opened first. */
+  const filmsFrom = async (folder: string) =>
+    (await projectLibrary(libraryFile())).filter((p) => !p.missing && p.origin?.folder === folder).sort((a, b) => b.lastOpened - a.lastOpened);
+  /** A project in the library, as the renderer names it by path. */
+  const libraryFilm = async (path: unknown): Promise<string> => {
+    if (typeof path !== 'string' || !(await inLibrary(libraryFile(), path))) throw new Error('That project is not in your library.');
+    return path;
+  };
 
   /** When the window is not in front, says so in a notification and flashes it in the taskbar. */
   function tellWhenAway(body: string): void {
@@ -1314,12 +1330,14 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.templateStatus, () => templateChanges(requireOpen().project.path));
     handle(CHANNELS.saveTemplate, async () => {
       const state = requireOpen();
+      // A template carries its cover: the film's still, taken now if the Studio has none yet.
+      if (state.build?.ok) await keepCover(state.project.path, state.build.version, openStage);
       const { template, unmet } = await saveTemplate(state.project.path, state.project.name);
       return { template, unmet };
     });
-    handle(CHANNELS.updateTemplate, () => {
+    handle(CHANNELS.updateTemplate, (_event, cover: unknown) => {
       const state = requireOpen();
-      return updateTemplate(state.project.path, `Lessons from ${state.project.name}.`);
+      return updateTemplate(state.project.path, `Lessons from ${state.project.name}.`, [], templateLibrary(), cover === true);
     });
 
     // A template from anywhere but the Studio and openmotion.studio is the person's decision, made knowing it directs the
@@ -1389,6 +1407,88 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const answer = window ? await dialog.showMessageBox(window, ask) : await dialog.showMessageBox(ask);
       if (answer.response !== 1) return null;
       return entry.origin.from === 'builtin' ? updateFromBuiltin(entry.origin.id) : downloadTemplate(entry.origin.id, app.getVersion());
+    });
+
+    handle(CHANNELS.templateExample, async (_event, raw: unknown, film: unknown) => {
+      const source = templateSource(raw);
+      const films = 'folder' in source ? await filmsFrom(source.folder) : [];
+      const key = ++examples;
+      exampleRoot ??= mkdtemp(join(tmpdir(), 'oms-example-'));
+      const root = await exampleRoot;
+      let chosen: { dir: string; film?: string; unmet: string[] };
+      if (film !== undefined) {
+        const made = films.find((p) => p.path === film);
+        if (!made) throw new Error('That film was not made from this template.');
+        chosen = { dir: made.path, film: made.path, unmet: [] };
+      } else chosen = await exampleSource(source, films.map((p) => p.path));
+      // A built-in template is read from the app's archive, which the bundler cannot read: it builds from a copy.
+      if ('from' in source) {
+        const copy = join(root, `${key}-files`);
+        await cp(chosen.dir, copy, { recursive: true });
+        chosen = { ...chosen, dir: copy };
+      }
+      let output = join(root, String(key));
+      let build = await buildFilmOnce(chosen.dir, output);
+      // A template whose own film does not build shows the newest film made from it, if there is one.
+      if (!build.ok && !chosen.film && films[0]) {
+        chosen = { ...chosen, dir: films[0].path, film: films[0].path };
+        output = join(root, `${key}-film`);
+        build = await buildFilmOnce(chosen.dir, output);
+      }
+      // Only the newest asking is served; the builds before it go.
+      if (key === examples) {
+        const before = example;
+        example = { dir: chosen.dir, output, key, ...('folder' in source ? { folder: source.folder } : {}) };
+        if (before) for (const name of [String(before.key), `${before.key}-files`, `${before.key}-film`]) await rm(join(root, name), { recursive: true, force: true });
+      }
+      const name = chosen.film ? films.find((p) => p.path === chosen.film)?.name : undefined;
+      return { build, key, ...(name ? { film: name } : {}), unmet: chosen.unmet };
+    });
+    handle(CHANNELS.setTemplateCover, async (event, folder: unknown, from: unknown) => {
+      const source = templateSource({ folder });
+      if (!('folder' in source)) throw new Error('Choose one of My templates.');
+      const tr = await studioTranslator();
+      if (from === 'file') {
+        const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
+        const options: OpenDialogOptions = { title: tr('Choose a cover'), properties: ['openFile'], filters: [{ name: tr('Picture'), extensions: ['jpg', 'jpeg', 'png', 'webp'] }] };
+        const chosen = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+        const file = chosen.canceled ? undefined : chosen.filePaths[0];
+        if (!file) return null;
+        if ((await stat(file)).size > 20 * 1024 * 1024) throw new Error('The picture is larger than 20 MB.');
+        const image = nativeImage.createFromBuffer(await readFile(file));
+        if (image.isEmpty()) throw new Error('The Studio could not read that picture: choose a JPEG, PNG or WebP.');
+        return writeTemplateCover(source.folder, coverJpeg(image));
+      }
+      const asked = from as { at?: unknown; film?: unknown } | null;
+      if (typeof asked?.film === 'string') {
+        const path = await libraryFilm(asked.film);
+        if (!(await filmsFrom(source.folder)).some((p) => p.path === path)) throw new Error('That film was not made from this template.');
+        const cover = await readFile(join(path, STATE_DIR, COVER)).catch(() => null);
+        if (!cover) throw new Error('That film has no cover yet: open it once, and the Studio takes one.');
+        return writeTemplateCover(source.folder, cover);
+      }
+      const at = Number(asked?.at);
+      if (!Number.isFinite(at) || at < 0) throw new Error('Say where in the example to take the cover.');
+      const shown = example;
+      if (shown?.folder !== source.folder) throw new Error("Play the template's example first, then take its cover.");
+      const profile = await mkdtemp(join(tmpdir(), 'oms-stage-'));
+      try {
+        const chrome = await openChromeStage(await studioChrome(join(app.getAppPath(), 'resources')), shown.dir, shown.output, studioScripts(), profile, 1);
+        const stage = studioStage(chrome);
+        try {
+          return await writeTemplateCover(source.folder, coverJpeg(await stage.frame(Math.min(at, stage.film.seconds))));
+        } finally {
+          await Promise.resolve(chrome.close());
+        }
+      } finally {
+        await rm(profile, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+      }
+    });
+    handle(CHANNELS.filmChanges, async (_event, path: unknown) => templateChanges(await libraryFilm(path)));
+    handle(CHANNELS.carryFilmBack, async (_event, path: unknown, files: unknown, cover: unknown) => {
+      const dir = await libraryFilm(path);
+      if (!Array.isArray(files) || files.some((file) => typeof file !== 'string')) throw new Error('Name the files to carry back.');
+      return updateTemplate(dir, `Lessons from ${projectAt(dir).name}.`, files as string[], templateLibrary(), cover === true);
     });
 
     // Only the person confirms a reminder: the agent has no tool for it.
@@ -1996,6 +2096,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     open: use,
     close: closeOpen,
     previewSource,
+    exampleDir,
+    exampleOutput,
     project: () => open?.project ?? null,
     busy: () => tasks.size > 0 || !!working || !!exporting,
     /** The open project's build, and the share of a running export drawn (null while none runs): for a dev build's control. */
@@ -2006,6 +2108,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       // A stopped turn still records its conversation, checkpoint and usage before the app exits.
       await Promise.allSettled([...tasks]);
       releaseProject();
+      if (exampleRoot) await rm(await exampleRoot, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
     },
   };
 }

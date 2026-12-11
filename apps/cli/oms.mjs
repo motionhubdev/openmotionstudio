@@ -180,6 +180,13 @@ async function template(args) {
   }
   if (action === 'save' && rest.length === 1 && values.name) {
     const leave = values.leave ? values.leave.split(',').map((f) => f.trim()).filter(Boolean) : [];
+    // A template carries its cover: the film's, taken now if the project has none.
+    const scratch = await mkdtemp(join(tmpdir(), 'oms-cover-'));
+    try {
+      await worker.keepCover(resolve(rest[0]), scratch);
+    } finally {
+      await rm(scratch, { recursive: true, force: true, maxRetries: 4 });
+    }
     const { template: saved, left, unmet } = await worker.saveTemplate(resolve(rest[0]), values.name, values.description ?? '', undefined, leave);
     console.log(saved.folder);
     if (left.length) console.error(`Left out, as an episode's own footage (over 20 MB): ${left.join(', ')}.`);

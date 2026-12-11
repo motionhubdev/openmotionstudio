@@ -122,7 +122,7 @@ apps/cli/
 | `agent` | The conversation, the tools, what the agent may do | Hold a key longer than a turn, or write the Studio's state, a motion from motionhub, dependencies or git |
 | `providers` | The providers and the app's preferences (theme, language, first-run state) in `settings.json` (userData); each key sealed with `safeStorage` in `keys.json`, opened for a call | Put a key in a reply to the renderer, a log, an error or a project |
 | `motions` | Reading the public catalogue and taking a motion into a project, the way `@motionhub/cli get` does | Publish; a person's motion reaches the catalogue as a pull request to `motionhubdev/motionhub` |
-| renderer | Panels, selection, marks, settings | Reach the disk or network except through preload (posters from motionhub.dev, and openmotion.studio's template posters and previews, are the exceptions) |
+| renderer | Panels, selection, marks, settings | Reach the disk or network except through preload (posters from motionhub.dev, and openmotion.studio's template posters, are the exceptions) |
 
 One main BrowserWindow hosts Home and switches between retained project WebContentsViews. A project's view can move
 to its own BaseWindow with Open in editor window or Ctrl/Cmd+Shift+N, preserving the same renderer and pending turn.
@@ -131,7 +131,7 @@ window hides it to the tray. Another app launch restores it, then quits saying s
 shows: the Studio running may be an older build). Home lists project tasks and real progress, with Open
 here and Open in editor window. The first close of the main window explains this once (`backgroundNoticeSeen`). Each task change also rebuilds the
 tray (`showTasksInTray`): its tooltip, a menu item per project waiting on the person, and the badge count where the
-system has one (`app.setBadgeCount`; the tray's title on a Mac). A surface stops everything it plays (the film, a template's video, a sample, a sound) when it is detached, covered, hidden, minimised or left for another Studio window (`view:visibility` false, then `silence()` in `preview.tsx`), and when Settings or another view takes its page; switching to another application leaves it playing. Task events and approvals remain live.
+system has one (`app.setBadgeCount`; the tray's title on a Mac). A surface stops everything it plays (the film, a template's example, a sample, a sound) when it is detached, covered, hidden, minimised or left for another Studio window (`view:visibility` false, then `silence()` in `preview.tsx`), and when Settings or another view takes its page; switching to another application leaves it playing. Task events and approvals remain live.
 
 Each project retains an in-memory UI/preview session. Stills and exports receive its stage opener, which draws in
 headless Chrome ([ADR 0021](../adr/0021-the-studio-draws-stills-and-exports-in-the-headless-chrome-oms-uses.md)). IPC is routed by the calling view's webContents id and main frame, even when the view moves between
@@ -182,12 +182,13 @@ type and a data story with its source on screen, both with effects made by `oms 
 word-lit captions, a film timed to the beats of a `<Sound>`, and two to reuse as they are: a top-five countdown and an
 event announcement, each drawn from one table of content at the top of its `film.tsx`. The explainer ships its
 narration's clips in `voice/`, which the preview core reads from the project as it reads any narration, so it speaks
-with no voice provider set up; its `<Film voice>` is `recording:template`, a take no provider speaks over. Home plays
-each template as a video the Studio's own export made of it: `pnpm templates` (`scripts/render-templates.mjs`) drives
-the built app in a hidden window with an isolated profile, exports every template, and keeps a 960 px MP4 with its sound
-(96 kb/s AAC) and a poster frame per template in `src/renderer/src/templates/`, which the renderer bundles;
-`manifest.json` there holds the hash of each template's `files/`, and `builtin-templates.test.ts` fails when any of
-them changed without being rendered again. The files are rendered on a developer's machine and committed (about 3.5 MB in all): CI does not render them.
+with no voice provider set up; its `<Film voice>` is `recording:template`, a take no provider speaks over. A template's
+page plays its example from its own source on Home's `oms-preview:` scheme, built where the template is never written
+([ADR 0049](../adr/0049-a-templates-example-is-its-own-film.md), [templates](templates.md)). Its cover is a frame the
+Studio's own export drew: `pnpm templates` (`scripts/render-templates.mjs`) drives the built app in a hidden window with
+an isolated profile, exports every template and keeps the frame as its `cover.jpg`; `scripts/template-covers.json`
+holds the hash of each template's `files/`, and `builtin-templates.test.ts` fails when any of them changed without its
+cover being taken again. CI does not take them.
 
 The preview core loads every face the page declares before it reports the film ready: the project's motions' faces
 (`build/fonts.css`) before the film's code, and the faces the film declares itself once its first frame is drawn, so

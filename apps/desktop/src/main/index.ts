@@ -393,6 +393,7 @@ async function createMain(): Promise<void> {
   homeWorkspace = createWorkspace(mainWindow, changed);
   surfaces.set(mainWindow.webContents.id, homeWorkspace);
   secure(mainWindow.webContents);
+  servePreview(mainWindow.webContents.session, homeWorkspace.exampleDir, homeWorkspace.exampleOutput);
   let explainingClose = false;
   mainWindow.on('close', (event) => {
     if (quitting) return;

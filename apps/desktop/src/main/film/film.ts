@@ -137,6 +137,12 @@ export function lessonsShare(text: string, most: number): { text: string; rest: 
   return { text: given.join('\n\n'), rest };
 }
 
+/** How many of LESSONS.md's `## ` sections, the newest first, an agent is given whole beside SERIES.md `series`. */
+export function lessonsGiven(series: string, lessons: string): number {
+  const all = lessons.split(/^(?=## )/m).filter((part) => part.startsWith('## ')).length;
+  return all - lessonsShare(lessons, SERIES_MD_CHARS - seriesShare(series).text.length).rest.length;
+}
+
 /**
  * The project's SERIES.md and LESSONS.md for every agent, which none reads by itself: the method and checklist of the
  * template the film was made from, and what the person's earlier films learned (ADR 0047). Empty for a project of no

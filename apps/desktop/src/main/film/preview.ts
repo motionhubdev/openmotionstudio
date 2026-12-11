@@ -72,8 +72,11 @@ function respond(body: string | Buffer, type: string, policy = filmPolicy(FILM_O
   });
 }
 
-/** Serves the film in the folder `film()` names (none while no film is open) on `session`'s oms-preview: scheme. */
-export function servePreview(session: Session, film: () => string | null, output?: string): void {
+/**
+ * Serves the film in the folder `film()` names (none while no film is open), built into `output(dir)`, on `session`'s
+ * oms-preview: scheme: an editor's project, or on Home a template's example (built where the template is never written).
+ */
+export function servePreview(session: Session, film: () => string | null, output: (dir: string) => string = buildDir): void {
   session.protocol.handle(SCHEME, async (request) => {
     const url = new URL(request.url);
     const dir = film();
@@ -89,7 +92,7 @@ export function servePreview(session: Session, film: () => string | null, output
     // A reference video, for the Studio's own Reference view: a film's page cannot reach this host (filmPolicy).
     if (url.host === 'reference') return referenceResponse(dir, url.pathname, request.headers.get('range'));
     if (url.host !== 'film') return new Response('Not found', { status: 404 });
-    const found = await filmFile(dir, output ?? buildDir(dir), studioScripts(), url.pathname);
+    const found = await filmFile(dir, output(dir), studioScripts(), url.pathname);
     if (found) return respond(found.body, found.type);
     return new Response('Not found', { status: 404 });
   });

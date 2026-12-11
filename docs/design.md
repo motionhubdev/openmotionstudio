@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-12-10
+> **Status:** Current · **Updated:** 2026-12-11
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -211,7 +211,7 @@ shortcuts) and the content.
   under it when the window is narrow): a search (`/` goes to it, Escape clears it; it widens while used), Group by
   template once any project came from a template, a sort (recently opened, recently modified, name), and grid or list
   on one segmented switch. Grouped, each template is a heading over its own grid (films from none last); the heading
-  opens the template: its own page for one of My templates, the preview for a built-in one. The grid loses a column at a time as the window narrows. A card is the project's cover (a still of its film from `.oms/cover.jpg`, drawn whole
+  opens the template's page. The grid loses a column at a time as the window narrows. A card is the project's cover (a still of its film from `.oms/cover.jpg`, drawn whole
   on the stage's dark, so a portrait or square film is not cropped; else its initials), its name, when it was last opened and, for one made from a template, From that template. A task over it is a badge: a ring filling with its progress (turning
   while it has none) and Working, or a pulsing cobalt dot and Needs you; a running task with progress also draws a
   line along the cover's foot. Home's task line takes the same cobalt dot while anything needs the person. Its ⋯ menu opens it in an editor
@@ -221,21 +221,30 @@ shortcuts) and the content.
   over both tabs' names and summaries, the two tabs on a segmented switch, **My templates** (first once the person has
   any) and **Discover**, each with its count, and Import a template (whose template then shows under My templates). Both are grids of cards that lose a
   column at a time. One of My templates is its cover, its name, its version and how many films and lessons it has, and
-  **New film**; with none, a line saying how one becomes the person's. A card opens
-  the template's own page: its method (`SERIES.md`, editable only in a template of the person's own) and its lessons
-  (`LESSONS.md`, editable) side by side, the films made from it, its versions, and New film, Share and Update.
-  Discover's cards are the built-in templates and openmotion.studio's, each tagged on its picture's corner: Built in
-  on the sheet, openmotion.studio in cobalt.
+  **New film**; with none, a line saying how one becomes the person's. Discover's cards are the built-in templates and
+  openmotion.studio's, each its cover, name and summary, tagged Built in on the sheet or openmotion.studio in cobalt.
+- **A template's page**, the same for every template, opens with its example on the stage at the left, about three
+  fifths of the width, as the editor plays a film (on ink, play, its sound, on at first and switched off and on beside
+  play, a seek, `mm:ss.cc`), starting by itself and looping (not with reduced motion); its cover stands in while it
+  builds, and where it does not build or draw, with why in a line on the picture. A line under the picture says when
+  the example is a film made from the template, or plays without what the template leaves to each film. Under it, for
+  one of My templates, the cover's thumbnail with Use this frame and Choose a picture…. At the right: where it comes
+  from (an eyebrow), its name, summary, its facts in a row (version, length, films, lessons), what it needs, a newer
+  version with Update, then **New film** (or **Use this template**) and Share…. Below, a segmented switch of tabs:
+  Method (`SERIES.md` set as text, Edit for the person's own), Lessons (a card per lesson, the newest first, those given
+  to the agent tagged), Films (each its cover, name, the version it started from, with Carry back…, Use its cover and
+  Open; carrying back opens a cobalt-edged panel above the list naming what it writes, the changed files to tick and the
+  film's cover to take, while the stage plays that film), Versions and Files (each with its size, then what each film
+  brings itself and what the template needs). A built-in template shows Method and Files; a catalog template not yet
+  downloaded shows its poster and no tabs.
 - **In the editor**, a film made from a template has a chip beside its name: the template's name and version, a cobalt
   dot when the film has lessons the template lacks. It opens to what the film started from, **Carry back what this
   film taught**, and, for a template not the person's own, **Save as a template of my own**. A film from no template
   saves one from the export menu.
-- **Template cards** show the template's cover (`cover.jpg` in its folder, its film's poster frame), played from its start while the card is hovered or focused
-  (not with reduced motion). The picture is the template's film as the Studio's own export drew it, never a redrawing; a template carries
-  its face (Inter) and every file it plays in its own folder, so the copy looks as its video did. One opened plays on the stage as the editor's does (on ink, play, its sound, on at first and switched off and on beside play, a seek, `mm:ss.cc`); a card's film is always silent
-  beside its description and **Use this template**, which copies it into a fresh workspace project; repeated names
-  get numeric suffixes. A template's film words are the film's and are
-  not translated.
+- **Template cards** show the template's cover (`cover.jpg` in its folder, a frame of its film) and play nothing; its
+  page plays the film itself from its source, never a recording, so it is what a new film starts from. Using a built-in
+  or catalog template copies it into a fresh workspace project; repeated names get numeric suffixes. A template's film
+  words are the film's and are not translated.
 - **The first run**, with nothing in the library, is three steps (appearance, where films are saved, and a creative
   assistant), with Explore templates first always beside Continue.
 
@@ -252,7 +261,7 @@ tasks, all in the interface's language.
 
 Motion says where something came from and stays out of the film's way: a Home page, a template opened, Settings and
 an editor come in with a 0.2 s rise (6 px, fading in); a card lifts 2 px with a soft shadow (`--lift-shadow`) under the
-pointer and its cover leans in to 103 %; a template card plays its film while hovered or focused. Nothing moves on
+pointer and its cover leans in to 103 %; a template's page plays its example by itself. Nothing moves on
 the film's own picture, and with reduced motion nothing animates or plays by itself.
 
 ## Settings

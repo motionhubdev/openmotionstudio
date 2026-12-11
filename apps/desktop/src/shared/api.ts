@@ -769,8 +769,13 @@ export interface Template {
   needs: string[];
   /** A built-in template's film, in seconds. */
   seconds?: number;
-  /** Its cover, a JPEG beside its template.json: always `cover.jpg` where it has one. */
+  /** Its cover, a JPEG beside its template.json: always `cover.jpg`, which every template carries. */
   cover?: 'cover.jpg';
+  /**
+   * The person chose the cover of their copy of a built-in or catalog template: an update from its maker keeps it. Never
+   * packed into a .omt.
+   */
+  coverChosen?: true;
   origin: TemplateOrigin;
   /** YYYY-MM-DD; empty for a built-in template. */
   updated: string;
@@ -795,14 +800,38 @@ export interface TemplateEntry extends Omit<Template, 'place'> {
   lessons?: number;
   /** Its cover, built in or in My templates, as a JPEG data URL. */
   coverImage?: string;
-  /** For one on the catalog: its poster and preview on openmotion.studio, and the size of its download. */
+  /** For one on the catalog: its poster on openmotion.studio, and the size of its download. */
   poster?: string;
-  preview?: string;
   bytes?: number;
 }
 
 /** What starting from or carrying back to a template names: a built-in one by its id, or one in My templates. */
 export type TemplateSource = { from: 'builtin'; id: string } | { folder: string };
+
+/**
+ * A template's example, built to play on Home's oms-preview: scheme: the template's own film, or a film made from it
+ * (`film`, its name), when the person asked for that one or the template's own files name media they leave to each
+ * episode (`unmet`). `key` tells one build from the next.
+ */
+export interface TemplateExample {
+  build: BuildResult;
+  key: number;
+  film?: string;
+  unmet: string[];
+}
+
+/** A template's texts for its page: its method, its lessons, how many of the newest lessons an agent is given, its files. */
+export interface TemplateTexts {
+  series: string;
+  lessons: string;
+  /** How many of LESSONS.md's `## ` sections, the newest first, go whole to an agent at every turn. */
+  given: number;
+  /** What it gives each new film: its files/, by path, with their sizes in bytes. */
+  files: { path: string; bytes: number }[];
+}
+
+/** Where a template's new cover comes from: its example's frame at `at` seconds, a film's cover, or a picture the person picks. */
+export type CoverSource = { at: number } | { film: string } | 'file';
 
 /** What carrying an episode back would write, for the open project's template. */
 export interface TemplateStatus {
@@ -976,14 +1005,28 @@ export interface StudioApi {
   /** Saves the open project as a new template of the person's own, named for it. */
   /** The template saved, and the media its code names that it does not keep: what a new episode replaces first. */
   saveTemplate(): Promise<{ template: Template; unmet: string[] }>;
-  /** Carries the open project's lessons (and, for a template of the person's own, its SERIES.md) back to its template. */
-  updateTemplate(): Promise<Template>;
+  /**
+   * Carries the open project's lessons (and, for a template of the person's own, its SERIES.md) back to its template,
+   * and its cover when `cover`.
+   */
+  updateTemplate(cover?: boolean): Promise<Template>;
   /** Imports a template file (.omt) the person picks into My templates, after warning them what a template can do. */
   importTemplate(): Promise<Template | null>;
   /** Packs one of My templates into a template file (.omt) where the person chooses; its path, or null if they did not. */
   shareTemplate(folder: string): Promise<string | null>;
-  /** A template's method (SERIES.md) and, for one of My templates, its lessons (LESSONS.md). */
-  templateTexts(source: TemplateSource): Promise<{ series: string; lessons: string }>;
+  /** A template's method (SERIES.md), its files and, for one of My templates, its lessons (LESSONS.md). */
+  templateTexts(source: TemplateSource): Promise<TemplateTexts>;
+  /**
+   * Builds a template's example to play on Home's preview scheme: its own film, or the film `film` (a project in the
+   * library made from it) in its place. Home only.
+   */
+  templateExample(source: TemplateSource, film?: string): Promise<TemplateExample>;
+  /** Sets the cover of one of My templates; null when the person did not pick a picture. Home only. */
+  setTemplateCover(folder: string, from: CoverSource): Promise<Template | null>;
+  /** What carrying film `path` (a project in the library) back to its template would write. Home only. */
+  filmChanges(path: string): Promise<TemplateStatus | null>;
+  /** Carries film `path` back to its template: its lessons and method, `files`, and its cover when `cover`. Home only. */
+  carryFilmBack(path: string, files: string[], cover: boolean): Promise<Template>;
   /** Writes LESSONS.md, or the SERIES.md of the person's own template, in one of My templates. */
   writeTemplateText(folder: string, name: 'SERIES.md' | 'LESSONS.md', text: string): Promise<void>;
   /** openmotion.studio's templates not yet in My templates; waits a few seconds at most, and says why there are none. */
@@ -1222,6 +1265,10 @@ export const CHANNELS = {
   templateCatalog: 'templates:catalog',
   downloadTemplate: 'templates:download',
   updateTemplateFrom: 'templates:update-from',
+  templateExample: 'templates:example',
+  setTemplateCover: 'templates:set-cover',
+  filmChanges: 'templates:film-changes',
+  carryFilmBack: 'templates:carry-film-back',
   projectAssets: 'assets:list',
   importAssets: 'assets:import',
   references: 'references:list',

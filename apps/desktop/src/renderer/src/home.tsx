@@ -1,10 +1,9 @@
-// Home: the person's projects (covers, search, sort, the actions on each), the bundled templates with a preview
-// before a copy is made, the tasks still running in the background, and a first-run walk through appearance, the
+// Home: the person's projects (covers, search, sort, the actions on each), the templates, each on a page that plays its
+// example before a copy is made, the tasks still running in the background, and a first-run walk through appearance, the
 // workspace and an assistant. A project's name and a template's film are content: they are never translated.
 
-import { type CSSProperties, type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   ArrowRight,
   Check,
   CircleHelp,
@@ -18,7 +17,6 @@ import {
   List,
   Moon,
   MoreHorizontal,
-  Pause,
   Play,
   Search,
   Cpu,
@@ -26,8 +24,6 @@ import {
   SlidersHorizontal,
   TerminalSquare,
   Sun,
-  Volume2,
-  VolumeX,
   Plug,
   Puzzle,
   Layers,
@@ -42,34 +38,13 @@ import { SETTINGS_SECTIONS, Settings, type SettingsSection, type SettingsTarget,
 import { Select } from './select';
 import { SystemMessage, usePreferences } from './preferences';
 import { reason } from './reason';
-import { timecode } from './preview';
 import { TemplatePage } from './template-page';
 
 type Page = 'home' | 'projects' | 'templates' | 'help';
 /** Each section's icon in Home's sidebar. */
 const SECTION_ICONS = { general: SlidersHorizontal, models: Cpu, agents: TerminalSquare, voices: Mic, mcp: Plug, plugins: Puzzle } as const;
 
-/**
- * Each built-in template's film as the Studio's own export drew it (scripts/render-templates.mjs, run by `pnpm
- * templates`); a test keeps them in step with the templates' sources. Its poster frame is its cover, in its folder.
- */
-const RENDERED = import.meta.glob('./templates/*.mp4', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
-const rendered = (id: string): string | undefined => RENDERED[`./templates/${id}.mp4`];
-
-/** The moment a template's poster is taken, where its card's video rests (render-templates.mjs takes the same). */
-const POSTER_AT = 1.5;
-
-/** Whether the person asked the system for less motion: nothing then plays by itself. */
-const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/**
- * Starts a template's video. It is local and the window lets a video start with its sound (Electron's default autoplay
- * policy), so playing fails only when a pause or a seek interrupts it, which is the person's own doing and needs no word.
- */
-const play = (video: HTMLVideoElement | null) => void video?.play().catch(() => undefined);
-
-/** A template's film and poster: bundled for a built-in one, on openmotion.studio for one in its catalog. */
-const previewOf = (template: TemplateEntry) => (template.place === 'catalog' ? template.preview : template.place === 'builtin' ? rendered(template.id) : undefined);
+/** A template's cover: in its folder for a built-in one or one in My templates, on openmotion.studio for one in its catalog. */
 const posterOf = (template: TemplateEntry) => (template.place === 'catalog' ? template.poster : template.coverImage);
 
 /** A template's name and summary in the interface's language: content of the template, never sent through t(). */
@@ -78,124 +53,15 @@ const described = (template: TemplateEntry, chinese: boolean) => ({
   summary: (chinese && template.summary_zh) || template.summary,
 });
 
-/** A template's film on the stage, as the editor plays a film: on ink, with play, its sound (on at first), a seek and the time. */
-function TemplatePlayer({ example }: { example: TemplateEntry }) {
-  const { t } = usePreferences();
-  const video = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const [time, setTime] = useState(0);
-  const [duration, setDuration] = useState(example.seconds ?? 0);
-  useEffect(() => {
-    if (!reducedMotion()) play(video.current);
-  }, []);
-  // The time follows each frame while it plays; the element itself reports it only a few times a second.
-  useEffect(() => {
-    if (!playing) return;
-    let frame = requestAnimationFrame(function tick() {
-      setTime(video.current?.currentTime ?? 0);
-      frame = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [playing]);
-  return (
-    <div className="stage template-stage" role="group" aria-label={t('Template preview')}>
-      <div className="template-picture">
-        <video
-          ref={video}
-          src={previewOf(example)}
-          poster={posterOf(example)}
-          muted={muted}
-          loop
-          playsInline
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
-          onSeeked={(event) => setTime(event.currentTarget.currentTime)}
-        />
-      </div>
-      <div className="stage-bar">
-        <button
-          type="button"
-          className="play"
-          aria-label={t(playing ? 'Pause' : 'Play')}
-          onClick={() => (video.current?.paused ? play(video.current) : video.current?.pause())}
-        >
-          {playing ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
-        </button>
-        <button
-          type="button"
-          className="icon-button"
-          aria-pressed={muted}
-          aria-label={t(muted ? 'Sound off' : 'Sound on')}
-          data-tip={t(muted ? 'Turn the sound on' : 'Turn the sound off')}
-          onClick={() => setMuted(!muted)}
-        >
-          {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-        </button>
-        <input
-          type="range"
-          className="stage-seek"
-          aria-label={t('Seek the film')}
-          min={0}
-          max={duration}
-          step={0.01}
-          value={time}
-          style={{ '--progress': `${(time / duration) * 100}%` } as CSSProperties}
-          onChange={(event) => {
-            const element = video.current;
-            if (!element) return;
-            element.pause();
-            element.currentTime = Number(event.target.value);
-            setTime(element.currentTime);
-          }}
-        />
-        <span className="timecode mono">
-          {timecode(time)} <span>/ {timecode(duration)}</span>
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/** A template's card: its film's poster frame, played from its start while the pointer or focus is on it. */
+/** A template's card: its cover, its name and summary, where it comes from. Its page plays its example. */
 function TemplateCard({ example, onOpen }: { example: TemplateEntry; onOpen(): void }) {
   const { t, chinese } = usePreferences();
   const { name, summary } = described(example, chinese);
-  const video = useRef<HTMLVideoElement>(null);
-  const start = () => {
-    if (!video.current || reducedMotion()) return;
-    video.current.currentTime = 0;
-    play(video.current);
-  };
-  const stop = () => {
-    if (!video.current) return;
-    video.current.pause();
-    video.current.currentTime = POSTER_AT;
-  };
+  const poster = posterOf(example);
   return (
-    <button
-      className="home-template"
-      onClick={onOpen}
-      onPointerEnter={start}
-      onPointerLeave={stop}
-      onFocus={start}
-      onBlur={stop}
-    >
+    <button className="home-template" onClick={onOpen}>
       <div className="template-art">
-        <video
-          ref={video}
-          src={previewOf(example)}
-          poster={posterOf(example)}
-          muted
-          loop
-          playsInline
-          preload="metadata"
-          aria-hidden="true"
-          onLoadedMetadata={(event) => {
-            event.currentTarget.currentTime = POSTER_AT;
-          }}
-        />
+        {poster ? <img src={poster} alt="" /> : <span className="template-initials">{name.slice(0, 2)}</span>}
         <span className="template-play" aria-hidden="true">
           <Play size={14} fill="currentColor" />
         </span>
@@ -1077,44 +943,29 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
       );
     }
     const shown = page === 'templates' && opened ? mine.find((m) => m.folder === opened) : undefined;
-    if (shown && !preview) {
+    const detail = preview ?? shown;
+    if (detail) {
+      const needs = needsNote(detail);
       return (
         <TemplatePage
-          template={shown}
-          films={filmsFrom(shown.folder)}
+          key={`${detail.place}:${detail.folder}`}
+          template={detail}
+          films={detail.place === 'mine' ? filmsFrom(detail.folder) : []}
           disabled={disabled}
-          onBack={() => setOpened(null)}
-          onNewFilm={() => void onAction(() => window.studio.newFromTemplate({ folder: shown.folder }))}
+          notes={
+            <>
+              {needs && <p className="note">{needs}</p>}
+              {detail.place !== 'mine' && <p className="note">{t('Using a template creates a separate project in your workspace, and keeps the template in My templates.')}</p>}
+              {detail.place === 'catalog' && detail.bytes && <p className="note">{t('Downloads {0} MB from openmotion.studio.', { 0: (detail.bytes / 1024 / 1024).toFixed(1) })}</p>}
+            </>
+          }
+          onBack={() => (preview ? setPreview(null) : setOpened(null))}
+          onUse={() => void startFrom(detail)}
           onOpenFilm={(path) => void onAction(() => window.studio.openRecent(path))}
-          onShare={() => void shareTemplate(shown.folder)}
-          onUpdate={() => void updateFrom(shown.folder)}
+          onShare={() => void shareTemplate(detail.folder)}
+          onUpdate={() => void updateFrom(detail.folder)}
           onChanged={refresh}
         />
-      );
-    }
-    if (preview) {
-      return (
-        <section className="template-detail">
-          <button className="quiet template-back" onClick={() => setPreview(null)}>
-            <ArrowLeft size={14} />
-            {t('Back')}
-          </button>
-          <TemplatePlayer key={preview.id} example={preview} />
-          <div className="template-description">
-            <h1>{described(preview, chinese).name}</h1>
-            <p>{described(preview, chinese).summary}</p>
-            <p className="note">
-              {t('{0} seconds', { 0: preview.seconds ?? 0 })} · 16:9 · {t('No model required')}
-            </p>
-            {needsNote(preview) && <p className="note">{needsNote(preview)}</p>}
-            <p className="note">{t('Using a template creates a separate project in your workspace.')}</p>
-            {preview.place === 'catalog' && preview.bytes && <p className="note">{t('Downloads {0} MB from openmotion.studio.', { 0: (preview.bytes / 1024 / 1024).toFixed(1) })}</p>}
-            <button className="button primary" disabled={disabled || preview.tooNew} onClick={() => void startFrom(preview)}>
-              {t('Use this template')}
-              <ArrowRight size={16} />
-            </button>
-          </div>
-        </section>
       );
     }
     if (firstRun && page === 'home') {
