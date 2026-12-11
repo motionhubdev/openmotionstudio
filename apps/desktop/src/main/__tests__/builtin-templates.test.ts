@@ -95,6 +95,9 @@ it('has each template rendered from its current files, for Home to play', async 
     for (const file of await filesOf(root)) hash.update(`${file}\0`).update(await readFile(join(root, file))).update('\0');
     // Changed a template's files? Run `pnpm templates` to render it again.
     expect(manifest[template.id], template.id).toEqual({ seconds: template.seconds, files: hash.digest('hex') });
-    for (const kind of ['mp4', 'jpg']) expect((await stat(join(folder, `${template.id}.${kind}`))).size).toBeGreaterThan(0);
+    expect((await stat(join(folder, `${template.id}.mp4`))).size).toBeGreaterThan(0);
+    // Its poster frame is its cover, named in its template.json.
+    expect(template.cover, template.id).toBe('cover.jpg');
+    expect((await stat(join(builtinFolder(template.id), 'cover.jpg'))).size).toBeGreaterThan(0);
   }
 });

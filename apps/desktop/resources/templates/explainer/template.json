@@ -10,5 +10,6 @@
     "voice"
   ],
   "seconds": 20,
+  "cover": "cover.jpg",
   "leave": []
 }

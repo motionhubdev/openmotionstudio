@@ -30,6 +30,7 @@ import {
   VolumeX,
   Plug,
   Puzzle,
+  Layers,
 } from 'lucide-react';
 import { MAX_BRIEF } from '../../shared/api';
 import type { AgentKind, Agents, LibraryProject, Project, ProjectTask, Providers, TemplateEntry, WorkspaceSettings } from '../../shared/api';
@@ -49,11 +50,11 @@ type Page = 'home' | 'projects' | 'templates' | 'help';
 const SECTION_ICONS = { general: SlidersHorizontal, models: Cpu, agents: TerminalSquare, voices: Mic, mcp: Plug, plugins: Puzzle } as const;
 
 /**
- * Each template's film as the Studio's own export drew it, and its poster frame (scripts/render-templates.mjs, run by
- * `pnpm templates`); a test keeps them in step with the templates' sources.
+ * Each built-in template's film as the Studio's own export drew it (scripts/render-templates.mjs, run by `pnpm
+ * templates`); a test keeps them in step with the templates' sources. Its poster frame is its cover, in its folder.
  */
-const RENDERED = import.meta.glob('./templates/*.{mp4,jpg}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
-const rendered = (id: string, kind: 'mp4' | 'jpg'): string | undefined => RENDERED[`./templates/${id}.${kind}`];
+const RENDERED = import.meta.glob('./templates/*.mp4', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const rendered = (id: string): string | undefined => RENDERED[`./templates/${id}.mp4`];
 
 /** The moment a template's poster is taken, where its card's video rests (render-templates.mjs takes the same). */
 const POSTER_AT = 1.5;
@@ -68,8 +69,8 @@ const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').match
 const play = (video: HTMLVideoElement | null) => void video?.play().catch(() => undefined);
 
 /** A template's film and poster: bundled for a built-in one, on openmotion.studio for one in its catalog. */
-const previewOf = (template: TemplateEntry) => (template.place === 'catalog' ? template.preview : rendered(template.id, 'mp4'));
-const posterOf = (template: TemplateEntry) => (template.place === 'catalog' ? template.poster : rendered(template.id, 'jpg'));
+const previewOf = (template: TemplateEntry) => (template.place === 'catalog' ? template.preview : template.place === 'builtin' ? rendered(template.id) : undefined);
+const posterOf = (template: TemplateEntry) => (template.place === 'catalog' ? template.poster : template.coverImage);
 
 /** A template's name and summary in the interface's language: content of the template, never sent through t(). */
 const described = (template: TemplateEntry, chinese: boolean) => ({
@@ -202,10 +203,32 @@ function TemplateCard({ example, onOpen }: { example: TemplateEntry; onOpen(): v
       <strong>{name}</strong>
       <span className="note">{summary}</span>
       <small>
-        {example.place === 'catalog' ? 'openmotion.studio' : t('Built in')}
-        {example.seconds ? ` · ${t('{0} seconds', { 0: example.seconds })}` : ''}
+        <span className={`template-tag ${example.place}`}>{example.place === 'catalog' ? 'openmotion.studio' : t('Built in')}</span>
+        {example.seconds ? t('{0} seconds', { 0: example.seconds }) : null}
       </small>
     </button>
+  );
+}
+
+/** One of My templates as a card: its cover, its name and what it holds; it opens the template's page. */
+function MineCard({ template, films, disabled, onOpen, onNewFilm }: { template: TemplateEntry; films: number; disabled: boolean; onOpen(): void; onNewFilm(): void }) {
+  const { t, chinese } = usePreferences();
+  const { name } = described(template, chinese);
+  return (
+    <article className="home-template mine-template">
+      <button className="mine-open" onClick={onOpen}>
+        <div className="template-art">
+          {template.coverImage ? <img src={template.coverImage} alt="" decoding="async" /> : <span className="template-initials">{name.slice(0, 2).toUpperCase()}</span>}
+          {template.newer ? <span className="template-tag newer">{t('Version {0} is out', { 0: template.newer })}</span> : null}
+        </div>
+        <strong>{name}</strong>
+        <small>{t('Version {0} · films: {1} · lessons: {2}', { 0: template.version, 1: films, 2: template.lessons ?? 0 })}</small>
+      </button>
+      <button className="button primary mine-new" disabled={disabled || template.tooNew} onClick={onNewFilm}>
+        {t('New film')}
+        <ArrowRight size={15} />
+      </button>
+    </article>
   );
 }
 
@@ -615,10 +638,12 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   const builtin = entries.filter((template) => template.place === 'builtin');
   const mine = entries.filter((template) => template.place === 'mine');
   const [showTasks, setShowTasks] = useState(false);
+  /** The template library's tab: the person's templates, or those to discover; theirs first once they have some. */
+  const [libraryTab, setLibraryTab] = useState<'mine' | 'discover' | null>(null);
   /** The folder of the one of My templates shown on its own page. */
   const [opened, setOpened] = useState<string | null>(null);
-  /** The projects page shows only the films from this template (originKey), or those from none (''). */
-  const [fromFilter, setFromFilter] = useState('all');
+  /** Whether My projects groups its films by the template each came from. */
+  const [grouped, setGrouped] = useState(false);
   const prompt = useRef<HTMLTextAreaElement>(null);
   const search = useRef<HTMLInputElement>(null);
 
@@ -730,7 +755,6 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   const filmsFrom = (folder: string) => recent.filter((p) => p.origin?.folder === folder);
   const origins = [...new Map(recent.filter((p) => p.origin).map((p) => [originKey(p), originName(p)!])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const found = recent
-    .filter((p) => fromFilter === 'all' || originKey(p) === fromFilter)
     .filter((p) => p.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
     .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : sort === 'modified' ? b.modified - a.modified : 0));
   const card = (project: LibraryProject, featured = false) => (
@@ -804,41 +828,29 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     if (!mine.length && !always) return null;
     return (
       <section>
-        <div className="section-heading">
-          <div>
-            <h2>{t('My templates')}</h2>
-            <p className="note">{t('Each is a series: every film made from it starts from its method and the lessons the last ones left.')}</p>
+        {!always && (
+          <div className="section-heading">
+            <div>
+              <h2>{t('My templates')}</h2>
+              <p className="note">{t('Each is a series: every film made from it starts from its method and the lessons the last ones left.')}</p>
+            </div>
           </div>
-          {always && (
-            <button className="quiet" disabled={disabled} onClick={() => void importTemplate()}>
-              {t('Import a template…')}
-            </button>
-          )}
-        </div>
+        )}
         {mine.length ? (
-          <ul className="series-list">
-            {mine.map((template) => {
-              const note = needsNote(template);
-              return (
-                <li key={template.folder}>
-                  <button className="series-open" onClick={() => openTemplate(template.folder)}>
-                    <strong>{described(template, chinese).name}</strong>
-                    <span className="note">
-                      {t('Version {0} · films: {1} · lessons: {2}', { 0: template.version, 1: filmsFrom(template.folder).length, 2: template.lessons ?? 0 })}
-                      {template.newer ? ` · ${t('Version {0} is out', { 0: template.newer })}` : ''}
-                    </span>
-                    {note && <span className="note">{note}</span>}
-                  </button>
-                  <button className="button primary" disabled={disabled || template.tooNew} onClick={() => void onAction(() => window.studio.newFromTemplate({ folder: template.folder }))}>
-                    {t('New film')}
-                    <ArrowRight size={16} />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <div className="home-templates">
+            {mine.map((template) => (
+              <MineCard
+                key={template.folder}
+                template={template}
+                films={filmsFrom(template.folder).length}
+                disabled={disabled}
+                onOpen={() => openTemplate(template.folder)}
+                onNewFilm={() => void onAction(() => window.studio.newFromTemplate({ folder: template.folder }))}
+              />
+            ))}
+          </div>
         ) : (
-          <p className="note template-none">{t('None yet. Start a film from a template below; when it is done, carry what it taught back, and the template becomes yours here.')}</p>
+          <p className="note template-none">{t('None yet. Start a film from a template under Discover; when it is done, carry what it taught back, and the template becomes yours here.')}</p>
         )}
       </section>
     );
@@ -849,18 +861,50 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     setOpened(folder);
   }
 
-  /** How a template grows, said once at the top of the templates page. */
-  function cycle() {
-    const steps = ['Pick a template', 'Make a film from it', 'Carry back what it taught', 'The next film starts from there'];
+  /** The template library: the person's templates and those to discover, one at a time, switched like the theme is. */
+  function libraryTabs() {
+    const tab = libraryTab ?? (mine.length ? 'mine' : 'discover');
+    const tabs = [
+      ['mine', 'My templates', mine.length],
+      ['discover', 'Discover', builtin.length + (catalog?.entries.length ?? 0)],
+    ] as const;
     return (
-      <ol className="template-cycle" aria-label={t('How templates work')}>
-        {steps.map((step, index) => (
-          <li key={step}>
-            <span className="mono">{index + 1}</span>
-            {t(step)}
-          </li>
-        ))}
-      </ol>
+      <>
+        <div className="library-tabs">
+          <div className="segmented" role="tablist" aria-label={t('Templates')}>
+            {tabs.map(([id, label, count]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                onClick={() => setLibraryTab(id)}
+                onKeyDown={(event) => {
+                  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                  event.preventDefault();
+                  setLibraryTab(id === 'mine' ? 'discover' : 'mine');
+                }}
+              >
+                {t(label)}
+                <span className="count">{count}</span>
+              </button>
+            ))}
+          </div>
+          {tab === 'mine' && (
+            <button className="quiet" disabled={disabled} onClick={() => void importTemplate()}>
+              {t('Import a template…')}
+            </button>
+          )}
+        </div>
+        {tab === 'mine' ? (
+          <>
+            <p className="note library-note">{t('Each is a series: every film made from it starts from its method and the lessons the last ones left.')}</p>
+            {mineSection(true)}
+          </>
+        ) : (
+          discover()
+        )}
+      </>
     );
   }
 
@@ -894,12 +938,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     const listed = [...builtin, ...(catalog?.entries ?? [])];
     return (
       <section>
-        <div className="section-heading">
-          <div>
-            <h2>{t('Discover')}</h2>
-            <p className="note">{t('Templates to start from: built into the Studio, or reviewed on openmotion.studio. Using one creates a project; a downloaded one is kept in My templates.')}</p>
-          </div>
-        </div>
+        <p className="note library-note">{t('Templates to start from: built into the Studio, or reviewed on openmotion.studio. Using one creates a project; a downloaded one is kept in My templates.')}</p>
         <div className="home-templates">
           {listed.map((example) => (
             <TemplateCard key={`${example.place}:${example.id}`} example={example} onOpen={() => setPreview(example)} />
@@ -1051,9 +1090,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     return (
       <>
         <h1 className="home-title">{t(page === 'projects' ? 'My projects' : 'Templates')}</h1>
-        {page === 'templates' && cycle()}
-        {page === 'templates' && mineSection(true)}
-        {page === 'templates' && discover()}
+        {page === 'templates' && libraryTabs()}
         {page === 'projects' && (
           <>
             <div className="library-toolbar">
@@ -1070,12 +1107,9 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
                 <kbd aria-hidden="true">/</kbd>
               </label>
               {origins.length > 0 && (
-                <Select
-                  aria-label={t('Show projects from')}
-                  value={fromFilter}
-                  onValueChange={setFromFilter}
-                  options={[{ value: 'all', label: t('All projects') }, ...origins.map(([value, label]) => ({ value, label: t('From {0}', { 0: label }) }))]}
-                />
+                <button className="icon-button" aria-label={t('Group by template')} data-tip={t('Group by template')} aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
+                  <Layers size={17} />
+                </button>
               )}
               <Select
                 aria-label={t('Sort projects')}
@@ -1095,7 +1129,24 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
               </button>
             </div>
             {library.length ? (
-              <div className={`home-projects ${view}`}>{found.map((project) => card(project))}</div>
+              grouped && origins.length ? (
+                // A group a template, in the order its films were last opened; then the films from none.
+                [...origins.sort((a, b) => found.findIndex((p) => originKey(p) === a[0]) - found.findIndex((p) => originKey(p) === b[0])), ['', t('Not from a template')] as const].map(([key, label]) => {
+                  const films = found.filter((p) => originKey(p) === key);
+                  if (!films.length) return null;
+                  return (
+                    <section key={key || 'none'} className="project-group">
+                      <h2>
+                        {label}
+                        <span className="count">{films.length}</span>
+                      </h2>
+                      <div className={`home-projects ${view}`}>{films.map((project) => card(project))}</div>
+                    </section>
+                  );
+                })
+              ) : (
+                <div className={`home-projects ${view}`}>{found.map((project) => card(project))}</div>
+              )
             ) : (
               <p className="home-empty">{t('Projects you create or open appear here.')}</p>
             )}

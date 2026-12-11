@@ -13,7 +13,7 @@ import { dirname, join, normalize, posix, relative, sep } from 'node:path';
 import { LESSONS_MD, SERIES_MD } from './film/film';
 import { mediaImports } from './film/series';
 import { type PackedKind, packedFiles, tarOf, unpackedFiles } from './oms-file';
-import { STATE_DIR, createInWorkspace, originFile, projectAt, projectTemplate, requireEmpty } from './project';
+import { COVER, STATE_DIR, createInWorkspace, originFile, projectAt, projectTemplate, requireEmpty } from './project';
 import type { Project, ProjectOrigin, Template, TemplateFrom, TemplateOrigin, TemplateSource, TemplateStatus } from '../shared/api';
 
 export { LESSONS_MD, SERIES_MD, projectTemplate };
@@ -68,6 +68,7 @@ export function templateFrom(raw: Record<string, unknown>, folder: string, place
     ...(text(raw.minStudio) ? { minStudio: text(raw.minStudio) } : {}),
     needs: Array.isArray(raw.needs) ? raw.needs.filter((need): need is string => typeof need === 'string') : [],
     ...(typeof raw.seconds === 'number' ? { seconds: raw.seconds } : {}),
+    ...(raw.cover === COVER ? { cover: COVER } : {}),
     origin: { from, id: text(origin?.id) ?? id, version: Number(origin?.version) || version },
     updated: text(raw.updated) ?? '',
     history: Array.isArray(raw.history) ? (raw.history as Template['history']) : [],
@@ -273,6 +274,8 @@ export async function saveTemplate(
     const series = await readFile(join(dir, SERIES_MD), 'utf8').catch(() => seriesScaffold(name));
     await writeFile(join(partial, SERIES_MD), series);
     await cp(join(dir, LESSONS_MD), join(partial, LESSONS_MD)).catch(() => undefined);
+    // Its cover is the still the Studio keeps of the project's film, where it has one.
+    const covered = await cp(join(dir, STATE_DIR, COVER), join(partial, COVER)).then(() => true, () => false);
     const template: Template = {
       place: 'mine',
       folder: slug,
@@ -285,6 +288,7 @@ export async function saveTemplate(
       updated: today(),
       history: [{ version: 1, date: today(), project: projectName(dir), note: 'Saved as a template.' }],
       leave,
+      ...(covered ? { cover: COVER } : {}),
     };
     await writeTemplate(partial, template);
     await mkdir(library, { recursive: true });
@@ -372,7 +376,10 @@ export async function updateTemplate(dir: string, note: string, files: string[] 
   }
   if (lessons !== null) await writeFile(join(folder, LESSONS_MD), lessons);
   if (series !== null) await writeFile(join(folder, SERIES_MD), series);
-  const current = await readTemplate(folder, name, 'mine');
+  const before = await readTemplate(folder, name, 'mine');
+  // A template with no cover takes the still of the film carried back to it.
+  const covered = before.cover ? true : await cp(join(dir, STATE_DIR, COVER), join(folder, COVER)).then(() => true, () => false);
+  const current: Template = { ...before, ...(covered ? { cover: COVER } : {}) };
   const mine = current.origin.from === 'mine';
   const version = mine ? current.version + 1 : current.version;
   const updated: Template = {
@@ -451,6 +458,8 @@ export const OMT_EXTENSION = '.omt';
 /** Most bytes a .omt is, packed: one of openmotion.studio's static files. */
 export const OMT_MOST = 24 * 1024 * 1024;
 export const TEMPLATE_FILE: PackedKind = { name: 'template file', extension: OMT_EXTENSION, inside: 'template', most: 64 * 1024 * 1024, files: 2_000, requires: [TEMPLATE_JSON, SERIES_MD] };
+/** Most bytes a template's cover is. */
+const COVER_MOST = 2 * 1024 * 1024;
 /** An id a template travels under: lower case letters, digits and single hyphens. */
 const TRAVELLING_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -466,6 +475,9 @@ export async function packTemplate(folder: string): Promise<Buffer> {
     [TEMPLATE_JSON, Buffer.from(`${JSON.stringify({ ...kept, id, version: Number(kept.version) || 1 }, null, 2)}\n`)],
     [SERIES_MD, await readFile(join(folder, SERIES_MD))],
   ];
+  const cover = kept.cover === COVER ? await readFile(join(folder, COVER)).catch(() => null) : null;
+  if (cover) entries.push([COVER, cover]);
+  else delete kept.cover;
   const paths = await packedFiles(join(folder, 'files')).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return [];
     throw error;
@@ -493,6 +505,7 @@ export async function installTemplate(bytes: Buffer, from: 'catalog' | 'mine', l
 async function builtinFiles(id: string): Promise<Map<string, Buffer>> {
   const folder = builtinFolder(id);
   const files = new Map<string, Buffer>([[TEMPLATE_JSON, await readFile(join(folder, TEMPLATE_JSON))], [SERIES_MD, await readFile(join(folder, SERIES_MD))]]);
+  await readFile(join(folder, COVER)).then((cover) => files.set(COVER, cover), () => undefined);
   for (const path of await packedFiles(join(folder, 'files'))) files.set(`files/${path}`, await readFile(join(folder, 'files', path)));
   return files;
 }
@@ -512,8 +525,10 @@ export async function replacedByUpdate(folder: string, library = templateLibrary
 
 async function installFiles(files: Map<string, Buffer>, from: TemplateFrom, library: string, studio?: string): Promise<Template> {
   for (const path of files.keys()) {
-    if (path !== TEMPLATE_JSON && path !== SERIES_MD && !path.startsWith('files/')) throw new Error(`The template file holds ${path}, which is not a template's: only template.json, SERIES.md and files/.`);
+    if (path !== TEMPLATE_JSON && path !== SERIES_MD && path !== COVER && !path.startsWith('files/')) throw new Error(`The template file holds ${path}, which is not a template's: only template.json, SERIES.md, cover.jpg and files/.`);
   }
+  const cover = files.get(COVER);
+  if (cover && (cover.length > COVER_MOST || cover[0] !== 0xff || cover[1] !== 0xd8 || cover[2] !== 0xff)) throw new Error(`The template file's cover.jpg is not a JPEG of at most ${COVER_MOST / 1024 / 1024} MB.`);
   let raw: Record<string, unknown>;
   try {
     raw = JSON.parse(files.get(TEMPLATE_JSON)!.toString('utf8')) as Record<string, unknown>;
@@ -522,7 +537,10 @@ async function installFiles(files: Map<string, Buffer>, from: TemplateFrom, libr
   }
   if (typeof raw.id !== 'string' || !TRAVELLING_ID.test(raw.id)) throw new Error("The template file's template.json has no id of lower-case letters, digits and hyphens.");
   if (typeof raw.name !== 'string' || !raw.name.trim()) throw new Error("The template file's template.json has no name.");
-  const incoming = templateFrom(raw, raw.id, 'mine');
+  const parsed = templateFrom(raw, raw.id, 'mine');
+  // A cover named without the file goes; one there without being named is named.
+  const { cover: _named, ...uncovered } = parsed;
+  const incoming: Template = cover ? { ...uncovered, cover: COVER } : uncovered;
   if (studio && tooNew(incoming.minStudio, studio)) throw new Error(`“${incoming.name}” needs OpenMotionStudio ${incoming.minStudio} or later.`);
   const existing = from === 'mine' ? undefined : (await listTemplates(library)).find((t) => t.origin.from === from && t.origin.id === incoming.id);
   await mkdir(library, { recursive: true });

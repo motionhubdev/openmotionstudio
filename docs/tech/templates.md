@@ -11,12 +11,15 @@ given, how lessons go back, how a template travels as a `.omt`, and how openmoti
 A built-in template, `apps/desktop/resources/templates/<id>/`, read only:
 
 ```
-template.json   { id, name, name_zh, summary, summary_zh, version, minStudio, needs, seconds, leave }
+template.json   { id, name, name_zh, summary, summary_zh, version, minStudio, needs, seconds, cover, leave }
 SERIES.md       its method and checklist (the maker's)
+cover.jpg       its cover, named by `cover` (its film's poster frame, which `pnpm templates` takes)
 files/          film.tsx, parts/, media/ (a licence beside each face and track), as a project starts
 ```
 
-`pnpm templates` renders each from `files/`, and `manifest.json` in `src/renderer/src/templates/` holds the hash of its
+A template's cover is `cover.jpg` beside its `template.json`, a JPEG, and travels in its `.omt`. One saved from a
+project takes the project's `.oms/cover.jpg`; one carried back to that has none takes the film's. `pnpm templates`
+renders each from `files/`, and `manifest.json` in `src/renderer/src/templates/` holds the hash of its
 `files/`: `builtin-templates.test.ts` fails when they changed without being rendered again. A change to `SERIES.md`
 alone needs no new render.
 
@@ -51,11 +54,11 @@ built-in or catalog template the agent is told to leave `SERIES.md` as it is and
 ## `.omt`
 
 A gzipped ustar tar, packed the same way as a `.oms` (`tarOf` in `oms-file.ts`): `template.json` without `origin`,
-`history` and `updated`, then `SERIES.md`, then `files/` sorted. It never holds `LESSONS.md`. It is at most 24 MiB
+`history` and `updated`, then `SERIES.md`, then `cover.jpg` where it has one, then `files/` sorted. It never holds `LESSONS.md`. It is at most 24 MiB
 packed (`packTemplate` names the largest files when it is over), and at most 64 MiB and 2,000 files unpacked.
 
 `installTemplate(bytes, from)` reads it as a film file is read (`unpackedFiles` with `TEMPLATE_FILE`'s bounds: plain
-relative paths, regular files) and refuses anything but `template.json`, `SERIES.md` and `files/`, an id that is not
+relative paths, regular files) and refuses anything but `template.json`, `SERIES.md`, `cover.jpg` (a JPEG of at most 2 MiB) and `files/`, an id that is not
 lower case letters, digits and hyphens, or a `minStudio` above the Studio's. It writes to a hidden folder and renames
 it into place, so a refusal leaves nothing. An import is always a new template of the person's own. A catalog or
 built-in update replaces the template of the same origin, keeping its `LESSONS.md` and history.

@@ -1127,7 +1127,7 @@ button.status:hover {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 16px;
 }
 .library-card {
@@ -7104,60 +7104,8 @@ input.switch:disabled {
   gap: 4px;
   min-width: 0;
 }
-/* A row of My templates opens its page; the row's own button starts a film. */
-.series-open {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  flex: 1;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.series-open:hover strong {
-  color: var(--cobalt);
-}
 .template-none {
   margin: 0 0 28px;
-}
-
-/* How a template grows, in four steps across the top of the templates page. */
-.template-cycle {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.template-cycle li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-panel);
-  color: var(--text2);
-  font-size: 13px;
-}
-.template-cycle .mono {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--s2);
-  color: var(--text);
-  font-size: 12px;
-}
-@media (max-width: 860px) {
-  .template-cycle {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 .project-from {
@@ -7277,8 +7225,13 @@ input.switch:disabled {
 }
 .home-templates {
   display: grid;
-  grid-template-columns: repeat(3,minmax(0,1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 18px;
+}
+
+/* Projects in a grid lose a column at a time as the window narrows, never jumping to one. */
+.home-projects.grid {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
 }
 
 .home-project {
@@ -7452,6 +7405,131 @@ input.switch:disabled {
 
 .home-template > small {
   color: var(--muted);
+}
+
+/* The template library's two tabs, one segmented switch as Settings' choices are. */
+.library-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-button);
+  background: var(--s2);
+}
+.segmented [role='tab'] {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 14px;
+  border: none;
+  border-radius: var(--r-control);
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+}
+.segmented [role='tab']:hover {
+  color: var(--text);
+}
+.segmented [role='tab'][aria-selected='true'] {
+  background: var(--sheet);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}
+.segmented .count,
+.project-group .count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.library-note {
+  margin: 14px 0 18px;
+}
+
+/* Where a template is from, a pill before its length. */
+.home-template > small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.template-tag {
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--s2);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+.template-tag.catalog {
+  border-color: transparent;
+  background: var(--cobalt);
+  color: var(--on-cobalt);
+}
+/* A newer version of one of My templates, on its cover's corner. */
+.template-tag.newer {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* One of My templates: its cover opens its page; New film starts the next film from it. */
+.mine-template {
+  padding-bottom: 16px;
+}
+.mine-open {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+.mine-open > strong,
+.mine-open > small {
+  margin: 0 16px;
+}
+.mine-open > small {
+  color: var(--muted);
+}
+.mine-open img,
+.template-initials {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--stage);
+  color: var(--on-stage-muted);
+  font-size: 28px;
+  font-weight: 600;
+}
+.mine-new {
+  align-self: flex-start;
+  margin: 4px 16px 0;
+}
+
+/* My projects grouped by template: a heading with its count over each group's grid. */
+.project-group h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 12px;
 }
 
 /* A template card's picture is its film's poster frame; it plays while the card is hovered or focused. */
@@ -7687,17 +7765,7 @@ input.switch:disabled {
   }
 }
 
-@media (min-width: 1500px) {
-  .home-projects {
-    grid-template-columns: repeat(4,minmax(0,1fr));
-  }
-}
-
 @media (max-width: 1050px) {
-  .home-projects,
-  .home-templates {
-    grid-template-columns: repeat(2,minmax(0,1fr));
-  }
   .studio-home {
     grid-template-columns: 160px minmax(0,1fr);
   }
@@ -7712,10 +7780,6 @@ input.switch:disabled {
   }
   .home-content {
     padding: 20px 14px;
-  }
-  .home-projects,
-  .home-templates {
-    grid-template-columns: 1fr;
   }
   .home-header {
     padding: 0 12px;

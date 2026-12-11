@@ -769,6 +769,8 @@ export interface Template {
   needs: string[];
   /** A built-in template's film, in seconds. */
   seconds?: number;
+  /** Its cover, a JPEG beside its template.json: always `cover.jpg` where it has one. */
+  cover?: 'cover.jpg';
   origin: TemplateOrigin;
   /** YYYY-MM-DD; empty for a built-in template. */
   updated: string;
@@ -791,6 +793,8 @@ export interface TemplateEntry extends Omit<Template, 'place'> {
   newer?: number;
   /** For one in My templates: how many lessons (`## ` sections) its LESSONS.md holds. */
   lessons?: number;
+  /** Its cover, built in or in My templates, as a JPEG data URL. */
+  coverImage?: string;
   /** For one on the catalog: its poster and preview on openmotion.studio, and the size of its download. */
   poster?: string;
   preview?: string;

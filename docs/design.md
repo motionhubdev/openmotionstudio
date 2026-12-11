@@ -208,24 +208,26 @@ shortcuts) and the content.
   Then Continue creating: the project opened last as a large card (its cover beside its name and **Continue
   editing**), the next four in a row, then My templates (when the person has any) and Start from a template.
 - **My projects** is every project in the library with search (`/` goes to it), a sort (recently opened, recently modified, name), and a
-  grid or a list, and, once any project came from a template, a filter by the template it came from. A card is the project's cover (a still of its film from `.oms/cover.jpg`, drawn whole
+  grid or a list, and, once any project came from a template, Group by template: a heading per template (and one for
+  films from none) over its own grid. The grid loses a column at a time as the window narrows. A card is the project's cover (a still of its film from `.oms/cover.jpg`, drawn whole
   on the stage's dark, so a portrait or square film is not cropped; else its initials), its name, when it was last opened and, for one made from a template, From that template. A task over it is a badge: a ring filling with its progress (turning
   while it has none) and Working, or a pulsing cobalt dot and Needs you; a running task with progress also draws a
   line along the cover's foot. Home's task line takes the same cobalt dot while anything needs the person. Its ⋯ menu opens it in an editor
   window, shows its folder, or removes it from the list, saying that the files stay. A project whose folder is gone
   stays in the list, marked, with Locate project folder.
-- **The templates page** opens with how a template grows, in four steps (pick a template, make a film from it, carry
-  back what it taught, the next film starts from there). Then **My templates**, a row each: the name, its version and
-  how many films and lessons it has, and **New film**; with none, a line saying how one becomes the person's. A row
-  opens the template's own page: its method (`SERIES.md`, editable only in a template of the person's own) and its
-  lessons (`LESSONS.md`, editable) side by side, the films made from it, its versions, and New film, Share and
-  Update. Then **Discover**: the built-in templates and openmotion.studio's as one set of cards, each saying where it
-  is from.
+- **The template library** (模板库 in Chinese) is two tabs on a segmented switch, as Settings' choices are: **My
+  templates** (first once the person has any) and **Discover**, each with its count. Both are grids of cards that lose a
+  column at a time. One of My templates is its cover, its name, its version and how many films and lessons it has, and
+  **New film**; with none, a line saying how one becomes the person's; beside the tabs, Import a template. A card opens
+  the template's own page: its method (`SERIES.md`, editable only in a template of the person's own) and its lessons
+  (`LESSONS.md`, editable) side by side, the films made from it, its versions, and New film, Share and Update.
+  Discover's cards are the built-in templates and openmotion.studio's, each tagged on its picture's corner: Built in
+  on the sheet, openmotion.studio in cobalt.
 - **In the editor**, a film made from a template has a chip beside its name: the template's name and version, a cobalt
   dot when the film has lessons the template lacks. It opens to what the film started from, **Carry back what this
   film taught**, and, for a template not the person's own, **Save as a template of my own**. A film from no template
   saves one from the export menu.
-- **Template cards** show the film's poster frame, played from its start while the card is hovered or focused
+- **Template cards** show the template's cover (`cover.jpg` in its folder, its film's poster frame), played from its start while the card is hovered or focused
   (not with reduced motion). The picture is the template's film as the Studio's own export drew it, never a redrawing; a template carries
   its face (Inter) and every file it plays in its own folder, so the copy looks as its video did. One opened plays on the stage as the editor's does (on ink, play, its sound, on at first and switched off and on beside play, a seek, `mm:ss.cc`); a card's film is always silent
   beside its description and **Use this template**, which copies it into a fresh workspace project; repeated names

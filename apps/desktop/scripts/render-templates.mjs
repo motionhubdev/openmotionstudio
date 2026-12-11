@@ -103,8 +103,8 @@ for (const id of Object.keys(manifest)) {
   const full = join(temp, `${id}.mp4`);
   run(['-i', full, '-sn', '-vf', 'scale=960:-2', '-c:v', 'libx264', '-preset', 'slow', '-crf', '26',
     '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', join(out, `${id}.mp4`)]);
-  run(['-ss', String(POSTER_AT), '-i', full, '-frames:v', '1', '-vf', 'scale=960:-2', '-q:v', '3', join(out, `${id}.jpg`)]);
-  console.log(`Kept ${id}.mp4 and ${id}.jpg`);
+  run(['-ss', String(POSTER_AT), '-i', full, '-frames:v', '1', '-vf', 'scale=960:-2', '-q:v', '3', join(desktop, 'resources', 'templates', id, 'cover.jpg')]);
+  console.log(`Kept ${id}.mp4, and its cover.jpg in its folder`);
 }
 await writeFile(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 await rm(temp, { recursive: true, force: true });

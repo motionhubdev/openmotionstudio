@@ -222,3 +222,18 @@ it("shows a template's method and lessons, and writes only what is the person's"
   await expect(writeTemplateText({ folder: 'kinetic' }, 'SERIES.md', 'mine now', library)).rejects.toThrow("its maker's");
   expect((await templateTexts({ from: 'builtin', id: 'kinetic' }, library)).series).toBe(await readFile(join(builtinFolder('kinetic'), 'SERIES.md'), 'utf8'));
 });
+
+it("covers a template with its film's still, and carries the cover in a .omt, a JPEG only", async () => {
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  await writeFile(join(episode, '.oms', 'cover.jpg'), jpeg);
+  const { template } = await saveTemplate(episode, 'Covered', '', library);
+  expect(template.cover).toBe('cover.jpg');
+  expect(await readFile(join(library, 'covered', 'cover.jpg'))).toEqual(jpeg);
+  const packed = await packTemplate(join(library, 'covered'));
+  expect((await unpackedFiles(packed, TEMPLATE_FILE)).get('cover.jpg')).toEqual(jpeg);
+  expect((await installTemplate(packed, 'mine', join(root, 'elsewhere'))).cover).toBe('cover.jpg');
+  const json = Buffer.from(JSON.stringify({ id: 'show', name: 'Show', version: 1, cover: 'cover.jpg' }));
+  await expect(installTemplate(tarOf([['template.json', json], ['SERIES.md', Buffer.from('# Show')], ['cover.jpg', Buffer.from('<svg/>')]]), 'mine', library)).rejects.toThrow('not a JPEG');
+  // Named without the file, it is not claimed.
+  expect((await installTemplate(tarOf([['template.json', json], ['SERIES.md', Buffer.from('# Show')]]), 'mine', library)).cover).toBeUndefined();
+});

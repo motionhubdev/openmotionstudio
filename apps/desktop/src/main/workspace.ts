@@ -63,7 +63,7 @@ import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset 
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { confirmReminder } from './film/reminders';
-import { LESSONS_MD, OMT_EXTENSION, OMT_MOST, SERIES_MD, builtinTemplates, checkUpdate, installTemplate, listTemplates, packTemplate, projectTemplate, replacedByUpdate, saveTemplate, templateChanges, templateLibrary, templateSource, templateTexts, writeTemplateText, tooNew, updateFromBuiltin, updateTemplate } from './templates';
+import { builtinFolder, LESSONS_MD, OMT_EXTENSION, OMT_MOST, SERIES_MD, builtinTemplates, checkUpdate, installTemplate, listTemplates, packTemplate, projectTemplate, replacedByUpdate, saveTemplate, templateChanges, templateLibrary, templateSource, templateTexts, writeTemplateText, tooNew, updateFromBuiltin, updateTemplate } from './templates';
 import { catalogListing, downloadTemplate, knownCatalog, templateCatalog } from './template-catalog';
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
@@ -706,13 +706,17 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       [...builtin, ...mine].map(async (template) => {
         const { origin } = template;
         const newer = template.place !== 'mine' ? undefined : origin.from === 'builtin' ? shipped.get(origin.id) : origin.from === 'catalog' ? listed.get(origin.id) : undefined;
-        const lessons = template.place === 'mine' ? (await readFile(join(templateLibrary(), template.folder, LESSONS_MD), 'utf8').catch(() => '')).match(/^## /gm)?.length ?? 0 : undefined;
+        const at = join(templateLibrary(), template.folder);
+        const lessons = template.place === 'mine' ? (await readFile(join(at, LESSONS_MD), 'utf8').catch(() => '')).match(/^## /gm)?.length ?? 0 : undefined;
+        // Its cover, read from its folder: built in or in My templates.
+        const coverImage = template.cover ? await readFile(join(template.place === 'mine' ? at : builtinFolder(template.id), template.cover)).then((bytes) => `data:image/jpeg;base64,${bytes.toString('base64')}`, () => undefined) : undefined;
         return {
           ...template,
           missing: await missingNeeds(template.needs),
           tooNew: tooNew(template.minStudio, app.getVersion()),
           ...(newer && newer > origin.version ? { newer } : {}),
           ...(lessons !== undefined ? { lessons } : {}),
+          ...(coverImage ? { coverImage } : {}),
         };
       }),
     );
