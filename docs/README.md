@@ -12,6 +12,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 
 - [The creator’s workflow](tech/creator-workflow.md) — examples, structure, references, recovery, assets and checks.
 - [Sound, narration and captions](tech/sound-and-captions.md) — plan: music and effects in and out, captions from lines, a narration per line that times them.
+- [Your own voice](tech/your-own-voice.md) — plan: a narration recorded line by line in the Studio, a take imported, a voice cloned by the person at their own provider, and the clone filling lines a recording lacks.
 - [Remaking a reference](tech/reference-remake.md) — a reference video studied by the agent, its look as a project motion and its shots in `shots.md`, compared beside the film; three slices.
 - [The assistant panel](tech/assistant-panel.md) — how it was rebuilt in five slices: turns' tokens and time, turns as blocks, the coding agents' settings, the composer, questions and errors.
 
