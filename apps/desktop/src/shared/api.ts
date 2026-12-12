@@ -695,6 +695,8 @@ export interface Approval {
   choices?: ApprovalAnswer[];
   /** What an answer's button says, where not its usual words: a Blender scene's card offers a new scene as `session`. */
   labels?: Partial<Record<ApprovalAnswer, string>>;
+  /** A rule written into a playbook's House rules once answered `once`, which the card offers to take back (undoRule). */
+  undo?: { folder: string; rule: string };
 }
 
 /** The person's answer to an approval: this once, for the rest of the session, or not. */
@@ -895,11 +897,9 @@ export interface PlaybookTexts {
 /** Where a playbook's new cover comes from: its example's frame at `at` seconds, a film's cover, or a picture the person picks. */
 export type CoverSource = { at: number } | { film: string } | 'file';
 
-/** What carrying an episode back would write, for the open project's playbook. */
+/** The open project's playbook, as it is now. */
 export interface PlaybookStatus {
   playbook: Playbook;
-  /** The film's files that are new or differ from the playbook's. */
-  files: string[];
 }
 
 /**
@@ -1057,7 +1057,7 @@ export interface StudioApi {
   playbooks(): Promise<PlaybookEntry[]>;
   /** Makes a new project from a playbook in the workspace and opens it. */
   newFromPlaybook(source: PlaybookSource): Promise<Project | null>;
-  /** The playbook the open project was made from, if any, with what carrying it back would write. */
+  /** The playbook the open project was made from, if any. */
   playbookStatus(): Promise<PlaybookStatus | null>;
   /** Saves the open project as a new playbook of the person's own, named for it. */
   /** The playbook saved, and the media its code names that it does not keep: what a new episode replaces first. */
@@ -1079,10 +1079,11 @@ export interface StudioApi {
   playbookExample(source: PlaybookSource, film?: string): Promise<PlaybookExample>;
   /** Sets the cover of one of My playbooks; null when the person did not pick a picture. Home only. */
   setPlaybookCover(folder: string, from: CoverSource): Promise<Playbook | null>;
-  /** What carrying film `path` (a project in the library) back to its playbook would write. Home only. */
-  filmChanges(path: string): Promise<PlaybookStatus | null>;
-  /** Carries film `path` back to its playbook: its lessons and chapters, `files`, and its cover when `cover`. Home only. */
-  carryFilmBack(path: string, files: string[], cover: boolean): Promise<Playbook>;
+  /**
+   * Takes back a rule an agent added to the House rules of one of My playbooks (an approval's `undo`): removes that line
+   * if it is still there. Whether it was.
+   */
+  undoRule(folder: string, rule: string): Promise<boolean>;
   /** Writes a chapter of the PLAYBOOK.md of one of My playbooks that is the person's: House rules, or any of their own playbook. */
   writePlaybookMdChapter(folder: string, heading: string, text: string): Promise<PlaybookTexts>;
   /** Promotes or dismisses a new lesson in the PLAYBOOK.md of one of My playbooks. */
@@ -1336,8 +1337,7 @@ export const CHANNELS = {
   updatePlaybookFrom: 'playbooks:update-from',
   playbookExample: 'playbooks:example',
   setPlaybookCover: 'playbooks:set-cover',
-  filmChanges: 'playbooks:film-changes',
-  carryFilmBack: 'playbooks:carry-film-back',
+  undoRule: 'playbooks:undo-rule',
   projectAssets: 'assets:list',
   importAssets: 'assets:import',
   references: 'references:list',

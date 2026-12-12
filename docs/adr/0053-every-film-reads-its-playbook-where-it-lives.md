@@ -1,6 +1,6 @@
 # 53. Every film reads its playbook where it lives
 
-> **Status:** Accepted · **Date:** 2026-12-12
+> **Status:** Superseded by [0054](0054-a-playbook-changes-at-the-moment-a-version-a-day.md) for carrying a film back · **Date:** 2026-12-12
 
 Where a film made from a playbook reads it, what its agent is given of it and when, and what goes back from a film. It
 supersedes the copy of the playbook in every project and the carrying back of its chapters and lessons in

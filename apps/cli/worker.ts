@@ -80,7 +80,8 @@ export { confirmReminder } from '../desktop/src/main/film/reminders';
 import { builtinPlaybooksAt } from '../desktop/src/main/playbooks';
 // The built-in playbooks, as oms's package carries them (build-cli.mjs).
 builtinPlaybooksAt(join(__dirname, 'resources', 'playbooks'));
-export { OMP_MOST, builtinFolder, builtinPlaybooks, installPlaybook, listPlaybooks, namedSource, newFromPlaybook, packPlaybook, savePlaybook, playbookChanges, playbookLibrary, updatePlaybook } from '../desktop/src/main/playbooks';
+export { ruleBullet } from '../desktop/src/main/playbook-md';
+export { OMP_MOST, addPlaybookRule, builtinFolder, builtinPlaybooks, filmPlaybook, installPlaybook, listPlaybooks, namedSource, newFromPlaybook, packPlaybook, savePlaybook, playbookLibrary } from '../desktop/src/main/playbooks';
 
 /** The film's review: build errors, its scenes and layers, a draw of its start, each scene's middle and its end, and its sounds. */
 export async function check(dir: string, scratch: string): Promise<FilmReview> {

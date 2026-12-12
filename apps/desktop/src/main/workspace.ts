@@ -66,7 +66,7 @@ import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset 
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { confirmReminder } from './film/reminders';
-import { type EarlierFilm, builtinFolder, completeFilm, decidePlaybookLesson, earlierFilms, exampleSource, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, writePlaybookChapter, writePlaybookCover, OMP_EXTENSION, OMP_MOST, builtinPlaybooks, checkUpdate, installPlaybook, listPlaybooks, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, playbookChanges, playbookLibrary, playbookSource, playbookTexts, tooNew, updateFromBuiltin, updatePlaybook } from './playbooks';
+import { type EarlierFilm, builtinFolder, completeFilm, decidePlaybookLesson, earlierFilms, exampleSource, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, writePlaybookChapter, writePlaybookCover, OMP_EXTENSION, OMP_MOST, builtinPlaybooks, installPlaybook, listPlaybooks, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, playbookLibrary, playbookSource, playbookTexts, tooNew, updateFromBuiltin, coverFromFilm, playbookStatus, playbookWriters, undoPlaybookRule } from './playbooks';
 import { catalogListing, downloadPlaybook, knownCatalog, playbookCatalog } from './playbook-catalog';
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
@@ -805,30 +805,6 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     return { entries: listed, ...(error ? { error } : {}) };
   }
 
-  /**
-   * Puts an update of the project's playbook to the person on a card, and makes it once they approve: `files` carried
-   * back (playbooks.ts updatePlaybook).
-   */
-  async function proposePlaybookUpdate(dir: string, note: string, files: string[], ask: (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>): Promise<string> {
-    const changes = await playbookChanges(dir);
-    if (!changes) return 'This project was not made from a playbook: the person can save it as one from the menu beside Export, or with oms playbook save.';
-    // Checked before the person is asked: a yes is never followed by a refusal.
-    await checkUpdate(dir, note, files);
-    const t = await studioTranslator();
-    const mine = changes.playbook.origin.from === 'mine';
-    const answer = await ask({
-      title: mine
-        ? t('Update the playbook “{0}” to version {1}?', { 0: changes.playbook.name, 1: changes.playbook.version + 1 })
-        : t('Carry this film back to the playbook “{0}”?', { 0: changes.playbook.name }),
-      detail: files.join('\n'),
-      reason: note,
-      choices: ['once', 'deny'],
-    });
-    if (answer === 'deny') return 'The person declined: the playbook is unchanged. Ask what they would carry back instead, if anything.';
-    const updated = await updatePlaybook(dir, note, files);
-    return `The playbook "${updated.name}" (version ${updated.version}) now has ${files.join(', ')} from this film. The next film made from it starts from them.`;
-  }
-
   function asker(emit: (event: AgentEvent) => void, signal: AbortSignal) {
     return (asked: Omit<Approval, 'id'>) =>
       new Promise<ApprovalAnswer>((done) => {
@@ -1165,7 +1141,6 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       // The render job tools only with MCP for Blender's code tool on; the playbook's only for a film of one here.
       (name !== 'save_media' || !!tools.saveMedia) &&
       (!RENDER_TOOLS.includes(name) || !!tools.render) &&
-      (name !== 'update_playbook' || !!tools.updatePlaybook) &&
       (!PLAYBOOK_TOOLS.includes(name) || !!state.playbook?.given) &&
       (!BROWSE_TOOLS.includes(name) || !!tools.browser);
     state.session.open({
@@ -1278,11 +1253,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           // A link no server gave is fetched only once the person says yes, through the turn running when it comes.
           saveMedia: async (input) => saveLink({ dir, links: state.mcpLinks, ask: state.ask, emit: state.emit }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() }),
           render: state.renders,
-          // Asked through the turn running when it comes; with none running, it is not done.
-          updatePlaybook: (note, files) => {
-            if (!state.ask) throw new Error('No turn is running, so the person cannot be asked.');
-            return proposePlaybookUpdate(dir, note, files, state.ask);
-          },
+          // Asked through the turn running when it comes; with none running, a card's change is not made.
+          ...playbookWriters(dir, () => state.ask, studioTranslator),
         },
         app.getVersion(),
         // A relayed call asks the person through the turn running when it comes; with none running, it is not let run.
@@ -1494,7 +1466,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     });
 
     handle(CHANNELS.playbooks, () => playbookEntries());
-    handle(CHANNELS.playbookStatus, () => playbookChanges(requireOpen().project.path));
+    handle(CHANNELS.playbookStatus, () => playbookStatus(requireOpen().project.path));
     handle(CHANNELS.savePlaybook, async () => {
       const state = requireOpen();
       // A playbook carries its cover: the film's still, taken now if the Studio has none yet.
@@ -1502,10 +1474,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const { playbook, unmet } = await savePlaybook(state.project.path, state.project.name);
       return { playbook, unmet };
     });
-    handle(CHANNELS.coverPlaybook, () => {
-      const state = requireOpen();
-      return updatePlaybook(state.project.path, `The cover of ${state.project.name}.`, [], playbookLibrary(), true);
-    });
+    handle(CHANNELS.coverPlaybook, () => coverFromFilm(requireOpen().project.path));
 
     // A playbook from anywhere but the Studio and openmotion.studio is the person's decision, made knowing it directs the
     // agent (ADR 0048): asked before a byte of it reaches the disk.
@@ -1658,12 +1627,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         await rm(profile, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
       }
     });
-    handle(CHANNELS.filmChanges, async (_event, path: unknown) => playbookChanges(await libraryFilm(path)));
-    handle(CHANNELS.carryFilmBack, async (_event, path: unknown, files: unknown, cover: unknown) => {
-      const dir = await libraryFilm(path);
-      if (!Array.isArray(files) || files.some((file) => typeof file !== 'string')) throw new Error('Name the files to carry back.');
-      return updatePlaybook(dir, `Files from ${projectAt(dir).name}.`, files as string[], playbookLibrary(), cover === true);
-    });
+    handle(CHANNELS.undoRule, (_event, folder: unknown, rule: unknown) => undoPlaybookRule(folder, rule));
 
     // Only the person confirms a reminder: the agent has no tool for it.
     handle(CHANNELS.confirmReminder, (_event, id: unknown) => {
@@ -2070,7 +2034,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           const turn: BrowseTurn = { dir, ask, signal: controller.signal, allowed: state.browseAllowed, record: (run) => recordAround(dir, history, run) };
           tools.browser = { run: (name, input) => browserOf(state).run(turn, name, input) };
         }
-        if (await projectPlaybook(dir)) tools.updatePlaybook = (note, files) => proposePlaybookUpdate(dir, note, files, ask);
+        Object.assign(tools, playbookWriters(dir, () => ask, studioTranslator));
         // Any file the film uses comes in through save_media: a link no server gave only once the person says yes.
         tools.saveMedia = async (input) => saveLink({ dir, links: state.mcpLinks, ask, emit: show }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() });
         if (relayed?.offered.length) {

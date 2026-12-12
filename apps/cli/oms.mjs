@@ -3,12 +3,12 @@ import { constants, existsSync } from 'node:fs';
 import { cp, copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | playbook list | playbook new <playbook> <folder> | playbook save <folder> --name <name> [--description <text>] [--leave <folder,…>] | playbook update <folder> --note <text> --files <a,b> | playbook pack <playbook|folder> [--out <file.omp>] | playbook import <file.omp> --yes | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
+const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | playbook list | playbook new <playbook> <folder> | playbook save <folder> --name <name> [--description <text>] [--leave <folder,…>] | playbook rule <folder> --rule <text> [--because <text>] | playbook pack <playbook|folder> [--out <file.omp>] | playbook import <file.omp> --yes | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
 
 /** `oms motion search <words…> [--json]` and `oms motion use <@scope/slug> <folder>`: motions from motionhub, on demand. */
 async function motion(args) {
@@ -159,13 +159,13 @@ async function voice(args) {
 }
 
 /**
- * `oms playbook list | new <playbook> <folder> | save <folder> --name <name> | update <folder> --note <text> --files a,b |
+ * `oms playbook list | new <playbook> <folder> | save <folder> --name <name> | rule <folder> --rule <text> |
  * pack <playbook> [--out <file.omp>] | import <file.omp> --yes`:
- * playbooks (ADR 0047, 0050, 0053), built in or in My playbooks (~/.oms/playbooks), each film started from its files
+ * playbooks (ADR 0047, 0050, 0053, 0054), built in or in My playbooks (~/.oms/playbooks), each film started from its files
  * and reading its PLAYBOOK.md where it lives in My playbooks: its method and the person's House rules.
  */
 async function playbook(args) {
-  const { values, positionals } = parseArgs({ args, options: { name: { type: 'string' }, description: { type: 'string' }, note: { type: 'string' }, files: { type: 'string' }, leave: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean' } }, allowPositionals: true });
+  const { values, positionals } = parseArgs({ args, options: { name: { type: 'string' }, description: { type: 'string' }, leave: { type: 'string' }, rule: { type: 'string' }, because: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean' } }, allowPositionals: true });
   const [action, ...rest] = positionals;
   const worker = createRequire(import.meta.url)(join(root, 'dist/worker.cjs'));
   if (action === 'list' && !rest.length) {
@@ -194,6 +194,16 @@ async function playbook(args) {
     if (unmet.length) console.error(`Its code names media the playbook does not keep, which a new film replaces first (its agent is told): ${unmet.join(', ')}.`);
     return console.error(`Saved the playbook "${saved.name}". Its method is written in ${join(worker.playbookLibrary(), saved.folder, 'PLAYBOOK.md')}, or on its page in the Studio.`);
   }
+  if (action === 'rule' && rest.length === 1 && values.rule) {
+    // A rule for every later film, which the person said yes to in the conversation: written at once (ADR 0054).
+    const film = await worker.filmPlaybook(resolve(rest[0]));
+    if (!film) throw new Error(`${rest[0]} was not made from a playbook.`);
+    if (!film.folder) throw new Error(`The playbook "${film.origin.name ?? film.origin.id}" is not in My playbooks on this computer.`);
+    const bullet = worker.ruleBullet(values.rule, values.because ?? '');
+    await worker.addPlaybookRule(film.folder, bullet, basename(resolve(rest[0])));
+    console.log(bullet);
+    return console.error(`The House rules of "${film.playbook.name}" have the rule: every later film follows it.`);
+  }
   if (action === 'pack' && rest.length === 1) {
     // A playbook's folder by its path, else one of My playbooks or a built-in one by its name.
     let folder = resolve(rest[0]);
@@ -218,11 +228,6 @@ async function playbook(args) {
     const installed = await worker.installPlaybook(await readFile(resolve(rest[0])), 'mine');
     console.log(installed.folder);
     return console.error(`Imported "${installed.name}" into My playbooks: oms playbook new ${installed.folder} <folder> starts a film from it.`);
-  }
-  if (action === 'update' && rest.length === 1 && values.note) {
-    const files = values.files ? values.files.split(',').map((f) => f.trim()).filter(Boolean) : [];
-    const updated = await worker.updatePlaybook(resolve(rest[0]), values.note, files);
-    return console.log(`${updated.name} (version ${updated.version}) now has this film's ${files.join(', ')}.`);
   }
   throw new Error(usage);
 }

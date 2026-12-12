@@ -382,7 +382,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   const [shortcuts, setShortcuts] = useState(false);
   /** Whether the menu of other ways to export is open. */
   const [menu, setMenu] = useState(false);
-  /** The playbook the project was made from and what this film would carry back to it; undefined until read, null for none. */
+  /** The playbook the project was made from, as it is now; undefined until read, null for none. */
   const [series, setSeries] = useState<Awaited<ReturnType<typeof window.studio.playbookStatus>> | undefined>(undefined);
   /** Whether the playbook chip's menu is open. */
   const [playbookMenu, setPlaybookMenu] = useState(false);

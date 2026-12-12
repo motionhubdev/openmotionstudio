@@ -366,7 +366,9 @@ their notes, each promoted into a rule or dismissed there; a project records whe
 `.oms/playbook.json` and keeps no copy of `PLAYBOOK.md`. Every agent is given the playbook from My playbooks when its
 session starts, before its `AGENTS.md` (`film.ts`, `playbookSection`, `skillWithProject`), and each change since with
 the person's next message; it reads the playbook and earlier films with `read_playbook`, starts from an earlier film
-with `start_from_film`, and its `update_playbook` carries files back once the person approves its card. A film's playbook is always one in My playbooks: a
+with `start_from_film`, makes a correction for every film a House rule with `add_rule` and changes another chapter
+with `propose_change`, each written at once on the person's card, and keeps what it learned for the person with
+`add_lesson`. Every change goes through one writer with a lock, and a playbook keeps a version a day (ADR 0054). A film's playbook is always one in My playbooks: a
 built-in one is copied there for its first film, and a project imported or opened that names one from elsewhere has it
 taken in, or dropped where it is nowhere. Home's playbooks page lists My playbooks, each with a page of its own (method, films, versions, files),
 and under Discover the built-in ones and the catalog's; My projects says which playbook each film came from, and the

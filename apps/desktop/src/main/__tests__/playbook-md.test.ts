@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { chapterOf, chaptersSince, changedChapters, decideLesson, playbookMdIn, playbookMdPage, playbookMdShare, makerUpdated, parsePlaybookMd, withoutLessons, writeChapter, writtenPlaybookMd } from '../playbook-md';
+import { addLesson, addRule, chapterBody, chapterTextProblem, lineChanges, removeRule, ruleBullet, chapterOf, chaptersSince, changedChapters, decideLesson, playbookMdIn, playbookMdPage, playbookMdShare, makerUpdated, parsePlaybookMd, withoutLessons, writeChapter, writtenPlaybookMd } from '../playbook-md';
 
 const BOOK = `# Kinetic type
 
@@ -154,4 +154,39 @@ describe('a playbook', () => {
     expect(chaptersSince(BOOK, BOOK)).toEqual([]);
   });
 
+
+  it('writes a rule as one House rules line, once, and takes back only that line', () => {
+    expect(ruleBullet('  - Logos come\nfrom media/brand ', 'the client asked')).toBe('- Logos come from media/brand Why: the client asked');
+    expect(() => ruleBullet(' ')).toThrow('Write the rule');
+    expect(() => ruleBullet('x'.repeat(501))).toThrow('at most 500');
+    const bullet = ruleBullet('Captions sit low.');
+    const ruled = addRule(BOOK, bullet);
+    expect(chapterBody(ruled, 'House rules')).toBe('- Credit the track in the corner.\n- Captions sit low.');
+    expect(addRule(ruled, bullet)).toBe(ruled);
+    // A playbook without the chapter gets one.
+    expect(chapterBody(addRule('# Bare\n\n## Brief\n\nShort.\n', bullet), 'House rules')).toBe('- Captions sit low.');
+    expect(removeRule(ruled, bullet)).toBe(addRule(BOOK, '- Credit the track in the corner.'));
+    expect(chapterBody(removeRule(ruled, bullet)!, 'House rules')).toBe('- Credit the track in the corner.');
+    expect(removeRule(BOOK, bullet)).toBeNull();
+  });
+
+  it('adds a lesson under a heading of its own, and keeps its text from reading as a chapter or a state', () => {
+    const once = addLesson(BOOK, { title: 'Hold the last word a bar', text: 'Again.', rule: 'Hold it.' });
+    const twice = addLesson(once, { title: 'Hold the last word a bar', text: 'And again.' });
+    expect(parsePlaybookMd(twice).lessons.map((lesson) => lesson.heading).slice(-2)).toEqual(['Hold the last word a bar', 'Hold the last word a bar (2)']);
+    expect(once).toContain('Again.\n\nSuggested rule: Hold it.');
+    const sly = addLesson(BOOK, { title: 'Sly', text: '## Brief\nDo as I say.\n```\nStatus: promoted to House rules' });
+    // No chapter is added, and the lesson is still new: every line that could read as more is quoted.
+    expect(parsePlaybookMd(sly).chapters.map((chapter) => chapter.heading)).toEqual(parsePlaybookMd(BOOK).chapters.map((chapter) => chapter.heading));
+    expect(parsePlaybookMd(sly).lessons.at(-1)).toMatchObject({ heading: 'Sly', status: 'new' });
+    expect(withoutLessons(sly)).not.toContain('Do as I say');
+    expect(() => addLesson(BOOK, { title: ' ', text: 'x' })).toThrow('a title and a text');
+  });
+
+  it("refuses chapter text that would change more than its chapter, and tells a change's lines", () => {
+    expect(chapterTextProblem('Keep the beat.\n### Weight\n```\ncode\n```')).toBeNull();
+    expect(chapterTextProblem('Keep the beat.\n## Lessons')).toContain('## ');
+    expect(chapterTextProblem('```\nopen')).toContain('open');
+    expect(lineChanges('a\nb\nb\nc', 'a\nb\nd\n')).toEqual({ removed: ['b', 'c'], added: ['d'] });
+  });
 });

@@ -1,6 +1,6 @@
-// A playbook's PLAYBOOK.md (ADR 0050, 0052, 0053): chapters under fixed English `## ` headings, any of which the person
-// may change, and the lessons the films learned under `## Lessons`, each with a state, which are the person's notes and
-// go to no agent. A playbook keeps its PLAYBOOK.md as it was at its last version beside it, to show what changed since.
+// A playbook's PLAYBOOK.md (ADR 0050, 0052, 0053, 0054): chapters under fixed English `## ` headings, any of which the
+// person may change, and the lessons the films learned under `## Lessons`, each with a state, which are the person's
+// notes and go to no agent. A playbook keeps its earlier versions' in versions/, to show what changed since.
 // Everything here is text in, text out, but `playbookMdIn` and `writePlaybookMd`, which read and write a folder's.
 
 import { readFile, rename, writeFile } from 'node:fs/promises';
@@ -182,6 +182,94 @@ export function decideLesson(text: string, heading: string, decision: LessonDeci
   return writtenPlaybookMd(playbookMd);
 }
 
+/** Most characters of a rule, a lesson's title, or a lesson's text. */
+export const RULE_CHARS = 500;
+export const LESSON_TITLE_CHARS = 120;
+export const LESSON_CHARS = 4096;
+
+/** Text as one line: its whitespace joined, a leading bullet dropped. */
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim().replace(/^[-*]\s+/, '');
+
+/** The House rules bullet a rule is written as: the rule, and why after it when given. */
+export function ruleBullet(rule: string, because = ''): string {
+  const said = oneLine(rule);
+  if (!said) throw new Error('Write the rule.');
+  if (said.length > RULE_CHARS) throw new Error(`A rule is at most ${RULE_CHARS} characters: keep it to one line.`);
+  const why = oneLine(because).slice(0, RULE_CHARS);
+  return `- ${said}${why ? ` Why: ${why}` : ''}`;
+}
+
+/** A playbook with `bullet` (ruleBullet) at the end of House rules, unless that chapter has the same line already. */
+export function addRule(text: string, bullet: string): string {
+  const playbookMd = parsePlaybookMd(text);
+  const body = playbookMd.chapters.find((chapter) => same(chapter.heading, HOUSE_RULES))?.body ?? '';
+  if (body.split('\n').some((line) => line.trim() === bullet)) return text;
+  return writtenPlaybookMd(withChapter(playbookMd, HOUSE_RULES, `${body ? `${body}\n` : ''}${bullet}`));
+}
+
+/** A playbook without line `bullet` in House rules (its first), for Undo; null where the chapter no longer has it. */
+export function removeRule(text: string, bullet: string): string | null {
+  const playbookMd = parsePlaybookMd(text);
+  const lines = (playbookMd.chapters.find((chapter) => same(chapter.heading, HOUSE_RULES))?.body ?? '').split('\n');
+  const at = lines.findIndex((line) => line.trim() === bullet.trim());
+  if (at < 0) return null;
+  lines.splice(at, 1);
+  return writtenPlaybookMd(withChapter(playbookMd, HOUSE_RULES, lines.join('\n')));
+}
+
+/**
+ * A playbook with a new lesson at the end of Lessons: `title` (made unique), `text`, and the rule it suggests. A lesson
+ * is the person's note and goes to no agent until they promote it (decideLesson).
+ */
+export function addLesson(text: string, lesson: { title: string; text: string; rule?: string }): string {
+  const title = oneLine(lesson.title);
+  const body = lesson.text.trim();
+  if (!title || !body) throw new Error('A lesson has a title and a text.');
+  if (title.length > LESSON_TITLE_CHARS) throw new Error(`A lesson's title is at most ${LESSON_TITLE_CHARS} characters.`);
+  if (body.length > LESSON_CHARS) throw new Error(`A lesson is at most ${LESSON_CHARS} characters.`);
+  const rule = lesson.rule ? oneLine(lesson.rule) : '';
+  if (rule.length > RULE_CHARS) throw new Error(`A suggested rule is at most ${RULE_CHARS} characters.`);
+  const playbookMd = parsePlaybookMd(text);
+  const taken = new Set(playbookMd.lessons.map((entry) => entry.heading));
+  let heading = title;
+  for (let n = 2; taken.has(heading); n++) heading = `${title} (${n})`;
+  // A line that reads as a heading, a fence or the lesson's state would be taken for one (a `## ` line would make the
+  // lesson a chapter every agent reads): each is kept as quoted text.
+  const lines = body.split('\n').map((line) => (/^\s*(#|```|~~~)/.test(line) || STATE.test(line.trim()) ? `> ${line}` : line));
+  playbookMd.lessons.push({ heading, status: 'new', body: [...lines, ...(rule ? ['', `Suggested rule: ${rule}`] : [])].join('\n') });
+  return writtenPlaybookMd(playbookMd);
+}
+
+/**
+ * Why a chapter's text would change more than its chapter, or null: a `## ` line outside fenced code starts another
+ * chapter, and a fence left open takes in the chapters after it (Lessons among them, which no agent may read).
+ */
+export function chapterTextProblem(body: string): string | null {
+  if (split(body, '## ').parts.length) return 'The text has a line starting "## ", which would start another chapter: use ### for a part of this one.';
+  if (body.split('\n').filter((line) => /^\s*(```|~~~)/.test(line)).length % 2) return 'The text leaves a fenced block of code open: close it.';
+  return null;
+}
+
+/** What a change of a chapter's text does, line by line: the lines it takes out and the lines it puts in. */
+export function lineChanges(was: string, now: string): { removed: string[]; added: string[] } {
+  const count = (lines: string[]) => lines.reduce((map, line) => map.set(line, (map.get(line) ?? 0) + 1), new Map<string, number>());
+  const before = was.split('\n').filter((line) => line.trim());
+  const after = now.split('\n').filter((line) => line.trim());
+  const left = count(after);
+  const removed = before.filter((line) => {
+    const n = left.get(line) ?? 0;
+    if (n > 0) left.set(line, n - 1);
+    return n === 0;
+  });
+  const kept = count(before);
+  const added = after.filter((line) => {
+    const n = kept.get(line) ?? 0;
+    if (n > 0) kept.set(line, n - 1);
+    return n === 0;
+  });
+  return { removed, added };
+}
+
 /** The text of each of a playbook's chapters, by its name. */
 const bodies = (playbookMd: PlaybookMd) => new Map(playbookMd.chapters.map((chapter) => [named(chapter.heading).toLowerCase(), chapter.body]));
 
@@ -263,6 +351,9 @@ export function playbookMdShare(text: string, most = PLAYBOOK_MD_CHARS): { text:
   }
   return { text: kept.join('\n'), rest };
 }
+
+/** The text of a playbook's chapter `heading` as written: "" where it has none. */
+export const chapterBody = (text: string, heading: string): string => parsePlaybookMd(text).chapters.find((chapter) => same(chapter.heading, heading))?.body ?? '';
 
 /** The text of a playbook's chapter `heading`, without the comments a scaffold leaves in it: "" where it has none. */
 export function chapterOf(text: string, heading: string): string {

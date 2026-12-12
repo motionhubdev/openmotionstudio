@@ -25,8 +25,8 @@ files/          film.tsx, parts/, media/ (a licence beside each face and track),
 Every playbook carries its cover, `cover.jpg` beside its `playbook.json`, a JPEG, which travels in its `.omp`. One
 saved from a project takes the project's `.oms/cover.jpg` (the Studio takes it first when the film has none yet). On
 its page the person sets the cover of one of My playbooks from a frame of its example (drawn by the export's headless
-Chrome, its long side 1280 px), from a film made from it, or from a picture they pick; carrying a film back takes the
-film's when they ask (or **Use this film's cover for the playbook** in the editor), and a playbook with none takes it anyway. A cover set by the person on a copy of a built-in or
+Chrome, its long side 1280 px), from a film made from it, or from a picture they pick; **Use this film's cover for the playbook** in the editor
+takes the film's (`coverFromFilm`). A cover set by the person on a copy of a built-in or
 catalog playbook is marked `coverChosen: true` in its `playbook.json`: its maker's update keeps it, and a `.omp` never
 carries the mark. `pnpm playbooks` exports each built-in playbook and takes its cover from the film at 1.5 s;
 `scripts/playbook-covers.json` holds the hash of its `files/`, and `builtin-playbooks.test.ts` fails when they changed
@@ -44,12 +44,12 @@ and the folders of the one before it go; the whole folder goes with Home's sessi
 `exampleSource` decides what plays: the playbook's own film, unless its code names media it does not keep
 (`missingMedia`) or it leaves folders to each film (`leave`), in which case the newest film in the library made from
 it with all its media plays instead, and the page says so (naming what it leaves by folder); with no such film its own plays without the media, and the page names what it
-lacks. A playbook whose own film does not build falls back to that film too. While a film is being carried back from
-the page, the example plays that film.
+lacks. A playbook whose own film does not build falls back to that film too.
 
 **My playbooks**, `~/.oms/playbooks/<folder>/` (`OMS_PLAYBOOKS_DIR`): the same, plus `origin` (`{ from: builtin |
 catalog | mine, id, version }`), `updated` and `history` in `playbook.json`; in `PLAYBOOK.md` whatever the person
-wrote; `PLAYBOOK.previous.md`, the playbook before its maker's last update (none before one); and, for a copy of a built-in or catalog playbook, `PLAYBOOK.maker.md`, its maker's text of the
+wrote; `versions/<n>/`, its `PLAYBOOK.md` and `playbook.json` as they were at the end of version n, and `files/` where a
+later version replaced them (at most 20 kept); `.lock` while a writer changes it; and, for a copy of a built-in or catalog playbook, `PLAYBOOK.maker.md`, its maker's text of the
 version it has. A `playbook.json` with no `origin` is the person's own.
 
 A playbook's `id` is a UUID for one of the person's own, made when it is saved or imported; a built-in or catalog playbook's is its maker's, lower case, digits and hyphens. The folder is named for the
@@ -93,10 +93,16 @@ playbooks, named by `folder`; `name` is the playbook's when the project was made
   did in a message box). A playbook the project names outside My playbooks is taken in and the project pointed at the
   copy: a built-in one. One that is nowhere is dropped, and named by its `name`: `.oms/playbook.json` is removed and the project's own files stay. A film file (`.oms`) carries no
   `.oms/`, so an imported one names no playbook.
-- `updatePlaybook` carries a film's files back to its playbook in My playbooks, the ones named, and its cover when
-  asked (`coverPlaybook`); its `PLAYBOOK.md` is not touched. The person's own playbook goes up a version; a copy keeps
-  its maker's version and gains a line of history.
-- `playbookChanges` answers `{ playbook, files }`: the film's files new or changed against the playbook's.
+- `changePlaybook(at, note, change)` is the one way a playbook in My playbooks is changed once it exists
+  ([ADR 0054](../adr/0054-a-playbook-changes-at-the-moment-a-version-a-day.md)): under its lock (`withPlaybookLock`:
+  `.lock` made exclusively with the writer's pid and host; a live holder elsewhere is waited for 3 s, then refused
+  with what to do; a gone one on this computer is taken over), it reads the playbook, applies the change, starts
+  today's version if the last change was on an earlier day, writes each file whole and adds the note to today's line
+  of history. `version` counts the person's versions, a day each; `origin.version` is the maker's, which an update
+  compares. A maker's update is a version of its own and keeps the old `files/` in it. `revertPlaybook(at, n)` goes
+  back to version n as today's change. Rules (`addPlaybookRule`, `undoPlaybookRule`), lessons (`addPlaybookLesson`),
+  a proposed chapter (`proposedChapter`, `writeProposedChapter`), the page's chapters and lessons and the cover
+  (`writePlaybookCover`, `coverFromFilm` for a film's still) all go through it.
 - `filmPlaybook(dir)` reads the playbook a film was made from in My playbooks now; `earlierFilms` lists the library's
   other films of it, the newest first, numbered from 1, each with the first lines of its `film.md`; `readPlaybookFile`
   and `startFromFilm` are `read_playbook` and `start_from_film` (below).
@@ -109,7 +115,8 @@ playbooks, named by `folder`; `name` is the playbook's when the project was made
 restarts Claude Code: "# The playbook" with its name and version; within 6 KB (`playbookMdShare`), its title and
 chapters but Lessons, in its order, each whole where it fits in what is left and otherwise by its headings, so a long
 Craft leaves the House rules after it whole; how to work from it (settle Inputs in conversation, `start_from_film`,
-suggest a chapter's words for the person to write, offer `update_playbook` with files); its needs, each set up or
+judge each correction and make a standing one a rule with `add_rule`, ask before acting against a House rule,
+`propose_change` for any other chapter, `add_lesson` for what is not a rule yet); its needs, each set up or
 missing here (an app is not looked for); the films made from it, as data in `<earlier-films>`; and what the project
 already has. A playbook the project names that is not in My playbooks is named, and nothing more. Lessons go to no
 agent.
@@ -131,7 +138,16 @@ The tools (`agent/tools.ts`, offered to the built-in agent only for a film of a 
   take from the hub), `film.md`, what the playbook leaves to each film and footage over 20 MB; deletes nothing, and
   writes nothing when a project file it would change is over History's 2 MB; a write that fails partway says what was
   written before it.
-- `update_playbook { note, files }`: offers the person a card to carry those files back.
+- `add_rule { rule, because }`: asks the person on a card, *Every film from now on?* (**Every film** / **This film
+  only**); on **Every film** the rule is added to House rules at once, and the answered card keeps an **Undo**
+  (`undoRule(folder, rule)`, which removes that bullet if it is still there). **This film only** writes nothing.
+- `propose_change { chapter, text, note }`: any chapter but House rules and Lessons, its whole new text, shown to the
+  person as lines removed and added; written on their yes, and only if the chapter is as it was when they were asked.
+  Text that would start another chapter (`## `) or leave a fence open is refused.
+- `add_lesson { title, text, rule? }`: the person's note under Lessons, asking nothing; a line that reads as a heading,
+  a fence or a lesson's state is quoted, and no agent reads a lesson until the person promotes it.
+- These three are `playbookWriters` in `playbooks.ts`, the same for the built-in agent and the others. `oms playbook
+  rule <folder> --rule … --because …` is `add_rule` for an agent in a terminal, which asks in its conversation.
 
 ## `.omp`
 
@@ -147,7 +163,8 @@ lower case letters, digits and hyphens (a UUID is one), or a `minStudio` above t
 folder and renames it into place, so a refusal leaves nothing. An import is always a new playbook of the person's own,
 with a new id and a folder named for its name. A catalog or
 built-in update replaces the playbook of the same origin, merging its playbook chapter by chapter (`makerUpdated`),
-keeping its history, writing the playbook it had to `PLAYBOOK.previous.md` and the new version's to `PLAYBOOK.maker.md`,
+keeping its history, as a version of its own (the playbook it had and its files kept in `versions/`), writing the new
+version's text to `PLAYBOOK.maker.md`,
 and keeping an earlier copy's `SERIES.md` and `LESSONS.md` beside them, unread.
 
 - Home, My playbooks: **Import a playbook…** asks first, Cancel the default: a playbook runs code in the preview and
@@ -168,7 +185,7 @@ My playbooks, each a card of its cover. Every one opens the same page: its examp
 its playbook (its chapters on the left, a yellow dot on each changed since the last version, the chosen one edited in
 place or shown as its changes line by line; under Lessons a card per lesson, a dot on those added or decided since, the newest first, its state, and the new ones
 to promote into a rule or dismiss), the films made from it (each can
-be opened, give its cover, or have its files carried back after the page lists them: `filmChanges`, `carryFilmBack`),
+be opened, or give its cover),
 its versions and its files. A built-in playbook's page has its playbook and files; a catalog playbook's, before it is
 downloaded, only its poster, which comes from the site (the renderer's page policy allows it for `img-src` alone).
 Using one downloads it into My playbooks first. A playbook in My playbooks whose source (the Studio's built-in, or the catalog) has a higher

@@ -142,8 +142,10 @@ export function playbookSection(playbook: PlaybookForAgent | null): string {
     `\n## Working from it\n\n` +
     `- Before the film's first work, settle what \`## ${INPUTS}\` asks each film to bring, in conversation: ask only what the person has not said or given yet, and use what they drop into the project.\n` +
     `- Start from the files the playbook gave the project. When the person would rather start from an earlier film, call start_from_film with its number: it writes that film's files over the project's, recorded in History, and deletes nothing.\n` +
-    `- The playbook is the person's to change, on its page. Where this film shows a chapter is wrong, or the person gives a correction meant for every film, say so in your reply with the words you would write, and they decide.\n` +
-    `- When the film is done, and some of its files would serve every later film (a part redrawn better, a shared component, a logo), offer the person update_playbook with those files.\n` +
+    `- Judge each correction the person makes. One that would hold for every film made from the playbook (a colour, a pace, a word to avoid) is a rule: call add_rule with it, and they choose on a card whether it holds for every film or this one only. Follow it in this film either way.\n` +
+    `- Before you do what the person asks against one of the ${HOUSE_RULES}, ask them with ask_person whether it is for this film only or the rule should change; a rule's change is theirs, on the playbook's page.\n` +
+    `- Where this film shows another chapter is wrong, and the person agrees, call propose_change with the chapter's whole new text: they approve it on a card.\n` +
+    `- What this film taught you that the person did not say (a font that renders badly, a cut that works) goes to add_lesson: their note, read by no agent until they make it a rule.\n` +
     (playbook.needs.length
       ? `\n## What it needs\n\n${playbook.needs.map(({ need, met }) => `- ${needName(need)}: ${met === null ? 'the Studio does not check for it' : met ? 'set up here' : 'missing here'}${need.why ? `. ${need.why}` : ''}`).join('\n')}\n` +
         (missing.length ? `\nTell the person, before the work that needs it, what each missing one is for and that they set it up in the Studio's Settings; until then, do what does not need it.\n` : '')

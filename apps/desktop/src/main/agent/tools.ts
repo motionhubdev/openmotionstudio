@@ -67,10 +67,13 @@ export interface ToolContext {
   /** Shows the agent's plan, whole, to the person (`update_plan`): the built-in agent's turn alone gives it. */
   plan?(plan: Omit<Plan, 'revision'>): void;
   /**
-   * Carries the film's `files` back to the playbook the project was made from (playbooks.ts updatePlaybook), once the
-   * person approves the card; says what was done, or that they declined.
+   * The film's playbook's writers (ADR 0054), each through playbooks.ts changePlaybook: a rule for every film once the
+   * person says so on a card, a chapter's change once they approve it on a card, and a lesson, which asks nothing. Each
+   * says what was done, or what the person chose instead.
    */
-  updatePlaybook?(note: string, files: string[]): Promise<string>;
+  addRule?(rule: string, because: string): Promise<string>;
+  proposeChange?(chapter: string, text: string, note: string): Promise<string>;
+  addLesson?(lesson: { title: string; text: string; rule?: string }): Promise<string>;
   /** One file of the film's playbook, or of an earlier film made from it, read-only (playbooks.ts readPlaybookFile). */
   readPlaybook?(input: { film?: unknown; path?: unknown }): Promise<string>;
   /** Writes earlier film `film`'s files over the project's through `write` (playbooks.ts startFromFilm). */
@@ -96,7 +99,7 @@ const MAX_LIST = 500;
 const SKIP = new Set(['node_modules', '.git', STATE_DIR]);
 
 /** The tools of a film made from a playbook, offered to the built-in agent only for one whose playbook is here. */
-export const PLAYBOOK_TOOLS = ['read_playbook', 'start_from_film'];
+export const PLAYBOOK_TOOLS = ['read_playbook', 'start_from_film', 'add_rule', 'propose_change', 'add_lesson'];
 
 export const TOOLS: Tool[] = [
   {
@@ -306,16 +309,44 @@ export const TOOLS: Tool[] = [
     },
   },
   {
-    name: 'update_playbook',
+    name: 'add_rule',
     description:
-      "Carries files of this film back to the playbook the project was made from, once the person approves: the files you name replace the playbook's, and the next film starts from them. Name only what every later film should start from (a part redrawn better, a shared component, a logo), never this film's own words or footage. Only a project made from a playbook has one to update; call it when the film is done and the person agrees.",
+      "Puts a standing correction of the person's to them as a rule of the playbook: every later film made from it follows the House rules. Call it when the person corrects something that would hold for every film (a colour, a pace, a word to avoid), not for this film's content. They answer on a card, Every film or This film only: follow the rule in this film either way. A rule already there is changed or dropped by the person, on the playbook's page.",
     input_schema: {
       type: 'object',
       properties: {
-        note: { type: 'string', description: "What the episode changes in the playbook, in a line: the playbook's history keeps it." },
-        files: { type: 'array', items: { type: 'string' }, description: 'Project files to carry back, by their path in the project, as parts/intro.tsx.' },
+        rule: { type: 'string', description: 'The rule, one line, in the words of the playbook (its language), as an instruction: "Captions stay below the lower third."' },
+        because: { type: 'string', description: 'Why, in a few words, from what the person said.' },
       },
-      required: ['note'],
+      required: ['rule'],
+    },
+  },
+  {
+    name: 'propose_change',
+    description:
+      "Proposes a new text for one chapter of the playbook (Brief, Inputs, Structure, Craft, Checklist or one of its own), which the person approves or keeps as it is on a card showing the lines taken out and put in. Not House rules (add_rule) or Lessons (add_lesson). Read the chapter with read_playbook first, change only what the person agreed to, and keep the rest of its text as it is.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        chapter: { type: 'string', description: 'The chapter, by its heading.' },
+        text: { type: 'string', description: 'The chapter\'s whole new text, without its ## heading.' },
+        note: { type: 'string', description: "What the change is for, in a line: the person reads it on the card and the playbook's history keeps it." },
+      },
+      required: ['chapter', 'text', 'note'],
+    },
+  },
+  {
+    name: 'add_lesson',
+    description:
+      "Keeps something this film taught you, that the person did not say (a font that renders badly, a cut that works), as a lesson under the playbook's Lessons: the person's note, which no agent reads until they make it a rule. Asks nothing. Not for a correction the person made (add_rule).",
+    input_schema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'The lesson in a few words.' },
+        text: { type: 'string', description: 'What happened and what it teaches, in a few sentences.' },
+        rule: { type: 'string', description: 'The rule it would become, one line, if the person agrees.' },
+      },
+      required: ['title', 'text'],
     },
   },
   {
@@ -745,10 +776,17 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
             .join(' '),
         );
       }
-      case 'update_playbook': {
-        if (!ctx.updatePlaybook) return text('This project was not made from a playbook, or no turn is running to ask the person.', false);
-        const files = Array.isArray(input.files) ? input.files.map(String) : [];
-        return text(await ctx.updatePlaybook(field(input, 'note'), files));
+      case 'add_rule': {
+        if (!ctx.addRule) return text('This film was made from no playbook in My playbooks, or no turn is running to ask the person.', false);
+        return text(await ctx.addRule(field(input, 'rule'), typeof input.because === 'string' ? input.because : ''));
+      }
+      case 'propose_change': {
+        if (!ctx.proposeChange) return text('This film was made from no playbook in My playbooks, or no turn is running to ask the person.', false);
+        return text(await ctx.proposeChange(field(input, 'chapter'), field(input, 'text'), typeof input.note === 'string' ? input.note : ''));
+      }
+      case 'add_lesson': {
+        if (!ctx.addLesson) return text('This film was made from no playbook in My playbooks.', false);
+        return text(await ctx.addLesson({ title: field(input, 'title'), text: field(input, 'text'), ...(typeof input.rule === 'string' && input.rule.trim() ? { rule: input.rule } : {}) }));
       }
       case 'use_font': {
         const family = field(input, 'family');

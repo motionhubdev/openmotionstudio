@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-12 — A playbook changes at the moment, a version a day
+
+- **What:** When the person corrects a film's agent in a way meant for every film, the agent asks on a card, **Every film** or **This film only**, and Every film writes the rule into the playbook's House rules at once, with **Undo** on the card. Another chapter's change is shown to the person line by line before it is written (`propose_change`), and what the agent learned that is not a rule yet is kept as a lesson for the person. A playbook keeps a version a day in `versions/` inside its folder (twenty kept), and one writer changes it at a time, so two windows or a window and `oms` can work on one playbook. `oms playbook rule` adds a rule from a terminal.
+- **Why:** A rule carried back at the end of a film reached no film made meanwhile, and was lost when it never got carried back.
+- **Breaking:** Carrying a film's files back to its playbook is gone: the agent's `update_playbook`, `oms playbook update` and **Carry back…** on the playbook's page. A playbook's `PLAYBOOK.previous.md` is no longer read: its page compares with the last kept version. `version` in `playbook.json` now counts the person's versions, a day each; the maker's is `origin.version`.
+- **Upgrade:** Nothing is deleted. To give a playbook a film's files, copy them into its `files/` folder in My playbooks until saving a film as a playbook takes them.
+- **Refs:** [ADR 0054](docs/adr/0054-a-playbook-changes-at-the-moment-a-version-a-day.md), [playbook files](docs/tech/playbook-files.md), [playbooks plan](docs/tech/playbooks.md)
+
 ## 2026-12-12 — Every film reads its playbook where it lives
 
 - **What:** A film made from a playbook no longer holds a copy of its `PLAYBOOK.md`: its agent is given the playbook from My playbooks when its session starts, and the person's next message carries any chapter changed since. The agent can read the playbook's files and the earlier films made from it (`read_playbook`), and start a film from an earlier one's files (`start_from_film`, through History, deleting nothing). A new film's conversation opens with what the last film settled, what each film brings and what is missing here. Lessons are the person's notes and go to no agent; carrying a film back carries its files and cover, and the playbook's chapters are changed on its page.

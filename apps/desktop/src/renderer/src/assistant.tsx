@@ -208,17 +208,44 @@ function ApprovalCard({ item, working, onError }: { item: Extract<ChatItem, { ki
   const pending = !answered && working;
   const [open, setOpen] = useState(false);
   const [whole, setWhole] = useState(false);
+  /** A rule the card wrote into a playbook, taken back from here: whether it was, or was gone already. */
+  const [undone, setUndone] = useState<'undoing' | 'undone' | 'gone' | null>(null);
+  const undo = approval.undo;
+  const takeBack = () => {
+    if (!undo) return;
+    setUndone('undoing');
+    window.studio.undoRule(undo.folder, undo.rule).then(
+      (removed) => setUndone(removed ? 'undone' : 'gone'),
+      (e) => {
+        setUndone(null);
+        onError(reason(e));
+      },
+    );
+  };
+  const undoing =
+    undo && answer === 'once' ? (
+      undone === 'undone' || undone === 'gone' ? (
+        <small>{undone === 'undone' ? tr('Taken back: the playbook no longer has the rule.') : tr('The playbook no longer has this rule.')}</small>
+      ) : (
+        <button type="button" className="quiet" disabled={undone === 'undoing'} onClick={takeBack}>
+          {tr('Undo')}
+        </button>
+      )
+    ) : null;
   const lines = approval.detail.split('\n');
   const long = lines.length > APPROVAL_LINES || approval.detail.length > APPROVAL_LINES * 60;
   const state = answer === 'deny' ? ' denied' : answered || !working ? ' settled' : ' pending';
   if (!pending && !open)
     return (
-      <button type="button" className={`approval-card folded${state}`} aria-expanded={false} onClick={() => setOpen(true)} aria-label={tr(approval.title)}>
-        {answer === 'deny' ? <Ban size={13} /> : answered ? <Check size={13} /> : <Clock size={13} />}
-        <span className="approval-title"><SystemMessage text={approval.title} /></span>
-        <small>{answered ?? tr("Not answered: the turn ended")}</small>
-        <ChevronRight size={13} />
-      </button>
+      <div className="approval-folded">
+        <button type="button" className={`approval-card folded${state}`} aria-expanded={false} onClick={() => setOpen(true)} aria-label={tr(approval.title)}>
+          {answer === 'deny' ? <Ban size={13} /> : answered ? <Check size={13} /> : <Clock size={13} />}
+          <span className="approval-title"><SystemMessage text={approval.title} /></span>
+          <small>{answered ?? tr("Not answered: the turn ended")}</small>
+          <ChevronRight size={13} />
+        </button>
+        {undoing}
+      </div>
     );
   return (
     <div className={`approval-card${state}`} role="group" aria-label={tr(approval.title)}>
@@ -239,7 +266,10 @@ function ApprovalCard({ item, working, onError }: { item: Extract<ChatItem, { ki
         </button>
       )}
       {!pending ? (
-        <small>{answered ?? tr("Not answered: the turn ended")}</small>
+        <>
+          <small>{answered ?? tr("Not answered: the turn ended")}</small>
+          {undoing}
+        </>
       ) : (
         <div className="ask-options">
           {(approval.choices ?? (['once', 'session', 'deny'] as const)).map((choice) => (

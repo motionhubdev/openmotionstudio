@@ -76,26 +76,32 @@ covers again, as `pnpm templates` does.
 
 Every change goes through `changePlaybook(folder, note, change)` in `playbooks.ts`:
 
-1. takes the folder's lock: `<folder>/.lock` made with `O_EXCL`, holding the writer's pid and host (refused while
-   another holds it; taken over only when the holder is on this computer and its process is gone, so a crashed writer
-   cannot hold it and a slow one is never overrun), which serialises the Studio's windows and `oms`. A change that
-   copies media (a film's form, a maker's update) copies into a temporary folder first and only renames under the
-   lock;
-2. starts today's version if the last one is older than today ([Versions](#versions));
-3. reads `PLAYBOOK.md` and `playbook.json`, applies `change`, writes each to a temporary file, flushes and renames it
-   into place;
-4. adds `note` to today's history line; releases the lock.
+1. takes the folder's lock (`withPlaybookLock`, built in slice 3): `<folder>/.lock` made with `O_EXCL`, holding the
+   writer's pid, host and a token; one process's own writers queue before it. Another writer is waited for up to 3 s,
+   then refused with what to do; the lock is taken over only when its holder is on this computer and its process is
+   gone (or it never wrote itself in, after 10 s), so a crashed writer cannot hold it and a slow one is never overrun.
+   This serialises the Studio's windows and `oms`. A maker's update builds the new folder beside the playbook and only
+   renames it under the lock;
+2. reads `PLAYBOOK.md` and `playbook.json` and applies `change` (null: nothing is written);
+3. starts today's version if the last change was on an earlier day ([Versions](#versions));
+4. writes each file to a temporary file and renames it into place, then adds `note` to today's history line (one line
+   a version, its notes joined) and releases the lock.
 
-`playbook-md.ts` provides the changes as pure functions on the text, each tested alone: `addRule`, `removeRule` (the
-exact bullet, for Undo), `addLesson`, `decideLesson` (today's), `writeChapter` (today's), and `withInputs`.
+`playbook-md.ts` provides the changes as pure functions on the text, each tested alone: `ruleBullet`, `addRule`,
+`removeRule` (the exact bullet, for Undo), `addLesson` (a line that reads as a heading, a fence or a lesson's state is
+quoted, so a lesson cannot become a chapter an agent reads), `chapterTextProblem` (a chapter's text cannot start
+another chapter or leave a fence open), `lineChanges` (the card's lines), `decideLesson`, `writeChapter` and
+`withInputs`.
 
 ### Versions
 
-- `startVersion(folder)`: when `updated` is not today, copies `PLAYBOOK.md` and `playbook.json` into
-  `versions/<version>/`, raises `version`, sets `updated`. A change that replaces `files/` (taking a film's form, a
-  maker's update) copies the old `files/` into the same `versions/<n>/` first.
+- `startVersion` (built in slice 3): when `updated` is not today, copies `PLAYBOOK.md` and `playbook.json` into
+  `versions/<version>/`, raises `version`, sets `updated`; a maker's update starts one even on the same day. A change
+  that replaces `files/` (taking a film's form, a maker's update, going back) copies the old `files/` into the same
+  `versions/<n>/` first, once.
 - `versions/` keeps 20; the oldest goes when a 21st is made.
-- `revertTo(folder, n)` is a change like any other: it writes version n's text (and files, where kept) as today's.
+- `revertPlaybook(folder, n)` is a change like any other: it writes version n's text, names, summary, needs and
+  `leave`, and its files where a later version kept them, as today's.
 - `compareWith(folder, n)` gives the page's chapters with their text at version n, replacing `handbookPage`'s single
   previous text.
 
@@ -180,9 +186,12 @@ A project whose playbook is not in the library (imported, the playbook still to 
 | `checklist` `{ items: [{ item, ok, note }] }` | writes `.oms/checklist.json` | no |
 | `draft_playbook` `{ name, summary, markdown, keep, leave, questions? }` | hands the draft to the panel | the panel is the person's |
 
-`update_template` goes. Each writing tool calls `changePlaybook`; with no playbook it answers that the film has none.
-A card answered **Every film** emits a notice with **Undo**, whose IPC call (`undoRule(id, rule)`) removes the exact
-bullet if it is still there.
+`update_playbook` went in slice 3. Each writing tool calls `changePlaybook` (`playbookWriters` in `playbooks.ts`, for
+the built-in agent and the outside agents' MCP tools alike); with no playbook it answers that the film has none.
+`propose_change` writes only if the chapter is as it was when the person was asked. A card answered **Every film**
+keeps an **Undo** button (`Approval.undo`), whose IPC call (`undoRule(folder, rule)`) removes the exact bullet if it
+is still there. `oms playbook rule <folder> --rule … --because …` is `add_rule` for an agent in a terminal, which asks
+in its conversation.
 
 ### Later: the page's agent and sample films
 
@@ -266,7 +275,7 @@ The plan's slices, in the order that keeps each one's code from being written tw
 | 0 | **Scratch** (built) | the scratch fix, for every agent | small and independent; first |
 | 1 | **The rename and the format** (built) | `playbooks.ts`, `playbook-md.ts`, `playbook-catalog.ts`; `~/.oms/playbooks/`, `PLAYBOOK.md` with Inputs, `playbook.json` with `id`, `needs`, two versions; `.oms/playbook.json`; `.omp`; `oms playbook`; every IPC name and word in the app; built-ins rewritten; the site's `playbooks/` | everything after it writes these files: renaming last would rewrite every slice. A rename and formats only: no behaviour changes in it |
 | 2 | **The next film** (built) | `playbookSection` from the playbook's folder (a session's snapshot and each turn's changes), no project copy, the opening notice, `read_playbook`, `start_from_film`, needs met or missing | the loop's first half |
-| 3 | **Rules at the moment** | `changePlaybook` with its lock, versions by day, `add_rule` and Undo, `propose_change`, `add_lesson`; carry-back removed | the loop's second half, and the first writers that run at once |
+| 3 | **Rules at the moment** (built) | `changePlaybook` with its lock, versions by day, `add_rule` and Undo, `propose_change`, `add_lesson`; carry-back removed | the loop's second half, and the first writers that run at once |
 | 4 | **A film becomes a playbook** | `draftFor`, `inferNeeds`, `draft_playbook`, the draft panel, `savePlaybook`, several films, `takeForm`, the export offers | needs slice 3's writers |
 | 5 | **The editor and the page** | the chip and tab, `checklist` at export, the example, versions on the page, sharing without lessons | needs slice 3's versions |
 | 6 | **Another computer** | the film file's two `.oms/` entries, install by id, attaching later | needs slice 1's id |

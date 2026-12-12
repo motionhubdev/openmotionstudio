@@ -6,7 +6,7 @@
 
 import { ArrowLeft, ArrowRight, Image as ImageIcon, Pause, Pencil, Play, Volume2, VolumeX, X } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
-import type { CoverSource, PlaybookMdChapter, PlaybookMdLesson, LibraryProject, PlaybookEntry, PlaybookExample, PlaybookSource, PlaybookStatus, PlaybookTexts } from '../../shared/api';
+import type { CoverSource, PlaybookMdChapter, PlaybookMdLesson, LibraryProject, PlaybookEntry, PlaybookExample, PlaybookSource, PlaybookTexts } from '../../shared/api';
 import { Markdown } from './markdown';
 import { SystemMessage, usePreferences } from './preferences';
 import { timecode, usePlayer } from './preview';
@@ -139,67 +139,6 @@ function TextEditor({ label, text, onSave, onCancel }: { label: string; text: st
         </p>
       )}
     </div>
-  );
-}
-
-/** What carrying a film back would write, for the person to choose its files and its cover before anything is written. */
-function CarryBack({ film, status, disabled, onCancel, onCarry }: {
-  film: LibraryProject;
-  status: PlaybookStatus;
-  disabled: boolean;
-  onCancel(): void;
-  onCarry(files: string[], cover: boolean): Promise<void>;
-}) {
-  const { t } = usePreferences();
-  const [files, setFiles] = useState<string[]>(status.files);
-  const [cover, setCover] = useState(!status.playbook.cover);
-  const [working, setWorking] = useState(false);
-  const [problem, setProblem] = useState('');
-  const nothing = !files.length && !cover;
-  async function carry() {
-    setWorking(true);
-    setProblem('');
-    try {
-      await onCarry(files, cover);
-    } catch (e) {
-      setProblem(reason(e));
-      setWorking(false);
-    }
-  }
-  return (
-    <section className="playbook-carry" aria-label={t('Carry back to the playbook')}>
-      <h3>{t('Carry “{0}” back to the playbook', { 0: film.name })}</h3>
-      <p className="note">{t('The example above plays this film now: it is what the playbook starts each new film from once its files are carried back.')}</p>
-      {status.files.length > 0 && (
-        <fieldset>
-          <legend>{t('Files that changed')}</legend>
-          {status.files.map((file) => (
-            <label key={file} className="check">
-              <input type="checkbox" checked={files.includes(file)} onChange={(event) => setFiles(event.target.checked ? [...files, file] : files.filter((f) => f !== file))} />
-              <span className="mono">{file}</span>
-            </label>
-          ))}
-        </fieldset>
-      )}
-      <label className="check">
-        <input type="checkbox" checked={cover} onChange={(event) => setCover(event.target.checked)} />
-        <span>{t("Use the film's cover as the playbook's")}</span>
-      </label>
-      {!status.files.length && <p className="note">{t('Its files are the same as the playbook’s.')}</p>}
-      {problem && (
-        <p className="error" role="alert">
-          <SystemMessage text={problem} error />
-        </p>
-      )}
-      <div className="playbook-text-actions">
-        <button className="quiet" disabled={working} onClick={onCancel}>
-          {t('Cancel')}
-        </button>
-        <button className="button primary" disabled={disabled || working || nothing} onClick={() => void carry()}>
-          {t('Carry back')}
-        </button>
-      </div>
-    </section>
   );
 }
 
@@ -474,9 +413,6 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
   const [texts, setTexts] = useState<PlaybookTexts | null>(null);
   const [example, setExample] = useState<PlaybookExample | null>(null);
   const [exampleProblem, setExampleProblem] = useState('');
-  /** The film the example plays in place of the playbook's own, while one is being carried back. */
-  const [shownFilm, setShownFilm] = useState<string | undefined>(undefined);
-  const [carrying, setCarrying] = useState<{ film: LibraryProject; status: PlaybookStatus } | null>(null);
   const [tab, setTab] = useState<Tab>('method');
   const [at, setAt] = useState(0);
   const [problem, setProblem] = useState('');
@@ -489,14 +425,14 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
     let current = true;
     setExample(null);
     setExampleProblem('');
-    window.studio.playbookExample(source, shownFilm).then(
+    window.studio.playbookExample(source).then(
       (built) => current && setExample(built),
       (e) => current && setExampleProblem(reason(e)),
     );
     return () => {
       current = false;
     };
-  }, [playbook.place, playbook.folder, playbook.version, playbook.updated, shownFilm]);
+  }, [playbook.place, playbook.folder, playbook.version, playbook.updated]);
 
   const act = async (work: () => Promise<unknown>) => {
     setBusy(true);
@@ -520,17 +456,6 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
   const decide = async (lesson: string, decision: { dismiss: true } | { rule: string; to: string }) => {
     setTexts(await window.studio.decideLesson(playbook.folder, lesson, decision));
     onChanged();
-  };
-  const startCarry = (film: LibraryProject) =>
-    act(async () => {
-      const status = await window.studio.filmChanges(film.path);
-      if (!status) throw new Error(t('That film was not made from this playbook.'));
-      setCarrying({ film, status });
-      setShownFilm(film.path);
-    });
-  const endCarry = () => {
-    setCarrying(null);
-    setShownFilm(undefined);
   };
 
   const tabs: { id: Tab; label: string; count?: number }[] = source
@@ -569,9 +494,7 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
           )}
           {example?.film && (
             <p className="note">
-              {shownFilm
-                ? t('Playing the film “{0}”.', { 0: example.film })
-                : t('The example is the film “{0}”: this playbook leaves {1} to each film.', { 0: example.film, 1: folders(example.unmet) })}
+              {t('The example is the film “{0}”: this playbook leaves {1} to each film.', { 0: example.film, 1: folders(example.unmet) })}
             </p>
           )}
           {!example?.film && example && example.unmet.length > 0 && (
@@ -661,16 +584,10 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
             )}
             {tab === 'films' && (
               <>
-                {carrying && <CarryBack film={carrying.film} status={carrying.status} disabled={disabled} onCancel={endCarry} onCarry={async (files, cover) => {
-                  await window.studio.carryFilmBack(carrying.film.path, files, cover);
-                  endCarry();
-                  await read();
-                  onChanged();
-                }} />}
                 {films.length ? (
                   <ul className="playbook-films">
                     {films.map((film) => (
-                      <li key={film.path} className={shownFilm === film.path ? 'shown' : undefined}>
+                      <li key={film.path}>
                         <div className="playbook-film-cover">{film.cover ? <img src={film.cover} alt="" /> : null}</div>
                         <div className="playbook-film-text">
                           <strong>{film.name}</strong>
@@ -680,9 +597,6 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
                           </span>
                         </div>
                         <div className="playbook-film-actions">
-                          <button className="quiet" disabled={disabled || busy || !!carrying} onClick={() => void startCarry(film)}>
-                            {t('Carry back…')}
-                          </button>
                           <button className="quiet" disabled={disabled || busy || !film.cover} onClick={() => void setCover({ film: film.path })}>
                             {t('Use its cover')}
                           </button>

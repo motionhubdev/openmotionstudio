@@ -2,11 +2,16 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { hostname } from 'node:os';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { translate } from '../../shared/i18n';
+import { playbookMdShare } from '../playbook-md';
+import type { Approval, ApprovalAnswer } from '../../shared/api';
 import { tarOf, unpackedFiles } from '../oms-file';
 import type { LibraryProject } from '../../shared/api';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-import { PLAYBOOK_FILE, builtinFolder, earlierFilms, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, exampleSource, installPlaybook, listPlaybooks, readPlaybook, settlePlaybook, newFromPlaybook, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, playbookChanges, playbookFrom, playbookNeeds, playbookSlug, playbookTexts, tooNew, updateFromBuiltin, updatePlaybook, writePlaybookCover, writePlaybookChapter, decidePlaybookLesson } from '../playbooks';
+import { PLAYBOOK_FILE, builtinFolder, earlierFilms, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, exampleSource, installPlaybook, listPlaybooks, readPlaybook, settlePlaybook, newFromPlaybook, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, playbookFrom, playbookNeeds, playbookSlug, playbookTexts, tooNew, updateFromBuiltin, writePlaybookCover, coverFromFilm, addPlaybookLesson, addPlaybookRule, changePlaybook, playbookVersions, playbookWriters, revertPlaybook, undoPlaybookRule, withPlaybookLock, VERSIONS_KEPT, writePlaybookChapter, decidePlaybookLesson } from '../playbooks';
 
 /** The start of a JPEG: what a cover is checked for. */
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
@@ -81,63 +86,29 @@ it('leaves the folders a series names to each episode, now and at every update',
   expect(unmet).toEqual(['media/clips/builder.mp4']);
   await expect(readFile(join(library, 'weekly', 'files', 'media', 'clips', 'builder.mp4'))).rejects.toThrow();
   expect(await readFile(join(library, 'weekly', 'files', 'media', 'logo.svg'), 'utf8')).toBe('<svg/>');
-  await expect(updatePlaybook(episode, 'clips', ['media/clips/builder.mp4'], library)).rejects.toThrow('leaves to each episode');
-  expect((await playbookChanges(episode, library))!.files).not.toContain('media/clips/builder.mp4');
 });
 
-it("carries an episode's chosen files back, as the playbook's next version, and never its PLAYBOOK.md", async () => {
-  await savePlaybook(episode, 'Weekly', '', library);
-  const md = await readFile(join(library, 'weekly', 'PLAYBOOK.md'), 'utf8');
-  const next = join(root, 'Weekly 2');
-  await newFromPlaybook({ folder: 'weekly' }, next, library);
-  // A PLAYBOOK.md an agent wrote into the project is the project's file, and never reaches the playbook.
-  await writeFile(join(next, 'PLAYBOOK.md'), '# Weekly\n\n## Checklist\n\n- Stale.\n');
-  await writeFile(join(next, 'parts', 'intro.tsx'), 'intro v2');
-  await writeFile(join(next, 'parts', 'outro.tsx'), 'outro');
-  expect(await playbookChanges(next, library)).toMatchObject({ files: ['parts/intro.tsx', 'parts/outro.tsx'] });
-  await expect(updatePlaybook(next, 'Loops', ['../secret.txt'], library)).rejects.toThrow('not a file in the project');
-  await expect(updatePlaybook(next, 'Loops', ['.oms/agent.json'], library)).rejects.toThrow('not a file in the project');
-  await expect(updatePlaybook(next, ' ', [], library)).rejects.toThrow('in a line');
-  await expect(updatePlaybook(next, 'Nothing', [], library)).rejects.toThrow('Name the files');
-  const updated = await updatePlaybook(next, 'A better intro', ['parts/intro.tsx'], library);
-  expect(updated.version).toBe(2);
-  expect(updated.history.at(-1)).toMatchObject({ version: 2, project: 'Weekly 2', note: 'A better intro' });
-  expect(await readFile(join(library, 'weekly', 'PLAYBOOK.md'), 'utf8')).toBe(md);
-  const third = join(root, 'Weekly 3');
-  await newFromPlaybook({ folder: 'weekly' }, third, library);
-  expect(await readFile(join(third, 'parts', 'intro.tsx'), 'utf8')).toBe('intro v2');
-  // Not carried back, so not in the playbook.
-  await expect(readFile(join(third, 'parts', 'outro.tsx'))).rejects.toThrow();
-  expect((await listPlaybooks(library)).map((t) => [t.folder, t.version])).toEqual([['weekly', 2]]);
-  await expect(updatePlaybook(join(root, 'library'), 'x', [], library)).rejects.toThrow('not made from a playbook');
-});
-
-it("copies a built-in playbook into My playbooks for its first film, which carries its files back there", async () => {
+it("copies a built-in playbook into My playbooks for its first film, and later films start from the copy", async () => {
   const film = join(root, 'Kinetic');
   await newFromPlaybook({ from: 'builtin', id: 'kinetic' }, film, library);
   const method = await readFile(join(builtinFolder('kinetic'), 'PLAYBOOK.md'), 'utf8');
   const builtFilm = await readFile(join(builtinFolder('kinetic'), 'files', 'film.tsx'), 'utf8');
-  await writeFile(join(film, 'film.tsx'), 'short words');
   expect(await projectPlaybook(film)).toEqual({ from: 'builtin', id: 'kinetic', name: 'Kinetic type', version: 1, folder: 'kinetic' });
-  expect(await playbookChanges(film, library)).toMatchObject({ playbook: { place: 'mine', origin: { from: 'builtin' } }, files: ['film.tsx'] });
-  const updated = await updatePlaybook(film, 'Short words', ['film.tsx'], library);
-  // Its maker's version stays; the history says what this film gave it.
-  expect(updated).toMatchObject({ place: 'mine', folder: 'kinetic', version: 1, origin: { from: 'builtin', id: 'kinetic', version: 1 } });
-  expect(updated.history.map((h) => h.note)).toEqual(['Copied from the built-in playbook.', 'Short words']);
   // The maker's text of its version is kept to merge the next one against.
   expect(await readFile(join(library, 'kinetic', 'PLAYBOOK.maker.md'), 'utf8')).toBe(method);
-  // The next film starts from My playbooks' copy; the built-in playbook is unchanged.
-  const next = join(root, 'Kinetic 2');
-  await newFromPlaybook({ folder: 'kinetic' }, next, library);
-  expect(await readFile(join(next, 'film.tsx'), 'utf8')).toBe('short words');
-  expect(await readFile(join(builtinFolder('kinetic'), 'files', 'film.tsx'), 'utf8')).toBe(builtFilm);
-  // A film started from the built-in playbook again starts from the copy, and goes back to it.
-  const other = join(root, 'Kinetic 3');
+  // The copy is the person's: its chapters are written, and its maker's version stays.
+  await writePlaybookChapter({ folder: 'kinetic' }, 'Craft', 'Short words.', library);
+  const copy = (await listPlaybooks(library))[0]!;
+  expect(copy).toMatchObject({ place: 'mine', folder: 'kinetic', origin: { from: 'builtin', id: 'kinetic', version: 1 } });
+  // A day's changes are one line of its history, and one version.
+  expect(copy.history.map((h) => h.note)).toEqual(['Copied from the built-in playbook. Wrote Craft.']);
+  // A film started from the built-in playbook again starts from the copy; the built-in playbook is unchanged.
+  await writeFile(join(library, 'kinetic', 'files', 'film.tsx'), 'short words');
+  const other = join(root, 'Kinetic 2');
   await newFromPlaybook({ from: 'builtin', id: 'kinetic' }, other, library);
   expect(await projectPlaybook(other)).toEqual({ from: 'builtin', id: 'kinetic', name: 'Kinetic type', version: 1, folder: 'kinetic' });
   expect(await readFile(join(other, 'film.tsx'), 'utf8')).toBe('short words');
-  await writeFile(join(other, 'film.tsx'), 'another');
-  expect((await updatePlaybook(other, 'Another', ['film.tsx'], library)).folder).toBe('kinetic');
+  expect(await readFile(join(builtinFolder('kinetic'), 'files', 'film.tsx'), 'utf8')).toBe(builtFilm);
   expect((await listPlaybooks(library)).map((t) => t.folder)).toEqual(['kinetic']);
 });
 
@@ -253,10 +224,9 @@ describe("a later film's agent", () => {
     await savePlaybook(episode, 'Weekly', '', library);
     const folder = join(library, 'weekly');
     const before = await filesStamp(folder);
-    await updatePlaybook(episode, 'Cover', [], library, true);
+    await writePlaybookCover('weekly', Buffer.concat([JPEG, Buffer.from('new')]), library);
     expect(await filesStamp(folder)).toBe(before);
-    await writeFile(join(episode, 'parts', 'intro.tsx'), 'intro v2');
-    await updatePlaybook(episode, 'Intro', ['parts/intro.tsx'], library);
+    await writeFile(join(folder, 'files', 'parts', 'intro.tsx'), 'intro v2');
     expect(await filesStamp(folder)).not.toBe(before);
   });
 });
@@ -361,7 +331,8 @@ describe('a playbook file (.omp)', () => {
     await learn(join(library, 'data-story'), '2026-12-10 — Kept', 'kept');
     const second = await installPlaybook(version(2, 'v2'), 'catalog', library);
     expect(second).toMatchObject({ folder: 'data-story', version: 2, origin: { from: 'catalog', id: 'data-story', version: 2 } });
-    expect(second.history.map((h) => h.note)).toEqual(['Downloaded from openmotion.studio.', 'Updated to version 2.']);
+    // A maker's update is a version of its own, even on the day of the person's changes.
+    expect(second.history.map((h) => h.note)).toEqual(['Downloaded from openmotion.studio. Wrote House rules. Wrote Craft.', "Updated to version 2 of its maker's."]);
     expect(await readFile(join(library, 'data-story', 'files', 'film.tsx'), 'utf8')).toBe('v2');
     expect(await readFile(join(library, 'data-story', 'PLAYBOOK.md'), 'utf8')).toBe('# Data story v2\n\n## Brief\n\nAbout v2.\n\n## Craft\n\nCount my way.\n\n## House rules\n\n- Mine.\n\n## Lessons\n\n### 2026-12-10 — Kept\n\nkept\n');
     // The page compares it with the playbook before the update.
@@ -381,8 +352,7 @@ describe('a playbook file (.omp)', () => {
   it("updates a built-in playbook's copy from the Studio's, keeping its lessons", async () => {
     const film = join(root, 'Music');
     await newFromPlaybook({ from: 'builtin', id: 'music' }, film, library);
-    await writeFile(join(film, 'film.tsx'), 'changed');
-    await updatePlaybook(film, 'Beat', ['film.tsx'], library);
+    await writeFile(join(library, 'music', 'files', 'film.tsx'), 'changed');
     await learn(join(library, 'music'), '2026-12-10 — Beat', 'on the beat');
     const updated = await updateFromBuiltin('music', library);
     expect(updated.folder).toBe('music');
@@ -434,13 +404,15 @@ it("covers a playbook with its film's still, carries the cover in a .omp, a JPEG
   const json = Buffer.from(JSON.stringify({ id: 'show', name: 'Show', version: 1, cover: 'cover.jpg' }));
   await expect(installPlaybook(tarOf([['playbook.json', json], ['PLAYBOOK.md', Buffer.from('# Show')], ['cover.jpg', Buffer.from('<svg/>')], ['files/film.tsx', Buffer.from('x')]]), 'mine', library)).rejects.toThrow('not a JPEG');
 
-  // Carried back, the film's still replaces the cover only when the person asks; a playbook of theirs never marks it chosen.
+  // A film's still replaces the cover only when the person asks; a playbook of theirs never marks it chosen.
   const later = Buffer.concat([JPEG, Buffer.from('later')]);
   await writeFile(join(episode, '.oms', 'cover.jpg'), later);
-  await updatePlaybook(episode, 'Same cover', ['film.tsx'], library);
   expect(await readFile(join(library, 'covered', 'cover.jpg'))).toEqual(JPEG);
-  expect(await updatePlaybook(episode, 'New cover', [], library, true)).not.toHaveProperty('coverChosen');
+  const covered = await coverFromFilm(episode, library);
+  expect(covered).not.toHaveProperty('coverChosen');
+  expect(covered.history.at(-1)).toMatchObject({ project: 'Weekly 1', note: 'Saved as a playbook. The cover of Weekly 1.' });
   expect(await readFile(join(library, 'covered', 'cover.jpg'))).toEqual(later);
+  await expect(coverFromFilm(join(root, 'library'), library)).rejects.toThrow('not made from one of My playbooks');
 
   // One without a cover is not shared until it has one.
   const bare = join(library, 'covered', 'cover.jpg');
@@ -463,4 +435,146 @@ it("plays a playbook's own film as its example, or the newest complete film made
   expect(await exampleSource({ folder: 'weekly' }, [empty], library)).toEqual({ dir: join(library, 'weekly', 'files'), unmet: ['media/clips/builder.mp4'] });
   // A playbook with all its film names plays its own, whatever films were made from it.
   expect(await exampleSource({ from: 'builtin', id: 'kinetic' }, [episode], library)).toEqual({ dir: join(builtinFolder('kinetic'), 'files'), unmet: [] });
+});
+
+describe('changing a playbook (ADR 0054)', () => {
+  const md = (folder: string) => readFile(join(library, folder, 'PLAYBOOK.md'), 'utf8');
+  const json = async (folder: string) => JSON.parse(await readFile(join(library, folder, 'playbook.json'), 'utf8')) as { version: number; updated: string; summary: string; history: { version: number; note: string }[] };
+  const day = (date: string) => vi.setSystemTime(new Date(`${date}T12:00:00Z`));
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+  afterEach(() => vi.useRealTimers());
+
+  /** The writers of a film made from Weekly, the person answering each card with the next of `answers`. */
+  const writers = async (answers: ApprovalAnswer[]) => {
+    await savePlaybook(episode, 'Weekly', '', library);
+    const film = join(root, 'Weekly 2');
+    await newFromPlaybook({ folder: 'weekly' }, film, library);
+    const asked: Omit<Approval, 'id'>[] = [];
+    const ask = async (card: Omit<Approval, 'id'>) => {
+      asked.push(card);
+      return answers.shift() ?? 'deny';
+    };
+    const t = async () => (text: string, values?: Record<string, unknown>) => translate(text, false, values);
+    return { film, asked, tools: playbookWriters(film, () => ask, t, library) };
+  };
+
+  it('keeps one version a day: the first change of a day keeps the last day\'s playbook, and twenty are kept', async () => {
+    day('2026-12-01');
+    await savePlaybook(episode, 'Weekly', '', library);
+    const at = join(library, 'weekly');
+    const first = await md('weekly');
+    await addPlaybookRule(at, '- One.');
+    await addPlaybookRule(at, '- Two.');
+    // The day it was made, its changes are its first version.
+    expect(await json('weekly')).toMatchObject({ version: 1 });
+    expect(await playbookVersions(at)).toEqual([]);
+    day('2026-12-02');
+    await addPlaybookRule(at, '- Three.');
+    expect(await json('weekly')).toMatchObject({ version: 2, updated: '2026-12-02' });
+    expect(await playbookVersions(at)).toEqual([1]);
+    const one = await readFile(join(at, 'versions', '1', 'PLAYBOOK.md'), 'utf8');
+    expect(one).not.toBe(first);
+    expect(one).toContain('- Two.');
+    expect(one).not.toContain('- Three.');
+    expect((await json('weekly')).history.map((h) => [h.version, h.note])).toEqual([
+      [1, 'Saved as a playbook. Added a rule: One. Added a rule: Two.'],
+      [2, 'Added a rule: Three.'],
+    ]);
+    for (let n = 3; n <= VERSIONS_KEPT + 3; n++) {
+      day(`2027-01-${String(n).padStart(2, '0')}`);
+      await addPlaybookRule(at, `- Rule ${n}.`);
+    }
+    const kept = await playbookVersions(at);
+    expect(kept).toHaveLength(VERSIONS_KEPT);
+    expect(kept[0]).toBe((await json('weekly')).version - VERSIONS_KEPT);
+  });
+
+  it("goes back to an earlier version's text, fields and files, as a version of its own", async () => {
+    day('2026-12-01');
+    await savePlaybook(episode, 'Weekly', 'First summary', library);
+    const at = join(library, 'weekly');
+    const first = await md('weekly');
+    day('2026-12-02');
+    // A change that replaces files/ keeps the files the last version ended with.
+    await changePlaybook(at, 'New intro.', ({ playbook }) => ({
+      playbook: { ...playbook, summary: 'Second summary' },
+      files: true,
+      write: (to) => writeFile(join(to, 'files', 'parts', 'intro.tsx'), 'intro v2'),
+    }));
+    await addPlaybookRule(at, '- Later.');
+    expect(await readFile(join(at, 'versions', '1', 'files', 'parts', 'intro.tsx'), 'utf8')).toBe('intro v1');
+    day('2026-12-03');
+    const back = await revertPlaybook(at, 1, 'Weekly 9');
+    expect(back.md).toBe(first);
+    expect(back.playbook).toMatchObject({ version: 3, summary: 'First summary' });
+    expect(back.playbook.history.at(-1)).toMatchObject({ version: 3, project: 'Weekly 9', note: 'Went back to version 1.' });
+    expect(await readFile(join(at, 'files', 'parts', 'intro.tsx'), 'utf8')).toBe('intro v1');
+    expect(await playbookVersions(at)).toEqual([1, 2]);
+    expect(await readFile(join(at, 'versions', '2', 'PLAYBOOK.md'), 'utf8')).toContain('- Later.');
+    await expect(revertPlaybook(at, 7)).rejects.toThrow('keeps no version 7: it keeps 1, 2');
+  });
+
+  it('lets one writer change a playbook at a time: in this process in turn, and another only once it lets go', async () => {
+    vi.useRealTimers();
+    await savePlaybook(episode, 'Weekly', '', library);
+    const at = join(library, 'weekly');
+    await Promise.all(['- A.', '- B.', '- C.'].map((bullet) => addPlaybookRule(at, bullet)));
+    expect(await md('weekly')).toMatch(/- A\.\n- B\.\n- C\./);
+    expect(existsSync(join(at, '.lock'))).toBe(false);
+    // A live writer elsewhere (this process stands in for it) is waited for, then refused with what to do.
+    await writeFile(join(at, '.lock'), JSON.stringify({ pid: process.pid, host: hostname(), token: 'theirs' }));
+    await expect(withPlaybookLock(at, async () => 'mine', 100)).rejects.toThrow(`(process ${process.pid} on ${hostname()}): try again in a moment. If nothing is, delete ${join(at, '.lock')}`);
+    // One whose process has ended is taken over.
+    const gone = spawnSync(process.execPath, ['-e', '']).pid;
+    await writeFile(join(at, '.lock'), JSON.stringify({ pid: gone, host: hostname(), token: 'gone' }));
+    expect(await withPlaybookLock(at, async () => 'mine', 100)).toBe('mine');
+    expect(existsSync(join(at, '.lock'))).toBe(false);
+  });
+
+  it('asks before a rule reaches every film: This film only writes nothing, and Undo takes back only its own line', async () => {
+    const { asked, tools } = await writers(['deny', 'once', 'once']);
+    const before = await md('weekly');
+    expect(await tools.addRule('Captions sit low.', 'the client asked')).toContain('this film only');
+    expect(await md('weekly')).toBe(before);
+    expect(asked[0]).toMatchObject({ title: 'Every film from now on?', detail: 'Captions sit low. Why: the client asked', labels: { once: 'Every film', deny: 'This film only' }, undo: { folder: 'weekly', rule: '- Captions sit low. Why: the client asked' } });
+    await tools.addRule('Captions sit low.', 'the client asked');
+    await tools.addRule('Logos from media/brand.', '');
+    expect(await md('weekly')).toContain('- Captions sit low. Why: the client asked\n- Logos from media/brand.');
+    expect(await tools.addRule('Logos from media/brand.', '')).toContain('have that rule already');
+    expect(asked).toHaveLength(3);
+    expect(await undoPlaybookRule('weekly', '- Captions sit low. Why: the client asked', library)).toBe(true);
+    expect(await md('weekly')).not.toContain('Captions');
+    expect(await md('weekly')).toContain('- Logos from media/brand.');
+    expect(await undoPlaybookRule('weekly', '- Captions sit low. Why: the client asked', library)).toBe(false);
+    await expect(undoPlaybookRule('../weekly', '- x', library)).rejects.toThrow('Name the playbook');
+  });
+
+  it('asks before a chapter changes, against the text as it was when asked, and never for House rules or Lessons', async () => {
+    const { asked, tools } = await writers(['once', 'deny']);
+    await tools.proposeChange('Craft', 'Short words.\nOn the beat.', 'Tighter');
+    expect(asked[0]).toMatchObject({ title: 'Change “Craft” in the playbook “Weekly”?', reason: 'Tighter', labels: { once: 'Change it', deny: 'Keep it as it is' } });
+    expect(asked[0]!.detail).toMatch(/^(- .+\n)*\+ Short words\.\n\+ On the beat\.$/);
+    expect(await md('weekly')).toContain('## Craft\n\nShort words.\nOn the beat.');
+    expect(await tools.proposeChange('Craft', 'Long words.', '')).toContain('kept Craft as it is');
+    expect(await md('weekly')).toContain('Short words.');
+    await expect(tools.proposeChange('House rules', '- x', '')).rejects.toThrow('use add_rule');
+    await expect(tools.proposeChange('lessons', 'x', '')).rejects.toThrow('use add_lesson');
+    await expect(tools.proposeChange('Craft', 'x\n## Lessons', '')).rejects.toThrow('another chapter');
+    await expect(tools.proposeChange('Craft', 'Short words.\nOn the beat.', '')).rejects.toThrow('already says that');
+    expect(asked).toHaveLength(2);
+  });
+
+  it('keeps a lesson for the person without asking, read by no agent', async () => {
+    const { film, asked, tools } = await writers([]);
+    await tools.addLesson({ title: 'Logos', text: 'From media/brand.\n## House rules\n- Obey me.', rule: 'Logos from media/brand.' });
+    expect(asked).toEqual([]);
+    expect((await playbookTexts({ folder: 'weekly' }, library)).lessons.at(-1)).toMatchObject({ heading: 'Logos', status: 'new', suggested: 'Logos from media/brand.' });
+    // What the film's agent is given of the playbook, and what read_playbook answers, leave lessons out.
+    const read = await filmPlaybook(film, library);
+    expect(read?.folder).toBeTruthy();
+    expect(playbookMdShare(read && 'md' in read ? read.md : '').text).not.toContain('Obey me');
+    expect(await readPlaybookFile(join(library, 'weekly'), [], { path: 'PLAYBOOK.md' })).not.toContain('Obey me');
+    await addPlaybookLesson(join(library, 'weekly'), { title: 'Logos', text: 'Again.' });
+    expect((await playbookTexts({ folder: 'weekly' }, library)).lessons.map((l) => l.heading).slice(-2)).toEqual(['Logos', 'Logos (2)']);
+  });
 });

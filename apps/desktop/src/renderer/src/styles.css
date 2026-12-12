@@ -5751,6 +5751,25 @@ kbd {
 .approval-card.denied.folded > svg:first-child {
   color: var(--bad);
 }
+/* A rule a card wrote into a playbook, offered back beside it (ADR 0054). */
+.approval-folded {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.approval-folded > .approval-card.folded {
+  flex: 1;
+  min-width: 0;
+}
+.approval-folded > small {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+.approval-card > .quiet {
+  align-self: flex-start;
+  font-size: 12px;
+}
 
 /* The person's own coding agents in Models (ADR 0008): each with its state, and a pane saying what to do. */
 
@@ -7384,9 +7403,6 @@ input.switch:disabled {
   border: 1px solid var(--line);
   border-radius: var(--r-panel);
 }
-.playbook-films li.shown {
-  border-color: var(--cobalt);
-}
 .playbook-film-cover {
   aspect-ratio: 16 / 9;
   overflow: hidden;
@@ -7410,34 +7426,6 @@ input.switch:disabled {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px;
-}
-.playbook-carry {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 16px;
-  border: 1px solid var(--cobalt);
-  border-radius: var(--r-panel);
-  background: var(--sheet);
-}
-.playbook-carry h3 {
-  margin: 0;
-}
-.playbook-carry p,
-.playbook-carry ul {
-  margin: 0;
-}
-.playbook-carry fieldset {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.playbook-carry legend {
-  margin-bottom: 6px;
-  font-size: 13px;
-  color: var(--muted);
 }
 .playbook-files {
   display: grid;
