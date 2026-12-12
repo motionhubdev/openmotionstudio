@@ -79,10 +79,11 @@ correct becomes their house rules.
    which, and otherwise the agent chooses and says so. People work both ways, and neither is enforced.
 3. **The agent has the playbook and the films made from it.** Besides the playbook itself, it is given a list of the
    earlier films (name, date, the inputs each was given) and can read any of them, read-only, when it needs to see how
-   one was done: the built-in agent through its own tools, Claude Code, Codex and ACP agents through a tool of the
-   Studio's MCP server. Nothing outside the project is ever written by the agent itself.
-   **Every turn reads the playbook as it is now**, not a copy: a rule another film added yesterday holds today. A
-   project keeps no copy of `PLAYBOOK.md`, only which playbook it was made from and the version it started at.
+   one was done, through one tool every agent has. Nothing outside the project is ever written by the agent itself.
+   **Every turn has the playbook as it is now**, not a copy: the agent is given it when its session starts, and each
+   turn after carries what changed since, so a rule another film added yesterday holds today without the agent
+   starting over. A project keeps no copy of `PLAYBOOK.md`, only which playbook it was made from and the version it
+   started at.
 4. The person corrects. **The agent judges whether a correction is a standing rule** ("the logo is too big") or this
    film's own ("use another picture for the second story"). For a standing one it asks, *Every film from now on?*; a yes
    writes the rule into the playbook's house rules at once, and a line says so with Undo. Nothing is asked for this
@@ -111,9 +112,11 @@ each film?").
 | Carrying back | the handbook's chapters and files, by hand, at the end | none: rules and accepted changes are written at once; the form only when the film changed it |
 | What the person reads | six chapters | *each film you give / every film keeps / your rules*, chapters under details |
 
-**Lessons stay**, written to the playbook when the agent finds one, as rules are. Rules asked for at the moment
-cover what the person corrects; a lesson keeps what the agent found on its own (a typeface that overflows at 9:16, a
-step that failed), which the person promotes into a chapter or dismisses on the page, as today.
+**Lessons stay**, written to the playbook when the agent finds one. Rules asked for at the moment cover what the
+person corrects; a lesson keeps what the agent found on its own (a typeface that overflows at 9:16, a step that
+failed), which the person promotes into a chapter or dismisses on the page, as today. Unlike a rule, a lesson is
+nobody's yes: it is the person's note and is given to no agent until promoted, so what one film's agent read on a web
+page cannot reach every later film unseen.
 
 ## In the editor
 
@@ -136,23 +139,18 @@ The film's window keeps one way in to its playbook and asks in the conversation;
 
 The page on Home where a playbook is read and changed. There is no playbook editor of its own.
 
-- **Its words are changed with an agent.** An assistant beside the page takes "merge the three caption rules", "tidy
-  the lessons", "we are 9:16 now: change the brief and the structure", "look at the last three films: does Inputs miss
-  anything?". It works in a copy of the playbook, reads the earlier films read-only, and ends with the changes to
-  `PLAYBOOK.md` and `playbook.json` shown chapter by chapter as lines removed and added; **Accept** writes them as a
-  new version, **Discard** leaves everything as it was. Any agent the person uses works there, since it only ever
-  writes the copy; changes it made to the starting files are dropped. Editing a chapter by hand stays.
+- **Its words are changed by hand**, a chapter at a time as today, or from a film, where the agent proposes a change
+  as its lines removed and added. An assistant beside the page, working on a copy, is later: it needs an agent session
+  on a folder that is not a film, which costs more than it is worth now.
 - **Its form is changed through a film**, since a layout or a timing cannot be judged without a picture and content:
-  either in the next film (*Start every film from this one's form*), or in a **sample film** started from the page, made
-  in the editor as any film, and taken as the playbook's form when it is right. A sample film is marked as one and is
-  not among the playbook's films, so the agent does not learn from it as from a film that was published.
+  in the next film (*Start every film from this one's form*). Sample films started from the page are later.
 - **Its example is always a whole film.** For a playbook of the person's own it is one of its films, the newest whole
-  one unless the person sets another (**Set as the example**, a sample film included); its starting files may lack each
+  one unless the person sets another (**Set as the example**); its starting files may lack each
   film's content, as they are the frame a film starts from, not a film to watch. The example's cover is offered as the
   playbook's. A playbook that is shared (`.omp`, the catalog, built in) has nobody's films with it, so its starting
   files are its example and must make a whole film: sharing one whose files miss media offers to fill them from its
-  example film, and packing refuses one that does not build whole. This narrows
-  [ADR 0049](../adr/0049-a-templates-example-is-its-own-film.md).
+  example film, and packing refuses one that does not build whole. A new ADR takes this part of
+  [ADR 0049](../adr/0049-a-templates-example-is-its-own-film.md) over.
 
 ## Versions
 
@@ -182,9 +180,10 @@ Every change is written to the playbook at once, so a version is a day's changes
 - **An agent's working files have one place, `.oms/scratch/`.** A probe, a one-off script, a contact sheet or a
   repository cloned to read go there: inside the Studio's state, so never packed into a `.oms`, a playbook or git, and
   kept across turns until the person clears them. The export check already sends a loose file there
-  (`film/reminders.ts`), but the built-in agent cannot write it: `write_file` and the shell's sandbox refuse all of
-  `.oms/`, and the shell's own temp folder goes when its command ends, so its scripts land in the project and are
-  packed. Both are opened for `.oms/scratch/` alone, and every agent is told at the start: what is read for reference
+  (`film/reminders.ts`), but no agent can write it: the built-in agent's `write_file` and shell sandbox, Claude Code's
+  sandbox, Codex's and ACP agents' checks all refuse `.oms/`, and the shell's own temp folder goes when its command
+  ends, so scripts land in the project and are packed. All of them are opened for `.oms/scratch/` alone (never when it
+  is a link), and every agent is told at the start: what is read for reference
   goes in scratch; code the film uses goes in `parts/`; a script every film runs is the playbook's, in its files and
   named in Craft. Code copied from someone else's repository is not yet credited as media is (its source and licence);
   that is a later step.
@@ -260,24 +259,12 @@ the agent knows what it may use.
 | `oms template …` | `oms playbook …` |
 | `openmotion.studio/templates/` | `openmotion.studio/playbooks/` |
 
-The rename reaches everything: the app's words, the files on disk, `oms` and openmotion.studio. An earlier release's
-folders are left where they are, and the changelog says what a person loses and how to keep it.
+The rename reaches everything: the app's words, the files on disk, `oms` and openmotion.studio. Templates never
+shipped in a release, so nothing is carried over: a development build's folders are left where they are, and the
+changelog says so.
 
 ## Slices
 
-1. **The next film.** *New film* opens a conversation in which the agent settles `## Inputs` and says what the
-   playbook needs that is missing; every turn reads the playbook as it is now, the agent is given the earlier films and
-   reads them read-only, and starts from the playbook or an earlier film.
-2. **Rules at the moment.** The agent judges a correction standing and asks; a yes writes the house rule into the
-   playbook, with Undo; a request against a rule is asked about; another chapter's change is accepted as lines.
-3. **A film becomes a playbook.** The four ways in, the agent's draft with Inputs, house rules and needs, the media
-   sorted file by file, the one panel, and several films at once.
-4. **The editor and the page.** The Playbook tab and chip, the checklist at export and the offers after it; the page's
-   agent on a copy, sample films, the example, and a day's changes as one version.
-5. **The fixes:** sharing without lessons, and `.oms/scratch/` writable by the built-in agent.
-6. **The rename, the playbook's id and its needs' format.**
-7. **Another computer:** a film file that remembers its playbook and may carry it, attached by id on import; a shared
-   playbook's files make a whole film.
-
-Each slice ends with an ADR where it changes a format: what a project keeps of its playbook, how earlier films are
-reached, and the names on disk.
+The order of work, and what each slice pins with tests, is [the technical plan's](../tech/playbooks.md#order-of-work):
+the scratch folder first, then the rename and the format, the next film, rules at the moment, a film becoming a
+playbook, the editor and the page, and another computer. Each slice ends with an ADR where it changes a format.
