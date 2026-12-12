@@ -8880,3 +8880,124 @@ input.switch:disabled {
 .voice-view > .error {
   margin: 0 14px 12px;
 }
+
+/* The browser: its head here, the page a native view drawn over .browser-page. */
+.browser-head .browser-nav {
+  display: inline-flex;
+  gap: 2px;
+}
+.browser-address {
+  flex: 1;
+  min-width: 160px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-button);
+}
+.browser-address:focus-within {
+  border-color: var(--text2);
+}
+.browser-address input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  outline: none;
+}
+.browser-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--on-cobalt);
+  background: var(--cobalt);
+  border-radius: 12px;
+}
+.browser-pill.recording {
+  padding-right: 2px;
+  color: var(--bad);
+  background: var(--bad-ground);
+  border: 1px solid var(--bad-line);
+}
+.browser-pill.recording > svg {
+  fill: currentColor;
+}
+.browser-pill .icon-button {
+  width: 20px;
+  height: 20px;
+  color: inherit;
+}
+.browser-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 14px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+.browser-tab {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 200px;
+  min-width: 90px;
+  height: 28px;
+  padding-left: 10px;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: var(--r-button);
+}
+.browser-tab.active {
+  color: var(--text2);
+  background: var(--raised);
+  border-color: var(--line);
+}
+.browser-tab > button[role='tab'] {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  font-size: 12px;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+.browser-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browser-tab .icon-button {
+  width: 22px;
+  height: 22px;
+}
+.browser-view > .browser-error {
+  margin: 8px 14px 0;
+}
+.browser-page {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+}
+.browser-take {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.browser-page > .note {
+  max-width: 420px;
+  text-align: center;
+}

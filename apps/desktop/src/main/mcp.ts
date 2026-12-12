@@ -368,7 +368,7 @@ export function mediaTypeOf(bytes: Buffer): { kind: MediaKind; ext: string } | u
 }
 
 /** Writes `bytes` into the project's media/ as `<name>.<ext>`, or `<name>-2.<ext>` and on, never over a file there. */
-async function intoMedia(dir: string, name: string, bytes: Buffer, ext: string, exact = false): Promise<string> {
+export async function intoMedia(dir: string, name: string, bytes: Buffer, ext: string, exact = false): Promise<string> {
   const media = join(dir, 'media');
   await mkdir(media, { recursive: true });
   if ((await lstat(media)).isSymbolicLink()) throw new Error('media/ is a symbolic link: the Studio writes only inside the project.');
@@ -442,7 +442,7 @@ export const ORIGINALS = '.oms/originals';
 
 /** Each project's credits written one after another: parallel calls each read, add and write the whole file. */
 const crediting = new Map<string, Promise<unknown>>();
-function credit(dir: string, file: string, entry: Credit): Promise<void> {
+export function credit(dir: string, file: string, entry: Credit): Promise<void> {
   const next = (crediting.get(dir) ?? Promise.resolve())
     .catch(() => undefined)
     .then(async () => writeFile(join(dir, CREDITS), `${JSON.stringify({ ...(await readCredits(dir)), [file]: entry }, null, 2)}\n`));
@@ -453,7 +453,7 @@ function credit(dir: string, file: string, entry: Credit): Promise<void> {
 }
 
 /** Whether a host is this machine or its own network, which a film's file never comes from. */
-function nearby(host: string): boolean {
+export function nearby(host: string): boolean {
   const bare = host.replace(/^\[|\]$/g, '').toLowerCase();
   if (bare === 'localhost' || bare.endsWith('.localhost') || bare.endsWith('.local')) return true;
   if (isIP(bare) === 4) {
@@ -468,7 +468,7 @@ function nearby(host: string): boolean {
 type Words = (text: string, values?: Record<string, string | number>) => string;
 const english: Words = (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
 
-const sizeOf = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`);
+export const sizeOf = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`);
 
 /**
  * Fetches a picture, clip or sound into the project's media/ as `<name>.<ext>`. A link a server answered with in this

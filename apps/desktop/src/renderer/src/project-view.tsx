@@ -15,6 +15,7 @@ import {
   Copy,
   Download,
   FolderOpen,
+  Globe,
   Home,
   Mic,
   PanelLeftOpen,
@@ -56,6 +57,7 @@ import { CodeFiles, type CodeFocus, CodeView, ModelView } from './code-view';
 import { ReviewPanel } from './review-panel';
 import { ExportDialog } from './export-dialog';
 import { VoiceView } from './voice-view';
+import { BrowserView } from './browser-view';
 import { type Hovered, Outline } from './outline';
 import { HistoryPanel } from './history-panel';
 import { LIMITS, Splitter, useLayout } from './layout';
@@ -95,6 +97,7 @@ const SHORTCUTS: [group: string, keys: string[], what: string][] = [
   ['Workspace', [']'], 'Show or hide the project tools'],
   ['Workspace', ['\\'], 'Fold or show the timeline'],
   ['Workspace', ['F'], 'Focus the film or restore panels'],
+  ['Workspace', ['B'], 'Show or hide the browser'],
   ['Workspace', ['?'], 'Show these shortcuts'],
   ['Workspace', ['Ctrl/⌘', 'Shift', 'N'], 'Open this film in an editor window'],
   ['App', ['Ctrl/⌘', 'N'], 'Start a new film'],
@@ -356,13 +359,14 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
    * asked to show), in the stage's place; or the motion library or the voice, over the stage, the timeline and the
    * project tools.
    */
-  const [centre, setCentre] = useState<{ kind: 'code'; path: string; focus: CodeFocus | null } | { kind: 'motions' } | { kind: 'voice' } | null>(null);
+  const [centre, setCentre] = useState<{ kind: 'code'; path: string; focus: CodeFocus | null } | { kind: 'motions' } | { kind: 'voice' } | { kind: 'browser' } | null>(null);
   const closeCentre = useCallback(() => setCentre(null), []);
   const code = centre?.kind === 'code' ? centre : null;
   const library = centre?.kind === 'motions';
   const voicing = centre?.kind === 'voice';
+  const browsing = centre?.kind === 'browser';
   /** A view that takes the timeline's and the project tools' places too. */
-  const wide = library || voicing;
+  const wide = library || voicing || browsing;
   // The code view wants height, not the timeline: it folds the timeline to its head while it is open, and opens it
   // again on leaving, unless the person had folded it themselves.
   const foldedForCode = useRef(false);
@@ -702,6 +706,8 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
         player.step(direction * (event.shiftKey ? (player.film?.fps ?? 30) : 1));
       } else if (event.key === 'f' || event.key === 'F') {
         toggleFocus();
+      } else if (event.key === 'b' || event.key === 'B') {
+        setCentre(browsing ? null : { kind: 'browser' });
       } else if (event.key === 'c' || event.key === 'C') {
         if (marks.length < MAX_MARKS) player.setTool(player.tool === null ? 'pick' : player.tool === 'pick' ? 'region' : null);
       } else if (event.key === 'Escape') {
@@ -1035,6 +1041,17 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
             <Translated text="Voice" />
           </button>
         )}
+        <button
+          type="button"
+          className="button"
+          data-tip={tr("Web pages the agent reads and records for the film")}
+          data-key="B"
+          aria-pressed={browsing}
+          onClick={() => setCentre(browsing ? null : { kind: 'browser' })}
+        >
+          <Globe size={15} />
+          <Translated text="Browser" />
+        </button>
         {project.film &&
           (progress === null ? (
             <span className="export">
@@ -1226,6 +1243,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
               onClose={closeCentre}
             />
           )}
+          {browsing && <BrowserView onClose={closeCentre} />}
           {library && (
             <MotionLibrary
               disabled={busy || importing || checking || progress !== null}
