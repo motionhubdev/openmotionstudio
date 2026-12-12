@@ -23,6 +23,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [The built-in browser](tech/built-in-browser.md) — plan, slices 1, 4 and 5 built: the agent browses in tabs, at a desktop's or a phone's size, in a view of the Studio's own driven over Electron's debugger, the person watching and able to take over; pages edited by declared edits that hold, never by the agent's code; a web product recorded as takes of up to five minutes whose cursor the film draws, clips streaming by range; every page untrusted, new sites and sending clicks asked.
 - [Blender and live 3D](tech/blender-and-live-3d.md) — Blender to an MP4 or a GLB: one project's scene, render jobs, models a film waits for, the GLB viewer, the Blender example, final verification and the acceptance regression.
 
+- [Playbooks: the technical plan](tech/playbooks.md) — plan: templates become playbooks read live by every film, with an id, a version a day, rules written as agreed, earlier films readable, and the order of work in seven slices.
 - [Templates](tech/templates.md) — how templates are built: built in and My templates, the handbook (`HANDBOOK.md`), `.omt` to share one, and the catalog on openmotion.studio.
 - [Desktop updates](tech/desktop-updates.md) — proposed update delivery, restart behavior and packaged upgrade tests.
 

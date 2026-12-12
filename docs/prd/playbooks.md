@@ -3,7 +3,7 @@
 > **Status:** Plan · **Updated:** 2026-12-12
 
 How a person who makes the same kind of film again and again works with the Studio: what a playbook is, how the first
-film becomes one, and how every film after it is made.
+film becomes one, and how every film after it is made. How it is built is [the technical plan](../tech/playbooks.md).
 
 ## Conclusion
 
