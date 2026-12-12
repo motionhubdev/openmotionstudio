@@ -155,7 +155,7 @@ the agent knows what it may use.
 - **The needs are drafted from the film, and confirmed.** When a film becomes a playbook, the Studio reads what it used
   (narration lines and their service, media an MCP server made in `media/`, a Blender scene) and the person confirms
   the list; saving a playbook no longer writes `needs: []`.
-- **A missing need is offered, not enforced.** *New film* lists what is missing and what each one's absence costs, with
+- **A missing need is offered, not enforced.** The new film's conversation says what is missing and what each one's absence costs, with
   the way to set it up (Settings, or one click for a recommended server), and the film may still start.
 - **The agent is told** what the playbook needs and which needs this computer meets; for one it lacks, it agrees with
   the person what to do instead of calling what is not there.
