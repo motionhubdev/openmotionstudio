@@ -40,13 +40,17 @@ A playbook is not designed before the first film; it is drawn from one the perso
 4. The person reads it in plain words, *each film you give: … / every film keeps: … / your rules: …*, changes what is
    wrong, and saves it. The chapters are behind a "details" view.
 
-**From Discover.** The person picks a playbook and uses it. The Studio asks for this film's inputs, then once for their
-own logo, type and colours. The first film is mostly making the playbook theirs: what they correct becomes their house
+**From Discover.** The person picks a playbook and uses it. The agent opens the conversation about this film, and asks
+once for the person's own logo, type and colours. The first film is mostly making the playbook theirs: what they correct becomes their house
 rules.
 
 ## Every film after it
 
-1. On Home, the playbook's **New film** asks for the inputs its `## Inputs` names (three headlines and their pictures).
+1. On Home, the playbook's **New film** opens a conversation, not a form: a film is made by talking it through with
+   the agent. The agent opens it from the playbook and the last film ("Last week was about …; what is this one
+   about?"), and `## Inputs` tells it what each film has to settle; it asks only for what the person has not said, and
+   files dropped into the conversation are the film's material. What the playbook needs that is missing is a line in
+   the conversation, with the way to set it up.
 2. The agent starts from the playbook's files or from an earlier film, whichever this film needs; the person may say
    which, and otherwise the agent chooses and says so. People work both ways, and neither is enforced.
 3. **The agent has the playbook and the films made from it.** Besides the playbook itself, it is given a list of the
@@ -68,7 +72,7 @@ each film?").
 | | Now ([templates](../tech/templates.md)) | Planned |
 |---|---|---|
 | A playbook is born | picked first, or saved by hand with an empty method | offered at the first export, drafted by the agent from the film and the conversation |
-| What a film is given | only the prose of Brief and Craft | a `## Inputs` chapter, asked for when a film starts |
+| What a film is given | only the prose of Brief and Craft | a `## Inputs` chapter the agent settles in conversation |
 | Where a film starts | the template's `files/` | the playbook's files or an earlier film |
 | What the agent sees | the handbook and an inventory of the project | that, and the earlier films, listed and readable |
 | A correction becomes a rule | a lesson, then promoted on the template's page | asked at the moment when the agent judges it standing, written at once |
@@ -173,8 +177,9 @@ folders are left where they are, and the changelog says what a person loses and 
 
 ## Slices
 
-1. **The next film.** *New film* asks for `## Inputs` and offers what the playbook needs that is missing, the agent is
-   given the earlier films and reads them read-only, and starts from the playbook or an earlier film.
+1. **The next film.** *New film* opens a conversation in which the agent settles `## Inputs` and says what the
+   playbook needs that is missing; the agent is given the earlier films and reads them read-only, and starts from the
+   playbook or an earlier film.
 2. **Rules at the moment.** The agent judges a correction standing and asks; a yes writes the house rule into the
    playbook and the project.
 3. **The first film becomes a playbook.** The offer at export, and the agent's draft with Inputs, house rules and
