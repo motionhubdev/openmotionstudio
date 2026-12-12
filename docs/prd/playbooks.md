@@ -51,7 +51,8 @@ rules.
    which, and otherwise the agent chooses and says so. People work both ways, and neither is enforced.
 3. **The agent has the playbook and the films made from it.** Besides the playbook itself, it is given a list of the
    earlier films (name, date, the inputs each was given) and can read any of them, read-only, when it needs to see how
-   one was done. Nothing outside the project is ever written.
+   one was done: the built-in agent through its own tools, Claude Code, Codex and ACP agents through a tool of the
+   Studio's MCP server. Nothing outside the project is ever written.
 4. The person corrects. **The agent judges whether a correction is a standing rule** ("the logo is too big") or this
    film's own ("use another picture for the second story"). For a standing one it asks, *Every film from now on?*; a yes
    writes the rule into the playbook's house rules at once, and into the project's handbook. Nothing is asked for this
@@ -98,8 +99,8 @@ the moment is watched before it changes; the agent's own technical findings may 
 | `oms template …` | `oms playbook …` |
 | `openmotion.studio/templates/` | `openmotion.studio/playbooks/` |
 
-Whether the rename reaches the files on disk or only the words in the app is open; an earlier release's folders are
-left where they are, and the changelog says what a person loses and how to keep it.
+The rename reaches everything: the app's words, the files on disk, `oms` and openmotion.studio. An earlier release's
+folders are left where they are, and the changelog says what a person loses and how to keep it.
 
 ## Slices
 
@@ -116,7 +117,4 @@ reached, and the names on disk.
 
 ## Open
 
-- The rename's reach: the app's words only, or the files on disk, the CLI and the site too.
-- How earlier films are reached by an agent that is not the built-in one: the Studio's MCP server for Claude Code,
-  Codex and ACP agents, which today reach the project only.
 - Whether Lessons are still needed after slice 2.
