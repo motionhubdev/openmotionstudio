@@ -48,7 +48,7 @@ import { contextWindow } from './models/catalogue';
 import { markedMessage, readMarks, sentMarks } from './agent/marks';
 import { type MessageParam, caller, failure } from './agent/model';
 import { seesPicture, serviceModels, testProvider } from './agent/test-connection';
-import { TOOLS, type ToolContext, projectPath } from './agent/tools';
+import { TOOLS, type ToolContext, placeIn } from './agent/tools';
 import { findSandbox } from './agent/shell';
 import type { BuildContext } from 'esbuild';
 import { coverJpeg, exportFrames, keepCover, renderStages, sceneStills, type Stage } from './film/capture';
@@ -80,7 +80,7 @@ import { type FileNote, ProjectHistory, changesBetween, inProject, noteFiles, pu
 import { NO_TOKENS, type Spent, readUsage, recordUsage, totals } from './usage';
 import { count } from './statistics';
 import { randomUUID } from 'node:crypto';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { isAbsolute } from 'node:path';
 import { type Provider, ProviderStore, providers, vouched } from './providers';
 import type Anthropic from '@anthropic-ai/sdk';
 import { packProject } from './oms-file';
@@ -824,19 +824,6 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         emit({ type: 'approval', approval: { id, ...asked } });
         if (signal.aborted) deny();
       });
-  }
-
-  /** Where a path Codex names is to the Studio: in the project's writable files, a protected part of it, or outside. */
-  function placeIn(dir: string, path: string): Place {
-    const full = resolve(dir, path);
-    const inside = relative(dir, full);
-    if (!inside || inside.startsWith('..') || isAbsolute(inside)) return 'outside';
-    try {
-      projectPath(dir, inside, true);
-      return 'project';
-    } catch {
-      return 'protected';
-    }
   }
 
   /** Adds a turn's account to the project's usage log. */

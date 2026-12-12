@@ -9,7 +9,7 @@ import { lstat, mkdir, open, readFile, readdir, rename, rm, unlink } from 'node:
 import { dirname, join, relative, sep } from 'node:path';
 import type { Checkpoint } from '../shared/api';
 import { writablePath } from './agent/tools';
-import { STATE_DIR } from './project';
+import { STATE_DIR, inScratch } from './project';
 
 /** A file's bytes before and after a change, null for absent. */
 type Change = { path: string; before: Buffer | null; after: Buffer | null };
@@ -89,7 +89,8 @@ const RACY_NS = 2_000_000_000n;
 
 /**
  * A note of the project's files, skipping symbolic links and files over NOTE_MAX_BYTES: by default those an agent may
- * write (as writablePath allows: not `.oms/`, `node_modules/`, `.git/` or a motion from motionhub); with
+ * write (as writablePath allows: not `.oms/`, `node_modules/`, `.git/` or a motion from motionhub; and not
+ * `.oms/scratch/` either, though an agent writes it: its working files are kept out of History); with
  * `published`, the motions from motionhub alone (`motions/@*`), which a project never changes. Given an earlier note
  * of the same files, a file whose size, mtime, inode and ctime are as that note found them, and that was last written
  * well before that note was taken (RACY_NS), keeps its bytes from it instead of being read again.
@@ -294,6 +295,8 @@ export class ProjectHistory {
       throw new Error(`${path} changed while the edit was being prepared. Read it again before editing.`);
     const after = Buffer.from(text);
     if (before?.equals(after)) return;
+    // An agent's working files are not the film's: no checkpoint holds them, as none holds what a command left there.
+    if (inScratch(relative(this.dir, file))) return void (await replace(file, after));
     // The bytes go into History before the entry that names them, and both before the source file changes.
     const was = await this.keep(before);
     const now = await this.keep(after);

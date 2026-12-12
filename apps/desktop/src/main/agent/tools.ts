@@ -4,20 +4,22 @@
 // dependencies and git's.
 
 import type Anthropic from '@anthropic-ai/sdk';
+import { lstatSync } from 'node:fs';
 import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { BuildResult, Plan, PlanStep, Question, Verification, VoiceChoice, VoicedFilm, VoiceKind } from '../../shared/api';
 import { type FilmInfo, type SceneInfo, estimatedScenes, estimatedText } from '../../shared/preview';
 import type { FilmSound } from '../../shared/sound';
 import type { Stage } from '../film/capture';
 import type { VerifiedRecord } from '../film/verify';
 import { soundFile } from '../film/mix';
-import { STATE_DIR } from '../project';
+import { STATE_DIR, inScratch } from '../project';
 import type { RenderJobs } from '../blender-render';
 import { voicePlugins } from '../plugins/registry';
 import { describeFind, takenReport, type MediaFind, type MediaKind, type takeMedia } from '../media';
 import { MAX_STUDY_FRAMES, contactSheet, findReference, referenceFile, referenceList, studyTimes } from '../references';
 import { MAX_TIMEOUT, type ShellHost, runShell } from './shell';
+import type { Place } from './codex';
 import type { SaveMediaInput } from '../mcp';
 
 type Tool = Anthropic.Beta.BetaTool;
@@ -302,7 +304,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'shell',
     description:
-      "Runs a command (sh on macOS and Linux, cmd on Windows) in the project, for what the other tools cannot do: ffmpeg (the Studio's own is first on PATH), Python, Blender, ImageMagick and the like. It runs in a sandbox: it reads the computer, writes only in the project (never .oms/, .git/ or motions/@*/) and its own temp folder ($TMPDIR), and cannot reach the network. Set beyond to \"network\" when it must reach the web, or \"everything\" when it must work outside the sandbox: the person is asked first, and may decline. Where the computer has no sandbox, the person is asked before every command. Keep commands short and non-interactive; write a longer script into the project and run that. Files it changes go into History.",
+      "Runs a command (sh on macOS and Linux, cmd on Windows) in the project, for what the other tools cannot do: ffmpeg (the Studio's own is first on PATH), Python, Blender, ImageMagick and the like. It runs in a sandbox: it reads the computer, writes only in the project (never .oms/, .git/ or motions/@*/, but .oms/scratch/ for working files) and its own temp folder ($TMPDIR), and cannot reach the network. Set beyond to \"network\" when it must reach the web, or \"everything\" when it must work outside the sandbox: the person is asked first, and may decline. Where the computer has no sandbox, the person is asked before every command. Keep commands short and non-interactive; write a longer script into the project and run that. Files it changes go into History.",
     input_schema: {
       type: 'object',
       properties: {
@@ -484,12 +486,36 @@ export function projectPath(dir: string, path: unknown, writing: boolean): strin
   if (writing) {
     // lower-cased: macOS and Windows file systems ignore case, so .GIT/hooks is .git/hooks there
     const parts = inside.toLowerCase().split(sep);
-    if (inside === '' || SKIP.has(parts[0]!)) throw new Error(`${path} is not the agent's to write.`);
+    if (inside === '' || (SKIP.has(parts[0]!) && !inScratch(inside))) throw new Error(`${path} is not the agent's to write.`);
     if (parts[0] === 'motions' && parts[1]?.startsWith('@')) {
       throw new Error(`${path} is a motion as published on motionhub, which a project never changes: copy what you need into parts/.`);
     }
   }
   return full;
+}
+
+/**
+ * Where a path an outside agent names is to the Studio: in the project's writable files, a protected part of it, or
+ * outside. One reached through a symbolic link in the project is protected: a command may have planted the link (into
+ * .oms/scratch/, say) to carry a write it is given out of the project.
+ */
+export function placeIn(dir: string, path: string): Place {
+  const full = resolve(dir, path);
+  const inside = relative(dir, full);
+  if (!inside || inside.startsWith('..') || isAbsolute(inside)) return 'outside';
+  try {
+    projectPath(dir, inside, true);
+  } catch {
+    return 'protected';
+  }
+  let at = dir;
+  for (const part of inside.split(sep)) {
+    at = join(at, part);
+    const found = lstatSync(at, { throwIfNoEntry: false });
+    if (!found) break;
+    if (found.isSymbolicLink()) return 'protected';
+  }
+  return 'project';
 }
 
 /** Refuse symlinks at every existing component, including the target itself. */

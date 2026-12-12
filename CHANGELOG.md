@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-12 — Every agent can keep its working files in .oms/scratch/
+
+- **What:** The built-in agent, Claude Code, Codex and ACP agents write a probe, a contact sheet, a one-off script or a repository cloned to read in `.oms/scratch/`, from their file tools and from sandboxed commands; the rest of `.oms/` stays the Studio's. The Studio makes the folder, and never opens it where it or `.oms` is a symbolic link.
+- **Why:** The film skill and the export check already sent scratch files there, but every agent was refused, so scripts landed in the project and were packed with the film.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [the agent harness](docs/tech/agent-harness.md), [playbooks plan](docs/tech/playbooks.md), `apps/desktop/src/main/agent/shell.ts`
+
 ## 2026-12-11 — The built-in agent drags, waits, browses as a phone and keeps pictures from a page
 
 - **What:** In the built-in browser the agent can go back, forward and reload, wait for a page, drag (a slider, a card between lists, an HTML drag and drop) and click or drag at a point for a canvas or a map, in `browse_act` and in a take's steps (a `drag` event in the take's JSON). `browse_open` lays a tab out for a screen size or a phone (touch, mobile layout and user agent), and a take of that tab records that screen. A new tool, `browse_take`, keeps a page's image, an SVG it draws, a shot of an element, or the page in `media/`, credited to the page with its licence not stated for the person to confirm.

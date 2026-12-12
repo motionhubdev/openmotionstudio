@@ -11,6 +11,22 @@ import type { LibraryProject, Project, ProjectOrigin } from '../shared/api';
 import { hasFilm } from './film/film';
 
 export const STATE_DIR = '.oms';
+/** The agents' working files, in STATE_DIR: the one folder of the Studio's state an agent may write. */
+export const SCRATCH_DIR = 'scratch';
+/** Whether `inside`, a path relative to the project, is a file under STATE_DIR/SCRATCH_DIR (exactly so spelled). */
+export function inScratch(inside: string): boolean {
+  const parts = inside.split(/[\\/]/);
+  return parts[0] === STATE_DIR && parts[1] === SCRATCH_DIR && parts.length > 2 && !parts.includes('..');
+}
+/**
+ * Every name the Studio writes in STATE_DIR, made or not yet: what Claude Code's sandbox denies beside scratch, since it
+ * cannot deny `.oms/` and open scratch again. A new file or folder of the Studio's state is named here.
+ */
+export const STATE_ENTRIES = [
+  'agent.json', 'build', 'claude-skill.md', 'cover.jpg', 'history', 'jobs', 'media-report.json', 'native-session.json',
+  'originals', 'peaks', 'reels', 'references', 'references.json', 'template.json', 'thumbs', 'usage.jsonl',
+  'verified.json', 'verify',
+];
 
 /** Files a new folder may already hold and still count as empty. */
 const IGNORABLE = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini']);

@@ -84,7 +84,7 @@ export function agentFiles(dir: string, place: (path: string) => Place): FileSer
       const where = place(path);
       if (where === 'outside') throw new Refused(`The Studio writes only files in the project, not ${path}.`, -32602);
       const shown = shownPath(dir, path);
-      if (where === 'protected') throw new Refused(`${shown} is kept by the Studio (.oms/, .git/, node_modules/ or a motion from motionhub) and may not be changed.`, -32602);
+      if (where === 'protected') throw new Refused(`${shown} is kept by the Studio (.oms/ but .oms/scratch/, .git/, node_modules/ or a motion from motionhub) or reached through a symbolic link, and may not be changed.`, -32602);
       let full: string;
       try {
         full = await writablePath(dir, shown);
