@@ -298,7 +298,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'start_from_film',
     description:
-      "Starts this film from an earlier film made from the same playbook, when the person would rather than from the playbook's files: writes that film's files over the project's (its film.md and its own footage aside), each write recorded in History, and deletes nothing. It names the motions that film used that the project lacks, for use_motion. Say what you did; the person can take it back from History.",
+      "Starts this film from an earlier film made from the same playbook, when the person would rather than from the playbook's files: writes that film's files over the project's (its film.md and its own footage aside), recorded in History as your other writes are, and deletes nothing. It names the motions that film used that the project lacks, for use_motion. Say what you did; the person can take it back from History.",
     input_schema: {
       type: 'object',
       properties: { film: { type: 'integer', description: 'The earlier film by its number in the list you were given, 1 the newest.' } },

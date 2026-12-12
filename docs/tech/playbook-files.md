@@ -115,7 +115,8 @@ already has. A playbook the project names that is not in My playbooks is named, 
 agent.
 
 The person's next message after the playbook changes carries `playbookNotice`: the chapters that changed, whole (one
-with no text was removed), and whether its files did, counted by its history. A new film's conversation opens with a
+with no text was removed), and whether its files did; a turn that fails tells them again. The earlier films are
+numbered as the session was told them, for `read_playbook` and `start_from_film`. A new film's conversation opens with a
 notice built with no model call: the playbook's name, what the last film settled, its Inputs chapter and what it needs
 that is missing here.
 
@@ -123,12 +124,13 @@ The tools (`agent/tools.ts`, offered to the built-in agent only for a film of a 
 `STUDIO_TOOLS` and `PROJECT_TOOLS` to the others):
 
 - `read_playbook { path?, film? }`: one text file, read-only, of the playbook's folder (`PLAYBOOK.md` without its
-  lessons, or `files/…`) or of earlier film `film`; the path relative, in no dot-folder and through no link, checked
+  lessons, or `files/…`) or of earlier film `film` (never a film's own old `PLAYBOOK.md`); the path relative, in no dot-folder and through no link, checked
   before the playbook's own `PLAYBOOK.md`/`files/` test; at most 256 KB; a picture or a sound answers with its kind and
   size, and no path lists what there is.
 - `start_from_film { film }`: writes that film's files over the project through History, but its motions (named, to
   take from the hub), `film.md`, what the playbook leaves to each film and footage over 20 MB; deletes nothing, and
-  writes nothing when a project file it would change is over History's 2 MB.
+  writes nothing when a project file it would change is over History's 2 MB; a write that fails partway says what was
+  written before it.
 - `update_playbook { note, files }`: offers the person a card to carry those files back.
 
 ## `.omp`

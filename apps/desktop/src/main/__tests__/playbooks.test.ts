@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { tarOf, unpackedFiles } from '../oms-file';
 import type { LibraryProject } from '../../shared/api';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-import { PLAYBOOK_FILE, builtinFolder, earlierFilms, filmPlaybook, readPlaybookFile, startFromFilm, exampleSource, installPlaybook, listPlaybooks, readPlaybook, settlePlaybook, newFromPlaybook, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, playbookChanges, playbookFrom, playbookNeeds, playbookSlug, playbookTexts, tooNew, updateFromBuiltin, updatePlaybook, writePlaybookCover, writePlaybookChapter, decidePlaybookLesson } from '../playbooks';
+import { PLAYBOOK_FILE, builtinFolder, earlierFilms, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, exampleSource, installPlaybook, listPlaybooks, readPlaybook, settlePlaybook, newFromPlaybook, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, playbookChanges, playbookFrom, playbookNeeds, playbookSlug, playbookTexts, tooNew, updateFromBuiltin, updatePlaybook, writePlaybookCover, writePlaybookChapter, decidePlaybookLesson } from '../playbooks';
 
 /** The start of a JPEG: what a cover is checked for. */
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
@@ -188,6 +188,17 @@ describe("a later film's agent", () => {
       await expect(readPlaybookFile(folder, films, { path })).rejects.toThrow(/name one of them|not a file/);
     expect(await readPlaybookFile(folder, films, { path: 'files/../PLAYBOOK.md' })).not.toContain("the person's note");
     await expect(readPlaybookFile(folder, films, { film: 2 })).rejects.toThrow('numbered 1 to 1');
+    // An earlier build's copy of PLAYBOOK.md in a film holds lessons, and is never read.
+    await writeFile(join(episode, 'PLAYBOOK.md'), '# Old\n\n## Lessons\n\n### 2026-12-01 — Mine\n\nprivate\n');
+    await expect(readPlaybookFile(folder, films, { film: 1, path: 'PLAYBOOK.md' })).rejects.toThrow('an old copy');
+    expect(await readPlaybookFile(folder, films, { film: 1 })).not.toContain('PLAYBOOK.md');
+    // A link in the playbook's files/ is left out of its list, not the reason the list is empty.
+    try {
+      await symlink(join(root, 'nowhere'), join(folder, 'files', 'linked.tsx'));
+      expect(await readPlaybookFile(folder, films, {})).toContain('- files/parts/intro.tsx');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+    }
     await writeFile(join(root, 'outside.txt'), 'SECRET');
     try {
       await symlink(join(root, 'outside.txt'), join(episode, 'linked.txt'));
@@ -228,6 +239,25 @@ describe("a later film's agent", () => {
     written.length = 0;
     await expect(startFromFilm(next, films, 1, write, [], 32)).rejects.toThrow('Nothing was written');
     expect(written).toEqual([]);
+    // A write that fails partway says what was written before it.
+    await writeFile(join(next, 'film.tsx'), 'changed again');
+    await writeFile(join(next, 'media', 'logo.svg'), 'changed');
+    const failing = async (path: string, bytes: Buffer) => {
+      if (path === 'media/logo.svg') throw new Error('refused');
+      await write(path, bytes);
+    };
+    await expect(startFromFilm(next, films, 1, failing, ['media/clips'])).rejects.toThrow('Wrote film.tsx; then media/logo.svg failed (refused)');
+  });
+
+  it("tells a change of a playbook's files from a change of its cover", async () => {
+    await savePlaybook(episode, 'Weekly', '', library);
+    const folder = join(library, 'weekly');
+    const before = await filesStamp(folder);
+    await updatePlaybook(episode, 'Cover', [], library, true);
+    expect(await filesStamp(folder)).toBe(before);
+    await writeFile(join(episode, 'parts', 'intro.tsx'), 'intro v2');
+    await updatePlaybook(episode, 'Intro', ['parts/intro.tsx'], library);
+    expect(await filesStamp(folder)).not.toBe(before);
   });
 });
 

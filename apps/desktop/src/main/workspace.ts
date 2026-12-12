@@ -66,7 +66,7 @@ import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset 
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { confirmReminder } from './film/reminders';
-import { builtinFolder, completeFilm, decidePlaybookLesson, earlierFilms, exampleSource, filmPlaybook, readPlaybookFile, startFromFilm, writePlaybookChapter, writePlaybookCover, OMP_EXTENSION, OMP_MOST, builtinPlaybooks, checkUpdate, installPlaybook, listPlaybooks, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, playbookChanges, playbookLibrary, playbookSource, playbookTexts, tooNew, updateFromBuiltin, updatePlaybook } from './playbooks';
+import { type EarlierFilm, builtinFolder, completeFilm, decidePlaybookLesson, earlierFilms, exampleSource, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, writePlaybookChapter, writePlaybookCover, OMP_EXTENSION, OMP_MOST, builtinPlaybooks, checkUpdate, installPlaybook, listPlaybooks, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, playbookChanges, playbookLibrary, playbookSource, playbookTexts, tooNew, updateFromBuiltin, updatePlaybook } from './playbooks';
 import { catalogListing, downloadPlaybook, knownCatalog, playbookCatalog } from './playbook-catalog';
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
@@ -283,7 +283,15 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
      * session so no agent restarts when the playbook changes, and the playbook as the agent last read it, which each
      * turn's changes are told against (ADR 0053). Read when the session's instructions are first built; gone with it.
      */
-    playbook?: { section: string; given: boolean; told: { version: number; history: number; md: string } | null };
+    playbook?: {
+      section: string;
+      given: boolean;
+      /** The earlier films as the session was told them, numbered as it was told, for read_playbook and start_from_film. */
+      films: EarlierFilm[];
+      told: PlaybookTold | null;
+      /** What this turn's message tells, once its turn is finished: a turn that fails tells it again. */
+      telling?: PlaybookTold;
+    };
     /**
      * While an outside agent's turn runs, the project's motions as they stand published: as they were when the turn
      * began, and each motion the Studio takes for the agent during it as it was taken. What differs at the turn's end
@@ -890,6 +898,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   ): Promise<{ ok: boolean }> {
     // A render job lives no longer than its turn: settled before what the turn wrote is recorded (ADR 0042).
     await state.renders.end();
+    // The playbook's changes this turn's message carried are told once the turn ran; a failed one tells them again.
+    if (state.playbook?.telling) {
+      if (turn.outcome.ok) state.playbook.told = state.playbook.telling;
+      delete state.playbook.telling;
+    }
     const dir = state.project.path;
     const { history, outcome, noted } = turn;
     const spent = outcome.spent ?? { tokens: NO_TOKENS, calls: 0 };
@@ -974,30 +987,52 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
    * The playbook's section of the agent's instructions (film.ts playbookSection): read from the playbook's folder when
    * the session's instructions are first built, and kept for the session.
    */
+  type PlaybookTold = { version: number; files: string; md: string };
+
   async function playbookFor(state: NonNullable<typeof open>): Promise<string> {
     if (state.playbook) return state.playbook.section;
     const dir = state.project.path;
-    const found = await filmPlaybook(dir);
+    // A playbook that cannot be read is said to the agent as missing and logged; the film is still the person's to make.
+    const found = await filmPlaybook(dir).catch((error) => {
+      logFailure('playbook.read', error, { projectPath: dir });
+      return null;
+    });
     let given: PlaybookForAgent | null = null;
+    let films: EarlierFilm[] = [];
     if (found && !found.folder) given = { name: found.origin.name ?? found.origin.id, missing: true };
     else if (found?.folder) {
-      const missing = await missingNeeds(found.playbook.needs);
+      const missing = await missingNeeds(found.playbook.needs).catch((error) => {
+        logFailure('playbook.needs', error, { projectPath: dir });
+        return null;
+      });
+      films = await playbookFilms(dir, found.playbook.folder).catch((error) => {
+        logFailure('playbook.films', error, { projectPath: dir });
+        return [];
+      });
       given = {
         name: found.playbook.name,
         version: found.playbook.version,
         md: found.md,
-        needs: found.playbook.needs.map((need) => ({ need, met: need.kind === 'app' ? null : !missing.includes(need) })),
-        films: await playbookFilms(dir, found.playbook.folder),
+        needs: found.playbook.needs.map((need) => ({ need, met: need.kind === 'app' || !missing ? null : !missing.includes(need) })),
+        films,
         inventory: await seriesInventory(dir).catch(() => ''),
       };
     }
     state.playbook = {
       section: playbookSection(given),
       given: !!found?.folder,
-      told: found?.folder ? { version: found.playbook.version, history: found.playbook.history.length, md: found.md } : null,
+      films,
+      told: found?.folder ? await playbookTold(found) : null,
     };
     return state.playbook.section;
   }
+
+  /** A playbook as an agent was last told it: its version, its files and its PLAYBOOK.md. */
+  const playbookTold = async (found: { folder: string; playbook: { version: number }; md: string }): Promise<PlaybookTold> => ({
+    version: found.playbook.version,
+    files: await filesStamp(found.folder),
+    md: found.md,
+  });
 
   /**
    * What changed in the film's playbook since the agent last read it (film.ts playbookNotice), for the person's next
@@ -1006,15 +1041,16 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   async function playbookTurnChanges(state: NonNullable<typeof open>): Promise<string> {
     const told = state.playbook?.told;
     if (!told) return '';
-    const found = await filmPlaybook(state.project.path);
+    delete state.playbook!.telling;
+    const found = await filmPlaybook(state.project.path).catch((error) => {
+      logFailure('playbook.read', error, { projectPath: state.project.path });
+      return null;
+    });
     if (!found?.folder) return '';
-    const { name, version } = found.playbook;
-    // Every carrying back is a line of history, whether or not it raised the version (a built-in playbook's copy keeps its maker's).
-    const history = found.playbook.history.length;
-    if (version === told.version && history === told.history && found.md === told.md) return '';
-    const chapters = chaptersSince(told.md, found.md);
-    state.playbook!.told = { version, history, md: found.md };
-    return playbookNotice(name, version, chapters, history !== told.history);
+    const now = await playbookTold(found);
+    if (now.version === told.version && now.files === told.files && now.md === told.md) return '';
+    state.playbook!.telling = now;
+    return playbookNotice(found.playbook.name, now.version, chaptersSince(told.md, now.md), now.files !== told.files);
   }
 
   /**
@@ -1023,6 +1059,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
    * missing here. None for a film of no playbook here.
    */
   async function playbookOpening(dir: string): Promise<ChatItem[]> {
+    return playbookOpeningOf(dir).catch((error) => {
+      logFailure('playbook.opening', error, { projectPath: dir });
+      return [];
+    });
+  }
+
+  async function playbookOpeningOf(dir: string): Promise<ChatItem[]> {
     const found = await filmPlaybook(dir).catch(() => null);
     if (!found?.folder) return [];
     const t = await studioTranslator();
@@ -1087,12 +1130,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       readPlaybook: async (input) => {
         const found = await filmPlaybook(dir);
         if (!found?.folder) throw new Error(found ? `The playbook "${found.origin.name ?? found.origin.id}" is not in My playbooks on this computer.` : 'This film was made from no playbook.');
-        return readPlaybookFile(found.folder, await playbookFilms(dir, found.playbook.folder), input);
+        return readPlaybookFile(found.folder, state.playbook?.films ?? (await playbookFilms(dir, found.playbook.folder)), input);
       },
       startFromFilm: async (film, write) => {
         const found = await filmPlaybook(dir);
         if (!found?.folder) throw new Error('This film was made from no playbook here, so it has no earlier films.');
-        return startFromFilm(dir, await playbookFilms(dir, found.playbook.folder), film, write, found.playbook.leave);
+        return startFromFilm(dir, state.playbook?.films ?? (await playbookFilms(dir, found.playbook.folder)), film, write, found.playbook.leave);
       },
       // Measured, never guessed from a processor's name: only a film that draws live 3D is told.
       webgl: async () => {
@@ -1619,7 +1662,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.carryFilmBack, async (_event, path: unknown, files: unknown, cover: unknown) => {
       const dir = await libraryFilm(path);
       if (!Array.isArray(files) || files.some((file) => typeof file !== 'string')) throw new Error('Name the files to carry back.');
-      return updatePlaybook(dir, `Lessons from ${projectAt(dir).name}.`, files as string[], playbookLibrary(), cover === true);
+      return updatePlaybook(dir, `Files from ${projectAt(dir).name}.`, files as string[], playbookLibrary(), cover === true);
     });
 
     // Only the person confirms a reminder: the agent has no tool for it.

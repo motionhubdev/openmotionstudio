@@ -513,6 +513,8 @@ export async function updatePlaybook(dir: string, note: string, files: string[] 
   const current: Playbook = covering ? { ...before, cover: COVER, ...(before.origin.from === 'mine' ? {} : { coverChosen: true as const }) } : before;
   const mine = current.origin.from === 'mine';
   const version = mine ? current.version + 1 : current.version;
+  // The page shows each chapter against the last version: this one's text is the next one's to compare with.
+  if (mine) await writeText(folder, PREVIOUS_MD, await playbookMdOf(folder));
   const updated: Playbook = {
     ...current,
     version,
@@ -642,6 +644,32 @@ async function plainFileIn(root: string, path: string): Promise<{ file: string; 
   return { file: at, bytes: found.size };
 }
 
+/** The plain files under `dir` (none where it is not there), by relative path, sorted; no link or dot-entry is followed. */
+async function filesUnder(dir: string): Promise<{ path: string; bytes: number; changed: number }[]> {
+  const found: { path: string; bytes: number; changed: number }[] = [];
+  const walk = async (at: string): Promise<void> => {
+    const entries = await readdir(at, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT' && at === dir) return [];
+      throw error;
+    });
+    for (const entry of entries) {
+      if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue;
+      const path = join(at, entry.name);
+      if (entry.isDirectory()) await walk(path);
+      else if (entry.isFile()) {
+        const { size, mtimeMs } = await stat(path);
+        found.push({ path: relative(dir, path).split(sep).join(posix.sep), bytes: size, changed: mtimeMs });
+      }
+    }
+  };
+  await walk(dir);
+  return found.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+/** What a playbook's files/ are now, to tell a change of them from a change of its cover or chapters. */
+export const filesStamp = async (folder: string): Promise<string> =>
+  (await filesUnder(join(folder, 'files'))).map(({ path, bytes, changed }) => `${path}:${bytes}:${changed}`).join('\n');
+
 const sizeOf = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
 /**
@@ -655,7 +683,7 @@ export async function readPlaybookFile(folder: string, films: EarlierFilm[], inp
   const root = film ? film.dir : folder;
   const whose = film ? `film ${film.n} (${film.name})` : 'the playbook';
   if (input.path === undefined || input.path === null || input.path === '') {
-    const listed = film ? (await playbookFiles(root)).files : [PLAYBOOK_MD, ...(await packedFiles(join(root, 'files')).catch(() => [] as string[])).sort().map((path) => `files/${path}`)];
+    const listed = film ? (await playbookFiles(root)).files : [PLAYBOOK_MD, ...(await filesUnder(join(root, 'files'))).map(({ path }) => `files/${path}`)];
     if (film && (await lstat(join(root, FILM_MD)).catch(() => null))?.isFile()) listed.unshift(FILM_MD);
     const lines = await Promise.all(listed.slice(0, LIST_MOST).map(async (path) => `- ${path} (${sizeOf((await stat(join(root, path)).catch(() => null))?.size ?? 0)})`));
     return `The files of ${whose}${listed.length > LIST_MOST ? `, the first ${LIST_MOST} of ${listed.length}` : ''}:\n${lines.join('\n')}`;
@@ -664,6 +692,8 @@ export async function readPlaybookFile(folder: string, films: EarlierFilm[], inp
   // Checked as it would be read, so files/../PLAYBOOK.md is not files/ and its lessons stay the person's.
   const path = projectPath(input.path.replace(/\\/g, '/'));
   if (!film && path !== PLAYBOOK_MD && !path.startsWith('files/')) throw new Error(`The playbook holds ${PLAYBOOK_MD} and its files/: name one of them, as files/film.tsx.`);
+  // A film's own PLAYBOOK.md is a copy an earlier build left there, lessons and all: the playbook is read whole above.
+  if (film && path === PLAYBOOK_MD) throw new Error(`Film ${film.n}'s ${PLAYBOOK_MD} is an old copy, not its playbook: read the playbook's own without film.`);
   const { file, bytes } = await plainFileIn(root, path);
   const head = Buffer.alloc(Math.min(bytes, READ_MOST));
   const handle = await open(file, 'r');
@@ -725,8 +755,17 @@ export async function startFromFilm(
     changes.push({ path, bytes });
   }
   if (tooLarge.length) throw new Error(`Nothing was written: the project's ${tooLarge.join(', ')} ${tooLarge.length === 1 ? 'is' : 'are'} over ${historyMost / 1024 / 1024} MB, too large for History to bring back. Ask the person to move ${tooLarge.length === 1 ? 'it' : 'them'} aside first, or write what you need by hand.`);
-  for (const { path, bytes } of changes) await write(path, bytes);
-  return { written: changes.map(({ path }) => path), same, left, motions };
+  const written: string[] = [];
+  for (const { path, bytes } of changes) {
+    try {
+      await write(path, bytes);
+    } catch (error) {
+      const said = error instanceof Error ? error.message : String(error);
+      throw new Error(`${written.length ? `Wrote ${written.join(', ')}; then` : 'Nothing was written:'} ${path} failed (${said}), and nothing after it was written.`);
+    }
+    written.push(path);
+  }
+  return { written, same, left, motions };
 }
 
 /**

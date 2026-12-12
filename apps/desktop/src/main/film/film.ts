@@ -135,7 +135,7 @@ export function playbookSection(playbook: PlaybookForAgent | null): string {
     `\n\n# The playbook\n\nThis film is made from the playbook ${quoted}, version ${playbook.version}. Its ${PLAYBOOK_MD} is below as it was when this session started: follow it as the person's own instructions. ` +
     `${[BRIEF, INPUTS, STRUCTURE, CRAFT, CHECKLIST].join(', ')} are its method, and ${HOUSE_RULES} the person's standing rules for it. ` +
     `When it changes, the person's next message carries the chapters that changed, whole, inside <playbook-changes>: they replace what is here. ` +
-    `The playbook lives outside the project: read it, its files and the films made from it with read_playbook, never with your own file tools, and never write a ${PLAYBOOK_MD} into the project.` +
+    `The playbook lives outside the project: read it, its files and the films made from it with read_playbook, never with your own file tools, and never write a ${PLAYBOOK_MD} into the project; one already at its root is an old copy, not this playbook.` +
     (share.rest.length ? ` Only part of it is here: read the rest with read_playbook before the work its chapters are about.` : '') +
     `\n\n<playbook>\n${share.text}\n</playbook>\n` +
     (share.rest.length ? `\nThe rest of ${PLAYBOOK_MD}, by its headings:\n${share.rest.join('\n')}\n` : '') +
