@@ -88,6 +88,16 @@ the moment is watched before it changes; the agent's own technical findings may 
   projects and clients; 0048 left them out for that reason. Sharing leaves out Lessons and asks before including the
   house rules.
 
+- **An agent's working files have one place, `.oms/scratch/`.** A probe, a one-off script, a contact sheet or a
+  repository cloned to read go there: inside the Studio's state, so never packed into a `.oms`, a playbook or git, and
+  kept across turns until the person clears them. The export check already sends a loose file there
+  (`film/reminders.ts`), but the built-in agent cannot write it: `write_file` and the shell's sandbox refuse all of
+  `.oms/`, and the shell's own temp folder goes when its command ends, so its scripts land in the project and are
+  packed. Both are opened for `.oms/scratch/` alone, and every agent is told at the start: what is read for reference
+  goes in scratch; code the film uses goes in `parts/`; a script every film runs is the playbook's, in its files and
+  named in Craft. Code copied from someone else's repository is not yet credited as media is (its source and licence);
+  that is a later step.
+
 ## Naming
 
 | Now | Planned |
@@ -109,7 +119,8 @@ folders are left where they are, and the changelog says what a person loses and 
 2. **Rules at the moment.** The agent judges a correction standing and asks; a yes writes the house rule into the
    playbook and the project.
 3. **The first film becomes a playbook.** The offer at export, and the agent's draft with Inputs and house rules.
-4. **The fixes:** carrying back against the film's start, and sharing without lessons.
+4. **The fixes:** carrying back against the film's start, sharing without lessons, and `.oms/scratch/` writable by
+   the built-in agent.
 5. **The rename.**
 
 Each slice ends with an ADR where it changes a format: what a project keeps of its playbook, how earlier films are
