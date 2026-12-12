@@ -15,13 +15,13 @@ import { homedir, hostname } from 'node:os';
 import { basename, dirname, join, normalize, posix, relative, resolve, sep } from 'node:path';
 import { FILM, FILM_MD } from './film/film';
 import { NOTE_MAX_BYTES } from './history';
-import { HOUSE_RULES, LESSONS, PLAYBOOK_MD, addLesson, addRule, changedChapters, checkChapterName, lineChanges, ruleBullet, chapterBody, chapterTextProblem, decideLesson, removeRule, playbookMdIn, playbookMdPage, makerUpdated, withoutLessons, writeChapter, writePlaybookMd } from './playbook-md';
+import { HOUSE_RULES, LESSONS, PLAYBOOK_MD, PLAYBOOK_MD_BYTES, addLesson, addRule, changedChapters, checkChapterName, lineChanges, ruleBullet, chapterBody, chapterTextProblem, decideLesson, removeRule, playbookMdIn, playbookMdPage, makerUpdated, withoutLessons, writeChapter, writePlaybookMd } from './playbook-md';
 import { mediaImports, missingMedia } from './film/series';
 import { type PackedKind, packedFiles, tarOf, unpackedFiles } from './oms-file';
 import { COVER, STATE_DIR, createInWorkspace, originFile, projectAt, projectPlaybook, requireEmpty } from './project';
 import type { ToolContext } from './agent/tools';
 import type { MessageValues } from '../shared/i18n';
-import type { Approval, ApprovalAnswer, LessonDecision, LibraryProject, Project, ProjectOrigin, Playbook, PlaybookFrom, PlaybookNeed, PlaybookOrigin, PlaybookSource, PlaybookStatus, PlaybookTexts } from '../shared/api';
+import type { Approval, ApprovalAnswer, FormChanges, LessonDecision, LibraryProject, Project, ProjectOrigin, Playbook, PlaybookDraftView, PlaybookFrom, PlaybookNeed, PlaybookOrigin, PlaybookSource, PlaybookStatus, PlaybookTexts } from '../shared/api';
 
 export { PLAYBOOK_MD, projectPlaybook };
 /** A media file larger than this is an episode's own footage, not the playbook's: a playbook leaves it out. */
@@ -636,27 +636,126 @@ async function markOrigin(dir: string, origin: ProjectOrigin): Promise<void> {
   await writeFile(originFile(dir), `${JSON.stringify(origin, null, 2)}\n`);
 }
 
+/** What a playbook is saved as: its name, and what a draft gave it (savePlaybook); each left out takes the project's. */
+export interface SaveAs {
+  name: string;
+  summary?: string;
+  /** Its PLAYBOOK.md; the project's own, or a scaffold, where there is none. */
+  markdown?: string;
+  needs?: unknown;
+  /** The project's files it keeps, by their path; all of playbookFiles' where left out. film.tsx is always among them. */
+  keep?: unknown;
+  /** The project's folders each film fills with its own: left out now and at every update. */
+  leave?: unknown;
+}
+
+const NAME_MOST = 80;
+const SUMMARY_MOST = 300;
+
+/** A playbook's name: one line, at most NAME_MOST characters, with a letter or a digit in it. */
+function playbookName(value: unknown): string {
+  const name = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+  if (!name) throw new Error('A playbook needs a name.');
+  if (name.length > NAME_MOST) throw new Error(`A playbook's name is at most ${NAME_MOST} characters.`);
+  playbookSlug(name);
+  return name;
+}
+
+/** A list of project paths from a draft: strings each, as projectPath takes them, once each. */
+function projectPaths(value: unknown, what: string): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.some((path) => typeof path !== 'string')) throw new Error(`${what} is a list of paths in the project.`);
+  return [...new Set(value.map((path: string) => projectPath(path.replace(/[\\/]+$/, ''))))];
+}
+
+/** The project's folders to leave out of a playbook, each there in the project. */
+async function leftFolders(dir: string, value: unknown): Promise<string[]> {
+  const leave = projectPaths(value, 'leave');
+  for (const path of leave) if (!(await lstat(join(dir, path)).catch(() => null))) throw new Error(`"${path}" names nothing in the project to leave out.`);
+  return leave;
+}
+
+/** The files a playbook keeps of the project: `keep`, each one of playbookFiles', or all of them; film.tsx always. */
+function keptFiles(files: string[], keep: unknown): string[] {
+  if (keep === undefined) return files;
+  const chosen = projectPaths(keep, 'keep');
+  const there = new Set(files);
+  for (const path of chosen) if (!there.has(path)) throw new Error(`"${path}" is not a file the playbook can keep: name the project's own files, as film.tsx, outside its dot-folders, renders, builds and the folders it leaves.`);
+  if (!chosen.includes(FILM)) chosen.push(FILM);
+  return chosen.sort();
+}
+
+/** The same need, named twice: one kind and provider and id. */
+const sameNeed = (a: PlaybookNeed, b: PlaybookNeed) => a.kind === b.kind && (a.provider ?? '') === (b.provider ?? '') && (a.id ?? '') === (b.id ?? '');
+
+/** A voice named in a film's code, as `<Film voice="minimax:…">`: its provider. A recording is the person's own. */
+const VOICE = /\bvoice\s*=\s*\{?\s*["'`]([a-z][a-z0-9-]*):/g;
+const CODE = /\.(tsx?|jsx?|mjs)$/i;
+
 /**
- * Saves a project as a new playbook of the person's own named `name`: its files (playbookFiles) and its playbook (or a
- * scaffold for one), at version 1. The project then counts as made from it.
+ * What a film was made with that the Studio can tell from its files: each voice provider its code names (no voice's
+ * own id, which is the person's choice), and Blender where there is a .blend scene. An MCP server leaves nothing in
+ * the files that names it: the agent, which used it, names it in its draft.
  */
-export async function savePlaybook(
-  dir: string,
-  name: string,
-  summary = '',
-  library = playbookLibrary(),
-  leaving: string[] = [],
-): Promise<{ playbook: Playbook; left: string[]; unmet: string[] }> {
+export async function inferNeeds(dir: string): Promise<PlaybookNeed[]> {
+  const { files, left } = await playbookFiles(dir);
+  const needs: PlaybookNeed[] = [];
+  const add = (need: PlaybookNeed) => !needs.some((had) => sameNeed(had, need)) && needs.push(need);
+  for (const file of files.filter((path) => CODE.test(path))) {
+    const code = (await textIn(dir, file).catch(() => null)) ?? '';
+    for (const [, provider] of code.matchAll(VOICE)) if (provider !== 'recording') add({ kind: 'voice', provider, why: 'Its narration is spoken with it.' });
+  }
+  if ([...files, ...left].some((path) => path.toLowerCase().endsWith('.blend'))) add({ kind: 'app', id: 'blender', why: 'Its 3D scenes are made in Blender.' });
+  return needs;
+}
+
+/**
+ * The draft of a playbook an agent made of the film in `dir` (`draft_playbook`), checked and made whole for the
+ * person's panel: the needs the Studio reads from the film added to the agent's, the files it would keep with their
+ * sizes, and those too large to. Refused, for the agent to put right, where any part is not one the film can save.
+ */
+export async function draftFor(dir: string, raw: Record<string, unknown>): Promise<PlaybookDraftView> {
+  const name = playbookName(raw.name);
+  const summary = typeof raw.summary === 'string' ? raw.summary.replace(/\s+/g, ' ').trim().slice(0, SUMMARY_MOST) : '';
+  const markdown = typeof raw.markdown === 'string' ? raw.markdown : '';
+  if (!markdown.trim()) throw new Error('markdown is the playbook\'s PLAYBOOK.md, its chapters written for this kind of film.');
+  if (Buffer.byteLength(markdown) > PLAYBOOK_MD_BYTES) throw new Error(`markdown is at most ${PLAYBOOK_MD_BYTES / 1024} KB: say each chapter shorter.`);
+  const leave = await leftFolders(dir, raw.leave);
+  const { files, left } = await playbookFiles(dir, leave);
+  const keep = keptFiles(files, raw.keep);
+  const needs = playbookNeeds(raw.needs);
+  for (const need of await inferNeeds(dir)) if (!needs.some((had) => sameNeed(had, need))) needs.push(need);
+  const sized = await Promise.all(files.map(async (path) => ({ path, bytes: (await stat(join(dir, path))).size })));
+  const origin = await projectPlaybook(dir);
+  return {
+    id: randomUUID(),
+    draft: { name, summary, markdown, needs: needs.slice(0, 20), keep, leave },
+    files: sized,
+    tooLarge: left,
+    ...(origin ? { from: origin.name ?? origin.folder ?? origin.id } : {}),
+  };
+}
+
+/**
+ * Saves a project as a new playbook of the person's own (`as`, a draft or just a name): the files it keeps, its
+ * PLAYBOOK.md, needs and the folders each film fills itself, at version 1 under an id of its own. The folder is
+ * written whole or not at all, and no file of the film's is changed: the project then counts as made from it, unless
+ * `stay` keeps one made from another playbook with that one.
+ */
+export async function savePlaybook(dir: string, as: SaveAs, library = playbookLibrary(), stay = false): Promise<{ playbook: Playbook; left: string[]; unmet: string[] }> {
+  const name = playbookName(as.name);
+  const summary = typeof as.summary === 'string' ? as.summary.replace(/\s+/g, ' ').trim().slice(0, SUMMARY_MOST) : '';
   const slug = playbookSlug(name);
   if (await lstat(join(library, slug)).catch(() => null)) throw new Error(`A playbook called "${slug}" is there already: update it, or choose another name.`);
-  // An episode's own footage, named by its folders: left out now and at every update.
-  const leave = [...new Set(leaving.map((path) => projectPath(path.replace(/[\\/]+$/, ''))))];
-  for (const path of leave) if (!(await lstat(join(dir, path)).catch(() => null))) throw new Error(`"${path}" names nothing in the project to leave out.`);
+  const leave = await leftFolders(dir, as.leave);
   if (!(await exists(join(dir, STATE_DIR, COVER)))) throw new Error('The film has no cover yet: it is taken once the film builds. Wait for the preview, then save it again.');
   if (!(await exists(join(dir, FILM)))) throw new Error(`The project has no ${FILM}: a playbook starts every film from its own.`);
-  const { files, left } = await playbookFiles(dir, leave);
-  if (!files.includes('film.tsx')) throw new Error('The project has no film.tsx to start a film from.');
-  // The media its code names that the playbook does not keep: a new episode does not build until it replaces them.
+  const found = await playbookFiles(dir, leave);
+  if (!found.files.includes(FILM)) throw new Error(`The project has no ${FILM} to start a film from.`);
+  const files = keptFiles(found.files, as.keep);
+  const playbookMd = as.markdown ?? (await playbookMdIn(dir)) ?? playbookMdScaffold(name);
+  if (Buffer.byteLength(playbookMd) > PLAYBOOK_MD_BYTES) throw new Error(`A PLAYBOOK.md is at most ${PLAYBOOK_MD_BYTES / 1024} KB.`);
+  // The media its code names that the playbook does not keep: a new film does not build until it replaces them.
   const kept = new Set(files);
   const unmet = [...new Set((await mediaImports(dir)).filter(({ from, path }) => kept.has(from) && !kept.has(path)).map(({ path }) => path))].sort();
   const partial = join(library, `.${slug}-${process.pid}`);
@@ -666,7 +765,6 @@ export async function savePlaybook(
       await mkdir(dirname(join(partial, 'files', file)), { recursive: true });
       await cp(join(dir, file), join(partial, 'files', file));
     }
-    const playbookMd = (await playbookMdIn(dir)) ?? playbookMdScaffold(name);
     await writePlaybookMd(partial, playbookMd);
     // Its cover is the still the Studio keeps of the project's film.
     await cp(join(dir, STATE_DIR, COVER), join(partial, COVER));
@@ -678,7 +776,7 @@ export async function savePlaybook(
       name,
       summary,
       version: 1,
-      needs: [],
+      needs: playbookNeeds(as.needs),
       origin: { from: 'mine', id, version: 1 },
       updated: today(),
       history: [{ version: 1, date: today(), project: projectName(dir), note: 'Saved as a playbook.' }],
@@ -688,12 +786,78 @@ export async function savePlaybook(
     await writePlaybook(partial, playbook);
     await mkdir(library, { recursive: true });
     await rename(partial, join(library, slug));
-    // The project now counts as made from it, and reads its PLAYBOOK.md there.
-    await markOrigin(dir, { from: 'mine', id, name, version: 1, folder: slug });
-    return { playbook, left, unmet };
+    // The project now counts as made from it, and reads its PLAYBOOK.md there; one kept with its own playbook stays.
+    if (!stay || !(await projectPlaybook(dir))) await markOrigin(dir, { from: 'mine', id, name, version: 1, folder: slug });
+    return { playbook, left: found.left, unmet };
   } finally {
     await rm(partial, { recursive: true, force: true });
   }
+}
+
+/** Media a film brings of its own: pictures, clips and sounds new to its playbook stay with the film. Fonts are form. */
+const FILMS_OWN = /\.(png|jpe?g|gif|webp|avif|svg|mp4|mov|webm|mkv|mp3|wav|m4a|aac|ogg|flac)$/i;
+
+/** What taking the film in `dir`'s form would do to its playbook's files/, the files sorted as `takeForm` takes them. */
+async function formOf(dir: string, library: string): Promise<{ folder: string; playbook: Playbook; changes: FormChanges; take: string[] } | null> {
+  const found = await originPlaybook(dir, library).catch(() => null);
+  if (!found?.origin.folder) return null;
+  const { files } = await playbookFiles(dir, found.playbook.leave ?? []);
+  const had = new Map((await filesUnder(join(found.folder, 'files'))).map((file) => [file.path, file.bytes]));
+  const changes: FormChanges = { name: found.playbook.name, changed: [], added: [], removed: [], left: [] };
+  const take: string[] = [];
+  for (const path of files) {
+    const bytes = had.get(path);
+    if (bytes === undefined) {
+      (FILMS_OWN.test(path) ? changes.left : changes.added).push(path);
+      if (!FILMS_OWN.test(path)) take.push(path);
+      continue;
+    }
+    take.push(path);
+    const mine = join(dir, path);
+    if ((await stat(mine)).size !== bytes || !(await readFile(mine)).equals(await readFile(join(found.folder, 'files', path)))) changes.changed.push(path);
+  }
+  const taking = new Set(files);
+  for (const path of had.keys()) if (!taking.has(path)) changes.removed.push(path);
+  return { folder: found.folder, playbook: found.playbook, changes, take };
+}
+
+/** What taking the film in `dir`'s form would change in its playbook's files/; null where it has none, or nothing would. */
+export async function formChanges(dir: string, library = playbookLibrary()): Promise<FormChanges | null> {
+  const form = await formOf(dir, library);
+  if (!form) return null;
+  const { changed, added, removed } = form.changes;
+  return changed.length || added.length || removed.length ? form.changes : null;
+}
+
+/**
+ * Makes the film in `dir`'s files its playbook's files/ (*Start every film from this one's form*): its kept files, but
+ * the media new to the playbook, which are the film's own. Through changePlaybook, so the files/ it replaces stay in
+ * the version that ends. No file of the film's is changed.
+ */
+export async function takeForm(dir: string, library = playbookLibrary()): Promise<Playbook> {
+  const form = await formOf(dir, library);
+  if (!form) throw new Error('This film was not made from one of My playbooks.');
+  const { changed, added, removed } = form.changes;
+  if (!changed.length && !added.length && !removed.length) throw new Error(`The film's form is ${form.playbook.name}'s already.`);
+  const { playbook } = await changePlaybook(form.folder, `Took the form of ${projectName(dir)}.`, () => ({
+    files: true,
+    async write(at) {
+      const next = join(at, '.files.next');
+      const old = join(at, '.files.old');
+      await rm(next, { recursive: true, force: true });
+      await rm(old, { recursive: true, force: true });
+      for (const file of form.take) {
+        await mkdir(dirname(join(next, file)), { recursive: true });
+        await cp(join(dir, file), join(next, file));
+      }
+      await rename(join(at, 'files'), old).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      await rename(next, join(at, 'files'));
+      await rm(old, { recursive: true, force: true });
+    },
+  }), projectName(dir));
+  return playbook;
 }
 
 /**

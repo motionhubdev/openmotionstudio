@@ -114,19 +114,18 @@ another chapter or leave a fence open), `lineChanges` (the card's lines), `decid
   always starts from the playbook.
 - Writes the opening ([In the editor](#in-the-editor)).
 
-### The film becomes a playbook (`savePlaybook`)
+### The film becomes a playbook (`savePlaybook`) (built)
 
-- `draftFor(dirs)`: what the Studio reads from one or more films: `inferNeeds(dir)` (the film's voice and its
-  provider, `media/<server>-<tool>.*` and `media/credits.json` for MCP servers, a Blender scene for `app: blender`),
-  the media files with their size and which source names them, and whether the film has a conversation.
-- The draft itself is the agent's, through `draft_playbook` (below); the person's edits come back as a `PlaybookDraft`
-  (`{ name, summary, markdown, needs, keep: string[], leave: string[] }`), checked: every path in `keep` is a file of
-  the project, outside any dot-folder; `markdown` within `PLAYBOOK_BYTES`.
-- `savePlaybook(dir, draft, others)` writes the folder under a temporary name and renames it (nothing left on a
-  refusal), gives it a UUID, marks `dir` and every film in `others` as its films (`.oms/playbook.json`), and changes no
-  film's own files. For a film already from a playbook, the film moves unless the person keeps it.
-- `takeForm(dir)` (*Start every film from this one's form*): replaces `files/` with the film's, its kept files only
-  (the media this film alone uses stay with it, judged as `draftFor` sorts them, and listed for the person first).
+As [playbook files](playbook-files.md) describes: `draft_playbook` puts `draftFor(dir, draft)` on a card, its panel
+saves through `savePlaybook(dir, draft, library, stay)`, and `takeForm(dir)` is offered after an export where
+`formChanges(dir)` finds the film's files differ from its playbook's. What changed from the plan:
+
+- The draft has no `questions`: the agent asks in the conversation first, as it asks anything.
+- `inferNeeds` reads voices and Blender only. A file an MCP server gave is named by the agent, not by the Studio:
+  `save_media` keeps no server's name.
+- A film already from a playbook moves to the new one unless the person ticks *Keep this film with …* (`stay`).
+- **Several films** (Home's library taking more than one film to **Make a playbook**, and `others` marked as its films)
+  is left for later: a draft is of the open film.
 
 ### Earlier films
 
@@ -185,7 +184,7 @@ A project whose playbook is not in the library (imported, the playbook still to 
 | `propose_change` `{ chapter, text, note }` | writes a chapter other than Lessons and House rules | yes: a card with its lines removed and added |
 | `add_lesson` `{ title, text, rule? }` | adds a lesson under `## Lessons`, given to no agent until promoted | no |
 | `checklist` `{ items: [{ item, ok, note }] }` | writes `.oms/checklist.json` | no |
-| `draft_playbook` `{ name, summary, markdown, keep, leave, questions? }` | hands the draft to the panel | the panel is the person's |
+| `draft_playbook` `{ name, summary, markdown, keep?, leave?, needs? }` | puts the draft on a card whose panel saves it | the panel is the person's |
 
 `update_playbook` went in slice 3. Each writing tool calls `changePlaybook` (`playbookWriters` in `playbooks.ts`, for
 the built-in agent and the outside agents' MCP tools alike); with no playbook it answers that the film has none.
@@ -277,7 +276,7 @@ The plan's slices, in the order that keeps each one's code from being written tw
 | 1 | **The rename and the format** (built) | `playbooks.ts`, `playbook-md.ts`, `playbook-catalog.ts`; `~/.oms/playbooks/`, `PLAYBOOK.md` with Inputs, `playbook.json` with `id`, `needs`, two versions; `.oms/playbook.json`; `.omp`; `oms playbook`; every IPC name and word in the app; built-ins rewritten; the site's `playbooks/` | everything after it writes these files: renaming last would rewrite every slice. A rename and formats only: no behaviour changes in it |
 | 2 | **The next film** (built) | `playbookSection` from the playbook's folder (a session's snapshot and each turn's changes), no project copy, the opening notice, `read_playbook`, `start_from_film`, needs met or missing | the loop's first half |
 | 3 | **Rules at the moment** (built) | `changePlaybook` with its lock, versions by day, `add_rule` and Undo, `propose_change`, `add_lesson`; carry-back removed | the loop's second half, and the first writers that run at once |
-| 4 | **A film becomes a playbook** | `draftFor`, `inferNeeds`, `draft_playbook`, the draft panel, `savePlaybook`, several films, `takeForm`, the export offers | needs slice 3's writers |
+| 4 | **A film becomes a playbook** (built; several films later) | `draftFor`, `inferNeeds`, `draft_playbook`, the draft panel, `savePlaybook`, several films, `takeForm`, the export offers | needs slice 3's writers |
 | 5 | **The editor and the page** | the chip and tab, `checklist` at export, the example, versions on the page, sharing without lessons | needs slice 3's versions |
 | 6 | **Another computer** | the film file's two `.oms/` entries, install by id, attaching later | needs slice 1's id |
 

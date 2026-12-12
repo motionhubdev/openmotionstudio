@@ -55,6 +55,7 @@ import { useAgentModels } from './settings';
 import { ServiceMark } from './provider-logo';
 import { ModelList, useServiceModels } from './model-service';
 import { Marker, PlanCard } from './plan';
+import { DraftCard } from './playbook-draft';
 
 /** How much of the agent's thinking the progress row holds: its newest characters, the rest let go. */
 const THOUGHT_KEPT = 1200;
@@ -1333,6 +1334,7 @@ export function Assistant({
           const { item, index: i } = block;
           if (item.kind === 'plan') return i < turnFrom ? <PlanCard key={i} plan={item.plan} /> : null;
           if (item.kind === 'marker') return <Marker key={i} item={item} />;
+          if (item.kind === 'playbook-draft') return <DraftCard key={i} item={item} />;
           if (item.kind === 'turn') {
             // What this turn changed: the film when its message went against the film when the next one went, or now.
             const nextTurn = items.slice(i + 1).find((row) => row.kind === 'turn');

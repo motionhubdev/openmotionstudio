@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { constants, existsSync } from 'node:fs';
-import { cp, copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | playbook list | playbook new <playbook> <folder> | playbook save <folder> --name <name> [--description <text>] [--leave <folder,…>] | playbook rule <folder> --rule <text> [--because <text>] | playbook pack <playbook|folder> [--out <file.omp>] | playbook import <file.omp> --yes | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
+const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | playbook list | playbook new <playbook> <folder> | playbook save <folder> --name <name> [--description <text>] [--leave <folder,…>] [--markdown <PLAYBOOK.md>] | playbook rule <folder> --rule <text> [--because <text>] | playbook pack <playbook|folder> [--out <file.omp>] | playbook import <file.omp> --yes | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
 
 /** `oms motion search <words…> [--json]` and `oms motion use <@scope/slug> <folder>`: motions from motionhub, on demand. */
 async function motion(args) {
@@ -94,7 +94,6 @@ async function font(args) {
     return at > 0 ? { family: given.slice(0, at), weights: weightsOf(given.slice(at + 1)) } : { family: given, weights: weightsOf(values.weights ?? '400,700') };
   });
   const worker = createRequire(import.meta.url)(join(root, 'dist/worker.cjs'));
-  const { readFile } = await import('node:fs/promises');
   const ofl = await readFile(worker.OFL, 'utf8');
   const name = (file) => file.replace(/^.*\//, '').replace(/\.ttf$/, '').replace(/-/g, '_').replace(/^(\d)/, '_$1');
   const declared = [];
@@ -165,7 +164,7 @@ async function voice(args) {
  * and reading its PLAYBOOK.md where it lives in My playbooks: its method and the person's House rules.
  */
 async function playbook(args) {
-  const { values, positionals } = parseArgs({ args, options: { name: { type: 'string' }, description: { type: 'string' }, leave: { type: 'string' }, rule: { type: 'string' }, because: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean' } }, allowPositionals: true });
+  const { values, positionals } = parseArgs({ args, options: { name: { type: 'string' }, description: { type: 'string' }, leave: { type: 'string' }, markdown: { type: 'string' }, rule: { type: 'string' }, because: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean' } }, allowPositionals: true });
   const [action, ...rest] = positionals;
   const worker = createRequire(import.meta.url)(join(root, 'dist/worker.cjs'));
   if (action === 'list' && !rest.length) {
@@ -188,7 +187,10 @@ async function playbook(args) {
     } finally {
       await rm(scratch, { recursive: true, force: true, maxRetries: 4 });
     }
-    const { playbook: saved, left, unmet } = await worker.savePlaybook(resolve(rest[0]), values.name, values.description ?? '', undefined, leave);
+    // The PLAYBOOK.md the agent drafted with the person (as draft_playbook's markdown); the needs the Studio reads from the film.
+    const markdown = values.markdown ? await readFile(resolve(values.markdown), 'utf8') : undefined;
+    const needs = await worker.inferNeeds(resolve(rest[0]));
+    const { playbook: saved, left, unmet } = await worker.savePlaybook(resolve(rest[0]), { name: values.name, summary: values.description ?? '', leave, needs, ...(markdown ? { markdown } : {}) });
     console.log(saved.folder);
     if (left.length) console.error(`Left out, as an episode's own footage (over 20 MB): ${left.join(', ')}.`);
     if (unmet.length) console.error(`Its code names media the playbook does not keep, which a new film replaces first (its agent is told): ${unmet.join(', ')}.`);

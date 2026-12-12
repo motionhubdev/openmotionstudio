@@ -106,7 +106,25 @@ playbooks, named by `folder`; `name` is the playbook's when the project was made
   other films of it, the newest first, numbered from 1, each with the first lines of its `film.md`; `readPlaybookFile`
   and `startFromFilm` are `read_playbook` and `start_from_film` (below).
 - `playbookTexts`, `writePlaybookChapter` and `decidePlaybookLesson` read and write a playbook for the page.
-- `savePlaybook` makes a project one of the person's own playbooks.
+- A film becomes a playbook through the agent: `draft_playbook` (below) puts `draftFor(dir, draft)` on a card in the
+  conversation (`ChatItem` `playbook-draft`): the agent's name, summary, `PLAYBOOK.md`, files kept, folders left and
+  needs, checked against the film (a path to keep must be one of the project's files, outside dot-folders, renders,
+  builds and the folders left; `film.tsx` is always kept; `PLAYBOOK.md` at most 64 KB), with the needs `inferNeeds`
+  reads from the film added (each voice provider its code names, but a recording, and no voice's own id; Blender for a
+  `.blend`; an MCP server leaves nothing that names it, so the agent names it). The card's panel
+  (`playbook-draft.tsx`) shows the name, summary, each chapter, needs and files to change; **Save the playbook**
+  (`savePlaybookDraft(id, draft, stay)`) checks it all again in `savePlaybook`, marks the card saved and keeps the
+  conversation. *Save as a playbook* (the export menu, and the chip's menu for a maker's playbook) and the offer after
+  a film of no playbook's first export put *Make this film a playbook.* in the composer for the person to send.
+- `savePlaybook(dir, { name, summary, markdown, needs, keep, leave }, library, stay)` writes the playbook under a hidden
+  name and renames it into place, so a refusal leaves nothing; gives it a new UUID; changes no file of the film's but
+  `.oms/playbook.json`, which then names the new playbook, unless `stay` keeps a film of another playbook with it. A
+  name is one line of at most 80 characters, a summary at most 300.
+- `takeForm(dir)` (*Start every film from this one's form*, offered after an export where `formChanges(dir)` finds the
+  film's files differ from its playbook's `files/`): the film's kept files become `files/`, but pictures, clips and
+  sounds new to the playbook, which are the film's own and stay with it (fonts are form). The person is shown what is
+  changed, added, removed and left first, Cancel the default. It goes through `changePlaybook`, so the `files/` it
+  replaces stay in the version that ends; the film's files are not changed.
 
 ## What an agent is given (`film/film.ts`, `workspace.ts`)
 
@@ -145,6 +163,9 @@ The tools (`agent/tools.ts`, offered to the built-in agent only for a film of a 
   Text that would start another chapter (`## `) or leave a fence open is refused.
 - `add_lesson { title, text, rule? }`: the person's note under Lessons, asking nothing; a line that reads as a heading,
   a fence or a lesson's state is quoted, and no agent reads a lesson until the person promotes it.
+- `draft_playbook { name, summary, markdown, keep?, leave?, needs? }`: offered to every agent, with or without a
+  playbook; puts the draft on its card (above) and saves nothing. `oms playbook save <folder> --name … --markdown
+  <PLAYBOOK.md>` is its terminal form, with the needs `inferNeeds` reads.
 - These three are `playbookWriters` in `playbooks.ts`, the same for the built-in agent and the others. `oms playbook
   rule <folder> --rule … --because …` is `add_rule` for an agent in a terminal, which asks in its conversation.
 

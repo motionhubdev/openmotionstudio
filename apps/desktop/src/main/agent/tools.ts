@@ -74,6 +74,11 @@ export interface ToolContext {
   addRule?(rule: string, because: string): Promise<string>;
   proposeChange?(chapter: string, text: string, note: string): Promise<string>;
   addLesson?(lesson: { title: string; text: string; rule?: string }): Promise<string>;
+  /**
+   * Shows the person a playbook drafted from this film (`draft_playbook`, playbooks.ts draftFor) on a card they open to
+   * change and save; refused, for the agent to put right, where the draft is not one the film can save.
+   */
+  draftPlaybook?(draft: Record<string, unknown>): Promise<string>;
   /** One file of the film's playbook, or of an earlier film made from it, read-only (playbooks.ts readPlaybookFile). */
   readPlaybook?(input: { film?: unknown; path?: unknown }): Promise<string>;
   /** Writes earlier film `film`'s files over the project's through `write` (playbooks.ts startFromFilm). */
@@ -347,6 +352,36 @@ export const TOOLS: Tool[] = [
         rule: { type: 'string', description: 'The rule it would become, one line, if the person agrees.' },
       },
       required: ['title', 'text'],
+    },
+  },
+  {
+    name: 'draft_playbook',
+    description:
+      "Drafts a playbook from this film, when the person asks to make it one (a playbook starts every later film of its kind: its files, and a PLAYBOOK.md every agent reads). Ask them first, in a few questions with ask_person, what each film brings of its own and what every film keeps. The draft goes to a card they open to change and save; nothing is saved until they do. Write the chapters for this kind of film, not this film: Brief, Inputs (what each film brings, and where in the project), Structure, Craft, Checklist, and House rules with the corrections they gave that hold for every film.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'The playbook\'s name, a few words, as "Weekly builders".' },
+        summary: { type: 'string', description: 'One sentence: the films it makes.' },
+        markdown: { type: 'string', description: 'Its PLAYBOOK.md: "# <name>", then "## Brief", "## Inputs", "## Structure", "## Craft", "## Checklist" and "## House rules", each in a few short paragraphs or bullets.' },
+        keep: { type: 'array', items: { type: 'string' }, description: 'The project\'s files every film starts from, by their path in it, as film.tsx or parts/intro.tsx; all of them where left out. Leave out what only this film uses.' },
+        leave: { type: 'array', items: { type: 'string' }, description: 'The project\'s folders each film fills with its own, as media/clips: left out of the playbook.' },
+        needs: {
+          type: 'array',
+          description: 'What its films are made with beyond the Studio: an MCP server you used for its media, a voice provider, an app. The Studio adds the voice and the apps it reads from the files.',
+          items: {
+            type: 'object',
+            properties: {
+              kind: { type: 'string', enum: ['voice', 'mcp', 'app'] },
+              provider: { type: 'string', description: 'The service, as minimax; for an MCP server, its name as the person installed it.' },
+              id: { type: 'string', description: 'A voice\'s or an app\'s own name, where it matters.' },
+              why: { type: 'string', description: 'What the films use it for, in a few words.' },
+            },
+            required: ['kind', 'why'],
+          },
+        },
+      },
+      required: ['name', 'summary', 'markdown'],
     },
   },
   {
@@ -787,6 +822,10 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
       case 'add_lesson': {
         if (!ctx.addLesson) return text('This film was made from no playbook in My playbooks.', false);
         return text(await ctx.addLesson({ title: field(input, 'title'), text: field(input, 'text'), ...(typeof input.rule === 'string' && input.rule.trim() ? { rule: input.rule } : {}) }));
+      }
+      case 'draft_playbook': {
+        if (!ctx.draftPlaybook) return text('No turn is running to show the person the draft.', false);
+        return text(await ctx.draftPlaybook(input));
       }
       case 'use_font': {
         const family = field(input, 'family');

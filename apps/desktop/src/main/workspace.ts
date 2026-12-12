@@ -66,7 +66,7 @@ import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset 
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { confirmReminder } from './film/reminders';
-import { type EarlierFilm, builtinFolder, completeFilm, decidePlaybookLesson, earlierFilms, exampleSource, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, writePlaybookChapter, writePlaybookCover, OMP_EXTENSION, OMP_MOST, builtinPlaybooks, installPlaybook, listPlaybooks, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, playbookLibrary, playbookSource, playbookTexts, tooNew, updateFromBuiltin, coverFromFilm, playbookStatus, playbookWriters, undoPlaybookRule } from './playbooks';
+import { type EarlierFilm, builtinFolder, completeFilm, decidePlaybookLesson, earlierFilms, exampleSource, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, writePlaybookChapter, writePlaybookCover, OMP_EXTENSION, OMP_MOST, builtinPlaybooks, installPlaybook, listPlaybooks, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, draftFor, formChanges, takeForm, playbookLibrary, playbookSource, playbookTexts, tooNew, updateFromBuiltin, coverFromFilm, playbookStatus, playbookWriters, undoPlaybookRule } from './playbooks';
 import { catalogListing, downloadPlaybook, knownCatalog, playbookCatalog } from './playbook-catalog';
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
@@ -324,6 +324,21 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   async function saveConversation(dir: string, messages: MessageParam[]): Promise<void> {
     await mkdir(join(dir, STATE_DIR), { recursive: true });
     await writeFile(sessionFile(dir), JSON.stringify(messages));
+  }
+
+  /** Puts a playbook the agent drafted from the film on a card in the conversation (`draft_playbook`), for the person to save. */
+  async function showDraft(dir: string, raw: Record<string, unknown>, emit: ((event: AgentEvent) => void) | undefined): Promise<string> {
+    if (!emit) throw new Error('No turn is running to show the person the draft.');
+    const view = await draftFor(dir, raw);
+    emit({ type: 'playbook-draft', view });
+    const kept = view.draft.keep.length;
+    return [
+      `The draft of "${view.draft.name}" is on a card in the conversation: the person opens it, changes what they like and saves it. Nothing is saved until they do; say so in a sentence and stop.`,
+      `It keeps ${kept} of the film's ${view.files.length} files${view.tooLarge.length ? `, and leaves ${view.tooLarge.join(', ')}, too large to keep` : ''}.`,
+      view.draft.needs.length ? `It needs ${view.draft.needs.map((need) => need.provider ?? need.id ?? need.kind).join(', ')}.` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
   }
 
   /** The open project's agent: the built-in one unless the project chose another. */
@@ -1255,6 +1270,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           render: state.renders,
           // Asked through the turn running when it comes; with none running, a card's change is not made.
           ...playbookWriters(dir, () => state.ask, studioTranslator),
+          draftPlaybook: (draft) => showDraft(dir, draft, state.emit),
         },
         app.getVersion(),
         // A relayed call asks the person through the turn running when it comes; with none running, it is not let run.
@@ -1467,12 +1483,53 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
 
     handle(CHANNELS.playbooks, () => playbookEntries());
     handle(CHANNELS.playbookStatus, () => playbookStatus(requireOpen().project.path));
-    handle(CHANNELS.savePlaybook, async () => {
+    handle(CHANNELS.savePlaybookDraft, async (_event, id: unknown, draft: unknown, stay: unknown) => {
       const state = requireOpen();
+      const dir = state.project.path;
+      const agent = await agentOf(state);
+      const card = agent.items.find((item) => item.kind === 'playbook-draft' && item.view.id === id);
+      if (card?.kind !== 'playbook-draft') throw new Error('This draft is no longer in the conversation: ask the agent for another.');
+      if (card.saved) throw new Error(`This draft was saved already, as ${card.saved}.`);
+      const as = (draft && typeof draft === 'object' ? draft : {}) as Record<string, unknown>;
+      if (typeof as.markdown !== 'string' || !as.markdown.trim()) throw new Error('A playbook needs its PLAYBOOK.md: write at least its Brief.');
       // A playbook carries its cover: the film's still, taken now if the Studio has none yet.
-      if (state.build?.ok) await keepCover(state.project.path, state.build.version, openStage);
-      const { playbook, unmet } = await savePlaybook(state.project.path, state.project.name);
-      return { playbook, unmet };
+      if (state.build?.ok) await keepCover(dir, state.build.version, openStage);
+      const saved = await savePlaybook(dir, { name: as.name as string, summary: as.summary as string, markdown: as.markdown, needs: as.needs, keep: as.keep, leave: as.leave }, playbookLibrary(), stay === true);
+      const event: AgentEvent = { type: 'playbook-draft-saved', id: card.view.id, name: saved.playbook.name };
+      agent.items = applyEvent(agent.items, event);
+      if (open === state) send(EVENTS.agent, event);
+      // A turn running saves the conversation at its end; with none, the card's saved name is kept now.
+      if (!working) await saveAgent(dir, agent);
+      return saved;
+    });
+    handle(CHANNELS.formChanges, () => formChanges(requireOpen().project.path));
+    handle(CHANNELS.takeForm, async (event) => {
+      const state = requireOpen();
+      const changes = await formChanges(state.project.path);
+      if (!changes) return null;
+      const tr = await studioTranslator();
+      const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
+      const list = (label: string, paths: string[]) => (paths.length ? `${tr(label)}\n${paths.map((path) => `  ${path}`).join('\n')}` : '');
+      const question: Electron.MessageBoxOptions = {
+        type: 'question',
+        title: tr('Start every film from this one’s form'),
+        message: tr('Make this film’s files the files every film of {0} starts from?', { 0: changes.name }),
+        detail: [
+          list('Changed:', changes.changed),
+          list('Added:', changes.added),
+          list('Removed:', changes.removed),
+          list('Left with this film, as its own:', changes.left),
+          tr('The files it replaces stay in the playbook’s versions.'),
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
+        buttons: [tr('Cancel'), tr('Start every film from this')],
+        defaultId: 0,
+        cancelId: 0,
+      };
+      const answer = window ? await dialog.showMessageBox(window, question) : await dialog.showMessageBox(question);
+      if (answer.response !== 1) return null;
+      return takeForm(state.project.path);
     });
     handle(CHANNELS.coverPlaybook, () => coverFromFilm(requireOpen().project.path));
 
@@ -2030,6 +2087,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           tools.browser = { run: (name, input) => browserOf(state).run(turn, name, input) };
         }
         Object.assign(tools, playbookWriters(dir, () => ask, studioTranslator));
+        tools.draftPlaybook = (draft) => showDraft(dir, draft, show);
         // Any file the film uses comes in through save_media: a link no server gave only once the person says yes.
         tools.saveMedia = async (input) => saveLink({ dir, links: state.mcpLinks, ask, emit: show }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() });
         if (relayed?.offered.length) {

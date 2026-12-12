@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-12 — A film becomes a playbook with the agent
+
+- **What:** *Save as a playbook* asks the film's agent to draft one: it asks what each film brings and keeps, then puts a draft on a card (`draft_playbook`), whose panel shows its name, each chapter, what it needs (the voice and Blender read from the film, and any MCP server the agent names) and the files it keeps, to change and save. After a film of no playbook is exported the Studio offers this once; after a film of a playbook is exported, where its files differ from the playbook's, it offers *Start every film from this one's form*, which shows what changes first. `oms playbook save` takes `--markdown` and records the needs it reads.
+- **Why:** A playbook saved straight from a film got an empty scaffold for its method and every file the film had, this film's own pictures included.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [playbook files](docs/tech/playbook-files.md), [playbooks plan](docs/tech/playbooks.md)
+
 ## 2026-12-12 — A playbook changes at the moment, a version a day
 
 - **What:** When the person corrects a film's agent in a way meant for every film, the agent asks on a card, **Every film** or **This film only**, and Every film writes the rule into the playbook's House rules at once, with **Undo** on the card. Another chapter's change is shown to the person line by line before it is written (`propose_change`), and what the agent learned that is not a rule yet is kept as a lesson for the person. A playbook keeps a version a day in `versions/` inside its folder (twenty kept), and one writer changes it at a time, so two windows or a window and `oms` can work on one playbook. `oms playbook rule` adds a rule from a terminal.

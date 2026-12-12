@@ -67,7 +67,8 @@ import { Stage, silence, usePlayer } from './preview';
 import { Fold, Timeline } from './timeline';
 import { reason } from './reason';
 
-type ToastMessage = { text: string; error: boolean; file?: string };
+/** A toast: its words, and what it offers beside them: the file it made, and after an export what the film may become. */
+type ToastMessage = { text: string; error: boolean; file?: string; offer?: 'save' | 'form' };
 
 /** The width of a side panel put away to its rail, in pixels. */
 const RAIL = 40;
@@ -743,6 +744,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
           text: exported.gpu ? translate("Exported {0}, drawn on the GPU ({1})", false, words) : translate("Exported {0}, drawn on the CPU ({1})", false, words),
           error: false,
           file: exported.file,
+          ...(await exportOffer()),
         });
       }
     } catch (e) {
@@ -796,15 +798,48 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
               <strong>{tr("Use this film's cover for the playbook")}</strong>
             </button>
             {status.playbook.origin.from !== 'mine' && (
-              <button type="button" role="menuitem" onClick={() => void seriesAction(async () => { const { playbook, unmet } = await window.studio.savePlaybook(); return { ...playbook, unmet }; }, "Saved the playbook “{0}”")}>
+              <button type="button" role="menuitem" onClick={makePlaybook}>
                 <strong>{tr("Save as a playbook of my own")}</strong>
-                <span>{tr("A new playbook from this film, whose method you write")}</span>
+                <span>{tr("A new playbook from this film, which the agent drafts with you")}</span>
               </button>
             )}
           </span>
         )}
       </span>
     );
+  }
+
+  /** What a film just exported may become: a playbook, once, for a film of none; its playbook's form, where it differs. */
+  async function exportOffer(): Promise<Pick<ToastMessage, 'offer'>> {
+    if (series === null) {
+      const asked = `oms.playbook-offered:${project.path}`;
+      if (localStorage.getItem(asked)) return {};
+      localStorage.setItem(asked, '1');
+      return { offer: 'save' };
+    }
+    return series && (await window.studio.formChanges().catch(() => null)) ? { offer: 'form' } : {};
+  }
+
+  /** Asks the agent to draft a playbook from this film: the message is in the composer, for the person to send. */
+  function makePlaybook() {
+    setMenu(false);
+    setPlaybookMenu(false);
+    setToast(null);
+    setLayout({ assistant: true });
+    assistant.current?.prefill(tr('Make this film a playbook.'));
+  }
+
+  /** Makes this film's files its playbook's, once the person, shown what changes, says yes. */
+  async function takeForm() {
+    setToast(null);
+    try {
+      const playbook = await window.studio.takeForm();
+      if (!playbook) return;
+      void readSeries();
+      setToast({ text: translate('Every film of “{0}” now starts from this one’s form.', false, { 0: playbook.name }), error: false });
+    } catch (e) {
+      setToast({ text: reason(e), error: true });
+    }
   }
 
   async function seriesAction(action: () => Promise<{ name: string; unmet?: string[] }>, done: string) {
@@ -1067,7 +1102,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
                     <span>{tr("The film as a Remotion project, each scene a Series.Sequence")}</span>
                   </button>
                   {series === null && (
-                    <button type="button" role="menuitem" onClick={() => void seriesAction(async () => { const { playbook, unmet } = await window.studio.savePlaybook(); return { ...playbook, unmet }; }, "Saved the playbook “{0}”")}>
+                    <button type="button" role="menuitem" onClick={makePlaybook}>
                       <strong>{tr("Save as a playbook")}</strong>
                       <span>{tr("Start each next film from this one: its files, and a playbook for its method and what each film teaches")}</span>
                     </button>
@@ -1496,13 +1531,27 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
         <Toast
           key={toastKey}
           tone={toast.error ? 'error' : 'info'}
-          duration={toast.error ? 12000 : 8000}
+          duration={toast.error || toast.offer ? 12000 : 8000}
           onClose={() => setToast(null)}
           actions={
-            toast.file ? (
-              <button type="button" className="button" onClick={() => void window.studio.showExported()}>
-                {tr("Show in folder")}
-              </button>
+            toast.file || toast.offer ? (
+              <>
+                {toast.file && (
+                  <button type="button" className="button" onClick={() => void window.studio.showExported()}>
+                    {tr("Show in folder")}
+                  </button>
+                )}
+                {toast.offer === 'save' && (
+                  <button type="button" className="button" onClick={makePlaybook}>
+                    {tr("Save it as a playbook")}
+                  </button>
+                )}
+                {toast.offer === 'form' && (
+                  <button type="button" className="button" onClick={() => void takeForm()}>
+                    {tr("Start every film from this one’s form")}
+                  </button>
+                )}
+              </>
             ) : undefined
           }
         >

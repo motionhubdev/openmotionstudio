@@ -537,6 +537,8 @@ export type ChatItem =
   | { kind: 'approval'; approval: Approval; answer?: ApprovalAnswer }
   /** A turn's plan, its latest snapshot: one per turn, kept where the turn first reported it. */
   | { kind: 'plan'; plan: Plan }
+  /** A playbook the agent drafted from the film, for the person to read, change and save; `saved`, the name it got. */
+  | { kind: 'playbook-draft'; view: PlaybookDraftView; saved?: string }
   /** A divider in the conversation, with what the person was told. */
   | { kind: 'marker'; marker: MarkerKind; text: string };
 
@@ -575,6 +577,9 @@ export type AgentEvent =
   | { type: 'progress'; label?: string; progress?: number; total?: number; message?: string; /** What progress counts, where it is a count the panel says: real frames of a Blender render, or the bytes of a file save_media fetches. */ unit?: 'frames' | 'bytes' }
   /** The agent's plan, whole (`Plan`); a turn has one source of plans. */
   | { type: 'plan'; plan: Plan }
+  /** A playbook the agent drafted from the film (`draft_playbook`), and later the name it was saved as. */
+  | { type: 'playbook-draft'; view: PlaybookDraftView }
+  | { type: 'playbook-draft-saved'; id: string; name: string }
   /**
    * How much of the model's context window the conversation fills, in tokens, after the latest model call: what that
    * call took in, its cached part included and its answer not; `window`, the model's context window, where known.
@@ -660,6 +665,10 @@ export function applyEvent(items: ChatItem[], event: AgentEvent): ChatItem[] {
     }
     case 'marker':
       return [...items, { kind: 'marker', marker: event.marker, text: event.text }];
+    case 'playbook-draft':
+      return [...items, { kind: 'playbook-draft', view: event.view }];
+    case 'playbook-draft-saved':
+      return items.map((item) => (item.kind === 'playbook-draft' && item.view.id === event.id ? { ...item, saved: event.name } : item));
     default:
       return items;
   }
@@ -903,6 +912,40 @@ export interface PlaybookStatus {
 }
 
 /**
+ * A playbook drafted from a film (`draft_playbook`), as the person leaves it on the draft panel: its name, summary,
+ * PLAYBOOK.md, what it needs, the project's files it keeps, and the folders it leaves to each film.
+ */
+export interface PlaybookDraft {
+  name: string;
+  summary: string;
+  markdown: string;
+  needs: PlaybookNeed[];
+  keep: string[];
+  leave: string[];
+}
+
+/** A draft as the panel shows it, checked against the film: its files with their sizes, and those too large to keep. */
+export interface PlaybookDraftView {
+  id: string;
+  draft: PlaybookDraft;
+  files: { path: string; bytes: number }[];
+  /** Footage over the size a playbook keeps: each film's own, never kept. */
+  tooLarge: string[];
+  /** The playbook this film was made from, if any: saving makes a new one, and moves the film unless the person keeps it. */
+  from?: string;
+}
+
+/** What taking a film's form would change in its playbook's files (`takeForm`). */
+export interface FormChanges {
+  name: string;
+  changed: string[];
+  added: string[];
+  removed: string[];
+  /** The film's own media, new to the playbook, which stay with the film. */
+  left: string[];
+}
+
+/**
  * A video the person gave the agent to study and to compare against (ADR 0027): kept in .oms/references/
  * under its hash, never part of a film.
  */
@@ -1061,7 +1104,15 @@ export interface StudioApi {
   playbookStatus(): Promise<PlaybookStatus | null>;
   /** Saves the open project as a new playbook of the person's own, named for it. */
   /** The playbook saved, and the media its code names that it does not keep: what a new episode replaces first. */
-  savePlaybook(): Promise<{ playbook: Playbook; unmet: string[] }>;
+  /**
+   * Saves the film as a new playbook from a draft the agent made (`id`, its card in the conversation), as the person
+   * left it on the panel; `stay` keeps a film made from another playbook with that one.
+   */
+  savePlaybookDraft(id: string, draft: PlaybookDraft, stay: boolean): Promise<{ playbook: Playbook; left: string[]; unmet: string[] }>;
+  /** What taking this film's form would change in its playbook's files; null where nothing would. */
+  formChanges(): Promise<FormChanges | null>;
+  /** Makes this film's form its playbook's files once the person, shown the changes, says yes; null where they do not. */
+  takeForm(): Promise<Playbook | null>;
   /**
    * Makes the open project's cover its playbook's.
    */
@@ -1325,7 +1376,9 @@ export const CHANNELS = {
   playbooks: 'playbooks:list',
   newFromPlaybook: 'playbooks:new',
   playbookStatus: 'playbooks:status',
-  savePlaybook: 'playbooks:save',
+  savePlaybookDraft: 'playbooks:save-draft',
+  formChanges: 'playbooks:form-changes',
+  takeForm: 'playbooks:take-form',
   coverPlaybook: 'playbooks:cover',
   importPlaybook: 'playbooks:import',
   sharePlaybook: 'playbooks:share',
