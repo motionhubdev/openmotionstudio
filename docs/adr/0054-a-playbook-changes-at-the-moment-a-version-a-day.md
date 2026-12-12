@@ -9,8 +9,8 @@ carrying back of files from a film in [0053](0053-every-film-reads-its-playbook-
 ## Decision
 
 - **A playbook has one writer at a time.** Every change, from a film's agent, the playbook's page, a maker's update or
-  `oms`, goes through `changePlaybook` in `playbooks.ts`, which holds `<playbook>/.lock`: made exclusively, with the
-  writer's process id and host. Another writer waits up to 3 seconds and is then refused with what to do; a lock whose
+  `oms`, goes through `changePlaybook` in `playbooks.ts`, which holds `.<playbook>.lock` beside its folder: made
+  exclusively, with the writer's process id and host. Another writer waits up to 3 seconds and is then refused with what to do; a lock whose
   holder is a process on this computer that has ended is taken over. Each file is written whole, through a partial
   file renamed into place.
 - **A correction for every film becomes a rule when it is made.** A film's agent judges each correction, and for a
@@ -42,6 +42,7 @@ folder small while still letting the person go back.
   version instead, and has none until the first change on a new day.
 - A lock whose holder is on another computer (a playbook folder shared over a network drive) is never taken over: the
   refusal names the file to delete.
-- Files no longer flow from a film to its playbook until slice 4.
+- Files no longer flow from a film to its playbook until slice 4, and going back to a version waits for the page's
+  Versions in slice 5.
 - `oms` has `oms playbook rule` for `add_rule`; an agent in a terminal changes another chapter only when the person
   asks it to, by editing `PLAYBOOK.md`, which bypasses the lock and the version.

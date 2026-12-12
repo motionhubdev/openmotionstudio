@@ -117,7 +117,13 @@ export function writtenPlaybookMd(playbookMd: PlaybookMd): string {
 }
 
 /** A playbook with chapter `heading`'s text set to `body`: in its place, or where it belongs when the playbook lacks it. */
+/** Refuses a chapter's name over two lines or starting a heading of its own, which would write another chapter. */
+export function checkChapterName(heading: string): void {
+  if (/[\r\n]/.test(heading) || /^\s*#/.test(heading) || !heading.trim()) throw new Error('Name a chapter in one line, without a #.');
+}
+
 function withChapter(playbookMd: PlaybookMd, heading: string, body: string): PlaybookMd {
+  checkChapterName(heading);
   const name = named(heading);
   const chapters = playbookMd.chapters.map((chapter) => (same(chapter.heading, name) ? { heading: chapter.heading, body: body.trim() } : chapter));
   if (!playbookMd.chapters.some((chapter) => same(chapter.heading, name))) {

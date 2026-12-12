@@ -1551,18 +1551,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       return entry.origin.from === 'builtin' ? updateFromBuiltin(entry.origin.id) : downloadPlaybook(entry.origin.id, app.getVersion());
     });
 
-    handle(CHANNELS.playbookExample, async (_event, raw: unknown, film: unknown) => {
+    handle(CHANNELS.playbookExample, async (_event, raw: unknown) => {
       const source = playbookSource(raw);
       const films = 'folder' in source ? await filmsFrom(source.folder) : [];
       const key = ++examples;
       exampleRoot ??= mkdtemp(join(tmpdir(), 'oms-example-'));
       const root = await exampleRoot;
-      let chosen: { dir: string; film?: string; unmet: string[] };
-      if (film !== undefined) {
-        const made = films.find((p) => p.path === film);
-        if (!made) throw new Error('That film was not made from this playbook.');
-        chosen = { dir: made.path, film: made.path, unmet: [] };
-      } else chosen = await exampleSource(source, films.map((p) => p.path));
+      let chosen = await exampleSource(source, films.map((p) => p.path));
       // A built-in playbook is read from the app's archive, which the bundler cannot read: it builds from a copy.
       if ('from' in source) {
         const copy = join(root, `${key}-files`);

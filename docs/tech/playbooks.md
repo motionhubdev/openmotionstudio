@@ -76,10 +76,10 @@ covers again, as `pnpm templates` does.
 
 Every change goes through `changePlaybook(folder, note, change)` in `playbooks.ts`:
 
-1. takes the folder's lock (`withPlaybookLock`, built in slice 3): `<folder>/.lock` made with `O_EXCL`, holding the
-   writer's pid, host and a token; one process's own writers queue before it. Another writer is waited for up to 3 s,
+1. takes the folder's lock (`withPlaybookLock`, built in slice 3): `.<folder>.lock` beside it in My playbooks (so an
+   update that swaps the folder keeps it), made with `O_EXCL`, holding the writer's pid, host and a token; one process's own writers queue before it. Another writer is waited for up to 3 s,
    then refused with what to do; the lock is taken over only when its holder is on this computer and its process is
-   gone (or it never wrote itself in, after 10 s), so a crashed writer cannot hold it and a slow one is never overrun.
+   gone (or it never wrote itself in, after 10 s), by one taker at a time holding `.<folder>.lock.break`, so a crashed writer cannot hold it and a slow one is never overrun.
    This serialises the Studio's windows and `oms`. A maker's update builds the new folder beside the playbook and only
    renames it under the lock;
 2. reads `PLAYBOOK.md` and `playbook.json` and applies `change` (null: nothing is written);
@@ -100,8 +100,9 @@ another chapter or leave a fence open), `lineChanges` (the card's lines), `decid
   that replaces `files/` (taking a film's form, a maker's update, going back) copies the old `files/` into the same
   `versions/<n>/` first, once.
 - `versions/` keeps 20; the oldest goes when a 21st is made.
-- `revertPlaybook(folder, n)` is a change like any other: it writes version n's text, names, summary, needs and
-  `leave`, and its files where a later version kept them, as today's.
+- `revertTo(folder, n)` (slice 5, with the page's Versions) is a change like any other: it writes version n's text,
+  names, summary, needs and `leave`, and its files where a later version kept them, as today's; for a maker's copy it
+  keeps `origin.version` and `PLAYBOOK.maker.md`.
 - `compareWith(folder, n)` gives the page's chapters with their text at version n, replacing `handbookPage`'s single
   previous text.
 

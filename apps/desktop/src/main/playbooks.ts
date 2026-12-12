@@ -15,7 +15,7 @@ import { homedir, hostname } from 'node:os';
 import { basename, dirname, join, normalize, posix, relative, resolve, sep } from 'node:path';
 import { FILM, FILM_MD } from './film/film';
 import { NOTE_MAX_BYTES } from './history';
-import { HOUSE_RULES, LESSONS, PLAYBOOK_MD, addLesson, addRule, changedChapters, lineChanges, ruleBullet, chapterBody, chapterTextProblem, decideLesson, removeRule, playbookMdIn, playbookMdPage, makerUpdated, withoutLessons, writeChapter, writePlaybookMd } from './playbook-md';
+import { HOUSE_RULES, LESSONS, PLAYBOOK_MD, addLesson, addRule, changedChapters, checkChapterName, lineChanges, ruleBullet, chapterBody, chapterTextProblem, decideLesson, removeRule, playbookMdIn, playbookMdPage, makerUpdated, withoutLessons, writeChapter, writePlaybookMd } from './playbook-md';
 import { mediaImports, missingMedia } from './film/series';
 import { type PackedKind, packedFiles, tarOf, unpackedFiles } from './oms-file';
 import { COVER, STATE_DIR, createInWorkspace, originFile, projectAt, projectPlaybook, requireEmpty } from './project';
@@ -235,11 +235,14 @@ export async function writePlaybookCover(folder: string, jpeg: Buffer, library =
   return playbook;
 }
 
-/** A playbook's lock: held by the one writer changing it (changePlaybook), the Studio's windows and oms alike. */
-const LOCK = '.lock';
+/**
+ * A playbook's lock, beside its folder (`.<folder>.lock` in My playbooks), so an update that swaps the folder keeps it:
+ * held by the one writer changing it (changePlaybook), the Studio's windows and oms alike.
+ */
+export const lockFile = (folder: string) => join(dirname(folder), `.${basename(folder)}.lock`);
 /** How long a writer waits for another to let a playbook go before it refuses. */
 export const LOCK_WAIT_MS = 3000;
-/** A lock that never got its holder written (a writer that stopped between making it and writing it) is gone after this. */
+/** A lock that never got its holder written (a writer that stopped between making it and writing it), or a takeover that stopped, is gone after this. */
 const LOCK_EMPTY_MS = 10_000;
 /** Where a playbook keeps its earlier versions, one folder each, by number; at most VERSIONS_KEPT. */
 export const VERSIONS = 'versions';
@@ -255,8 +258,7 @@ async function lockGone(file: string, held: string): Promise<boolean> {
   try {
     holder = JSON.parse(held) as typeof holder;
   } catch {
-    const made = await stat(file).catch(() => null);
-    return !!made && Date.now() - made.mtimeMs > LOCK_EMPTY_MS;
+    return olderThan(file, LOCK_EMPTY_MS);
   }
   if (holder.host !== hostname() || typeof holder.pid !== 'number') return false;
   try {
@@ -267,9 +269,36 @@ async function lockGone(file: string, held: string): Promise<boolean> {
   }
 }
 
+const olderThan = async (file: string, ms: number) => {
+  const made = await stat(file).catch(() => null);
+  return !!made && Date.now() - made.mtimeMs > ms;
+};
+
+/**
+ * Removes the lock `file` if it still holds `held`, a gone holder's. One taker at a time does it, holding
+ * `<file>.break` made exclusively: no writer can make a new lock while the gone one is there, and its holder can no
+ * longer release it, so it is removed only as read.
+ */
+async function breakLock(file: string, held: string): Promise<void> {
+  const breaker = `${file}.break`;
+  try {
+    await writeFile(breaker, '', { flag: 'wx' });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    // Another taker is at it; one that stopped partway is cleared once it is old.
+    if (await olderThan(breaker, LOCK_EMPTY_MS)) await rm(breaker, { force: true });
+    return;
+  }
+  try {
+    if ((await readFile(file, 'utf8').catch(() => null)) === held) await rm(file, { force: true });
+  } finally {
+    await rm(breaker, { force: true });
+  }
+}
+
 /** Takes `folder`'s lock, waiting up to `wait` ms for its holder; answers the token that releases it. */
 async function takeLock(folder: string, wait: number): Promise<string> {
-  const file = join(folder, LOCK);
+  const file = lockFile(folder);
   const token = randomUUID();
   const ends = Date.now() + wait;
   for (;;) {
@@ -281,12 +310,7 @@ async function takeLock(folder: string, wait: number): Promise<string> {
     }
     const held = await readFile(file, 'utf8').catch(() => null);
     if (held !== null && (await lockGone(file, held))) {
-      // Taken over only once it is moved aside as it was read: another writer's new lock is put back.
-      const aside = `${file}.${token}`;
-      if (await rename(file, aside).then(() => true, () => false)) {
-        if ((await readFile(aside, 'utf8').catch(() => null)) !== held) await rename(aside, file).catch(() => undefined);
-        await rm(aside, { force: true });
-      }
+      await breakLock(file, held);
       continue;
     }
     if (Date.now() >= ends) {
@@ -305,7 +329,7 @@ async function takeLock(folder: string, wait: number): Promise<string> {
 
 /** Releases `folder`'s lock if it is still the one `token` took. */
 async function releaseLock(folder: string, token: string): Promise<void> {
-  const file = join(folder, LOCK);
+  const file = lockFile(folder);
   const held = await readFile(file, 'utf8').catch(() => null);
   if (held?.includes(token)) await rm(file, { force: true });
 }
@@ -494,7 +518,7 @@ export function addPlaybookLesson(at: string, lesson: { title: string; text: str
  * text that stays in its chapter. Answers the chapter's text as it is now, against which the person is asked.
  */
 export function proposedChapter(md: string, heading: string, text: string): string {
-  if (!heading.trim()) throw new Error('Name the chapter to change.');
+  checkChapterName(heading);
   if (heading.trim().toLowerCase() === HOUSE_RULES.toLowerCase()) throw new Error('House rules take a rule at a time: use add_rule.');
   if (heading.trim().toLowerCase() === LESSONS.toLowerCase()) throw new Error('Lessons are the person\'s notes: use add_lesson.');
   if (text.length > TEXT_MOST) throw new Error(`The text is longer than ${TEXT_MOST / 1024} KB.`);
@@ -514,43 +538,6 @@ export function writeProposedChapter(at: string, heading: string, was: string, t
     if (chapterBody(md, heading) !== was) throw new Error(`The chapter ${heading.trim()} changed while the person was asked: read the playbook again and propose the change against it.`);
     return { md: writeChapter(md, heading, text) };
   }, project);
-}
-
-/**
- * Puts one of My playbooks back as it was at version `n`, a change of today like any other: version n's PLAYBOOK.md,
- * its names, summary, needs and what it leaves to each film, and its files/ where a later version kept them (the
- * files of the first version after n that replaced them; else they have not changed since n).
- */
-export async function revertPlaybook(at: string, n: number, project = ''): Promise<PlaybookNow> {
-  return changePlaybook(
-    at,
-    `Went back to version ${n}.`,
-    async ({ playbook }) => {
-      const versions = await playbookVersions(at);
-      if (!versions.includes(n)) throw new Error(`The playbook keeps no version ${n}: it keeps ${versions.join(', ') || 'none yet'}.`);
-      const kept = join(at, VERSIONS, String(n));
-      const was = playbookFrom(JSON.parse(await readFile(join(kept, PLAYBOOK_JSON), 'utf8')) as Record<string, unknown>, playbook.folder, 'mine');
-      const from = (await Promise.all(versions.filter((v) => v >= n).map(async (v) => ((await exists(join(at, VERSIONS, String(v), 'files'))) ? v : null)))).find((v) => v !== null);
-      const { name, name_zh, summary, summary_zh, needs, seconds, leave, minStudio } = was;
-      const back: Playbook = { ...playbook, name, summary, needs, leave, name_zh, summary_zh, seconds, minStudio };
-      for (const key of ['name_zh', 'summary_zh', 'seconds', 'minStudio'] as const) if (back[key] === undefined) delete back[key];
-      return {
-        md: await readFile(join(kept, PLAYBOOK_MD), 'utf8'),
-        playbook: back,
-        ...(from !== undefined && from !== null
-          ? {
-              files: true as const,
-              write: async (to: string) => {
-                await copyFolder(join(to, VERSIONS, String(from), 'files'), join(to, `files.${process.pid}`));
-                await rm(join(to, 'files'), { recursive: true, force: true });
-                await rename(join(to, `files.${process.pid}`), join(to, 'files'));
-              },
-            }
-          : {}),
-      };
-    },
-    project,
-  );
 }
 
 /** The playbook a source names, and its folder on disk. */
@@ -1132,7 +1119,7 @@ async function installFiles(files: Map<string, Buffer>, from: PlaybookFrom, libr
       const current = existing ? await readPlaybook(at, name, 'mine') : undefined;
       let started: Playbook | undefined;
       if (current) {
-        if (await exists(join(at, VERSIONS))) await cp(join(at, VERSIONS), join(partial, VERSIONS), { recursive: true, verbatimSymlinks: true });
+        if (await exists(join(at, VERSIONS))) await rename(join(at, VERSIONS), join(partial, VERSIONS));
         started = await startVersion(at, current, { files: true, force: true, into: partial });
       }
       // The chapters the person changed stay theirs, the rest are the new version's, and the lessons are kept (playbook-md.ts
@@ -1162,8 +1149,9 @@ async function installFiles(files: Map<string, Buffer>, from: PlaybookFrom, libr
       await pruneVersions(at);
       return playbook;
     } catch (error) {
-      // The playbook it would have replaced goes back where it was.
+      // The playbook it would have replaced goes back where it was, with its versions.
       if (existing && !(await lstat(at).catch(() => null)) && (await lstat(old).catch(() => null))) await rename(old, at);
+      if (existing && (await exists(join(partial, VERSIONS))) && !(await exists(join(at, VERSIONS)))) await rename(join(partial, VERSIONS), join(at, VERSIONS));
       throw error;
     } finally {
       await rm(partial, { recursive: true, force: true });
@@ -1213,7 +1201,9 @@ export function playbookWriters(
         undo: { folder: film.playbook.folder, rule: bullet },
       });
       if (answer === 'deny') return 'The person chose this film only: follow the rule in this film. The playbook is unchanged.';
-      await addPlaybookRule(film.folder, bullet, project);
+      await addPlaybookRule(film.folder, bullet, project).catch((error: unknown) => {
+        throw new Error(`The person chose every film, but the rule could not be written (${error instanceof Error ? error.message : String(error)}): tell them it is not in the playbook, and follow it in this film.`);
+      });
       return `The rule is in the House rules of "${film.playbook.name}": this film and every later one follow it. The person can take it back on its card.`;
     },
     proposeChange: async (chapter, text, note) => {

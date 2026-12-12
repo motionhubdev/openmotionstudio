@@ -1073,10 +1073,10 @@ export interface StudioApi {
   /** A playbook's PLAYBOOK.md (PLAYBOOK.md) and files. */
   playbookTexts(source: PlaybookSource): Promise<PlaybookTexts>;
   /**
-   * Builds a playbook's example to play on Home's preview scheme: its own film, or the film `film` (a project in the
-   * library made from it) in its place. Home only.
+   * Builds a playbook's example to play on Home's preview scheme: its own film, or the newest complete film made from
+   * it where it leaves media to each film (exampleSource). Home only.
    */
-  playbookExample(source: PlaybookSource, film?: string): Promise<PlaybookExample>;
+  playbookExample(source: PlaybookSource): Promise<PlaybookExample>;
   /** Sets the cover of one of My playbooks; null when the person did not pick a picture. Home only. */
   setPlaybookCover(folder: string, from: CoverSource): Promise<Playbook | null>;
   /**

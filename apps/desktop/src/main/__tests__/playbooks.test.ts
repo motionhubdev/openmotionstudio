@@ -11,7 +11,7 @@ import type { Approval, ApprovalAnswer } from '../../shared/api';
 import { tarOf, unpackedFiles } from '../oms-file';
 import type { LibraryProject } from '../../shared/api';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-import { PLAYBOOK_FILE, builtinFolder, earlierFilms, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, exampleSource, installPlaybook, listPlaybooks, readPlaybook, settlePlaybook, newFromPlaybook, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, playbookFrom, playbookNeeds, playbookSlug, playbookTexts, tooNew, updateFromBuiltin, writePlaybookCover, coverFromFilm, addPlaybookLesson, addPlaybookRule, changePlaybook, playbookVersions, playbookWriters, revertPlaybook, undoPlaybookRule, withPlaybookLock, VERSIONS_KEPT, writePlaybookChapter, decidePlaybookLesson } from '../playbooks';
+import { PLAYBOOK_FILE, builtinFolder, earlierFilms, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, exampleSource, installPlaybook, listPlaybooks, readPlaybook, settlePlaybook, newFromPlaybook, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, playbookFrom, playbookNeeds, playbookSlug, playbookTexts, tooNew, updateFromBuiltin, writePlaybookCover, coverFromFilm, addPlaybookLesson, addPlaybookRule, changePlaybook, playbookVersions, playbookWriters, lockFile, undoPlaybookRule, withPlaybookLock, VERSIONS_KEPT, writePlaybookChapter, decidePlaybookLesson } from '../playbooks';
 
 /** The start of a JPEG: what a cover is checked for. */
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
@@ -489,29 +489,19 @@ describe('changing a playbook (ADR 0054)', () => {
     expect(kept[0]).toBe((await json('weekly')).version - VERSIONS_KEPT);
   });
 
-  it("goes back to an earlier version's text, fields and files, as a version of its own", async () => {
+  it("keeps the files a maker's update replaces in the version it ends", async () => {
     day('2026-12-01');
-    await savePlaybook(episode, 'Weekly', 'First summary', library);
-    const at = join(library, 'weekly');
-    const first = await md('weekly');
-    day('2026-12-02');
-    // A change that replaces files/ keeps the files the last version ended with.
-    await changePlaybook(at, 'New intro.', ({ playbook }) => ({
-      playbook: { ...playbook, summary: 'Second summary' },
-      files: true,
-      write: (to) => writeFile(join(to, 'files', 'parts', 'intro.tsx'), 'intro v2'),
-    }));
-    await addPlaybookRule(at, '- Later.');
-    expect(await readFile(join(at, 'versions', '1', 'files', 'parts', 'intro.tsx'), 'utf8')).toBe('intro v1');
-    day('2026-12-03');
-    const back = await revertPlaybook(at, 1, 'Weekly 9');
-    expect(back.md).toBe(first);
-    expect(back.playbook).toMatchObject({ version: 3, summary: 'First summary' });
-    expect(back.playbook.history.at(-1)).toMatchObject({ version: 3, project: 'Weekly 9', note: 'Went back to version 1.' });
-    expect(await readFile(join(at, 'files', 'parts', 'intro.tsx'), 'utf8')).toBe('intro v1');
-    expect(await playbookVersions(at)).toEqual([1, 2]);
-    expect(await readFile(join(at, 'versions', '2', 'PLAYBOOK.md'), 'utf8')).toContain('- Later.');
-    await expect(revertPlaybook(at, 7)).rejects.toThrow('keeps no version 7: it keeps 1, 2');
+    await newFromPlaybook({ from: 'builtin', id: 'music' }, join(root, 'Music'), library);
+    const at = join(library, 'music');
+    await writeFile(join(at, 'files', 'film.tsx'), 'mine');
+    await addPlaybookRule(at, '- On the beat.');
+    // The same day: a maker's update is still a version of its own, the copy's last one kept whole.
+    const updated = await updateFromBuiltin('music', library);
+    expect(updated).toMatchObject({ version: 2, origin: { version: 1 } });
+    expect(await playbookVersions(at)).toEqual([1]);
+    expect(await readFile(join(at, 'versions', '1', 'files', 'film.tsx'), 'utf8')).toBe('mine');
+    expect(await readFile(join(at, 'versions', '1', 'PLAYBOOK.md'), 'utf8')).toContain('- On the beat.');
+    expect(existsSync(lockFile(at))).toBe(false);
   });
 
   it('lets one writer change a playbook at a time: in this process in turn, and another only once it lets go', async () => {
@@ -520,15 +510,18 @@ describe('changing a playbook (ADR 0054)', () => {
     const at = join(library, 'weekly');
     await Promise.all(['- A.', '- B.', '- C.'].map((bullet) => addPlaybookRule(at, bullet)));
     expect(await md('weekly')).toMatch(/- A\.\n- B\.\n- C\./);
-    expect(existsSync(join(at, '.lock'))).toBe(false);
+    const lock = lockFile(at);
+    expect(lock).toBe(join(library, '.weekly.lock'));
+    expect(existsSync(lock)).toBe(false);
     // A live writer elsewhere (this process stands in for it) is waited for, then refused with what to do.
-    await writeFile(join(at, '.lock'), JSON.stringify({ pid: process.pid, host: hostname(), token: 'theirs' }));
-    await expect(withPlaybookLock(at, async () => 'mine', 100)).rejects.toThrow(`(process ${process.pid} on ${hostname()}): try again in a moment. If nothing is, delete ${join(at, '.lock')}`);
-    // One whose process has ended is taken over.
+    await writeFile(lock, JSON.stringify({ pid: process.pid, host: hostname(), token: 'theirs' }));
+    await expect(withPlaybookLock(at, async () => 'mine', 100)).rejects.toThrow(`(process ${process.pid} on ${hostname()}): try again in a moment. If nothing is, delete ${lock}`);
+    // One whose process has ended is taken over, by one taker at a time.
     const gone = spawnSync(process.execPath, ['-e', '']).pid;
-    await writeFile(join(at, '.lock'), JSON.stringify({ pid: gone, host: hostname(), token: 'gone' }));
-    expect(await withPlaybookLock(at, async () => 'mine', 100)).toBe('mine');
-    expect(existsSync(join(at, '.lock'))).toBe(false);
+    await writeFile(lock, JSON.stringify({ pid: gone, host: hostname(), token: 'gone' }));
+    expect(await Promise.all([withPlaybookLock(at, async () => 'mine', 500), withPlaybookLock(join(library, '.', 'weekly'), async () => 'also', 500)])).toEqual(['mine', 'also']);
+    expect(existsSync(lock)).toBe(false);
+    expect(existsSync(`${lock}.break`)).toBe(false);
   });
 
   it('asks before a rule reaches every film: This film only writes nothing, and Undo takes back only its own line', async () => {
@@ -560,6 +553,8 @@ describe('changing a playbook (ADR 0054)', () => {
     await expect(tools.proposeChange('House rules', '- x', '')).rejects.toThrow('use add_rule');
     await expect(tools.proposeChange('lessons', 'x', '')).rejects.toThrow('use add_lesson');
     await expect(tools.proposeChange('Craft', 'x\n## Lessons', '')).rejects.toThrow('another chapter');
+    await expect(tools.proposeChange('Notes\n\n## House rules', '- Always red.', '')).rejects.toThrow('in one line');
+    await expect(tools.proposeChange('# House rules', '- Always red.', '')).rejects.toThrow('in one line');
     await expect(tools.proposeChange('Craft', 'Short words.\nOn the beat.', '')).rejects.toThrow('already says that');
     expect(asked).toHaveLength(2);
   });

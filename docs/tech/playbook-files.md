@@ -49,7 +49,7 @@ lacks. A playbook whose own film does not build falls back to that film too.
 **My playbooks**, `~/.oms/playbooks/<folder>/` (`OMS_PLAYBOOKS_DIR`): the same, plus `origin` (`{ from: builtin |
 catalog | mine, id, version }`), `updated` and `history` in `playbook.json`; in `PLAYBOOK.md` whatever the person
 wrote; `versions/<n>/`, its `PLAYBOOK.md` and `playbook.json` as they were at the end of version n, and `files/` where a
-later version replaced them (at most 20 kept); `.lock` while a writer changes it; and, for a copy of a built-in or catalog playbook, `PLAYBOOK.maker.md`, its maker's text of the
+later version replaced them (at most 20 kept); and, for a copy of a built-in or catalog playbook, `PLAYBOOK.maker.md`, its maker's text of the
 version it has. A `playbook.json` with no `origin` is the person's own.
 
 A playbook's `id` is a UUID for one of the person's own, made when it is saved or imported; a built-in or catalog playbook's is its maker's, lower case, digits and hyphens. The folder is named for the
@@ -95,12 +95,11 @@ playbooks, named by `folder`; `name` is the playbook's when the project was made
   `.oms/`, so an imported one names no playbook.
 - `changePlaybook(at, note, change)` is the one way a playbook in My playbooks is changed once it exists
   ([ADR 0054](../adr/0054-a-playbook-changes-at-the-moment-a-version-a-day.md)): under its lock (`withPlaybookLock`:
-  `.lock` made exclusively with the writer's pid and host; a live holder elsewhere is waited for 3 s, then refused
-  with what to do; a gone one on this computer is taken over), it reads the playbook, applies the change, starts
+  `.<folder>.lock` beside the folder, made exclusively with the writer's pid and host; a live holder elsewhere is
+  waited for 3 s, then refused with what to do; a gone one on this computer is taken over, one taker at a time), it reads the playbook, applies the change, starts
   today's version if the last change was on an earlier day, writes each file whole and adds the note to today's line
   of history. `version` counts the person's versions, a day each; `origin.version` is the maker's, which an update
-  compares. A maker's update is a version of its own and keeps the old `files/` in it. `revertPlaybook(at, n)` goes
-  back to version n as today's change. Rules (`addPlaybookRule`, `undoPlaybookRule`), lessons (`addPlaybookLesson`),
+  compares. A maker's update is a version of its own and keeps the old `files/` in it. Rules (`addPlaybookRule`, `undoPlaybookRule`), lessons (`addPlaybookLesson`),
   a proposed chapter (`proposedChapter`, `writeProposedChapter`), the page's chapters and lessons and the cover
   (`writePlaybookCover`, `coverFromFilm` for a film's still) all go through it.
 - `filmPlaybook(dir)` reads the playbook a film was made from in My playbooks now; `earlierFilms` lists the library's
