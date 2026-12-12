@@ -3,13 +3,16 @@
 // put away while a dialog or a menu of the Studio's is open, and shown only once a page is open. While a take records,
 // the page is laid out at the take's size, larger than the box: the box shows the take's own frames instead.
 
-import { ArrowLeft, ChevronLeft, ChevronRight, Circle, Globe, RotateCw, Square } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Circle, Globe, Plus, RotateCw, Square, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { BrowserState, BrowseCommand } from '../../shared/api';
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { reason } from './reason';
 
-const BLANK: BrowserState = { url: '', title: '', loading: false, canGoBack: false, canGoForward: false, driver: 'person', edits: [] };
+const BLANK: BrowserState = { url: '', title: '', loading: false, canGoBack: false, canGoForward: false, driver: 'person', edits: [], tabs: [], active: null };
+
+/** What a tab is called on its strip: its page's title, else its site. */
+const tabName = (tab: BrowserState['tabs'][number]) => tab.title || tab.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, '');
 
 /** Whether something of the Studio's is open over the page's box, which the native view would hide. */
 const covered = () => !!document.querySelector('dialog[open], [role=dialog], .dialog, .menu, .studio-settings');
@@ -74,7 +77,7 @@ export function BrowserView({ onClose }: { onClose: () => void }) {
       window.studio.showBrowser(null).catch(() => {});
     };
   }, []);
-  useEffect(() => place.current(), [state.url, recording]);
+  useEffect(() => place.current(), [state.url, state.active, state.tabs.length, recording]);
 
   // Esc goes back to the picture, unless a dialog or a menu is open, or the address is being written.
   useEffect(() => {
@@ -153,6 +156,24 @@ export function BrowserView({ onClose }: { onClose: () => void }) {
           </span>
         )}
       </div>
+      {state.tabs.length > 0 && (
+        <div className="browser-tabs" role="tablist" aria-label={tr("Tabs")}>
+          {state.tabs.map((tab) => (
+            <span key={tab.id} className={tab.id === state.active ? 'browser-tab active' : 'browser-tab'}>
+              <button type="button" role="tab" aria-selected={tab.id === state.active} disabled={agent} data-tip={tab.url || undefined} onClick={() => tab.id !== state.active && command({ tab: tab.id })}>
+                {tab.loading && <RotateCw size={11} className="spin" />}
+                <span className="browser-tab-name">{tabName(tab) || <Translated text="New tab" />}</span>
+              </button>
+              <button type="button" className="icon-button" aria-label={tr("Close the tab")} data-tip={tr("Close the tab")} disabled={agent} onClick={() => command({ close: tab.id })}>
+                <X size={12} />
+              </button>
+            </span>
+          ))}
+          <button type="button" className="icon-button" aria-label={tr("New tab")} data-tip={tr("New tab")} disabled={agent} onClick={() => command('new')}>
+            <Plus size={14} />
+          </button>
+        </div>
+      )}
       {error && (
         <p className="error browser-error" role="alert">
           <SystemMessage text={error} error />

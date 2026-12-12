@@ -23,9 +23,13 @@ export type TakeEvent =
   | { t: number; kind: 'move'; from: [number, number]; to: [number, number]; seconds: number }
   | { t: number; kind: 'click'; at: [number, number]; box: Box; target: string }
   | { t: number; kind: 'type'; box: Box; target: string; text: string; seconds: number }
+  /** The button held from `from` to `to` over `seconds`: the pointer moves with it. */
+  | { t: number; kind: 'drag'; from: [number, number]; to: [number, number]; seconds: number; target: string }
   | { t: number; kind: 'press'; key: string }
   | { t: number; kind: 'scroll'; by: number; seconds: number }
-  | { t: number; kind: 'edit'; edit: Record<string, unknown> };
+  | { t: number; kind: 'edit'; edit: Record<string, unknown> }
+  /** The take went on in another tab: one the page opened, or a step switched to. */
+  | { t: number; kind: 'tab'; tab: string; url: string };
 
 /** What a take keeps beside its clip, `<name>.json`. */
 export interface TakeRecord {

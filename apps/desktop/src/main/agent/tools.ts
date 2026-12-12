@@ -357,8 +357,18 @@ export const TOOLS: Tool[] = [
   {
     name: 'browse_open',
     description:
-      "Opens a web page in the Studio's browser, which the person can watch from Browser in the top bar, and lists what it shows: its controls, each with a ref (as [e12] button \"Start free\"). The first page of a site is put to the person first; they may decline. The browser keeps the person's sign-ins, so where they are signed in you act as them: read, never change their account. Use it to study a web product for a film about it, and to record takes of it with browse_record.",
-    input_schema: { type: 'object', properties: { url: { type: 'string', description: 'The address, as example.com or https://example.com/pricing.' } }, required: ['url'] },
+      "Opens a web page in the Studio's browser, which the person can watch from Browser in the top bar, and lists what it shows: its controls, each with a ref (as [e12] button \"Start free\"). The first page of a site is put to the person first; they may decline. The browser keeps the person's sign-ins, so where they are signed in you act as them: read, never change their account. Use it to study a web product for a film about it, and to record takes of it with browse_record. It opens in the tab shown, or in a new tab with new_tab; every tool acts on the tab shown. width and height lay the tab's pages out for a screen of that size, and mobile as a phone's browser (touch, a phone's layout and user agent; 390×844 unless a size is given), until browse_open says otherwise (mobile: false alone goes back to the pane's size); a take of that tab records that screen.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        url: { type: 'string', description: 'The address, as example.com or https://example.com/pricing.' },
+        new_tab: { type: 'boolean', description: 'Open it in a new tab, shown from now on, and keep the page shown now in its own.' },
+        width: { type: 'integer', description: 'The screen the page is laid out for, in CSS pixels, with height: 1440 for a wide desktop, 768 for a tablet.' },
+        height: { type: 'integer', description: 'Its height, with width.' },
+        mobile: { type: 'boolean', description: "Show it as a phone's browser does." },
+      },
+      required: ['url'],
+    },
   },
   {
     name: 'browse_snapshot',
@@ -375,13 +385,17 @@ export const TOOLS: Tool[] = [
   {
     name: 'browse_act',
     description:
-      'Acts on the browser\'s page as a person does, pointing and typing: click, type (into a field, replacing what it holds unless append), press a key (Enter, Tab, Escape, the arrows…), hover, scroll (by pixels, or a ref into view) or select (an option of a list). Name the element by a snapshot\'s ref, or a target: role and name as a snapshot shows them (button "Start free"), text "words", or css "selector". A click that may send, publish, buy or delete, and Enter in a form, are put to the person first. Never types into a password, card or one-time code field, and never picks a file.',
+      'Acts on the browser\'s page as a person does, pointing and typing: click, type (into a field, replacing what it holds unless append), press a key (Enter, Tab, Escape, the arrows…), hover, scroll (by pixels, or a ref into view), select (an option of a list), drag (from the element to `to`: a slider, a card into another list, a file onto a canvas), wait (seconds, or until a target shows, or with gone no longer shows, at most seconds: for a page that loads slowly), back, forward or reload. Name the element by a snapshot\'s ref, or a target: role and name as a snapshot shows them (button "Start free"), text "words", or css "selector"; where there is no element to name (a canvas, a map, a 3D view), give a point `at`, [x, y] in the page\'s pixels from the top left of its viewport (browse_shot\'s picture shows it, at the scale its caption says). A click that may send, publish, buy or delete, and Enter in a form, are put to the person first. Never types into a password, card or one-time code field, and never picks a file.',
     input_schema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['click', 'type', 'press', 'hover', 'scroll', 'select'] },
+        action: { type: 'string', enum: ['click', 'type', 'press', 'hover', 'scroll', 'select', 'drag', 'wait', 'back', 'forward', 'reload'] },
         ref: { type: 'string', description: 'A ref from the last snapshot, as e12.' },
-        target: { type: 'string', description: 'Or a target, as button "Start free", text "Pricing" or css "#email".' },
+        target: { type: 'string', description: 'Or a target, as button "Start free", text "Pricing" or css "#email"; for wait, what to wait for.' },
+        at: { type: 'array', items: { type: 'number' }, description: 'Or a point, [x, y] in the page\'s pixels.' },
+        to: { description: 'Where drag ends: a target, or a point [x, y].' },
+        seconds: { type: 'number', description: 'wait: the seconds to wait, or the most to wait for a target (10 by default, at most 30).' },
+        gone: { type: 'boolean', description: 'wait until the target no longer shows (a spinner, a toast).' },
         text: { type: 'string', description: 'What type types.' },
         append: { type: 'boolean', description: 'type adds to what the field holds.' },
         key: { type: 'string', description: 'The key press presses.' },
@@ -414,9 +428,38 @@ export const TOOLS: Tool[] = [
     input_schema: { type: 'object', properties: {} },
   },
   {
+    name: 'browse_take',
+    description:
+      "Keeps a picture from the browser's page in the project's media/, as name (never over a file), for the film to draw: an image element's own picture, as the page has it (by its ref or target); an SVG the page draws, as an .svg file; a PNG shot of any other element, or of an element with shot: true; with no element, a PNG of the page as it shows, or of the whole page with full: true. Edits made with browse_edit are in what a shot keeps. Its credit, the page it came from with its licence not stated, goes into media/credits.json for the person to confirm. Use it for a product's logo, screenshots and pictures in a film about it; to see the page yourself, use browse_shot.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Its file name in media/, lower case with hyphens, as pricing-table.' },
+        ref: { type: 'string', description: 'The element, by a ref from the last snapshot.' },
+        target: { type: 'string', description: 'Or a target, as img "Logo" or css ".hero".' },
+        shot: { type: 'boolean', description: 'Keep a shot of the element as it shows, even when it is a picture or an SVG.' },
+        full: { type: 'boolean', description: 'With no element: the whole page, not only what shows.' },
+      },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'browse_tab',
+    description:
+      "The browser's tabs: list them (each by its id, as t2, with its page), switch to one (shown to the person, and the one every browse tool acts on from then on; it answers that page's controls), or close one. A page that opens a link in a new tab shows that tab, and the tool that clicked says so.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['list', 'switch', 'close'] },
+        tab: { type: 'string', description: 'The tab to switch to or close, as t2.' },
+      },
+      required: ['action'],
+    },
+  },
+  {
     name: 'browse_record',
     description:
-      `Records a take: the browser's page while your steps play, as a person would do them (the pointer glides, words are typed at a reading pace), into media/takes/<name>.mp4, at width × height (1920 × 1080 by default) and 30 fps, with <name>.json beside it saying when and where each move, click, typing and scroll happened, for the film to draw its pointer and zoom. A take is at most 30 s; a target not found within 10 s ends it, keeping what was recorded. Steps: {"go": address}, {"click": target}, {"type": target, "text": words, "cps": characters a second}, {"press": key}, {"hover": target}, {"scroll": pixels or target, "seconds": 1}, {"wait": seconds or target}, {"edit": an edit as browse_edit takes it}. A target is role and name (button "Start free"), text "words" or css "selector". Every site the steps go to is put to the person before it starts; a guarded click is asked while the take waits, and the wait is not recorded. Rehearse with browse_act and browse_shot first. Never replaces a file: a name taken gets the next free one.`,
+      `Records a take: the browser's page while your steps play, as a person would do them (the pointer glides, words are typed at a reading pace), into media/takes/<name>.mp4, at width × height (1920 × 1080 by default; a tab browse_open gave a screen size keeps its shape, at twice its size for a phone unless width says) and 30 fps, with <name>.json beside it saying when and where each move, click, typing and scroll happened, for the film to draw its pointer and zoom. A take is at most 30 s; a target not found within 10 s ends it, keeping what was recorded. Steps: {"go": address}, {"click": target}, {"type": target, "text": words, "cps": characters a second}, {"press": key}, {"hover": target}, {"drag": target, "to": target, "seconds": 0.8}, {"scroll": pixels or target, "seconds": 1}, {"wait": seconds or target}, {"tab": a tab's id, to go on in it}, {"edit": an edit as browse_edit takes it}. It records the tab shown; a click that opens a page in a new tab goes on in that tab, as a person sees it. A target is role and name (button "Start free"), text "words" or css "selector"; click, hover and drag also take a point, [x, y] in the take's pixels. Every site the steps go to is put to the person before it starts; a guarded click is asked while the take waits, and the wait is not recorded. Rehearse with browse_act and browse_shot first. Never replaces a file: a name taken gets the next free one.`,
     input_schema: {
       type: 'object',
       properties: {
@@ -670,6 +713,8 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
       case 'browse_act':
       case 'browse_edit':
       case 'browse_shot':
+      case 'browse_take':
+      case 'browse_tab':
       case 'browse_record':
         if (!ctx.browser) return text('The browser opens only while the project is open in a window.', false);
         return await ctx.browser.run(name, input);

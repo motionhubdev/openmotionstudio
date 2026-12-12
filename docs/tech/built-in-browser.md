@@ -1,6 +1,6 @@
 # The built-in browser
 
-> **Status:** Plan — slice 1 built · **Updated:** 2026-12-11
+> **Status:** Plan — slices 1, 4 and 5 built · **Updated:** 2026-12-11
 
 How the agent browses the web inside the Studio to gather material and record a web product for a film: a view of the
 Studio's own, driven over Electron's debugger, that the person watches and can take over, and takes recorded as clips
@@ -15,8 +15,8 @@ with the cursor kept as data for the film to draw.
 - **The agent drives it over `webContents.debugger`**, the Chrome DevTools Protocol inside the main process. No
   Playwright, no Puppeteer, no remote-debugging port, no new process or dependency: a port would hand every program on
   the computer the app's own renderer, and Playwright and Puppeteer cannot attach to an Electron view's target anyway.
-- **Seven tools**, the same for the built-in agent and, relayed by `studio-mcp.ts`, for Claude Code, Codex and ACP
-  agents: `browse_open`, `browse_snapshot`, `browse_act`, `browse_edit`, `browse_shot`, `browse_take` and
+- **Eight tools**, the same for the built-in agent and, relayed by `studio-mcp.ts`, for Claude Code, Codex and ACP
+  agents: `browse_open`, `browse_snapshot`, `browse_act`, `browse_edit`, `browse_shot`, `browse_take`, `browse_tab` and
   `browse_record`. A page is read as an accessibility snapshot with refs, as Playwright MCP and agent-browser do;
   pictures only when asked.
 - **The agent edits a page before it records it, by declaring the edit, not by running code.** `browse_edit` changes a
@@ -53,6 +53,9 @@ with the cursor kept as data for the film to draw.
   while a browse tool runs; **Recording 0:12** with a red dot and **Stop** during a take; **You are browsing** with
   **Give back** after a take-over. **3 edits** when the agent has edited the page or its site: it opens their list, each
   with what it changed and an ×, and × takes one away and reloads the page.
+- **Tabs** under the head, as in any browser: one per page, its title and ×, and + for a new one. A link the page opens
+  in a new tab opens one, shown at once unless the page asked for it behind; at most ten. While the agent drives or
+  records, the person watches the tabs and does not change them; the agent acts on the tab shown.
 - **The page** fills the rest. While a take records, the page is laid out at the take's size, larger than the pane, so
   the pane shows the take's own frames, scaled to fit, eight a second. Planned: a ring that marks where the agent
   clicks (drawn by the Studio over the view, not in the page and not in a take).
@@ -73,18 +76,25 @@ instructions.
 
 | Tool | Input | What it does and answers |
 |---|---|---|
-| `browse_open` | `url` | Navigates and waits for the load (at most 30 s). A site not yet allowed in this session asks first (below). Answers the final address, the title and a snapshot of its controls. |
+| `browse_open` | `url`, `new_tab?`, `width?`, `height?`, `mobile?` | Navigates the tab shown, or a new tab it then shows, and waits for the load (at most 30 s). A site not yet allowed in this session asks first (below). `width` and `height` lay the tab's pages out for a screen of that size (fitted into the pane), `mobile` as a phone's browser: touch input, a mobile layout and Chrome on Android's user agent, at 390×844 unless a size is given; it holds until `browse_open` says otherwise. Answers the final address, the title and a snapshot of its controls. |
 | `browse_snapshot` | `mode?: 'controls' \| 'text'`, `query?` | `controls`: the page's accessibility tree, cut to what can be seen or reached, one line an element with a ref (`[e12] button "Start free"`), field values but never a password's or a card's. `text`: the page's readable text (its main or article, else the body), at most 12,000 characters, with links as refs. `query` keeps the lines that match. Refs live until the next navigation. |
-| `browse_act` | `ref` or `target`, `action: click \| type \| press \| hover \| scroll \| select`, `text?`, `append?`, `key?`, `by?`, `value?` | Scrolls the element into view, finds its box and acts with trusted input events (`Input.dispatchMouseEvent`, `Input.insertText`, `Input.dispatchKeyEvent`). A covered or hidden element fails and says what covers it. A click the card guards (below) asks first. Answers what changed: a navigation, a dialog, or the snapshot's lines that differ. |
+| `browse_act` | `ref`, `target` or `at`, `action: click \| type \| press \| hover \| scroll \| select \| drag \| wait \| back \| forward \| reload`, `text?`, `append?`, `key?`, `by?`, `value?`, `to?`, `seconds?`, `gone?` | Scrolls the element into view, finds its box and acts with trusted input events (`Input.dispatchMouseEvent`, `Input.insertText`, `Input.dispatchKeyEvent`; on a phone's page `Input.dispatchTouchEvent`). `at` is a point in the page's CSS pixels, for what has no element to name (a canvas, a map); `browse_shot`'s caption gives the scale from its picture. `drag` goes from the element to `to`, a target or a point, with the button held: an HTML drag and drop is intercepted (`Input.setInterceptDrags`) and dropped with `Input.dispatchDragEvent`. `wait` waits `seconds`, or until a target shows (or with `gone` no longer shows), at most 30 s. A covered or hidden element fails and says what covers it. A click the card guards (below) asks first. Answers what changed: a navigation, a dialog, or the snapshot's lines that differ. |
 | `browse_edit` | `ref` or `target`, `op: text \| attr \| hide \| remove \| css` (`image` and `html` in slice 3), `value?`, `name?`, `scope?: 'page' \| 'site'` | Edits the page as a rule (below), applied at once and kept while the project's session lasts. Answers the rule's id, how many elements it changed, and the snapshot's lines that differ; a target that matches nothing fails. `browse_edit({ undo: id })` takes one away and `browse_edit({ undo: 'all' })` every one on the page. |
-| `browse_shot` | none | A JPEG at most 1280 px wide of the page as it shows (an element or the whole page later); counted as a turn's picture as `still` is, and pruned like one. |
-| `browse_take` | `ref` or `shot: true`, `name` | Keeps a picture on the page (by its ref: its source fetched through the view's session, so a signed-in image comes too) or a shot of the page in `media/`, with its credit in `media/credits.json`: source the page's address, author and licence unknown, "From the web: yours to clear." |
+| `browse_shot` | none | A JPEG at most 1280 px wide of the page as it shows, its caption giving the viewport and the scale from the picture's pixels to the page's; counted as a turn's picture as `still` is, and pruned like one. |
+| `browse_take` | `name`, `ref` or `target`, `shot?`, `full?` | Keeps a picture from the page in `media/`, never over a file: an image element's own picture (its `currentSrc` fetched through the view's session, so a signed-in image comes too; a JPEG, PNG, WebP or GIF, an SVG file refused as one that may hold scripts), an SVG drawn in the page serialised as an `.svg` without its scripts, `foreignObject` or `on…` attributes, or a PNG of any other element; with no element a PNG of what shows, or with `full` the whole page (at most 16,000 px long). Edits are in a shot. Its credit goes in `media/credits.json`: the page's title, its site and address, author not given, licence not stated, for the person to confirm in the check. |
+| `browse_tab` | `action: list \| switch \| close`, `tab?` | The tabs, a line each by id (`t2`) with its page, a page on a site the agent may not browse yet named by its site alone; `switch` shows one and answers its snapshot, after putting its site to the person if they have not allowed it; `close` closes one. A tool whose click opened a tab says so. |
 | `browse_record` | `name`, `width?`, `height?`, `steps` | Plays the steps as a take (below) and answers the clip, its events file, its length, and any step that failed. |
 
-In slice 1 the agent has six: `browse_take` comes with slice 3. `browse_record`'s steps name their element by what it
+The agent has eight. `browse_record`'s steps name their element by what it
 is, not by a ref, because a take crosses navigations:
 `{ go: url }`, `{ click: 'button "Start free"' }` (a role and an accessible name, or `text "…"`), `{ type: target, text,
-cps? }`, `{ press: 'Enter' }`, `{ hover: target }`, `{ scroll: target | pixels, seconds? }`, `{ wait: seconds | 'text "…"' }`.
+cps? }`, `{ press: 'Enter' }`, `{ hover: target }`, `{ scroll: target | pixels, seconds? }`, `{ wait: seconds | 'text "…"' }`,
+`{ tab: 't2' }`, `{ drag: target | [x, y], to: target | [x, y], seconds? }` (0.8 s by default). `click`, `hover` and
+`drag` take a point `[x, y]` in the take's pixels too, a `drag` event `{ from, to, seconds, target }` in its file. A tab
+laid out for a screen by `browse_open` is recorded at that screen's shape, its page at the screen's CSS size drawn at
+the take's pixels (twice the size for a phone unless `width` says), its events in the take's pixels. A take records the tab shown: a click that opens a page in a new tab goes on recording that tab, as a
+person would see it, and `{ tab }` goes back to another; either is an event `{ kind: 'tab', tab, url }` in the take's
+file, where the film may cut.
 A target is found at the moment of its step; one not found within 10 s fails the step and ends the take, which keeps
 what was recorded up to it. A step may be `{ edit: … }` too, `browse_edit`'s input, to change the page at that moment
 of the take (a number that grows, a notification that arrives).
@@ -225,7 +235,7 @@ The approval card is the one already in the assistant (`Approval`, once, for the
   `update_template`; each asks again.
 - **The view**: `sandbox`, `contextIsolation`, no preload, no Node; permissions (camera, microphone, location,
   notifications, clipboard read, MIDI, HID, serial, USB) denied by the partition's permission handler; downloads
-  cancelled (pictures come in only through `browse_take`); `window.open` and `target=_blank` load in the same view;
+  cancelled (pictures come in only through `browse_take`); `window.open` and `target=_blank` open a tab;
   file inputs refused in the first slices. The user agent is Electron's own, which no site in slice 0 refused; it is
   changed when one does, not before. Nothing hides that the page is automated (`navigator.webdriver` stays true).
 - **No keys and no addresses in logs**: `browser.*` log lines name the host, the tool and how long it took, never a
@@ -234,9 +244,11 @@ The approval card is the one already in the assistant (`Approval`, once, for the
 ## How it is built
 
 - **`main/browser.ts`**: one browser per open project, created on its first use and closed with the project's session
-  (ADR 0014): the `WebContentsView` in `persist:oms-browser` with the policies above, the top child of the project's
-  window (`index.ts` tells it when the project moves between windows), the debugger attached once
-  (`1.3`) after the view's first load, since a command sent to a view that has loaded nothing never answers;
+  (ADR 0014), holding its tabs: each a `WebContentsView` in `persist:oms-browser` with the policies above, its own
+  debugger, page script and refs. Only the tab shown is in the window, its top child (`index.ts` tells it when the
+  project moves between windows); the others are out of it and keep running. A page's `window.open` makes a tab from
+  the page Chromium made (`setWindowOpenHandler`'s `createWindow`, so the page keeps its opener, as a sign-in's popup
+  needs); the site policy holds there as for a navigation. Each tab's debugger is attached (`1.3`) after its first load, since a command sent to a view that has loaded nothing never answers;
   `snapshot` (`Accessibility.getFullAXTree` with the main frame and its same-process frames, filtered to the roles a
   person acts on or reads and numbered, refs kept as `backendDOMNodeId`s; a field is secret by its element's attributes,
   `type=password` or an `autocomplete` of `cc-*`, `current-password`, `new-password` or `one-time-code`, read with
@@ -248,13 +260,14 @@ The approval card is the one already in the assistant (`Approval`, once, for the
 - **`main/browser-edits.ts`**: the rules, the cleaning of `html` and `css`, and the one script that applies them in
   the page's isolated world; the script is a fixed file of the Studio's, its rules handed to it as JSON.
 - **Tools**: in `agent/tools.ts`, behind `ToolContext.browser`, which the workspace gives the built-in agent only in a
-  project open in a window; a take is checkpointed as the agent's write (`recordAround`). Slice 3: `browse_take` writes
-  through `media.ts`'s credit code, and their names join `STUDIO_TOOLS` in `studio-mcp.ts`, so outside agents reach the
+  project open in a window; a take, and a picture `browse_take` keeps, is checkpointed as the agent's write
+  (`recordAround`), `browse_take` writing through `mcp.ts`'s `intoMedia` and `credit`. Slice 3: their names join `STUDIO_TOOLS` in `studio-mcp.ts`, so outside agents reach the
   same view and the same cards.
 - **IPC** (`StudioApi`, validated in the main process; the renderer never names a URL the view loads without the
   person typing it): `browserState()`, `showBrowser(rect | null)` (the pane's box in the window, or none), `browse(command)`
-  (`{ go }` with what the person typed, `back`, `forward`, `reload`, `stop` for a take), and the events `browser:changed`
-  (address, title, loading, can go back or forward, who is driving, the take's seconds, the edits) and `browser:frame`
+  (`{ go }` with what the person typed, `back`, `forward`, `reload`, `new`, `{ tab }` to show one, `{ close }`, `stop` for a
+  take; the tab commands refused while the agent drives), and the events `browser:changed` (the tab shown's address,
+  title, loading, can go back or forward, who is driving, the take's seconds, the edits, and the tabs) and `browser:frame`
   (a take's frame while it records). Slice 3: take over and Clear browser data.
 - **Renderer**: `browser-view.tsx`, the head and an empty box whose rect it reports as it moves or resizes (a
   `ResizeObserver`); the view sits over that box in the window. A dialog or menu the Studio opens over the browser
@@ -277,9 +290,15 @@ The approval card is the one already in the assistant (`Approval`, once, for the
 2. **Long takes**: ranges on the Studio's scheme, the capped range in headless Chrome, the core playing a clip from its
    address, five minutes a take; the second ADR below.
 3. **Every agent and the person**: the tools relayed to Claude Code, Codex and ACP agents with the same cards; Take
-   over and Give back; the tainted turn; `browse_take`; `browse_edit`'s `image` and `html`, and the head's list of
+   over and Give back; the tainted turn; `browse_edit`'s `image` and `html`, and the head's list of
    edits; Clear browser data.
-4. **Later, when a film asks for it**: tabs, cross-origin frames (`Target.setAutoAttach` with sessions), a file input
+4. **Built: tabs**: the tab strip, `browse_open`'s `new_tab`, `browse_tab`, a take that follows a new tab and the
+   `{ tab }` step.
+5. **Built: what Playwright MCP has that a film needs**: `browse_act`'s `back`, `forward`, `reload`, `wait` and `drag`,
+   and points (`at`) for a canvas; a take's `drag` step and steps at a point; `browse_open`'s screen size and phone;
+   `browse_take`. Batch form filling, the console and network requests and PDFs wait for a film that asks; the agent's
+   own scripts, file uploads, passwords and CAPTCHAs stay the person's (ADR 0051).
+6. **Later, when a film asks for it**: cross-origin frames (`Target.setAutoAttach` with sessions), a file input
    filled from a file the person picks, a take's own sound, a web player that streams its clips.
 
 ## What slice 1 found
@@ -300,6 +319,35 @@ On the same machine, in the Studio itself.
 - **Speed**: `browse_open` of example.com answered with its snapshot in 0.2 s, typing in Wikipedia's search 0.1 s; a
   take of five steps at 1920×1080 lasted 8 s and its frames matched what the steps did.
 - **Snapshots**: a closed combobox's options (Wikipedia's 300 languages) are left out.
+
+## What tabs found
+
+- **A page's new window as a tab.** `setWindowOpenHandler` answering `allow` with a `createWindow` that wraps the
+  `webContents` Chromium offers in a new `WebContentsView` gives a page with `window.opener` and the same session, whose
+  debugger attaches as any tab's. `window.open` came as `foreground-tab`.
+- **A tab out of the window** keeps its page running and answers `Runtime.evaluate`; put back as the top child, it
+  answered a hover in 0.4 s. Input to it out of the window would stall, as for any view out of sight: the agent acts
+  only on the tab shown.
+- **A page shown again at the size it was emulated at draws nothing more.** Closing the pane emulates the page at the
+  pane's size in a one-pixel view; opening it again at that same size and clearing the emulation leaves the page with
+  no change to draw for, and the pane stays empty (slice 1 had this too; a blank tab, which closes the pane, made it
+  common). A view shown after it was hidden is set a pixel short until its emulation is cleared, then to its size.
+
+## What slice 5 found
+
+- **A phone's page answers touch, not the mouse.** With touch emulation on, a page laid out as a phone's never
+  answered `Input.dispatchMouseEvent`'s presses (the call itself hung), so on such a tab a click is a touch start and
+  end, a drag a touch that moves, and a pointer move is kept for the take's drawing but never sent.
+  `setEmitTouchEventsForMouse` is not used.
+- **Fitting a screen into the pane does not change its layout.** `setDeviceMetricsOverride`'s `scale` shrinks what shows;
+  the page still reads the screen's width (390 for a phone), with or without it. Its `positionX` moves only where the
+  page is told its screen is, not what draws, so a screen is centred by the view's own bounds instead.
+- **An HTML drag and drop needs the drag intercepted.** Mouse events alone move a range input or a pointer-captured
+  knob, but a `draggable` element's drop never fires; `Input.setInterceptDrags` hands the drag to the tool, which
+  sends `dragEnter`, `dragOver` and `drop` itself.
+- **A `<script>` inside an inline SVG runs in the page, not in the file.** `browse_take` drops scripts,
+  `foreignObject` and `on…` attributes from what it keeps, and refuses an `<img>` whose source is an SVG file rather
+  than clean one.
 
 ## What slice 0 found
 

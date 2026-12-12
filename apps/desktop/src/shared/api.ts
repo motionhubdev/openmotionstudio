@@ -714,10 +714,14 @@ export interface BrowserState {
   seconds?: number;
   /** The page edits in force on the page shown, a line each. */
   edits: string[];
+  /** The open tabs, in order, and the one shown (whose page the fields above describe), or null when none is open. */
+  tabs: { id: string; title: string; url: string; loading: boolean }[];
+  active: string | null;
 }
 
 /** What the person does from the browser's head: open an address, go back or forward, reload, or stop a take. */
-export type BrowseCommand = { go: string } | 'back' | 'forward' | 'reload' | 'stop';
+/** What the person does from the browser's head; `go`, back, forward and reload act on the tab shown. */
+export type BrowseCommand = { go: string } | 'back' | 'forward' | 'reload' | 'stop' | 'new' | { tab: string } | { close: string };
 
 /** A question the agent puts to the person, ending its turn: their answer is their next message. */
 export interface Question {
@@ -1279,7 +1283,7 @@ export interface StudioApi {
   browserState(): Promise<BrowserState>;
   /** Shows the open project's browser over `rect` of the workspace (its CSS pixels), or hides it (null). */
   showBrowser(rect: { x: number; y: number; width: number; height: number } | null): Promise<void>;
-  /** Drives the browser from its head: an address, back, forward, reload, or stopping a take. */
+  /** Drives the browser from its head: an address, back, forward, reload, a tab opened, shown or closed, or stopping a take. */
   browse(command: BrowseCommand): Promise<void>;
   /** Calls `listener` whenever the browser's state changes; returns the unsubscribe. */
   onBrowserState(listener: (state: BrowserState) => void): () => void;

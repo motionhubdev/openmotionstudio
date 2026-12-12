@@ -8937,6 +8937,51 @@ input.switch:disabled {
   height: 20px;
   color: inherit;
 }
+.browser-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 14px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+.browser-tab {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 200px;
+  min-width: 90px;
+  height: 28px;
+  padding-left: 10px;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: var(--r-button);
+}
+.browser-tab.active {
+  color: var(--text2);
+  background: var(--raised);
+  border-color: var(--line);
+}
+.browser-tab > button[role='tab'] {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  font-size: 12px;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+.browser-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browser-tab .icon-button {
+  width: 22px;
+  height: 22px;
+}
 .browser-view > .browser-error {
   margin: 8px 14px 0;
 }

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { attributeRefusal, cleanCss, editRule, parseTarget, targetText } from '../browser-edits';
 import { freeName, takeName } from '../browser-take';
-import { addressOf, guarded, siteOf, stepsOf } from '../browser';
+import { addressOf, deviceOf, guarded, pointOf, siteOf, stepsOf } from '../browser';
 import { nearby } from '../mcp';
 
 vi.mock('electron', () => ({}));
@@ -111,15 +111,36 @@ describe('page edits', () => {
   ])('refuses %j', (input, message) => expect(() => editRule(input, 'e', where)).toThrow(message));
 });
 
+describe('points and screens', () => {
+  it('reads a point as two numbers on the page', () => {
+    expect(pointOf([12.5, 40], 'at')).toEqual([12.5, 40]);
+    for (const bad of [[1], [1, 2, 3], ['1', 2], [Number.NaN, 2], [-1, 2], [1, 20_001], '1,2', null]) expect(() => pointOf(bad, 'at')).toThrow(/at is a point/);
+  });
+
+  it("lays a page out for a phone, a size, or the pane's own", () => {
+    expect(deviceOf({ url: 'x' })).toBeUndefined();
+    expect(deviceOf({ mobile: true })).toEqual({ width: 390, height: 844, mobile: true });
+    expect(deviceOf({ mobile: false })).toBeNull();
+    expect(deviceOf({ width: 1440, height: 900 })).toEqual({ width: 1440, height: 900, mobile: false });
+    expect(deviceOf({ width: 820, height: 1180, mobile: true })).toEqual({ width: 820, height: 1180, mobile: true });
+    for (const bad of [{ width: 1440 }, { width: 100, height: 900 }, { width: 1440.5, height: 900 }, { width: 5000, height: 900 }]) expect(() => deviceOf(bad)).toThrow(/width and height/);
+    expect(() => deviceOf({ mobile: 'yes' })).toThrow(/mobile is true or false/);
+  });
+});
+
 describe('a take', () => {
   it('checks its steps before it starts', () => {
-    expect(stepsOf([{ go: 'example.com' }, { click: 'link "Sign up"' }, { type: 'textbox "Email"', text: 'ada@example.com' }, { press: 'Enter' }, { scroll: 600 }, { wait: 1 }])).toMatchObject([
+    expect(stepsOf([{ go: 'example.com' }, { click: 'link "Sign up"' }, { type: 'textbox "Email"', text: 'ada@example.com' }, { press: 'Enter' }, { scroll: 600 }, { wait: 1 }, { tab: 't2' }, { click: [120, 80] }, { drag: 'css ".card"', to: [900, 400] }, { drag: [10, 20], to: 'text "Done"', seconds: 2 }])).toMatchObject([
       { go: new URL('https://example.com/') },
       { click: { kind: 'role', role: 'link', name: 'Sign up' } },
       { type: { kind: 'role', role: 'textbox', name: 'Email' }, text: 'ada@example.com', cps: 14 },
       { press: 'Enter' },
       { scroll: 600, seconds: 1 },
       { wait: 1 },
+      { tab: 't2' },
+      { click: [120, 80] },
+      { drag: { kind: 'css', selector: '.card' }, to: [900, 400], seconds: 0.8 },
+      { drag: [10, 20], to: { kind: 'text', text: 'Done' }, seconds: 2 },
     ]);
   });
 
@@ -130,6 +151,11 @@ describe('a take', () => {
     [[{ type: 'textbox "a"' }], /gives its text/],
     [[{ type: 'textbox "a"', text: 'x', cps: 500 }], /cps/],
     [[{ wait: 60 }], /seconds/],
+    [[{ tab: 2 }], /tab's id/],
+    [[{ tab: 'second' }], /tab's id/],
+    [[{ drag: 'css ".a"' }], /drag/],
+    [[{ drag: 'css ".a"', to: [1, 2], seconds: 30 }], /seconds/],
+    [[{ click: [1] }], /a point/],
     [[{ dance: true }], /none of/],
     [Array.from({ length: 201 }, () => ({ wait: 0 })), /at most 200/],
   ])('refuses %j', (steps, message) => expect(() => stepsOf(steps)).toThrow(message));

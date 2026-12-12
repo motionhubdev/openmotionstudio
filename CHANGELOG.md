@@ -3,6 +3,22 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-11 — The built-in agent drags, waits, browses as a phone and keeps pictures from a page
+
+- **What:** In the built-in browser the agent can go back, forward and reload, wait for a page, drag (a slider, a card between lists, an HTML drag and drop) and click or drag at a point for a canvas or a map, in `browse_act` and in a take's steps (a `drag` event in the take's JSON). `browse_open` lays a tab out for a screen size or a phone (touch, mobile layout and user agent), and a take of that tab records that screen. A new tool, `browse_take`, keeps a page's image, an SVG it draws, a shot of an element, or the page in `media/`, credited to the page with its licence not stated for the person to confirm.
+- **Why:** A film about a web product needs its mobile view, its drag-and-drop and its own logo and screenshots, which the agent could not reach before.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [the built-in browser](docs/tech/built-in-browser.md), `apps/desktop/src/main/browser.ts`
+
+## 2026-12-11 — The built-in browser has tabs
+
+- **What:** The Browser view holds tabs under its head, a project's one browser keeping up to ten: + opens one, × closes one, and a link a page opens in a new tab opens one, shown at once. The agent acts on the tab shown; it can open a page in a new tab, list, switch and close tabs (`browse_tab`), and a take follows a click into a new tab and can switch back with a `{"tab": "t1"}` step, each a `tab` event in the take's JSON. While the agent drives or records, the person's tab buttons wait.
+- **Why:** Web products open sign-ins, docs and previews in new tabs; one view per project loaded them over the page being worked on.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [the built-in browser](docs/tech/built-in-browser.md), `apps/desktop/src/main/browser.ts`
+
 ## 2026-12-11 — The built-in agent browses the web and records takes for the film
 
 - **What:** A Browser view in the workspace (the globe in the top bar, key B) shows a web page the built-in agent opens, reads, acts in, edits and records; the person can type an address and go back, forward or reload. The agent's six new tools open a page, read it as a list of its controls, click, type, press and scroll in it, change what it shows by declared edits (a text, an attribute, hiding, removing, a style), look at it, and record a take: steps played at a person's pace into `media/takes/<name>.mp4` (at most 30 s, never over a file) with `media/takes/<name>.json` holding the edits and every move, click and keystroke, from which the film draws the pointer. A new site, a page on this computer or its network, and a click that sends, pays or deletes are asked on the approval card; a password or card field shows no value and cannot be typed into. Sign-ins made in it are kept for every project in the app's data. The film skill gains "Screen takes". On Windows the app keeps drawing while another window covers it.

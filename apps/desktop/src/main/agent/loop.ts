@@ -194,11 +194,17 @@ export function summary(name: string, input: unknown): string {
       return 'Reading the page';
     case 'browse_act':
       if (i.action === 'press' && typeof i.key === 'string') return `Pressing ${i.key}`;
-      return ({ type: 'Typing in the page', scroll: 'Scrolling the page', hover: 'Pointing in the page', select: 'Choosing in the page' } as Record<string, string>)[String(i.action)] ?? 'Clicking in the page';
+      return (
+        ({ type: 'Typing in the page', scroll: 'Scrolling the page', hover: 'Pointing in the page', select: 'Choosing in the page', drag: 'Dragging in the page', wait: 'Waiting for the page', back: 'Going back', forward: 'Going forward', reload: 'Reloading the page' }) as Record<string, string>
+      )[String(i.action)] ?? 'Clicking in the page';
     case 'browse_edit':
       return 'Editing the page';
     case 'browse_shot':
       return 'Looking at the page';
+    case 'browse_take':
+      return `Keeping ${typeof i.name === 'string' ? i.name : 'a picture'} from the page`;
+    case 'browse_tab':
+      return i.action === 'switch' ? `Switching to the tab ${typeof i.tab === 'string' ? i.tab : ''}`.trim() : i.action === 'close' ? 'Closing a tab' : 'Listing the tabs';
     case 'browse_record':
       return `Recording the take ${typeof i.name === 'string' ? i.name : ''}`.trim();
     default:

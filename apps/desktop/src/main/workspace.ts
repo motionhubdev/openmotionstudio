@@ -14,6 +14,7 @@ import {
   type AgentModel,
   type Agents,
   type Approval,
+  type BrowserState,
   type ApprovalAnswer,
   type BuildResult,
   type ChatItem,
@@ -2127,9 +2128,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.showExported, () => {
       if (exported) shell.showItemInFolder(exported);
     });
-    handle(CHANNELS.browserState, () => {
+    handle(CHANNELS.browserState, (): BrowserState => {
       const state = requireOpen();
-      return state.browser?.state() ?? { url: '', title: '', loading: false, canGoBack: false, canGoForward: false, driver: 'person', edits: [] };
+      return state.browser?.state() ?? { url: '', title: '', loading: false, canGoBack: false, canGoForward: false, driver: 'person', edits: [], tabs: [], active: null };
     });
     handle(CHANNELS.showBrowser, (_event, rect: unknown) => {
       const state = requireOpen();
@@ -2140,10 +2141,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     });
     handle(CHANNELS.browse, async (_event, command: unknown) => {
       const state = requireOpen();
-      if (command === 'back' || command === 'forward' || command === 'reload' || command === 'stop') return browserOf(state).command(command);
-      const go = (command as { go?: unknown } | null)?.go;
-      if (typeof go !== 'string') throw new Error('Give the browser an address, back, forward, reload or stop.');
-      await browserOf(state).command({ go });
+      if (command === 'back' || command === 'forward' || command === 'reload' || command === 'stop' || command === 'new') return browserOf(state).command(command);
+      const given = (command ?? {}) as { go?: unknown; tab?: unknown; close?: unknown };
+      if (typeof given.go === 'string') return browserOf(state).command({ go: given.go });
+      if (typeof given.tab === 'string') return browserOf(state).command({ tab: given.tab });
+      if (typeof given.close === 'string') return browserOf(state).command({ close: given.close });
+      throw new Error('Give the browser an address, back, forward, reload, new, a tab to show or close, or stop.');
     });
   }
 
