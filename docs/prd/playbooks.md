@@ -111,9 +111,9 @@ each film?").
 | Carrying back | the handbook's chapters and files, by hand, at the end | none: rules and accepted changes are written at once; the form only when the film changed it |
 | What the person reads | six chapters | *each film you give / every film keeps / your rules*, chapters under details |
 
-**Lessons stay for now**, written to the playbook when the agent finds one, as rules are. Whether the
-lesson-and-promote flow is still needed once rules are asked for at the moment is watched before it changes; the
-agent's own technical findings may be what keeps it.
+**Lessons stay**, written to the playbook when the agent finds one, as rules are. Rules asked for at the moment
+cover what the person corrects; a lesson keeps what the agent found on its own (a typeface that overflows at 9:16, a
+step that failed), which the person promotes into a chapter or dismisses on the page, as today.
 
 ## In the editor
 
@@ -153,6 +153,22 @@ The page on Home where a playbook is read and changed. There is no playbook edit
   files are its example and must make a whole film: sharing one whose files miss media offers to fill them from its
   example film, and packing refuses one that does not build whole. This narrows
   [ADR 0049](../adr/0049-a-templates-example-is-its-own-film.md).
+
+## Versions
+
+Every change is written to the playbook at once, so a version is a day's changes, not each one.
+
+- **A day is one version.** The first change on a day starts a new version and every later change that day joins it:
+  rules added, chapters accepted, lessons found or decided, the form taken from a film, its needs. A day with no change
+  makes none. The page's history says what each version changed, in a line a change.
+- **A version keeps what it replaced.** The playbook's `versions/` holds, for each version, `PLAYBOOK.md` and
+  `playbook.json` as they were before it; one that took a film's form keeps the starting files it replaced too. The
+  last 20 are kept, and older ones go. This replaces `HANDBOOK.previous.md`, which held only the version before.
+- **The page compares with any kept version**: a dot on each chapter changed since the one chosen (yesterday's by
+  default), and its lines removed and added.
+- **Going back is a change of its own**: it writes that version's text (and files, where it kept them) as today's
+  change, so nothing is lost by it and it can be undone the same way.
+- A maker's update arrives as a version of its own, merged chapter by chapter as today.
 
 ## Fixes the current design needs anyway
 
@@ -257,7 +273,7 @@ folders are left where they are, and the changelog says what a person loses and 
 3. **A film becomes a playbook.** The four ways in, the agent's draft with Inputs, house rules and needs, the media
    sorted file by file, the one panel, and several films at once.
 4. **The editor and the page.** The Playbook tab and chip, the checklist at export and the offers after it; the page's
-   agent on a copy, sample films, and the example.
+   agent on a copy, sample films, the example, and a day's changes as one version.
 5. **The fixes:** sharing without lessons, and `.oms/scratch/` writable by the built-in agent.
 6. **The rename, the playbook's id and its needs' format.**
 7. **Another computer:** a film file that remembers its playbook and may carry it, attached by id on import; a shared
@@ -265,9 +281,3 @@ folders are left where they are, and the changelog says what a person loses and 
 
 Each slice ends with an ADR where it changes a format: what a project keeps of its playbook, how earlier films are
 reached, and the names on disk.
-
-## Open
-
-- Whether Lessons are still needed after slice 2.
-- What makes a new version once rules are written at once: every change, or a day's changes together, and how many
-  earlier versions the page keeps to compare and go back to.
