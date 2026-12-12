@@ -1018,50 +1018,57 @@ export type CarriedAsk = (asked: { install: true; name: string } | { install: fa
 
 /**
  * Keeps a project's playbook in My playbooks, the only place a film's playbook is read from, matched by its id (ADR
- * 0056): a folder here that holds another id does not count. With none of its id here, the playbook its film file
- * carried (`.oms/playbook.omp`) is installed, on the person's yes; with one here, the film is attached to it, and a newer
- * one carried updates it on their yes (an older one never downgrades it). A built-in one is copied in. One that is
- * nowhere stays named without a folder, and the film is attached when it arrives, at its next opening. What was carried
- * goes once it is settled. Null when nothing needed doing.
+ * 0056): a folder here that holds another id does not count. With none of its id here, the playbook of the person's own
+ * its film file carried (`.oms/playbook.omp`) is installed, on the person's yes; with one here, the film is attached to
+ * it, and a newer one carried updates it on their yes (an older one never downgrades it). A built-in one is copied in.
+ * One that is nowhere stays named without a folder, and the film is attached when it arrives, at its next opening.
+ * What was carried goes once the film is attached, and stays while it waits, to be asked about again. Null when
+ * nothing needed doing.
  */
 export async function settlePlaybook(dir: string, ask: CarriedAsk = async () => false, library = playbookLibrary(), studio?: string): Promise<PlaybookSettled> {
   const origin = await projectPlaybook(dir);
   const carriedFile = join(dir, CARRIED_PLAYBOOK);
-  try {
-    if (!origin) return null;
-    const attached = origin.folder && FOLDER.test(origin.folder) ? await readPlaybook(join(library, origin.folder), origin.folder, 'mine').catch(() => null) : null;
-    if (attached?.id === origin.id) return null;
-    const attach = (playbook: Playbook) => markOrigin(dir, { from: origin.from, id: origin.id, ...(origin.name ? { name: origin.name } : {}), version: origin.version, folder: playbook.folder });
-    const carried = (await lstat(carriedFile).catch(() => null))?.isFile() && (await stat(carriedFile)).size <= OMP_MOST ? await readFile(carriedFile) : null;
-    const here = await playbookWithId(origin.id, library);
-    if (carried) {
-      const peeked = await peekPlaybook(carried, library);
-      if (peeked.id !== origin.id) throw new Error(`The playbook this film file carries (${peeked.name}) is not the one the film was made from.`);
-      if (!here) {
-        if (!(await ask({ install: true, name: peeked.name }))) return wait(dir, origin);
-        await attach(await installPlaybook(carried, 'mine', library, studio));
-        return { imported: peeked.name };
-      }
-      if (peeked.version > here.version && (await ask({ install: false, name: here.name, here: here.version, incoming: peeked.version }))) {
-        await attach(await installPlaybook(carried, 'mine', library, studio, 'update'));
-        return { updated: here.name };
-      }
-    }
-    if (here) {
-      await attach(here);
-      return null;
-    }
-    if (origin.from === 'builtin' && BUILTIN_IDS.includes(origin.id as never)) {
-      const copy = (await listPlaybooks(library)).find((t) => t.origin.from === 'builtin' && t.origin.id === origin.id);
-      const builtin = (await playbookAt({ from: 'builtin', id: origin.id }, library)).playbook;
-      const name = copy?.folder ?? (await materialise(builtin, library, projectName(dir)));
-      await markOrigin(dir, { from: 'builtin', id: origin.id, name: builtin.name, version: origin.version, folder: name });
-      return copy ? null : { imported: builtin.name };
-    }
-    return wait(dir, origin);
-  } finally {
+  const settled = async (folder?: string): Promise<void> => {
+    if (origin && folder) await markOrigin(dir, { from: origin.from, id: origin.id, ...(origin.name ? { name: origin.name } : {}), version: origin.version, folder });
     await rm(carriedFile, { force: true });
+  };
+  if (!origin) return settled().then(() => null);
+  const attached = origin.folder && FOLDER.test(origin.folder) ? await readPlaybook(join(library, origin.folder), origin.folder, 'mine').catch(() => null) : null;
+  if (attached?.id === origin.id) return settled().then(() => null);
+  // Only a playbook of the person's own travels in a film file: the Studio's and the catalog's come from their makers.
+  const carried = origin.from === 'mine' ? await carriedIn(carriedFile) : null;
+  const here = await playbookWithId(origin.id, library);
+  if (carried) {
+    const peeked = await peekPlaybook(carried, library);
+    if (peeked.id !== origin.id) throw new Error(`The playbook this film file carries (${peeked.name}) is not the one the film was made from.`);
+    if (!here) {
+      if (!(await ask({ install: true, name: peeked.name }))) return wait(dir, origin);
+      await settled((await installPlaybook(carried, 'mine', library, studio)).folder);
+      return { imported: peeked.name };
+    }
+    if (peeked.version > here.version && (await ask({ install: false, name: here.name, here: here.version, incoming: peeked.version }))) {
+      await settled((await installPlaybook(carried, 'mine', library, studio, 'update')).folder);
+      return { updated: here.name };
+    }
   }
+  if (here) return settled(here.folder).then(() => null);
+  if (origin.from === 'builtin' && BUILTIN_IDS.includes(origin.id as never)) {
+    const copy = (await listPlaybooks(library)).find((t) => t.origin.from === 'builtin' && t.origin.id === origin.id);
+    const builtin = (await playbookAt({ from: 'builtin', id: origin.id }, library)).playbook;
+    const name = copy?.folder ?? (await materialise(builtin, library, projectName(dir)));
+    await markOrigin(dir, { from: 'builtin', id: origin.id, name: builtin.name, version: origin.version, folder: name });
+    await settled();
+    return copy ? null : { imported: builtin.name };
+  }
+  return wait(dir, origin);
+}
+
+/** The playbook a film file carried, as its .omp's bytes; null where there is none, refused where it is no plain file of a .omp's size. */
+async function carriedIn(file: string): Promise<Buffer | null> {
+  const found = await lstat(file).catch(() => null);
+  if (!found) return null;
+  if (!found.isFile() || found.size > OMP_MOST) throw new Error(`The playbook this film carries is not a playbook file of at most ${OMP_MOST / 1024 / 1024} MB, so it was not read.`);
+  return readFile(file);
 }
 
 /** A film whose playbook is not here: named without a folder, so it is attached when a playbook of its id arrives. */
@@ -1510,6 +1517,7 @@ export async function packPlaybook(folder: string, choice: Partial<ShareChoice> 
 export async function carriedPlaybook(dir: string, choice: Partial<ShareChoice> = {}, library = playbookLibrary()): Promise<Buffer> {
   const found = await filmPlaybook(dir, library);
   if (!found?.folder) throw new Error(found ? `The playbook this film was made from (${found.origin.name ?? found.origin.id}) is not in My playbooks, so it cannot go with the film.` : 'This film was made from no playbook, so it has none to carry.');
+  if (found.origin.from !== 'mine') throw new Error(`“${found.playbook.name}” comes with the Studio or from openmotion.studio, so it is not carried: another computer takes it from there.`);
   const missing = await unkeptMedia(found.folder);
   const lacking = (await Promise.all(missing.map((path) => plainFileIn(dir, path).then(() => null, () => path)))).filter((path): path is string => !!path);
   if (lacking.length) throw new Error(`The playbook's files name media that neither they nor this film keep, so it would not play: ${lacking.slice(0, 5).join(', ')}.`);
@@ -1535,12 +1543,11 @@ export async function installPlaybook(bytes: Buffer, from: 'catalog' | 'mine', l
 /** A playbook file's name, id and version, and the playbook of that id here, if any: what to ask before installing it. */
 export async function peekPlaybook(bytes: Buffer, library = playbookLibrary()): Promise<{ name: string; id: string; version: number; here?: Playbook }> {
   const incoming = incomingOf(await unpackedFiles(bytes, PLAYBOOK_FILE));
-  const here = await playbookWithId(incoming.id, library);
+  const here = UUID_ID.test(incoming.id) ? await playbookWithId(incoming.id, library) : undefined;
   return { name: incoming.name, id: incoming.id, version: incoming.version, ...(here ? { here } : {}) };
 }
 
-/** Where a playbook file of the person's came from, by its id: a built-in's or the catalog's copy keeps its maker's id. */
-const originOfId = (id: string): PlaybookFrom => (BUILTIN_IDS.includes(id as never) ? 'builtin' : UUID_ID.test(id) ? 'mine' : 'catalog');
+/** The id of a playbook of the person's own, which travels (ADR 0056); a maker's id is never claimed by a playbook file of a person's. */
 const UUID_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** A playbook of the person's own from a playbook file: its text, with House rules and lessons from `had` where it has none. */
@@ -1610,15 +1617,18 @@ async function installFiles(files: Map<string, Buffer>, from: PlaybookFrom, libr
   const incoming = incomingOf(files);
   if (studio && tooNew(incoming.minStudio, studio)) throw new Error(`“${incoming.name}” needs OpenMotionStudio ${incoming.minStudio} or later.`);
   const mine = from === 'mine';
-  const same = mine ? await playbookWithId(incoming.id, library) : undefined;
+  // A person's playbook file keeps its id, a UUID; one with a maker's id is a copy of theirs, and takes a new one.
+  const keepsId = mine && UUID_ID.test(incoming.id);
+  const same = keepsId ? await playbookWithId(incoming.id, library) : undefined;
   if (same && !known) throw new Error(`“${same.name}” is here already, as version ${same.version} (this file has version ${incoming.version}): update it, or keep both.`);
+  if (same && known === 'update' && incoming.version <= same.version) throw new Error(`The file has version ${incoming.version} of “${same.name}”, no newer than yours (${same.version}): keep both, or keep yours.`);
   // A maker's update replaces the copy of the same origin; the person's own playbook file updates the one of its id.
   const existing = mine ? (known === 'update' ? same : undefined) : (await listPlaybooks(library)).find((t) => t.origin.from === from && t.origin.id === incoming.id);
   const own = mine && !!existing;
   await mkdir(library, { recursive: true });
   const name = existing?.folder ?? (await freeFolder(library, mine ? slugOr(incoming.name) : incoming.id));
   // A playbook file keeps its id, as a film that names it finds it (ADR 0056), but beside one of the same id it takes a new one.
-  const id = existing?.id ?? (same ? randomUUID() : incoming.id);
+  const id = existing?.id ?? (mine && !(keepsId && !same) ? randomUUID() : incoming.id);
   const at = join(library, name);
   const partial = join(library, `.${name}-${process.pid}`);
   const old = join(library, `.${name}-${process.pid}-old`);
@@ -1647,7 +1657,7 @@ async function installFiles(files: Map<string, Buffer>, from: PlaybookFrom, libr
       if (current) for (const earlier of ['SERIES.md', 'LESSONS.md']) await cp(join(at, earlier), join(partial, earlier)).catch(() => undefined);
       // A cover the person chose for their copy stays over the maker's.
       const chosen = current?.coverChosen && (await cp(join(at, COVER), join(partial, COVER)).then(() => true, () => false));
-      const origin: PlaybookOrigin = own ? current!.origin : { from: mine ? originOfId(id) : from, id, version: incoming.version };
+      const origin: PlaybookOrigin = own ? current!.origin : { from, id, version: incoming.version };
       const note = own ? `Updated to version ${incoming.version} from a playbook file.` : current ? `Updated to version ${incoming.version} of its maker's.` : mine ? 'Imported from a playbook file.' : `Downloaded from ${from === 'catalog' ? 'openmotion.studio' : 'the Studio'}.`;
       const installed: Playbook = {
         ...incoming,

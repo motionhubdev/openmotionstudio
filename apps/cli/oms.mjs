@@ -231,6 +231,7 @@ async function playbook(args) {
     const bytes = await readFile(resolve(rest[0]));
     // One of an id here already (ADR 0056) waits for --update (its next version) or --keep-both.
     const { here, version } = await worker.peekPlaybook(bytes);
+    if (values.update && values['keep-both']) throw new Error('Give --update or --keep-both, not both.');
     if (here && !values.update && !values['keep-both']) throw new Error(`"${here.name}" is in My playbooks already, as version ${here.version} (the file has version ${version}). Run again with --update to make it its next version (yours is kept among its versions), or --keep-both.`);
     const installed = await worker.installPlaybook(bytes, 'mine', undefined, undefined, here ? (values.update ? 'update' : 'both') : undefined);
     console.log(installed.folder);

@@ -132,12 +132,14 @@ export async function packProject(dir: string, playbook?: Buffer): Promise<{ byt
     if (total > MOST_BYTES) throw new Error(`The project holds more than ${MOST_BYTES / 1024 ** 3} GB: leave its large media out of the folder.`);
     entries.push([path, data]);
   }
+  // The film's playbook goes by what another computer would accept of it; one it would refuse is left out, unless carried.
   const origin = await projectPlaybook(dir);
-  if (origin) {
-    const { from, id, name, version } = origin;
-    entries.push([CARRIED_ORIGIN, Buffer.from(`${JSON.stringify({ from, id, ...(name ? { name } : {}), version }, null, 2)}\n`)]);
-    if (playbook) entries.push([CARRIED_PLAYBOOK, playbook]);
-  } else if (playbook) throw new Error('This film was made from no playbook, so it has none to carry.');
+  const named = origin ? carriedOrigin(Buffer.from(JSON.stringify({ from: origin.from, id: origin.id, name: origin.name, version: origin.version }))) : null;
+  if (named) entries.push([CARRIED_ORIGIN, Buffer.from(`${JSON.stringify(named, null, 2)}\n`)]);
+  if (playbook) {
+    if (!named) throw new Error(origin ? 'This film names its playbook in a way another computer would not read, so the playbook cannot go with it.' : 'This film was made from no playbook, so it has none to carry.');
+    entries.push([CARRIED_PLAYBOOK, playbook]);
+  }
   return { bytes: tarOf(entries), files: paths.length, leftOut };
 }
 

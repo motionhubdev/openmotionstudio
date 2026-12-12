@@ -1596,12 +1596,16 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const { here, version } = await peekPlaybook(bytes);
       let known: 'update' | 'both' | undefined;
       if (here) {
+        // Only a newer file updates: an older or the same version never replaces what is here.
+        const newer = version > here.version;
         const which: Electron.MessageBoxOptions = {
           type: 'question',
           title: tr('Import a playbook'),
           message: tr('“{0}” is in My playbooks already', { 0: here.name }),
-          detail: tr('Yours is version {0}; the file has version {1}. Update yours to it (the one you have now is kept among its versions, and your House rules and lessons stay where the file has none), or keep both.', { 0: here.version, 1: version }),
-          buttons: [tr('Cancel'), tr('Keep both'), tr('Update mine')],
+          detail: newer
+            ? tr('Yours is version {0}; the file has version {1}. Update yours to it (the one you have now is kept among its versions, and your House rules and lessons stay where the file has none), or keep both.', { 0: here.version, 1: version })
+            : tr('Yours is version {0}; the file has version {1}, no newer, so it can only go in beside yours.', { 0: here.version, 1: version }),
+          buttons: newer ? [tr('Cancel'), tr('Keep both'), tr('Update mine')] : [tr('Cancel'), tr('Keep both')],
           defaultId: 0,
           cancelId: 0,
         };
@@ -2339,7 +2343,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       // A film of one of My playbooks may carry it (ADR 0056); the person's House rules and lessons only when they tick them.
       const made = await filmPlaybook(state.project.path).catch(() => null);
       let carry: Partial<ShareChoice> | null = null;
-      if (made?.folder) {
+      if (made?.folder && made.origin.from === 'mine') {
         const ask: Electron.MessageBoxOptions = {
           type: 'question',
           title: tr('Save the film file'),

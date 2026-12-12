@@ -881,7 +881,8 @@ describe('a film on another computer (ADR 0056)', () => {
     expect(Object.keys(JSON.parse(await readFile(join(first.path, '.oms', 'playbook.json'), 'utf8'))).sort()).toEqual(['from', 'id', 'name', 'version']);
     expect(await settlePlaybook(first.path, no, other())).toEqual({ waiting: 'Weekly' });
     expect(asked).toEqual([{ install: true, name: 'Weekly' }]);
-    expect(existsSync(join(first.path, '.oms', 'playbook.omp'))).toBe(false);
+    // Declined, what it carries stays, to be asked about at its next opening.
+    expect(existsSync(join(first.path, '.oms', 'playbook.omp'))).toBe(true);
     const second = await importProject(file, workspace());
     expect(await settlePlaybook(second.path, async () => true, other())).toEqual({ imported: 'Weekly' });
     const id = (await projectPlaybook(second.path))!.id;
@@ -891,6 +892,32 @@ describe('a film on another computer (ADR 0056)', () => {
     expect(await settlePlaybook(first.path, no, other())).toBeNull();
     expect((await projectPlaybook(first.path))!.folder).toBe('weekly');
     expect(asked).toHaveLength(1);
+    expect(existsSync(join(first.path, '.oms', 'playbook.omp'))).toBe(false);
+  });
+
+  it('carries only a playbook of the person\'s own, and reads only a carried file of a playbook\'s size', async () => {
+    await packed(false);
+    const film = join(root, 'Weekly 2');
+    const named = JSON.parse(await readFile(join(film, '.oms', 'playbook.json'), 'utf8'));
+    await writeFile(join(film, '.oms', 'playbook.json'), JSON.stringify({ ...named, from: 'catalog' }));
+    await expect(carriedPlaybook(film, {}, library)).rejects.toThrow('is not carried');
+    await writeFile(join(film, '.oms', 'playbook.json'), JSON.stringify(named));
+    const imported = await importProject(await packed(false), workspace());
+    await mkdir(join(imported.path, '.oms', 'playbook.omp'));
+    await expect(settlePlaybook(imported.path, async () => true, other())).rejects.toThrow('not a playbook file');
+  });
+
+  it('gives a playbook file with a maker\'s id a new one, and updates only to a newer version', async () => {
+    await packed(false);
+    const bytes = await packPlaybook(join(library, 'weekly'));
+    const files = await unpackedFiles(bytes, PLAYBOOK_FILE);
+    const json = JSON.parse(files.get('playbook.json')!.toString());
+    files.set('playbook.json', Buffer.from(JSON.stringify({ ...json, id: 'weekly-show' })));
+    const copied = await installPlaybook(tarOf([...files]), 'mine', other());
+    expect(copied.id).toMatch(UUID);
+    expect(copied.origin).toEqual(expect.objectContaining({ from: 'mine', id: copied.id }));
+    await installPlaybook(bytes, 'mine', other());
+    await expect(installPlaybook(bytes, 'mine', other(), undefined, 'update')).rejects.toThrow('no newer than yours');
   });
 
   it('never downgrades the playbook here, and asks before updating it to a newer one carried', async () => {

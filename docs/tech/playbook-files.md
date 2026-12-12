@@ -99,8 +99,9 @@ playbook is not here; `name` is the playbook's when the project was made from it
   ([ADR 0056](../adr/0056-a-film-file-carries-its-playbook-by-id.md)): a folder here holding another id is not it.
   With none of its id here, the playbook its film file carried (`.oms/playbook.omp`) is installed on the person's yes,
   keeping its id; with one here the film is attached, and a newer one carried updates it on their yes (an older one
-  never downgrades it). A built-in one is copied in. One that is nowhere stays named without a folder (`waiting`,
-  said only on an import), and is attached at the first opening after it arrives. The carried `.omp` goes once settled.
+  never downgrades it). Only a playbook of the person's own is read from a film file. A built-in one is copied in. One
+  that is nowhere stays named without a folder (`waiting`, said only on a film file's import), and is attached at the
+  first opening after it arrives. The carried `.omp` goes once the film is attached, and stays while it waits.
 - `changePlaybook(at, note, change)` is the one way a playbook in My playbooks is changed once it exists
   ([ADR 0054](../adr/0054-a-playbook-changes-at-the-moment-a-version-a-day.md)): under its lock (`withPlaybookLock`:
   `.<folder>.lock` beside the folder, made exclusively with the writer's pid and host; a live holder elsewhere is
@@ -218,8 +219,9 @@ relative paths, regular files) and refuses anything but `playbook.json`, `PLAYBO
 playbook, `cover.jpg` or `files/film.tsx`, an id that is not
 lower case letters, digits and hyphens (a UUID is one), or a `minStudio` above the Studio's. It writes to a hidden
 folder and renames it into place, so a refusal leaves nothing. A playbook file of the person's own is matched by its id
-(ADR 0056; `peekPlaybook` tells the caller first): a new id is a new playbook keeping that id, in a folder named for its
-name; a known one is refused unless `known` is `update` (its next version: the file's text, with the House rules and
+(ADR 0056; `peekPlaybook` tells the caller first): an id that is no UUID is a copy of a maker's and takes a new UUID;
+a new UUID is a new playbook keeping it, in a folder named for its name; a known one is refused unless `known` is
+`update` and the file's `version` is higher (its next version: the file's text, with the House rules and
 lessons here where the file has none, the playbook it had kept in `versions/`, its `version` the higher of the two) or
 `both` (a new UUID beside it). A catalog or
 built-in update replaces the playbook of the same origin, merging its playbook chapter by chapter (`makerUpdated`),
@@ -238,9 +240,11 @@ and keeping an earlier copy's `SERIES.md` and `LESSONS.md` beside them, unread.
 A film made from a playbook names it in its film file (ADR 0056): `packProject` adds `.oms/playbook.json` as `{ from,
 id, name, version }`, and, where the person includes the playbook (*Save the film file* asks, with House rules and
 lessons off by default; `oms pack --with-playbook [--rules] [--lessons]`), `.oms/playbook.omp`, `carriedPlaybook`'s
-`packPlaybook` of it with its missing media filled from the film. `FILM_FILE` lets exactly those two paths under `.oms/`
-through; `importProject` writes back `carriedOrigin`'s checked fields only, and drops the `.omp` with a name that does
-not read. `settlePlaybook` (above) does the rest.
+`packPlaybook` of it with its missing media filled from the film. Only a playbook of the person's own (`from: 'mine'`) is
+carried; `carriedPlaybook` refuses the Studio's and the catalog's, and the Studio asks only for one of the person's own.
+`FILM_FILE` lets exactly those two paths under `.oms/` through; `importProject` writes back `carriedOrigin`'s checked
+fields only, and drops the `.omp` with a name that does not read. `settlePlaybook` (above) does the rest, and keeps the
+`.omp` while the film waits, to ask again at its next opening.
 
 ## The catalog (`main/playbook-catalog.ts`)
 

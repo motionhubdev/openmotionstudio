@@ -362,9 +362,9 @@ async function settleProjectPlaybook(dir: string, host: BaseWindow, imported = f
           buttons: [tr('Not now'), tr('Install')], defaultId: 0, cancelId: 0,
         }
       : {
-          type: 'question', title: 'OpenMotionStudio',
+          type: 'warning', title: 'OpenMotionStudio',
           message: tr('Update “{0}” to the version this film carries?', { 0: asked.name }),
-          detail: tr('Yours is version {0}; the film carries version {1}. The one you have now is kept among its versions, to go back to.', { 0: asked.here, 1: asked.incoming }),
+          detail: tr('Yours is version {0}; the film carries version {1}. Update only if you trust whoever sent the film: its playbook holds code the Studio runs and words every agent of its films is given. The one you have now is kept among its versions, to go back to.', { 0: asked.here, 1: asked.incoming }),
           buttons: [tr('Keep mine'), tr('Update')], defaultId: 0, cancelId: 0,
         });
     return answer.response === 1;
@@ -376,7 +376,7 @@ async function settleProjectPlaybook(dir: string, host: BaseWindow, imported = f
       ? { type: 'info', title: 'OpenMotionStudio', message: tr('Imported the playbook “{0}” into My playbooks', { 0: settled.imported }), detail: tr('This project was made from it. A film only uses playbooks kept in My playbooks.') }
       : 'updated' in settled
         ? { type: 'info', title: 'OpenMotionStudio', message: tr('Updated the playbook “{0}”', { 0: settled.updated }) }
-        : { type: 'info', title: 'OpenMotionStudio', message: tr('The playbook “{0}” is not here', { 0: settled.waiting }), detail: tr('This film was made from a playbook that is not in My playbooks. It opens on its own, and uses the playbook once you import it. Its files are unchanged.') });
+        : { type: 'info', title: 'OpenMotionStudio', message: tr('The playbook “{0}” is not here', { 0: settled.waiting }), detail: tr('This film was made from a playbook that is not in My playbooks. It opens on its own, and uses the playbook once you import it; a playbook the film carries is asked about again the next time it opens. Its files are unchanged.') });
   } catch (error) {
     logFailure('playbook.settle', error);
     await dialog.showMessageBox(host, { type: 'warning', title: 'OpenMotionStudio', message: tr('Could not bring in the playbook this project was made from'), detail: error instanceof Error ? error.message : String(error) });
@@ -819,7 +819,7 @@ if (!primary) {
             });
             if (result.canceled || !result.filePaths[0]) return null;
             project = await takeProject(result.filePaths[0], (await workspaceSettings()).path);
-            await settleProjectPlaybook(project.path, entry?.host ?? mainWindow, true);
+            await settleProjectPlaybook(project.path, entry?.host ?? mainWindow, result.filePaths[0].toLowerCase().endsWith(OMS_EXTENSION));
           }
           openInMain(await editorFor(project, brief));
           count({ event: 'project_opened', how: channel === CHANNELS.newFromPlaybook ? 'example' : channel === CHANNELS.createProject ? 'create' : 'open' });
