@@ -15,13 +15,13 @@ import { homedir, hostname } from 'node:os';
 import { basename, dirname, join, normalize, posix, relative, resolve, sep } from 'node:path';
 import { FILM, FILM_MD } from './film/film';
 import { NOTE_MAX_BYTES } from './history';
-import { HOUSE_RULES, LESSONS, PLAYBOOK_MD, PLAYBOOK_MD_BYTES, addLesson, addRule, changedChapters, checkChapterName, lineChanges, ruleBullet, chapterBody, chapterTextProblem, decideLesson, removeRule, playbookMdIn, playbookMdPage, makerUpdated, withoutLessons, writeChapter, writePlaybookMd } from './playbook-md';
+import { CHECKLIST, HOUSE_RULES, LESSONS, PLAYBOOK_MD, chapterOf, editRule, PLAYBOOK_MD_BYTES, addLesson, houseRules, parsePlaybookMd, withLessonsOf, withoutRules, addRule, changedChapters, checkChapterName, lineChanges, ruleBullet, chapterBody, chapterTextProblem, decideLesson, removeRule, playbookMdIn, playbookMdPage, makerUpdated, withoutLessons, writeChapter, writePlaybookMd } from './playbook-md';
 import { mediaImports, missingMedia } from './film/series';
 import { type PackedKind, packedFiles, tarOf, unpackedFiles } from './oms-file';
 import { COVER, STATE_DIR, createInWorkspace, originFile, projectAt, projectPlaybook, requireEmpty } from './project';
 import type { ToolContext } from './agent/tools';
 import type { MessageValues } from '../shared/i18n';
-import type { Approval, ApprovalAnswer, FormChanges, LessonDecision, LibraryProject, Project, ProjectOrigin, Playbook, PlaybookDraftView, PlaybookFrom, PlaybookNeed, PlaybookOrigin, PlaybookSource, PlaybookStatus, PlaybookTexts } from '../shared/api';
+import type { Approval, ApprovalAnswer, FormChanges, LessonDecision, LibraryProject, Project, ProjectOrigin, Playbook, PlaybookDraftView, PlaybookFrom, PlaybookNeed, PlaybookOrigin, PlaybookSource, PlaybookStatus, PlaybookTexts, ShareChoice, ChecklistItem } from '../shared/api';
 
 export { PLAYBOOK_MD, projectPlaybook };
 /** A media file larger than this is an episode's own footage, not the playbook's: a playbook leaves it out. */
@@ -113,6 +113,7 @@ export function playbookFrom(raw: Record<string, unknown>, folder: string, place
     updated: text(raw.updated) ?? '',
     history: Array.isArray(raw.history) ? (raw.history as Playbook['history']) : [],
     leave: Array.isArray(raw.leave) ? raw.leave.map(String) : [],
+    ...(text(raw.example) ? { example: text(raw.example) } : {}),
   };
 }
 
@@ -184,18 +185,22 @@ async function writeBytes(folder: string, name: string, data: string | Buffer): 
   await rename(join(folder, `${name}.partial`), join(folder, name));
 }
 
-/** A playbook's PLAYBOOK.md, by chapter and lesson, and its files. */
-export async function playbookTexts(source: PlaybookSource, library = playbookLibrary()): Promise<PlaybookTexts> {
+/**
+ * A playbook's PLAYBOOK.md, by chapter and lesson, and its files. One of My playbooks compares each chapter with a
+ * version it keeps, `against` where it keeps that one, else the last, and lists the versions it keeps.
+ */
+export async function playbookTexts(source: PlaybookSource, library = playbookLibrary(), against?: number): Promise<PlaybookTexts> {
   const { folder, playbook } = await playbookAt(source, library);
   const paths = await packedFiles(join(folder, 'files')).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return [];
     throw error;
   });
   const files = await Promise.all(paths.sort().map(async (path) => ({ path, bytes: (await stat(join(folder, 'files', path))).size })));
-  // The page compares each chapter with the last version the playbook keeps.
-  const last = 'folder' in source ? (await playbookVersions(folder)).pop() : undefined;
-  const previous = last === undefined ? null : await textIn(join(folder, VERSIONS, String(last)), PLAYBOOK_MD);
-  return { ...playbookMdPage(await playbookMdOf(folder), previous), files };
+  if (!('folder' in source)) return { ...playbookMdPage(await playbookMdOf(folder), null), files };
+  const versions = await playbookVersions(folder);
+  const chosen = against !== undefined && versions.includes(against) ? against : versions[versions.length - 1];
+  const previous = chosen === undefined ? null : await textIn(join(folder, VERSIONS, String(chosen)), PLAYBOOK_MD);
+  return { ...playbookMdPage(await playbookMdOf(folder), previous), files, versions, ...(chosen === undefined ? {} : { against: chosen }) };
 }
 
 /**
@@ -207,17 +212,35 @@ export async function completeFilm(films: string[]): Promise<string | undefined>
   return undefined;
 }
 
+/** Whether film `dir` has every media file its code names. */
+const whole = async (dir: string) => !(await missingMedia(dir).catch(() => [{}])).length;
+
 /**
- * Where a playbook's example plays from: its own files, unless they name media they do not keep or it leaves files to
- * each episode (`unmet`, what it lacks), and a film made from it with all its media is there (`films`, the newest
- * first), which plays in its place.
+ * Where a playbook's example plays from (ADR 0055): a whole film made from it (`films`, the newest first), the one the
+ * person set as its `example` where it is still one of them and whole, else the newest whole one; with none, its own
+ * files, lacking `unmet` (the media they name and do not keep, and what it leaves to each film).
  */
 export async function exampleSource(source: PlaybookSource, films: string[], library = playbookLibrary()): Promise<{ dir: string; film?: string; unmet: string[] }> {
   const { folder, playbook } = await playbookAt(source, library);
   const dir = join(folder, 'files');
   const unmet = [...new Set([...(await missingMedia(dir).catch(() => [])).map(({ path }) => path), ...playbook.leave])].sort();
-  const film = unmet.length ? await completeFilm(films) : undefined;
+  const chosen = playbook.example && films.includes(playbook.example) && (await whole(playbook.example)) ? playbook.example : undefined;
+  const film = chosen ?? (await completeFilm(films));
   return film ? { dir: film, film, unmet } : { dir, unmet };
+}
+
+/**
+ * Sets film `film` (one of its films' paths, checked by the caller) as the example of one of My playbooks. The person's
+ * choice on this computer, never packed: it is no change to the playbook, so it starts no version.
+ */
+export async function setPlaybookExample(folder: string, film: string, library = playbookLibrary()): Promise<Playbook> {
+  if (!FOLDER.test(folder)) throw new Error('Choose one of My playbooks.');
+  const at = join(library, folder);
+  return withPlaybookLock(at, async () => {
+    const chosen: Playbook = { ...(await readPlaybook(at, folder, 'mine')), example: film };
+    await writePlaybook(at, chosen);
+    return chosen;
+  });
 }
 
 /** Writes `jpeg` as the cover of one of My playbooks, chosen by the person: an update from its maker keeps it. */
@@ -870,32 +893,81 @@ export async function takeForm(dir: string, library = playbookLibrary(), shown?:
   if (shown && JSON.stringify(shown) !== JSON.stringify(form.changes)) throw new Error('The film changed since you were shown what would change: try again.');
   const { playbook } = await changePlaybook(form.folder, `Took the form of ${projectName(dir)}.`, () => ({
     files: true,
-    async write(at) {
-      const next = join(at, '.files.next');
-      const old = join(at, '.files.old');
-      await rm(next, { recursive: true, force: true });
-      await rm(old, { recursive: true, force: true });
-      for (const file of form.take) {
-        await mkdir(dirname(join(next, file)), { recursive: true });
-        await cp(join(dir, file), join(next, file));
-      }
-      const had = await rename(join(at, 'files'), old).then(
-        () => true,
-        (error: NodeJS.ErrnoException) => {
-          if (error.code !== 'ENOENT') throw error;
-          return false;
-        },
-      );
-      try {
-        await rename(next, join(at, 'files'));
-      } catch (error) {
-        // The playbook keeps the files it had rather than none.
-        if (had) await rename(old, join(at, 'files'));
-        throw error;
-      }
-      await rm(old, { recursive: true, force: true });
-    },
+    write: (at) =>
+      replaceFiles(at, async (next) => {
+        for (const file of form.take) {
+          await mkdir(dirname(join(next, file)), { recursive: true });
+          await cp(join(dir, file), join(next, file));
+        }
+      }),
   }), projectName(dir));
+  return playbook;
+}
+
+/** Replaces the files/ of the playbook in `at` with a folder `fill` makes whole beside it, keeping the old on failure. */
+async function replaceFiles(at: string, fill: (next: string) => Promise<void>): Promise<void> {
+  const next = join(at, '.files.next');
+  const old = join(at, '.files.old');
+  await rm(next, { recursive: true, force: true });
+  await rm(old, { recursive: true, force: true });
+  await mkdir(next);
+  await fill(next);
+  const had = await rename(join(at, 'files'), old).then(
+    () => true,
+    (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+      return false;
+    },
+  );
+  try {
+    await rename(next, join(at, 'files'));
+  } catch (error) {
+    // The playbook keeps the files it had rather than none.
+    if (had) await rename(old, join(at, 'files'));
+    throw error;
+  }
+  await rm(old, { recursive: true, force: true });
+}
+
+/**
+ * Takes one of My playbooks back to kept version `version` (**Go back to this**), as a version of its own through
+ * changePlaybook, so what it goes back from is kept too: that version's chapters, names, summary, needs and what it
+ * leaves to each film, and its files/ (those of the first version from it on that kept them, else the files/ it has,
+ * which no version since changed). Its id, origin, history, cover, example and lessons stay as they are.
+ */
+export async function revertPlaybook(folder: string, version: number, library = playbookLibrary()): Promise<Playbook> {
+  if (!FOLDER.test(folder)) throw new Error('Choose one of My playbooks.');
+  const at = join(library, folder);
+  const versions = await playbookVersions(at);
+  if (!Number.isInteger(version) || !versions.includes(version)) throw new Error('The playbook does not keep that version.');
+  const kept = join(at, VERSIONS, String(version));
+  const { playbook } = await changePlaybook(at, `Went back to version ${version}.`, async ({ playbook, md }) => {
+    const was = await readPlaybook(kept, folder, 'mine');
+    let files: string | undefined;
+    for (const later of versions.filter((v) => v >= version)) {
+      if (await exists(join(at, VERSIONS, String(later), 'files'))) {
+        files = join(at, VERSIONS, String(later), 'files');
+        break;
+      }
+    }
+    const { name_zh: _name, summary_zh: _summary, seconds: _seconds, ...rest } = playbook;
+    const back: Playbook = {
+      ...rest,
+      name: was.name,
+      summary: was.summary,
+      needs: was.needs,
+      leave: was.leave,
+      ...(was.name_zh ? { name_zh: was.name_zh } : {}),
+      ...(was.summary_zh ? { summary_zh: was.summary_zh } : {}),
+      ...(was.seconds === undefined ? {} : { seconds: was.seconds }),
+    };
+    const from = files;
+    return {
+      md: withLessonsOf((await textIn(kept, PLAYBOOK_MD)) ?? '', md),
+      playbook: back,
+      ...(from ? { files: true as const, write: (to: string) => replaceFiles(to, (next) => cp(from, next, { recursive: true, verbatimSymlinks: true })) } : {}),
+    };
+  });
   return playbook;
 }
 
@@ -981,9 +1053,109 @@ async function materialise(playbook: Playbook, library: string, project: string)
 }
 
 /** The playbook the project in `dir` was made from, as it is now, for the chip beside its name; null for none. */
-export async function playbookStatus(dir: string, library = playbookLibrary()): Promise<PlaybookStatus | null> {
+/**
+ * The playbook the film in `dir` was made from, as its Playbook tab shows it (what the Studio adds, needs and earlier
+ * films, aside): its rules, its lessons waiting, and the film's film.md; null for a film of no playbook here.
+ */
+export async function playbookStatus(dir: string, library = playbookLibrary()): Promise<Omit<PlaybookStatus, 'needs' | 'films'> | null> {
   const found = await originPlaybook(dir, library).catch(() => null);
-  return found ? { playbook: found.playbook } : null;
+  if (!found) return null;
+  const md = await playbookMdOf(found.folder);
+  const filmMd = (await readFile(join(dir, FILM_MD), 'utf8').catch(() => '')).slice(0, READ_MOST);
+  return {
+    playbook: found.playbook,
+    mine: !!found.origin.folder,
+    rules: houseRules(md).map((text) => ({ text, lit: false })),
+    lessons: parsePlaybookMd(md).lessons.filter((lesson) => lesson.status === 'new').length,
+    filmMd,
+  };
+}
+
+/**
+ * Changes a rule of the House rules of the playbook the film in `dir` was made from, in My playbooks: adds rule `now`
+ * where `was` is null, removes `was` where `now` is null, else writes `was` as `now` in its place (changePlaybook).
+ */
+export async function editFilmRule(dir: string, was: unknown, now: unknown, library = playbookLibrary()): Promise<void> {
+  const found = await filmPlaybook(dir, library);
+  if (!found?.folder) throw new Error("This film's playbook is not in My playbooks: start a film from it, and its rules are yours to change.");
+  const old = typeof was === 'string' ? was : null;
+  const bullet = typeof now === 'string' ? ruleBullet(now) : null;
+  if (!old && !bullet) throw new Error('Write the rule.');
+  const project = projectName(dir);
+  await changePlaybook(
+    found.folder,
+    bullet ? (old ? `Changed a rule: ${bullet.slice(2)}` : `A rule: ${bullet.slice(2)}`) : `Removed a rule: ${old!.replace(/^\s*[-*]\s+/, '')}`,
+    ({ md }) => {
+      const changed = !old ? addRule(md, bullet!) : bullet ? editRule(md, old, bullet) : removeRule(md, old);
+      if (changed === null) throw new Error('That rule is no longer in the House rules: someone changed them since.');
+      return changed === md ? null : { md: changed };
+    },
+    project,
+  );
+}
+
+/** Where a film keeps its agent's check against its playbook's Checklist (`checklist`), in its state. */
+export const CHECKLIST_FILE = 'checklist.json';
+/** Most items a checklist keeps, and characters each item and note. */
+const CHECKLIST_MOST = 50;
+const CHECKLIST_CHARS = 500;
+/** An item as compared: its words, whatever their case or spacing. */
+const itemKey = (item: string) => item.replace(/^\s*[-*]\s+(\[[ xX]\]\s+)?/, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** The items of a playbook's Checklist chapter, one bullet each, in its words. */
+const checklistItems = (md: string): string[] =>
+  chapterOf(md, CHECKLIST)
+    .split('\n')
+    .filter((line) => /^\s*[-*]\s+\S/.test(line))
+    .map((line) => line.replace(/^\s*[-*]\s+(\[[ xX]\]\s+)?/, '').trim());
+
+/**
+ * Keeps an agent's check of the film in `dir` against its playbook's Checklist (`checklist`): each item with whether
+ * the film meets it and what the agent saw, in .oms/checklist.json, which the export shows beside the item.
+ */
+export async function writeChecklist(dir: string, raw: unknown, library = playbookLibrary()): Promise<string> {
+  const found = await filmPlaybook(dir, library).catch(() => null);
+  const items = found?.folder ? checklistItems(found.md) : [];
+  if (!items.length) return 'This film\'s playbook has no Checklist chapter with items to check.';
+  if (!Array.isArray(raw) || !raw.length) throw new Error('Give each Checklist item with whether the film meets it.');
+  const checked: ChecklistItem[] = raw.slice(0, CHECKLIST_MOST).map((entry) => {
+    const { item, ok, note } = (entry ?? {}) as Record<string, unknown>;
+    if (typeof item !== 'string' || !item.trim() || typeof ok !== 'boolean') throw new Error('Each item needs its words and ok, true or false.');
+    const said = typeof note === 'string' ? note.replace(/\s+/g, ' ').trim().slice(0, CHECKLIST_CHARS) : '';
+    return { item: item.trim().slice(0, CHECKLIST_CHARS), ok, ...(said ? { note: said } : {}) };
+  });
+  const known = new Set(items.map(itemKey));
+  const unknown = checked.filter(({ item }) => !known.has(itemKey(item))).map(({ item }) => item);
+  const left = items.filter((item) => !checked.some((c) => itemKey(c.item) === itemKey(item)));
+  await mkdir(join(dir, STATE_DIR), { recursive: true });
+  await writeFile(join(dir, STATE_DIR, `${CHECKLIST_FILE}.partial`), `${JSON.stringify({ items: checked }, null, 2)}\n`);
+  await rename(join(dir, STATE_DIR, `${CHECKLIST_FILE}.partial`), join(dir, STATE_DIR, CHECKLIST_FILE));
+  const failed = checked.filter(({ ok }) => !ok).length;
+  return [
+    `Kept your check of ${checked.length} item${checked.length === 1 ? '' : 's'}: the person sees it when they export${failed ? `, ${failed} not met` : ''}.`,
+    unknown.length ? `Not in the Checklist, so not shown: ${unknown.map((item) => `"${item}"`).join(', ')}. Use its words.` : '',
+    left.length ? `Not checked: ${left.map((item) => `"${item}"`).join(', ')}.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
+ * The film in `dir`'s playbook's Checklist, each item with its agent's last check where it made one (writeChecklist);
+ * empty for a film of no playbook or a Checklist with no items.
+ */
+export async function filmChecklist(dir: string, library = playbookLibrary()): Promise<ChecklistItem[]> {
+  const found = await filmPlaybook(dir, library).catch(() => null);
+  const items = found?.folder ? checklistItems(found.md) : [];
+  if (!items.length) return [];
+  const kept = await readFile(join(dir, STATE_DIR, CHECKLIST_FILE), 'utf8').then(
+    (text) => (JSON.parse(text) as { items?: ChecklistItem[] }).items ?? [],
+    () => [],
+  );
+  return items.map((item) => {
+    const check = Array.isArray(kept) ? kept.find((c) => typeof c?.item === 'string' && itemKey(c.item) === itemKey(item)) : undefined;
+    return { item, ...(typeof check?.ok === 'boolean' ? { ok: check.ok } : {}), ...(typeof check?.note === 'string' && check.note ? { note: check.note } : {}) };
+  });
 }
 
 /** Makes the still of the film in `dir` the cover of the playbook it was made from, in My playbooks. */
@@ -1216,17 +1388,49 @@ const COVER_MOST = 2 * 1024 * 1024;
 /** An id a playbook travels under: lower case letters, digits and single hyphens. */
 const TRAVELLING_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+/** What sharing the playbook in `folder` would leave out or take in (ShareInfo), with the path of the film to fill from. */
+export interface Sharing {
+  rules: number;
+  lessons: number;
+  missing: string[];
+  fill?: string;
+}
+
+/**
+ * What sharing a playbook would leave out or take in: its House rules and lessons, the person's, and the media its
+ * files/ name and do not keep, which the film its example plays (exampleSource, from `films`) may have.
+ */
+export async function sharing(folder: string, films: string[] = []): Promise<Sharing> {
+  const md = await playbookMdOf(folder);
+  const missing = [...new Set((await missingMedia(join(folder, 'files')).catch(() => [])).map(({ path }) => path))].sort();
+  const example = missing.length ? (await exampleSource({ folder: basename(folder) }, films, dirname(folder)).catch(() => null))?.film : undefined;
+  const fill = example && missing.every((path) => existsSync(join(example, path))) ? example : undefined;
+  return { rules: houseRules(md).length, lessons: parsePlaybookMd(md).lessons.length, missing, ...(fill ? { fill } : {}) };
+}
+
 /**
  * A playbook's folder as a .omp's bytes: its playbook.json without what is the person's (origin, history, when it was
- * updated), its playbook whole, lessons and all, its cover and its files/. Refused over OMP_MOST, naming its largest files.
+ * updated, its example), its PLAYBOOK.md without its lessons and House rules unless `choice` takes them, its cover and
+ * its files/, never its versions. A playbook whose files/ name media they do not keep, outside what it leaves to each
+ * film, is refused unless `fill`, a film that has them all, fills them into the pack (its folder is never changed).
+ * Refused over OMP_MOST, naming its largest files.
  */
-export async function packPlaybook(folder: string): Promise<Buffer> {
+export async function packPlaybook(folder: string, choice: Partial<ShareChoice> = {}, fill?: string): Promise<Buffer> {
   const raw = JSON.parse(await readFile(join(folder, PLAYBOOK_JSON), 'utf8')) as Record<string, unknown>;
-  const { origin: _origin, history: _history, updated: _updated, coverChosen: _chosen, ...kept } = raw;
+  const { origin: _origin, history: _history, updated: _updated, coverChosen: _chosen, example: _example, ...kept } = raw;
   const id = TRAVELLING_ID.test(String(kept.id ?? '')) ? String(kept.id) : playbookSlug(String(kept.name ?? 'playbook')).replace(/[^a-z0-9-]/g, '') || 'playbook';
+  let md = await playbookMdOf(folder);
+  if (!choice.lessons) md = withoutLessons(md);
+  if (!choice.rules) md = withoutRules(md);
+  const leave = Array.isArray(kept.leave) ? kept.leave.map(String) : [];
+  const missing = [...new Set((await missingMedia(join(folder, 'files')).catch(() => [])).map(({ path }) => path))].sort();
+  const filled: [string, Buffer][] = [];
+  if (fill) for (const path of missing) filled.push([`files/${path}`, await readFile((await plainFileIn(fill, path)).file)]);
+  const unmet = fill ? [] : missing.filter((path) => !leave.some((left) => path === left || path.startsWith(`${left}/`)));
+  if (unmet.length) throw new Error(`The playbook's files name media they do not keep, so its example would not play for anyone you share it with: ${unmet.slice(0, 5).join(', ')}. Fill them from a film made from it, or leave their folder to each film.`);
   const entries: [string, Buffer][] = [
     [PLAYBOOK_JSON, Buffer.from(`${JSON.stringify({ ...kept, id, version: Number(kept.version) || 1 }, null, 2)}\n`)],
-    [PLAYBOOK_MD, Buffer.from(await playbookMdOf(folder))],
+    [PLAYBOOK_MD, Buffer.from(md)],
   ];
   const cover = kept.cover === COVER ? await readFile(join(folder, COVER)).catch(() => null) : null;
   if (!cover) throw new Error('The playbook has no cover: set one on its page before sharing it.');
@@ -1236,6 +1440,7 @@ export async function packPlaybook(folder: string): Promise<Buffer> {
     throw error;
   });
   for (const path of paths) entries.push([`files/${path}`, await readFile(join(folder, 'files', path))]);
+  entries.push(...filled);
   const bytes = tarOf(entries);
   if (bytes.length > OMP_MOST) {
     const largest = entries.sort((a, b) => b[1].length - a[1].length).slice(0, 3).map(([path, data]) => `${path} (${(data.length / 1024 / 1024).toFixed(1)} MB)`);

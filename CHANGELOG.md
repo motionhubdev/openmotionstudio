@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-12 — A playbook's tab in the editor, its versions and sharing without your lessons
+
+- **What:** A film made from a playbook opens it in a **Playbook** tab beside the conversation (the chip at the top, which shows a dot when the playbook changed): its House rules, each to edit or remove and a new one to add, what it needs, its lessons, the earlier films made from it and this film's notes. Before an export the agent checks the film against the playbook's Checklist, and the export dialog shows each item. A playbook's page plays the film the person sets as its example (else the newest whole film made from it), compares its chapters with any kept version, and goes back to one. **Share…** leaves out the person's House rules and lessons unless they tick them, never carries the versions, and refuses a playbook whose files lack their media unless the person fills them from the example's film. `oms playbook pack` takes `--rules` and `--lessons`.
+- **Why:** The playbook was out of sight while a film was made, a playbook saved from a film played without its footage, and sharing one gave away the rules and lessons the person had gathered.
+- **Breaking:** A shared `.omp` no longer carries House rules and lessons by default, and one whose files miss media is refused where it used to be packed. The chip's menu is gone: its actions are in the tab.
+- **Upgrade:** Tick House rules and lessons in Share…, or pass `--rules --lessons` to `oms playbook pack`, to share them as before.
+- **Refs:** [ADR 0055](docs/adr/0055-a-playbooks-example-is-a-whole-film-made-from-it.md), [playbook files](docs/tech/playbook-files.md), [playbooks plan](docs/tech/playbooks.md)
+
 ## 2026-12-12 — A film becomes a playbook with the agent
 
 - **What:** *Save as a playbook* asks the film's agent to draft one: it asks what each film brings and keeps, then puts a draft on a card (`draft_playbook`), whose panel shows its name, each chapter, what it needs (the voice and Blender read from the film, and any MCP server the agent names) and the files it keeps, to change and save. After a film of no playbook is exported the Studio offers this once; after a film of a playbook is exported, where its files differ from the playbook's, it offers *Start every film from this one's form*, which shows what changes first. `oms playbook save` takes `--markdown` and records the needs it reads.

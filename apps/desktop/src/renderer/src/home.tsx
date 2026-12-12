@@ -38,7 +38,7 @@ import { SETTINGS_SECTIONS, Settings, type SettingsSection, type SettingsTarget,
 import { Select } from './select';
 import { SystemMessage, usePreferences } from './preferences';
 import { reason } from './reason';
-import { PlaybookPage } from './playbook-page';
+import { PlaybookPage, needLabel } from './playbook-page';
 
 type Page = 'home' | 'projects' | 'playbooks' | 'help';
 /** Each section's icon in Home's sidebar. */
@@ -707,21 +707,11 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     }
   }
 
-  async function sharePlaybook(folder: string) {
-    try {
-      await window.studio.sharePlaybook(folder);
-    } catch (e) {
-      setProblem(reason(e));
-    }
-  }
-
   /** What a playbook needs that is missing, or that it asks for a newer Studio: said on its card and its preview. */
   function needsNote(playbook: PlaybookEntry) {
     if (playbook.tooNew) return t('Needs OpenMotionStudio {0} or later', { 0: playbook.minStudio ?? '' });
     if (!playbook.missing.length) return null;
-    const named = playbook.missing.map((need) =>
-      need.kind === 'voice' ? (need.provider ? t('the voice service “{0}”', { 0: need.provider }) : t('a voice service')) : need.kind === 'mcp' && need.id ? t('the MCP server “{0}”', { 0: need.id }) : need.id ?? t('an MCP server'),
-    );
+    const named = playbook.missing.map((need) => needLabel(need, t));
     return t('Set up first: {0}', { 0: named.join(', ') });
   }
 
@@ -933,7 +923,6 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
           onBack={() => (preview ? setPreview(null) : setOpened(null))}
           onUse={() => void startFrom(detail)}
           onOpenFilm={(path) => void onAction(() => window.studio.openRecent(path))}
-          onShare={() => void sharePlaybook(detail.folder)}
           onUpdate={() => void updateFrom(detail.folder)}
           onChanged={refresh}
         />

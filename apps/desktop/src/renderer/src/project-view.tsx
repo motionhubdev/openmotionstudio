@@ -56,6 +56,7 @@ import { AssetsPanel, assetReference } from './assets-panel';
 import { CodeFiles, type CodeFocus, CodeView, ModelView } from './code-view';
 import { ReviewPanel } from './review-panel';
 import { ExportDialog } from './export-dialog';
+import { PlaybookTab } from './playbook-tab';
 import { VoiceView } from './voice-view';
 import { BrowserView } from './browser-view';
 import { type Hovered, Outline } from './outline';
@@ -354,7 +355,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   const [lit, setLit] = useState<number | null>(null);
   /** Asks the composer to put the cursor in a mark's note: its index, and a count that makes each ask new. */
   const [noteRequest, setNoteRequest] = useState({ index: -1, n: 0 });
-  const [side, setSide] = useState<'outline' | 'code' | 'history' | 'review' | 'assets'>('outline');
+  const [side, setSide] = useState<'outline' | 'code' | 'history' | 'review' | 'assets' | 'playbook'>('outline');
   /**
    * What is across the workspace in place of the picture, or null for the picture: a file of code (and the lines it is
    * asked to show), in the stage's place; or the motion library or the voice, over the stage, the timeline and the
@@ -385,16 +386,14 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   const [menu, setMenu] = useState(false);
   /** The playbook the project was made from, as it is now; undefined until read, null for none. */
   const [series, setSeries] = useState<Awaited<ReturnType<typeof window.studio.playbookStatus>> | undefined>(undefined);
-  /** Whether the playbook chip's menu is open. */
-  const [playbookMenu, setPlaybookMenu] = useState(false);
   const readSeries = () => window.studio.playbookStatus().then(setSeries, () => setSeries(null));
   useEffect(() => void readSeries(), [project.path]);
+  // Another window, or Home, may change the playbook: it is read again whenever this window comes to the front.
   useEffect(() => {
-    if (!playbookMenu) return;
-    const close = () => setPlaybookMenu(false);
-    window.addEventListener('click', close);
-    return () => window.removeEventListener('click', close);
-  }, [playbookMenu]);
+    const focused = () => void readSeries();
+    window.addEventListener('focus', focused);
+    return () => window.removeEventListener('focus', focused);
+  }, [project.path]);
   const [layout, setLayout] = useLayout();
   const [compact, setCompact] = useState(() => matchMedia('(max-width: 1100px)').matches);
   const [compactSide, setCompactSide] = useState(false);
@@ -408,6 +407,18 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     return () => query.removeEventListener('change', change);
   }, []);
   const showSide = layout.side && (!compact || compactSide);
+  /** The playbook as the person last saw it on its tab, kept per film: the chip's dot says it changed since. */
+  const seenKey = `oms.playbook-seen:${project.path}`;
+  const stamp = series ? `${series.playbook.version}:${series.playbook.updated}` : '';
+  const [seen, setSeen] = useState(() => localStorage.getItem(seenKey));
+  useEffect(() => {
+    if (!stamp || seen === stamp) return;
+    // A film starts out having seen the playbook it was opened with.
+    if (seen === null || (side === 'playbook' && showSide)) {
+      localStorage.setItem(seenKey, stamp);
+      setSeen(stamp);
+    }
+  }, [side, showSide, stamp]);
   /** The timeline's height as drawn, which can be less than the layout's in a short window, so its handle drags from what is seen. */
   const timelineSheet = useRef<HTMLElement>(null);
   const [timelineHeight, setTimelineHeight] = useState<number | null>(null);
@@ -769,42 +780,27 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     }
   }
 
-  /** The playbook this film was made from, beside its name, and what the film may give it. */
+  /** The playbook this film was made from, beside its name: it opens the Playbook tab, its dot saying it changed since. */
   function playbookChip(status: NonNullable<typeof series>) {
     const name = (chinese && status.playbook.name_zh) || status.playbook.name;
+    const changed = seen !== null && seen !== stamp;
     return (
       <span className="playbook-chip-wrap">
         <button
           type="button"
           className="playbook-chip"
-          aria-expanded={playbookMenu}
-          data-tip={tr("Made from this playbook")}
-          onClick={(event) => {
-            event.stopPropagation();
-            if (!playbookMenu) void readSeries();
-            setPlaybookMenu(!playbookMenu);
+          aria-pressed={side === 'playbook' && showSide}
+          data-tip={changed ? tr('The playbook changed since you last looked') : tr('Made from this playbook')}
+          onClick={() => {
+            void readSeries();
+            openSide('playbook');
           }}
         >
           <Layers size={13} aria-hidden="true" />
           <span className="verbatim">{name}</span>
           <span className="mono">{`v${status.playbook.version}`}</span>
+          {changed && <span className="chip-dot" aria-label={tr('changed')} />}
         </button>
-        {playbookMenu && (
-          <span className="menu playbook-menu" role="menu" onClick={(event) => event.stopPropagation()}>
-            <span className="playbook-menu-note">
-              {status.playbook.origin.from === 'mine' ? tr('Your playbook. This film started from its files, and follows it as it is now.') : tr("This film started from the files of its maker's playbook, and follows your copy in My playbooks.")}
-            </span>
-            <button type="button" role="menuitem" onClick={() => void seriesAction(() => window.studio.coverPlaybook(), "Updated the playbook “{0}”")}>
-              <strong>{tr("Use this film's cover for the playbook")}</strong>
-            </button>
-            {status.playbook.origin.from !== 'mine' && (
-              <button type="button" role="menuitem" onClick={makePlaybook}>
-                <strong>{tr("Save as a playbook of my own")}</strong>
-                <span>{tr("A new playbook from this film, which the agent drafts with you")}</span>
-              </button>
-            )}
-          </span>
-        )}
       </span>
     );
   }
@@ -824,7 +820,6 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   function makePlaybook() {
     localStorage.setItem(offeredKey, '1');
     setMenu(false);
-    setPlaybookMenu(false);
     setToast(null);
     setLayout({ assistant: true });
     assistant.current?.prefill(tr('Make this film a playbook.'));
@@ -845,7 +840,6 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
 
   async function seriesAction(action: () => Promise<{ name: string; unmet?: string[] }>, done: string) {
     setMenu(false);
-    setPlaybookMenu(false);
     setToast(null);
     try {
       const playbook = await action();
@@ -1345,6 +1339,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
                         { id: 'outline', label: tr("Outline") },
                         { id: 'assets', label: tr("Assets") },
                         { id: 'code', label: tr("Code") },
+                        ...(project.film && series ? [{ id: 'playbook', label: tr("Playbook") } as const] : []),
                       ] as const
                     ).map(({ id, label }) => {
                       const count = id === 'assets' ? counts?.assets : undefined;
@@ -1406,6 +1401,14 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
                   busy={busy || importing || checking || progress !== null}
                   revision={build?.version ?? 0}
                   onRestored={restored}
+                />
+              ) : side === 'playbook' && series ? (
+                <PlaybookTab
+                  status={series}
+                  disabled={busy || progress !== null}
+                  onChanged={setSeries}
+                  onCover={() => void seriesAction(() => window.studio.coverPlaybook(), "Updated the playbook “{0}”")}
+                  onSaveAsOwn={makePlaybook}
                 />
               ) : side === 'code' ? (
                 <CodeFiles

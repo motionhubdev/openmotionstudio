@@ -5,10 +5,11 @@
 How playbooks are built ([ADR 0047](../adr/0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md),
 [ADR 0048](../adr/0048-templates-travel-as-omt-from-openmotion-studios-catalog.md),
 [ADR 0049](../adr/0049-a-templates-example-is-its-own-film.md),
+[ADR 0055](../adr/0055-a-playbooks-example-is-a-whole-film-made-from-it.md),
 [ADR 0050](../adr/0050-a-template-keeps-one-handbook-in-chapters.md),
 [ADR 0052](../adr/0052-templates-become-playbooks-each-with-an-id-of-its-own.md),
 [ADR 0053](../adr/0053-every-film-reads-its-playbook-where-it-lives.md)): where they live, the playbook,
-what an agent is given and reads, what goes back from a film, how a playbook's example plays, how a playbook travels as a `.omp`, and how openmotion.studio's catalog is
+what an agent is given and reads, what goes back from a film, how a playbook's example plays, what the editor's Playbook tab shows, how a playbook travels as a `.omp`, and how openmotion.studio's catalog is
 read.
 
 ## On disk
@@ -34,22 +35,23 @@ without its cover being taken again. A change to `PLAYBOOK.md` alone needs no ne
 
 ## The example
 
-A playbook's page plays its example: its own `files/film.tsx`, built with the Studio's bundler (`buildFilmOnce`) into a
+A playbook's page plays its example, the film `exampleSource` picks (below), built with the Studio's bundler (`buildFilmOnce`) into a
 numbered folder under one `oms-example-*` folder in the system's temp, and served on Home's `oms-preview:` scheme
 (`servePreview` with the workspace's `exampleDir` and `exampleOutput`), where the page plays it in a sandboxed frame as
 the editor plays a film. A built-in playbook builds from a copy in that folder, since the bundler cannot read the app's
 archive; a playbook in My playbooks builds in place and is never written. Only the newest example asked for is served,
 and the folders of the one before it go; the whole folder goes with Home's session.
 
-`exampleSource` decides what plays: the playbook's own film, unless its code names media it does not keep
-(`missingMedia`) or it leaves folders to each film (`leave`), in which case the newest film in the library made from
-it with all its media plays instead, and the page says so (naming what it leaves by folder); with no such film its own plays without the media, and the page names what it
-lacks. A playbook whose own film does not build falls back to that film too.
+`exampleSource` decides what plays (ADR 0055): for a playbook in My playbooks with films, the film set as its example
+(`example` in its `playbook.json`, a path on this computer, set by `setPlaybookExample` under the playbook's lock and
+starting no version) while it is in the library and has every media file its code names, else the newest such film;
+with none, and for a built-in or just-downloaded playbook, its own `files/`, which play without the media they lack or
+leave to each film (`missingMedia`, `leave`), and the page names what it lacks. Its Films tab sets the example.
 
 **My playbooks**, `~/.oms/playbooks/<folder>/` (`OMS_PLAYBOOKS_DIR`): the same, plus `origin` (`{ from: builtin |
 catalog | mine, id, version }`), `updated` and `history` in `playbook.json`; in `PLAYBOOK.md` whatever the person
 wrote; `versions/<n>/`, its `PLAYBOOK.md` and `playbook.json` as they were at the end of version n, and `files/` where a
-later version replaced them (at most 20 kept); and, for a copy of a built-in or catalog playbook, `PLAYBOOK.maker.md`, its maker's text of the
+later version replaced them (at most 20 kept); `example`, the film its page plays (above); and, for a copy of a built-in or catalog playbook, `PLAYBOOK.maker.md`, its maker's text of the
 version it has. A `playbook.json` with no `origin` is the person's own.
 
 A playbook's `id` is a UUID for one of the person's own, made when it is saved or imported; a built-in or catalog playbook's is its maker's, lower case, digits and hyphens. The folder is named for the
@@ -105,7 +107,16 @@ playbooks, named by `folder`; `name` is the playbook's when the project was made
 - `filmPlaybook(dir)` reads the playbook a film was made from in My playbooks now; `earlierFilms` lists the library's
   other films of it, the newest first, numbered from 1, each with the first lines of its `film.md`; `readPlaybookFile`
   and `startFromFilm` are `read_playbook` and `start_from_film` (below).
-- `playbookTexts`, `writePlaybookChapter` and `decidePlaybookLesson` read and write a playbook for the page.
+- `playbookTexts(source, library, against?)`, `writePlaybookChapter` and `decidePlaybookLesson` read and write a
+  playbook for the page; for one of My playbooks, `playbookTexts` lists its kept versions and compares the chapters
+  with `against` (a kept version the person picks, else the last). **Go back to this** on a version's line of history
+  (`revertPlaybook`, after a confirm box) is a change of its own: the chapters, name, summary, needs and what it leaves
+  are that version's, its lessons stay as they are now, and its `files/` are those of the first kept version from it
+  on that has any, else unchanged.
+- `playbookStatus(dir)` and `editFilmRule(dir, was, now)` are the editor's Playbook tab (below).
+- `writeChecklist(dir, items)` and `filmChecklist(dir)`: the `checklist` tool's answer, `.oms/checklist.json`
+  (`[{ item, ok, note? }]`, at most 50 items of 500 characters), matched to the bullets of the playbook's Checklist
+  chapter by their words; an item not in the chapter is refused and named, and one left out is named as not checked.
 - A film becomes a playbook through the agent: `draft_playbook` (below) puts `draftFor(dir, draft)` on a card in the
   conversation (`ChatItem` `playbook-draft`): the agent's name, summary, `PLAYBOOK.md`, files kept, folders left and
   needs, checked against the film (a path to keep must be one of the project's files, outside dot-folders, renders,
@@ -166,17 +177,34 @@ The tools (`agent/tools.ts`, offered to the built-in agent only for a film of a 
   Text that would start another chapter (`## `) or leave a fence open is refused.
 - `add_lesson { title, text, rule? }`: the person's note under Lessons, asking nothing; a line that reads as a heading,
   a fence or a lesson's state is quoted, and no agent reads a lesson until the person promotes it.
+- `checklist { items: [{ item, ok, note? }] }`: the agent checks the film against the playbook's Checklist before an
+  export; the export dialog shows each item, ticked where the agent found it met, and never waits on them.
 - `draft_playbook { name, summary, markdown, keep?, leave?, needs? }`: offered to every agent, with or without a
   playbook; puts the draft on its card (above) and saves nothing. `oms playbook save <folder> --name … --markdown
   <PLAYBOOK.md>` is its terminal form, with the needs `inferNeeds` reads.
 - These three are `playbookWriters` in `playbooks.ts`, the same for the built-in agent and the others. `oms playbook
   rule <folder> --rule … --because …` is `add_rule` for an agent in a terminal, which asks in its conversation.
 
+## The editor's Playbook tab (`playbook-tab.tsx`)
+
+A film made from a playbook has a **Playbook** chip at the top of the editor, which opens the side panel's Playbook tab
+(`workspace`'s `filmPlaybookTab`): the playbook's name and version; its House rules, each the person can edit or
+remove and a new one they can add (`editPlaybookRule`, through `changePlaybook`; a rule changed since the tab read it is
+refused, not overwritten), a rule the person answered **This film only** for in this conversation marked as kept for
+this film; its needs, each met or missing here; how many lessons it has; the library's earlier films of it, by name
+and what each settled (no window opens one read-only); and this film's `film.md`. **Use this film's cover for the
+playbook** and **Save as a playbook of my own** are its actions. The chip carries a dot while the playbook has changed
+(its version and `updated`) since the person last opened the tab in this window; it is read again when the window
+comes back into focus.
+
 ## `.omp`
 
 A gzipped ustar tar, packed the same way as a `.oms` (`tarOf` in `oms-file.ts`): `playbook.json` without `origin`,
-`history`, `updated` and `coverChosen`, then `PLAYBOOK.md` whole, lessons included, then `cover.jpg`,
-then `files/` sorted; `packPlaybook` refuses a playbook with no cover. It is at most 24 MiB
+`history`, `updated`, `coverChosen` and `example`, then `PLAYBOOK.md`, then `cover.jpg`, then `files/` sorted, and never
+`versions/`; `packPlaybook` refuses a playbook with no cover. The person's House rules and lessons go only when they
+tick them (`choice.rules`, `choice.lessons`; the chapter's other text always goes). A playbook whose `files/` name
+media they lack, outside what it leaves, is refused (`sharing` lists them first), unless the person fills them from
+the film its example plays, which goes into the pack only (ADR 0055). It is at most 24 MiB
 packed (`packPlaybook` names the largest files when it is over), and at most 64 MiB and 2,000 files unpacked.
 
 `installPlaybook(bytes, from)` reads it as a film file is read (`unpackedFiles` with `PLAYBOOK_FILE`'s bounds: plain
@@ -191,8 +219,8 @@ version's text to `PLAYBOOK.maker.md`,
 and keeping an earlier copy's `SERIES.md` and `LESSONS.md` beside them, unread.
 
 - Home, My playbooks: **Import a playbook…** asks first, Cancel the default: a playbook runs code in the preview and
-  export, and its `PLAYBOOK.md` directs every agent. **Share…** saves a `.omp`.
-- `oms playbook pack <folder|name> [--out <file.omp>]`, and `oms playbook import <file.omp> --yes`, which refuses
+  export, and its `PLAYBOOK.md` directs every agent. **Share…** asks what goes (House rules, lessons, the missing media from the example's film) and saves a `.omp`.
+- `oms playbook pack <folder|name> [--out <file.omp>] [--rules] [--lessons]`, and `oms playbook import <file.omp> --yes`, which refuses
   without `--yes` and says why.
 
 ## The catalog (`main/playbook-catalog.ts`)

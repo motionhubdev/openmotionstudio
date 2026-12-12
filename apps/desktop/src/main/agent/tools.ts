@@ -79,6 +79,8 @@ export interface ToolContext {
    * change and save; refused, for the agent to put right, where the draft is not one the film can save.
    */
   draftPlaybook?(draft: Record<string, unknown>): Promise<string>;
+  /** Keeps the agent's check of the film against its playbook's Checklist for the export to show (playbooks.ts writeChecklist). */
+  checklist?(items: unknown): Promise<string>;
   /** One file of the film's playbook, or of an earlier film made from it, read-only (playbooks.ts readPlaybookFile). */
   readPlaybook?(input: { film?: unknown; path?: unknown }): Promise<string>;
   /** Writes earlier film `film`'s files over the project's through `write` (playbooks.ts startFromFilm). */
@@ -104,7 +106,7 @@ const MAX_LIST = 500;
 const SKIP = new Set(['node_modules', '.git', STATE_DIR]);
 
 /** The tools of a film made from a playbook, offered to the built-in agent only for one whose playbook is here. */
-export const PLAYBOOK_TOOLS = ['read_playbook', 'start_from_film', 'add_rule', 'propose_change', 'add_lesson'];
+export const PLAYBOOK_TOOLS = ['read_playbook', 'start_from_film', 'add_rule', 'propose_change', 'add_lesson', 'checklist'];
 
 export const TOOLS: Tool[] = [
   {
@@ -352,6 +354,29 @@ export const TOOLS: Tool[] = [
         rule: { type: 'string', description: 'The rule it would become, one line, if the person agrees.' },
       },
       required: ['title', 'text'],
+    },
+  },
+  {
+    name: 'checklist',
+    description:
+      "Records your check of the film against its playbook's Checklist, item by item, for the person to see when they export: each item with your result beside it, which they tick themselves. When the film is done, check it as it is now (check, still, verify_film), then call this once with every item of the Checklist chapter, in its words. The export never waits on it.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              item: { type: 'string', description: 'The Checklist item, in its words.' },
+              ok: { type: 'boolean', description: 'Whether the film as it is now meets it.' },
+              note: { type: 'string', description: 'What you saw, in a few words: what is wrong, where it is not met.' },
+            },
+            required: ['item', 'ok'],
+          },
+        },
+      },
+      required: ['items'],
     },
   },
   {
@@ -822,6 +847,10 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
       case 'add_lesson': {
         if (!ctx.addLesson) return text('This film was made from no playbook in My playbooks.', false);
         return text(await ctx.addLesson({ title: field(input, 'title'), text: field(input, 'text'), ...(typeof input.rule === 'string' && input.rule.trim() ? { rule: input.rule } : {}) }));
+      }
+      case 'checklist': {
+        if (!ctx.checklist) return text('This film was made from no playbook in My playbooks.', false);
+        return text(await ctx.checklist(input.items));
       }
       case 'draft_playbook': {
         if (!ctx.draftPlaybook) return text('No turn is running to show the person the draft.', false);

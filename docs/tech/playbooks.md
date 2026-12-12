@@ -143,8 +143,9 @@ a path: the playbook lives outside the project, where no agent's own file tools 
   still merges chapter by chapter against `PLAYBOOK.maker.md` (`makerUpdated`, unchanged), as a version of its own.
 - `packPlaybook(folder, { rules, lessons })`: `.omp`, a gzipped ustar as today, with `playbook.json` without `example`,
   `history`, `updated` and `coverChosen`, and `PLAYBOOK.md` without `## Lessons` unless `lessons`, without
-  `## House rules` unless `rules`. It refuses a playbook whose `files/` do not build whole: `buildFilmOnce` into a
-  temporary folder and `missingMedia` empty; the page first offers to fill `files/` from the example film.
+  `## House rules` unless `rules`. It refuses a playbook whose `files/` name media they lack (`missingMedia`, outside
+  `leave`); the page first offers to fill them from the example film, into the pack only. Built without the
+  `buildFilmOnce` check: a playbook whose code is broken shares as it plays here ([ADR 0055](../adr/0055-a-playbooks-example-is-a-whole-film-made-from-it.md)).
 - The catalog moves to `https://openmotion.studio/playbooks/index.json` (`OMS_PLAYBOOKS_INDEX`), `{ playbooks: [...] }`
   with the entry fields of today and `needs` in the new form; read and checked as today.
 
@@ -277,14 +278,14 @@ The plan's slices, in the order that keeps each one's code from being written tw
 | 2 | **The next film** (built) | `playbookSection` from the playbook's folder (a session's snapshot and each turn's changes), no project copy, the opening notice, `read_playbook`, `start_from_film`, needs met or missing | the loop's first half |
 | 3 | **Rules at the moment** (built) | `changePlaybook` with its lock, versions by day, `add_rule` and Undo, `propose_change`, `add_lesson`; carry-back removed | the loop's second half, and the first writers that run at once |
 | 4 | **A film becomes a playbook** (built; several films later) | `draftFor`, `inferNeeds`, `draft_playbook`, the draft panel, `savePlaybook`, several films, `takeForm`, the export offers | needs slice 3's writers |
-| 5 | **The editor and the page** | the chip and tab, `checklist` at export, the example, versions on the page, sharing without lessons | needs slice 3's versions |
+| 5 | **The editor and the page** (built) | the chip and tab, `checklist` at export, the example, versions on the page, sharing without lessons | needs slice 3's versions |
 | 6 | **Another computer** | the film file's two `.oms/` entries, install by id, attaching later | needs slice 1's id |
 
 Each is one branch and pull request, passes the gate on three platforms, and carries its CHANGELOG entry and its
 documents: slice 1 [ADR 0052](../adr/0052-templates-become-playbooks-each-with-an-id-of-its-own.md) (the names, the
 id, `needs` and Inputs) and `templates.md` renamed `playbook-files.md`, to be rewritten as this document's Current
 half; slices 2 and 3 an ADR (*every film reads its playbook live, with a version a day*, superseding 0047's and
-0050's carrying back and copies); slice 5 a new ADR in place of 0049's example (an accepted ADR changes only its status); slice
+0050's carrying back and copies); slice 5 [ADR 0055](../adr/0055-a-playbooks-example-is-a-whole-film-made-from-it.md) in place of 0049's example; slice
 6 a new ADR in place of 0019's rule on `.oms/` (what a film file carries there). openmotionstudio-web's change goes with
 slice 1, published only when the person says so.
 

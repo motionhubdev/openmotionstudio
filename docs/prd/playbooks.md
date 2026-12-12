@@ -149,7 +149,8 @@ The page on Home where a playbook is read and changed. There is no playbook edit
   film's content, as they are the frame a film starts from, not a film to watch. The example's cover is offered as the
   playbook's. A playbook that is shared (`.omp`, the catalog, built in) has nobody's films with it, so its starting
   files are its example and must make a whole film: sharing one whose files miss media offers to fill them from its
-  example film, and packing refuses one that does not build whole. A new ADR takes this part of
+  example film, and packing refuses one whose files still lack them.
+  [ADR 0055](../adr/0055-a-playbooks-example-is-a-whole-film-made-from-it.md) takes this part of
   [ADR 0049](../adr/0049-a-templates-example-is-its-own-film.md) over.
 
 ## Versions

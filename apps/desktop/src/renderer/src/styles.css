@@ -634,7 +634,7 @@ button.status:hover {
   font-size: 12px;
 }
 .playbook-chip:hover,
-.playbook-chip[aria-expanded='true'] {
+.playbook-chip[aria-pressed='true'] {
   background: var(--s2);
   color: var(--text);
 }
@@ -647,15 +647,94 @@ button.status:hover {
   color: var(--muted);
   font-size: 11px;
 }
-.playbook-menu {
-  left: 0;
-  right: auto;
-  width: 320px;
+.playbook-chip .chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
 }
-.playbook-menu-note {
-  padding: 8px 10px 6px;
-  color: var(--muted);
+
+/* The Playbook tab in the project tools: its rules, needs, earlier films and the film's notes. */
+.playbook-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px 14px 20px;
+  overflow-y: auto;
+}
+.playbook-side header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.playbook-side h3,
+.playbook-side h4 {
+  margin: 0;
+}
+.playbook-side h4 {
+  margin-bottom: 6px;
+  color: var(--text2);
   font-size: 12px;
+}
+.playbook-side ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+.playbook-rules li,
+.playbook-needs li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.playbook-rules li > span,
+.playbook-needs li > span:first-child {
+  flex: 1;
+}
+.playbook-rules li.lit {
+  padding-left: 6px;
+  border-left: 2px solid var(--accent);
+}
+.playbook-rule-edit {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+}
+.playbook-rule-edit input {
+  flex: 1;
+}
+.playbook-earlier li {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+.playbook-side-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.share-choices,
+.export-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+}
+.share-choices label,
+.export-checklist label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+}
+.playbook-against {
+  display: block;
+  margin-bottom: 8px;
 }
 
 .menu {

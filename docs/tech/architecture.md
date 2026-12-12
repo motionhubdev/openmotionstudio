@@ -189,8 +189,9 @@ word-lit captions, a film timed to the beats of a `<Sound>`, and two to reuse as
 event announcement, each drawn from one table of content at the top of its `film.tsx`. The explainer ships its
 narration's clips in `voice/`, which the preview core reads from the project as it reads any narration, so it speaks
 with no voice provider set up; its `<Film voice>` is `recording:template`, a take no provider speaks over. A playbook's
-page plays its example from its own source on Home's `oms-preview:` scheme, built where the playbook is never written
-([ADR 0049](../adr/0049-a-templates-example-is-its-own-film.md), [playbook files](playbook-files.md)). Its cover is a frame the
+page plays its example, a whole film made from it or its own source, on Home's `oms-preview:` scheme, built where the
+playbook is never written ([ADR 0049](../adr/0049-a-templates-example-is-its-own-film.md),
+[ADR 0055](../adr/0055-a-playbooks-example-is-a-whole-film-made-from-it.md), [playbook files](playbook-files.md)). Its cover is a frame the
 Studio's own export drew: `pnpm playbooks` (`scripts/render-playbooks.mjs`) drives the built app in a hidden window with
 an isolated profile, exports every playbook and keeps the frame as its `cover.jpg`; `scripts/playbook-covers.json`
 holds the hash of each playbook's `files/`, and `builtin-playbooks.test.ts` fails when any of them changed without its

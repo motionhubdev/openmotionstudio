@@ -11,7 +11,7 @@ import type { Approval, ApprovalAnswer } from '../../shared/api';
 import { tarOf, unpackedFiles } from '../oms-file';
 import type { LibraryProject } from '../../shared/api';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-import { PLAYBOOK_FILE, builtinFolder, earlierFilms, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, exampleSource, installPlaybook, listPlaybooks, readPlaybook, settlePlaybook, newFromPlaybook, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, draftFor, formChanges, inferNeeds, takeForm, playbookFrom, playbookNeeds, playbookSlug, playbookTexts, tooNew, updateFromBuiltin, writePlaybookCover, coverFromFilm, addPlaybookLesson, addPlaybookRule, changePlaybook, playbookVersions, playbookWriters, lockFile, undoPlaybookRule, withPlaybookLock, VERSIONS_KEPT, writePlaybookChapter, decidePlaybookLesson } from '../playbooks';
+import { PLAYBOOK_FILE, builtinFolder, earlierFilms, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, exampleSource, installPlaybook, listPlaybooks, readPlaybook, settlePlaybook, newFromPlaybook, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, draftFor, formChanges, inferNeeds, takeForm, playbookFrom, playbookNeeds, playbookSlug, playbookTexts, tooNew, updateFromBuiltin, writePlaybookCover, coverFromFilm, addPlaybookLesson, addPlaybookRule, changePlaybook, playbookVersions, playbookWriters, lockFile, undoPlaybookRule, withPlaybookLock, VERSIONS_KEPT, writePlaybookChapter, decidePlaybookLesson, editFilmRule, filmChecklist, playbookStatus, revertPlaybook, setPlaybookExample, sharing, writeChecklist } from '../playbooks';
 
 /** The start of a JPEG: what a cover is checked for. */
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
@@ -274,17 +274,22 @@ it('refuses a playbook newer than the Studio', () => {
 });
 
 describe('a playbook file (.omp)', () => {
-  it('packs the same bytes every time, its playbook whole but without its history, and installs as one of their own', async () => {
-    await writeFile(join(episode, 'PLAYBOOK.md'), '# Weekly\n\n## Craft\n\nThe method.\n\n## Lessons\n\n### 2026-12-10 — Private\n\nmine\n');
+  it('packs the same bytes every time, without its history, example, versions, rules or lessons unless asked, and installs as one of their own', async () => {
+    await writeFile(join(episode, 'PLAYBOOK.md'), '# Weekly\n\n## Craft\n\nThe method.\n\n## House rules\n\nWhat holds for every film.\n\n- Mine.\n\n## Lessons\n\n### 2026-12-10 — Private\n\nmine\n');
     const { playbook: saved } = await savePlaybook(episode, { name: 'Weekly', summary: 'A weekly show' }, library);
+    await setPlaybookExample('weekly', episode, library);
+    await mkdir(join(library, 'weekly', 'versions', '1'), { recursive: true });
+    expect(await sharing(join(library, 'weekly'))).toEqual({ rules: 1, lessons: 1, missing: [] });
     const packed = await packPlaybook(join(library, 'weekly'));
     expect(packed.equals(await packPlaybook(join(library, 'weekly')))).toBe(true);
     const files = await unpackedFiles(packed, PLAYBOOK_FILE);
     expect([...files.keys()].sort()).toEqual(['PLAYBOOK.md', 'cover.jpg', 'files/film.tsx', 'files/media/logo.svg', 'files/parts/intro.tsx', 'playbook.json']);
-    expect(files.get('PLAYBOOK.md')!.toString()).toBe('# Weekly\n\n## Craft\n\nThe method.\n\n## Lessons\n\n### 2026-12-10 — Private\n\nmine\n');
+    expect(files.get('PLAYBOOK.md')!.toString()).toBe('# Weekly\n\n## Craft\n\nThe method.\n\n## House rules\n\nWhat holds for every film.\n');
+    const whole = await unpackedFiles(await packPlaybook(join(library, 'weekly'), { rules: true, lessons: true }), PLAYBOOK_FILE);
+    expect(whole.get('PLAYBOOK.md')!.toString()).toBe('# Weekly\n\n## Craft\n\nThe method.\n\n## House rules\n\nWhat holds for every film.\n\n- Mine.\n\n## Lessons\n\n### 2026-12-10 — Private\n\nmine\n');
     const json = JSON.parse(files.get('playbook.json')!.toString());
     expect(json).toMatchObject({ id: saved.id, name: 'Weekly', summary: 'A weekly show', version: 1 });
-    for (const kept of ['origin', 'history', 'updated']) expect(json).not.toHaveProperty(kept);
+    for (const kept of ['origin', 'history', 'updated', 'example']) expect(json).not.toHaveProperty(kept);
 
     const other = join(root, 'other-library');
     const installed = await installPlaybook(packed, 'mine', other);
@@ -435,6 +440,40 @@ it("plays a playbook's own film as its example, or the newest complete film made
   expect(await exampleSource({ folder: 'weekly' }, [empty], library)).toEqual({ dir: join(library, 'weekly', 'files'), unmet: ['media/clips/builder.mp4'] });
   // A playbook with all its film names plays its own, whatever films were made from it.
   expect(await exampleSource({ from: 'builtin', id: 'kinetic' }, [episode], library)).toEqual({ dir: join(builtinFolder('kinetic'), 'files'), unmet: [] });
+});
+
+it('plays the film the person set as the example while it is whole, else the newest whole film', async () => {
+  await writeFile(join(episode, 'film.tsx'), "export const clip = 'media/clips/builder.mp4';\nexport default () => null;\n");
+  await savePlaybook(episode, { name: 'Weekly' }, library);
+  const films = [join(root, 'Weekly 3'), join(root, 'Weekly 2')];
+  for (const film of films) {
+    await newFromPlaybook({ folder: 'weekly' }, film, library);
+    await mkdir(join(film, 'media', 'clips'), { recursive: true });
+    await writeFile(join(film, 'media', 'clips', 'builder.mp4'), 'clip');
+  }
+  expect((await exampleSource({ folder: 'weekly' }, films, library)).film).toBe(films[0]);
+  const set = await setPlaybookExample('weekly', films[1]!, library);
+  // Choosing the example is no change to the playbook: no new version.
+  expect(set).toMatchObject({ example: films[1], version: 1 });
+  expect((await exampleSource({ folder: 'weekly' }, films, library)).film).toBe(films[1]);
+  await rm(join(films[1]!, 'media', 'clips', 'builder.mp4'));
+  expect((await exampleSource({ folder: 'weekly' }, films, library)).film).toBe(films[0]);
+});
+
+it("refuses to share a playbook whose files name media they do not keep, unless filled from a film into the pack alone", async () => {
+  await savePlaybook(episode, { name: 'Weekly' }, library);
+  const at = join(library, 'weekly');
+  await writeFile(join(at, 'files', 'film.tsx'), "export const clip = 'media/clips/builder.mp4';\nexport default () => null;\n");
+  await expect(packPlaybook(at)).rejects.toThrow('media/clips/builder.mp4');
+  const film = join(root, 'Weekly 2');
+  await newFromPlaybook({ folder: 'weekly' }, film, library);
+  expect((await sharing(at, [film])).fill).toBeUndefined();
+  await mkdir(join(film, 'media', 'clips'), { recursive: true });
+  await writeFile(join(film, 'media', 'clips', 'builder.mp4'), 'clip');
+  expect(await sharing(at, [film])).toMatchObject({ missing: ['media/clips/builder.mp4'], fill: film });
+  const files = await unpackedFiles(await packPlaybook(at, {}, film), PLAYBOOK_FILE);
+  expect(files.get('files/media/clips/builder.mp4')!.toString()).toBe('clip');
+  expect(existsSync(join(at, 'files', 'media', 'clips'))).toBe(false);
 });
 
 describe('changing a playbook (ADR 0054)', () => {
@@ -694,5 +733,68 @@ describe('a film becomes a playbook', () => {
     expect(shown).toMatchObject({ changed: ['parts/outro.tsx'], added: [] });
     await writeFile(join(episode, 'parts', 'intro.tsx'), 'intro v2');
     await expect(takeForm(episode, library, shown!)).rejects.toThrow('changed since you were shown');
+  });
+});
+
+describe("a film's playbook in the editor", () => {
+  const day = (date: string) => vi.setSystemTime(new Date(`${date}T12:00:00Z`));
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+  afterEach(() => vi.useRealTimers());
+
+  it('goes back to a kept version as a version of its own: its chapters and files, keeping the lessons and what it went back from', async () => {
+    day('2026-12-01');
+    await savePlaybook(episode, { name: 'Weekly', markdown: '# Weekly\n\n## Craft\n\nThe first way.\n' }, library);
+    const at = join(library, 'weekly');
+    day('2026-12-02');
+    await writePlaybookChapter({ folder: 'weekly' }, 'Craft', 'The second way.', library);
+    await changePlaybook(at, 'A new film.', () => ({ files: true, write: (to) => writeFile(join(to, 'files', 'film.tsx'), 'v2') }));
+    await addPlaybookLesson(at, { title: 'Pace', text: 'Slower.' });
+    const texts = await playbookTexts({ folder: 'weekly' }, library);
+    expect(texts).toMatchObject({ versions: [1], against: 1 });
+    expect(texts.chapters.find((c) => c.heading === 'Craft')).toMatchObject({ text: 'The second way.', previous: 'The first way.' });
+    day('2026-12-03');
+    await expect(revertPlaybook('weekly', 7, library)).rejects.toThrow('does not keep that version');
+    const back = await revertPlaybook('weekly', 1, library);
+    expect(back.version).toBe(3);
+    const md = await readFile(join(at, 'PLAYBOOK.md'), 'utf8');
+    expect(md).toContain('The first way.');
+    expect(md).toContain('### ');
+    expect(md).toContain('Slower.');
+    expect(await readFile(join(at, 'files', 'film.tsx'), 'utf8')).toBe('export default () => null;');
+    // What it went back from is a version to come back to, its files and all.
+    expect(await playbookVersions(at)).toEqual([1, 2]);
+    expect(await readFile(join(at, 'versions', '2', 'files', 'film.tsx'), 'utf8')).toBe('v2');
+    expect((await playbookTexts({ folder: 'weekly' }, library, 2)).chapters.find((c) => c.heading === 'Craft')).toMatchObject({ text: 'The first way.', previous: 'The second way.' });
+  });
+
+  it("adds, changes and removes a film's House rules, and lists what the film needs to know of its playbook", async () => {
+    await savePlaybook(episode, { name: 'Weekly', markdown: '# Weekly\n\n## House rules\n' }, library);
+    const film = join(root, 'Weekly 2');
+    await newFromPlaybook({ folder: 'weekly' }, film, library);
+    await writeFile(join(film, 'film.md'), 'About builders.');
+    await editFilmRule(film, null, 'Captions stay low.', library);
+    await editFilmRule(film, null, 'No red.', library);
+    await editFilmRule(film, '- Captions stay low.', 'Captions stay in the lower third.', library);
+    await editFilmRule(film, '- No red.', null, library);
+    await expect(editFilmRule(film, '- No red.', null, library)).rejects.toThrow('no longer in the House rules');
+    const none = join(root, 'Other');
+    await mkdir(none);
+    await expect(editFilmRule(none, null, 'A rule.', library)).rejects.toThrow('not in My playbooks');
+    expect(await playbookStatus(film, library)).toMatchObject({ mine: true, rules: [{ text: '- Captions stay in the lower third.', lit: false }], lessons: 0, filmMd: 'About builders.' });
+  });
+
+  it("keeps the agent's check against the playbook's Checklist, matched to its items, for the export", async () => {
+    await savePlaybook(episode, { name: 'Weekly', markdown: '# Weekly\n\n## Checklist\n\n<!-- What to check. -->\n- On the beat.\n- Logos from media/brand.\n' }, library);
+    const film = join(root, 'Weekly 2');
+    await newFromPlaybook({ folder: 'weekly' }, film, library);
+    expect(await filmChecklist(film, library)).toEqual([{ item: 'On the beat.' }, { item: 'Logos from media/brand.' }]);
+    const said = await writeChecklist(film, [{ item: 'on the  beat.', ok: true }, { item: 'Loud enough.', ok: false, note: 'quiet' }], library);
+    expect(said).toContain('Not in the Checklist, so not shown: "Loud enough.".');
+    expect(said).toContain('Not checked: "Logos from media/brand.".');
+    expect(await filmChecklist(film, library)).toEqual([{ item: 'On the beat.', ok: true }, { item: 'Logos from media/brand.' }]);
+    await expect(writeChecklist(film, [{ item: 'On the beat.' }], library)).rejects.toThrow('ok, true or false');
+    expect(await writeChecklist(join(root, 'Weekly 1'), [{ item: 'x', ok: true }], library)).toContain('Not in the Checklist');
+    await mkdir(join(root, 'Other'));
+    expect(await writeChecklist(join(root, 'Other'), [{ item: 'x', ok: true }], library)).toContain('no Checklist');
   });
 });

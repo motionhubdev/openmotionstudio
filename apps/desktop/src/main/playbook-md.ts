@@ -223,6 +223,16 @@ export function removeRule(text: string, bullet: string): string | null {
   return writtenPlaybookMd(withChapter(playbookMd, HOUSE_RULES, lines.join('\n')));
 }
 
+/** A playbook with House rules line `was` (its first) written as `bullet` in its place; null where the chapter no longer has it. */
+export function editRule(text: string, was: string, bullet: string): string | null {
+  const playbookMd = parsePlaybookMd(text);
+  const lines = (playbookMd.chapters.find((chapter) => same(chapter.heading, HOUSE_RULES))?.body ?? '').split('\n');
+  const at = lines.findIndex((line) => line.trim() === was.trim());
+  if (at < 0) return null;
+  lines[at] = bullet;
+  return writtenPlaybookMd(withChapter(playbookMd, HOUSE_RULES, lines.join('\n')));
+}
+
 /**
  * A playbook with a new lesson at the end of Lessons: `title` (made unique), `text`, and the rule it suggests. A lesson
  * is the person's note and goes to no agent until they promote it (decideLesson).
@@ -365,6 +375,31 @@ export const chapterBody = (text: string, heading: string): string => parsePlayb
 export function chapterOf(text: string, heading: string): string {
   const body = parsePlaybookMd(text).chapters.find((chapter) => same(chapter.heading, heading))?.body ?? '';
   return body.replace(/<!--[\s\S]*?-->/g, '').trim();
+}
+
+/** A House rules line that is a rule: a bullet (ruleBullet). */
+const RULE_LINE = /^\s*[-*]\s+\S/;
+/** The rules in a playbook's House rules, one line each, as written. */
+export const houseRules = (text: string): string[] =>
+  chapterBody(text, HOUSE_RULES)
+    .split('\n')
+    .filter((line) => RULE_LINE.test(line))
+    .map((line) => line.trim());
+
+/** A playbook without the rules in its House rules, the person's own, keeping what the chapter says besides. */
+export function withoutRules(text: string): string {
+  const playbookMd = parsePlaybookMd(text);
+  if (!houseRules(text).length) return text;
+  const chapters = playbookMd.chapters.map((chapter) =>
+    same(chapter.heading, HOUSE_RULES) ? { ...chapter, body: chapter.body.split('\n').filter((line) => !RULE_LINE.test(line)).join('\n').trim() } : chapter,
+  );
+  return writtenPlaybookMd({ ...playbookMd, chapters });
+}
+
+/** Playbook `text`'s chapters with `lessons`' Lessons: what going back to an earlier version keeps of the person's notes. */
+export function withLessonsOf(text: string, lessons: string): string {
+  const kept = parsePlaybookMd(lessons);
+  return writtenPlaybookMd({ ...parsePlaybookMd(text), lessonsIntro: kept.lessonsIntro, lessons: kept.lessons });
 }
 
 /** A playbook without its lessons: what an agent may read of it. */

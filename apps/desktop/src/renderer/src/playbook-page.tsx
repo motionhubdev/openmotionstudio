@@ -1,12 +1,14 @@
-// A playbook on a page of its own (ADR 0047, 0049, 0050), built in, in My playbooks or on openmotion.studio's catalog:
+// A playbook on a page of its own (ADR 0047, 0049, 0050, 0055), built in, in My playbooks or on openmotion.studio's catalog:
 // its example played from its own source above what it is and what it does; below, in tabs, its playbook (its chapters,
 // marked where they changed since its last version, and the lessons its films left, promoted or dismissed here), the films made from
-// it, its versions and its files. A playbook of the person's own is a series: each film made from it is an episode, which
+// it (one set as its example), its versions (each kept one to go back to) and its files; and sharing it, with or without the
+// person's rules and lessons. A playbook of the person's own is a series: each film made from it is an episode, which
 // starts where the last one left the playbook.
 
 import { ArrowLeft, ArrowRight, Image as ImageIcon, Pause, Pencil, Play, Volume2, VolumeX, X } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
-import type { CoverSource, PlaybookMdChapter, PlaybookMdLesson, LibraryProject, PlaybookEntry, PlaybookExample, PlaybookSource, PlaybookTexts } from '../../shared/api';
+import type { CoverSource, PlaybookMdChapter, PlaybookMdLesson, LibraryProject, PlaybookEntry, PlaybookExample, PlaybookNeed, PlaybookSource, PlaybookTexts, ShareInfo } from '../../shared/api';
+import { Dialog } from './dialog';
 import { Markdown } from './markdown';
 import { SystemMessage, usePreferences } from './preferences';
 import { timecode, usePlayer } from './preview';
@@ -20,6 +22,10 @@ const folders = (paths: string[]) => {
   const all = [...new Set(paths.map((path) => path.split('/').slice(0, 2).join('/')))];
   return all.length > 4 ? `${all.slice(0, 4).join(', ')} … (+${all.length - 4})` : all.join(', ');
 };
+
+/** A need as a sentence names it: a voice service, its provider's where it names one, an MCP server, or an app. */
+export const needLabel = (need: PlaybookNeed, t: (text: string, values?: Record<string, string | number>) => string) =>
+  need.kind === 'voice' ? (need.provider ? t('the voice service “{0}”', { 0: need.provider }) : t('a voice service')) : need.kind === 'mcp' && need.id ? t('the MCP server “{0}”', { 0: need.id }) : need.id ?? t('an MCP server');
 
 const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
@@ -280,7 +286,9 @@ function PlaybookMd({ texts, inLibrary, disabled, onWrite, onDecide }: {
             <div className="playbook-tab-head">
               <p className="note">
                 {comparing
-                  ? t("Its changes since the playbook's last version.")
+                  ? texts.against !== undefined
+                    ? t('Its changes since version {0}.', { 0: texts.against })
+                    : t("Its changes since the playbook's last version.")
                   : inLibrary
                     ? t('Every agent follows it. You, or an agent in a film, may change it.')
                     : t('Your changes go to your copy in My playbooks, made when a film first starts from this playbook.')}
@@ -388,7 +396,7 @@ function PlaybookMd({ texts, inLibrary, disabled, onWrite, onDecide }: {
 
 type Tab = 'method' | 'films' | 'versions' | 'files';
 
-export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, onOpenFilm, onShare, onUpdate, onChanged }: {
+export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, onOpenFilm, onUpdate, onChanged }: {
   playbook: PlaybookEntry;
   /** The films in the library made from it, most recently opened first. */
   films: LibraryProject[];
@@ -399,7 +407,6 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
   /** A new film from it: one of My playbooks, or a built-in or catalog one used for the first time. */
   onUse(): void;
   onOpenFilm(path: string): void;
-  onShare(): void;
   onUpdate(): void;
   /** It was written (its texts, its cover, a film carried back): what lists it is read again. */
   onChanged(): void;
@@ -417,9 +424,12 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
   const [at, setAt] = useState(0);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
+  /** The kept version the Method tab compares with; its last until the person picks another. */
+  const [against, setAgainst] = useState<number | undefined>(undefined);
+  const [sharing, setSharing] = useState(false);
 
-  const read = () => (source ? window.studio.playbookTexts(source).then(setTexts, (e) => setProblem(reason(e))) : Promise.resolve());
-  useEffect(() => void read(), [playbook.place, playbook.folder, playbook.version]);
+  const read = () => (source ? window.studio.playbookTexts(source, against).then(setTexts, (e) => setProblem(reason(e))) : Promise.resolve());
+  useEffect(() => void read(), [playbook.place, playbook.folder, playbook.version, against]);
   useEffect(() => {
     if (!source) return;
     let current = true;
@@ -432,7 +442,7 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
     return () => {
       current = false;
     };
-  }, [playbook.place, playbook.folder, playbook.version, playbook.updated]);
+  }, [playbook.place, playbook.folder, playbook.version, playbook.updated, playbook.example]);
 
   const act = async (work: () => Promise<unknown>) => {
     setBusy(true);
@@ -450,13 +460,30 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
       if (await window.studio.setPlaybookCover(playbook.folder, from)) onChanged();
     });
   const writeChapter = async (heading: string, text: string) => {
-    setTexts(await window.studio.writePlaybookMdChapter(playbook.folder, heading, text));
+    await window.studio.writePlaybookMdChapter(playbook.folder, heading, text);
+    await read();
     onChanged();
   };
   const decide = async (lesson: string, decision: { dismiss: true } | { rule: string; to: string }) => {
-    setTexts(await window.studio.decideLesson(playbook.folder, lesson, decision));
+    await window.studio.decideLesson(playbook.folder, lesson, decision);
+    await read();
     onChanged();
   };
+  const setExampleFilm = (path: string) =>
+    act(async () => {
+      await window.studio.setPlaybookExample(playbook.folder, path);
+      onChanged();
+    });
+  const goBack = (version: number) =>
+    act(async () => {
+      if (!(await window.studio.revertPlaybook(playbook.folder, version))) return;
+      setAgainst(undefined);
+      await read();
+      onChanged();
+    });
+  // The kept versions to go back to, each once, on the newest line of its history.
+  const kept = new Set(texts?.versions ?? []);
+  const offered = new Set<number>();
 
   const tabs: { id: Tab; label: string; count?: number }[] = source
     ? [
@@ -492,11 +519,7 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
               <p className="note playbook-poster-note">{t('Download it into My playbooks to play its example.')}</p>
             </div>
           )}
-          {example?.film && (
-            <p className="note">
-              {t('The example is the film “{0}”: this playbook leaves {1} to each film.', { 0: example.film, 1: folders(example.unmet) })}
-            </p>
-          )}
+          {example?.film && <p className="note">{t('The example is the film “{0}”, made from this playbook.', { 0: example.film })}</p>}
           {!example?.film && example && example.unmet.length > 0 && (
             <p className="note">{t('This playbook leaves {0} to each film: its example plays without them.', { 0: folders(example.unmet) })}</p>
           )}
@@ -544,7 +567,7 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
               <ArrowRight size={16} />
             </button>
             {mine && (
-              <button className="quiet" disabled={disabled || !playbook.coverImage} onClick={onShare}>
+              <button className="quiet" disabled={disabled || !playbook.coverImage} onClick={() => setSharing(true)}>
                 {t('Share…')}
               </button>
             )}
@@ -579,6 +602,16 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
             ))}
           </div>
           <section className="playbook-tab" role="tabpanel">
+            {tab === 'method' && texts && mine && (texts.versions?.length ?? 0) > 0 && (
+              <label className="playbook-against note">
+                {t('Compare with version')}{' '}
+                <select value={texts.against ?? ''} onChange={(event) => setAgainst(Number(event.target.value))}>
+                  {[...(texts.versions ?? [])].reverse().map((version) => (
+                    <option key={version} value={version}>{`v${version}`}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             {tab === 'method' && texts && (
               <PlaybookMd key={`${playbook.place}-${playbook.folder}`} texts={texts} inLibrary={mine} disabled={disabled} onWrite={writeChapter} onDecide={decide} />
             )}
@@ -597,6 +630,13 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
                           </span>
                         </div>
                         <div className="playbook-film-actions">
+                          {playbook.example === film.path ? (
+                            <span className="note">{t('The example')}</span>
+                          ) : (
+                            <button className="quiet" disabled={disabled || busy} onClick={() => void setExampleFilm(film.path)}>
+                              {t('Set as the example')}
+                            </button>
+                          )}
                           <button className="quiet" disabled={disabled || busy || !film.cover} onClick={() => void setCover({ film: film.path })}>
                             {t('Use its cover')}
                           </button>
@@ -615,16 +655,25 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
             )}
             {tab === 'versions' && (
               <ol className="playbook-history">
-                {[...playbook.history].reverse().map((entry, index) => (
-                  <li key={index}>
-                    <span className="mono">{`v${entry.version}`}</span>
-                    <span className="note">{entry.date}</span>
-                    <span>
-                      {entry.note}
-                      {entry.project ? <span className="note"> · {entry.project}</span> : null}
-                    </span>
-                  </li>
-                ))}
+                {[...playbook.history].reverse().map((entry, index) => {
+                  const back = kept.has(entry.version) && !offered.has(entry.version);
+                  if (back) offered.add(entry.version);
+                  return (
+                    <li key={index}>
+                      <span className="mono">{`v${entry.version}`}</span>
+                      <span className="note">{entry.date}</span>
+                      <span>
+                        {entry.note}
+                        {entry.project ? <span className="note"> · {entry.project}</span> : null}
+                      </span>
+                      {back && (
+                        <button className="quiet" disabled={disabled || busy} onClick={() => void goBack(entry.version)}>
+                          {t('Go back to this')}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ol>
             )}
             {tab === 'files' && (
@@ -647,7 +696,14 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
                 {playbook.needs.length > 0 && (
                   <>
                     <h3>{t('Needs')}</h3>
-                    <p className="note">{playbook.needs.join(', ')}</p>
+                    <ul className="playbook-files">
+                      {playbook.needs.map((need) => (
+                        <li key={`${need.kind}-${need.provider ?? ''}-${need.id ?? ''}`}>
+                          <span>{needLabel(need, t)}</span>
+                          {need.why && <span className="note">{need.why}</span>}
+                        </li>
+                      ))}
+                    </ul>
                   </>
                 )}
               </>
@@ -655,6 +711,80 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
           </section>
         </>
       )}
+      {sharing && <ShareDialog folder={playbook.folder} name={name} onClose={() => setSharing(false)} />}
     </div>
+  );
+}
+
+/**
+ * Sharing one of My playbooks: whether its House rules and lessons, the person's own, go with it (neither unless they
+ * tick it), and the media its files lack, filled from the film its example plays where that film has them.
+ */
+function ShareDialog({ folder, name, onClose }: { folder: string; name: string; onClose(): void }) {
+  const { t } = usePreferences();
+  const [info, setInfo] = useState<ShareInfo | null>(null);
+  const [rules, setRules] = useState(false);
+  const [lessons, setLessons] = useState(false);
+  const [fill, setFill] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  useEffect(() => {
+    window.studio.shareInfo(folder).then(setInfo, (e) => setProblem(reason(e)));
+  }, [folder]);
+  const share = async () => {
+    setBusy(true);
+    setProblem('');
+    try {
+      if (await window.studio.sharePlaybook(folder, { rules, lessons, fill: !!info?.fill && fill })) onClose();
+    } catch (e) {
+      setProblem(reason(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog label={t('Share the playbook')} onClose={onClose}>
+      <div className="panel-head">
+        <h2>{t('Share “{0}”', { 0: name })}</h2>
+        <button className="icon-button" aria-label={t('Close')} onClick={onClose}>
+          <X size={16} />
+        </button>
+      </div>
+      <p className="note">{t('A playbook file carries its method, its cover and its files. Your rules and lessons stay here unless you include them.')}</p>
+      {info && (
+        <div className="share-choices">
+          <label>
+            <input type="checkbox" checked={rules} disabled={!info.rules} onChange={(event) => setRules(event.target.checked)} />
+            {t('Include my house rules ({0})', { 0: info.rules })}
+          </label>
+          <label>
+            <input type="checkbox" checked={lessons} disabled={!info.lessons} onChange={(event) => setLessons(event.target.checked)} />
+            {t('Include my lessons ({0})', { 0: info.lessons })}
+          </label>
+          {info.missing.length > 0 &&
+            (info.fill ? (
+              <label>
+                <input type="checkbox" checked={fill} onChange={(event) => setFill(event.target.checked)} />
+                {t('Put the media its files name into it, from the film “{0}”: {1}', { 0: info.fill, 1: folders(info.missing) })}
+              </label>
+            ) : (
+              <p className="note">{t('Its files name media they do not keep: {0}', { 0: folders(info.missing) })}</p>
+            ))}
+        </div>
+      )}
+      {problem && (
+        <p className="callout" role="alert">
+          <SystemMessage text={problem} error />
+        </p>
+      )}
+      <div className="dialog-actions">
+        <button className="button" onClick={onClose}>
+          {t('Cancel')}
+        </button>
+        <button className="button primary" disabled={!info || busy} onClick={() => void share()}>
+          {t('Choose where to save')}
+        </button>
+      </div>
+    </Dialog>
   );
 }

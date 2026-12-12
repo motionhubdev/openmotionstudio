@@ -29,6 +29,9 @@ import {
   applyEvent,
   ofPicture,
   REFERENCE_EXTENSIONS,
+  type PlaybookStatus,
+  type ShareChoice,
+  type ShareInfo,
 } from '../shared/api';
 import type { FilmInfo } from '../shared/preview';
 import { type AppServer, type Place, CodexAdapter, codexModels, signInCodex, signedIn, startCodex } from './agent/codex';
@@ -66,7 +69,7 @@ import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset 
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { confirmReminder } from './film/reminders';
-import { type EarlierFilm, builtinFolder, completeFilm, decidePlaybookLesson, earlierFilms, exampleSource, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, writePlaybookChapter, writePlaybookCover, OMP_EXTENSION, OMP_MOST, builtinPlaybooks, installPlaybook, listPlaybooks, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, draftFor, formChanges, takeForm, playbookLibrary, playbookSource, playbookTexts, tooNew, updateFromBuiltin, coverFromFilm, playbookStatus, playbookWriters, undoPlaybookRule } from './playbooks';
+import { type EarlierFilm, builtinFolder, decidePlaybookLesson, editFilmRule, filmChecklist, revertPlaybook, setPlaybookExample, sharing, writeChecklist, earlierFilms, exampleSource, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, writePlaybookChapter, writePlaybookCover, OMP_EXTENSION, OMP_MOST, builtinPlaybooks, installPlaybook, listPlaybooks, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, draftFor, formChanges, takeForm, playbookLibrary, playbookSource, playbookTexts, tooNew, updateFromBuiltin, coverFromFilm, playbookStatus, playbookWriters, undoPlaybookRule } from './playbooks';
 import { catalogListing, downloadPlaybook, knownCatalog, playbookCatalog } from './playbook-catalog';
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
@@ -506,7 +509,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   /** The folder whose film the preview scheme serves, while one is open. */
   const previewSource = (): string | null => (open?.project.film ? open.project.path : null);
 
-  // Home's playbook example (ADR 0049): a playbook's own film, or a film made from it, built into a folder of the
+  // Home's playbook example (ADR 0055): the film exampleSource picks, a film made from it or its own files, built into a folder of the
   // Studio's own in the system's temp (a playbook is never written to build it) and served on Home's oms-preview: scheme.
   let example: { dir: string; output: string; key: number; folder?: string } | null = null;
   let examples = 0;
@@ -1076,10 +1079,33 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     return [{ kind: 'notice', text: parts.join('\n\n'), error: false }];
   }
 
+  /**
+   * The open film's playbook as its Playbook tab shows it: playbookStatus, with what it needs met or missing here, the
+   * other films made from it, and the rules this film added, lit (the approved `add_rule` cards in its conversation).
+   */
+  async function filmPlaybookTab(state: NonNullable<typeof open>): Promise<PlaybookStatus | null> {
+    const dir = state.project.path;
+    const status = await playbookStatus(dir);
+    if (!status) return null;
+    const { playbook } = status;
+    const missing = await missingNeeds(playbook.needs).catch(() => null);
+    const films = status.mine ? await playbookFilms(dir, playbook.folder).catch(() => []) : [];
+    const added = new Set(
+      (await agentOf(state)).items.flatMap((item) => (item.kind === 'approval' && item.answer === 'once' && item.approval.undo?.folder === playbook.folder ? [item.approval.undo.rule.trim()] : [])),
+    );
+    return {
+      ...status,
+      rules: status.rules.map(({ text }) => ({ text, lit: added.has(text) })),
+      needs: playbook.needs.map((need) => ({ need, met: need.kind === 'app' || !missing ? null : !missing.includes(need) })),
+      films: films.map(({ name, settled }) => ({ name, settled })),
+    };
+  }
+
   function studioTools(state: NonNullable<typeof open>, took: (taken: (path: string) => boolean) => Promise<void> = async () => {}): ToolContext {
     const dir = state.project.path;
     return {
       dir,
+      checklist: (items) => writeChecklist(dir, items),
       build: async () => {
         if (open !== state || !state.watcher) throw new Error('The project was closed.');
         await state.watcher.rebuild();
@@ -1482,7 +1508,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     });
 
     handle(CHANNELS.playbooks, () => playbookEntries());
-    handle(CHANNELS.playbookStatus, () => playbookStatus(requireOpen().project.path));
+    handle(CHANNELS.playbookStatus, () => filmPlaybookTab(requireOpen()));
+    handle(CHANNELS.editPlaybookRule, async (_event, was: unknown, now: unknown) => {
+      const state = requireOpen();
+      await editFilmRule(state.project.path, was, now);
+      return filmPlaybookTab(state);
+    });
+    handle(CHANNELS.filmChecklist, () => filmChecklist(requireOpen().project.path));
     handle(CHANNELS.savePlaybookDraft, async (_event, id: unknown, draft: unknown, stay: unknown) => {
       const state = requireOpen();
       // The film as it is once the agent's turn has ended, not halfway through one.
@@ -1561,9 +1593,22 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if ((await stat(file)).size > OMP_MOST) throw new Error(`The playbook file is larger than ${OMP_MOST / 1024 / 1024} MB.`);
       return installPlaybook(await readFile(file), 'mine', playbookLibrary(), app.getVersion());
     });
-    handle(CHANNELS.sharePlaybook, async (event, folder: unknown) => {
+    handle(CHANNELS.shareInfo, async (_event, folder: unknown) => {
       const source = playbookSource({ folder });
       if (!('folder' in source)) throw new Error('Choose one of My playbooks.');
+      const films = await filmsFrom(source.folder);
+      const found = await sharing(join(playbookLibrary(), source.folder), films.map((p) => p.path));
+      const fill = found.fill ? films.find((p) => p.path === found.fill)?.name : undefined;
+      return { rules: found.rules, lessons: found.lessons, missing: found.missing, ...(fill ? { fill } : {}) } satisfies ShareInfo;
+    });
+    handle(CHANNELS.sharePlaybook, async (event, folder: unknown, raw: unknown) => {
+      const source = playbookSource({ folder });
+      if (!('folder' in source)) throw new Error('Choose one of My playbooks.');
+      const choice = (raw && typeof raw === 'object' ? raw : {}) as Partial<ShareChoice>;
+      const at = join(playbookLibrary(), source.folder);
+      // The film to fill from is found again here, not taken from the renderer.
+      const fill = choice.fill === true ? (await sharing(at, (await filmsFrom(source.folder)).map((p) => p.path))).fill : undefined;
+      if (choice.fill === true && !fill) throw new Error('No film made from this playbook has the media its files miss any more.');
       const tr = await studioTranslator();
       const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
       const result = await askWhereToSave(window, {
@@ -1572,14 +1617,41 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         filters: [{ name: tr('Playbook file'), extensions: [OMP_EXTENSION.slice(1)] }],
       });
       if (result.canceled || !result.filePath) return null;
-      const bytes = await packPlaybook(join(playbookLibrary(), source.folder));
+      const bytes = await packPlaybook(at, { rules: choice.rules === true, lessons: choice.lessons === true }, fill);
       const partial = `${result.filePath}.partial`;
       await writeFile(partial, bytes);
       await rename(partial, result.filePath);
       return result.filePath;
     });
 
-    handle(CHANNELS.playbookTexts, (_event, source: unknown) => playbookTexts(playbookSource(source)));
+    handle(CHANNELS.playbookTexts, (_event, source: unknown, against: unknown) => playbookTexts(playbookSource(source), undefined, typeof against === 'number' ? against : undefined));
+    handle(CHANNELS.setPlaybookExample, async (_event, folder: unknown, film: unknown) => {
+      const source = playbookSource({ folder });
+      if (!('folder' in source)) throw new Error('Choose one of My playbooks.');
+      const path = await libraryFilm(film);
+      if (!(await filmsFrom(source.folder)).some((p) => p.path === path)) throw new Error('That film was not made from this playbook.');
+      return setPlaybookExample(source.folder, path);
+    });
+    // Going back replaces the playbook's chapters and maybe its files: the person says yes on a native box first.
+    handle(CHANNELS.revertPlaybook, async (event, folder: unknown, version: unknown) => {
+      const source = playbookSource({ folder });
+      if (!('folder' in source)) throw new Error('Choose one of My playbooks.');
+      if (typeof version !== 'number') throw new Error('Choose a version the playbook keeps.');
+      const tr = await studioTranslator();
+      const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
+      const ask: Electron.MessageBoxOptions = {
+        type: 'question',
+        title: tr('Go back to version {0}', { 0: version }),
+        message: tr('Take the playbook back to version {0}?', { 0: version }),
+        detail: tr('Its chapters, needs and files become that version’s, and every film made from it follows them from its next turn. Its lessons stay, and the version it has now is kept, to come back to.'),
+        buttons: [tr('Cancel'), tr('Go back')],
+        defaultId: 0,
+        cancelId: 0,
+      };
+      const answer = window ? await dialog.showMessageBox(window, ask) : await dialog.showMessageBox(ask);
+      if (answer.response !== 1) return null;
+      return revertPlaybook(source.folder, version);
+    });
     handle(CHANNELS.writePlaybookMdChapter, (_event, folder: unknown, heading: unknown, text: unknown) => writePlaybookChapter(playbookSource({ folder }), heading, text));
     handle(CHANNELS.decideLesson, (_event, folder: unknown, lesson: unknown, decision: unknown) => decidePlaybookLesson(playbookSource({ folder }), lesson, decision));
     handle(CHANNELS.playbookCatalog, () => catalogEntries());
@@ -1625,20 +1697,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         await cp(chosen.dir, copy, { recursive: true });
         chosen = { ...chosen, dir: copy };
       }
-      let output = join(root, String(key));
-      let build = await buildFilmOnce(chosen.dir, output);
-      // A playbook whose own film does not build shows the newest film made from it that has all its media, if any.
-      const fallback = !build.ok && !chosen.film ? await completeFilm(films.map((p) => p.path)) : undefined;
-      if (fallback) {
-        chosen = { ...chosen, dir: fallback, film: fallback };
-        output = join(root, `${key}-film`);
-        build = await buildFilmOnce(chosen.dir, output);
-      }
+      const output = join(root, String(key));
+      const build = await buildFilmOnce(chosen.dir, output);
       // Only the newest asking is served; the builds before it go.
       if (key === examples) {
         const before = example;
         example = { dir: chosen.dir, output, key, ...('folder' in source ? { folder: source.folder } : {}) };
-        if (before) for (const name of [String(before.key), `${before.key}-files`, `${before.key}-film`]) await rm(join(root, name), { recursive: true, force: true });
+        if (before) for (const name of [String(before.key), `${before.key}-files`]) await rm(join(root, name), { recursive: true, force: true });
       }
       const name = chosen.film ? films.find((p) => p.path === chosen.film)?.name : undefined;
       return { build, key, ...(name ? { film: name } : {}), unmet: chosen.unmet };

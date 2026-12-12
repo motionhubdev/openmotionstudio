@@ -831,6 +831,11 @@ export interface Playbook {
   history: { version: number; date: string; project: string; note: string }[];
   /** What the playbook leaves to each episode, by path: its own footage. */
   leave: string[];
+  /**
+   * For one in My playbooks: the film the person set as its example (`Set as the example`), by its folder on this
+   * computer; the newest whole film made from it where there is none. Never packed.
+   */
+  example?: string;
 }
 
 /**
@@ -901,14 +906,55 @@ export interface PlaybookTexts {
   lessons: PlaybookMdLesson[];
   /** What it gives each new film: its files/, by path, with their sizes in bytes. */
   files: { path: string; bytes: number }[];
+  /** For one in My playbooks: the versions it keeps, oldest first, and the one each chapter's `previous` is of. */
+  versions?: number[];
+  against?: number;
+}
+
+/** What sharing one of My playbooks would leave out or take in, for the person to choose before it is packed. */
+export interface ShareInfo {
+  /** Its House rules and lessons, the person's, which a shared playbook carries only when they say so. */
+  rules: number;
+  lessons: number;
+  /** The media its files name that they do not keep: a shared playbook has no films to play its example from. */
+  missing: string[];
+  /** The film those can be filled from, by its name: the one its example plays, where it has them all. */
+  fill?: string;
+}
+
+/** What the person chose to share with a playbook. */
+export interface ShareChoice {
+  rules: boolean;
+  lessons: boolean;
+  /** Fill the media its files miss from its example film. */
+  fill: boolean;
 }
 
 /** Where a playbook's new cover comes from: its example's frame at `at` seconds, a film's cover, or a picture the person picks. */
 export type CoverSource = { at: number } | { film: string } | 'file';
 
-/** The open project's playbook, as it is now. */
+/** The open project's playbook, as it is now, for its Playbook tab. */
 export interface PlaybookStatus {
   playbook: Playbook;
+  /** Whether it is in My playbooks, where its rules are the person's to change; else a built-in one no film has taught yet. */
+  mine: boolean;
+  /** Its House rules, one line each, lit where this film added it (an approved `add_rule`). */
+  rules: { text: string; lit: boolean }[];
+  /** What it needs, each met or missing on this computer; null for an app, which the Studio does not look for. */
+  needs: { need: PlaybookNeed; met: boolean | null }[];
+  /** The other films made from it in the library, the newest first, with what each settled. */
+  films: { name: string; settled: string }[];
+  /** Its lessons the person has not decided on yet. */
+  lessons: number;
+  /** This film's film.md, which its agent keeps. */
+  filmMd: string;
+}
+
+/** An item of a film's playbook's Checklist, with the agent's last check where it made one (`checklist`). */
+export interface ChecklistItem {
+  item: string;
+  ok?: boolean;
+  note?: string;
 }
 
 /**
@@ -1118,13 +1164,23 @@ export interface StudioApi {
   coverPlaybook(): Promise<Playbook>;
   /** Imports a playbook file (.omp) the person picks into My playbooks, after warning them what a playbook can do. */
   importPlaybook(): Promise<Playbook | null>;
-  /** Packs one of My playbooks into a playbook file (.omp) where the person chooses; its path, or null if they did not. */
-  sharePlaybook(folder: string): Promise<string | null>;
-  /** A playbook's PLAYBOOK.md (PLAYBOOK.md) and files. */
-  playbookTexts(source: PlaybookSource): Promise<PlaybookTexts>;
+  /** What sharing one of My playbooks would leave out or take in, for the person to choose (ShareInfo). */
+  shareInfo(folder: string): Promise<ShareInfo>;
+  /** Packs one of My playbooks into a playbook file (.omp) where the person chooses, as they chose; its path, or null if they did not. */
+  sharePlaybook(folder: string, choice: ShareChoice): Promise<string | null>;
+  /** A playbook's PLAYBOOK.md and files; one of My playbooks compared with kept version `against`, else its last. */
+  playbookTexts(source: PlaybookSource, against?: number): Promise<PlaybookTexts>;
+  /** Sets one of its films, by its path, as the example of one of My playbooks. */
+  setPlaybookExample(folder: string, film: string): Promise<Playbook>;
+  /** Takes one of My playbooks back to a version it keeps, once the person says yes; null where they do not. */
+  revertPlaybook(folder: string, version: number): Promise<Playbook | null>;
+  /** Adds, changes (`was` and `now`) or removes (`now` null) a House rule of the open film's playbook. */
+  editPlaybookRule(was: string | null, now: string | null): Promise<PlaybookStatus | null>;
+  /** The open film's playbook's Checklist, with the agent's last check of each item. */
+  filmChecklist(): Promise<ChecklistItem[]>;
   /**
-   * Builds a playbook's example to play on Home's preview scheme: its own film, or the newest complete film made from
-   * it where it leaves media to each film (exampleSource). Home only.
+   * Builds a playbook's example to play on Home's preview scheme: the film set as its example, else the newest whole
+   * film made from it, else its own files (exampleSource). Home only.
    */
   playbookExample(source: PlaybookSource): Promise<PlaybookExample>;
   /** Sets the cover of one of My playbooks; null when the person did not pick a picture. Home only. */
@@ -1388,6 +1444,11 @@ export const CHANNELS = {
   downloadPlaybook: 'playbooks:download',
   updatePlaybookFrom: 'playbooks:update-from',
   playbookExample: 'playbooks:example',
+  shareInfo: 'playbooks:share-info',
+  setPlaybookExample: 'playbooks:set-example',
+  revertPlaybook: 'playbooks:revert',
+  editPlaybookRule: 'playbooks:edit-rule',
+  filmChecklist: 'playbooks:checklist',
   setPlaybookCover: 'playbooks:set-cover',
   undoRule: 'playbooks:undo-rule',
   projectAssets: 'assets:list',
