@@ -9,6 +9,11 @@ scene of its own, last first, then the winner and the whole board. It suits any 
 - Values from a source named on screen, in the source's own units.
 - Each item's line one short sentence that says why it is where it is.
 
+## Inputs
+
+- The items, their values, their source and its date: the `RANKING` block at the top of `film.tsx`.
+- Each item's line, one short sentence the person agrees with.
+
 ## Structure
 
 Each scene's length is in `TIME`.

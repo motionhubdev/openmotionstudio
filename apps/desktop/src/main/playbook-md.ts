@@ -1,7 +1,7 @@
-// A playbook's PLAYBOOK.md (ADR 0050): PLAYBOOK.md, in chapters under fixed English `## ` headings, any of which the person
-// or an agent may change, and the lessons the films learned under `## Lessons`, each with a state. A playbook keeps the
-// playbook as it was at its last version beside it, to show what changed since. Everything here is text in, text out, but
-// `playbookIn`, which reads a folder's playbook and builds one from the files it replaces.
+// A playbook's PLAYBOOK.md (ADR 0050, 0052): chapters under fixed English `## ` headings, any of which the person or an
+// agent may change, and the lessons the films learned under `## Lessons`, each with a state. A playbook keeps its
+// PLAYBOOK.md as it was at its last version beside it, to show what changed since. Everything here is text in, text out,
+// but `playbookMdIn`, which reads a folder's PLAYBOOK.md and builds one from the files it replaced.
 
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -14,13 +14,15 @@ export const SERIES_MD = 'SERIES.md';
 export const LESSONS_MD = 'LESSONS.md';
 
 export const BRIEF = 'Brief';
+/** What each film brings of its own (its data, footage, script or voice), and where it goes. */
+export const INPUTS = 'Inputs';
 export const STRUCTURE = 'Structure';
 export const CRAFT = 'Craft';
 export const CHECKLIST = 'Checklist';
 export const HOUSE_RULES = 'House rules';
 export const LESSONS = 'Lessons';
 /** The chapters a playbook always has, in their order: any other sits after Craft, and Lessons is last. */
-export const CHAPTERS = [BRIEF, STRUCTURE, CRAFT, CHECKLIST, HOUSE_RULES];
+export const CHAPTERS = [BRIEF, INPUTS, STRUCTURE, CRAFT, CHECKLIST, HOUSE_RULES];
 
 /**
  * How much of a playbook an agent is given at every turn (about 1,500 tokens, as each turn carries it), and the most of
@@ -57,7 +59,7 @@ const named = (heading: string) => [...CHAPTERS, LESSONS].find((name) => same(na
 /** Where a chapter goes when it is written into a playbook that lacks it: after Craft for one of its own. */
 const rank = (heading: string) => {
   const at = CHAPTERS.indexOf(named(heading));
-  return at < 0 ? 2.5 : at;
+  return at < 0 ? CHAPTERS.indexOf(CRAFT) + 0.5 : at;
 };
 const trimmed = (lines: string[]) => lines.join('\n').replace(/^\s*\n/, '').trimEnd();
 

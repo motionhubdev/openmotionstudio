@@ -9,6 +9,11 @@ teaser, a loop, a reel or a title for a track of up to about thirty seconds.
 - One track, its licence kept beside it.
 - A viewer could tell the beat with the sound off.
 
+## Inputs
+
+- The track, in `media/` with its licence beside it, and its tempo; else the sample's.
+- The words, if any, one short line a part.
+
 ## Structure
 
 Five parts of two bars each (`PARTS`), at 120 beats a minute:

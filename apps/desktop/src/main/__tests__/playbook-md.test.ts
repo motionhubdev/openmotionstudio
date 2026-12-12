@@ -99,7 +99,7 @@ describe('a playbook', () => {
     const text = '# T\n\n## Craft\n\nx\n\n## Motion\n\ny\n\n## Lessons\n\n### 2026-12-03 — z\n\nSuggested rule: Do z.\n';
     const page = playbookMdPage(text, null);
     expect(page.title).toBe('T');
-    expect(page.chapters.map((c) => c.heading)).toEqual(['Brief', 'Structure', 'Craft', 'Motion', 'Checklist', 'House rules']);
+    expect(page.chapters.map((c) => c.heading)).toEqual(['Brief', 'Inputs', 'Structure', 'Craft', 'Motion', 'Checklist', 'House rules']);
     expect(page.chapters.every((c) => !('previous' in c))).toBe(true);
     expect(page.lessons[0]).toMatchObject({ status: 'new', suggested: 'Do z.', given: true, changed: false });
     // Against the last version: each chapter's text then, one it dropped still listed, and the lessons added since.

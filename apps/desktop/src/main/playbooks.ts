@@ -8,6 +8,7 @@
 // person's approval) writes its playbook's chapters, adds its new lessons and writes the files named. A built-in playbook
 // is copied into My playbooks when a film starts from it.
 
+import { randomUUID } from 'node:crypto';
 import { cp, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, normalize, posix, relative, sep } from 'node:path';
@@ -16,7 +17,7 @@ import { PLAYBOOK_MD, LESSONS_MD, SERIES_MD, carriedBack, changedChapters, decid
 import { mediaImports, missingMedia } from './film/series';
 import { type PackedKind, packedFiles, tarOf, unpackedFiles } from './oms-file';
 import { COVER, STATE_DIR, createInWorkspace, originFile, projectAt, projectPlaybook, requireEmpty } from './project';
-import type { LessonDecision, Project, ProjectOrigin, Playbook, PlaybookFrom, PlaybookOrigin, PlaybookSource, PlaybookStatus, PlaybookTexts } from '../shared/api';
+import type { LessonDecision, Project, ProjectOrigin, Playbook, PlaybookFrom, PlaybookNeed, PlaybookOrigin, PlaybookSource, PlaybookStatus, PlaybookTexts } from '../shared/api';
 
 export { PLAYBOOK_MD, projectPlaybook };
 /** A media file larger than this is an episode's own footage, not the playbook's: a playbook leaves it out. */
@@ -50,7 +51,39 @@ export function playbookSlug(name: string): string {
   return slug;
 }
 
+/** A folder name from `name`, or `playbook` for a name with no letter or digit in it. */
+const slugOr = (name: string): string => {
+  try {
+    return playbookSlug(name);
+  } catch {
+    return 'playbook';
+  }
+};
+
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value : undefined);
+
+const NEED_KINDS: PlaybookNeed['kind'][] = ['voice', 'mcp', 'app'];
+const NEED_NAME = /^[A-Za-z0-9][A-Za-z0-9._@/:-]{0,99}$/;
+
+/**
+ * A playbook's `needs` as read from a playbook.json or the catalog: at most 20, each of a known kind, `provider` and
+ * `id` short names, `why` at most 300 characters; any other field (a key, an account) is dropped, and an entry that
+ * is none of these is left out.
+ */
+export function playbookNeeds(raw: unknown): PlaybookNeed[] {
+  if (!Array.isArray(raw)) return [];
+  const needs: PlaybookNeed[] = [];
+  for (const value of raw) {
+    const need = value as Record<string, unknown> | null;
+    if (!need || typeof need !== 'object' || !NEED_KINDS.includes(need.kind as never)) continue;
+    const name = (field: unknown) => (typeof field === 'string' && NEED_NAME.test(field) ? field : undefined);
+    if ((need.provider !== undefined && !name(need.provider)) || (need.id !== undefined && !name(need.id))) continue;
+    const why = typeof need.why === 'string' ? need.why.trim().slice(0, 300) : '';
+    needs.push({ kind: need.kind as PlaybookNeed['kind'], ...(name(need.provider) ? { provider: name(need.provider) } : {}), ...(name(need.id) ? { id: name(need.id) } : {}), why });
+    if (needs.length === 20) break;
+  }
+  return needs;
+}
 
 /** A playbook.json as read: one with no origin is the person's own, as a folder moved by hand from 0046's library is. */
 export function playbookFrom(raw: Record<string, unknown>, folder: string, place: Playbook['place']): Playbook {
@@ -68,7 +101,7 @@ export function playbookFrom(raw: Record<string, unknown>, folder: string, place
     ...(text(raw.summary_zh) ? { summary_zh: text(raw.summary_zh) } : {}),
     version,
     ...(text(raw.minStudio) ? { minStudio: text(raw.minStudio) } : {}),
-    needs: Array.isArray(raw.needs) ? raw.needs.filter((need): need is string => typeof need === 'string') : [],
+    needs: playbookNeeds(raw.needs),
     ...(typeof raw.seconds === 'number' ? { seconds: raw.seconds } : {}),
     ...(raw.cover === COVER ? { cover: COVER } : {}),
     ...(raw.coverChosen === true ? { coverChosen: true as const } : {}),
@@ -290,6 +323,10 @@ const playbookMdScaffold = (name: string): string => `# ${name}
 
 <!-- Who every film is for, its length and frame, its tone, and what each must have. -->
 
+## Inputs
+
+<!-- What each film brings of its own (its data, footage, script or voice), and where in the project it goes. -->
+
 ## Structure
 
 <!-- The scenes in order, and what each does. -->
@@ -345,15 +382,16 @@ export async function savePlaybook(
     await writePlaybookMd(partial, playbookMd);
     // Its cover is the still the Studio keeps of the project's film.
     await cp(join(dir, STATE_DIR, COVER), join(partial, COVER));
+    const id = randomUUID();
     const playbook: Playbook = {
       place: 'mine',
       folder: slug,
-      id: slug,
+      id,
       name,
       summary,
       version: 1,
       needs: [],
-      origin: { from: 'mine', id: slug, version: 1 },
+      origin: { from: 'mine', id, version: 1 },
       updated: today(),
       history: [{ version: 1, date: today(), project: projectName(dir), note: 'Saved as a playbook.' }],
       leave,
@@ -364,7 +402,7 @@ export async function savePlaybook(
     await rename(partial, join(library, slug));
     // The project now has the playbook's PLAYBOOK.md, and counts as made from it.
     if (!(await exists(join(dir, PLAYBOOK_MD)))) await writePlaybookMd(dir, playbookMd);
-    await markOrigin(dir, { from: 'mine', id: slug, version: 1, folder: slug });
+    await markOrigin(dir, { from: 'mine', id, version: 1, folder: slug });
     return { playbook, left, unmet };
   } finally {
     await rm(partial, { recursive: true, force: true });
@@ -434,9 +472,10 @@ export async function settlePlaybook(dir: string, library = playbookLibrary()): 
     try {
       await cp(series, partial, { recursive: true });
       const playbook = await readPlaybook(partial, name, 'mine');
-      await writePlaybook(partial, { ...playbook, id: name, origin: { from: 'mine', id: name, version: playbook.version } });
+      const id = randomUUID();
+      await writePlaybook(partial, { ...playbook, id, origin: { from: 'mine', id, version: playbook.version } });
       await rename(partial, join(library, name));
-      await markOrigin(dir, { from: 'mine', id: name, version: origin.version, folder: name });
+      await markOrigin(dir, { from: 'mine', id, version: origin.version, folder: name });
       return { imported: playbook.name };
     } finally {
       await rm(partial, { recursive: true, force: true });
@@ -666,7 +705,9 @@ async function installFiles(files: Map<string, Buffer>, from: PlaybookFrom, libr
   if (studio && tooNew(incoming.minStudio, studio)) throw new Error(`“${incoming.name}” needs OpenMotionStudio ${incoming.minStudio} or later.`);
   const existing = from === 'mine' ? undefined : (await listPlaybooks(library)).find((t) => t.origin.from === from && t.origin.id === incoming.id);
   await mkdir(library, { recursive: true });
-  const name = existing?.folder ?? (await freeFolder(library, incoming.id));
+  // One of the person's own is new here, with an id of its own and a folder named for it.
+  const name = existing?.folder ?? (await freeFolder(library, from === 'mine' ? slugOr(incoming.name) : incoming.id));
+  const id = from === 'mine' ? randomUUID() : incoming.id;
   const partial = join(library, `.${name}-${process.pid}`);
   const old = join(library, `.${name}-${process.pid}-old`);
   await rm(partial, { recursive: true, force: true });
@@ -686,13 +727,13 @@ async function installFiles(files: Map<string, Buffer>, from: PlaybookFrom, libr
     if (existing) for (const old of [SERIES_MD, LESSONS_MD]) await cp(join(library, name, old), join(partial, old)).catch(() => undefined);
     // A cover the person chose for their copy stays over the maker's.
     const chosen = existing?.coverChosen && (await cp(join(library, name, COVER), join(partial, COVER)).then(() => true, () => false));
-    const origin: PlaybookOrigin = from === 'mine' ? { from, id: name, version: incoming.version } : { from, id: incoming.id, version: incoming.version };
+    const origin: PlaybookOrigin = { from, id, version: incoming.version };
     const note = existing ? `Updated to version ${incoming.version}.` : from === 'mine' ? 'Imported from a playbook file.' : `Downloaded from ${from === 'catalog' ? 'openmotion.studio' : 'the Studio'}.`;
     const playbook: Playbook = {
       ...incoming,
       ...(chosen ? { coverChosen: true as const } : {}),
       folder: name,
-      ...(from === 'mine' ? { id: name } : {}),
+      id,
       origin,
       updated: today(),
       history: [...(existing?.history ?? []), { version: incoming.version, date: today(), project: '', note }],

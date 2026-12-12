@@ -32,7 +32,7 @@ const entry = (bytes: Buffer, fields: Record<string, unknown> = {}) => ({
   sha256: digest(bytes),
   poster: '/playbooks/data-story.webp?v=1',
   preview: '/playbooks/data-story.mp4?v=1',
-  needs: ['voice'],
+  needs: [{ kind: 'voice', why: 'It is narrated.' }],
   ...fields,
 });
 
@@ -49,7 +49,7 @@ function site(index: unknown, files: Record<string, Buffer> = {}, calls: string[
 
 it('keeps only entries on the site under /playbooks/, within the size, with a digest', () => {
   const bytes = omp(1);
-  expect(catalogEntry(entry(bytes))).toMatchObject({ id: 'data-story', url: 'https://openmotion.studio/playbooks/data-story-1.omp', poster: 'https://openmotion.studio/playbooks/data-story.webp?v=1', needs: ['voice'] });
+  expect(catalogEntry(entry(bytes))).toMatchObject({ id: 'data-story', url: 'https://openmotion.studio/playbooks/data-story-1.omp', poster: 'https://openmotion.studio/playbooks/data-story.webp?v=1', needs: [{ kind: 'voice', why: 'It is narrated.' }] });
   for (const bad of [
     { url: 'https://elsewhere.example/x.omp' },
     { url: '/playbooks/../secret.omp' },

@@ -9,6 +9,11 @@ its speakers and how to come. It suits a meetup, a talk, a launch or a workshop.
 - Only the event's real details: nothing of the sample may reach the export.
 - Up to six programme items and six speakers.
 
+## Inputs
+
+- The event's details: the `EVENT` block at the top of `film.tsx`, replacing the sample's whole.
+- A speaker's or the venue's picture, if the person gives one, in `media/`.
+
 ## Structure
 
 `AT` holds each scene's start in seconds.

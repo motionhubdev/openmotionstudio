@@ -5,7 +5,8 @@
 How playbooks are built ([ADR 0047](../adr/0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md),
 [ADR 0048](../adr/0048-templates-travel-as-omt-from-openmotion-studios-catalog.md),
 [ADR 0049](../adr/0049-a-templates-example-is-its-own-film.md),
-[ADR 0050](../adr/0050-a-template-keeps-one-handbook-in-chapters.md)): where they live, the playbook,
+[ADR 0050](../adr/0050-a-template-keeps-one-handbook-in-chapters.md),
+[ADR 0052](../adr/0052-templates-become-playbooks-each-with-an-id-of-its-own.md)): where they live, the playbook,
 what an agent is given, how lessons go back, how a playbook's example plays, how a playbook travels as a `.omp`, and how openmotion.studio's catalog is
 read.
 
@@ -15,7 +16,7 @@ A built-in playbook, `apps/desktop/resources/playbooks/<id>/`, read only:
 
 ```
 playbook.json   { id, name, name_zh, summary, summary_zh, version, minStudio, needs, seconds, cover, leave }
-PLAYBOOK.md     its playbook: Brief, Structure, Craft, Checklist
+PLAYBOOK.md     its method: Brief, Inputs, Structure, Craft, Checklist
 cover.jpg       its cover, named by `cover` (a frame of its film, which `pnpm playbooks` takes)
 files/          film.tsx, parts/, media/ (a licence beside each face and track), as a project starts
 ```
@@ -51,10 +52,18 @@ their films' agents wrote, and their films' lessons; `PLAYBOOK.previous.md`, the
 for a first version); and, for a copy of a built-in or catalog playbook, `PLAYBOOK.maker.md`, its maker's text of the
 version it has. A `playbook.json` with no `origin` is the person's own.
 
+A playbook's `id` is a UUID for one of the person's own, made when it is saved, imported or taken in from an earlier
+series; a built-in or catalog playbook's is its maker's, lower case, digits and hyphens. The folder is named for the
+playbook's name (`playbookSlug`) and is only where it sits on this computer. `needs` (`playbookNeeds`) is at most 20
+`{ kind: 'voice' | 'mcp' | 'app', provider?, id?, why }`, any other field dropped; the playbooks page lists a voice
+service (of `provider`, where it names one) or an MCP server (by catalogue id or name) that is not set up as missing,
+and never looks for an app.
+
 ## The playbook (`main/playbook-md.ts`)
 
 `PLAYBOOK.md` sits at the root of a playbook's folder and of every project made from it. Its chapters are `## `
-headings with fixed English names, shown translated: **Brief** (作品要求), **Structure** (结构), **Craft** (制作技巧),
+headings with fixed English names, shown translated: **Brief** (作品要求), **Inputs** (每个视频的素材: what each
+film brings of its own and where it goes), **Structure** (结构), **Craft** (制作技巧),
 **Checklist** (检查清单), **House rules** (我的规则) and **Lessons** (经验记录), where each film's agent adds an entry
 `### YYYY-MM-DD — what was learned`, ending with `Suggested rule: …` where it should become a rule. A lesson is new
 until the person decides on the playbook's page: a line `Status: promoted to <chapter>` or `Status: dismissed` goes
@@ -62,13 +71,13 @@ under its heading, and a promoted one's rule is a bullet at the end of the chapt
 sits after Craft. No chapter has an owner: the person writes any of them on the page, and an agent in a film changes
 one where the person asks or the film shows it is wrong. A heading inside fenced code is not a chapter.
 
-`parsePlaybook` and `writtenPlaybook` read and write it, and the rest are what each step does with it:
-`playbookPage` (the page's chapters, each with its text at the last version, and its lessons, with which changed
+`parsePlaybookMd` and `writtenPlaybookMd` read and write it, and the rest are what each step does with it:
+`playbookMdPage` (the page's chapters, each with its text at the last version, and its lessons, with which changed
 since), `writeChapter` and `decideLesson` (the page's edits), `changedChapters` and `makerUpdated` (an update from the
 maker, chapter by chapter against `PLAYBOOK.maker.md`: a chapter the person left is the new version's, one they changed
-stays theirs, every lesson stays), `carriedBack` and `playbookChanges` (a film's chapters, and its new lessons added by
-heading, states kept), and `playbookShare` (an agent's). `playbookIn(dir)` reads a folder's playbook, and where it has
-`SERIES.md` or `LESSONS.md` and no playbook writes one from them, which stay: `SERIES.md`'s title the playbook's, the
+stays theirs, every lesson stays), `carriedBack` and `playbookMdChanges` (a film's chapters, and its new lessons added by
+heading, states kept), and `playbookMdShare` (an agent's). `playbookMdIn(dir)` reads a folder's `PLAYBOOK.md`, and where it has
+`SERIES.md` or `LESSONS.md` and none writes one from them, which stay: `SERIES.md`'s title the playbook's, the
 rest under Craft a heading level down, each `## ` section of `LESSONS.md` a new lesson.
 
 A project's `.oms/playbook.json` is `{ from, id, version, folder }`: a film only ever uses a playbook in My playbooks,
@@ -98,7 +107,7 @@ that name.
 
 ## What an agent is given (`film/film.ts`)
 
-Under "# The playbook", within 6 KB (`playbookShare`): the playbook's title and chapters but Lessons, in its order,
+Under "# The playbook", within 6 KB (`playbookMdShare`): the playbook's title and chapters but Lessons, in its order,
 each whole where it fits in what is left and otherwise by its headings, so a long Craft leaves the House rules after it
 whole; then its new lessons, the newest first, whole while they fit, and the headings of the rest. Promoted and
 dismissed lessons are not given. Every agent is told to add its lessons under `## Lessons`, and to change another
@@ -113,10 +122,11 @@ packed (`packPlaybook` names the largest files when it is over), and at most 64 
 
 `installPlaybook(bytes, from)` reads it as a film file is read (`unpackedFiles` with `PLAYBOOK_FILE`'s bounds: plain
 relative paths, regular files) and refuses anything but `playbook.json`, `PLAYBOOK.md` (or an earlier Studio's
-`SERIES.md`, read as `playbookIn` reads it), `cover.jpg` (a JPEG of at most 2 MiB) and `files/`, a file without a
+`SERIES.md`, read as `playbookMdIn` reads it), `cover.jpg` (a JPEG of at most 2 MiB) and `files/`, a file without a
 playbook, `cover.jpg` or `files/film.tsx`, an id that is not
-lower case letters, digits and hyphens, or a `minStudio` above the Studio's. It writes to a hidden folder and renames
-it into place, so a refusal leaves nothing. An import is always a new playbook of the person's own. A catalog or
+lower case letters, digits and hyphens (a UUID is one), or a `minStudio` above the Studio's. It writes to a hidden
+folder and renames it into place, so a refusal leaves nothing. An import is always a new playbook of the person's own,
+with a new id and a folder named for its name. A catalog or
 built-in update replaces the playbook of the same origin, merging its playbook chapter by chapter (`makerUpdated`),
 keeping its history, writing the playbook it had to `PLAYBOOK.previous.md` and the new version's to `PLAYBOOK.maker.md`,
 and keeping an earlier copy's `SERIES.md` and `LESSONS.md` beside them.

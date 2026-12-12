@@ -34,7 +34,7 @@ it('describes every built-in playbook in both languages, with its method', async
     for (const field of ['name', 'name_zh', 'summary', 'summary_zh'] as const) expect(playbook[field], `${playbook.id} ${field}`).toBeTruthy();
     expect(playbook.seconds).toBeGreaterThan(0);
     const playbookMd = await readFile(join(builtinFolder(playbook.id), 'PLAYBOOK.md'), 'utf8');
-    for (const chapter of ['## Brief', '## Structure', '## Craft', '## Checklist']) expect(playbookMd).toContain(`\n${chapter}\n`);
+    for (const chapter of ['## Brief', '## Inputs', '## Structure', '## Craft', '## Checklist']) expect(playbookMd).toContain(`\n${chapter}\n`);
     expect(playbookMd).not.toContain('## Lessons');
   }
 });

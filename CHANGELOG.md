@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-12 — Templates are now playbooks
+
+- **What:** What the Studio called a template is a playbook (制作手册), in the app, in `oms playbook` and on disk: `~/.oms/playbooks/` with `playbook.json` and `PLAYBOOK.md`, a project's `.oms/playbook.json`, a shared playbook is a `.omp`, and openmotion.studio's catalog is at `/playbooks/index.json`. A playbook the person saves or imports has an id of its own, not its name; what its films need is a list of a kind (a voice service, an MCP server or an app), what it is and why; and `PLAYBOOK.md` has an Inputs chapter for what each film brings of its own.
+- **Why:** A playbook is the method every film follows and what the films learned, which "template" did not say; an id of its own lets a playbook be renamed and found again by the films made from it.
+- **Breaking:** Templates in `~/.oms/templates/`, `.omt` files, a project's `.oms/template.json` and `HANDBOOK.md` are no longer read, and the template catalog on openmotion.studio is replaced. No release shipped templates; only builds from `main` since 2026-12-10 wrote them.
+- **Upgrade:** Nothing is deleted. To keep a template made with such a build, move its folder from `~/.oms/templates/` to `~/.oms/playbooks/` and rename `template.json` to `playbook.json` and `HANDBOOK.md` to `PLAYBOOK.md` in it.
+- **Refs:** [ADR 0052](docs/adr/0052-templates-become-playbooks-each-with-an-id-of-its-own.md), [playbook files](docs/tech/playbook-files.md), [playbooks plan](docs/tech/playbooks.md)
+
 ## 2026-12-12 — Every agent can keep its working files in .oms/scratch/
 
 - **What:** The built-in agent, Claude Code, Codex and ACP agents write a probe, a contact sheet, a one-off script or a repository cloned to read in `.oms/scratch/`, from their file tools and from sandboxed commands; the rest of `.oms/` stays the Studio's. The Studio makes the folder, and never opens it where it or `.oms` is a symbolic link.

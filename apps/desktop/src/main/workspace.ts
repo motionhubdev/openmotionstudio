@@ -22,6 +22,7 @@ import {
   type Project,
   type ProjectTask,
   type PlaybookEntry,
+  type PlaybookNeed,
   type TurnUsage,
   type VoicedFilm,
   type PluginListing,
@@ -728,11 +729,20 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   const approvals = new Map<string, (answer: ApprovalAnswer) => void>();
 
   /** Puts a card to the person in the panel; Stop answers what is still asked with deny. */
-  /** What a playbook needs that this Studio does not have set up: a voice service, or an MCP server by its name. */
-  async function missingNeeds(needs: string[]): Promise<string[]> {
-    if (!needs.length) return [];
+  /**
+   * What a playbook needs that this Studio does not have set up: a voice service (its provider's, where it names one),
+   * or an MCP server by its catalogue id or name. An app on the computer is not looked for.
+   */
+  async function missingNeeds(needs: PlaybookNeed[]): Promise<PlaybookNeed[]> {
+    if (!needs.some((need) => need.kind !== 'app')) return [];
     const [voices, servers] = await Promise.all([providers().voices(), providers().mcpServers()]);
-    return needs.filter((need) => (need === 'voice' ? !voices.length : need.startsWith('mcp:') ? !servers.some((s) => s.name === need.slice(4)) : true));
+    return needs.filter((need) =>
+      need.kind === 'voice'
+        ? !voices.some((voice) => !need.provider || voice.kind === need.provider)
+        : need.kind === 'mcp'
+          ? !servers.some((server) => !need.id || server.id === need.id || server.name === need.id)
+          : false,
+    );
   }
 
   /**

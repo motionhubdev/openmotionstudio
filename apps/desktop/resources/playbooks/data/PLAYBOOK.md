@@ -9,6 +9,11 @@ source on screen. It suits a milestone, a trend or a comparison of up to about s
 - Real figures only, from a source named on screen with its date, in the source's own units and rounding.
 - One figure the film is about; the others lead to it.
 
+## Inputs
+
+- The figures, their source and its date: the data at the top of `film.tsx`, replacing the sample's.
+- The question the film answers and the one figure it is about, in the person's words.
+
 ## Structure
 
 `AT` holds each scene's start in seconds.

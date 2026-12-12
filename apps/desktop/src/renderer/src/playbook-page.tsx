@@ -24,7 +24,7 @@ const folders = (paths: string[]) => {
 const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
 /** The playbook's chapters by their fixed English headings (ADR 0050), as the page names them; another keeps its own. */
-const CHAPTERS: Record<string, string> = { Brief: 'Brief', Structure: 'Structure', Craft: 'Craft', Checklist: 'Checklist', 'House rules': 'House rules', Lessons: 'Lessons' };
+const CHAPTERS: Record<string, string> = { Brief: 'Brief', Inputs: 'Inputs', Structure: 'Structure', Craft: 'Craft', Checklist: 'Checklist', 'House rules': 'House rules', Lessons: 'Lessons' };
 const LESSONS = 'Lessons';
 /** A lesson's line suggesting the rule it becomes, shown apart from its text. */
 const SUGGESTED = /^Suggested rule:.*$/im;

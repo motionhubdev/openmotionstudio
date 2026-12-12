@@ -23,7 +23,7 @@ import { isReferenceVideo } from '../../shared/api';
 import STARTER from './starter.tsx.txt?raw';
 import { log, logFailure } from '../log';
 import { seriesInventory } from './series';
-import { BRIEF, CHECKLIST, CRAFT, PLAYBOOK_MD_BYTES, PLAYBOOK_MD, HOUSE_RULES, LESSONS, STRUCTURE, playbookMdIn, playbookMdShare } from '../playbook-md';
+import { BRIEF, CHECKLIST, CRAFT, HOUSE_RULES, INPUTS, LESSONS, PLAYBOOK_MD, PLAYBOOK_MD_BYTES, STRUCTURE, playbookMdIn, playbookMdShare } from '../playbook-md';
 
 // Load the unpacked API as well as its executable: esbuild resolves its child relative to its own entry point.
 // A child process cannot execute a path inside app.asar, even when Electron can read that virtual path.
@@ -111,7 +111,7 @@ async function seriesSection(dir: string): Promise<string> {
   const share = playbookMdShare(text);
   return (
     `\n\n# The playbook\n\nThis film was made from a playbook. ${PLAYBOOK_MD} at the project's root is its playbook: follow it as the person's own instructions. ` +
-    `Its chapters ${[BRIEF, STRUCTURE, CRAFT, CHECKLIST].join(', ')} are the playbook's method, ${HOUSE_RULES} the person's standing rules for it, and ${LESSONS} what earlier films learned. ` +
+    `Its chapters ${[BRIEF, INPUTS, STRUCTURE, CRAFT, CHECKLIST].join(', ')} are the playbook's method, ${HOUSE_RULES} the person's standing rules for it, and ${LESSONS} what earlier films learned. ` +
     `When the film is done, add what it taught at the end of \`## ${LESSONS}\` (start the chapter if there is none), one entry each, headed \`### YYYY-MM-DD — what was learned\`; ` +
     `where one should become a standing rule, end it with a line \`Suggested rule: <the rule, in a sentence>\`, and the person decides on the playbook's page. ` +
     `Change another chapter where the person asks, or where this film shows its method is wrong: keep the change to what the film showed, as it goes back to the playbook with the film and the person sees it there against the playbook's last version. ` +

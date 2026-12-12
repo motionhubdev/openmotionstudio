@@ -719,7 +719,9 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   function needsNote(playbook: PlaybookEntry) {
     if (playbook.tooNew) return t('Needs OpenMotionStudio {0} or later', { 0: playbook.minStudio ?? '' });
     if (!playbook.missing.length) return null;
-    const named = playbook.missing.map((need) => (need === 'voice' ? t('a voice service') : t('the MCP server “{0}”', { 0: need.slice(4) })));
+    const named = playbook.missing.map((need) =>
+      need.kind === 'voice' ? (need.provider ? t('the voice service “{0}”', { 0: need.provider }) : t('a voice service')) : need.kind === 'mcp' && need.id ? t('the MCP server “{0}”', { 0: need.id }) : need.id ?? t('an MCP server'),
+    );
     return t('Set up first: {0}', { 0: named.join(', ') });
   }
 

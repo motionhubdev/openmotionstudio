@@ -766,6 +766,19 @@ export interface PlaybookOrigin {
 }
 
 /** The playbook a project was made from (`.oms/playbook.json`): its source and version, and its folder in My playbooks once it has one. */
+/**
+ * Something a playbook's films use beyond the Studio: a voice service, an MCP server (`id` the Studio's catalogue id or
+ * the server's name), or an app on the person's computer (`id` its name, as `blender`). Never a key or an account.
+ */
+export interface PlaybookNeed {
+  kind: 'voice' | 'mcp' | 'app';
+  /** The service it was made with, as `minimax`; any of the kind will do where there is none. */
+  provider?: string;
+  id?: string;
+  /** What the films use it for, in the maker's words. */
+  why: string;
+}
+
 export interface ProjectOrigin extends PlaybookOrigin {
   folder?: string;
 }
@@ -788,8 +801,8 @@ export interface Playbook {
   version: number;
   /** The oldest Studio it runs in. */
   minStudio?: string;
-  /** What it uses beyond the Studio: `voice`, or `mcp:<name>`. */
-  needs: string[];
+  /** What its films use beyond the Studio. */
+  needs: PlaybookNeed[];
   /** A built-in playbook's film, in seconds. */
   seconds?: number;
   /** Its cover, a JPEG beside its playbook.json: always `cover.jpg`, which every playbook carries. */
@@ -814,7 +827,7 @@ export interface Playbook {
 export interface PlaybookEntry extends Omit<Playbook, 'place'> {
   place: Playbook['place'] | 'catalog';
   /** Its `needs` that this Studio does not have set up. */
-  missing: string[];
+  missing: PlaybookNeed[];
   /** Its `minStudio` is newer than this Studio. */
   tooNew: boolean;
   /** For one in My playbooks: a higher version its source (the Studio or the catalog) offers. */

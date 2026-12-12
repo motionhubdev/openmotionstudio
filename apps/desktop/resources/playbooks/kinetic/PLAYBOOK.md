@@ -10,6 +10,11 @@ slogan, a launch line, a quote or a title sequence.
 - One face, one accent colour, paper and ink.
 - The track's licence kept beside it, and whatever credit it asks for.
 
+## Inputs
+
+- The words, as the person would say them.
+- A track of their own, if they give one, in `media/` with its licence beside it; else the sample's.
+
 ## Structure
 
 Each scene is a whole number of bars (a bar is 2 s at 120 beats a minute).

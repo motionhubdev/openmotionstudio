@@ -10,6 +10,11 @@ one side and a diagram on the other. It suits a how-it-works, a concept or a pro
 - A voice service set up in Settings to speak it.
 - Every claim one the person can name a source for.
 
+## Inputs
+
+- What is explained, its steps and a source for each claim, in the person's words.
+- The narration, one line a scene, spoken by the voice service into `voice/` as the film is made.
+
 ## Structure
 
 1. **sky** (4 s): the opening picture and the title; the line that says what the film explains.

@@ -5,8 +5,8 @@
 // entry's size and digest before installPlaybook unpacks it.
 
 import { createHash } from 'node:crypto';
-import type { PlaybookEntry } from '../shared/api';
-import { OMP_MOST, installPlaybook, playbookLibrary, tooNew } from './playbooks';
+import type { PlaybookEntry, PlaybookNeed } from '../shared/api';
+import { OMP_MOST, installPlaybook, playbookLibrary, playbookNeeds, tooNew } from './playbooks';
 
 /** The catalog's address; OMS_PLAYBOOKS_INDEX points a test or a staging Studio elsewhere. */
 export const PLAYBOOKS_INDEX = process.env.OMS_PLAYBOOKS_INDEX || 'https://openmotion.studio/playbooks/index.json';
@@ -27,7 +27,7 @@ export interface CatalogEntry {
   sha256: string;
   poster?: string;
   minStudio?: string;
-  needs: string[];
+  needs: PlaybookNeed[];
 }
 
 let known: { at: number; entries: CatalogEntry[] } | undefined;
@@ -67,7 +67,7 @@ export function catalogEntry(value: unknown, index = PLAYBOOKS_INDEX): CatalogEn
     sha256,
     ...(poster ? { poster } : {}),
     ...(text(raw.minStudio) ? { minStudio: text(raw.minStudio) } : {}),
-    needs: Array.isArray(raw.needs) ? raw.needs.filter((need): need is string => typeof need === 'string') : [],
+    needs: playbookNeeds(raw.needs),
   };
 }
 
