@@ -173,8 +173,8 @@ folders are left where they are, and the changelog says what a person loses and 
 
 ## Slices
 
-1. **The next film.** *New film* asks for `## Inputs` and offers what the playbook needs that is missing, the agent is given the earlier films and reads them read-only,
-   and starts from the playbook or an earlier film.
+1. **The next film.** *New film* asks for `## Inputs` and offers what the playbook needs that is missing, the agent is
+   given the earlier films and reads them read-only, and starts from the playbook or an earlier film.
 2. **Rules at the moment.** The agent judges a correction standing and asks; a yes writes the house rule into the
    playbook and the project.
 3. **The first film becomes a playbook.** The offer at export, and the agent's draft with Inputs, house rules and
