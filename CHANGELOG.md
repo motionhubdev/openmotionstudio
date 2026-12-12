@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-12 — A film file carries its playbook, and a playbook is found by its id
+
+- **What:** A film file made from a playbook now names it, and *Save the film file* asks whether to include the playbook itself (your House rules and lessons only when you tick them; `oms pack --with-playbook [--rules] [--lessons]`). Importing such a film on another computer installs the playbook it carries after asking, attaches the film to the playbook of the same id where it is already, asks before updating it to a newer one and never downgrades it. A film whose playbook is not there yet opens on its own and is attached once the playbook arrives. Importing a `.omp` of your own keeps its id, and one whose id you have already asks to update yours or keep both (`oms playbook import --update` or `--keep-both`).
+- **Why:** A film and its playbook moved to another computer could not find each other: a film named a folder of the first computer's, and every imported playbook took a new id.
+- **Breaking:** An earlier Studio refuses a film file that names or carries a playbook. A film whose playbook is nowhere is no longer cut loose from it: it keeps its name and waits. `oms playbook import` of a playbook you already have refuses without `--update` or `--keep-both`.
+- **Upgrade:** Nothing.
+- **Refs:** [ADR 0056](docs/adr/0056-a-film-file-carries-its-playbook-by-id.md), [playbook files](docs/tech/playbook-files.md), [playbooks plan](docs/tech/playbooks.md)
+
 ## 2026-12-12 — A playbook's tab in the editor, its versions and sharing without your lessons
 
 - **What:** A film made from a playbook opens it in a **Playbook** tab beside the conversation (the chip at the top, which shows a dot when the playbook changed): its House rules, each to edit or remove and a new one to add, what it needs, its lessons, the earlier films made from it and this film's notes. Before an export the agent checks the film against the playbook's Checklist, and the export dialog shows each item. A playbook's page plays the film the person sets as its example (else the newest whole film made from it), compares its chapters with any kept version, and goes back to one. **Share…** leaves out the person's House rules and lessons unless they tick them, never carries the versions, and refuses a playbook whose files lack their media unless the person fills them from the example's film. `oms playbook pack` takes `--rules`, `--lessons` and `--fill <film folder>`.

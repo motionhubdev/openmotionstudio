@@ -32,7 +32,7 @@ apps/desktop/
     workspace.ts       a project's handlers, bundler, agent sessions, tasks and outgoing events (ADR 0014)
     project.ts         open / create a folder, whether it holds a film, the project library
     dev-control.ts     a dev build's control server, for a script to drive the Studio as its UI does (ADR 0023); not in a release
-    oms-file.ts        a project as one film file (.oms) and back: `oms pack`, Home's Import and a .oms the system opens (ADR 0019)
+    oms-file.ts        a project as one film file (.oms) and back: `oms pack`, Home's Import and a .oms the system opens (ADR 0019, 0056)
     statistics.ts      anonymous usage statistics, a fixed list of events sent to PostHog unless turned off (ADR 0025)
     history.ts         local checkpoints of the agent's source writes in .oms/history/ (blobs named by digest and
                        entries.json), and restoring one only when no file it touches was changed since (ADR 0007, 0036)

@@ -11,7 +11,7 @@ import { CHANNELS, EVENTS, MAX_BRIEF, referenceVideo, type AgentKind, type ChatI
 import { keepFilmsInPlace, registerPreviewScheme, SCHEME, servePreview } from './film/preview';
 import { allowSoftwareWebGL } from './film/stage';
 import { startFilm } from './film/film';
-import { settlePlaybook, playbookInWorkspace, playbookSource } from './playbooks';
+import { type CarriedAsk, settlePlaybook, playbookInWorkspace, playbookSource } from './playbooks';
 import { OMS_EXTENSION, filmFileQueue, filmFilesIn, takeProject } from './oms-file';
 import { createInWorkspace, duplicateProject, filmName, forgetProject, inLibrary, openProject, projectAt, projectLibrary, rememberProject, renameProject } from './project';
 import { askCatalogue } from './models/catalogue';
@@ -346,17 +346,37 @@ async function openKnownProject(path: unknown, separate: unknown): Promise<void>
 }
 
 /**
- * Keeps an opened or imported project's playbook in My playbooks (settlePlaybook) and says what that did: a playbook
- * taken in from outside, or one that is nowhere and no longer named. A failure is said too, and the project still opens.
+ * Keeps an opened or imported project's playbook in My playbooks (settlePlaybook, ADR 0056) and says what that did:
+ * asking first before it installs the playbook a film file carries, or updates the person's to a newer one it carries.
+ * A film whose playbook is not here is said only on `imported`, as opening it again changes nothing. A failure is
+ * said too, and the project still opens.
  */
-async function settleProjectPlaybook(dir: string, host: BaseWindow): Promise<void> {
+async function settleProjectPlaybook(dir: string, host: BaseWindow, imported = false): Promise<void> {
   const tr = await studioTranslator();
+  const ask: CarriedAsk = async (asked) => {
+    const answer = await dialog.showMessageBox(host, asked.install
+      ? {
+          type: 'warning', title: 'OpenMotionStudio',
+          message: tr('This film carries the playbook “{0}”', { 0: asked.name }),
+          detail: tr('Install it into My playbooks only if you trust whoever sent the film: a playbook holds code the Studio runs in its preview and export, and a PLAYBOOK.md every agent of its films is given, which can direct the agent’s commands. Without it, the film opens on its own and uses the playbook once you import it.'),
+          buttons: [tr('Not now'), tr('Install')], defaultId: 0, cancelId: 0,
+        }
+      : {
+          type: 'question', title: 'OpenMotionStudio',
+          message: tr('Update “{0}” to the version this film carries?', { 0: asked.name }),
+          detail: tr('Yours is version {0}; the film carries version {1}. The one you have now is kept among its versions, to go back to.', { 0: asked.here, 1: asked.incoming }),
+          buttons: [tr('Keep mine'), tr('Update')], defaultId: 0, cancelId: 0,
+        });
+    return answer.response === 1;
+  };
   try {
-    const settled = await settlePlaybook(dir);
-    if (!settled) return;
+    const settled = await settlePlaybook(dir, ask, undefined, app.getVersion());
+    if (!settled || ('waiting' in settled && !imported)) return;
     await dialog.showMessageBox(host, 'imported' in settled
       ? { type: 'info', title: 'OpenMotionStudio', message: tr('Imported the playbook “{0}” into My playbooks', { 0: settled.imported }), detail: tr('This project was made from it. A film only uses playbooks kept in My playbooks.') }
-      : { type: 'warning', title: 'OpenMotionStudio', message: tr('The playbook “{0}” is not here', { 0: settled.dropped }), detail: tr('This project was made from a playbook that is not in My playbooks and could not be found, so it no longer refers to one. Its files are unchanged.') });
+      : 'updated' in settled
+        ? { type: 'info', title: 'OpenMotionStudio', message: tr('Updated the playbook “{0}”', { 0: settled.updated }) }
+        : { type: 'info', title: 'OpenMotionStudio', message: tr('The playbook “{0}” is not here', { 0: settled.waiting }), detail: tr('This film was made from a playbook that is not in My playbooks. It opens on its own, and uses the playbook once you import it. Its files are unchanged.') });
   } catch (error) {
     logFailure('playbook.settle', error);
     await dialog.showMessageBox(host, { type: 'warning', title: 'OpenMotionStudio', message: tr('Could not bring in the playbook this project was made from'), detail: error instanceof Error ? error.message : String(error) });
@@ -372,6 +392,7 @@ async function openFilmFile(file: string): Promise<void> {
   pendingActions++;
   try {
     const project = await takeProject(file, (await workspaceSettings()).path);
+    await settleProjectPlaybook(project.path, mainWindow, true);
     openInMain(await editorFor(project));
   } catch (error) {
     logFailure('film-file.open', error);
@@ -798,7 +819,7 @@ if (!primary) {
             });
             if (result.canceled || !result.filePaths[0]) return null;
             project = await takeProject(result.filePaths[0], (await workspaceSettings()).path);
-            await settleProjectPlaybook(project.path, entry?.host ?? mainWindow);
+            await settleProjectPlaybook(project.path, entry?.host ?? mainWindow, true);
           }
           openInMain(await editorFor(project, brief));
           count({ event: 'project_opened', how: channel === CHANNELS.newFromPlaybook ? 'example' : channel === CHANNELS.createProject ? 'create' : 'open' });

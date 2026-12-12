@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | playbook list | playbook new <playbook> <folder> | playbook save <folder> --name <name> [--description <text>] [--leave <folder,…>] [--markdown <PLAYBOOK.md>] | playbook rule <folder> --rule <text> [--because <text>] | playbook pack <playbook|folder> [--out <file.omp>] [--rules] [--lessons] [--fill <film folder>] | playbook import <file.omp> --yes | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
+const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | playbook list | playbook new <playbook> <folder> | playbook save <folder> --name <name> [--description <text>] [--leave <folder,…>] [--markdown <PLAYBOOK.md>] | playbook rule <folder> --rule <text> [--because <text>] | playbook pack <playbook|folder> [--out <file.omp>] [--rules] [--lessons] [--fill <film folder>] | playbook import <file.omp> --yes [--update | --keep-both] | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] [--with-playbook [--rules] [--lessons]] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
 
 /** `oms motion search <words…> [--json]` and `oms motion use <@scope/slug> <folder>`: motions from motionhub, on demand. */
 async function motion(args) {
@@ -164,7 +164,7 @@ async function voice(args) {
  * and reading its PLAYBOOK.md where it lives in My playbooks: its method and the person's House rules.
  */
 async function playbook(args) {
-  const { values, positionals } = parseArgs({ args, options: { name: { type: 'string' }, description: { type: 'string' }, leave: { type: 'string' }, markdown: { type: 'string' }, rule: { type: 'string' }, because: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean' }, rules: { type: 'boolean' }, lessons: { type: 'boolean' }, fill: { type: 'string' } }, allowPositionals: true });
+  const { values, positionals } = parseArgs({ args, options: { name: { type: 'string' }, description: { type: 'string' }, leave: { type: 'string' }, markdown: { type: 'string' }, rule: { type: 'string' }, because: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean' }, update: { type: 'boolean' }, 'keep-both': { type: 'boolean' }, rules: { type: 'boolean' }, lessons: { type: 'boolean' }, fill: { type: 'string' } }, allowPositionals: true });
   const [action, ...rest] = positionals;
   const worker = createRequire(import.meta.url)(join(root, 'dist/worker.cjs'));
   if (action === 'list' && !rest.length) {
@@ -228,9 +228,13 @@ async function playbook(args) {
     if (!values.yes) throw new Error(`${warning} Run again with --yes to import ${rest[0]}.`);
     const { readFile, stat } = await import('node:fs/promises');
     if ((await stat(resolve(rest[0]))).size > worker.OMP_MOST) throw new Error(`${rest[0]} is larger than ${worker.OMP_MOST / 1024 / 1024} MB.`);
-    const installed = await worker.installPlaybook(await readFile(resolve(rest[0])), 'mine');
+    const bytes = await readFile(resolve(rest[0]));
+    // One of an id here already (ADR 0056) waits for --update (its next version) or --keep-both.
+    const { here, version } = await worker.peekPlaybook(bytes);
+    if (here && !values.update && !values['keep-both']) throw new Error(`"${here.name}" is in My playbooks already, as version ${here.version} (the file has version ${version}). Run again with --update to make it its next version (yours is kept among its versions), or --keep-both.`);
+    const installed = await worker.installPlaybook(bytes, 'mine', undefined, undefined, here ? (values.update ? 'update' : 'both') : undefined);
     console.log(installed.folder);
-    return console.error(`Imported "${installed.name}" into My playbooks: oms playbook new ${installed.folder} <folder> starts a film from it.`);
+    return console.error(`${here && values.update ? 'Updated' : 'Imported'} "${installed.name}" in My playbooks: oms playbook new ${installed.folder} <folder> starts a film from it.`);
   }
   throw new Error(usage);
 }
@@ -253,7 +257,8 @@ async function run() {
   }
   const options = command === 'still' ? { at: { type: 'string' }, out: { type: 'string' } }
     : command === 'render' ? { out: { type: 'string' }, preset: { type: 'string' } }
-    : command === 'player' || command === 'pack' ? { out: { type: 'string' } }
+    : command === 'player' ? { out: { type: 'string' } }
+    : command === 'pack' ? { out: { type: 'string' }, 'with-playbook': { type: 'boolean' }, rules: { type: 'boolean' }, lessons: { type: 'boolean' } }
     : command === 'preview' ? { port: { type: 'string' } }
     : command === 'check' ? { json: { type: 'boolean' } } : {};
   const { values, positionals } = parseArgs({ args, options, allowPositionals: true });
@@ -293,11 +298,15 @@ async function run() {
     // The film as one file for the Studio's Import (ADR 0019): beside the folder unless --out names another place.
     const out = resolve(values.out ?? `${dir}.oms`);
     const worker = createRequire(import.meta.url)(join(root, 'dist/worker.cjs'));
-    const { files, bytes, leftOut } = await worker.pack(dir, out);
+    if ((values.rules || values.lessons) && !values['with-playbook']) throw new Error('--rules and --lessons go with --with-playbook: they say what of the playbook the film file carries.');
+    // --with-playbook: the playbook the film was made from goes in (ADR 0056), its House rules and lessons only when asked.
+    const carry = values['with-playbook'] ? { rules: !!values.rules, lessons: !!values.lessons } : undefined;
+    const { files, bytes, leftOut } = await worker.pack(dir, out, carry);
     console.log(out);
     const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} MB`;
     if (leftOut.length) console.error(`Left out ${leftOut.map((folder) => `${folder.path} (${mb(folder.bytes)})`).join(', ')}: a film keeps nothing in a folder whose name starts with a dot.`);
-    return console.error(`Packed ${files} file${files === 1 ? '' : 's'} (${mb(bytes)}). In OpenMotionStudio, Import project opens it as a new project; renders, stills, dot-folders and the Studio's state are left out.`);
+    const playbook = carry ? ` It carries its playbook${carry.rules || carry.lessons ? `, with your ${[carry.rules && 'House rules', carry.lessons && 'lessons'].filter(Boolean).join(' and ')}` : ''}.` : '';
+    return console.error(`Packed ${files} file${files === 1 ? '' : 's'} (${mb(bytes)}).${playbook} In OpenMotionStudio, Import project opens it as a new project; renders, stills, dot-folders and the Studio's state but the playbook it names are left out.`);
   }
   if (!['still', 'check', 'render', 'player', 'preview'].includes(command)) throw new Error(usage);
   if (command === 'player' && !values.out) throw new Error(usage);

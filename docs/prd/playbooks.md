@@ -215,8 +215,9 @@ A playbook and its films move to another computer inside the films' own files.
   once from the library is later. History, the conversation, reference videos and whole originals stay behind, as they
   do for any packed film.
 
-This changes the film file ([ADR 0019](../adr/0019-a-film-travels-as-one-oms-file.md)): an earlier Studio refuses a film
-file with anything under `.oms/`, which the changelog says.
+This changes the film file ([ADR 0019](../adr/0019-a-film-travels-as-one-oms-file.md), now
+[ADR 0056](../adr/0056-a-film-file-carries-its-playbook-by-id.md)): an earlier Studio refuses a film file with anything
+under `.oms/`, which the changelog says. A film imported before its playbook is attached when it is next opened.
 
 ## What a playbook needs
 

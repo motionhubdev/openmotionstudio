@@ -2,13 +2,14 @@
 // motionhub, with fixed owner, mode and time so the same files always give the same bytes. `oms pack` writes one, and
 // the Studio's Import takes one into a new folder in the workspace. Left out: the Studio's state, git's, installed
 // packages, every other folder whose name starts with a dot (a tool's cache: no part of a film is kept in one), and what
-// a project ignores at its top (a render, its subtitles, stills).
+// a project ignores at its top (a render, its subtitles, stills). Of the Studio's state it carries two files (ADR 0056):
+// the playbook the film was made from, by id, and that playbook itself where the person includes it.
 
 import { lstat, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import type { Project } from '../shared/api';
-import { STATE_DIR, createInWorkspace, ignore, openProject, projectAt } from './project';
+import { STATE_DIR, createInWorkspace, ignore, openProject, projectAt, projectPlaybook } from './project';
 
 export const OMS_EXTENSION = '.oms';
 /** Most bytes a project takes in or out, unpacked: a film's media, not a video library. */
@@ -91,8 +92,34 @@ export function tarOf(entries: Iterable<[string, Buffer]>): Buffer {
   return gzipSync(Buffer.concat(blocks), { level: 9 });
 }
 
-/** The project in `dir` as an .oms file's bytes, how many files it holds, and the dot-folders left out (packedFiles). */
-export async function packProject(dir: string): Promise<{ bytes: Buffer; files: number; leftOut: LeftOut[] }> {
+/** The playbook a film names in a film file: the project's .oms/playbook.json without its folder, this computer's. */
+export const CARRIED_ORIGIN = `${STATE_DIR}/playbook.json`;
+/** The playbook a film file carries, as a .omp (ADR 0056). */
+export const CARRIED_PLAYBOOK = `${STATE_DIR}/playbook.omp`;
+
+/**
+ * A film file's .oms/playbook.json as it may be written into a project: its from, id, name and version, checked, with
+ * nothing else; null where it names no playbook the Studio could find.
+ */
+export function carriedOrigin(data: Buffer): { from: 'builtin' | 'catalog' | 'mine'; id: string; name?: string; version: number } | null {
+  let raw: Record<string, unknown>;
+  try {
+    raw = JSON.parse(data.toString('utf8')) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  if ((raw.from !== 'builtin' && raw.from !== 'catalog' && raw.from !== 'mine') || typeof raw.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(raw.id) || raw.id.length > 100) return null;
+  const name = typeof raw.name === 'string' ? raw.name.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+  const version = Number.isInteger(raw.version) && (raw.version as number) > 0 ? (raw.version as number) : 1;
+  return { from: raw.from, id: raw.id, ...(name ? { name } : {}), version };
+}
+
+/**
+ * The project in `dir` as an .oms file's bytes, how many files it holds, and the dot-folders left out (packedFiles).
+ * A film made from a playbook names it in `.oms/playbook.json`, without this computer's folder, and `playbook`, the
+ * playbook's .omp, goes in beside it.
+ */
+export async function packProject(dir: string, playbook?: Buffer): Promise<{ bytes: Buffer; files: number; leftOut: LeftOut[] }> {
   const leftOut: LeftOut[] = [];
   const paths = await packedFiles(dir, '', leftOut);
   if (!paths.includes('film.tsx')) throw new Error(`${dir} holds no film.tsx: name the project folder.`);
@@ -105,12 +132,18 @@ export async function packProject(dir: string): Promise<{ bytes: Buffer; files: 
     if (total > MOST_BYTES) throw new Error(`The project holds more than ${MOST_BYTES / 1024 ** 3} GB: leave its large media out of the folder.`);
     entries.push([path, data]);
   }
+  const origin = await projectPlaybook(dir);
+  if (origin) {
+    const { from, id, name, version } = origin;
+    entries.push([CARRIED_ORIGIN, Buffer.from(`${JSON.stringify({ from, id, ...(name ? { name } : {}), version }, null, 2)}\n`)]);
+    if (playbook) entries.push([CARRIED_PLAYBOOK, playbook]);
+  } else if (playbook) throw new Error('This film was made from no playbook, so it has none to carry.');
   return { bytes: tarOf(entries), files: paths.length, leftOut };
 }
 
-/** A path an .oms file may hold: relative, in plain parts, nowhere the Studio keeps its state. */
-const safePath = (path: string): boolean =>
-  !/[\\:\0-\x1f]/.test(path) && path.split('/').every((part) => part && part !== '.' && part !== '..') && path.split('/')[0] !== STATE_DIR;
+/** A path an .oms file may hold: relative, in plain parts, nowhere the Studio keeps its state but the files its kind carries there. */
+const safePath = (path: string, kind: PackedKind): boolean =>
+  !/[\\:\0-\x1f]/.test(path) && path.split('/').every((part) => part && part !== '.' && part !== '..') && (path.split('/')[0] !== STATE_DIR || !!kind.state?.includes(path));
 
 /** What a packed file of one kind may hold: its name in a message, its extension, its bounds and the files it must hold. */
 export interface PackedKind {
@@ -121,10 +154,12 @@ export interface PackedKind {
   most: number;
   files: number;
   requires: string[];
+  /** The files of the Studio's state it may carry (ADR 0056). */
+  state?: string[];
 }
 
 /** A film file (ADR 0019). */
-export const FILM_FILE: PackedKind = { name: 'film file', extension: OMS_EXTENSION, inside: 'project', most: MOST_BYTES, files: MOST_FILES, requires: ['film.tsx'] };
+export const FILM_FILE: PackedKind = { name: 'film file', extension: OMS_EXTENSION, inside: 'project', most: MOST_BYTES, files: MOST_FILES, requires: ['film.tsx'], state: [CARRIED_ORIGIN, CARRIED_PLAYBOOK] };
 
 const size = (bytes: number) => (bytes >= 1024 ** 3 ? `${bytes / 1024 ** 3} GB` : `${bytes / 1024 ** 2} MB`);
 
@@ -145,7 +180,7 @@ export async function unpackedFiles(bytes: Buffer, kind: PackedKind = FILM_FILE)
     throw new Error(`This ${kind.name} is damaged: ${(error as Error).message}.`);
   }
   if (files.size > kind.files) throw new Error(`The ${kind.name} holds more than ${kind.files} files.`);
-  for (const path of files.keys()) if (!safePath(path)) throw new Error(`The ${kind.name} holds a file outside its ${kind.inside}: ${path}`);
+  for (const path of files.keys()) if (!safePath(path, kind)) throw new Error(`The ${kind.name} holds a file outside its ${kind.inside}: ${path}`);
   for (const required of kind.requires) if (!files.has(required)) throw new Error(`The ${kind.name} holds no ${required}.`);
   return files;
 }
@@ -158,6 +193,11 @@ export async function importProject(file: string, workspace: string): Promise<Pr
   if (!file.toLowerCase().endsWith(OMS_EXTENSION)) throw new Error('Choose a film file (.oms).');
   if ((await lstat(file)).size > MOST_BYTES) throw new Error(`The film file is larger than ${MOST_BYTES / 1024 ** 3} GB.`);
   const files = await unpackedFiles(await readFile(file));
+  // The playbook it names keeps only what is checked; one it names unreadably is not named (and what it carries goes too).
+  const named = files.has(CARRIED_ORIGIN) ? carriedOrigin(files.get(CARRIED_ORIGIN)!) : null;
+  files.delete(CARRIED_ORIGIN);
+  if (named) files.set(CARRIED_ORIGIN, Buffer.from(`${JSON.stringify(named, null, 2)}\n`));
+  else files.delete(CARRIED_PLAYBOOK);
   const project = await createInWorkspace(workspace, basename(file).slice(0, -OMS_EXTENSION.length));
   try {
     for (const [path, data] of files) {

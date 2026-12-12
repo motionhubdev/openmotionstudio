@@ -1,6 +1,6 @@
 # 52. Templates become playbooks, each with an id of its own
 
-> **Status:** Accepted · **Date:** 2026-12-12
+> **Status:** Superseded by [0056](0056-a-film-file-carries-its-playbook-by-id.md) for importing a `.omp` of the person's own · **Date:** 2026-12-12
 
 What the Studio calls a template from now on, the names of its files, how one is told apart from another, and how it
 says what its films need. It supersedes the names of [0047](0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md),

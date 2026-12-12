@@ -69,7 +69,7 @@ import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset 
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { confirmReminder } from './film/reminders';
-import { type EarlierFilm, builtinFolder, decidePlaybookLesson, editFilmRule, filmChecklist, revertPlaybook, setPlaybookExample, sharing, writeChecklist, earlierFilms, exampleSource, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, writePlaybookChapter, writePlaybookCover, OMP_EXTENSION, OMP_MOST, builtinPlaybooks, installPlaybook, listPlaybooks, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, draftFor, formChanges, takeForm, playbookLibrary, playbookSource, playbookTexts, tooNew, updateFromBuiltin, coverFromFilm, playbookStatus, playbookWriters, undoPlaybookRule } from './playbooks';
+import { type EarlierFilm, builtinFolder, carriedPlaybook, peekPlaybook, decidePlaybookLesson, editFilmRule, filmChecklist, revertPlaybook, setPlaybookExample, sharing, writeChecklist, earlierFilms, exampleSource, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, writePlaybookChapter, writePlaybookCover, OMP_EXTENSION, OMP_MOST, builtinPlaybooks, installPlaybook, listPlaybooks, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, draftFor, formChanges, takeForm, playbookLibrary, playbookSource, playbookTexts, tooNew, updateFromBuiltin, coverFromFilm, playbookStatus, playbookWriters, undoPlaybookRule } from './playbooks';
 import { catalogListing, downloadPlaybook, knownCatalog, playbookCatalog } from './playbook-catalog';
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
@@ -1591,7 +1591,25 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const answer = window ? await dialog.showMessageBox(window, warning) : await dialog.showMessageBox(warning);
       if (answer.response !== 1) return null;
       if ((await stat(file)).size > OMP_MOST) throw new Error(`The playbook file is larger than ${OMP_MOST / 1024 / 1024} MB.`);
-      return installPlaybook(await readFile(file), 'mine', playbookLibrary(), app.getVersion());
+      const bytes = await readFile(file);
+      // A playbook of an id that is here already (ADR 0056): its next version, or a second playbook beside it.
+      const { here, version } = await peekPlaybook(bytes);
+      let known: 'update' | 'both' | undefined;
+      if (here) {
+        const which: Electron.MessageBoxOptions = {
+          type: 'question',
+          title: tr('Import a playbook'),
+          message: tr('“{0}” is in My playbooks already', { 0: here.name }),
+          detail: tr('Yours is version {0}; the file has version {1}. Update yours to it (the one you have now is kept among its versions, and your House rules and lessons stay where the file has none), or keep both.', { 0: here.version, 1: version }),
+          buttons: [tr('Cancel'), tr('Keep both'), tr('Update mine')],
+          defaultId: 0,
+          cancelId: 0,
+        };
+        const picked = window ? await dialog.showMessageBox(window, which) : await dialog.showMessageBox(which);
+        if (picked.response === 0) return null;
+        known = picked.response === 2 ? 'update' : 'both';
+      }
+      return installPlaybook(bytes, 'mine', playbookLibrary(), app.getVersion(), known);
     });
     handle(CHANNELS.shareInfo, async (_event, folder: unknown) => {
       const source = playbookSource({ folder });
@@ -2318,9 +2336,28 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         defaultPath: join(state.project.path, `${state.project.name}.oms`),
         filters: [{ name: tr('Film file'), extensions: ['oms'] }],
       };
+      // A film of one of My playbooks may carry it (ADR 0056); the person's House rules and lessons only when they tick them.
+      const made = await filmPlaybook(state.project.path).catch(() => null);
+      let carry: Partial<ShareChoice> | null = null;
+      if (made?.folder) {
+        const ask: Electron.MessageBoxOptions = {
+          type: 'question',
+          title: tr('Save the film file'),
+          message: tr('Include the playbook “{0}”?', { 0: made.playbook.name }),
+          detail: tr('Whoever opens the film file can then make more films from the playbook it was made from. Without it, the film names the playbook, and finds it where it is already.'),
+          buttons: [tr('Cancel'), tr('Film only'), tr('With the playbook')],
+          defaultId: 1,
+          cancelId: 0,
+          checkboxLabel: tr('Include my House rules and lessons (for another computer of my own)'),
+          checkboxChecked: false,
+        };
+        const answer = window ? await dialog.showMessageBox(window, ask) : await dialog.showMessageBox(ask);
+        if (answer.response === 0) return null;
+        if (answer.response === 2) carry = { rules: answer.checkboxChecked, lessons: answer.checkboxChecked };
+      }
       const result = await askWhereToSave(window, options);
       if (result.canceled || !result.filePath) return null;
-      const { bytes, leftOut } = await packProject(state.project.path);
+      const { bytes, leftOut } = await packProject(state.project.path, carry ? await carriedPlaybook(state.project.path, carry) : undefined);
       const partial = `${result.filePath}.partial`;
       await writeFile(partial, bytes);
       await rename(partial, result.filePath);
