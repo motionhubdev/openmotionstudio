@@ -127,6 +127,36 @@ A playbook and its films move to another computer inside the films' own files.
 This changes the film file ([ADR 0019](../adr/0019-a-film-travels-as-one-oms-file.md)): an earlier Studio refuses a film
 file with anything under `.oms/`, which the changelog says.
 
+## What a playbook needs
+
+A playbook names the services and programs its films rely on, so a person sees what is missing before a film starts and
+the agent knows what it may use.
+
+- **Each need says its kind, which one, and why.**
+  ```json
+  "needs": [
+    { "kind": "voice", "provider": "elevenlabs", "why": "the narration, in its English male voice" },
+    { "kind": "mcp", "id": "volcengine-image", "why": "each film's cover picture" },
+    { "kind": "app", "id": "blender", "why": "the 3D scenes, rendered in Blender" }
+  ]
+  ```
+  `voice` is a voice service, `mcp` an MCP server, `app` a program the Studio finds on this computer (Blender, for now).
+  Without `provider` or `id`, any one of its kind will do. An MCP server is named by the Studio's catalogue id, never by
+  the name the person gave it, which differs between computers; one of the person's own, outside the catalogue, is named
+  by its address or package, and the page says it is added by hand. `why` tells the person what a film lacks without it
+  and the agent when to use it. Today's `needs` (`"voice"`, `"mcp:<the person's name for it>"`) has no Blender, no
+  provider, and fails across computers.
+- **A need names a capability, never a credential**: no key, account or cloned voice's id, since a playbook is shared
+  and carried inside film files.
+- **The needs are drafted from the film, and confirmed.** When a film becomes a playbook, the Studio reads what it used
+  (narration lines and their service, media an MCP server made in `media/`, a Blender scene) and the person confirms
+  the list; saving a playbook no longer writes `needs: []`.
+- **A missing need is offered, not enforced.** *New film* lists what is missing and what each one's absence costs, with
+  the way to set it up (Settings, or one click for a recommended server), and the film may still start.
+- **The agent is told** what the playbook needs and which needs this computer meets; for one it lacks, it agrees with
+  the person what to do instead of calling what is not there.
+- Optional needs and versions (Blender 4 or later) are said in `why` until a playbook needs more.
+
 ## Naming
 
 | Now | Planned |
@@ -143,14 +173,15 @@ folders are left where they are, and the changelog says what a person loses and 
 
 ## Slices
 
-1. **The next film.** *New film* asks for `## Inputs`, the agent is given the earlier films and reads them read-only,
+1. **The next film.** *New film* asks for `## Inputs` and offers what the playbook needs that is missing, the agent is given the earlier films and reads them read-only,
    and starts from the playbook or an earlier film.
 2. **Rules at the moment.** The agent judges a correction standing and asks; a yes writes the house rule into the
    playbook and the project.
-3. **The first film becomes a playbook.** The offer at export, and the agent's draft with Inputs and house rules.
+3. **The first film becomes a playbook.** The offer at export, and the agent's draft with Inputs, house rules and
+   needs.
 4. **The fixes:** carrying back against the film's start, sharing without lessons, and `.oms/scratch/` writable by
    the built-in agent.
-5. **The rename and the playbook's id.**
+5. **The rename, the playbook's id and its needs' format.**
 6. **Another computer:** a film file that remembers its playbook and may carry it, attached by id on import.
 
 Each slice ends with an ADR where it changes a format: what a project keeps of its playbook, how earlier films are
