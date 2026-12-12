@@ -5,6 +5,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 ## Product
 
 - [Positioning](prd/positioning.md) — what the Studio is, for whom, instead of what, and its non-goals.
+- [Playbooks](prd/playbooks.md) — plan: how a creator makes the same kind of film again and again, the first film becoming a playbook and every film after it.
 
 ## Technical
 

@@ -1,0 +1,122 @@
+# Playbooks
+
+> **Status:** Plan · **Updated:** 2026-12-12
+
+How a person who makes the same kind of film again and again works with the Studio: what a playbook is, how the first
+film becomes one, and how every film after it is made.
+
+## Conclusion
+
+A **playbook** (制作手册) is the way one kind of film is made: what each film is given, what stays fixed, the person's
+standing rules, and the films made so far. It replaces the word "template", which said only that a film starts from it.
+
+The design centre is **one creator making a recurring film** (a weekly news clip, a release note, a course's lessons):
+each film brings new content, the form stays, and every correction the person makes once is not made again. A person who
+takes a playbook from Discover for one film is served by the same path with nothing extra to learn. Teams, many films at
+once and a playbook shared between people come later.
+
+## Who and how
+
+| Way of working | Who | What they need | Here |
+|---|---|---|---|
+| A recurring film | one creator, weekly or per release | give this film's content, get the same form; never repeat a correction | the design centre |
+| One film from Discover | a new person | a good start, an agent that knows how to make this kind of film | the same path; nothing about rules or versions in the way |
+| Polishing and sharing a style | a few makers | write and publish a playbook | the playbook's page, `.omp`, the catalog |
+| Many films at once | a channel, a batch of products | a table of inputs, many films | later, through `oms` |
+
+## The first film
+
+A playbook is not designed before the first film; it is drawn from one the person liked.
+
+**From nothing, the usual way.**
+
+1. The person describes the film on Home, and corrects the agent's work until they like it.
+2. When they export it, the Studio offers once: *Make another like this later? Save it as a playbook, and next time give
+   only the new content.*
+3. The agent drafts the playbook from the film and the conversation: the brief, the structure, **what each film is
+   given** (`## Inputs`), and the person's corrections as **house rules** ("the logo sits top right", "captions are
+   black on white"). The current "save as a template" gives an empty scaffold for the person to write; the corrections
+   the first film already holds are the most valuable part of a playbook.
+4. The person reads it in plain words, *each film you give: … / every film keeps: … / your rules: …*, changes what is
+   wrong, and saves it. The chapters are behind a "details" view.
+
+**From Discover.** The person picks a playbook and uses it. The Studio asks for this film's inputs, then once for their
+own logo, type and colours. The first film is mostly making the playbook theirs: what they correct becomes their house
+rules.
+
+## Every film after it
+
+1. On Home, the playbook's **New film** asks for the inputs its `## Inputs` names (three headlines and their pictures).
+2. The agent starts from the playbook's files or from an earlier film, whichever this film needs; the person may say
+   which, and otherwise the agent chooses and says so. People work both ways, and neither is enforced.
+3. **The agent has the playbook and the films made from it.** Besides the playbook itself, it is given a list of the
+   earlier films (name, date, the inputs each was given) and can read any of them, read-only, when it needs to see how
+   one was done. Nothing outside the project is ever written.
+4. The person corrects. **The agent judges whether a correction is a standing rule** ("the logo is too big") or this
+   film's own ("use another picture for the second story"). For a standing one it asks, *Every film from now on?*; a yes
+   writes the rule into the playbook's house rules at once, and into the project's handbook. Nothing is asked for this
+   film's own changes.
+5. Before export, the playbook's checklist is shown, and the film is exported.
+
+The second film teaches the playbook the most: what changed between the first and the second is the content, and what
+did not is the form. At its end the agent may offer to correct `## Inputs` ("you also changed the colours: give them
+each film?").
+
+## What changes against the current templates
+
+| | Now ([templates](../tech/templates.md)) | Planned |
+|---|---|---|
+| A playbook is born | picked first, or saved by hand with an empty method | offered at the first export, drafted by the agent from the film and the conversation |
+| What a film is given | only the prose of Brief and Craft | a `## Inputs` chapter, asked for when a film starts |
+| Where a film starts | the template's `files/` | the playbook's files or an earlier film |
+| What the agent sees | the handbook and an inventory of the project | that, and the earlier films, listed and readable |
+| A correction becomes a rule | a lesson, then promoted on the template's page | asked at the moment when the agent judges it standing, written at once |
+| Carrying back | the handbook's chapters and files, by hand, at the end | rules go at once; files only when the form changed |
+| What the person reads | six chapters | *each film you give / every film keeps / your rules*, chapters under details |
+
+**Lessons stay as they are for now.** Whether the lesson-and-promote flow is still needed once rules are asked for at
+the moment is watched before it changes; the agent's own technical findings may be what keeps it.
+
+## Fixes the current design needs anyway
+
+- **Carrying a film back merges against where it started.** `carriedBack` compares only the template and the film, so a
+  chapter edited on the page after the film started, or by another film carried back first, is overwritten. A film
+  keeps the handbook it started from in `.oms/`, and carrying back merges chapter by chapter against it, as
+  `makerUpdated` does against the maker's text.
+- **Sharing leaves out what is the person's.** A `.omt` carries the handbook whole, lessons included, which name their
+  projects and clients; 0048 left them out for that reason. Sharing leaves out Lessons and asks before including the
+  house rules.
+
+## Naming
+
+| Now | Planned |
+|---|---|
+| Template, 模板 | Playbook, 制作手册 |
+| `HANDBOOK.md`, the "Handbook" (手册) tab | `PLAYBOOK.md`, the "Method" (方法) tab |
+| `.omt` | `.omp` |
+| `~/.oms/templates/`, `.oms/template.json` | `~/.oms/playbooks/`, `.oms/playbook.json` |
+| `oms template …` | `oms playbook …` |
+| `openmotion.studio/templates/` | `openmotion.studio/playbooks/` |
+
+Whether the rename reaches the files on disk or only the words in the app is open; an earlier release's folders are
+left where they are, and the changelog says what a person loses and how to keep it.
+
+## Slices
+
+1. **The next film.** *New film* asks for `## Inputs`, the agent is given the earlier films and reads them read-only,
+   and starts from the playbook or an earlier film.
+2. **Rules at the moment.** The agent judges a correction standing and asks; a yes writes the house rule into the
+   playbook and the project.
+3. **The first film becomes a playbook.** The offer at export, and the agent's draft with Inputs and house rules.
+4. **The fixes:** carrying back against the film's start, and sharing without lessons.
+5. **The rename.**
+
+Each slice ends with an ADR where it changes a format: what a project keeps of its playbook, how earlier films are
+reached, and the names on disk.
+
+## Open
+
+- The rename's reach: the app's words only, or the files on disk, the CLI and the site too.
+- How earlier films are reached by an agent that is not the built-in one: the Studio's MCP server for Claude Code,
+  Codex and ACP agents, which today reach the project only.
+- Whether Lessons are still needed after slice 2.
