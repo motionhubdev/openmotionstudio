@@ -731,16 +731,17 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   /** Puts a card to the person in the panel; Stop answers what is still asked with deny. */
   /**
    * What a playbook needs that this Studio does not have set up: a voice service (its provider's, where it names one),
-   * or an MCP server by its catalogue id or name. An app on the computer is not looked for.
+   * or an MCP server turned on and ready, by its catalogue id or name, either in any case. An app is not looked for.
    */
   async function missingNeeds(needs: PlaybookNeed[]): Promise<PlaybookNeed[]> {
     if (!needs.some((need) => need.kind !== 'app')) return [];
     const [voices, servers] = await Promise.all([providers().voices(), providers().mcpServers()]);
+    const same = (a: string, b?: string) => !b || a.toLowerCase() === b.toLowerCase();
     return needs.filter((need) =>
       need.kind === 'voice'
-        ? !voices.some((voice) => !need.provider || voice.kind === need.provider)
+        ? !voices.some((voice) => same(voice.kind, need.provider))
         : need.kind === 'mcp'
-          ? !servers.some((server) => !need.id || server.id === need.id || server.name === need.id)
+          ? !servers.some((server) => server.enabled && server.needs === null && (same(server.id, need.id) || same(server.name, need.id)))
           : false,
     );
   }

@@ -52,8 +52,7 @@ their films' agents wrote, and their films' lessons; `PLAYBOOK.previous.md`, the
 for a first version); and, for a copy of a built-in or catalog playbook, `PLAYBOOK.maker.md`, its maker's text of the
 version it has. A `playbook.json` with no `origin` is the person's own.
 
-A playbook's `id` is a UUID for one of the person's own, made when it is saved, imported or taken in from an earlier
-series; a built-in or catalog playbook's is its maker's, lower case, digits and hyphens. The folder is named for the
+A playbook's `id` is a UUID for one of the person's own, made when it is saved or imported; a built-in or catalog playbook's is its maker's, lower case, digits and hyphens. The folder is named for the
 playbook's name (`playbookSlug`) and is only where it sits on this computer. `needs` (`playbookNeeds`) is at most 20
 `{ kind: 'voice' | 'mcp' | 'app', provider?, id?, why }`, any other field dropped; the playbooks page lists a voice
 service (of `provider`, where it names one) or an MCP server (by catalogue id or name) that is not set up as missing,
@@ -76,13 +75,11 @@ one where the person asks or the film shows it is wrong. A heading inside fenced
 since), `writeChapter` and `decideLesson` (the page's edits), `changedChapters` and `makerUpdated` (an update from the
 maker, chapter by chapter against `PLAYBOOK.maker.md`: a chapter the person left is the new version's, one they changed
 stays theirs, every lesson stays), `carriedBack` and `playbookMdChanges` (a film's chapters, and its new lessons added by
-heading, states kept), and `playbookMdShare` (an agent's). `playbookMdIn(dir)` reads a folder's `PLAYBOOK.md`, and where it has
-`SERIES.md` or `LESSONS.md` and none writes one from them, which stay: `SERIES.md`'s title the playbook's, the
-rest under Craft a heading level down, each `## ` section of `LESSONS.md` a new lesson.
+heading, states kept), and `playbookMdShare` (an agent's). `playbookMdIn(dir)` reads a folder's `PLAYBOOK.md`. An earlier
+Studio's `SERIES.md`, `LESSONS.md` and `HANDBOOK.md` are not read (ADR 0052), and stay where they are.
 
-A project's `.oms/playbook.json` is `{ from, id, version, folder }`: a film only ever uses a playbook in My playbooks,
-named by `folder`. An earlier release's `{ playbook, version }` is read as one of the person's own, in the folder of
-that name.
+A project's `.oms/playbook.json` is `{ from, id, name, version, folder }`: a film only ever uses a playbook in My
+playbooks, named by `folder`; `name` is the playbook's when the project was made from it, to name one that is gone.
 
 ## `main/playbooks.ts`
 
@@ -94,8 +91,7 @@ that name.
   lessons go to one place.
 - `settlePlaybook(dir)` runs when a project is imported or opened from the library (`main/index.ts`, which says what it
   did in a message box). A playbook the project names outside My playbooks is taken in and the project pointed at the
-  copy: a built-in one, or a series an earlier release kept in `~/.oms/series/<name>/` (left where it is). One that is
-  nowhere is dropped: `.oms/playbook.json` is removed and the project's own files stay. A film file (`.oms`) carries no
+  copy: a built-in one. One that is nowhere is dropped, and named by its `name`: `.oms/playbook.json` is removed and the project's own files stay. A film file (`.oms`) carries no
   `.oms/`, so an imported one names no playbook.
 - `updatePlaybook` carries a film back to its playbook in My playbooks: its playbook's chapters and new lessons and the
   files named, after writing the playbook it had to `PLAYBOOK.previous.md`. The person's own playbook goes up a
@@ -121,15 +117,14 @@ then `files/` sorted; `packPlaybook` refuses a playbook with no cover. It is at 
 packed (`packPlaybook` names the largest files when it is over), and at most 64 MiB and 2,000 files unpacked.
 
 `installPlaybook(bytes, from)` reads it as a film file is read (`unpackedFiles` with `PLAYBOOK_FILE`'s bounds: plain
-relative paths, regular files) and refuses anything but `playbook.json`, `PLAYBOOK.md` (or an earlier Studio's
-`SERIES.md`, read as `playbookMdIn` reads it), `cover.jpg` (a JPEG of at most 2 MiB) and `files/`, a file without a
+relative paths, regular files) and refuses anything but `playbook.json`, `PLAYBOOK.md`, `cover.jpg` (a JPEG of at most 2 MiB) and `files/`, a file without a
 playbook, `cover.jpg` or `files/film.tsx`, an id that is not
 lower case letters, digits and hyphens (a UUID is one), or a `minStudio` above the Studio's. It writes to a hidden
 folder and renames it into place, so a refusal leaves nothing. An import is always a new playbook of the person's own,
 with a new id and a folder named for its name. A catalog or
 built-in update replaces the playbook of the same origin, merging its playbook chapter by chapter (`makerUpdated`),
 keeping its history, writing the playbook it had to `PLAYBOOK.previous.md` and the new version's to `PLAYBOOK.maker.md`,
-and keeping an earlier copy's `SERIES.md` and `LESSONS.md` beside them.
+and keeping an earlier copy's `SERIES.md` and `LESSONS.md` beside them, unread.
 
 - Home, My playbooks: **Import a playbook…** asks first, Cancel the default: a playbook runs code in the preview and
   export, and its `PLAYBOOK.md` directs every agent. **Share…** saves a `.omp`.

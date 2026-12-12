@@ -10,8 +10,6 @@ import type { PlaybookMdChapter, PlaybookMdLesson, LessonDecision } from '../sha
 /** A playbook's PLAYBOOK.md, at the root of its folder and of every project made from it. */
 export const PLAYBOOK_MD = 'PLAYBOOK.md';
 /** What the playbook replaced (ADR 0047): read once to build one where there is none, and never deleted. */
-export const SERIES_MD = 'SERIES.md';
-export const LESSONS_MD = 'LESSONS.md';
 
 export const BRIEF = 'Brief';
 /** What each film brings of its own (its data, footage, script or voice), and where it goes. */
@@ -247,53 +245,12 @@ export function playbookMdChanges(playbook: string, film: string): { lessons: nu
   return { lessons: from.lessons.filter((lesson) => !had.has(lesson.heading)).length, chapters: rest(into) !== rest(from) };
 }
 
-/** Moves every Markdown heading in `text` down a level, so it sits inside a chapter. */
-const lowered = (text: string) => {
-  let fenced = false;
-  return text
-    .replace(/\r\n/g, '\n')
-    .split('\n')
-    .map((line) => {
-      if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
-      return !fenced && /^#{1,5} /.test(line) ? `#${line}` : line;
-    })
-    .join('\n');
-};
-
-/**
- * A playbook built from a SERIES.md and a LESSONS.md (ADR 0047): SERIES.md's title its title and the rest of it under
- * Craft, its headings a level down; each dated `## ` section of LESSONS.md a new lesson.
- */
-export function playbookMdFromOld(series: string, lessons: string): string {
-  const text = series.replace(/\r\n/g, '\n').trim();
-  const title = /^# +(.+)$/.exec(text.split('\n')[0] ?? '')?.[1]?.trim();
-  const method = title ? text.split('\n').slice(1).join('\n').trim() : text;
-  const old = split(lessons, '## ');
-  return writtenPlaybookMd({
-    head: title ? `# ${title}` : '',
-    chapters: method ? [{ heading: CRAFT, body: lowered(method) }] : [],
-    lessonsIntro: '',
-    lessons: old.parts.map(({ heading, lines }) => ({ heading, status: 'new', body: trimmed(lowered(lines.join('\n')).split('\n')) })),
-  });
-}
-
-/**
- * The playbook in `dir` (a playbook's folder or a project): PLAYBOOK.md, or one built from its SERIES.md and LESSONS.md
- * and written beside them, which stay; null where it has none of them.
- */
+/** The PLAYBOOK.md in `dir` (a playbook's folder or a project); null where it has none. */
 export async function playbookMdIn(dir: string): Promise<string | null> {
-  const read = (name: string) =>
-    readFile(join(dir, name), 'utf8').catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
-      throw error;
-    });
-  const playbookMd = await read(PLAYBOOK_MD);
-  if (playbookMd !== null) return playbookMd;
-  const [series, lessons] = await Promise.all([read(SERIES_MD), read(LESSONS_MD)]);
-  if (series === null && lessons === null) return null;
-  const built = playbookMdFromOld(series ?? '', lessons ?? '');
-  await writePlaybookMd(dir, built);
-  return built;
+  return readFile(join(dir, PLAYBOOK_MD), 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
+    throw error;
+  });
 }
 
 /** Writes a playbook into `dir` whole, through a partial file. */

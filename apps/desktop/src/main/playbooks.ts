@@ -13,7 +13,7 @@ import { cp, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeF
 import { homedir } from 'node:os';
 import { dirname, join, normalize, posix, relative, sep } from 'node:path';
 import { FILM } from './film/film';
-import { PLAYBOOK_MD, LESSONS_MD, SERIES_MD, carriedBack, changedChapters, decideLesson, playbookMdChanges, playbookMdFromOld, playbookMdIn, playbookMdPage, makerUpdated, writeChapter, writePlaybookMd } from './playbook-md';
+import { PLAYBOOK_MD, carriedBack, changedChapters, decideLesson, playbookMdChanges, playbookMdIn, playbookMdPage, makerUpdated, writeChapter, writePlaybookMd } from './playbook-md';
 import { mediaImports, missingMedia } from './film/series';
 import { type PackedKind, packedFiles, tarOf, unpackedFiles } from './oms-file';
 import { COVER, STATE_DIR, createInWorkspace, originFile, projectAt, projectPlaybook, requireEmpty } from './project';
@@ -63,12 +63,13 @@ const slugOr = (name: string): string => {
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value : undefined);
 
 const NEED_KINDS: PlaybookNeed['kind'][] = ['voice', 'mcp', 'app'];
-const NEED_NAME = /^[A-Za-z0-9][A-Za-z0-9._@/:-]{0,99}$/;
+/** A provider's or an id's name: a short line of printable characters, an MCP server's own name with spaces included. */
+const NEED_NAME = /^[^\p{C}\s][^\p{C}]{0,99}$/u;
 
 /**
  * A playbook's `needs` as read from a playbook.json or the catalog: at most 20, each of a known kind, `provider` and
- * `id` short names, `why` at most 300 characters; any other field (a key, an account) is dropped, and an entry that
- * is none of these is left out.
+ * `id` short names (a name that is not one is dropped), `why` at most 300 characters; any other field (a key, an
+ * account) is dropped, and an entry of no known kind is left out.
  */
 export function playbookNeeds(raw: unknown): PlaybookNeed[] {
   if (!Array.isArray(raw)) return [];
@@ -76,8 +77,7 @@ export function playbookNeeds(raw: unknown): PlaybookNeed[] {
   for (const value of raw) {
     const need = value as Record<string, unknown> | null;
     if (!need || typeof need !== 'object' || !NEED_KINDS.includes(need.kind as never)) continue;
-    const name = (field: unknown) => (typeof field === 'string' && NEED_NAME.test(field) ? field : undefined);
-    if ((need.provider !== undefined && !name(need.provider)) || (need.id !== undefined && !name(need.id))) continue;
+    const name = (field: unknown) => (typeof field === 'string' && NEED_NAME.test(field.trim()) ? field.trim() : undefined);
     const why = typeof need.why === 'string' ? need.why.trim().slice(0, 300) : '';
     needs.push({ kind: need.kind as PlaybookNeed['kind'], ...(name(need.provider) ? { provider: name(need.provider) } : {}), ...(name(need.id) ? { id: name(need.id) } : {}), why });
     if (needs.length === 20) break;
@@ -163,7 +163,7 @@ export function playbookSource(value: unknown): PlaybookSource {
 /** Most characters a chapter may be written with from the playbook's page. */
 const TEXT_MOST = 256 * 1024;
 
-/** A playbook's PLAYBOOK.md, built from its SERIES.md and LESSONS.md where it has none yet: "" where it has neither. */
+/** A playbook's PLAYBOOK.md: "" where it has none. */
 const playbookMdOf = async (folder: string) => (await playbookMdIn(folder)) ?? '';
 /** A playbook's PLAYBOOK.md as it was before its last change of version, which its page compares it with. */
 export const PREVIOUS_MD = 'PLAYBOOK.previous.md';
@@ -285,7 +285,7 @@ export async function freeFolder(library: string, base: string): Promise<string>
 
 /**
  * The project's files a playbook keeps, by their path in it: everything but the Studio's state, dot-folders, renders at
- * its root, voices, builds and dependencies, links, its SERIES.md and LESSONS.md (kept apart) and media over
+ * its root, voices, builds and dependencies, links, its PLAYBOOK.md (kept apart) and media over
  * PLAYBOOK_FILE_LIMIT, which `left` lists.
  */
 async function playbookFiles(dir: string, leave: string[] = []): Promise<{ files: string[]; left: string[] }> {
@@ -297,7 +297,7 @@ async function playbookFiles(dir: string, leave: string[] = []): Promise<{ files
       const path = join(folder, entry.name);
       const at = relative(dir, path).split(sep).join(posix.sep);
       if (entry.name.startsWith('.') || NOT_PLAYBOOK.has(entry.name) || entry.isSymbolicLink()) continue;
-      if (folder === dir && (RENDER.test(entry.name) || entry.name === PLAYBOOK_MD || entry.name === SERIES_MD || entry.name === LESSONS_MD)) continue;
+      if (folder === dir && (RENDER.test(entry.name) || entry.name === PLAYBOOK_MD)) continue;
       if (!kept(at)) continue;
       if (entry.isDirectory()) await walk(path);
       else if (entry.isFile()) ((await stat(path)).size > PLAYBOOK_FILE_LIMIT ? left : files).push(at);
@@ -402,7 +402,7 @@ export async function savePlaybook(
     await rename(partial, join(library, slug));
     // The project now has the playbook's PLAYBOOK.md, and counts as made from it.
     if (!(await exists(join(dir, PLAYBOOK_MD)))) await writePlaybookMd(dir, playbookMd);
-    await markOrigin(dir, { from: 'mine', id, version: 1, folder: slug });
+    await markOrigin(dir, { from: 'mine', id, name, version: 1, folder: slug });
     return { playbook, left, unmet };
   } finally {
     await rm(partial, { recursive: true, force: true });
@@ -431,7 +431,7 @@ export async function newFromPlaybook(source: PlaybookSource, dir: string, libra
   if (playbookMd !== null) await writePlaybookMd(dir, playbookMd);
   // What oms init ignores, where the playbook gives no .gitignore of its own: renders at the root, and the Studio's state.
   if (!made) await writeFile(join(dir, '.gitignore'), '/*.mp4\n/*.srt\n/*.png\n.oms/\n', { flag: 'wx' }).catch(() => undefined);
-  await markOrigin(dir, { from: playbook.origin.from, id: playbook.origin.id, version: playbook.version, folder: playbook.folder });
+  await markOrigin(dir, { from: playbook.origin.from, id: playbook.origin.id, name: playbook.name, version: playbook.version, folder: playbook.folder });
   return playbook;
 }
 
@@ -441,7 +441,7 @@ async function originPlaybook(dir: string, library: string): Promise<{ origin: P
   if (!origin) return null;
   if (origin.folder) return { origin, ...(await playbookAt({ folder: origin.folder }, library)) };
   if (origin.from === 'builtin' && BUILTIN_IDS.includes(origin.id as never)) return { origin, ...(await playbookAt({ from: 'builtin', id: origin.id }, library)) };
-  throw new Error(`The playbook this project was made from (${origin.id}) is not in My playbooks.`);
+  throw new Error(`The playbook this project was made from (${origin.name ?? origin.folder ?? origin.id}) is not in My playbooks.`);
 }
 
 /** What settlePlaybook did to a project's playbook: took one from outside My playbooks in, or dropped one that is nowhere. */
@@ -449,8 +449,7 @@ export type PlaybookSettled = { imported: string } | { dropped: string } | null;
 
 /**
  * Keeps a project's playbook in My playbooks, the only place a film's playbook is read from. One outside it is taken
- * in and the project pointed at the copy: a built-in playbook, or a series of ADR 0046 still in ~/.oms/series/. One
- * that is nowhere is dropped from the project, whose own files stay as they are. Null when nothing needed doing.
+ * in and the project pointed at the copy: a built-in playbook. One that is nowhere is dropped from the project, whose own files stay as they are. Null when nothing needed doing.
  */
 export async function settlePlaybook(dir: string, library = playbookLibrary()): Promise<PlaybookSettled> {
   const origin = await projectPlaybook(dir);
@@ -460,29 +459,11 @@ export async function settlePlaybook(dir: string, library = playbookLibrary()): 
     const copy = (await listPlaybooks(library)).find((t) => t.origin.from === 'builtin' && t.origin.id === origin.id);
     const builtin = (await playbookAt({ from: 'builtin', id: origin.id }, library)).playbook;
     const name = copy?.folder ?? (await materialise(builtin, library, projectName(dir)));
-    await markOrigin(dir, { from: 'builtin', id: origin.id, version: origin.version, folder: name });
+    await markOrigin(dir, { from: 'builtin', id: origin.id, name: builtin.name, version: origin.version, folder: name });
     return copy ? null : { imported: builtin.name };
   }
-  const series = join(dirname(library), 'series', origin.folder ?? origin.id);
-  if (origin.from === 'mine' && (await exists(join(series, PLAYBOOK_JSON)))) {
-    await mkdir(library, { recursive: true });
-    const name = await freeFolder(library, origin.folder ?? origin.id);
-    const partial = join(library, `.${name}-${process.pid}`);
-    await rm(partial, { recursive: true, force: true });
-    try {
-      await cp(series, partial, { recursive: true });
-      const playbook = await readPlaybook(partial, name, 'mine');
-      const id = randomUUID();
-      await writePlaybook(partial, { ...playbook, id, origin: { from: 'mine', id, version: playbook.version } });
-      await rename(partial, join(library, name));
-      await markOrigin(dir, { from: 'mine', id, version: origin.version, folder: name });
-      return { imported: playbook.name };
-    } finally {
-      await rm(partial, { recursive: true, force: true });
-    }
-  }
   await rm(originFile(dir), { force: true });
-  return { dropped: origin.id };
+  return { dropped: origin.name ?? origin.folder ?? origin.id };
 }
 
 /** Copies a built-in playbook into My playbooks, where its lessons can be kept; answers its folder's name there. */
@@ -544,7 +525,7 @@ export async function updatePlaybook(dir: string, note: string, files: string[] 
     history: [...current.history, { version, date: today(), project: projectName(dir), note: note.trim().slice(0, 300) }],
   };
   await writePlaybook(folder, updated);
-  await markOrigin(dir, { from: updated.origin.from, id: updated.origin.id, version, folder: name });
+  await markOrigin(dir, { from: updated.origin.from, id: updated.origin.id, name: updated.name, version, folder: name });
   return updated;
 }
 
@@ -646,7 +627,7 @@ export async function packPlaybook(folder: string): Promise<Buffer> {
 
 /**
  * Installs a playbook from a .omp's bytes into My playbooks, checked as a film file is (relative plain paths, regular
- * files only) and holding nothing but playbook.json, PLAYBOOK.md (or an earlier Studio's SERIES.md), cover.jpg and files/.
+ * files only) and holding nothing but playbook.json, PLAYBOOK.md, cover.jpg and files/.
  * One from the catalog or a built-in source replaces the playbook of the same origin there, keeping the chapters the
  * person changed, its lessons and history (playbook-md.ts makerUpdated); anything else is a new playbook of
  * the person's own. A playbook asking for a newer Studio than `studio` is refused. Nothing is left behind on failure.
@@ -683,10 +664,9 @@ export async function replacedByUpdate(folder: string, library = playbookLibrary
 
 async function installFiles(files: Map<string, Buffer>, from: PlaybookFrom, library: string, studio?: string): Promise<Playbook> {
   for (const path of files.keys()) {
-    if (path !== PLAYBOOK_JSON && path !== PLAYBOOK_MD && path !== SERIES_MD && path !== COVER && !path.startsWith('files/')) throw new Error(`The playbook file holds ${path}, which is not a playbook's: only playbook.json, PLAYBOOK.md, cover.jpg and files/.`);
+    if (path !== PLAYBOOK_JSON && path !== PLAYBOOK_MD && path !== COVER && !path.startsWith('files/')) throw new Error(`The playbook file holds ${path}, which is not a playbook's: only playbook.json, PLAYBOOK.md, cover.jpg and files/.`);
   }
-  // A playbook file of an earlier Studio carries SERIES.md: its playbook is built from it.
-  const made = files.get(PLAYBOOK_MD)?.toString('utf8') ?? (files.has(SERIES_MD) ? playbookMdFromOld(files.get(SERIES_MD)!.toString('utf8'), '') : null);
+  const made = files.get(PLAYBOOK_MD)?.toString('utf8') ?? null;
   if (made === null) throw new Error(`The playbook file has no ${PLAYBOOK_MD}: every playbook carries one.`);
   const cover = files.get(COVER);
   if (!cover) throw new Error('The playbook file has no cover.jpg: every playbook carries its cover.');
@@ -713,18 +693,18 @@ async function installFiles(files: Map<string, Buffer>, from: PlaybookFrom, libr
   await rm(partial, { recursive: true, force: true });
   try {
     for (const [path, data] of files) {
-      if (path === PLAYBOOK_JSON || path === PLAYBOOK_MD || path === SERIES_MD) continue;
+      if (path === PLAYBOOK_JSON || path === PLAYBOOK_MD) continue;
       await mkdir(dirname(join(partial, path)), { recursive: true });
       await writeFile(join(partial, path), data);
     }
     // The chapters the person changed stay theirs, the rest are the new version's, and the lessons are kept (playbook-md.ts
     // makerUpdated); the playbook it had is the previous version's. A copy's SERIES.md and LESSONS.md of an earlier
-    // Studio stay beside its playbook, never deleted.
+    // Studio, no longer read, stay beside it, never deleted.
     const had = existing ? await playbookMdOf(join(library, name)) : null;
     await writePlaybookMd(partial, had === null ? made : makerUpdated(had, made, await textIn(join(library, name), MAKER_MD)));
     if (had !== null) await writeText(partial, PREVIOUS_MD, had);
     if (from !== 'mine') await writeText(partial, MAKER_MD, made);
-    if (existing) for (const old of [SERIES_MD, LESSONS_MD]) await cp(join(library, name, old), join(partial, old)).catch(() => undefined);
+    if (existing) for (const old of ['SERIES.md', 'LESSONS.md']) await cp(join(library, name, old), join(partial, old)).catch(() => undefined);
     // A cover the person chose for their copy stays over the maker's.
     const chosen = existing?.coverChosen && (await cp(join(library, name, COVER), join(partial, COVER)).then(() => true, () => false));
     const origin: PlaybookOrigin = { from, id, version: incoming.version };

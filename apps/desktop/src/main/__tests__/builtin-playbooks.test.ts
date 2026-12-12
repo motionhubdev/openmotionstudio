@@ -69,7 +69,7 @@ it('copies a built-in playbook into My playbooks once, and each click into a fre
   const copied = (await filesOf(second.path)).filter((file) => !file.startsWith('.oms/') && file !== '.gitignore' && file !== 'PLAYBOOK.md');
   expect(copied).toEqual(await filesOf(files));
   expect(await readFile(join(second.path, 'PLAYBOOK.md'), 'utf8')).toBe(await readFile(join(builtinFolder('kinetic'), 'PLAYBOOK.md'), 'utf8'));
-  expect(JSON.parse(await readFile(join(second.path, '.oms', 'playbook.json'), 'utf8'))).toEqual({ from: 'builtin', id: 'kinetic', version: 1, folder: 'kinetic' });
+  expect(JSON.parse(await readFile(join(second.path, '.oms', 'playbook.json'), 'utf8'))).toEqual({ from: 'builtin', id: 'kinetic', name: 'Kinetic type', version: 1, folder: 'kinetic' });
   expect(await readdir(library)).toEqual(['kinetic']);
   expect(() => playbookSource({ from: 'builtin', id: '../escape' })).toThrow('Choose one of the playbooks');
   expect(() => playbookSource({ folder: '../escape' })).toThrow('Choose one of the playbooks');

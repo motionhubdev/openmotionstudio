@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { carriedBack, changedChapters, decideLesson, playbookMdChanges, playbookMdFromOld, playbookMdIn, playbookMdPage, playbookMdShare, makerUpdated, parsePlaybookMd, writeChapter, writtenPlaybookMd } from '../playbook-md';
+import { carriedBack, changedChapters, decideLesson, playbookMdChanges, playbookMdIn, playbookMdPage, playbookMdShare, makerUpdated, parsePlaybookMd, writeChapter, writtenPlaybookMd } from '../playbook-md';
 
 const BOOK = `# Kinetic type
 
@@ -162,18 +162,4 @@ describe('a playbook', () => {
     expect(playbookMdChanges(BOOK, BOOK)).toEqual({ lessons: 0, chapters: false });
   });
 
-  it('is built from SERIES.md and LESSONS.md, which stay', async () => {
-    const built = playbookMdFromOld('# Data\n\nA chart.\n\n## Method\n\n1. Count.\n', '# Lessons\n\n## 2026-11-01 — Round\n\nRound to one place.\n\n### Why\n\nReadable.\n');
-    const playbookMd = parsePlaybookMd(built);
-    expect(playbookMd.head).toBe('# Data');
-    expect(playbookMd.chapters).toEqual([{ heading: 'Craft', body: 'A chart.\n\n### Method\n\n1. Count.' }]);
-    expect(playbookMd.lessons).toEqual([{ heading: '2026-11-01 — Round', status: 'new', body: 'Round to one place.\n\n#### Why\n\nReadable.' }]);
-
-    dir = await mkdtemp(join(tmpdir(), 'oms-playbook-'));
-    expect(await playbookMdIn(dir)).toBeNull();
-    await writeFile(join(dir, 'SERIES.md'), '# Data\n\nA chart.\n');
-    expect(await playbookMdIn(dir)).toBe('# Data\n\n## Craft\n\nA chart.\n');
-    expect(await readFile(join(dir, 'PLAYBOOK.md'), 'utf8')).toBe('# Data\n\n## Craft\n\nA chart.\n');
-    expect(await readFile(join(dir, 'SERIES.md'), 'utf8')).toBe('# Data\n\nA chart.\n');
-  });
 });

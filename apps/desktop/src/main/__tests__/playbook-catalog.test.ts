@@ -86,8 +86,7 @@ it('downloads a playbook checked against its size and digest, and updates it in 
   const installed = await downloadPlaybook('data-story', '0.3.0', library, site({ playbooks: [entry(first)] }, { '/playbooks/data-story-1.omp': first }, calls));
   expect(installed).toMatchObject({ folder: 'data-story', origin: { from: 'catalog', id: 'data-story', version: 1 } });
   expect(calls).toEqual(['/playbooks/index.json', '/playbooks/data-story-1.omp']);
-  // A copy of an earlier Studio, with LESSONS.md and no playbook: it keeps LESSONS.md, and its lessons go into the playbook.
-  await rm(join(library, 'data-story', 'PLAYBOOK.md'));
+  // A file of an earlier Studio beside it is kept through the update, never read.
   await writeFile(join(library, 'data-story', 'LESSONS.md'), '## 2026-12-10 — Kept\n\nkept\n');
 
   forgetPlaybookCatalog();
@@ -96,7 +95,7 @@ it('downloads a playbook checked against its size and digest, and updates it in 
   expect(updated.version).toBe(2);
   expect(await readFile(join(library, 'data-story', 'files', 'film.tsx'), 'utf8')).toBe('film v2');
   expect(await readFile(join(library, 'data-story', 'LESSONS.md'), 'utf8')).toContain('kept');
-  expect(await readFile(join(library, 'data-story', 'PLAYBOOK.md'), 'utf8')).toContain('### 2026-12-10 — Kept');
+  expect(await readFile(join(library, 'data-story', 'PLAYBOOK.md'), 'utf8')).not.toContain('Kept');
 });
 
 it('installs nothing from a download of the wrong size or digest, or one the catalog no longer lists', async () => {

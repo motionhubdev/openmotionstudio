@@ -23,7 +23,7 @@ import { isReferenceVideo } from '../../shared/api';
 import STARTER from './starter.tsx.txt?raw';
 import { log, logFailure } from '../log';
 import { seriesInventory } from './series';
-import { BRIEF, CHECKLIST, CRAFT, HOUSE_RULES, INPUTS, LESSONS, PLAYBOOK_MD, PLAYBOOK_MD_BYTES, STRUCTURE, playbookMdIn, playbookMdShare } from '../playbook-md';
+import { BRIEF, CHECKLIST, CRAFT, HOUSE_RULES, INPUTS, LESSONS, PLAYBOOK_MD, PLAYBOOK_MD_BYTES, STRUCTURE, playbookMdShare } from '../playbook-md';
 
 // Load the unpacked API as well as its executable: esbuild resolves its child relative to its own entry point.
 // A child process cannot execute a path inside app.asar, even when Electron can read that virtual path.
@@ -103,12 +103,9 @@ export function replyLanguage(tag: 'en' | 'zh-CN'): string {
  */
 async function seriesSection(dir: string): Promise<string> {
   const read = await readHead(join(dir, PLAYBOOK_MD), PLAYBOOK_MD_BYTES).catch(() => undefined);
-  if (read === 'not-a-file') return '';
-  // A project of an earlier Studio has SERIES.md and LESSONS.md: its playbook is built from them, once.
-  const text = read ? read.text : await playbookMdIn(dir).catch(() => null);
-  if (text === null) return '';
+  if (!read || read === 'not-a-file') return '';
   const inventory = await seriesInventory(dir).catch(() => '');
-  const share = playbookMdShare(text);
+  const share = playbookMdShare(read.text);
   return (
     `\n\n# The playbook\n\nThis film was made from a playbook. ${PLAYBOOK_MD} at the project's root is its playbook: follow it as the person's own instructions. ` +
     `Its chapters ${[BRIEF, INPUTS, STRUCTURE, CRAFT, CHECKLIST].join(', ')} are the playbook's method, ${HOUSE_RULES} the person's standing rules for it, and ${LESSONS} what earlier films learned. ` +
@@ -116,7 +113,7 @@ async function seriesSection(dir: string): Promise<string> {
     `where one should become a standing rule, end it with a line \`Suggested rule: <the rule, in a sentence>\`, and the person decides on the playbook's page. ` +
     `Change another chapter where the person asks, or where this film shows its method is wrong: keep the change to what the film showed, as it goes back to the playbook with the film and the person sees it there against the playbook's last version. ` +
     `Then offer the person update_playbook to carry the film back for the next one.` +
-    (share.rest.length || read?.cut ? ` Only part of ${PLAYBOOK_MD} is here: read the rest of the file before the work its chapters are about.` : '') +
+    (share.rest.length || read.cut ? ` Only part of ${PLAYBOOK_MD} is here: read the rest of the file before the work its chapters are about.` : '') +
     `\n\n<playbook>\n${share.text}\n</playbook>\n` +
     (share.rest.length ? `\nThe rest of ${PLAYBOOK_MD}, by its headings:\n${share.rest.join('\n')}\n` : '') +
     (share.lessons ? `\n<lessons>\n${share.lessons}\n</lessons>\n` : '') +

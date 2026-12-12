@@ -184,16 +184,6 @@ describe("the agent's skill", () => {
     expect(own).not.toContain('<agents-md>');
   });
 
-  it("builds a project's playbook from an earlier Studio's SERIES.md and LESSONS.md, which stay", async () => {
-    await writeFile(join(root, 'SERIES.md'), '# Weekly\n\n## Method\n\n- Check every clip loops.\n');
-    await writeFile(join(root, 'LESSONS.md'), '## 2026-12-08 — New\n\nnew\n');
-    const told = await skillWithProject('THE SKILL', root);
-    expect(told).toContain('## Craft\n\n### Method\n\n- Check every clip loops.');
-    expect(told).toContain('<lessons>\n### 2026-12-08 — New');
-    expect(await readFile(join(root, 'PLAYBOOK.md'), 'utf8')).toContain('### 2026-12-08 — New');
-    expect(await readFile(join(root, 'SERIES.md'), 'utf8')).toContain('## Method');
-  });
-
   it("gives only the first 8 KB of a longer AGENTS.md, and says so, without a broken character", async () => {
     // A three-byte character across the cut.
     await writeFile(join(root, 'AGENTS.md'), 'a'.repeat(AGENTS_MD_BYTES - 1) + '镜' + 'TAIL');

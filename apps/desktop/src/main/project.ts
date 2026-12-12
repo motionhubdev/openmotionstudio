@@ -298,17 +298,19 @@ export function forgetProject(file: string, path: string): Promise<void> {
 /** Where a project made from a playbook says which (playbooks.ts, ADR 0047). */
 export const originFile = (dir: string): string => join(dir, STATE_DIR, 'playbook.json');
 
-/**
- * The playbook a project was made from; null for a project made from none. A record of 0046's ({ playbook, version }) is
- * a playbook of the person's own, in the folder it names.
- */
+/** The playbook a project was made from; null for a project made from none. */
 export async function projectPlaybook(dir: string): Promise<ProjectOrigin | null> {
   try {
     const raw = JSON.parse(await readFile(originFile(dir), 'utf8')) as Record<string, unknown>;
     const version = Number(raw.version) || 1;
-    if (typeof raw.playbook === 'string') return { from: 'mine', id: raw.playbook, version, folder: raw.playbook };
     if ((raw.from !== 'builtin' && raw.from !== 'catalog' && raw.from !== 'mine') || typeof raw.id !== 'string') return null;
-    return { from: raw.from, id: raw.id, version, ...(typeof raw.folder === 'string' ? { folder: raw.folder } : {}) };
+    return {
+      from: raw.from,
+      id: raw.id,
+      ...(typeof raw.name === 'string' && raw.name.trim() ? { name: raw.name } : {}),
+      version,
+      ...(typeof raw.folder === 'string' ? { folder: raw.folder } : {}),
+    };
   } catch {
     return null;
   }

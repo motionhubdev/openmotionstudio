@@ -23,15 +23,22 @@ playbook and how a change to one is kept are [the playbooks plan](../tech/playbo
   | `openmotion.studio/templates/index.json` (`OMS_TEMPLATES_INDEX`) | `openmotion.studio/playbooks/index.json` (`OMS_PLAYBOOKS_INDEX`) |
   | `oms template …` | `oms playbook …` |
 
+  An earlier Studio's `SERIES.md` and `LESSONS.md` ([0047](0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md)),
+  a series in `~/.oms/series/` ([0046](0046-a-series-template-carries-its-episodes-lessons.md)) and a project record
+  `{ playbook, version }` are no longer read either: 0050's "old files are read" ends here.
+
 - **A playbook of the person's own has a UUID for its id,** made when it is saved, or imported from a `.omp` as a new
-  one, or taken in from an earlier series. Its folder in `~/.oms/playbooks/` is named for its name, and is only where it
+  one. Its folder in `~/.oms/playbooks/` is named for its name, and is only where it
   sits on this computer. A built-in or catalog playbook's id is its maker's: lower case, digits and hyphens, one
-  namespace the project keeps.
+  namespace the project keeps. A project's `.oms/playbook.json` keeps the playbook's name beside its id, to name one
+  that is gone.
 - **`needs` says what the films use beyond the Studio, and why:** a list of
   `{ kind: 'voice' | 'mcp' | 'app', provider?, id?, why }`, at most 20. `provider` (a voice service, as `minimax`) and
-  `id` (an MCP server's catalogue id or name, an app's name, as `blender`) are short names; `why` is the maker's words,
+  `id` (an MCP server's catalogue id or name, an app's name, as `blender`) are short printable names, matched in any
+  case; `why` is the maker's words,
   at most 300 characters. Any other field is dropped when the file is read, so a key or an account never travels in it.
-  The playbooks page names a voice service or an MCP server that is not set up; an app on the computer is not looked for.
+  The playbooks page names a voice service, or an MCP server turned on and ready, that is not set up; an app on the
+  computer is not looked for.
 - **`PLAYBOOK.md` has an Inputs chapter** (每个视频的素材), after Brief: what each film brings of its own (its data,
   footage, script or voice) and where it goes. A film's own material and a playbook's method are said apart.
 
@@ -47,7 +54,7 @@ what it asks for.
 ## Cost
 
 - Nothing written under the old names is read: a template in `~/.oms/templates/`, a `.omt`, a project's
-  `.oms/template.json` and `HANDBOOK.md` stay where they are, unread. No release shipped templates, so only builds from
+  `.oms/template.json`, `HANDBOOK.md`, `SERIES.md` and `LESSONS.md` stay where they are, unread. No release shipped templates, so only builds from
   `main` since 2026-12-10 wrote them.
 - A playbook's folder name and its id differ: a playbook of the person's own is found by its folder on this computer,
   and by its id everywhere else.

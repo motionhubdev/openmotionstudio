@@ -765,7 +765,6 @@ export interface PlaybookOrigin {
   version: number;
 }
 
-/** The playbook a project was made from (`.oms/playbook.json`): its source and version, and its folder in My playbooks once it has one. */
 /**
  * Something a playbook's films use beyond the Studio: a voice service, an MCP server (`id` the Studio's catalogue id or
  * the server's name), or an app on the person's computer (`id` its name, as `blender`). Never a key or an account.
@@ -779,13 +778,16 @@ export interface PlaybookNeed {
   why: string;
 }
 
+/** The playbook a project was made from (`.oms/playbook.json`): its source and version, and its folder in My playbooks once it has one. */
 export interface ProjectOrigin extends PlaybookOrigin {
+  /** Its name when the project was made from it, to name it where it is gone. */
+  name?: string;
   folder?: string;
 }
 
 /**
- * A playbook (main/playbooks.ts): `playbook.json`, `SERIES.md` (its maker's method) and `files/`, built in or in My
- * playbooks (`~/.oms/playbooks/`), where the person's `LESSONS.md` is kept beside it.
+ * A playbook (main/playbooks.ts): `playbook.json`, `PLAYBOOK.md` (its method, the person's rules and its films' lessons)
+ * and `files/`, built in or in My playbooks (`~/.oms/playbooks/`).
  */
 export interface Playbook {
   /** Where it is: shipped with the Studio (read-only), or in My playbooks. */
