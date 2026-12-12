@@ -10,8 +10,8 @@ describe('leaving a surface', () => {
     const paused: string[] = [];
     const media = (id: string, muted: boolean, autoplay: boolean) => ({ muted, autoplay, pause: () => paused.push(id) });
     const page = [
-      media('template', false, false),
-      media('muted template', true, false),
+      media('playbook', false, false),
+      media('muted playbook', true, false),
       media('sample', false, true),
       media('reel', true, true),
     ];
@@ -20,7 +20,7 @@ describe('leaving a surface', () => {
     const stop = onSilence(held);
 
     silence();
-    expect(paused).toEqual(['template', 'muted template', 'sample']);
+    expect(paused).toEqual(['playbook', 'muted playbook', 'sample']);
     expect(held).toHaveBeenCalledTimes(1);
 
     stop();

@@ -67,7 +67,7 @@ The same film is made in either, and opened in the other as it is:
 
 One path, end to end, on macOS, Windows and Linux:
 
-1. Install the desktop app, and start a film or a template copy in the default workspace, or open an existing folder.
+1. Install the desktop app, and start a film or a playbook copy in the default workspace, or open an existing folder.
 2. Search motionhub, watch a motion's reel, and use it in the project.
 3. Add a provider and a key (any server that speaks the Anthropic Messages or the OpenAI Chat Completions protocol),
    or connect a coding agent the person already uses: Claude Code, Codex, or one speaking the Agent Client Protocol

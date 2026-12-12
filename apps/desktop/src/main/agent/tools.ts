@@ -66,10 +66,10 @@ export interface ToolContext {
   /** Shows the agent's plan, whole, to the person (`update_plan`): the built-in agent's turn alone gives it. */
   plan?(plan: Omit<Plan, 'revision'>): void;
   /**
-   * Carries the film back to the template the project was made from (templates.ts updateTemplate): its handbook's
+   * Carries the film back to the playbook the project was made from (playbooks.ts updatePlaybook): its playbook's
    * chapters and new lessons, and `files`, once the person approves the card; says what was done, or that they declined.
    */
-  updateTemplate?(note: string, files: string[]): Promise<string>;
+  updatePlaybook?(note: string, files: string[]): Promise<string>;
   /** Offers the person the message they would likely send next (`suggest_next`), in their composer, for this turn's end only. */
   suggest?(text: string): void;
   /** The project's browser for this turn (browser.ts); its tools are offered only with it. */
@@ -276,13 +276,13 @@ export const TOOLS: Tool[] = [
     input_schema: { type: 'object', properties: {} },
   },
   {
-    name: 'update_template',
+    name: 'update_playbook',
     description:
-      "Carries this film back to the template the project was made from, once the person approves: the new lessons at the end of HANDBOOK.md's `## Lessons` (add what the film taught there, one `### YYYY-MM-DD — what was learned` entry each, before you call this), its other chapters as this film has them, and the files you name, which replace the template's. Name only what every later film should start from (a part redrawn better, a shared component, a logo), never this film's own words or footage. Only a project made from a template has one to update; call it when the film is done and the person agrees.",
+      "Carries this film back to the playbook the project was made from, once the person approves: the new lessons at the end of PLAYBOOK.md's `## Lessons` (add what the film taught there, one `### YYYY-MM-DD — what was learned` entry each, before you call this), its other chapters as this film has them, and the files you name, which replace the playbook's. Name only what every later film should start from (a part redrawn better, a shared component, a logo), never this film's own words or footage. Only a project made from a playbook has one to update; call it when the film is done and the person agrees.",
     input_schema: {
       type: 'object',
       properties: {
-        note: { type: 'string', description: "What the episode changes in the template, in a line: the template's history keeps it." },
+        note: { type: 'string', description: "What the episode changes in the playbook, in a line: the playbook's history keeps it." },
         files: { type: 'array', items: { type: 'string' }, description: 'Project files to carry back, by their path in the project, as parts/intro.tsx.' },
       },
       required: ['note'],
@@ -696,10 +696,10 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
           `${voiced.spoken ? `Spoke ${voiced.spoken} line${voiced.spoken === 1 ? '' : 's'} (${voiced.characters} characters, ${voiced.seconds.toFixed(1)} s)` : 'Spoke nothing new'}; kept ${voiced.kept}. The film is built again with them: check it.${misreadNote(voiced.misread)}`,
         );
       }
-      case 'update_template': {
-        if (!ctx.updateTemplate) return text('This project was not made from a template, or no turn is running to ask the person.', false);
+      case 'update_playbook': {
+        if (!ctx.updatePlaybook) return text('This project was not made from a playbook, or no turn is running to ask the person.', false);
         const files = Array.isArray(input.files) ? input.files.map(String) : [];
-        return text(await ctx.updateTemplate(field(input, 'note'), files));
+        return text(await ctx.updatePlaybook(field(input, 'note'), files));
       }
       case 'use_font': {
         const family = field(input, 'family');

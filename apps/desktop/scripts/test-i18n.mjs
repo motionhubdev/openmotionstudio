@@ -11,8 +11,8 @@ const desktop = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const temp = await mkdtemp(join(tmpdir(), 'oms-i18n-test-'));
 await build({
   stdin: { resolveDir: desktop, loader: 'tsx', contents: `import './scripts/fixtures/i18n';` }, loader: { '.png': 'dataurl', '.svg': 'dataurl' }, bundle: true,
-  // Vite bundles the rendered templates (home.tsx); this smoke test plays none of them.
-  define: { 'import.meta.glob': 'globalThis.noTemplates' }, banner: { js: 'globalThis.noTemplates = () => ({});' }, outfile: join(temp, 'test.js'), jsx: 'automatic', platform: 'browser', format: 'iife',
+  // Vite bundles the rendered playbooks (home.tsx); this smoke test plays none of them.
+  define: { 'import.meta.glob': 'globalThis.noPlaybooks' }, banner: { js: 'globalThis.noPlaybooks = () => ({});' }, outfile: join(temp, 'test.js'), jsx: 'automatic', platform: 'browser', format: 'iife',
 });
 await writeFile(join(temp, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="test.css"></head><body><div id="root"></div><script src="test.js"></script></body></html>');
 await writeFile(join(temp, 'runner.cjs'), `

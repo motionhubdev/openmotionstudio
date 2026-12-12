@@ -24,7 +24,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [Blender and live 3D](tech/blender-and-live-3d.md) — Blender to an MP4 or a GLB: one project's scene, render jobs, models a film waits for, the GLB viewer, the Blender example, final verification and the acceptance regression.
 
 - [Playbooks: the technical plan](tech/playbooks.md) — plan: templates become playbooks read live by every film, with an id, a version a day, rules written as agreed, earlier films readable, and the order of work in seven slices (0 to 6).
-- [Templates](tech/templates.md) — how templates are built: built in and My templates, the handbook (`HANDBOOK.md`), `.omt` to share one, and the catalog on openmotion.studio.
+- [Playbook files](tech/playbook-files.md) — how playbooks are built today: built in and My playbooks, `PLAYBOOK.md` in chapters, `.omp` to share one, and the catalog on openmotion.studio.
 - [Desktop updates](tech/desktop-updates.md) — proposed update delivery, restart behavior and packaged upgrade tests.
 
 ## Operations

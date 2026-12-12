@@ -36,10 +36,10 @@ apps/desktop/
     statistics.ts      anonymous usage statistics, a fixed list of events sent to PostHog unless turned off (ADR 0025)
     history.ts         local checkpoints of the agent's source writes in .oms/history/ (blobs named by digest and
                        entries.json), and restoring one only when no file it touches was changed since (ADR 0007, 0036)
-    templates.ts       templates (ADR 0047, 0048): built in, in ~/.oms/templates/, a new film from one, carrying its
-                       lessons back, and a .omt packed and installed
-    handbook.ts        a template's HANDBOOK.md (ADR 0050): its chapters and lessons read, merged, packed and shared
-    template-catalog.ts openmotion.studio's template catalog: read, cached, and a template downloaded and checked
+    playbooks.ts       playbooks (ADR 0047, 0048): built in, in ~/.oms/playbooks/, a new film from one, carrying its
+                       lessons back, and a .omp packed and installed
+    playbook-md.ts     a playbook's PLAYBOOK.md (ADR 0050): its chapters and lessons read, merged, packed and shared
+    playbook-catalog.ts openmotion.studio's playbook catalog: read, cached, and a playbook downloaded and checked
     browser.ts         the built-in browser (ADR 0051): a project's view in persist:oms-browser, driven over its debugger,
                        its site and click cards, the snapshot, input, shots and takes
     browser-edits.ts   a page's declared edits and the one script that applies them in an isolated world
@@ -127,7 +127,7 @@ apps/cli/
 | `agent` | The conversation, the tools, what the agent may do | Hold a key longer than a turn, or write the Studio's state, a motion from motionhub, dependencies or git |
 | `providers` | The providers and the app's preferences (theme, language, first-run state) in `settings.json` (userData); each key sealed with `safeStorage` in `keys.json`, opened for a call | Put a key in a reply to the renderer, a log, an error or a project |
 | `motions` | Reading the public catalogue and taking a motion into a project, the way `@motionhub/cli get` does | Publish; a person's motion reaches the catalogue as a pull request to `motionhubdev/motionhub` |
-| renderer | Panels, selection, marks, settings | Reach the disk or network except through preload (posters from motionhub.dev, and openmotion.studio's template posters, are the exceptions) |
+| renderer | Panels, selection, marks, settings | Reach the disk or network except through preload (posters from motionhub.dev, and openmotion.studio's playbook posters, are the exceptions) |
 | `browser` | A project's built-in browser: the web view over the pane's box (else one pixel), its navigation, the agent's browse tools and takes ([ADR 0051](../adr/0051-the-agent-browses-in-a-view-of-the-studios-own.md)) | Give a page a preload, run the agent's code in a page, or open a scheme but `http:` and `https:` |
 
 One main BrowserWindow hosts Home and switches between retained project WebContentsViews. A project's view can move
@@ -137,7 +137,7 @@ window hides it to the tray. Another app launch restores it, then quits saying s
 shows: the Studio running may be an older build). Home lists project tasks and real progress, with Open
 here and Open in editor window. The first close of the main window explains this once (`backgroundNoticeSeen`). Each task change also rebuilds the
 tray (`showTasksInTray`): its tooltip, a menu item per project waiting on the person, and the badge count where the
-system has one (`app.setBadgeCount`; the tray's title on a Mac). A surface stops everything it plays (the film, a template's example, a sample, a sound) when it is detached, covered, hidden, minimised or left for another Studio window (`view:visibility` false, then `silence()` in `preview.tsx`), and when Settings or another view takes its page; switching to another application leaves it playing. Task events and approvals remain live.
+system has one (`app.setBadgeCount`; the tray's title on a Mac). A surface stops everything it plays (the film, a playbook's example, a sample, a sound) when it is detached, covered, hidden, minimised or left for another Studio window (`view:visibility` false, then `silence()` in `preview.tsx`), and when Settings or another view takes its page; switching to another application leaves it playing. Task events and approvals remain live.
 
 Each project retains an in-memory UI/preview session. Stills and exports receive its stage opener, which draws in
 headless Chrome ([ADR 0021](../adr/0021-the-studio-draws-stills-and-exports-in-the-headless-chrome-oms-uses.md)). IPC is routed by the calling view's webContents id and main frame, even when the view moves between
@@ -154,7 +154,7 @@ it through a fixed-path main-process action. Each log is limited to 5 MiB with o
 fall back to stderr without blocking project work. IPC arguments, model messages and environment variables are not
 recorded; credential fields and common secret patterns are redacted. Logs remain local.
 
-New film and template actions create fresh child directories in the default workspace, without a directory picker.
+New film and playbook actions create fresh child directories in the default workspace, without a directory picker.
 The default is `app.getPath('documents')/OpenMotionStudio`; Settings → General → Workspace can persist a different absolute
 path in `settings.json`'s optional `workspace` field. Only the main process opens the native chooser and saves its
 canonical path. The shared ProviderStore serializes this write with model, agent and voice settings. Directory
@@ -179,21 +179,21 @@ folder that is gone stays, marked missing. A project's cover is not in the libra
 written to the project's own `.oms/cover.jpg` (its long side 1280 px) when the timeline's stills are made, or
 again when the one there is smaller, and read back as a data URL when Home lists the library.
 
-A built-in template is a folder of `resources/templates/<id>/` ([ADR 0047](../adr/0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md),
-[templates](templates.md)): its `template.json`, a `HANDBOOK.md` of its method in chapters, and in `files/` its
+A built-in playbook is a folder of `resources/playbooks/<id>/` ([ADR 0047](../adr/0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md),
+[playbook files](playbook-files.md)): its `playbook.json`, a `PLAYBOOK.md` of its method in chapters, and in `files/` its
 `film.tsx` and every file it plays (`media/`, with a licence beside each face and track, and `voice/` for the narrated
 one), copied into a fresh workspace project, so the copy looks and sounds the same on every computer as Home's video of
-it. The six (`BUILTIN_IDS` in `src/main/templates.ts`) each show a different capability, and each has sound: kinetic
+it. The six (`BUILTIN_IDS` in `src/main/playbooks.ts`) each show a different capability, and each has sound: kinetic
 type and a data story with its source on screen, both with effects made by `oms sound`, a narrated explainer with
 word-lit captions, a film timed to the beats of a `<Sound>`, and two to reuse as they are: a top-five countdown and an
 event announcement, each drawn from one table of content at the top of its `film.tsx`. The explainer ships its
 narration's clips in `voice/`, which the preview core reads from the project as it reads any narration, so it speaks
-with no voice provider set up; its `<Film voice>` is `recording:template`, a take no provider speaks over. A template's
-page plays its example from its own source on Home's `oms-preview:` scheme, built where the template is never written
-([ADR 0049](../adr/0049-a-templates-example-is-its-own-film.md), [templates](templates.md)). Its cover is a frame the
-Studio's own export drew: `pnpm templates` (`scripts/render-templates.mjs`) drives the built app in a hidden window with
-an isolated profile, exports every template and keeps the frame as its `cover.jpg`; `scripts/template-covers.json`
-holds the hash of each template's `files/`, and `builtin-templates.test.ts` fails when any of them changed without its
+with no voice provider set up; its `<Film voice>` is `recording:template`, a take no provider speaks over. A playbook's
+page plays its example from its own source on Home's `oms-preview:` scheme, built where the playbook is never written
+([ADR 0049](../adr/0049-a-templates-example-is-its-own-film.md), [playbook files](playbook-files.md)). Its cover is a frame the
+Studio's own export drew: `pnpm playbooks` (`scripts/render-playbooks.mjs`) drives the built app in a hidden window with
+an isolated profile, exports every playbook and keeps the frame as its `cover.jpg`; `scripts/playbook-covers.json`
+holds the hash of each playbook's `files/`, and `builtin-playbooks.test.ts` fails when any of them changed without its
 cover being taken again. CI does not take them.
 
 The preview core loads every face the page declares before it reports the film ready: the project's motions' faces
@@ -358,18 +358,18 @@ loudness that, its true peak under -1 dBTP. ffmpeg's `loudnorm` measures the mix
 whole film where the peak allows (`mix.ts`, `loudnessFinish`); the picture is the same in each. The dialog keeps the
 preset last chosen; `oms render --preset web` is the same.
 
-A film made one after another starts from a **template** ([templates](templates.md), ADR 0047, 0048 and 0050): built in,
-or one of **My templates** in `~/.oms/templates/` (a copy of a built-in one, one downloaded from openmotion.studio's
-catalog, one imported from a `.omt`, or one the person saved). A template holds its files and its `HANDBOOK.md`:
-named chapters anyone may change, and its films' lessons, each promoted or dismissed on the template's page, which
-shows what changed since the last version; a project records where it came from in `.oms/template.json`. Every agent
-is given the project's handbook and its new lessons before its `AGENTS.md` (`film.ts`, `skillWithProject`), adds
-lessons and changes a chapter where the film shows it should, and its `update_template` carries the handbook and files
-back once the person approves its card. A film's template is always one in My templates: a
+A film made one after another starts from a **playbook** ([playbook files](playbook-files.md), ADR 0047, 0048 and 0050): built in,
+or one of **My playbooks** in `~/.oms/playbooks/` (a copy of a built-in one, one downloaded from openmotion.studio's
+catalog, one imported from a `.omp`, or one the person saved). A playbook holds its files and its `PLAYBOOK.md`:
+named chapters anyone may change, and its films' lessons, each promoted or dismissed on the playbook's page, which
+shows what changed since the last version; a project records where it came from in `.oms/playbook.json`. Every agent
+is given the project's playbook and its new lessons before its `AGENTS.md` (`film.ts`, `skillWithProject`), adds
+lessons and changes a chapter where the film shows it should, and its `update_playbook` carries the playbook and files
+back once the person approves its card. A film's playbook is always one in My playbooks: a
 built-in one is copied there for its first film, and a project imported or opened that names one from elsewhere has it
-taken in, or dropped where it is nowhere. Home's templates page lists My templates, each with a page of its own (handbook, films, versions, files),
-and under Discover the built-in ones and the catalog's; My projects says which template each film came from, and the
-editor's template chip carries a film's lessons back. `oms template` does the same from a terminal.
+taken in, or dropped where it is nowhere. Home's playbooks page lists My playbooks, each with a page of its own (method, films, versions, files),
+and under Discover the built-in ones and the catalog's; My projects says which playbook each film came from, and the
+editor's playbook chip carries a film's lessons back. `oms playbook` does the same from a terminal.
 
 Before either, a check **reminds** the person of what only they can confirm (`film/reminders.ts`): files in `media/`
 that the film's sources name and `media/credits.json` does not list (their licence and credit), and the figures its

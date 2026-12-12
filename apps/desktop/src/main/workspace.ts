@@ -21,7 +21,7 @@ import {
   type HarnessView,
   type Project,
   type ProjectTask,
-  type TemplateEntry,
+  type PlaybookEntry,
   type TurnUsage,
   type VoicedFilm,
   type PluginListing,
@@ -65,8 +65,8 @@ import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset 
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { confirmReminder } from './film/reminders';
-import { builtinFolder, completeFilm, decideTemplateLesson, exampleSource, writeTemplateChapter, writeTemplateCover, HANDBOOK_MD, OMT_EXTENSION, OMT_MOST, builtinTemplates, checkUpdate, installTemplate, listTemplates, packTemplate, projectTemplate, replacedByUpdate, saveTemplate, templateChanges, templateLibrary, templateSource, templateTexts, tooNew, updateFromBuiltin, updateTemplate } from './templates';
-import { catalogListing, downloadTemplate, knownCatalog, templateCatalog } from './template-catalog';
+import { builtinFolder, completeFilm, decidePlaybookLesson, exampleSource, writePlaybookChapter, writePlaybookCover, PLAYBOOK_MD, OMP_EXTENSION, OMP_MOST, builtinPlaybooks, checkUpdate, installPlaybook, listPlaybooks, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, playbookChanges, playbookLibrary, playbookSource, playbookTexts, tooNew, updateFromBuiltin, updatePlaybook } from './playbooks';
+import { catalogListing, downloadPlaybook, knownCatalog, playbookCatalog } from './playbook-catalog';
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
 import { currentVerification, isLive3d, verifyFilm } from './film/verify';
@@ -473,14 +473,14 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   /** The folder whose film the preview scheme serves, while one is open. */
   const previewSource = (): string | null => (open?.project.film ? open.project.path : null);
 
-  // Home's template example (ADR 0049): a template's own film, or a film made from it, built into a folder of the
-  // Studio's own in the system's temp (a template is never written to build it) and served on Home's oms-preview: scheme.
+  // Home's playbook example (ADR 0049): a playbook's own film, or a film made from it, built into a folder of the
+  // Studio's own in the system's temp (a playbook is never written to build it) and served on Home's oms-preview: scheme.
   let example: { dir: string; output: string; key: number; folder?: string } | null = null;
   let examples = 0;
   let exampleRoot: Promise<string> | null = null;
   const exampleDir = (): string | null => example?.dir ?? null;
   const exampleOutput = (): string => example?.output ?? '';
-  /** The films in the library made from template `folder`, the most recently opened first. */
+  /** The films in the library made from playbook `folder`, the most recently opened first. */
   const filmsFrom = async (folder: string) =>
     (await projectLibrary(libraryFile())).filter((p) => !p.missing && p.origin?.folder === folder).sort((a, b) => b.lastOpened - a.lastOpened);
   /** A project in the library, as the renderer names it by path. */
@@ -728,7 +728,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   const approvals = new Map<string, (answer: ApprovalAnswer) => void>();
 
   /** Puts a card to the person in the panel; Stop answers what is still asked with deny. */
-  /** What a template needs that this Studio does not have set up: a voice service, or an MCP server by its name. */
+  /** What a playbook needs that this Studio does not have set up: a voice service, or an MCP server by its name. */
   async function missingNeeds(needs: string[]): Promise<string[]> {
     if (!needs.length) return [];
     const [voices, servers] = await Promise.all([providers().voices(), providers().mcpServers()]);
@@ -736,27 +736,27 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   }
 
   /**
-   * The templates page's list: the built-in templates, then My templates; each with what it needs that is missing, whether
-   * it asks for a newer Studio, and for one in My templates a higher version its built-in source now has.
+   * The playbooks page's list: the built-in playbooks, then My playbooks; each with what it needs that is missing, whether
+   * it asks for a newer Studio, and for one in My playbooks a higher version its built-in source now has.
    */
-  async function templateEntries(): Promise<TemplateEntry[]> {
-    const [builtin, mine] = await Promise.all([builtinTemplates(), listTemplates()]);
+  async function playbookEntries(): Promise<PlaybookEntry[]> {
+    const [builtin, mine] = await Promise.all([builtinPlaybooks(), listPlaybooks()]);
     const shipped = new Map(builtin.map((t) => [t.id, t.version]));
-    // The catalog is asked only for a template that came from it: Home asks nothing of the site otherwise.
+    // The catalog is asked only for a playbook that came from it: Home asks nothing of the site otherwise.
     const listed = new Map(mine.some((t) => t.origin.from === 'catalog') ? knownCatalog().map((e) => [e.id, e.version]) : []);
     return Promise.all(
-      [...builtin, ...mine].map(async (template) => {
-        const { origin } = template;
-        const newer = template.place !== 'mine' ? undefined : origin.from === 'builtin' ? shipped.get(origin.id) : origin.from === 'catalog' ? listed.get(origin.id) : undefined;
-        const at = join(templateLibrary(), template.folder);
+      [...builtin, ...mine].map(async (playbook) => {
+        const { origin } = playbook;
+        const newer = playbook.place !== 'mine' ? undefined : origin.from === 'builtin' ? shipped.get(origin.id) : origin.from === 'catalog' ? listed.get(origin.id) : undefined;
+        const at = join(playbookLibrary(), playbook.folder);
         // The lessons the person has not decided on yet.
-        const lessons = template.place === 'mine' ? (await templateTexts({ folder: template.folder }).catch(() => null))?.lessons.filter((l) => l.status === 'new').length ?? 0 : undefined;
-        // Its cover, read from its folder: built in or in My templates.
-        const coverImage = template.cover ? await readFile(join(template.place === 'mine' ? at : builtinFolder(template.id), template.cover)).then((bytes) => `data:image/jpeg;base64,${bytes.toString('base64')}`, () => undefined) : undefined;
+        const lessons = playbook.place === 'mine' ? (await playbookTexts({ folder: playbook.folder }).catch(() => null))?.lessons.filter((l) => l.status === 'new').length ?? 0 : undefined;
+        // Its cover, read from its folder: built in or in My playbooks.
+        const coverImage = playbook.cover ? await readFile(join(playbook.place === 'mine' ? at : builtinFolder(playbook.id), playbook.cover)).then((bytes) => `data:image/jpeg;base64,${bytes.toString('base64')}`, () => undefined) : undefined;
         return {
-          ...template,
-          missing: await missingNeeds(template.needs),
-          tooNew: tooNew(template.minStudio, app.getVersion()),
+          ...playbook,
+          missing: await missingNeeds(playbook.needs),
+          tooNew: tooNew(playbook.minStudio, app.getVersion()),
           ...(newer && newer > origin.version ? { newer } : {}),
           ...(lessons !== undefined ? { lessons } : {}),
           ...(coverImage ? { coverImage } : {}),
@@ -765,9 +765,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     );
   }
 
-  /** The catalog's templates that My templates do not have yet, each with what it needs that is missing. */
-  async function catalogEntries(): Promise<{ entries: TemplateEntry[]; error?: string }> {
-    const [{ entries, error }, mine] = await Promise.all([templateCatalog(), listTemplates()]);
+  /** The catalog's playbooks that My playbooks do not have yet, each with what it needs that is missing. */
+  async function catalogEntries(): Promise<{ entries: PlaybookEntry[]; error?: string }> {
+    const [{ entries, error }, mine] = await Promise.all([playbookCatalog(), listPlaybooks()]);
     const have = new Set(mine.filter((t) => t.origin.from === 'catalog').map((t) => t.origin.id));
     const listed = await Promise.all(
       entries
@@ -778,33 +778,33 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   }
 
   /**
-   * Puts an update of the project's template to the person on a card, and makes it once they approve: the project's
-   * new lessons, its handbook's other chapters for a template of the person's own, and `files` carried back
-   * (templates.ts updateTemplate).
+   * Puts an update of the project's playbook to the person on a card, and makes it once they approve: the project's
+   * new lessons, its playbook's other chapters for a playbook of the person's own, and `files` carried back
+   * (playbooks.ts updatePlaybook).
    */
-  async function proposeTemplateUpdate(dir: string, note: string, files: string[], ask: (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>): Promise<string> {
-    const changes = await templateChanges(dir);
-    if (!changes) return 'This project was not made from a template: the person can save it as one from the menu beside Export, or with oms template save.';
+  async function proposePlaybookUpdate(dir: string, note: string, files: string[], ask: (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>): Promise<string> {
+    const changes = await playbookChanges(dir);
+    if (!changes) return 'This project was not made from a playbook: the person can save it as one from the menu beside Export, or with oms playbook save.';
     // Checked before the person is asked: a yes is never followed by a refusal.
     await checkUpdate(dir, note, files);
     const t = await studioTranslator();
-    const mine = changes.template.origin.from === 'mine';
+    const mine = changes.playbook.origin.from === 'mine';
     const answer = await ask({
       title: mine
-        ? t('Update the template “{0}” to version {1}?', { 0: changes.template.name, 1: changes.template.version + 1 })
-        : t('Carry this film back to the template “{0}”?', { 0: changes.template.name }),
+        ? t('Update the playbook “{0}” to version {1}?', { 0: changes.playbook.name, 1: changes.playbook.version + 1 })
+        : t('Carry this film back to the playbook “{0}”?', { 0: changes.playbook.name }),
       detail: [
-        changes.lessons ? t('{0}: {1} new lessons', { 0: HANDBOOK_MD, 1: changes.lessons }) : t('{0}: no new lessons', { 0: HANDBOOK_MD }),
-        ...(changes.chapters ? [t('{0}: its chapters, as this film has them', { 0: HANDBOOK_MD })] : []),
+        changes.lessons ? t('{0}: {1} new lessons', { 0: PLAYBOOK_MD, 1: changes.lessons }) : t('{0}: no new lessons', { 0: PLAYBOOK_MD }),
+        ...(changes.chapters ? [t('{0}: its chapters, as this film has them', { 0: PLAYBOOK_MD })] : []),
         ...files,
       ].join('\n'),
       reason: note,
       choices: ['once', 'deny'],
     });
-    if (answer === 'deny') return 'The person declined: the template is unchanged. Ask what they would carry back instead, if anything.';
-    const updated = await updateTemplate(dir, note, files);
-    const carried = [...(changes.lessons ? [`${changes.lessons} new lessons`] : []), ...(changes.chapters ? [`the handbook's chapters`] : []), ...files].join(', ') || 'nothing new';
-    return `The template "${updated.name}" (version ${updated.version}) now has ${carried} from this film. The next film made from it starts from them; the person promotes or dismisses each lesson on the template's page.`;
+    if (answer === 'deny') return 'The person declined: the playbook is unchanged. Ask what they would carry back instead, if anything.';
+    const updated = await updatePlaybook(dir, note, files);
+    const carried = [...(changes.lessons ? [`${changes.lessons} new lessons`] : []), ...(changes.chapters ? [`the playbook's chapters`] : []), ...files].join(', ') || 'nothing new';
+    return `The playbook "${updated.name}" (version ${updated.version}) now has ${carried} from this film. The next film made from it starts from them; the person promotes or dismisses each lesson on the playbook's page.`;
   }
 
   function asker(emit: (event: AgentEvent) => void, signal: AbortSignal) {
@@ -1020,7 +1020,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       messages: await conversation(state),
       // save_media keeps what an MCP server linked to, so it is offered only beside their tools.
       // The render job tools only with MCP for Blender's code tool on.
-      call: caller(provider, (await skillWithProject(filmSkill(), dir)) + replyLanguage(await studioLanguage()), [...TOOLS.filter((t) => (t.name !== 'save_media' || tools.saveMedia) && (!RENDER_TOOLS.includes(t.name) || tools.render) && (t.name !== 'update_template' || tools.updateTemplate) && (!BROWSE_TOOLS.includes(t.name) || tools.browser)), ...relayed]),
+      call: caller(provider, (await skillWithProject(filmSkill(), dir)) + replyLanguage(await studioLanguage()), [...TOOLS.filter((t) => (t.name !== 'save_media' || tools.saveMedia) && (!RENDER_TOOLS.includes(t.name) || tools.render) && (t.name !== 'update_playbook' || tools.updatePlaybook) && (!BROWSE_TOOLS.includes(t.name) || tools.browser)), ...relayed]),
       tools,
       save: (messages) => saveConversation(dir, messages),
       window: contextWindow(provider),
@@ -1129,9 +1129,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           saveMedia: async (input) => saveLink({ dir, links: state.mcpLinks, ask: state.ask, emit: state.emit }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() }),
           render: state.renders,
           // Asked through the turn running when it comes; with none running, it is not done.
-          updateTemplate: (note, files) => {
+          updatePlaybook: (note, files) => {
             if (!state.ask) throw new Error('No turn is running, so the person cannot be asked.');
-            return proposeTemplateUpdate(dir, note, files, state.ask);
+            return proposePlaybookUpdate(dir, note, files, state.ask);
           },
         },
         app.getVersion(),
@@ -1341,82 +1341,82 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
     });
 
-    handle(CHANNELS.templates, () => templateEntries());
-    handle(CHANNELS.templateStatus, () => templateChanges(requireOpen().project.path));
-    handle(CHANNELS.saveTemplate, async () => {
+    handle(CHANNELS.playbooks, () => playbookEntries());
+    handle(CHANNELS.playbookStatus, () => playbookChanges(requireOpen().project.path));
+    handle(CHANNELS.savePlaybook, async () => {
       const state = requireOpen();
-      // A template carries its cover: the film's still, taken now if the Studio has none yet.
+      // A playbook carries its cover: the film's still, taken now if the Studio has none yet.
       if (state.build?.ok) await keepCover(state.project.path, state.build.version, openStage);
-      const { template, unmet } = await saveTemplate(state.project.path, state.project.name);
-      return { template, unmet };
+      const { playbook, unmet } = await savePlaybook(state.project.path, state.project.name);
+      return { playbook, unmet };
     });
-    handle(CHANNELS.updateTemplate, (_event, cover: unknown) => {
+    handle(CHANNELS.updatePlaybook, (_event, cover: unknown) => {
       const state = requireOpen();
-      return updateTemplate(state.project.path, `Lessons from ${state.project.name}.`, [], templateLibrary(), cover === true);
+      return updatePlaybook(state.project.path, `Lessons from ${state.project.name}.`, [], playbookLibrary(), cover === true);
     });
 
-    // A template from anywhere but the Studio and openmotion.studio is the person's decision, made knowing it directs the
+    // A playbook from anywhere but the Studio and openmotion.studio is the person's decision, made knowing it directs the
     // agent (ADR 0048): asked before a byte of it reaches the disk.
-    handle(CHANNELS.importTemplate, async (event) => {
+    handle(CHANNELS.importPlaybook, async (event) => {
       const tr = await studioTranslator();
       const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
-      const options: OpenDialogOptions = { title: tr('Import a template'), properties: ['openFile'], filters: [{ name: tr('Template file'), extensions: [OMT_EXTENSION.slice(1)] }] };
+      const options: OpenDialogOptions = { title: tr('Import a playbook'), properties: ['openFile'], filters: [{ name: tr('Playbook file'), extensions: [OMP_EXTENSION.slice(1)] }] };
       const chosen = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
       const file = chosen.canceled ? undefined : chosen.filePaths[0];
       if (!file) return null;
-      if (!file.toLowerCase().endsWith(OMT_EXTENSION)) throw new Error('Choose a template file (.omt).');
+      if (!file.toLowerCase().endsWith(OMP_EXTENSION)) throw new Error('Choose a playbook file (.omp).');
       const warning: Electron.MessageBoxOptions = {
         type: 'warning',
-        title: tr('Import a template'),
-        message: tr('Only import a template from someone you trust.'),
-        detail: tr('A template holds code the Studio runs in its preview and export, and a handbook (HANDBOOK.md) every agent is given at every turn, which can direct the agent’s commands, MCP servers and coding agent. Templates built into the Studio and those on openmotion.studio were reviewed; this one was not.'),
+        title: tr('Import a playbook'),
+        message: tr('Only import a playbook from someone you trust.'),
+        detail: tr('A playbook holds code the Studio runs in its preview and export, and a PLAYBOOK.md every agent is given at every turn, which can direct the agent’s commands, MCP servers and coding agent. Playbooks built into the Studio and those on openmotion.studio were reviewed; this one was not.'),
         buttons: [tr('Cancel'), tr('Import')],
         defaultId: 0,
         cancelId: 0,
       };
       const answer = window ? await dialog.showMessageBox(window, warning) : await dialog.showMessageBox(warning);
       if (answer.response !== 1) return null;
-      if ((await stat(file)).size > OMT_MOST) throw new Error(`The template file is larger than ${OMT_MOST / 1024 / 1024} MB.`);
-      return installTemplate(await readFile(file), 'mine', templateLibrary(), app.getVersion());
+      if ((await stat(file)).size > OMP_MOST) throw new Error(`The playbook file is larger than ${OMP_MOST / 1024 / 1024} MB.`);
+      return installPlaybook(await readFile(file), 'mine', playbookLibrary(), app.getVersion());
     });
-    handle(CHANNELS.shareTemplate, async (event, folder: unknown) => {
-      const source = templateSource({ folder });
-      if (!('folder' in source)) throw new Error('Choose one of My templates.');
+    handle(CHANNELS.sharePlaybook, async (event, folder: unknown) => {
+      const source = playbookSource({ folder });
+      if (!('folder' in source)) throw new Error('Choose one of My playbooks.');
       const tr = await studioTranslator();
       const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
       const result = await askWhereToSave(window, {
-        title: tr('Share the template'),
-        defaultPath: join(app.getPath('documents'), `${source.folder}${OMT_EXTENSION}`),
-        filters: [{ name: tr('Template file'), extensions: [OMT_EXTENSION.slice(1)] }],
+        title: tr('Share the playbook'),
+        defaultPath: join(app.getPath('documents'), `${source.folder}${OMP_EXTENSION}`),
+        filters: [{ name: tr('Playbook file'), extensions: [OMP_EXTENSION.slice(1)] }],
       });
       if (result.canceled || !result.filePath) return null;
-      const bytes = await packTemplate(join(templateLibrary(), source.folder));
+      const bytes = await packPlaybook(join(playbookLibrary(), source.folder));
       const partial = `${result.filePath}.partial`;
       await writeFile(partial, bytes);
       await rename(partial, result.filePath);
       return result.filePath;
     });
 
-    handle(CHANNELS.templateTexts, (_event, source: unknown) => templateTexts(templateSource(source)));
-    handle(CHANNELS.writeHandbookChapter, (_event, folder: unknown, heading: unknown, text: unknown) => writeTemplateChapter(templateSource({ folder }), heading, text));
-    handle(CHANNELS.decideLesson, (_event, folder: unknown, lesson: unknown, decision: unknown) => decideTemplateLesson(templateSource({ folder }), lesson, decision));
-    handle(CHANNELS.templateCatalog, () => catalogEntries());
-    handle(CHANNELS.downloadTemplate, (_event, id: unknown) => downloadTemplate(id, app.getVersion()));
+    handle(CHANNELS.playbookTexts, (_event, source: unknown) => playbookTexts(playbookSource(source)));
+    handle(CHANNELS.writePlaybookMdChapter, (_event, folder: unknown, heading: unknown, text: unknown) => writePlaybookChapter(playbookSource({ folder }), heading, text));
+    handle(CHANNELS.decideLesson, (_event, folder: unknown, lesson: unknown, decision: unknown) => decidePlaybookLesson(playbookSource({ folder }), lesson, decision));
+    handle(CHANNELS.playbookCatalog, () => catalogEntries());
+    handle(CHANNELS.downloadPlaybook, (_event, id: unknown) => downloadPlaybook(id, app.getVersion()));
     // An update is offered, never forced: the person sees what it replaces, and that their rules and lessons stay (ADR 0050).
-    handle(CHANNELS.updateTemplateFrom, async (event, folder: unknown) => {
-      const source = templateSource({ folder });
-      if (!('folder' in source)) throw new Error('Choose one of My templates.');
-      const entry = (await templateEntries()).find((t) => t.place === 'mine' && t.folder === source.folder);
-      if (!entry?.newer) throw new Error('This template has no newer version to update to.');
+    handle(CHANNELS.updatePlaybookFrom, async (event, folder: unknown) => {
+      const source = playbookSource({ folder });
+      if (!('folder' in source)) throw new Error('Choose one of My playbooks.');
+      const entry = (await playbookEntries()).find((t) => t.place === 'mine' && t.folder === source.folder);
+      if (!entry?.newer) throw new Error('This playbook has no newer version to update to.');
       const tr = await studioTranslator();
       const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
       const replaced = await replacedByUpdate(source.folder);
       const ask: Electron.MessageBoxOptions = {
         type: 'question',
-        title: tr('Update the template'),
+        title: tr('Update the playbook'),
         message: tr('Update “{0}” to version {1}?', { 0: entry.name, 1: entry.newer }),
         detail: [
-          ...(replaced.kept.length ? [tr('The handbook’s chapters you changed stay yours, even where the new version changes them too: {0}.', { 0: replaced.kept.join(', ') })] : []),
+          ...(replaced.kept.length ? [tr('The playbook’s chapters you changed stay yours, even where the new version changes them too: {0}.', { 0: replaced.kept.join(', ') })] : []),
           tr('The other chapters become the new version’s, and every lesson stays. It replaces these files with the new version’s:'),
           ...replaced.files.slice(0, 20),
           ...(replaced.files.length > 20 ? [`… (${replaced.files.length - 20})`] : []),
@@ -1427,11 +1427,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       };
       const answer = window ? await dialog.showMessageBox(window, ask) : await dialog.showMessageBox(ask);
       if (answer.response !== 1) return null;
-      return entry.origin.from === 'builtin' ? updateFromBuiltin(entry.origin.id) : downloadTemplate(entry.origin.id, app.getVersion());
+      return entry.origin.from === 'builtin' ? updateFromBuiltin(entry.origin.id) : downloadPlaybook(entry.origin.id, app.getVersion());
     });
 
-    handle(CHANNELS.templateExample, async (_event, raw: unknown, film: unknown) => {
-      const source = templateSource(raw);
+    handle(CHANNELS.playbookExample, async (_event, raw: unknown, film: unknown) => {
+      const source = playbookSource(raw);
       const films = 'folder' in source ? await filmsFrom(source.folder) : [];
       const key = ++examples;
       exampleRoot ??= mkdtemp(join(tmpdir(), 'oms-example-'));
@@ -1439,10 +1439,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       let chosen: { dir: string; film?: string; unmet: string[] };
       if (film !== undefined) {
         const made = films.find((p) => p.path === film);
-        if (!made) throw new Error('That film was not made from this template.');
+        if (!made) throw new Error('That film was not made from this playbook.');
         chosen = { dir: made.path, film: made.path, unmet: [] };
       } else chosen = await exampleSource(source, films.map((p) => p.path));
-      // A built-in template is read from the app's archive, which the bundler cannot read: it builds from a copy.
+      // A built-in playbook is read from the app's archive, which the bundler cannot read: it builds from a copy.
       if ('from' in source) {
         const copy = join(root, `${key}-files`);
         await cp(chosen.dir, copy, { recursive: true });
@@ -1450,7 +1450,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
       let output = join(root, String(key));
       let build = await buildFilmOnce(chosen.dir, output);
-      // A template whose own film does not build shows the newest film made from it that has all its media, if any.
+      // A playbook whose own film does not build shows the newest film made from it that has all its media, if any.
       const fallback = !build.ok && !chosen.film ? await completeFilm(films.map((p) => p.path)) : undefined;
       if (fallback) {
         chosen = { ...chosen, dir: fallback, film: fallback };
@@ -1466,9 +1466,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const name = chosen.film ? films.find((p) => p.path === chosen.film)?.name : undefined;
       return { build, key, ...(name ? { film: name } : {}), unmet: chosen.unmet };
     });
-    handle(CHANNELS.setTemplateCover, async (event, folder: unknown, from: unknown) => {
-      const source = templateSource({ folder });
-      if (!('folder' in source)) throw new Error('Choose one of My templates.');
+    handle(CHANNELS.setPlaybookCover, async (event, folder: unknown, from: unknown) => {
+      const source = playbookSource({ folder });
+      if (!('folder' in source)) throw new Error('Choose one of My playbooks.');
       const tr = await studioTranslator();
       if (from === 'file') {
         const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
@@ -1479,26 +1479,26 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if ((await stat(file)).size > 20 * 1024 * 1024) throw new Error('The picture is larger than 20 MB.');
         const image = nativeImage.createFromBuffer(await readFile(file));
         if (image.isEmpty()) throw new Error('The Studio could not read that picture: choose a JPEG, PNG or WebP.');
-        return writeTemplateCover(source.folder, coverJpeg(image));
+        return writePlaybookCover(source.folder, coverJpeg(image));
       }
       const asked = from as { at?: unknown; film?: unknown } | null;
       if (typeof asked?.film === 'string') {
         const path = await libraryFilm(asked.film);
-        if (!(await filmsFrom(source.folder)).some((p) => p.path === path)) throw new Error('That film was not made from this template.');
+        if (!(await filmsFrom(source.folder)).some((p) => p.path === path)) throw new Error('That film was not made from this playbook.');
         const cover = await readFile(join(path, STATE_DIR, COVER)).catch(() => null);
         if (!cover) throw new Error('That film has no cover yet: open it once, and the Studio takes one.');
-        return writeTemplateCover(source.folder, cover);
+        return writePlaybookCover(source.folder, cover);
       }
       const at = Number(asked?.at);
       if (!Number.isFinite(at) || at < 0) throw new Error('Say where in the example to take the cover.');
       const shown = example;
-      if (shown?.folder !== source.folder) throw new Error("Play the template's example first, then take its cover.");
+      if (shown?.folder !== source.folder) throw new Error("Play the playbook's example first, then take its cover.");
       const profile = await mkdtemp(join(tmpdir(), 'oms-stage-'));
       try {
         const chrome = await openChromeStage(await studioChrome(join(app.getAppPath(), 'resources')), shown.dir, shown.output, studioScripts(), profile, 1);
         const stage = studioStage(chrome);
         try {
-          return await writeTemplateCover(source.folder, coverJpeg(await stage.frame(Math.min(at, stage.film.seconds))));
+          return await writePlaybookCover(source.folder, coverJpeg(await stage.frame(Math.min(at, stage.film.seconds))));
         } finally {
           await Promise.resolve(chrome.close());
         }
@@ -1506,11 +1506,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         await rm(profile, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
       }
     });
-    handle(CHANNELS.filmChanges, async (_event, path: unknown) => templateChanges(await libraryFilm(path)));
+    handle(CHANNELS.filmChanges, async (_event, path: unknown) => playbookChanges(await libraryFilm(path)));
     handle(CHANNELS.carryFilmBack, async (_event, path: unknown, files: unknown, cover: unknown) => {
       const dir = await libraryFilm(path);
       if (!Array.isArray(files) || files.some((file) => typeof file !== 'string')) throw new Error('Name the files to carry back.');
-      return updateTemplate(dir, `Lessons from ${projectAt(dir).name}.`, files as string[], templateLibrary(), cover === true);
+      return updatePlaybook(dir, `Lessons from ${projectAt(dir).name}.`, files as string[], playbookLibrary(), cover === true);
     });
 
     // Only the person confirms a reminder: the agent has no tool for it.
@@ -1916,7 +1916,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           const turn: BrowseTurn = { dir, ask, signal: controller.signal, allowed: state.browseAllowed, record: (run) => recordAround(dir, history, run) };
           tools.browser = { run: (name, input) => browserOf(state).run(turn, name, input) };
         }
-        if (await projectTemplate(dir)) tools.updateTemplate = (note, files) => proposeTemplateUpdate(dir, note, files, ask);
+        if (await projectPlaybook(dir)) tools.updatePlaybook = (note, files) => proposePlaybookUpdate(dir, note, files, ask);
         // Any file the film uses comes in through save_media: a link no server gave only once the person says yes.
         tools.saveMedia = async (input) => saveLink({ dir, links: state.mcpLinks, ask, emit: show }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() });
         if (relayed?.offered.length) {

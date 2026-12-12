@@ -1,6 +1,6 @@
-// Home: the person's projects (covers, search, sort, the actions on each), the templates, each on a page that plays its
+// Home: the person's projects (covers, search, sort, the actions on each), the playbooks, each on a page that plays its
 // example before a copy is made, the tasks still running in the background, and a first-run walk through appearance, the
-// workspace and an assistant. A project's name and a template's film are content: they are never translated.
+// workspace and an assistant. A project's name and a playbook's film are content: they are never translated.
 
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
@@ -29,7 +29,7 @@ import {
   Layers,
 } from 'lucide-react';
 import { MAX_BRIEF } from '../../shared/api';
-import type { AgentKind, Agents, LibraryProject, Project, ProjectTask, Providers, TemplateEntry, WorkspaceSettings } from '../../shared/api';
+import type { AgentKind, Agents, LibraryProject, Project, ProjectTask, Providers, PlaybookEntry, WorkspaceSettings } from '../../shared/api';
 import { Logo, Wordmark } from './logo';
 import { ServiceMark } from './provider-logo';
 import { InstalledVersion } from './updates';
@@ -38,38 +38,38 @@ import { SETTINGS_SECTIONS, Settings, type SettingsSection, type SettingsTarget,
 import { Select } from './select';
 import { SystemMessage, usePreferences } from './preferences';
 import { reason } from './reason';
-import { TemplatePage } from './template-page';
+import { PlaybookPage } from './playbook-page';
 
-type Page = 'home' | 'projects' | 'templates' | 'help';
+type Page = 'home' | 'projects' | 'playbooks' | 'help';
 /** Each section's icon in Home's sidebar. */
 const SECTION_ICONS = { general: SlidersHorizontal, models: Cpu, agents: TerminalSquare, voices: Mic, mcp: Plug, plugins: Puzzle } as const;
 
-/** A template's cover: in its folder for a built-in one or one in My templates, on openmotion.studio for one in its catalog. */
-const posterOf = (template: TemplateEntry) => (template.place === 'catalog' ? template.poster : template.coverImage);
+/** A playbook's cover: in its folder for a built-in one or one in My playbooks, on openmotion.studio for one in its catalog. */
+const posterOf = (playbook: PlaybookEntry) => (playbook.place === 'catalog' ? playbook.poster : playbook.coverImage);
 
-/** A template's name and summary in the interface's language: content of the template, never sent through t(). */
-const described = (template: TemplateEntry, chinese: boolean) => ({
-  name: (chinese && template.name_zh) || template.name,
-  summary: (chinese && template.summary_zh) || template.summary,
+/** A playbook's name and summary in the interface's language: content of the playbook, never sent through t(). */
+const described = (playbook: PlaybookEntry, chinese: boolean) => ({
+  name: (chinese && playbook.name_zh) || playbook.name,
+  summary: (chinese && playbook.summary_zh) || playbook.summary,
 });
 
-/** A template's card: its cover, its name and summary, where it comes from. Its page plays its example. */
-function TemplateCard({ example, onOpen }: { example: TemplateEntry; onOpen(): void }) {
+/** A playbook's card: its cover, its name and summary, where it comes from. Its page plays its example. */
+function PlaybookCard({ example, onOpen }: { example: PlaybookEntry; onOpen(): void }) {
   const { t, chinese } = usePreferences();
   const { name, summary } = described(example, chinese);
   const poster = posterOf(example);
   return (
-    <button className="home-template" onClick={onOpen}>
-      <div className="template-art">
-        {poster ? <img src={poster} alt="" /> : <span className="template-initials">{name.slice(0, 2)}</span>}
-        <span className="template-play" aria-hidden="true">
+    <button className="home-playbook" onClick={onOpen}>
+      <div className="playbook-art">
+        {poster ? <img src={poster} alt="" /> : <span className="playbook-initials">{name.slice(0, 2)}</span>}
+        <span className="playbook-play" aria-hidden="true">
           <Play size={14} fill="currentColor" />
         </span>
       </div>
       <strong>{name}</strong>
       <span className="note">{summary}</span>
       <small>
-        <span className={`template-tag ${example.place}`}>{example.place === 'catalog' ? 'openmotion.studio' : t('Built in')}</span>
+        <span className={`playbook-tag ${example.place}`}>{example.place === 'catalog' ? 'openmotion.studio' : t('Built in')}</span>
         {example.seconds ? t('{0} seconds', { 0: example.seconds }) : null}
       </small>
     </button>
@@ -99,21 +99,21 @@ function PageSearch({ field, label, value, onChange }: { field: RefObject<HTMLIn
   );
 }
 
-/** One of My templates as a card: its cover, its name and what it holds; it opens the template's page. */
-function MineCard({ template, films, disabled, onOpen, onNewFilm }: { template: TemplateEntry; films: number; disabled: boolean; onOpen(): void; onNewFilm(): void }) {
+/** One of My playbooks as a card: its cover, its name and what it holds; it opens the playbook's page. */
+function MineCard({ playbook, films, disabled, onOpen, onNewFilm }: { playbook: PlaybookEntry; films: number; disabled: boolean; onOpen(): void; onNewFilm(): void }) {
   const { t, chinese } = usePreferences();
-  const { name } = described(template, chinese);
+  const { name } = described(playbook, chinese);
   return (
-    <article className="home-template mine-template">
+    <article className="home-playbook mine-playbook">
       <button className="mine-open" onClick={onOpen}>
-        <div className="template-art">
-          {template.coverImage ? <img src={template.coverImage} alt="" decoding="async" /> : <span className="template-initials">{name.slice(0, 2).toUpperCase()}</span>}
-          {template.newer ? <span className="template-tag newer">{t('Version {0} is out', { 0: template.newer })}</span> : null}
+        <div className="playbook-art">
+          {playbook.coverImage ? <img src={playbook.coverImage} alt="" decoding="async" /> : <span className="playbook-initials">{name.slice(0, 2).toUpperCase()}</span>}
+          {playbook.newer ? <span className="playbook-tag newer">{t('Version {0} is out', { 0: playbook.newer })}</span> : null}
         </div>
         <strong>{name}</strong>
-        <small>{t('Version {0} · films: {1} · lessons: {2}', { 0: template.version, 1: films, 2: template.lessons ?? 0 })}</small>
+        <small>{t('Version {0} · films: {1} · lessons: {2}', { 0: playbook.version, 1: films, 2: playbook.lessons ?? 0 })}</small>
       </button>
-      <button className="button primary mine-new" disabled={disabled || template.tooNew} onClick={onNewFilm}>
+      <button className="button primary mine-new" disabled={disabled || playbook.tooNew} onClick={onNewFilm}>
         {t('New film')}
         <ArrowRight size={15} />
       </button>
@@ -121,7 +121,7 @@ function MineCard({ template, films, disabled, onOpen, onNewFilm }: { template: 
   );
 }
 
-/** The first run: appearance, where films are saved, and how the person creates; templates are always a way out. */
+/** The first run: appearance, where films are saved, and how the person creates; playbooks are always a way out. */
 function Onboarding({ workspace, agents, available, disabled, work, onSettings, onFinish }: {
   workspace: WorkspaceSettings | null;
   agents: Agents | null;
@@ -142,7 +142,7 @@ function Onboarding({ workspace, agents, available, disabled, work, onSettings, 
       <h1>
         {t('Make room for')} <em>{t('your first film.')}</em>
       </h1>
-      <p className="note">{t('A few preferences, a place to save, and your creative assistant. You can also explore templates first.')}</p>
+      <p className="note">{t('A few preferences, a place to save, and your creative assistant. You can also explore playbooks first.')}</p>
       <ol className="setup-steps">
         {steps.map((label, index) => (
           <li key={label} className={step === index ? 'selected' : ''}>
@@ -201,7 +201,7 @@ function Onboarding({ workspace, agents, available, disabled, work, onSettings, 
           <>
             <h2>{t('Choose how you create')}</h2>
             <p className="note">
-              {t('Connect a model service or an installed coding agent. Templates and existing projects work without one.')}
+              {t('Connect a model service or an installed coding agent. Playbooks and existing projects work without one.')}
             </p>
             <div className="setup-options">
               <button className="button" onClick={() => onSettings({ models: true })}>
@@ -220,8 +220,8 @@ function Onboarding({ workspace, agents, available, disabled, work, onSettings, 
         )}
       </div>
       <div className="setup-actions">
-        <button className="quiet" disabled={disabled} onClick={() => void work(() => onFinish('templates'))}>
-          {t('Explore templates first')}
+        <button className="quiet" disabled={disabled} onClick={() => void work(() => onFinish('playbooks'))}>
+          {t('Explore playbooks first')}
         </button>
         <span className="spacer" />
         {step > 0 && (
@@ -251,7 +251,7 @@ function Onboarding({ workspace, agents, available, disabled, work, onSettings, 
 /** A project's card: its cover, name and when it was last opened, and the actions that never touch its files. */
 function ProjectCard({ project, from, task, menuOpen, disabled, work, onOpen, onMenu }: {
   project: LibraryProject;
-  /** The name of the template it was made from. */
+  /** The name of the playbook it was made from. */
   from?: string;
   task: ProjectTask | undefined;
   menuOpen: boolean;
@@ -520,33 +520,33 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   const [problem, setProblem] = useState('');
   const [pending, setPending] = useState(false);
   const [query, setQuery] = useState('');
-  /** The template library's search, over both tabs' names and summaries. */
-  const [templateQuery, setTemplateQuery] = useState('');
+  /** The playbook library's search, over both tabs' names and summaries. */
+  const [playbookQuery, setPlaybookQuery] = useState('');
   const [sort, setSort] = useState('opened');
   const [view, setView] = useState('grid');
   const [menu, setMenu] = useState<string | null>(null);
-  const [preview, setPreview] = useState<TemplateEntry | null>(null);
-  const [entries, setEntries] = useState<TemplateEntry[]>([]);
-  const [catalog, setCatalog] = useState<{ entries: TemplateEntry[]; error?: string } | null>(null);
-  const builtin = entries.filter((template) => template.place === 'builtin');
-  const mine = entries.filter((template) => template.place === 'mine');
+  const [preview, setPreview] = useState<PlaybookEntry | null>(null);
+  const [entries, setEntries] = useState<PlaybookEntry[]>([]);
+  const [catalog, setCatalog] = useState<{ entries: PlaybookEntry[]; error?: string } | null>(null);
+  const builtin = entries.filter((playbook) => playbook.place === 'builtin');
+  const mine = entries.filter((playbook) => playbook.place === 'mine');
   const [showTasks, setShowTasks] = useState(false);
-  /** The template library's tab: the person's templates, or those to discover; theirs first once they have some. */
+  /** The playbook library's tab: the person's playbooks, or those to discover; theirs first once they have some. */
   const [libraryTab, setLibraryTab] = useState<'mine' | 'discover' | null>(null);
-  /** The folder of the one of My templates shown on its own page. */
+  /** The folder of the one of My playbooks shown on its own page. */
   const [opened, setOpened] = useState<string | null>(null);
-  /** Whether My projects groups its films by the template each came from. */
+  /** Whether My projects groups its films by the playbook each came from. */
   const [grouped, setGrouped] = useState(false);
   const prompt = useRef<HTMLTextAreaElement>(null);
   const search = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (page !== 'templates') return;
-    window.studio.templateCatalog().then(
+    if (page !== 'playbooks') return;
+    window.studio.playbookCatalog().then(
       (found) => {
         setCatalog(found);
-        // What the catalog offers may be a newer version of one of My templates.
-        window.studio.templates().then(setEntries, () => undefined);
+        // What the catalog offers may be a newer version of one of My playbooks.
+        window.studio.playbooks().then(setEntries, () => undefined);
       },
       (e) => setCatalog({ entries: [], error: reason(e) }),
     );
@@ -554,7 +554,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   const refresh = () => {
     window.studio.projectLibrary().then(setLibrary, (e) => setProblem(reason(e)));
     window.studio.agents().then(setAgents, (e) => setProblem(reason(e)));
-    window.studio.templates().then(setEntries, (e) => setProblem(reason(e)));
+    window.studio.playbooks().then(setEntries, (e) => setProblem(reason(e)));
   };
   useEffect(() => {
     refresh();
@@ -583,7 +583,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     const key = (event: KeyboardEvent) => {
       if (event.key !== '/' || typing(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
       if (document.querySelector('.studio-settings, dialog[open], [role=dialog]')) return;
-      const field = page === 'projects' || (page === 'templates' && !opened) ? search.current : page === 'home' && !preview ? prompt.current : null;
+      const field = page === 'projects' || (page === 'playbooks' && !opened) ? search.current : page === 'home' && !preview ? prompt.current : null;
       if (!field) return;
       event.preventDefault();
       field.focus();
@@ -636,22 +636,22 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   }
 
   const recent = [...(library ?? [])].sort((a, b) => b.lastOpened - a.lastOpened);
-  /** Which template a project came from, as one key: its folder in My templates, else its source. */
+  /** Which playbook a project came from, as one key: its folder in My playbooks, else its source. */
   const originKey = (project: LibraryProject) => (project.origin ? (project.origin.folder ?? `${project.origin.from}:${project.origin.id}`) : '');
-  /** The name of the template a project came from, as the templates page lists it. */
+  /** The name of the playbook a project came from, as the playbooks page lists it. */
   const originName = (project: LibraryProject): string | undefined => {
     const origin = project.origin;
     if (!origin) return undefined;
-    const template = (origin.folder && mine.find((m) => m.folder === origin.folder)) || builtin.find((b) => origin.from === 'builtin' && b.id === origin.id);
-    return template ? described(template, chinese).name : origin.id;
+    const playbook = (origin.folder && mine.find((m) => m.folder === origin.folder)) || builtin.find((b) => origin.from === 'builtin' && b.id === origin.id);
+    return playbook ? described(playbook, chinese).name : origin.id;
   };
-  /** What a group's heading opens: the page of one of My templates, or a built-in template's preview; none for no template. */
+  /** What a group's heading opens: the page of one of My playbooks, or a built-in playbook's preview; none for no playbook. */
   const groupOpener = (key: string): (() => void) | null => {
     if (!key) return null;
-    if (mine.some((m) => m.folder === key)) return () => openTemplate(key);
+    if (mine.some((m) => m.folder === key)) return () => openPlaybook(key);
     const [from, id] = key.split(':');
-    const template = from === 'builtin' ? builtin.find((b) => b.id === id) : catalog?.entries.find((c) => c.id === id);
-    return template ? () => setPreview(template) : null;
+    const playbook = from === 'builtin' ? builtin.find((b) => b.id === id) : catalog?.entries.find((c) => c.id === id);
+    return playbook ? () => setPreview(playbook) : null;
   };
   const filmsFrom = (folder: string) => recent.filter((p) => p.origin?.folder === folder);
   const origins = [...new Map(recent.filter((p) => p.origin).map((p) => [originKey(p), originName(p)!])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
@@ -696,9 +696,9 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     );
   }
 
-  async function importTemplate() {
+  async function importPlaybook() {
     try {
-      if (!(await window.studio.importTemplate())) return;
+      if (!(await window.studio.importPlaybook())) return;
       refresh();
       // What was imported is the person's: show it.
       setLibraryTab('mine');
@@ -707,62 +707,62 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     }
   }
 
-  async function shareTemplate(folder: string) {
+  async function sharePlaybook(folder: string) {
     try {
-      await window.studio.shareTemplate(folder);
+      await window.studio.sharePlaybook(folder);
     } catch (e) {
       setProblem(reason(e));
     }
   }
 
-  /** What a template needs that is missing, or that it asks for a newer Studio: said on its card and its preview. */
-  function needsNote(template: TemplateEntry) {
-    if (template.tooNew) return t('Needs OpenMotionStudio {0} or later', { 0: template.minStudio ?? '' });
-    if (!template.missing.length) return null;
-    const named = template.missing.map((need) => (need === 'voice' ? t('a voice service') : t('the MCP server “{0}”', { 0: need.slice(4) })));
+  /** What a playbook needs that is missing, or that it asks for a newer Studio: said on its card and its preview. */
+  function needsNote(playbook: PlaybookEntry) {
+    if (playbook.tooNew) return t('Needs OpenMotionStudio {0} or later', { 0: playbook.minStudio ?? '' });
+    if (!playbook.missing.length) return null;
+    const named = playbook.missing.map((need) => (need === 'voice' ? t('a voice service') : t('the MCP server “{0}”', { 0: need.slice(4) })));
     return t('Set up first: {0}', { 0: named.join(', ') });
   }
 
   /**
-   * My templates: each a series, every film made from it an episode that starts from its files, method and lessons,
+   * My playbooks: each a series, every film made from it an episode that starts from its files, method and lessons,
    * with what makes one when there are none.
    */
   function mineSection() {
     return (
       <section>
-        {mine.length && templateQuery && !mine.some(matches) ? (
-          <p className="home-empty">{t('No templates match your search.')}</p>
+        {mine.length && playbookQuery && !mine.some(matches) ? (
+          <p className="home-empty">{t('No playbooks match your search.')}</p>
         ) : mine.length ? (
-          <div className="home-templates">
-            {mine.filter(matches).map((template) => (
+          <div className="home-playbooks">
+            {mine.filter(matches).map((playbook) => (
               <MineCard
-                key={template.folder}
-                template={template}
-                films={filmsFrom(template.folder).length}
+                key={playbook.folder}
+                playbook={playbook}
+                films={filmsFrom(playbook.folder).length}
                 disabled={disabled}
-                onOpen={() => openTemplate(template.folder)}
-                onNewFilm={() => void onAction(() => window.studio.newFromTemplate({ folder: template.folder }))}
+                onOpen={() => openPlaybook(playbook.folder)}
+                onNewFilm={() => void onAction(() => window.studio.newFromPlaybook({ folder: playbook.folder }))}
               />
             ))}
           </div>
         ) : (
-          <p className="note template-none">{t('None yet. Start a film from a template under Discover, and the template is kept here.')}</p>
+          <p className="note playbook-none">{t('None yet. Start a film from a playbook under Discover, and the playbook is kept here.')}</p>
         )}
       </section>
     );
   }
 
-  function openTemplate(folder: string) {
-    if (page !== 'templates') visit('templates');
+  function openPlaybook(folder: string) {
+    if (page !== 'playbooks') visit('playbooks');
     setOpened(folder);
   }
 
-  /** The template library: the person's templates and those to discover, one at a time, switched like the theme is. */
-  /** Whether a template is one the library's search names. */
-  function matches(template: TemplateEntry) {
-    const { name, summary } = described(template, chinese);
-    const words = templateQuery.trim().toLocaleLowerCase();
-    return !words || `${name} ${summary} ${template.name}`.toLocaleLowerCase().includes(words);
+  /** The playbook library: the person's playbooks and those to discover, one at a time, switched like the theme is. */
+  /** Whether a playbook is one the library's search names. */
+  function matches(playbook: PlaybookEntry) {
+    const { name, summary } = described(playbook, chinese);
+    const words = playbookQuery.trim().toLocaleLowerCase();
+    return !words || `${name} ${summary} ${playbook.name}`.toLocaleLowerCase().includes(words);
   }
 
   /** My projects' tools, at the right of its title: the search, grouping, the order and the view. */
@@ -773,7 +773,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
         {origins.length > 0 && (
           <button className="tool-toggle" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
             <Layers size={15} />
-            {t('Group by template')}
+            {t('Group by playbook')}
           </button>
         )}
         <Select
@@ -798,20 +798,20 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     );
   }
 
-  /** The template library's tab: the one picked, else the person's own once they have any. */
+  /** The playbook library's tab: the one picked, else the person's own once they have any. */
   const libraryTabNow = libraryTab ?? (mine.length ? 'mine' : 'discover');
 
-  /** The template library's tools, at the right of its title: the search, the two tabs and Import. */
+  /** The playbook library's tools, at the right of its title: the search, the two tabs and Import. */
   function libraryTools() {
     const tab = libraryTabNow;
     const tabs = [
-      ['mine', 'My templates', mine.length],
+      ['mine', 'My playbooks', mine.length],
       ['discover', 'Discover', builtin.length + (catalog?.entries.length ?? 0)],
     ] as const;
     return (
       <>
-        <PageSearch field={search} label={t('Search templates')} value={templateQuery} onChange={setTemplateQuery} />
-        <div className="segmented" role="tablist" aria-label={t('Templates')}>
+        <PageSearch field={search} label={t('Search playbooks')} value={playbookQuery} onChange={setPlaybookQuery} />
+        <div className="segmented" role="tablist" aria-label={t('Playbooks')}>
           {tabs.map(([id, label, count]) => (
             <button
               key={id}
@@ -830,14 +830,14 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
             </button>
           ))}
         </div>
-        <button className="icon-button" aria-label={t('Import a template…')} data-tip={t('Import a template…')} disabled={disabled} onClick={() => void importTemplate()}>
+        <button className="icon-button" aria-label={t('Import a playbook…')} data-tip={t('Import a playbook…')} disabled={disabled} onClick={() => void importPlaybook()}>
           <FileInput size={17} />
         </button>
       </>
     );
   }
 
-  /** The template library's open tab, filtered by its search. */
+  /** The playbook library's open tab, filtered by its search. */
   function libraryBody() {
     return libraryTabNow === 'mine' ? (
       <>
@@ -849,20 +849,20 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     );
   }
 
-  /** The templates page's: everything there is to start from, built in or reviewed on openmotion.studio. */
+  /** The playbooks page's: everything there is to start from, built in or reviewed on openmotion.studio. */
   function discover() {
     const listed = [...builtin, ...(catalog?.entries ?? [])].filter(matches);
     return (
       <section>
-        <p className="note library-note">{t('Templates to start from: built into the Studio, or reviewed on openmotion.studio. Using one creates a project and keeps the template in My templates, where every film takes its template from.')}</p>
-        <div className="home-templates">
+        <p className="note library-note">{t('Playbooks to start from: built into the Studio, or reviewed on openmotion.studio. Using one creates a project and keeps the playbook in My playbooks, where every film takes its playbook from.')}</p>
+        <div className="home-playbooks">
           {listed.map((example) => (
-            <TemplateCard key={`${example.place}:${example.id}`} example={example} onOpen={() => setPreview(example)} />
+            <PlaybookCard key={`${example.place}:${example.id}`} example={example} onOpen={() => setPreview(example)} />
           ))}
         </div>
-        {templateQuery && !listed.length && <p className="home-empty">{t('No templates match your search.')}</p>}
+        {playbookQuery && !listed.length && <p className="home-empty">{t('No playbooks match your search.')}</p>}
         {catalog === null ? (
-          <p className="note">{t('Loading templates from openmotion.studio…')}</p>
+          <p className="note">{t('Loading playbooks from openmotion.studio…')}</p>
         ) : (
           catalog.error && (
             <p className="note">
@@ -874,20 +874,20 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     );
   }
 
-  /** Starts a film from a template: one in the catalog is downloaded into My templates first. */
-  function startFrom(template: TemplateEntry) {
-    if (template.place === 'builtin') return onAction(() => window.studio.newFromTemplate({ from: 'builtin', id: template.id }));
-    if (template.place === 'mine') return onAction(() => window.studio.newFromTemplate({ folder: template.folder }));
+  /** Starts a film from a playbook: one in the catalog is downloaded into My playbooks first. */
+  function startFrom(playbook: PlaybookEntry) {
+    if (playbook.place === 'builtin') return onAction(() => window.studio.newFromPlaybook({ from: 'builtin', id: playbook.id }));
+    if (playbook.place === 'mine') return onAction(() => window.studio.newFromPlaybook({ folder: playbook.folder }));
     return onAction(async () => {
-      const installed = await window.studio.downloadTemplate(template.id);
+      const installed = await window.studio.downloadPlaybook(playbook.id);
       refresh();
-      return window.studio.newFromTemplate({ folder: installed.folder });
+      return window.studio.newFromPlaybook({ folder: installed.folder });
     });
   }
 
   async function updateFrom(folder: string) {
     try {
-      if (await window.studio.updateTemplateFrom(folder)) refresh();
+      if (await window.studio.updatePlaybookFrom(folder)) refresh();
     } catch (e) {
       setProblem(reason(e));
     }
@@ -911,27 +911,27 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
         </div>
       );
     }
-    const shown = page === 'templates' && opened ? mine.find((m) => m.folder === opened) : undefined;
+    const shown = page === 'playbooks' && opened ? mine.find((m) => m.folder === opened) : undefined;
     const detail = preview ?? shown;
     if (detail) {
       const needs = needsNote(detail);
       return (
-        <TemplatePage
+        <PlaybookPage
           key={`${detail.place}:${detail.folder}`}
-          template={detail}
+          playbook={detail}
           films={detail.place === 'mine' ? filmsFrom(detail.folder) : []}
           disabled={disabled}
           notes={
             <>
               {needs && <p className="note">{needs}</p>}
-              {detail.place !== 'mine' && <p className="note">{t('Using a template creates a separate project in your workspace, and keeps the template in My templates.')}</p>}
+              {detail.place !== 'mine' && <p className="note">{t('Using a playbook creates a separate project in your workspace, and keeps the playbook in My playbooks.')}</p>}
               {detail.place === 'catalog' && detail.bytes && <p className="note">{t('Downloads {0} MB from openmotion.studio.', { 0: (detail.bytes / 1024 / 1024).toFixed(1) })}</p>}
             </>
           }
           onBack={() => (preview ? setPreview(null) : setOpened(null))}
           onUse={() => void startFrom(detail)}
           onOpenFilm={(path) => void onAction(() => window.studio.openRecent(path))}
-          onShare={() => void shareTemplate(detail.folder)}
+          onShare={() => void sharePlaybook(detail.folder)}
           onUpdate={() => void updateFrom(detail.folder)}
           onChanged={refresh}
         />
@@ -994,23 +994,23 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     return (
       <>
         <div className="page-head">
-          <h1 className="home-title">{t(page === 'projects' ? 'My projects' : 'Templates')}</h1>
-          <div className="page-tools">{page === 'templates' ? libraryTools() : projectTools()}</div>
+          <h1 className="home-title">{t(page === 'projects' ? 'My projects' : 'Playbooks')}</h1>
+          <div className="page-tools">{page === 'playbooks' ? libraryTools() : projectTools()}</div>
         </div>
-        {page === 'templates' && libraryBody()}
+        {page === 'playbooks' && libraryBody()}
         {page === 'projects' && (
           <>
             {library.length ? (
               grouped && origins.length ? (
-                // A group a template, in the order its films were last opened; then the films from none.
-                [...origins.sort((a, b) => found.findIndex((p) => originKey(p) === a[0]) - found.findIndex((p) => originKey(p) === b[0])), ['', t('Not from a template')] as const].map(([key, label]) => {
+                // A group a playbook, in the order its films were last opened; then the films from none.
+                [...origins.sort((a, b) => found.findIndex((p) => originKey(p) === a[0]) - found.findIndex((p) => originKey(p) === b[0])), ['', t('Not from a playbook')] as const].map(([key, label]) => {
                   const films = found.filter((p) => originKey(p) === key);
                   if (!films.length) return null;
                   return (
                     <section key={key || 'none'} className="project-group">
                       <h2>
                         {groupOpener(key) ? (
-                          <button className="group-open" onClick={groupOpener(key)!} data-tip={t('Open the template')}>
+                          <button className="group-open" onClick={groupOpener(key)!} data-tip={t('Open the playbook')}>
                             {label}
                             <ArrowRight size={15} />
                           </button>
@@ -1039,7 +1039,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   const pages = [
     ['home', 'Home', HomeIcon],
     ['projects', 'My projects', FolderOpen],
-    ['templates', 'Templates', Clapperboard],
+    ['playbooks', 'Playbooks', Clapperboard],
   ] as const;
 
   return (
@@ -1131,7 +1131,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
               </button>
             </div>
           )}
-          {/* Each page, and a template opened, comes in with a short rise; Settings is one of them. */}
+          {/* Each page, and a playbook opened, comes in with a short rise; Settings is one of them. */}
           {setting && providers && (
             <div className="home-page" key={`settings:${setting.n}`}>
               <Settings
@@ -1166,7 +1166,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
           {/* The page beneath stays as it was (a setup step, a search), out of sight, for the way back. */}
           <div
             className="home-page"
-            key={preview ? `template:${preview.id}` : page}
+            key={preview ? `playbook:${preview.id}` : page}
             style={setting && providers ? { display: 'none' } : undefined}
           >
             {body()}

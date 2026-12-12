@@ -1,0 +1,26 @@
+{
+  "kinetic": {
+    "seconds": 20,
+    "files": "6f6bb0addb70bbdf43db40a7f36c6c375825b336ac890f06bd37291ad97b0657"
+  },
+  "explainer": {
+    "seconds": 20,
+    "files": "1303c7e3a0ff1e047dfe90a0ed80653cb9f362a1eb86b4a1c5002ebb2e566e8b"
+  },
+  "data": {
+    "seconds": 20,
+    "files": "6474d80d242a77820781eaa64873fc11d0131877d4ac3e31ceecf40d5bff85ae"
+  },
+  "music": {
+    "seconds": 20,
+    "files": "c2efa33ef9d9b8e497ffb83b3ed64aa1517306ea4dc15dd788a58b2bbaab0c56"
+  },
+  "ranking": {
+    "seconds": 20,
+    "files": "86dea2ecfe8a2e62b5d6a0bdfb3a8f41236132c3d27b0679c41d0b0c4088894d"
+  },
+  "event": {
+    "seconds": 20,
+    "files": "a61d8d1799ebea5dac5422706aaa0884c383d81f5da4b3599a1f40665e869861"
+  }
+}

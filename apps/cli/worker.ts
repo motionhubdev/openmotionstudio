@@ -77,10 +77,10 @@ async function opener(dir: string, scratch: string) {
 /** How many Chromes draw a render at once: one a core, as memory allows (about 1.5 GB each, as VisoTalk measured), at most 8. */
 export { renderStages } from '../desktop/src/main/film/capture';
 export { confirmReminder } from '../desktop/src/main/film/reminders';
-import { builtinTemplatesAt } from '../desktop/src/main/templates';
-// The built-in templates, as oms's package carries them (build-cli.mjs).
-builtinTemplatesAt(join(__dirname, 'resources', 'templates'));
-export { OMT_MOST, builtinFolder, builtinTemplates, installTemplate, listTemplates, namedSource, newFromTemplate, packTemplate, saveTemplate, templateChanges, templateLibrary, updateTemplate } from '../desktop/src/main/templates';
+import { builtinPlaybooksAt } from '../desktop/src/main/playbooks';
+// The built-in playbooks, as oms's package carries them (build-cli.mjs).
+builtinPlaybooksAt(join(__dirname, 'resources', 'playbooks'));
+export { OMP_MOST, builtinFolder, builtinPlaybooks, installPlaybook, listPlaybooks, namedSource, newFromPlaybook, packPlaybook, savePlaybook, playbookChanges, playbookLibrary, updatePlaybook } from '../desktop/src/main/playbooks';
 
 /** The film's review: build errors, its scenes and layers, a draw of its start, each scene's middle and its end, and its sounds. */
 export async function check(dir: string, scratch: string): Promise<FilmReview> {
@@ -306,7 +306,7 @@ export async function still(dir: string, scratch: string, seconds: number): Prom
 
 /**
  * Takes the project's cover, `.oms/cover.jpg`, unless it has one: the first scene's frame 60 % through it, as the Studio
- * takes it (capture.ts), made a JPEG 1280 px on its long side by the person's ffmpeg. A template carries its cover.
+ * takes it (capture.ts), made a JPEG 1280 px on its long side by the person's ffmpeg. A playbook carries its cover.
  */
 export async function keepCover(dir: string, scratch: string): Promise<void> {
   const file = join(dir, '.oms', 'cover.jpg');

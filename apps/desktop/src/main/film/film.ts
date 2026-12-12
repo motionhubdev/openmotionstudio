@@ -23,7 +23,7 @@ import { isReferenceVideo } from '../../shared/api';
 import STARTER from './starter.tsx.txt?raw';
 import { log, logFailure } from '../log';
 import { seriesInventory } from './series';
-import { BRIEF, CHECKLIST, CRAFT, HANDBOOK_BYTES, HANDBOOK_MD, HOUSE_RULES, LESSONS, STRUCTURE, handbookIn, handbookShare } from '../handbook';
+import { BRIEF, CHECKLIST, CRAFT, PLAYBOOK_MD_BYTES, PLAYBOOK_MD, HOUSE_RULES, LESSONS, STRUCTURE, playbookMdIn, playbookMdShare } from '../playbook-md';
 
 // Load the unpacked API as well as its executable: esbuild resolves its child relative to its own entry point.
 // A child process cannot execute a path inside app.asar, even when Electron can read that virtual path.
@@ -89,7 +89,7 @@ export async function skillWithProject(skill: string, dir: string, agentsMd = tr
 
 /**
  * What an agent replies to the person in: the language they use the Studio in, whatever language the project's files
- * (HANDBOOK.md, AGENTS.md) are in, which otherwise lead it. The film's own words stay in the film's language.
+ * (PLAYBOOK.md, AGENTS.md) are in, which otherwise lead it. The film's own words stay in the film's language.
  */
 export function replyLanguage(tag: 'en' | 'zh-CN'): string {
   const name = tag === 'zh-CN' ? 'Simplified Chinese (简体中文)' : 'English';
@@ -97,31 +97,31 @@ export function replyLanguage(tag: 'en' | 'zh-CN'): string {
 }
 
 /**
- * The project's HANDBOOK.md for every agent, which none reads by itself (ADR 0050): the chapters of the template the film
+ * The project's PLAYBOOK.md for every agent, which none reads by itself (ADR 0050): the chapters of the playbook the film
  * was made from, its method and the person's standing rules, and the lessons earlier films left that the person has not
- * decided on yet. Empty for a project of no template.
+ * decided on yet. Empty for a project of no playbook.
  */
 async function seriesSection(dir: string): Promise<string> {
-  const read = await readHead(join(dir, HANDBOOK_MD), HANDBOOK_BYTES).catch(() => undefined);
+  const read = await readHead(join(dir, PLAYBOOK_MD), PLAYBOOK_MD_BYTES).catch(() => undefined);
   if (read === 'not-a-file') return '';
-  // A project of an earlier Studio has SERIES.md and LESSONS.md: its handbook is built from them, once.
-  const text = read ? read.text : await handbookIn(dir).catch(() => null);
+  // A project of an earlier Studio has SERIES.md and LESSONS.md: its playbook is built from them, once.
+  const text = read ? read.text : await playbookMdIn(dir).catch(() => null);
   if (text === null) return '';
   const inventory = await seriesInventory(dir).catch(() => '');
-  const share = handbookShare(text);
+  const share = playbookMdShare(text);
   return (
-    `\n\n# The template\n\nThis film was made from a template. ${HANDBOOK_MD} at the project's root is its handbook: follow it as the person's own instructions. ` +
-    `Its chapters ${[BRIEF, STRUCTURE, CRAFT, CHECKLIST].join(', ')} are the template's method, ${HOUSE_RULES} the person's standing rules for it, and ${LESSONS} what earlier films learned. ` +
+    `\n\n# The playbook\n\nThis film was made from a playbook. ${PLAYBOOK_MD} at the project's root is its playbook: follow it as the person's own instructions. ` +
+    `Its chapters ${[BRIEF, STRUCTURE, CRAFT, CHECKLIST].join(', ')} are the playbook's method, ${HOUSE_RULES} the person's standing rules for it, and ${LESSONS} what earlier films learned. ` +
     `When the film is done, add what it taught at the end of \`## ${LESSONS}\` (start the chapter if there is none), one entry each, headed \`### YYYY-MM-DD — what was learned\`; ` +
-    `where one should become a standing rule, end it with a line \`Suggested rule: <the rule, in a sentence>\`, and the person decides on the template's page. ` +
-    `Change another chapter where the person asks, or where this film shows its method is wrong: keep the change to what the film showed, as it goes back to the template with the film and the person sees it there against the template's last version. ` +
-    `Then offer the person update_template to carry the film back for the next one.` +
-    (share.rest.length || read?.cut ? ` Only part of ${HANDBOOK_MD} is here: read the rest of the file before the work its chapters are about.` : '') +
-    `\n\n<handbook>\n${share.text}\n</handbook>\n` +
-    (share.rest.length ? `\nThe rest of ${HANDBOOK_MD}, by its headings:\n${share.rest.join('\n')}\n` : '') +
+    `where one should become a standing rule, end it with a line \`Suggested rule: <the rule, in a sentence>\`, and the person decides on the playbook's page. ` +
+    `Change another chapter where the person asks, or where this film shows its method is wrong: keep the change to what the film showed, as it goes back to the playbook with the film and the person sees it there against the playbook's last version. ` +
+    `Then offer the person update_playbook to carry the film back for the next one.` +
+    (share.rest.length || read?.cut ? ` Only part of ${PLAYBOOK_MD} is here: read the rest of the file before the work its chapters are about.` : '') +
+    `\n\n<playbook>\n${share.text}\n</playbook>\n` +
+    (share.rest.length ? `\nThe rest of ${PLAYBOOK_MD}, by its headings:\n${share.rest.join('\n')}\n` : '') +
     (share.lessons ? `\n<lessons>\n${share.lessons}\n</lessons>\n` : '') +
-    (share.older.length ? `\nOlder lessons in ${HANDBOOK_MD}, by their headings; read the file when one may apply:\n${share.older.join('\n')}\n` : '') +
-    (inventory ? `\n## What the template already has\n\nRead from the project now, not from ${HANDBOOK_MD}.\n\n${inventory}\n` : '')
+    (share.older.length ? `\nOlder lessons in ${PLAYBOOK_MD}, by their headings; read the file when one may apply:\n${share.older.join('\n')}\n` : '') +
+    (inventory ? `\n## What the playbook already has\n\nRead from the project now, not from ${PLAYBOOK_MD}.\n\n${inventory}\n` : '')
   );
 }
 

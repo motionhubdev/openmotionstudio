@@ -162,35 +162,35 @@ describe("the agent's skill", () => {
     expect(told).not.toContain('first 8 KB');
   });
 
-  it("gives every agent the template's handbook and new lessons, before AGENTS.md and also where the agent reads AGENTS.md itself", async () => {
+  it("gives every agent the playbook's PLAYBOOK.md and new lessons, before AGENTS.md and also where the agent reads AGENTS.md itself", async () => {
     await writeFile(
-      join(root, 'HANDBOOK.md'),
+      join(root, 'PLAYBOOK.md'),
       '# Weekly\n\n## Craft\n\nCheck every clip loops.\n\n## House rules\n\n- Logos from media/brand.\n\n## Lessons\n\n### 2026-12-01 — Old\n\nold\n\n### 2026-12-05 — Decided\nStatus: dismissed\n\nno\n\n### 2026-12-08 — New\n\nnew\n',
     );
     await writeFile(join(root, 'AGENTS.md'), 'Always end on the logo.\n');
     const told = await skillWithProject('THE SKILL', root);
-    expect(told.startsWith('THE SKILL\n\n# The template')).toBe(true);
-    expect(told).toContain('<handbook>\n# Weekly\n## Craft\n\nCheck every clip loops.\n\n## House rules\n\n- Logos from media/brand.\n\n</handbook>');
+    expect(told.startsWith('THE SKILL\n\n# The playbook')).toBe(true);
+    expect(told).toContain('<playbook>\n# Weekly\n## Craft\n\nCheck every clip loops.\n\n## House rules\n\n- Logos from media/brand.\n\n</playbook>');
     // The newest new lesson first, and none the person decided on.
     expect(told).toContain('<lessons>\n### 2026-12-08 — New\n\nnew\n\n### 2026-12-01 — Old\n\nold\n\n</lessons>');
     expect(told).not.toContain('Decided');
-    expect(told.indexOf('<handbook>')).toBeLessThan(told.indexOf('<lessons>'));
+    expect(told.indexOf('<playbook>')).toBeLessThan(told.indexOf('<lessons>'));
     expect(told.indexOf('<lessons>')).toBeLessThan(told.indexOf('<agents-md>'));
     // The agent adds lessons, and changes another chapter where the person asks or the film shows it is wrong.
     expect(told).toContain('Suggested rule:');
     expect(told).toContain('Change another chapter where the person asks');
     const own = await skillWithProject('THE SKILL', root, false);
-    expect(own).toContain('<handbook>');
+    expect(own).toContain('<playbook>');
     expect(own).not.toContain('<agents-md>');
   });
 
-  it("builds a project's handbook from an earlier Studio's SERIES.md and LESSONS.md, which stay", async () => {
+  it("builds a project's playbook from an earlier Studio's SERIES.md and LESSONS.md, which stay", async () => {
     await writeFile(join(root, 'SERIES.md'), '# Weekly\n\n## Method\n\n- Check every clip loops.\n');
     await writeFile(join(root, 'LESSONS.md'), '## 2026-12-08 — New\n\nnew\n');
     const told = await skillWithProject('THE SKILL', root);
     expect(told).toContain('## Craft\n\n### Method\n\n- Check every clip loops.');
     expect(told).toContain('<lessons>\n### 2026-12-08 — New');
-    expect(await readFile(join(root, 'HANDBOOK.md'), 'utf8')).toContain('### 2026-12-08 — New');
+    expect(await readFile(join(root, 'PLAYBOOK.md'), 'utf8')).toContain('### 2026-12-08 — New');
     expect(await readFile(join(root, 'SERIES.md'), 'utf8')).toContain('## Method');
   });
 

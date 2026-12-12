@@ -102,7 +102,7 @@ each film?").
 
 ## What changes against the current templates
 
-| | Now ([templates](../tech/templates.md)) | Planned |
+| | Now ([playbook files](../tech/playbook-files.md)) | Planned |
 |---|---|---|
 | A playbook is born | picked first, or saved by hand with an empty method | offered at the first export, drafted by the agent from the film and the conversation |
 | What a film is given | only the prose of Brief and Craft | a `## Inputs` chapter the agent settles in conversation |

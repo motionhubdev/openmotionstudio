@@ -2,9 +2,9 @@
 
 > **Status:** Plan · **Updated:** 2026-12-12
 
-How the [playbooks plan](../prd/playbooks.md) is built on today's templates ([templates](templates.md)): what changes on
+How the [playbooks plan](../prd/playbooks.md) is built on today's playbook files ([playbook files](playbook-files.md), slice 1's rename of templates): what changes on
 disk, in the main process, for the agent, in the windows, in `oms` and on openmotion.studio, in what order, and what
-each step pins with tests. When it lands this document replaces `templates.md`.
+each step pins with tests. When it lands this document replaces `playbook-files.md`.
 
 ## Shape
 
@@ -272,7 +272,7 @@ The plan's slices, in the order that keeps each one's code from being written tw
 
 Each is one branch and pull request, passes the gate on three platforms, and carries its CHANGELOG entry and its
 documents: slice 1 an ADR (*a playbook is one folder every film reads live, with an id and a version a day*,
-superseding 0047's and 0050's carrying back and copies, and 0048's names) and `templates.md` rewritten as this
+superseding 0047's and 0050's carrying back and copies, and 0048's names) and `templates.md` renamed `playbook-files.md`, to be rewritten as this
 document's Current half; slice 5 a new ADR in place of 0049's example (an accepted ADR changes only its status); slice
 6 a new ADR in place of 0019's rule on `.oms/` (what a film file carries there). openmotionstudio-web's change goes with
 slice 1, published only when the person says so.

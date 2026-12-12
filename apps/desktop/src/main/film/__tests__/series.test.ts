@@ -55,7 +55,7 @@ it('warns of a logo drawn from outside media/brand in a series that keeps its lo
   await writeFile(join(dir, 'parts', 'logos.ts'), "import muse from '../media/muse-logo.jpg';\nimport suno from '../media/brand/suno.svg';\n");
   expect(await seriesIssues(dir)).toEqual([]);
   await mkdir(join(dir, '.oms'), { recursive: true });
-  await writeFile(join(dir, '.oms', 'template.json'), '{"template":"weekly","version":1}');
+  await writeFile(join(dir, '.oms', 'playbook.json'), '{"playbook":"weekly","version":1}');
   expect((await seriesIssues(dir)).map((issue) => issue.id)).toEqual(['logo-media/muse-logo.jpg']);
   await rm(join(dir, 'media', 'brand'), { recursive: true });
   expect(await seriesIssues(dir)).toEqual([]);

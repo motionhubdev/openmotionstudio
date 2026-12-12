@@ -27,7 +27,7 @@
   --on-cobalt: #fbf8f2;
   --good: #2e7d4f;
   --bad: #b3243f;
-  /* What changed since a template's last version: its handbook's dots. */
+  /* What changed since a playbook's last version: its playbook's dots. */
   --changed: #d9a514;
   --bad-ground: #fbedf0;
   --bad-line: #ecb6c1;
@@ -615,12 +615,12 @@ button.status:hover {
   border-bottom-left-radius: 0;
 }
 
-/* The template a film was made from, beside its name in the top bar, with what it would carry back. */
-.template-chip-wrap {
+/* The playbook a film was made from, beside its name in the top bar, with what it would carry back. */
+.playbook-chip-wrap {
   position: relative;
   display: inline-flex;
 }
-.template-chip {
+.playbook-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -633,26 +633,26 @@ button.status:hover {
   color: var(--text2);
   font-size: 12px;
 }
-.template-chip:hover,
-.template-chip[aria-expanded='true'] {
+.playbook-chip:hover,
+.playbook-chip[aria-expanded='true'] {
   background: var(--s2);
   color: var(--text);
 }
-.template-chip .verbatim {
+.playbook-chip .verbatim {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.template-chip .mono {
+.playbook-chip .mono {
   color: var(--muted);
   font-size: 11px;
 }
-.template-menu {
+.playbook-menu {
   left: 0;
   right: auto;
   width: 320px;
 }
-.template-menu-note {
+.playbook-menu-note {
   padding: 8px 10px 6px;
   color: var(--muted);
   font-size: 12px;
@@ -7086,7 +7086,7 @@ input.switch:disabled {
 }
 
 .home-projects,
-.template-none {
+.playbook-none {
   margin: 0 0 28px;
 }
 .home-projects {
@@ -7098,132 +7098,132 @@ input.switch:disabled {
   color: var(--muted);
 }
 
-/* A template on its own page: its example and what it is side by side, then what it holds, in tabs. */
-.template-page {
+/* A playbook on its own page: its example and what it is side by side, then what it holds, in tabs. */
+.playbook-page {
   display: flex;
   flex-direction: column;
   gap: 24px;
 }
-.template-page .template-back {
+.playbook-page .playbook-back {
   align-self: flex-start;
 }
-.template-hero {
+.playbook-hero {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr);
   gap: 32px;
   align-items: start;
 }
 @media (max-width: 1000px) {
-  .template-hero {
+  .playbook-hero {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.template-hero-picture {
+.playbook-hero-picture {
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-width: 0;
 }
-.template-hero-picture > .note {
+.playbook-hero-picture > .note {
   margin: 0;
 }
-.template-hero-text {
+.playbook-hero-text {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 14px;
 }
-.template-hero-text h1 {
+.playbook-hero-text h1 {
   font-size: 26px;
   margin: 0;
 }
-.template-hero-text p {
+.playbook-hero-text p {
   margin: 0;
 }
-.template-facts {
+.playbook-facts {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 24px;
   margin: 0;
 }
-.template-facts div {
+.playbook-facts div {
   display: grid;
   gap: 2px;
 }
-.template-facts dt {
+.playbook-facts dt {
   font-size: 12px;
   color: var(--muted);
 }
-.template-facts dd {
+.playbook-facts dd {
   margin: 0;
   font-size: 15px;
 }
-.template-newer {
+.playbook-newer {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.template-page-actions {
+.playbook-page-actions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.template-cover-actions {
+.playbook-cover-actions {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
   margin-top: 4px;
 }
-.template-cover-actions .note {
+.playbook-cover-actions .note {
   margin: 0 0 4px;
 }
-.template-cover-actions button {
+.playbook-cover-actions button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-.template-tabs {
+.playbook-tabs {
   align-self: flex-start;
 }
-.template-tab {
+.playbook-tab {
   display: flex;
   flex-direction: column;
   gap: 14px;
   min-width: 0;
 }
-.template-tab h3 {
+.playbook-tab h3 {
   margin: 8px 0 0;
   font-size: 14px;
 }
-.template-tab-head {
+.playbook-tab-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
 }
-.template-tab-head p {
+.playbook-tab-head p {
   margin: 0;
 }
-.template-tab-head button {
+.playbook-tab-head button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   flex: none;
 }
-.template-markdown {
+.playbook-markdown {
   max-width: 76ch;
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
-.template-lessons {
+.playbook-lessons {
   display: grid;
   gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.template-lessons li {
+.playbook-lessons li {
   display: grid;
   gap: 6px;
   padding: 14px 16px;
@@ -7231,32 +7231,32 @@ input.switch:disabled {
   border-radius: var(--r-panel);
   background: var(--sheet);
 }
-.template-lesson-head {
+.playbook-lesson-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
-.template-tag.given {
+.playbook-tag.given {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   flex: none;
 }
-/* The handbook (ADR 0050): its chapters down the left, each tagged whose it is, the chosen one on the right. */
-.template-handbook {
+/* The playbook (ADR 0050): its chapters down the left, each tagged whose it is, the chosen one on the right. */
+.playbook-method {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
-.template-chapters {
+.playbook-chapters {
   display: grid;
   gap: 2px;
   position: sticky;
   top: 0;
 }
-.template-chapters button {
+.playbook-chapters button {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -7267,35 +7267,35 @@ input.switch:disabled {
   color: var(--text2);
   text-align: left;
 }
-.template-chapters button:hover {
+.playbook-chapters button:hover {
   background: var(--s2);
   color: var(--text);
 }
-.template-chapters button[aria-current='true'] {
+.playbook-chapters button[aria-current='true'] {
   background: var(--s2);
   color: var(--text);
   font-weight: 600;
 }
-.template-chapters button > span:first-child {
+.playbook-chapters button > span:first-child {
   flex: 1;
 }
-.template-chapter {
+.playbook-chapter {
   display: grid;
   gap: 14px;
   min-width: 0;
 }
-.template-changed {
+.playbook-changed {
   flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--changed);
 }
-.template-chapter-tools {
+.playbook-chapter-tools {
   display: flex;
   gap: 4px;
 }
-.template-diff {
+.playbook-diff {
   margin: 0;
   padding: 10px 0;
   overflow-x: auto;
@@ -7305,83 +7305,83 @@ input.switch:disabled {
   font: 12.5px/1.6 var(--font-mono);
   white-space: pre-wrap;
 }
-.template-diff > div {
+.playbook-diff > div {
   padding: 0 14px;
 }
-.template-diff > div > span {
+.playbook-diff > div > span {
   display: inline-block;
   width: 16px;
   color: var(--muted);
 }
-.template-diff .added {
+.playbook-diff .added {
   background: color-mix(in srgb, var(--good) 14%, transparent);
 }
-.template-diff .removed {
+.playbook-diff .removed {
   background: color-mix(in srgb, var(--bad) 12%, transparent);
   color: var(--text2);
 }
-.template-tag.promoted {
+.playbook-tag.promoted {
   border-color: var(--good);
   background: transparent;
   color: var(--good);
 }
-.template-lesson-head > strong {
+.playbook-lesson-head > strong {
   flex: 1;
   min-width: 0;
 }
-.template-lessons li.decided {
+.playbook-lessons li.decided {
   background: transparent;
   color: var(--muted);
 }
-.template-suggested {
+.playbook-suggested {
   margin: 0;
   color: var(--text2);
   font-style: italic;
 }
-.template-lesson-actions {
+.playbook-lesson-actions {
   display: flex;
   gap: 8px;
 }
-.template-lesson-actions button {
+.playbook-lesson-actions button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-.template-promote {
+.playbook-promote {
   display: grid;
   gap: 10px;
   padding-top: 6px;
   border-top: 1px solid var(--line);
 }
-.template-promote label {
+.playbook-promote label {
   display: grid;
   gap: 4px;
 }
-.template-promote label > span {
+.playbook-promote label > span {
   color: var(--text2);
   font-size: 12px;
 }
-.template-promote textarea {
+.playbook-promote textarea {
   resize: vertical;
 }
 @media (max-width: 760px) {
-  .template-handbook {
+  .playbook-method {
     grid-template-columns: minmax(0, 1fr);
   }
-  .template-chapters {
+  .playbook-chapters {
     position: static;
     grid-auto-flow: column;
     overflow-x: auto;
   }
 }
-.template-films {
+.playbook-films {
   display: grid;
   gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.template-films li {
+.playbook-films li {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr) auto;
   align-items: center;
@@ -7390,34 +7390,34 @@ input.switch:disabled {
   border: 1px solid var(--line);
   border-radius: var(--r-panel);
 }
-.template-films li.shown {
+.playbook-films li.shown {
   border-color: var(--cobalt);
 }
-.template-film-cover {
+.playbook-film-cover {
   aspect-ratio: 16 / 9;
   overflow: hidden;
   border-radius: 4px;
   background: var(--stage);
 }
-.template-film-cover img {
+.playbook-film-cover img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
-.template-film-text {
+.playbook-film-text {
   display: grid;
   gap: 4px;
   min-width: 0;
 }
-.template-film-actions {
+.playbook-film-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px;
 }
-.template-carry {
+.playbook-carry {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -7426,33 +7426,33 @@ input.switch:disabled {
   border-radius: var(--r-panel);
   background: var(--sheet);
 }
-.template-carry h3 {
+.playbook-carry h3 {
   margin: 0;
 }
-.template-carry p,
-.template-carry ul {
+.playbook-carry p,
+.playbook-carry ul {
   margin: 0;
 }
-.template-carry fieldset {
+.playbook-carry fieldset {
   display: grid;
   gap: 6px;
   margin: 0;
   padding: 0;
   border: 0;
 }
-.template-carry legend {
+.playbook-carry legend {
   margin-bottom: 6px;
   font-size: 13px;
   color: var(--muted);
 }
-.template-files {
+.playbook-files {
   display: grid;
   gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.template-files li {
+.playbook-files li {
   display: flex;
   justify-content: space-between;
   gap: 16px;
@@ -7460,37 +7460,37 @@ input.switch:disabled {
   border-bottom: 1px solid var(--line);
   font-size: 13px;
 }
-.template-text-editor {
+.playbook-text-editor {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
-.template-text-edit {
+.playbook-text-edit {
   min-height: 320px;
   resize: vertical;
   font-family: var(--font-mono);
   font-size: 12.5px;
   line-height: 1.6;
 }
-.template-text-actions {
+.playbook-text-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
 }
-.template-history {
+.playbook-history {
   display: grid;
   gap: 6px;
   margin: 12px 0 0;
   padding: 0;
   list-style: none;
 }
-.template-history li {
+.playbook-history li {
   display: grid;
   grid-template-columns: 48px 110px minmax(0, 1fr);
   gap: 12px;
   font-size: 13px;
 }
-.home-templates {
+.home-playbooks {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 18px;
@@ -7702,7 +7702,7 @@ input.switch:disabled {
   flex: none;
 }
 
-/* A switch with its words, as Group by template: inked while on. */
+/* A switch with its words, as Group by playbook: inked while on. */
 .tool-toggle {
   display: inline-flex;
   align-items: center;
@@ -7724,7 +7724,7 @@ input.switch:disabled {
   color: var(--bg);
 }
 
-.home-template {
+.home-playbook {
   text-align: left;
   border: 1px solid var(--line);
   background: var(--sheet);
@@ -7736,17 +7736,17 @@ input.switch:disabled {
   gap: 8px;
 }
 
-.home-template > strong,
-.home-template > span,
-.home-template > small {
+.home-playbook > strong,
+.home-playbook > span,
+.home-playbook > small {
   margin: 0 16px;
 }
 
-.home-template > small {
+.home-playbook > small {
   color: var(--muted);
 }
 
-/* A segmented switch: the template library's two tabs, My projects' grid and list. */
+/* A segmented switch: the playbook library's two tabs, My projects' grid and list. */
 .segmented {
   display: inline-flex;
   gap: 2px;
@@ -7804,13 +7804,13 @@ input.switch:disabled {
   margin: 0 0 18px;
 }
 
-/* Where a template is from, a pill before its length. */
-.home-template > small {
+/* Where a playbook is from, a pill before its length. */
+.home-playbook > small {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.template-tag {
+.playbook-tag {
   padding: 1px 8px;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -7819,13 +7819,13 @@ input.switch:disabled {
   font-size: 11px;
   font-weight: 600;
 }
-.template-tag.catalog {
+.playbook-tag.catalog {
   border-color: transparent;
   background: var(--cobalt);
   color: var(--on-cobalt);
 }
-/* A newer version of one of My templates, on its cover's corner. */
-.template-tag.newer {
+/* A newer version of one of My playbooks, on its cover's corner. */
+.playbook-tag.newer {
   position: absolute;
   top: 10px;
   left: 10px;
@@ -7834,8 +7834,8 @@ input.switch:disabled {
   color: var(--on-accent);
 }
 
-/* One of My templates: its cover opens its page; New film starts the next film from it. */
-.mine-template {
+/* One of My playbooks: its cover opens its page; New film starts the next film from it. */
+.mine-playbook {
   padding-bottom: 16px;
 }
 .mine-open {
@@ -7856,7 +7856,7 @@ input.switch:disabled {
   color: var(--muted);
 }
 .mine-open img,
-.template-initials {
+.playbook-initials {
   display: grid;
   place-items: center;
   width: 100%;
@@ -7872,14 +7872,14 @@ input.switch:disabled {
   margin: 4px 16px 0;
 }
 
-/* My projects grouped by template: a heading with its count over each group's grid. */
+/* My projects grouped by playbook: a heading with its count over each group's grid. */
 .project-group h2 {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 8px 0 12px;
 }
-/* A group's template name opens the template: its own page, or a built-in one's preview. */
+/* A group's playbook name opens the playbook: its own page, or a built-in one's preview. */
 .group-open {
   display: inline-flex;
   align-items: center;
@@ -7902,14 +7902,14 @@ input.switch:disabled {
   transform: translateX(2px);
 }
 
-/* A template card's picture is its cover; its page plays its example. */
-.template-art {
+/* A playbook card's picture is its cover; its page plays its example. */
+.playbook-art {
   position: relative;
   margin-bottom: 8px;
   background: var(--stage);
 }
 
-.template-play {
+.playbook-play {
   position: absolute;
   right: 12px;
   bottom: 12px;
@@ -7923,12 +7923,12 @@ input.switch:disabled {
   transition: opacity 0.15s, transform 0.15s;
 }
 
-.home-template:is(:hover, :focus-visible) .template-play {
+.home-playbook:is(:hover, :focus-visible) .playbook-play {
   opacity: 0;
   transform: scale(0.9);
 }
 
-.home-template:hover,
+.home-playbook:hover,
 .home-project:hover {
   border-color: var(--muted);
 }
@@ -8098,7 +8098,7 @@ input.switch:disabled {
   color: var(--muted);
 }
 
-.template-back {
+.playbook-back {
   grid-column: 1/-1;
   justify-self: start;
   display: inline-flex;
@@ -8167,12 +8167,12 @@ input.switch:disabled {
   }
 }
 
-/* A template on the stage, as the editor plays a film: on ink, 16 px of it around the frame, the controls at its foot. */
-.template-stage {
+/* A playbook on the stage, as the editor plays a film: on ink, 16 px of it around the frame, the controls at its foot. */
+.playbook-stage {
   width: 100%;
 }
 
-.template-picture {
+.playbook-picture {
   position: relative;
   margin: 16px 16px 4px;
   overflow: hidden;
@@ -8181,8 +8181,8 @@ input.switch:disabled {
 }
 
 /* The example's frame and the cover standing in for it, each the whole picture. */
-.template-picture iframe,
-.template-picture img {
+.playbook-picture iframe,
+.playbook-picture img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -8191,7 +8191,7 @@ input.switch:disabled {
   object-fit: cover;
 }
 
-.template-art img {
+.playbook-art img {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -8199,8 +8199,8 @@ input.switch:disabled {
   background: var(--stage);
 }
 
-.template-building,
-.template-example-problem {
+.playbook-building,
+.playbook-example-problem {
   position: absolute;
   left: 12px;
   bottom: 12px;
@@ -8211,17 +8211,17 @@ input.switch:disabled {
   color: #fff;
   font-size: 12px;
 }
-.template-example-problem {
+.playbook-example-problem {
   right: 12px;
 }
 
-.template-poster-note {
+.playbook-poster-note {
   margin: 0;
   padding: 8px 16px 12px;
   color: rgb(255 255 255 / 0.7);
 }
 
-.template-stage .timecode {
+.playbook-stage .timecode {
   margin-left: 4px;
   font-size: 12px;
   white-space: nowrap;
@@ -8485,7 +8485,7 @@ input.switch:disabled {
   input.switch,
   input.switch::before,
   .home-prompt,
-  .template-play {
+  .playbook-play {
     transition: none;
   }
 }
@@ -8516,12 +8516,12 @@ input.switch:disabled {
 }
 
 .home-project,
-.home-template {
+.home-playbook {
   transition: border-color 0.15s, transform 0.2s ease-out, box-shadow 0.2s ease-out;
 }
 
 .home-project:has(.project-open:not(:disabled):hover),
-.home-template:hover {
+.home-playbook:hover {
   transform: translateY(-2px);
   box-shadow: var(--lift-shadow);
 }
@@ -8649,7 +8649,7 @@ input.switch:disabled {
   }
 
   .home-project,
-  .home-template,
+  .home-playbook,
   .project-art img,
   .task-ring circle:last-child,
   .task-progress {
@@ -8657,7 +8657,7 @@ input.switch:disabled {
   }
 
   .home-project:has(.project-open:not(:disabled):hover),
-  .home-template:hover,
+  .home-playbook:hover,
   .project-open:not(:disabled):hover .project-art img {
     transform: none;
   }

@@ -21,7 +21,7 @@ film sits on ink, and each colour has one job. The Studio and its website (openm
 - **Cobalt (`--cobalt`)** is where the person's attention is: what they mark on the picture (a box, its number, its
   flag on the timeline, its chip by the message) and what they select or point at; what is running or playing now (the
   step of the agent's plan under way, a task's progress, the line being said, Pick or Region while on, the play button on a
-  template's poster); the keyboard's focus, a 2 px ring; and the second phrase of a headline, as the website's headlines
+  playbook's poster); the keyboard's focus, a 2 px ring; and the second phrase of a headline, as the website's headlines
   have it: Home's, set large and centred on one line, and the first run's, on a line of its own. Never a button's fill but a play button's, never body copy,
   never a result.
 - Buttons, links, switches, the current tab and the playhead are ink (`--text`), never a colour. A result is `--good` or
@@ -184,7 +184,7 @@ A top bar over a grid of panels (`project-view.tsx`):
 
 Home (`home.tsx`) is a header (the icon and **OpenMotionStudio**, the language as 中文 or EN that switches to the
 other, and the theme as one icon that turns it over — a moon in light, a sun in dark; Settings keeps Follow system
-for both; a new film is made from the prompt below, a template, or Ctrl/⌘ N), a 176 px navigation rail (Home, My projects, Templates, each with
+for both; a new film is made from the prompt below, a playbook, or Ctrl/⌘ N), a 176 px navigation rail (Home, My projects, Playbooks, each with
 its icon; at its foot, apart from them, Settings' sections under a small Settings heading, each with its icon, and
 Help, which lists the
 shortcuts) and the content.
@@ -208,51 +208,51 @@ shortcuts) and the content.
   Home is one screen, with nothing to scroll from about 1280 × 800 up. With no projects it is the title and the
   composer alone, a little above the middle. With projects, Continue creating closes it: one row of the projects
   opened last, four where the width holds them and fewer as it narrows (never a second row), with All projects at
-  its right; the height left over goes above the title, which keeps its distance from the composer. Templates are on
+  its right; the height left over goes above the title, which keeps its distance from the composer. Playbooks are on
   their own page. A card's menu opens where it fits: above its button near the bottom of the page, rightward near its
   left edge.
 - **My projects** is every project in the library. Its tools sit at the right of its title, on the same row (wrapping
   under it when the window is narrow): a search (`/` goes to it, Escape clears it; it widens while used), Group by
-  template once any project came from a template, a sort (recently opened, recently modified, name), and grid or list
-  on one segmented switch. Grouped, each template is a heading over its own grid (films from none last); the heading
-  opens the template's page. The grid loses a column at a time as the window narrows. A card is the project's cover (a still of its film from `.oms/cover.jpg`, drawn whole
-  on the stage's dark, so a portrait or square film is not cropped; else its initials), its name, when it was last opened and, for one made from a template, From that template. A task over it is a badge: a ring filling with its progress (turning
+  playbook once any project came from a playbook, a sort (recently opened, recently modified, name), and grid or list
+  on one segmented switch. Grouped, each playbook is a heading over its own grid (films from none last); the heading
+  opens the playbook's page. The grid loses a column at a time as the window narrows. A card is the project's cover (a still of its film from `.oms/cover.jpg`, drawn whole
+  on the stage's dark, so a portrait or square film is not cropped; else its initials), its name, when it was last opened and, for one made from a playbook, From that playbook. A task over it is a badge: a ring filling with its progress (turning
   while it has none) and Working, or a pulsing cobalt dot and Needs you; a running task with progress also draws a
   line along the cover's foot. Home's task line takes the same cobalt dot while anything needs the person. Its ⋯ menu opens it in an editor
   window, shows its folder, or removes it from the list, saying that the files stay. A project whose folder is gone
   stays in the list, marked, with Locate project folder.
-- **The template library** (模板库 in Chinese) has its tools at the right of its title as My projects does: a search
-  over both tabs' names and summaries, the two tabs on a segmented switch, **My templates** (first once the person has
-  any) and **Discover**, each with its count, and Import a template (whose template then shows under My templates). Both are grids of cards that lose a
-  column at a time. One of My templates is its cover, its name, its version and how many films and lessons it has, and
-  **New film**; with none, a line saying how one becomes the person's. Discover's cards are the built-in templates and
+- **The playbook library** (制作手册 in Chinese) has its tools at the right of its title as My projects does: a search
+  over both tabs' names and summaries, the two tabs on a segmented switch, **My playbooks** (first once the person has
+  any) and **Discover**, each with its count, and Import a playbook (whose playbook then shows under My playbooks). Both are grids of cards that lose a
+  column at a time. One of My playbooks is its cover, its name, its version and how many films and lessons it has, and
+  **New film**; with none, a line saying how one becomes the person's. Discover's cards are the built-in playbooks and
   openmotion.studio's, each its cover, name and summary, tagged Built in on the sheet or openmotion.studio in cobalt.
-- **A template's page**, the same for every template, opens with its example on the stage at the left, about three
+- **A playbook's page**, the same for every playbook, opens with its example on the stage at the left, about three
   fifths of the width, as the editor plays a film (on ink, play, its sound, on at first and switched off and on beside
   play, a seek, `mm:ss.cc`), starting by itself and looping (not with reduced motion); its cover stands in while it
   builds, and where it does not build or draw, with why in a line on the picture. A line under the picture says when
-  the example is a film made from the template, or plays without what the template leaves to each film (named by
+  the example is a film made from the playbook, or plays without what the playbook leaves to each film (named by
   folder). At the right: where it comes from (an eyebrow), its name, summary, its facts in a row (version, length,
-  films, lessons), what it needs, a newer version with Update, then **New film** (or **Use this template**) and
-  Share…, and for one of My templates, Use this frame as the cover and Choose a cover picture… under them. Below, a
-  segmented switch of tabs: Handbook (its chapters in a list on the left, a yellow dot (`--changed`) on each changed
-  since the template's last version, the chosen one set as text on the right with Show changes, its lines removed on
+  films, lessons), what it needs, a newer version with Update, then **New film** (or **Use this playbook**) and
+  Share…, and for one of My playbooks, Use this frame as the cover and Choose a cover picture… under them. Below, a
+  segmented switch of tabs: Method (its chapters in a list on the left, a yellow dot (`--changed`) on each changed
+  since the playbook's last version, the chosen one set as text on the right with Show changes, its lines removed on
   a red wash and added on a green one, and Edit; Lessons a card per lesson, a dot on those added or decided since, the newest first, its state and whether the agent is given it
   tagged, and 提升为规则 and 忽略 under each new one), Films (each its cover, name, the version it started from, with Carry back…, Use its cover and
   Open; carrying back opens a cobalt-edged panel above the list naming what it writes, the changed files to tick and the
   film's cover to take, while the stage plays that film), Versions and Files (each with its size, then what each film
-  brings itself and what the template needs). A built-in template shows Handbook and Files; a catalog template not yet
+  brings itself and what the playbook needs). A built-in playbook shows Method and Files; a catalog playbook not yet
   downloaded shows its poster and no tabs.
-- **In the editor**, a film made from a template has a chip beside its name: the template's name and version, a cobalt
-  dot when the film has lessons the template lacks. It opens to what the film started from, **Carry back what this
-  film taught**, and, for a template not the person's own, **Save as a template of my own**. A film from no template
+- **In the editor**, a film made from a playbook has a chip beside its name: the playbook's name and version, a cobalt
+  dot when the film has lessons the playbook lacks. It opens to what the film started from, **Carry back what this
+  film taught**, and, for a playbook not the person's own, **Save as a playbook of my own**. A film from no playbook
   saves one from the export menu.
-- **Template cards** show the template's cover (`cover.jpg` in its folder, a frame of its film) and play nothing; its
+- **Playbook cards** show the playbook's cover (`cover.jpg` in its folder, a frame of its film) and play nothing; its
   page plays the film itself from its source, never a recording, so it is what a new film starts from. Using a built-in
-  or catalog template copies it into a fresh workspace project; repeated names get numeric suffixes. A template's film
+  or catalog playbook copies it into a fresh workspace project; repeated names get numeric suffixes. A playbook's film
   words are the film's and are not translated.
 - **The first run**, with nothing in the library, is three steps (appearance, where films are saved, and a creative
-  assistant), with Explore templates first always beside Continue.
+  assistant), with Explore playbooks first always beside Continue.
 
 While the library is read, Home draws its blocks (the title, the prompt, four cards) as quiet shimmering shapes, so
 nothing jumps when it arrives.
@@ -265,9 +265,9 @@ tasks, all in the interface's language.
 
 ## Motion
 
-Motion says where something came from and stays out of the film's way: a Home page, a template opened, Settings and
+Motion says where something came from and stays out of the film's way: a Home page, a playbook opened, Settings and
 an editor come in with a 0.2 s rise (6 px, fading in); a card lifts 2 px with a soft shadow (`--lift-shadow`) under the
-pointer and its cover leans in to 103 %; a template's page plays its example by itself. Nothing moves on
+pointer and its cover leans in to 103 %; a playbook's page plays its example by itself. Nothing moves on
 the film's own picture, and with reduced motion nothing animates or plays by itself.
 
 ## Settings
@@ -292,7 +292,7 @@ names, a model's reply and every identifier (a model, a path, a key's name) are 
 English error the Studio has no translation for is summarized, with its exact text one click away.
 
 The Chinese keeps one word for each thing: a project (a folder) is 项目, a film (`film.tsx`) is 视频, the workspace is
-工作空间, a template is 模板, a motion is 动效, and an agent stays Agent.
+工作空间, a playbook is 制作手册, a motion is 动效, and an agent stays Agent.
 
 The project's menu is about this project alone, each row led by its icon: Rename… (the folder, refused while a task
 runs; the editor comes back on the renamed folder where it was), Duplicate as a new project (a copy beside it without

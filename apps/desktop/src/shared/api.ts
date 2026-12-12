@@ -755,104 +755,104 @@ export interface FilmReview {
   assets?: string[];
 }
 
-/** Where a template came from (ADR 0047): shipped with the Studio, openmotion.studio's catalog, or the person's own. */
-export type TemplateFrom = 'builtin' | 'catalog' | 'mine';
+/** Where a playbook came from (ADR 0047): shipped with the Studio, openmotion.studio's catalog, or the person's own. */
+export type PlaybookFrom = 'builtin' | 'catalog' | 'mine';
 
-/** A template's source and the version of it a copy holds. */
-export interface TemplateOrigin {
-  from: TemplateFrom;
+/** A playbook's source and the version of it a copy holds. */
+export interface PlaybookOrigin {
+  from: PlaybookFrom;
   id: string;
   version: number;
 }
 
-/** The template a project was made from (`.oms/template.json`): its source and version, and its folder in My templates once it has one. */
-export interface ProjectOrigin extends TemplateOrigin {
+/** The playbook a project was made from (`.oms/playbook.json`): its source and version, and its folder in My playbooks once it has one. */
+export interface ProjectOrigin extends PlaybookOrigin {
   folder?: string;
 }
 
 /**
- * A template (main/templates.ts): `template.json`, `SERIES.md` (its maker's method) and `files/`, built in or in My
- * templates (`~/.oms/templates/`), where the person's `LESSONS.md` is kept beside it.
+ * A playbook (main/playbooks.ts): `playbook.json`, `SERIES.md` (its maker's method) and `files/`, built in or in My
+ * playbooks (`~/.oms/playbooks/`), where the person's `LESSONS.md` is kept beside it.
  */
-export interface Template {
-  /** Where it is: shipped with the Studio (read-only), or in My templates. */
+export interface Playbook {
+  /** Where it is: shipped with the Studio (read-only), or in My playbooks. */
   place: 'builtin' | 'mine';
-  /** Its folder's name: a built-in id, or a folder in My templates. */
+  /** Its folder's name: a built-in id, or a folder in My playbooks. */
   folder: string;
   id: string;
   name: string;
   name_zh?: string;
   summary: string;
   summary_zh?: string;
-  /** Its maker's version: a built-in or catalog template's is raised only by its maker. */
+  /** Its maker's version: a built-in or catalog playbook's is raised only by its maker. */
   version: number;
   /** The oldest Studio it runs in. */
   minStudio?: string;
   /** What it uses beyond the Studio: `voice`, or `mcp:<name>`. */
   needs: string[];
-  /** A built-in template's film, in seconds. */
+  /** A built-in playbook's film, in seconds. */
   seconds?: number;
-  /** Its cover, a JPEG beside its template.json: always `cover.jpg`, which every template carries. */
+  /** Its cover, a JPEG beside its playbook.json: always `cover.jpg`, which every playbook carries. */
   cover?: 'cover.jpg';
   /**
-   * The person chose the cover of their copy of a built-in or catalog template: an update from its maker keeps it. Never
-   * packed into a .omt.
+   * The person chose the cover of their copy of a built-in or catalog playbook: an update from its maker keeps it. Never
+   * packed into a .omp.
    */
   coverChosen?: true;
-  origin: TemplateOrigin;
-  /** YYYY-MM-DD; empty for a built-in template. */
+  origin: PlaybookOrigin;
+  /** YYYY-MM-DD; empty for a built-in playbook. */
   updated: string;
   history: { version: number; date: string; project: string; note: string }[];
-  /** What the template leaves to each episode, by path: its own footage. */
+  /** What the playbook leaves to each episode, by path: its own footage. */
   leave: string[];
 }
 
 /**
- * A template as the templates page lists it: built in, in My templates, or on openmotion.studio's catalog to download;
+ * A playbook as the playbooks page lists it: built in, in My playbooks, or on openmotion.studio's catalog to download;
  * what it needs that is missing, and a newer version where there is one.
  */
-export interface TemplateEntry extends Omit<Template, 'place'> {
-  place: Template['place'] | 'catalog';
+export interface PlaybookEntry extends Omit<Playbook, 'place'> {
+  place: Playbook['place'] | 'catalog';
   /** Its `needs` that this Studio does not have set up. */
   missing: string[];
   /** Its `minStudio` is newer than this Studio. */
   tooNew: boolean;
-  /** For one in My templates: a higher version its source (the Studio or the catalog) offers. */
+  /** For one in My playbooks: a higher version its source (the Studio or the catalog) offers. */
   newer?: number;
-  /** For one in My templates: how many lessons its handbook holds that the person has not decided on yet. */
+  /** For one in My playbooks: how many lessons its playbook holds that the person has not decided on yet. */
   lessons?: number;
-  /** Its cover, built in or in My templates, as a JPEG data URL. */
+  /** Its cover, built in or in My playbooks, as a JPEG data URL. */
   coverImage?: string;
   /** For one on the catalog: its poster on openmotion.studio, and the size of its download. */
   poster?: string;
   bytes?: number;
 }
 
-/** What starting from or carrying back to a template names: a built-in one by its id, or one in My templates. */
-export type TemplateSource = { from: 'builtin'; id: string } | { folder: string };
+/** What starting from or carrying back to a playbook names: a built-in one by its id, or one in My playbooks. */
+export type PlaybookSource = { from: 'builtin'; id: string } | { folder: string };
 
 /**
- * A template's example, built to play on Home's oms-preview: scheme: the template's own film, or a film made from it
- * (`film`, its name), when the person asked for that one or the template's own files name media they leave to each
+ * A playbook's example, built to play on Home's oms-preview: scheme: the playbook's own film, or a film made from it
+ * (`film`, its name), when the person asked for that one or the playbook's own files name media they leave to each
  * episode (`unmet`). `key` tells one build from the next.
  */
-export interface TemplateExample {
+export interface PlaybookExample {
   build: BuildResult;
   key: number;
   film?: string;
   unmet: string[];
 }
 
-/** A chapter of a template's handbook (ADR 0050), by its `## ` heading: whose it is, the maker's or the person's. */
-export interface HandbookChapter {
+/** A chapter of a playbook's PLAYBOOK.md (ADR 0050), by its `## ` heading: whose it is, the maker's or the person's. */
+export interface PlaybookMdChapter {
   heading: string;
   text: string;
-  /** Its text at the template's last version, where it has an earlier one: "" where the chapter was not there. */
+  /** Its text at the playbook's last version, where it has an earlier one: "" where the chapter was not there. */
   previous?: string;
 }
 
-/** A lesson in a template's handbook: new until the person promotes it into a chapter (`to`) or dismisses it. */
-export interface HandbookLesson {
+/** A lesson in a playbook's PLAYBOOK.md: new until the person promotes it into a chapter (`to`) or dismisses it. */
+export interface PlaybookMdLesson {
   /** Its `### ` heading, `YYYY-MM-DD — what was learned`: what names it. */
   heading: string;
   text: string;
@@ -862,32 +862,32 @@ export interface HandbookLesson {
   suggested?: string;
   /** It goes whole to an agent at every turn. */
   given: boolean;
-  /** It was added, or decided, since the template's last version. */
+  /** It was added, or decided, since the playbook's last version. */
   changed: boolean;
 }
 
 /** What the person decides of a lesson: dismissed, or promoted with `rule` written into chapter `to`. */
 export type LessonDecision = { dismiss: true } | { rule: string; to: string };
 
-/** A template's handbook and files, for its page. */
-export interface TemplateTexts {
-  /** The handbook's title, its `# ` line. */
+/** A playbook's PLAYBOOK.md and files, for its page. */
+export interface PlaybookTexts {
+  /** The playbook's title, its `# ` line. */
   title: string;
-  chapters: HandbookChapter[];
-  lessons: HandbookLesson[];
+  chapters: PlaybookMdChapter[];
+  lessons: PlaybookMdLesson[];
   /** What it gives each new film: its files/, by path, with their sizes in bytes. */
   files: { path: string; bytes: number }[];
 }
 
-/** Where a template's new cover comes from: its example's frame at `at` seconds, a film's cover, or a picture the person picks. */
+/** Where a playbook's new cover comes from: its example's frame at `at` seconds, a film's cover, or a picture the person picks. */
 export type CoverSource = { at: number } | { film: string } | 'file';
 
-/** What carrying an episode back would write, for the open project's template. */
-export interface TemplateStatus {
-  template: Template;
-  /** How many lessons the film's handbook has that the template's has not. */
+/** What carrying an episode back would write, for the open project's playbook. */
+export interface PlaybookStatus {
+  playbook: Playbook;
+  /** How many lessons the film's PLAYBOOK.md has that the playbook's has not. */
   lessons: number;
-  /** The film's chapters differ from the template's, and go back with it. */
+  /** The film's chapters differ from the playbook's, and go back with it. */
   chapters: boolean;
   files: string[];
 }
@@ -944,7 +944,7 @@ export interface Asset {
 /** Each scene's frames for the timeline, by scene id, as data URLs, evenly through the scene. */
 export type SceneStills = Record<string, string[]>;
 
-/** The folder in which new films and template copies are created. */
+/** The folder in which new films and playbook copies are created. */
 export interface WorkspaceSettings {
   path: string;
 }
@@ -974,7 +974,7 @@ export interface LibraryProject extends Project {
   missing: boolean;
   /** A still of its film (a JPEG data URL), from its `.oms/cover.jpg`. */
   cover?: string;
-  /** The template it was made from, from its `.oms/template.json`. */
+  /** The playbook it was made from, from its `.oms/playbook.json`. */
   origin?: ProjectOrigin;
 }
 
@@ -1043,47 +1043,47 @@ export interface StudioApi {
   onViewVisibility(listener: (visible: boolean) => void): () => void;
   /** Opens or focuses the project of a task reported by the main process. */
   openTask(path: string, separate?: boolean): Promise<void>;
-  /** The built-in templates, then My templates, the latest updated first (templates.ts). */
-  templates(): Promise<TemplateEntry[]>;
-  /** Makes a new project from a template in the workspace and opens it. */
-  newFromTemplate(source: TemplateSource): Promise<Project | null>;
-  /** The template the open project was made from, if any, with what carrying it back would write. */
-  templateStatus(): Promise<TemplateStatus | null>;
-  /** Saves the open project as a new template of the person's own, named for it. */
-  /** The template saved, and the media its code names that it does not keep: what a new episode replaces first. */
-  saveTemplate(): Promise<{ template: Template; unmet: string[] }>;
+  /** The built-in playbooks, then My playbooks, the latest updated first (playbooks.ts). */
+  playbooks(): Promise<PlaybookEntry[]>;
+  /** Makes a new project from a playbook in the workspace and opens it. */
+  newFromPlaybook(source: PlaybookSource): Promise<Project | null>;
+  /** The playbook the open project was made from, if any, with what carrying it back would write. */
+  playbookStatus(): Promise<PlaybookStatus | null>;
+  /** Saves the open project as a new playbook of the person's own, named for it. */
+  /** The playbook saved, and the media its code names that it does not keep: what a new episode replaces first. */
+  savePlaybook(): Promise<{ playbook: Playbook; unmet: string[] }>;
   /**
-   * Carries the open project's lessons (and, for a template of the person's own, its handbook's chapters) back to its template,
+   * Carries the open project's lessons (and, for a playbook of the person's own, its playbook's chapters) back to its playbook,
    * and its cover when `cover`.
    */
-  updateTemplate(cover?: boolean): Promise<Template>;
-  /** Imports a template file (.omt) the person picks into My templates, after warning them what a template can do. */
-  importTemplate(): Promise<Template | null>;
-  /** Packs one of My templates into a template file (.omt) where the person chooses; its path, or null if they did not. */
-  shareTemplate(folder: string): Promise<string | null>;
-  /** A template's handbook (HANDBOOK.md) and files. */
-  templateTexts(source: TemplateSource): Promise<TemplateTexts>;
+  updatePlaybook(cover?: boolean): Promise<Playbook>;
+  /** Imports a playbook file (.omp) the person picks into My playbooks, after warning them what a playbook can do. */
+  importPlaybook(): Promise<Playbook | null>;
+  /** Packs one of My playbooks into a playbook file (.omp) where the person chooses; its path, or null if they did not. */
+  sharePlaybook(folder: string): Promise<string | null>;
+  /** A playbook's PLAYBOOK.md (PLAYBOOK.md) and files. */
+  playbookTexts(source: PlaybookSource): Promise<PlaybookTexts>;
   /**
-   * Builds a template's example to play on Home's preview scheme: its own film, or the film `film` (a project in the
+   * Builds a playbook's example to play on Home's preview scheme: its own film, or the film `film` (a project in the
    * library made from it) in its place. Home only.
    */
-  templateExample(source: TemplateSource, film?: string): Promise<TemplateExample>;
-  /** Sets the cover of one of My templates; null when the person did not pick a picture. Home only. */
-  setTemplateCover(folder: string, from: CoverSource): Promise<Template | null>;
-  /** What carrying film `path` (a project in the library) back to its template would write. Home only. */
-  filmChanges(path: string): Promise<TemplateStatus | null>;
-  /** Carries film `path` back to its template: its lessons and chapters, `files`, and its cover when `cover`. Home only. */
-  carryFilmBack(path: string, files: string[], cover: boolean): Promise<Template>;
-  /** Writes a chapter of the handbook of one of My templates that is the person's: House rules, or any of their own template. */
-  writeHandbookChapter(folder: string, heading: string, text: string): Promise<TemplateTexts>;
-  /** Promotes or dismisses a new lesson in the handbook of one of My templates. */
-  decideLesson(folder: string, lesson: string, decision: LessonDecision): Promise<TemplateTexts>;
-  /** openmotion.studio's templates not yet in My templates; waits a few seconds at most, and says why there are none. */
-  templateCatalog(): Promise<{ entries: TemplateEntry[]; error?: string }>;
-  /** Downloads a catalog template into My templates, checked against the catalog's size and digest. */
-  downloadTemplate(id: string): Promise<Template>;
-  /** Updates one of My templates to the newer version its source offers, once the person agrees to what it replaces. */
-  updateTemplateFrom(folder: string): Promise<Template | null>;
+  playbookExample(source: PlaybookSource, film?: string): Promise<PlaybookExample>;
+  /** Sets the cover of one of My playbooks; null when the person did not pick a picture. Home only. */
+  setPlaybookCover(folder: string, from: CoverSource): Promise<Playbook | null>;
+  /** What carrying film `path` (a project in the library) back to its playbook would write. Home only. */
+  filmChanges(path: string): Promise<PlaybookStatus | null>;
+  /** Carries film `path` back to its playbook: its lessons and chapters, `files`, and its cover when `cover`. Home only. */
+  carryFilmBack(path: string, files: string[], cover: boolean): Promise<Playbook>;
+  /** Writes a chapter of the PLAYBOOK.md of one of My playbooks that is the person's: House rules, or any of their own playbook. */
+  writePlaybookMdChapter(folder: string, heading: string, text: string): Promise<PlaybookTexts>;
+  /** Promotes or dismisses a new lesson in the PLAYBOOK.md of one of My playbooks. */
+  decideLesson(folder: string, lesson: string, decision: LessonDecision): Promise<PlaybookTexts>;
+  /** openmotion.studio's playbooks not yet in My playbooks; waits a few seconds at most, and says why there are none. */
+  playbookCatalog(): Promise<{ entries: PlaybookEntry[]; error?: string }>;
+  /** Downloads a catalog playbook into My playbooks, checked against the catalog's size and digest. */
+  downloadPlaybook(id: string): Promise<Playbook>;
+  /** Updates one of My playbooks to the newer version its source offers, once the person agrees to what it replaces. */
+  updatePlaybookFrom(folder: string): Promise<Playbook | null>;
   projectAssets(): Promise<Asset[]>;
   importAssets(): Promise<Asset[]>;
   /** The open project's files for the code view: everything but its dot folders and node_modules, then the managed .oms/jobs/. */
@@ -1312,23 +1312,23 @@ export const CHANNELS = {
   tasks: 'tasks:list',
   openTask: 'tasks:open',
   newWindow: 'app:new-window',
-  templates: 'templates:list',
-  newFromTemplate: 'templates:new',
-  templateStatus: 'templates:status',
-  saveTemplate: 'templates:save',
-  updateTemplate: 'templates:update',
-  importTemplate: 'templates:import',
-  shareTemplate: 'templates:share',
-  templateTexts: 'templates:texts',
-  writeHandbookChapter: 'templates:write-chapter',
-  decideLesson: 'templates:decide-lesson',
-  templateCatalog: 'templates:catalog',
-  downloadTemplate: 'templates:download',
-  updateTemplateFrom: 'templates:update-from',
-  templateExample: 'templates:example',
-  setTemplateCover: 'templates:set-cover',
-  filmChanges: 'templates:film-changes',
-  carryFilmBack: 'templates:carry-film-back',
+  playbooks: 'playbooks:list',
+  newFromPlaybook: 'playbooks:new',
+  playbookStatus: 'playbooks:status',
+  savePlaybook: 'playbooks:save',
+  updatePlaybook: 'playbooks:update',
+  importPlaybook: 'playbooks:import',
+  sharePlaybook: 'playbooks:share',
+  playbookTexts: 'playbooks:texts',
+  writePlaybookMdChapter: 'playbooks:write-chapter',
+  decideLesson: 'playbooks:decide-lesson',
+  playbookCatalog: 'playbooks:catalog',
+  downloadPlaybook: 'playbooks:download',
+  updatePlaybookFrom: 'playbooks:update-from',
+  playbookExample: 'playbooks:example',
+  setPlaybookCover: 'playbooks:set-cover',
+  filmChanges: 'playbooks:film-changes',
+  carryFilmBack: 'playbooks:carry-film-back',
   projectAssets: 'assets:list',
   importAssets: 'assets:import',
   references: 'references:list',

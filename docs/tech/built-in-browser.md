@@ -232,7 +232,7 @@ The approval card is the one already in the assistant (`Approval`, once, for the
   ask.
 - **A turn that has read a page is tainted**: from then on in that turn, an answer kept for the session does not skip a
   card for a command beyond the sandbox (ADR 0037), an MCP tool that changes something or costs money (ADR 0032), or
-  `update_template`; each asks again.
+  `update_playbook`; each asks again.
 - **The view**: `sandbox`, `contextIsolation`, no preload, no Node; permissions (camera, microphone, location,
   notifications, clipboard read, MIDI, HID, serial, USB) denied by the partition's permission handler; downloads
   cancelled (pictures come in only through `browse_take`); `window.open` and `target=_blank` open a tab;

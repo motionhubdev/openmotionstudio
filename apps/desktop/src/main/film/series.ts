@@ -1,6 +1,6 @@
 // What an episode of a series already has, for its agent (ADR 0046): the series' own scenes and pieces, its logos and
 // its media's folders, read from the project each time so it never goes stale; and what the episode's code imports that
-// the template left to each episode, so the agent replaces it before anything else.
+// the playbook left to each episode, so the agent replaces it before anything else.
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
@@ -8,7 +8,7 @@ import type { FilmIssue } from '../../shared/api';
 import { STATE_DIR, originFile } from '../project';
 import { NOT_SOURCES, SOURCE, files } from './reminders';
 
-/** The most the inventory says, in characters: a few hundred tokens beside HANDBOOK.md. */
+/** The most the inventory says, in characters: a few hundred tokens beside PLAYBOOK.md. */
 const INVENTORY_CHARS = 3 * 1024;
 /** Where a series keeps its logos, each the official mark of a tool or model named on screen. */
 export const BRAND = 'media/brand';
@@ -33,7 +33,7 @@ export async function mediaImports(dir: string): Promise<{ from: string; path: s
   return found;
 }
 
-/** The media files the sources name that the project does not have: what a template left to each episode, say. */
+/** The media files the sources name that the project does not have: what a playbook left to each episode, say. */
 export async function missingMedia(dir: string): Promise<{ from: string; path: string }[]> {
   return (await mediaImports(dir)).filter(({ path }) => !existsSync(join(dir, path)));
 }
@@ -54,7 +54,7 @@ export function componentsIn(text: string): { name: string; about?: string }[] {
 const listed = (items: string[], most: number) => `${items.slice(0, most).join(', ')}${items.length > most ? `, and ${items.length - most} more` : ''}`;
 
 /**
- * What the episode in `dir` already has, as the agent is told it beside HANDBOOK.md: the series' scenes and pieces (each
+ * What the episode in `dir` already has, as the agent is told it beside PLAYBOOK.md: the series' scenes and pieces (each
  * source's exported components), its logos in media/brand, its media's folders, and the media its code names that it
  * does not have. Empty when there is nothing to say.
  */

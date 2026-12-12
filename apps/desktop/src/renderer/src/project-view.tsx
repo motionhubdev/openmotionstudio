@@ -382,18 +382,18 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   const [shortcuts, setShortcuts] = useState(false);
   /** Whether the menu of other ways to export is open. */
   const [menu, setMenu] = useState(false);
-  /** The template the project was made from and what this film would carry back to it; undefined until read, null for none. */
-  const [series, setSeries] = useState<Awaited<ReturnType<typeof window.studio.templateStatus>> | undefined>(undefined);
-  /** Whether the template chip's menu is open. */
-  const [templateMenu, setTemplateMenu] = useState(false);
-  const readSeries = () => window.studio.templateStatus().then(setSeries, () => setSeries(null));
+  /** The playbook the project was made from and what this film would carry back to it; undefined until read, null for none. */
+  const [series, setSeries] = useState<Awaited<ReturnType<typeof window.studio.playbookStatus>> | undefined>(undefined);
+  /** Whether the playbook chip's menu is open. */
+  const [playbookMenu, setPlaybookMenu] = useState(false);
+  const readSeries = () => window.studio.playbookStatus().then(setSeries, () => setSeries(null));
   useEffect(() => void readSeries(), [project.path]);
   useEffect(() => {
-    if (!templateMenu) return;
-    const close = () => setTemplateMenu(false);
+    if (!playbookMenu) return;
+    const close = () => setPlaybookMenu(false);
     window.addEventListener('click', close);
     return () => window.removeEventListener('click', close);
-  }, [templateMenu]);
+  }, [playbookMenu]);
   const [layout, setLayout] = useLayout();
   const [compact, setCompact] = useState(() => matchMedia('(max-width: 1100px)').matches);
   const [compactSide, setCompactSide] = useState(false);
@@ -456,7 +456,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     window.studio.takeBrief().then(setBrief, (e) => setToast({ text: reason(e), error: true }));
   }, []);
   const [busy, setBusy] = useState(false);
-  // When a turn ends with lessons the template does not have, the person is offered to carry them back, once a visit (ADR 0047).
+  // When a turn ends with lessons the playbook does not have, the person is offered to carry them back, once a visit (ADR 0047).
   const turnRan = useRef(false);
   const offered = useRef(false);
   useEffect(() => {
@@ -466,7 +466,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     }
     if (!turnRan.current || offered.current) return;
     turnRan.current = false;
-    window.studio.templateStatus().then(
+    window.studio.playbookStatus().then(
       (status) => {
         setSeries(status);
         if (!(status?.lessons || status?.chapters) || offered.current) return;
@@ -474,7 +474,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
         setToast((open) => {
           if (open) return open;
           offered.current = true;
-          return { text: translate("This film has lessons the template “{0}” does not have yet.", false, { 0: status.template.name }), error: false, update: true };
+          return { text: translate("This film has lessons the playbook “{0}” does not have yet.", false, { 0: status.playbook.name }), error: false, update: true };
         });
       },
       () => undefined,
@@ -780,51 +780,51 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     }
   }
 
-  /** The template this film was made from, beside its name: what it would carry back, and carrying it. */
-  function templateChip(status: NonNullable<typeof series>) {
-    const name = (chinese && status.template.name_zh) || status.template.name;
+  /** The playbook this film was made from, beside its name: what it would carry back, and carrying it. */
+  function playbookChip(status: NonNullable<typeof series>) {
+    const name = (chinese && status.playbook.name_zh) || status.playbook.name;
     const pending = status.lessons > 0 || status.chapters;
     return (
-      <span className="template-chip-wrap">
+      <span className="playbook-chip-wrap">
         <button
           type="button"
-          className="template-chip"
-          aria-expanded={templateMenu}
-          data-tip={tr("Made from this template")}
+          className="playbook-chip"
+          aria-expanded={playbookMenu}
+          data-tip={tr("Made from this playbook")}
           onClick={(event) => {
             event.stopPropagation();
-            if (!templateMenu) void readSeries();
-            setTemplateMenu(!templateMenu);
+            if (!playbookMenu) void readSeries();
+            setPlaybookMenu(!playbookMenu);
           }}
         >
           <Layers size={13} aria-hidden="true" />
           <span className="verbatim">{name}</span>
-          <span className="mono">{`v${status.template.version}`}</span>
+          <span className="mono">{`v${status.playbook.version}`}</span>
           {pending && <span className="state-dot waiting" aria-label={tr("Lessons to carry back")} />}
         </button>
-        {templateMenu && (
-          <span className="menu template-menu" role="menu" onClick={(event) => event.stopPropagation()}>
-            <span className="template-menu-note">
-              {tr(status.template.origin.from === 'mine' ? "Your template. This film started from its files and its handbook." : "This film started from its files and its maker's handbook. Your lessons go to your copy in My templates.")}
+        {playbookMenu && (
+          <span className="menu playbook-menu" role="menu" onClick={(event) => event.stopPropagation()}>
+            <span className="playbook-menu-note">
+              {tr(status.playbook.origin.from === 'mine' ? "Your playbook. This film started from its files and its method." : "This film started from its files and its maker's method. Your lessons go to your copy in My playbooks.")}
             </span>
-            <button type="button" role="menuitem" disabled={!pending} onClick={() => void seriesAction(() => window.studio.updateTemplate(), "Updated the template “{0}”")}>
+            <button type="button" role="menuitem" disabled={!pending} onClick={() => void seriesAction(() => window.studio.updatePlaybook(), "Updated the playbook “{0}”")}>
               <strong>{tr("Carry back what this film taught")}</strong>
               <span>
                 {status.chapters
-                  ? tr("Carry this film's handbook back, as version {0}", { 0: status.template.version + 1 })
+                  ? tr("Carry this film's chapters back, as version {0}", { 0: status.playbook.version + 1 })
                   : status.lessons
                     ? tr("Carry this film's {0} new lessons back", { 0: status.lessons })
-                    : tr('The template has every lesson of this film')}
+                    : tr('The playbook has every lesson of this film')}
               </span>
             </button>
-            <button type="button" role="menuitem" onClick={() => void seriesAction(() => window.studio.updateTemplate(true), "Updated the template “{0}”")}>
-              <strong>{tr("Use this film's cover for the template")}</strong>
+            <button type="button" role="menuitem" onClick={() => void seriesAction(() => window.studio.updatePlaybook(true), "Updated the playbook “{0}”")}>
+              <strong>{tr("Use this film's cover for the playbook")}</strong>
               <span>{tr("And carry back what it taught, if anything")}</span>
             </button>
-            {status.template.origin.from !== 'mine' && (
-              <button type="button" role="menuitem" onClick={() => void seriesAction(async () => { const { template, unmet } = await window.studio.saveTemplate(); return { ...template, unmet }; }, "Saved the template “{0}”")}>
-                <strong>{tr("Save as a template of my own")}</strong>
-                <span>{tr("A new template from this film, whose method you write")}</span>
+            {status.playbook.origin.from !== 'mine' && (
+              <button type="button" role="menuitem" onClick={() => void seriesAction(async () => { const { playbook, unmet } = await window.studio.savePlaybook(); return { ...playbook, unmet }; }, "Saved the playbook “{0}”")}>
+                <strong>{tr("Save as a playbook of my own")}</strong>
+                <span>{tr("A new playbook from this film, whose method you write")}</span>
               </button>
             )}
           </span>
@@ -835,15 +835,15 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
 
   async function seriesAction(action: () => Promise<{ name: string; unmet?: string[] }>, done: string) {
     setMenu(false);
-    setTemplateMenu(false);
+    setPlaybookMenu(false);
     setToast(null);
     try {
-      const template = await action();
+      const playbook = await action();
       void readSeries();
-      const unmet = template.unmet?.length
-        ? ` ${translate("Its code names {0} media files it leaves to each film: a new film replaces them first.", false, { 0: template.unmet.length })}`
+      const unmet = playbook.unmet?.length
+        ? ` ${translate("Its code names {0} media files it leaves to each film: a new film replaces them first.", false, { 0: playbook.unmet.length })}`
         : '';
-      setToast({ text: translate(done, false, { 0: template.name }) + unmet, error: false });
+      setToast({ text: translate(done, false, { 0: playbook.name }) + unmet, error: false });
     } catch (e) {
       setToast({ text: reason(e), error: true });
     }
@@ -1003,7 +1003,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
         </button>
         <ChevronRight size={14} className="muted" aria-hidden="true" />
         <ProjectMenu project={project} onError={(e) => setToast({ text: reason(e), error: true })} onVersions={() => openSide('history')} onReferences={setReferences} />
-        {project.film && series && templateChip(series)}
+        {project.film && series && playbookChip(series)}
         {project.film && status}
         <span className="spacer" />
         <button
@@ -1093,9 +1093,9 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
                     <span>{tr("The film as a Remotion project, each scene a Series.Sequence")}</span>
                   </button>
                   {series === null && (
-                    <button type="button" role="menuitem" onClick={() => void seriesAction(async () => { const { template, unmet } = await window.studio.saveTemplate(); return { ...template, unmet }; }, "Saved the template “{0}”")}>
-                      <strong>{tr("Save as a template")}</strong>
-                      <span>{tr("Start each next film from this one: its files, and a handbook for its method and what each film teaches")}</span>
+                    <button type="button" role="menuitem" onClick={() => void seriesAction(async () => { const { playbook, unmet } = await window.studio.savePlaybook(); return { ...playbook, unmet }; }, "Saved the playbook “{0}”")}>
+                      <strong>{tr("Save as a playbook")}</strong>
+                      <span>{tr("Start each next film from this one: its files, and a playbook for its method and what each film teaches")}</span>
                     </button>
                   )}
                 </span>
@@ -1530,8 +1530,8 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
                 {tr("Show in folder")}
               </button>
             ) : toast.update ? (
-              <button type="button" className="button" onClick={() => void seriesAction(() => window.studio.updateTemplate(), "Updated the template “{0}”")}>
-                {tr("Update the template")}
+              <button type="button" className="button" onClick={() => void seriesAction(() => window.studio.updatePlaybook(), "Updated the playbook “{0}”")}>
+                {tr("Update the playbook")}
               </button>
             ) : undefined
           }
