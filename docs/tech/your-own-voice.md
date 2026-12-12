@@ -43,6 +43,53 @@ preview core already accepts (`preview/core.tsx` matches a clip by its line's te
 - No window may use the microphone: the browser and plugin sessions refuse every permission, and the main window asks
   for none. The macOS build is hardened with no audio-input entitlement and no `NSMicrophoneUsageDescription`.
 
+## The Voice view, made over
+
+Today's Voice view (`voice-view.tsx`, `design.md`'s workspace) was made for a provider's voice: its head counts lines
+voiced and waiting; each line's row holds ▷, its text, its length or Waiting, and @; the side holds the film's voice,
+an always-open picker and Voice N lines. A recording film's view only says the Studio does not speak over it. With
+takes, cleaning, clones and fills, a line has a source and things to do, so the view is made over, a part with each
+slice:
+
+```
+┌ ← Picture   Voice   12 lines · 7 recorded · 2 filled · 1 AI · 2 to record · 1:48   [All|To do|Issues] ┐
+├──────────────────────────────────────────────┬─────────────────────────┤
+│ Scene 1  0.0–12.4 s           ▷ Play scene   │ 1 Narration             │
+│  ▷ Heat moves downhill…     Take 3.2 s  ~~ ⋯ │   [My recording|AI voice]│
+│  ▷ unless you push it.      Filled 1.9 s   ⋯ │   recording:me           │
+│  ▷ That is a fridge.        To record   ● R  │   fills: minimax:oms-…   │
+│ Scene 2  …                                   │   [Change voice…]        │
+│  ▷ …            Read otherwise 62 %  ⚠     ⋯ │ 2 Microphone             │
+│                                              │ 3 [● Record 2 lines]     │
+│                                              │ 4 Cleaning               │
+│                                              │ 5 Findings               │
+└──────────────────────────────────────────────┴─────────────────────────┘
+```
+
+- **Head**: lines counted by source (recorded, filled, AI, to record) and the narration's length; filters All, To do
+  (waiting or changed) and Issues (read otherwise, cut short, misread), so a long film's work is found at once.
+- **A line's row**: its state as a tag (Take, Filled, AI, To record, Words changed, Read otherwise, Cut short), a row
+  with an issue lit. On hover, beside ▷ and @: Record (or Record again), Fill with my voice, its takes to choose from
+  (the one chosen is used, not merely the last), and Before / After to hear its cleaning. A take's row draws a thin
+  waveform with a mark at each cut. The words stay the film's: they change through the agent, never in the view.
+- **The prompter** takes the script's column in place (not a dialog), the side staying in reach; Esc returns to the
+  script with the line just taken lit.
+- **The side**, in order: (1) Narration: My recording or AI voice, the voice, and for a recording the clone that fills;
+  Change voice… opens the picker as a drawer (My voice first, with its stars, then each provider's voices), no longer
+  always open; (2) Microphone, for a recording: the device, its level and whether the room's noise floor is measured,
+  linking to My voice; (3) the one action for the source, with its cost: Record N lines, Voice N lines or Fill N lines;
+  (4) Cleaning for the film: shorten pauses, fillers, noise reduction; (5) Findings: words a voice misread (as now),
+  lines read otherwise, words said between lines, fillers cut, each opening its row.
+- **Keys**: J and K move between lines, Space plays the line, R records it, F fills it.
+- **Later**: Again on an AI voice's line, a variant number in its clip key, to hear another reading and keep one.
+
+| Slice | The view gains |
+| --- | --- |
+| 1 | the head's counts and filters, the picker as a drawer, Narration's two sources, the row's states and Record, the prompter, Microphone, Cleaning, Findings, the keys |
+| 2 | Import a take and Import clips in the side, their findings in Findings |
+| 3 | My voice's group and stars in the picker |
+| 5 | Filled, Fill with my voice for a line or all, the clone that fills |
+
 ## Slice 1: record in the Studio
 
 **What the person sees.** In a film whose voice is `recording:<name>` (or a new film, where the Voice view offers "Use
