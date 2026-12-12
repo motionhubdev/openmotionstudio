@@ -1485,6 +1485,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.playbookStatus, () => playbookStatus(requireOpen().project.path));
     handle(CHANNELS.savePlaybookDraft, async (_event, id: unknown, draft: unknown, stay: unknown) => {
       const state = requireOpen();
+      // The film as it is once the agent's turn has ended, not halfway through one.
+      if (working || exporting) throw new Error('Wait for the agent to finish, then save the playbook.');
       const dir = state.project.path;
       const agent = await agentOf(state);
       const card = agent.items.find((item) => item.kind === 'playbook-draft' && item.view.id === id);
@@ -1505,6 +1507,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.formChanges, () => formChanges(requireOpen().project.path));
     handle(CHANNELS.takeForm, async (event) => {
       const state = requireOpen();
+      if (working || exporting) throw new Error('Finish the current task first.');
       const changes = await formChanges(state.project.path);
       if (!changes) return null;
       const tr = await studioTranslator();
@@ -1529,7 +1532,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       };
       const answer = window ? await dialog.showMessageBox(window, question) : await dialog.showMessageBox(question);
       if (answer.response !== 1) return null;
-      return takeForm(state.project.path);
+      if (working || exporting) throw new Error('Finish the current task first.');
+      return takeForm(state.project.path, playbookLibrary(), changes);
     });
     handle(CHANNELS.coverPlaybook, () => coverFromFilm(requireOpen().project.path));
 

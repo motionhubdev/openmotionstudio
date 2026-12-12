@@ -119,12 +119,15 @@ playbooks, named by `folder`; `name` is the playbook's when the project was made
 - `savePlaybook(dir, { name, summary, markdown, needs, keep, leave }, library, stay)` writes the playbook under a hidden
   name and renames it into place, so a refusal leaves nothing; gives it a new UUID; changes no file of the film's but
   `.oms/playbook.json`, which then names the new playbook, unless `stay` keeps a film of another playbook with it. A
-  name is one line of at most 80 characters, a summary at most 300.
+  name is one line of at most 80 characters, a summary at most 300. A kept file whose code imports a project file left
+  out is refused (every film would fail to build); the files the person left out, but pictures, clips and sounds, are
+  added to `leave`, so a later form does not bring them back. It is refused while the agent's turn runs.
 - `takeForm(dir)` (*Start every film from this one's form*, offered after an export where `formChanges(dir)` finds the
   film's files differ from its playbook's `files/`): the film's kept files become `files/`, but pictures, clips and
   sounds new to the playbook, which are the film's own and stay with it (fonts are form). The person is shown what is
-  changed, added, removed and left first, Cancel the default. It goes through `changePlaybook`, so the `files/` it
-  replaces stay in the version that ends; the film's files are not changed.
+  changed, added, removed and left first, Cancel the default, and refused while a turn or an export runs; a film
+  changed since then is shown again. It goes through `changePlaybook`, so the `files/` it replaces stay in the
+  version that ends (and stay in place where the swap fails); the film's files are not changed.
 
 ## What an agent is given (`film/film.ts`, `workspace.ts`)
 

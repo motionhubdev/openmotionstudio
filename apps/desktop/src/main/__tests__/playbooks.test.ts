@@ -679,4 +679,20 @@ describe('a film becomes a playbook', () => {
       vi.useRealTimers();
     }
   });
+
+  it('refuses to leave out code a kept file imports, and leaves out at every form the code the person did not keep', async () => {
+    await writeFile(join(episode, 'film.tsx'), "import { Intro } from './parts/intro';\nimport Outro from './parts/outro';\n");
+    await writeFile(join(episode, 'parts', 'outro.tsx'), 'outro');
+    await writeFile(join(episode, 'parts', 'credits.tsx'), 'this week\'s credits');
+    await expect(savePlaybook(episode, { name: 'Weekly', keep: ['parts/intro.tsx'] }, library)).rejects.toThrow('film.tsx imports parts/outro.tsx');
+    await expect(draftFor(episode, { name: 'Weekly', summary: '', markdown: '# Weekly\n', keep: ['parts/intro.tsx'] })).rejects.toThrow('imports parts/outro.tsx');
+    const { playbook } = await savePlaybook(episode, { name: 'Weekly', keep: ['parts/intro.tsx', 'parts/outro.tsx'] }, library);
+    expect(playbook.leave).toEqual(['parts/credits.tsx']);
+    expect(await formChanges(episode, library)).toBeNull();
+    await writeFile(join(episode, 'parts', 'outro.tsx'), 'outro v2');
+    const shown = await formChanges(episode, library);
+    expect(shown).toMatchObject({ changed: ['parts/outro.tsx'], added: [] });
+    await writeFile(join(episode, 'parts', 'intro.tsx'), 'intro v2');
+    await expect(takeForm(episode, library, shown!)).rejects.toThrow('changed since you were shown');
+  });
 });

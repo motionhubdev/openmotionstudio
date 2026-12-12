@@ -685,6 +685,27 @@ function keptFiles(files: string[], keep: unknown): string[] {
   return chosen.sort();
 }
 
+/** A relative import in a film's code: `from './parts/outro'`, `import('./x')`, `require('./x')`. */
+const CODE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s+)["'](\.{1,2}\/[^"']+)["']/gm;
+const RESOLVED = ['', '.tsx', '.ts', '.jsx', '.js', '.mjs', '.json', '.css', '/index.tsx', '/index.ts', '/index.jsx', '/index.js'];
+
+/**
+ * Refuses a choice of files to keep whose code imports a file of the project's it leaves out: every film started from
+ * it would fail to build. Media are not checked here: `unmet` names those, which each film brings.
+ */
+async function checkImports(dir: string, files: string[], kept: string[]): Promise<void> {
+  const all = new Set(files);
+  const keeping = new Set(kept);
+  for (const from of kept.filter((path) => CODE.test(path))) {
+    const code = ((await textIn(dir, from).catch(() => null)) ?? '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    for (const [, named] of code.matchAll(CODE_IMPORT)) {
+      const at = posix.normalize(posix.join(posix.dirname(from), named!));
+      const found = RESOLVED.map((end) => at + end).find((path) => all.has(path));
+      if (found && !keeping.has(found) && !FILMS_OWN.test(found)) throw new Error(`${from} imports ${found}, which the playbook would not keep: keep it too, or every film started from it fails to build.`);
+    }
+  }
+}
+
 /** The same need, named twice: one kind and provider and id. */
 const sameNeed = (a: PlaybookNeed, b: PlaybookNeed) => a.kind === b.kind && (a.provider ?? '') === (b.provider ?? '') && (a.id ?? '') === (b.id ?? '');
 
@@ -723,6 +744,7 @@ export async function draftFor(dir: string, raw: Record<string, unknown>): Promi
   const leave = await leftFolders(dir, raw.leave);
   const { files, left } = await playbookFiles(dir, leave);
   const keep = keptFiles(files, raw.keep);
+  await checkImports(dir, files, keep);
   const needs = playbookNeeds(raw.needs);
   for (const need of await inferNeeds(dir)) if (!needs.some((had) => sameNeed(had, need))) needs.push(need);
   const sized = await Promise.all(files.map(async (path) => ({ path, bytes: (await stat(join(dir, path))).size })));
@@ -753,10 +775,15 @@ export async function savePlaybook(dir: string, as: SaveAs, library = playbookLi
   const found = await playbookFiles(dir, leave);
   if (!found.files.includes(FILM)) throw new Error(`The project has no ${FILM} to start a film from.`);
   const files = keptFiles(found.files, as.keep);
+  await checkImports(dir, found.files, files);
+  // The code and other files the person left out are this film's own: left out at every later form, as the folders
+  // each film fills are (pictures, clips and sounds new to the playbook always are).
+  const kept = new Set(files);
+  const own = found.files.filter((path) => !kept.has(path) && !FILMS_OWN.test(path));
+  if (as.markdown !== undefined && !as.markdown.trim()) throw new Error('A playbook needs its PLAYBOOK.md: write at least its Brief.');
   const playbookMd = as.markdown ?? (await playbookMdIn(dir)) ?? playbookMdScaffold(name);
   if (Buffer.byteLength(playbookMd) > PLAYBOOK_MD_BYTES) throw new Error(`A PLAYBOOK.md is at most ${PLAYBOOK_MD_BYTES / 1024} KB.`);
   // The media its code names that the playbook does not keep: a new film does not build until it replaces them.
-  const kept = new Set(files);
   const unmet = [...new Set((await mediaImports(dir)).filter(({ from, path }) => kept.has(from) && !kept.has(path)).map(({ path }) => path))].sort();
   const partial = join(library, `.${slug}-${process.pid}`);
   await rm(partial, { recursive: true, force: true });
@@ -780,7 +807,7 @@ export async function savePlaybook(dir: string, as: SaveAs, library = playbookLi
       origin: { from: 'mine', id, version: 1 },
       updated: today(),
       history: [{ version: 1, date: today(), project: projectName(dir), note: 'Saved as a playbook.' }],
-      leave,
+      leave: [...leave, ...own],
       cover: COVER,
     };
     await writePlaybook(partial, playbook);
@@ -834,11 +861,13 @@ export async function formChanges(dir: string, library = playbookLibrary()): Pro
  * the media new to the playbook, which are the film's own. Through changePlaybook, so the files/ it replaces stay in
  * the version that ends. No file of the film's is changed.
  */
-export async function takeForm(dir: string, library = playbookLibrary()): Promise<Playbook> {
+export async function takeForm(dir: string, library = playbookLibrary(), shown?: FormChanges): Promise<Playbook> {
   const form = await formOf(dir, library);
   if (!form) throw new Error('This film was not made from one of My playbooks.');
   const { changed, added, removed } = form.changes;
   if (!changed.length && !added.length && !removed.length) throw new Error(`The film's form is ${form.playbook.name}'s already.`);
+  // What the person said yes to, and nothing else: a film changed since they were shown it is shown again.
+  if (shown && JSON.stringify(shown) !== JSON.stringify(form.changes)) throw new Error('The film changed since you were shown what would change: try again.');
   const { playbook } = await changePlaybook(form.folder, `Took the form of ${projectName(dir)}.`, () => ({
     files: true,
     async write(at) {
@@ -850,10 +879,20 @@ export async function takeForm(dir: string, library = playbookLibrary()): Promis
         await mkdir(dirname(join(next, file)), { recursive: true });
         await cp(join(dir, file), join(next, file));
       }
-      await rename(join(at, 'files'), old).catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== 'ENOENT') throw error;
-      });
-      await rename(next, join(at, 'files'));
+      const had = await rename(join(at, 'files'), old).then(
+        () => true,
+        (error: NodeJS.ErrnoException) => {
+          if (error.code !== 'ENOENT') throw error;
+          return false;
+        },
+      );
+      try {
+        await rename(next, join(at, 'files'));
+      } catch (error) {
+        // The playbook keeps the files it had rather than none.
+        if (had) await rename(old, join(at, 'files'));
+        throw error;
+      }
       await rm(old, { recursive: true, force: true });
     },
   }), projectName(dir));

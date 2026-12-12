@@ -809,19 +809,20 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     );
   }
 
+  /** Where the offer to save a film of no playbook as one is kept as made: once seen, it is not made again. */
+  const offeredKey = `oms.playbook-offered:${project.path}`;
+
   /** What a film just exported may become: a playbook, once, for a film of none; its playbook's form, where it differs. */
   async function exportOffer(): Promise<Pick<ToastMessage, 'offer'>> {
     if (series === null) {
-      const asked = `oms.playbook-offered:${project.path}`;
-      if (localStorage.getItem(asked)) return {};
-      localStorage.setItem(asked, '1');
-      return { offer: 'save' };
+      return localStorage.getItem(offeredKey) ? {} : { offer: 'save' };
     }
     return series && (await window.studio.formChanges().catch(() => null)) ? { offer: 'form' } : {};
   }
 
   /** Asks the agent to draft a playbook from this film: the message is in the composer, for the person to send. */
   function makePlaybook() {
+    localStorage.setItem(offeredKey, '1');
     setMenu(false);
     setPlaybookMenu(false);
     setToast(null);
@@ -1532,7 +1533,10 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
           key={toastKey}
           tone={toast.error ? 'error' : 'info'}
           duration={toast.error || toast.offer ? 12000 : 8000}
-          onClose={() => setToast(null)}
+          onClose={() => {
+            if (toast.offer === 'save') localStorage.setItem(offeredKey, '1');
+            setToast(null);
+          }}
           actions={
             toast.file || toast.offer ? (
               <>

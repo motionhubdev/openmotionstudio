@@ -43,6 +43,8 @@ const sizeOf = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.rou
 export function DraftCard({ item }: { item: DraftItem }) {
   const { t: tr } = usePreferences();
   const [open, setOpen] = useState(false);
+  /** The media its code names that the saved playbook does not keep, which each new film brings. */
+  const [unmet, setUnmet] = useState<string[]>([]);
   const { draft } = item.view;
   return (
     <div className="ask-card playbook-draft-card" role="group" aria-label={tr('A playbook drafted from this film')}>
@@ -54,6 +56,7 @@ export function DraftCard({ item }: { item: DraftItem }) {
       {item.saved ? (
         <small>
           <Check size={12} /> {tr('Saved as the playbook “{0}”.', { 0: item.saved })}
+          {unmet.length > 0 && ` ${tr('Its code names {0} media files it leaves to each film: a new film replaces them first.', { 0: unmet.length })}`}
         </small>
       ) : (
         <div className="ask-options">
@@ -63,13 +66,13 @@ export function DraftCard({ item }: { item: DraftItem }) {
           </button>
         </div>
       )}
-      {open && !item.saved && <DraftPanel view={item.view} onClose={() => setOpen(false)} />}
+      {open && !item.saved && <DraftPanel view={item.view} onClose={() => setOpen(false)} onSaved={setUnmet} />}
     </div>
   );
 }
 
 /** The draft, to read, change and save. */
-export function DraftPanel({ view, onClose }: { view: PlaybookDraftView; onClose(): void }) {
+export function DraftPanel({ view, onClose, onSaved }: { view: PlaybookDraftView; onClose(): void; onSaved(unmet: string[]): void }) {
   const { t: tr } = usePreferences();
   const parsed = chaptersOf(view.draft.markdown);
   const [name, setName] = useState(view.draft.name);
@@ -97,7 +100,8 @@ export function DraftPanel({ view, onClose }: { view: PlaybookDraftView; onClose
       leave: view.draft.leave,
     };
     try {
-      await window.studio.savePlaybookDraft(view.id, draft, stay);
+      const { unmet } = await window.studio.savePlaybookDraft(view.id, draft, stay);
+      onSaved(unmet);
       onClose();
     } catch (failed) {
       setError(failed instanceof Error ? failed.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(failed));

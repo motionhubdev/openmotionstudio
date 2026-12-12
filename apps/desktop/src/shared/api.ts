@@ -1102,11 +1102,10 @@ export interface StudioApi {
   newFromPlaybook(source: PlaybookSource): Promise<Project | null>;
   /** The playbook the open project was made from, if any. */
   playbookStatus(): Promise<PlaybookStatus | null>;
-  /** Saves the open project as a new playbook of the person's own, named for it. */
-  /** The playbook saved, and the media its code names that it does not keep: what a new episode replaces first. */
   /**
    * Saves the film as a new playbook from a draft the agent made (`id`, its card in the conversation), as the person
-   * left it on the panel; `stay` keeps a film made from another playbook with that one.
+   * left it on the panel; `stay` keeps a film made from another playbook with that one. Answers the playbook, and the
+   * media its code names that it does not keep: what a new film replaces first.
    */
   savePlaybookDraft(id: string, draft: PlaybookDraft, stay: boolean): Promise<{ playbook: Playbook; left: string[]; unmet: string[] }>;
   /** What taking this film's form would change in its playbook's files; null where nothing would. */
