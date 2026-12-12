@@ -71,7 +71,7 @@ export type FileNote = Map<string, Buffer>;
  * Files larger than this are media, not source, and are left out of a note: an outside agent's change to one is not in
  * History, and restoring never touches it (ADR 0036). The bound also keeps a note, held in memory for a turn, finite.
  */
-const NOTE_MAX_BYTES = 2 * 1024 * 1024;
+export const NOTE_MAX_BYTES = 2 * 1024 * 1024;
 /** A project with more files than this is noted no further. */
 const NOTE_MAX_FILES = 5000;
 
@@ -288,7 +288,7 @@ export class ProjectHistory {
       .filter((entry) => entry.files.length > 0);
   }
 
-  async write(path: string, text: string, expected?: string): Promise<void> {
+  async write(path: string, text: string | Buffer, expected?: string): Promise<void> {
     const file = await writablePath(this.dir, path);
     const before = await contents(file);
     if (expected !== undefined && !before?.equals(Buffer.from(expected)))

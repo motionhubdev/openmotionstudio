@@ -875,8 +875,6 @@ export interface PlaybookMdLesson {
   to?: string;
   /** The rule its film's agent suggests it becomes. */
   suggested?: string;
-  /** It goes whole to an agent at every turn. */
-  given: boolean;
   /** It was added, or decided, since the playbook's last version. */
   changed: boolean;
 }
@@ -900,10 +898,7 @@ export type CoverSource = { at: number } | { film: string } | 'file';
 /** What carrying an episode back would write, for the open project's playbook. */
 export interface PlaybookStatus {
   playbook: Playbook;
-  /** How many lessons the film's PLAYBOOK.md has that the playbook's has not. */
-  lessons: number;
-  /** The film's chapters differ from the playbook's, and go back with it. */
-  chapters: boolean;
+  /** The film's files that are new or differ from the playbook's. */
   files: string[];
 }
 
@@ -1068,10 +1063,9 @@ export interface StudioApi {
   /** The playbook saved, and the media its code names that it does not keep: what a new episode replaces first. */
   savePlaybook(): Promise<{ playbook: Playbook; unmet: string[] }>;
   /**
-   * Carries the open project's lessons (and, for a playbook of the person's own, its playbook's chapters) back to its playbook,
-   * and its cover when `cover`.
+   * Makes the open project's cover its playbook's.
    */
-  updatePlaybook(cover?: boolean): Promise<Playbook>;
+  coverPlaybook(): Promise<Playbook>;
   /** Imports a playbook file (.omp) the person picks into My playbooks, after warning them what a playbook can do. */
   importPlaybook(): Promise<Playbook | null>;
   /** Packs one of My playbooks into a playbook file (.omp) where the person chooses; its path, or null if they did not. */
@@ -1331,7 +1325,7 @@ export const CHANNELS = {
   newFromPlaybook: 'playbooks:new',
   playbookStatus: 'playbooks:status',
   savePlaybook: 'playbooks:save',
-  updatePlaybook: 'playbooks:update',
+  coverPlaybook: 'playbooks:cover',
   importPlaybook: 'playbooks:import',
   sharePlaybook: 'playbooks:share',
   playbookTexts: 'playbooks:texts',

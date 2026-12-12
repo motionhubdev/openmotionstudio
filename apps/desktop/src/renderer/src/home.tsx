@@ -843,7 +843,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   function libraryBody() {
     return libraryTabNow === 'mine' ? (
       <>
-        <p className="note library-note">{t('Each is a series: every film made from it starts from its method and the lessons the last ones left.')}</p>
+        <p className="note library-note">{t('Each is a series: every film made from it follows its method and your rules as they are now.')}</p>
         {mineSection()}
       </>
     ) : (

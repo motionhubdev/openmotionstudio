@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | playbook list | playbook new <playbook> <folder> | playbook save <folder> --name <name> [--description <text>] [--leave <folder,…>] | playbook update <folder> --note <text> [--files <a,b>] | playbook pack <playbook|folder> [--out <file.omp>] | playbook import <file.omp> --yes | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
+const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | playbook list | playbook new <playbook> <folder> | playbook save <folder> --name <name> [--description <text>] [--leave <folder,…>] | playbook update <folder> --note <text> --files <a,b> | playbook pack <playbook|folder> [--out <file.omp>] | playbook import <file.omp> --yes | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
 
 /** `oms motion search <words…> [--json]` and `oms motion use <@scope/slug> <folder>`: motions from motionhub, on demand. */
 async function motion(args) {
@@ -159,10 +159,10 @@ async function voice(args) {
 }
 
 /**
- * `oms playbook list | new <playbook> <folder> | save <folder> --name <name> | update <folder> --note <text> [--files a,b] |
+ * `oms playbook list | new <playbook> <folder> | save <folder> --name <name> | update <folder> --note <text> --files a,b |
  * pack <playbook> [--out <file.omp>] | import <file.omp> --yes`:
- * playbooks (ADR 0047, 0050), built in or in My playbooks (~/.oms/playbooks), each film started from its files and its
- * playbook (PLAYBOOK.md): its method, the person's House rules and the lessons of the films before it.
+ * playbooks (ADR 0047, 0050, 0053), built in or in My playbooks (~/.oms/playbooks), each film started from its files
+ * and reading its PLAYBOOK.md where it lives in My playbooks: its method and the person's House rules.
  */
 async function playbook(args) {
   const { values, positionals } = parseArgs({ args, options: { name: { type: 'string' }, description: { type: 'string' }, note: { type: 'string' }, files: { type: 'string' }, leave: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean' } }, allowPositionals: true });
@@ -176,7 +176,8 @@ async function playbook(args) {
   if (action === 'new' && rest.length === 2) {
     const made = await worker.newFromPlaybook(await worker.namedSource(rest[0]), resolve(rest[1]));
     console.log(resolve(rest[1]));
-    return console.error(`A new film from ${made.name}, version ${made.version}. Read its PLAYBOOK.md (the method, the person's House rules and what earlier films learned) first.`);
+    const md = join(worker.playbookLibrary(), made.folder, 'PLAYBOOK.md');
+    return console.error(`A new film from ${made.name}, version ${made.version}. Its PLAYBOOK.md stays in My playbooks, at ${md}: read it first (its method and the person's House rules), and never copy it into the project.`);
   }
   if (action === 'save' && rest.length === 1 && values.name) {
     const leave = values.leave ? values.leave.split(',').map((f) => f.trim()).filter(Boolean) : [];
@@ -191,7 +192,7 @@ async function playbook(args) {
     console.log(saved.folder);
     if (left.length) console.error(`Left out, as an episode's own footage (over 20 MB): ${left.join(', ')}.`);
     if (unmet.length) console.error(`Its code names media the playbook does not keep, which a new film replaces first (its agent is told): ${unmet.join(', ')}.`);
-    return console.error(`Saved the playbook "${saved.name}". Write its method in the project's PLAYBOOK.md, its lessons under ## Lessons, and carry them back with oms playbook update.`);
+    return console.error(`Saved the playbook "${saved.name}". Its method is written in ${join(worker.playbookLibrary(), saved.folder, 'PLAYBOOK.md')}, or on its page in the Studio.`);
   }
   if (action === 'pack' && rest.length === 1) {
     // A playbook's folder by its path, else one of My playbooks or a built-in one by its name.
@@ -207,10 +208,10 @@ async function playbook(args) {
     const { rename } = await import('node:fs/promises');
     await rename(`${out}.partial`, out);
     console.log(out);
-    return console.error(`Packed ${(bytes.length / 1024 / 1024).toFixed(1)} MB: its playbook.json, its playbook's method (never its lessons), its cover and files/.`);
+    return console.error(`Packed ${(bytes.length / 1024 / 1024).toFixed(1)} MB: its playbook.json, its PLAYBOOK.md, its cover and files/.`);
   }
   if (action === 'import' && rest.length === 1) {
-    const warning = 'A playbook holds code the preview and export run, and a PLAYBOOK.md every agent is given at every turn, which can direct its commands. Import one only from someone you trust.';
+    const warning = 'A playbook holds code the preview and export run, and a PLAYBOOK.md every film's agent follows, which can direct its commands. Import one only from someone you trust.';
     if (!values.yes) throw new Error(`${warning} Run again with --yes to import ${rest[0]}.`);
     const { readFile, stat } = await import('node:fs/promises');
     if ((await stat(resolve(rest[0]))).size > worker.OMP_MOST) throw new Error(`${rest[0]} is larger than ${worker.OMP_MOST / 1024 / 1024} MB.`);
@@ -221,7 +222,7 @@ async function playbook(args) {
   if (action === 'update' && rest.length === 1 && values.note) {
     const files = values.files ? values.files.split(',').map((f) => f.trim()).filter(Boolean) : [];
     const updated = await worker.updatePlaybook(resolve(rest[0]), values.note, files);
-    return console.log(`${updated.name} (version ${updated.version}) now has this film's new lessons${updated.origin.from === 'mine' ? " and its playbook's chapters" : ''}${files.length ? ` and ${files.join(', ')}` : ''}.`);
+    return console.log(`${updated.name} (version ${updated.version}) now has this film's ${files.join(', ')}.`);
   }
   throw new Error(usage);
 }

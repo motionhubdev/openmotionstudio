@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, readdir, writeFile, rm, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -66,9 +67,11 @@ it('copies a built-in playbook into My playbooks once, and each click into a fre
   expect(await readFile(join(first.path, 'film.tsx'), 'utf8')).toBe('mine');
   const files = join(builtinFolder('kinetic'), 'files');
   expect(await readFile(join(second.path, 'film.tsx'), 'utf8')).toBe(await readFile(join(files, 'film.tsx'), 'utf8'));
-  const copied = (await filesOf(second.path)).filter((file) => !file.startsWith('.oms/') && file !== '.gitignore' && file !== 'PLAYBOOK.md');
+  const copied = (await filesOf(second.path)).filter((file) => !file.startsWith('.oms/') && file !== '.gitignore');
   expect(copied).toEqual(await filesOf(files));
-  expect(await readFile(join(second.path, 'PLAYBOOK.md'), 'utf8')).toBe(await readFile(join(builtinFolder('kinetic'), 'PLAYBOOK.md'), 'utf8'));
+  // The playbook's PLAYBOOK.md stays in My playbooks, which the film's agent reads: the project keeps no copy.
+  expect(existsSync(join(second.path, 'PLAYBOOK.md'))).toBe(false);
+  expect(await readFile(join(library, 'kinetic', 'PLAYBOOK.md'), 'utf8')).toBe(await readFile(join(builtinFolder('kinetic'), 'PLAYBOOK.md'), 'utf8'));
   expect(JSON.parse(await readFile(join(second.path, '.oms', 'playbook.json'), 'utf8'))).toEqual({ from: 'builtin', id: 'kinetic', name: 'Kinetic type', version: 1, folder: 'kinetic' });
   expect(await readdir(library)).toEqual(['kinetic']);
   expect(() => playbookSource({ from: 'builtin', id: '../escape' })).toThrow('Choose one of the playbooks');

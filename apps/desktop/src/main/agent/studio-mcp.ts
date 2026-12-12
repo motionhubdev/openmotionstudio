@@ -111,12 +111,12 @@ const stillRunning = (job: string, label: string): CallToolResult => ({
 export const KEEPALIVE_MS = 15_000;
 
 /** The tools an outside agent gets from the Studio: what only the Studio can do; files it reads and writes itself. */
-export const STUDIO_TOOLS = ['check', 'verify_film', 'still', 'study_reference', 'search_motions', 'use_motion', 'use_font', 'search_media', 'use_media', 'ask_person', 'suggest_next', 'list_voices', 'voice_lines', 'update_playbook', 'save_media'];
+export const STUDIO_TOOLS = ['check', 'verify_film', 'still', 'study_reference', 'search_motions', 'use_motion', 'use_font', 'search_media', 'use_media', 'ask_person', 'suggest_next', 'list_voices', 'voice_lines', 'read_playbook', 'start_from_film', 'update_playbook', 'save_media'];
 /**
- * STUDIO_TOOLS a check that the Studio's server is connected does not wait for: one only some projects use (an episode of
- * a series), and save_media, which came later than the sessions recorded with the rest.
+ * STUDIO_TOOLS a check that the Studio's server is connected does not wait for: those only a film made from a playbook
+ * uses, and save_media, which came later than the sessions recorded with the rest.
  */
-export const PROJECT_TOOLS = ['update_playbook', 'save_media'];
+export const PROJECT_TOOLS = ['read_playbook', 'start_from_film', 'update_playbook', 'save_media'];
 
 /** The largest request the server reads. */
 const MAX_BODY = 1024 * 1024;

@@ -49,7 +49,7 @@ import { contextWindow } from './models/catalogue';
 import { markedMessage, readMarks, sentMarks } from './agent/marks';
 import { type MessageParam, caller, failure } from './agent/model';
 import { seesPicture, serviceModels, testProvider } from './agent/test-connection';
-import { TOOLS, type ToolContext, placeIn } from './agent/tools';
+import { PLAYBOOK_TOOLS, TOOLS, type ToolContext, placeIn } from './agent/tools';
 import { findSandbox } from './agent/shell';
 import type { BuildContext } from 'esbuild';
 import { coverJpeg, exportFrames, keepCover, renderStages, sceneStills, type Stage } from './film/capture';
@@ -66,12 +66,14 @@ import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset 
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { confirmReminder } from './film/reminders';
-import { builtinFolder, completeFilm, decidePlaybookLesson, exampleSource, writePlaybookChapter, writePlaybookCover, PLAYBOOK_MD, OMP_EXTENSION, OMP_MOST, builtinPlaybooks, checkUpdate, installPlaybook, listPlaybooks, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, playbookChanges, playbookLibrary, playbookSource, playbookTexts, tooNew, updateFromBuiltin, updatePlaybook } from './playbooks';
+import { builtinFolder, completeFilm, decidePlaybookLesson, earlierFilms, exampleSource, filmPlaybook, readPlaybookFile, startFromFilm, writePlaybookChapter, writePlaybookCover, OMP_EXTENSION, OMP_MOST, builtinPlaybooks, checkUpdate, installPlaybook, listPlaybooks, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, playbookChanges, playbookLibrary, playbookSource, playbookTexts, tooNew, updateFromBuiltin, updatePlaybook } from './playbooks';
 import { catalogListing, downloadPlaybook, knownCatalog, playbookCatalog } from './playbook-catalog';
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
 import { currentVerification, isLive3d, verifyFilm } from './film/verify';
-import { FILM, buildDir, buildFilmOnce, filmSkill, handoff, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
+import { FILM, type PlaybookForAgent, buildDir, buildFilmOnce, filmSkill, handoff, playbookNotice, playbookSection, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
+import { seriesInventory } from './film/series';
+import { INPUTS, chapterOf, chaptersSince } from './playbook-md';
 import { type ExportedSpeech, exportedSpeech, writeRemotionProject } from './film/remotion-export';
 import { motionDetail, motionReel, projectMotions, searchMotions, useMotion, removeMotion } from './motions';
 import { COVER, STATE_DIR, inLibrary, projectAt, projectLibrary, rememberProject } from './project';
@@ -277,6 +279,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     /** The MP4 the film was last exported to while the project is open, for a handoff (film.ts). */
     exportedFilm?: string;
     /**
+     * The film's playbook as the agent's session was given it when it started (film.ts playbookSection), kept for the
+     * session so no agent restarts when the playbook changes, and the playbook as the agent last read it, which each
+     * turn's changes are told against (ADR 0053). Read when the session's instructions are first built; gone with it.
+     */
+    playbook?: { section: string; given: boolean; told: { version: number; history: number; md: string } | null };
+    /**
      * While an outside agent's turn runs, the project's motions as they stand published: as they were when the turn
      * began, and each motion the Studio takes for the agent during it as it was taken. What differs at the turn's end
      * is the agent's edit to a motion, and goes back.
@@ -323,7 +331,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      state.agent = { kind: 'built-in', items: [] };
+      // A film with no conversation yet: one made from a playbook opens with what it asks of this film.
+      state.agent = { kind: 'built-in', items: await playbookOpening(state.project.path) };
     }
     return state.agent;
   }
@@ -789,9 +798,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   }
 
   /**
-   * Puts an update of the project's playbook to the person on a card, and makes it once they approve: the project's
-   * new lessons, its playbook's other chapters for a playbook of the person's own, and `files` carried back
-   * (playbooks.ts updatePlaybook).
+   * Puts an update of the project's playbook to the person on a card, and makes it once they approve: `files` carried
+   * back (playbooks.ts updatePlaybook).
    */
   async function proposePlaybookUpdate(dir: string, note: string, files: string[], ask: (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>): Promise<string> {
     const changes = await playbookChanges(dir);
@@ -804,18 +812,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       title: mine
         ? t('Update the playbook “{0}” to version {1}?', { 0: changes.playbook.name, 1: changes.playbook.version + 1 })
         : t('Carry this film back to the playbook “{0}”?', { 0: changes.playbook.name }),
-      detail: [
-        changes.lessons ? t('{0}: {1} new lessons', { 0: PLAYBOOK_MD, 1: changes.lessons }) : t('{0}: no new lessons', { 0: PLAYBOOK_MD }),
-        ...(changes.chapters ? [t('{0}: its chapters, as this film has them', { 0: PLAYBOOK_MD })] : []),
-        ...files,
-      ].join('\n'),
+      detail: files.join('\n'),
       reason: note,
       choices: ['once', 'deny'],
     });
     if (answer === 'deny') return 'The person declined: the playbook is unchanged. Ask what they would carry back instead, if anything.';
     const updated = await updatePlaybook(dir, note, files);
-    const carried = [...(changes.lessons ? [`${changes.lessons} new lessons`] : []), ...(changes.chapters ? [`the playbook's chapters`] : []), ...files].join(', ') || 'nothing new';
-    return `The playbook "${updated.name}" (version ${updated.version}) now has ${carried} from this film. The next film made from it starts from them; the person promotes or dismisses each lesson on the playbook's page.`;
+    return `The playbook "${updated.name}" (version ${updated.version}) now has ${files.join(', ')} from this film. The next film made from it starts from them.`;
   }
 
   function asker(emit: (event: AgentEvent) => void, signal: AbortSignal) {
@@ -964,6 +967,81 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
    * through the Studio's MCP server to the person's own. `took` is told of the files the Studio wrote itself taking a
    * motion, a font or a file of media, by a test of their paths.
    */
+  /** The films in the library made from the playbook in My playbooks' `folder`, but the project in `dir`: the newest first. */
+  const playbookFilms = async (dir: string, folder: string) => earlierFilms(await projectLibrary(libraryFile()), folder, dir);
+
+  /**
+   * The playbook's section of the agent's instructions (film.ts playbookSection): read from the playbook's folder when
+   * the session's instructions are first built, and kept for the session.
+   */
+  async function playbookFor(state: NonNullable<typeof open>): Promise<string> {
+    if (state.playbook) return state.playbook.section;
+    const dir = state.project.path;
+    const found = await filmPlaybook(dir);
+    let given: PlaybookForAgent | null = null;
+    if (found && !found.folder) given = { name: found.origin.name ?? found.origin.id, missing: true };
+    else if (found?.folder) {
+      const missing = await missingNeeds(found.playbook.needs);
+      given = {
+        name: found.playbook.name,
+        version: found.playbook.version,
+        md: found.md,
+        needs: found.playbook.needs.map((need) => ({ need, met: need.kind === 'app' ? null : !missing.includes(need) })),
+        films: await playbookFilms(dir, found.playbook.folder),
+        inventory: await seriesInventory(dir).catch(() => ''),
+      };
+    }
+    state.playbook = {
+      section: playbookSection(given),
+      given: !!found?.folder,
+      told: found?.folder ? { version: found.playbook.version, history: found.playbook.history.length, md: found.md } : null,
+    };
+    return state.playbook.section;
+  }
+
+  /**
+   * What changed in the film's playbook since the agent last read it (film.ts playbookNotice), for the person's next
+   * message: empty when nothing did, or before the session has read it.
+   */
+  async function playbookTurnChanges(state: NonNullable<typeof open>): Promise<string> {
+    const told = state.playbook?.told;
+    if (!told) return '';
+    const found = await filmPlaybook(state.project.path);
+    if (!found?.folder) return '';
+    const { name, version } = found.playbook;
+    // Every carrying back is a line of history, whether or not it raised the version (a built-in playbook's copy keeps its maker's).
+    const history = found.playbook.history.length;
+    if (version === told.version && history === told.history && found.md === told.md) return '';
+    const chapters = chaptersSince(told.md, found.md);
+    state.playbook!.told = { version, history, md: found.md };
+    return playbookNotice(name, version, chapters, history !== told.history);
+  }
+
+  /**
+   * The notice a new film's conversation opens with when it is made from a playbook, built from the playbook with no
+   * model call: what the last film settled, what each film brings (its Inputs chapter), and what it needs that is
+   * missing here. None for a film of no playbook here.
+   */
+  async function playbookOpening(dir: string): Promise<ChatItem[]> {
+    const found = await filmPlaybook(dir).catch(() => null);
+    if (!found?.folder) return [];
+    const t = await studioTranslator();
+    const name = ((await studioLanguage()) === 'zh-CN' && found.playbook.name_zh) || found.playbook.name;
+    const last = (await playbookFilms(dir, found.playbook.folder))[0];
+    const inputs = chapterOf(found.md, INPUTS);
+    const missing = (await missingNeeds(found.playbook.needs)).map((need) =>
+      need.kind === 'voice' ? (need.provider ? t('the voice service “{0}”', { 0: need.provider }) : t('a voice service')) : need.kind === 'mcp' && need.id ? t('the MCP server “{0}”', { 0: need.id }) : need.id ?? t('an MCP server'),
+    );
+    const parts = [
+      t('A new film from the playbook “{0}”.', { 0: name }),
+      ...(last?.settled ? [t('The last film, “{0}”, settled: {1}', { 0: last.name, 1: last.settled })] : []),
+      ...(inputs ? [t('Each film brings its own:'), inputs] : []),
+      ...(missing.length ? [t('Set up first in Settings: {0}', { 0: missing.join(', ') })] : []),
+      t('Tell the agent what this film is about, or drop its files into the project.'),
+    ];
+    return [{ kind: 'notice', text: parts.join('\n\n'), error: false }];
+  }
+
   function studioTools(state: NonNullable<typeof open>, took: (taken: (path: string) => boolean) => Promise<void> = async () => {}): ToolContext {
     const dir = state.project.path;
     return {
@@ -1006,6 +1084,16 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         await took((path) => taken.took.includes(path));
         return taken.text;
       },
+      readPlaybook: async (input) => {
+        const found = await filmPlaybook(dir);
+        if (!found?.folder) throw new Error(found ? `The playbook "${found.origin.name ?? found.origin.id}" is not in My playbooks on this computer.` : 'This film was made from no playbook.');
+        return readPlaybookFile(found.folder, await playbookFilms(dir, found.playbook.folder), input);
+      },
+      startFromFilm: async (film, write) => {
+        const found = await filmPlaybook(dir);
+        if (!found?.folder) throw new Error('This film was made from no playbook here, so it has no earlier films.');
+        return startFromFilm(dir, await playbookFilms(dir, found.playbook.folder), film, write, found.playbook.leave);
+      },
       // Measured, never guessed from a processor's name: only a film that draws live 3D is told.
       webgl: async () => {
         if (!isLive3d(state.inputs)) return null;
@@ -1026,12 +1114,20 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     if (!(state.session instanceof BuiltInAdapter)) {
       state.session?.close();
       state.session = new BuiltInAdapter();
+      delete state.playbook;
     }
+    const playbook = await playbookFor(state);
+    const offered = (name: string) =>
+      // save_media keeps what an MCP server linked to, so it is offered only beside their tools.
+      // The render job tools only with MCP for Blender's code tool on; the playbook's only for a film of one here.
+      (name !== 'save_media' || !!tools.saveMedia) &&
+      (!RENDER_TOOLS.includes(name) || !!tools.render) &&
+      (name !== 'update_playbook' || !!tools.updatePlaybook) &&
+      (!PLAYBOOK_TOOLS.includes(name) || !!state.playbook?.given) &&
+      (!BROWSE_TOOLS.includes(name) || !!tools.browser);
     state.session.open({
       messages: await conversation(state),
-      // save_media keeps what an MCP server linked to, so it is offered only beside their tools.
-      // The render job tools only with MCP for Blender's code tool on.
-      call: caller(provider, (await skillWithProject(filmSkill(), dir)) + replyLanguage(await studioLanguage()), [...TOOLS.filter((t) => (t.name !== 'save_media' || tools.saveMedia) && (!RENDER_TOOLS.includes(t.name) || tools.render) && (t.name !== 'update_playbook' || tools.updatePlaybook) && (!BROWSE_TOOLS.includes(t.name) || tools.browser)), ...relayed]),
+      call: caller(provider, (await skillWithProject(filmSkill(), dir, playbook)) + replyLanguage(await studioLanguage()), [...TOOLS.filter((t) => offered(t.name)), ...relayed]),
       tools,
       save: (messages) => saveConversation(dir, messages),
       window: contextWindow(provider),
@@ -1176,12 +1272,14 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (!(state.session && !(state.session instanceof BuiltInAdapter))) {
         state.session?.close();
         state.session = sessionFor(plugin, found, dir);
+        delete state.playbook;
       }
+      const playbook = await playbookFor(state);
       const session = state.session;
       const had = agent.thread;
       agent.thread = await session.open({
         thread: agent.thread,
-        skill: async (withProject) => (await skillWithProject(filmSkill(), dir, withProject)) + replyLanguage(await studioLanguage()),
+        skill: async (withProject) => (await skillWithProject(filmSkill(), dir, playbook, withProject)) + replyLanguage(await studioLanguage()),
         studioUrl: state.studioMcp.url,
         relayed: relayedTools.map((t) => ({ server: t.server, tool: t.tool.name })),
         settings,
@@ -1361,9 +1459,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const { playbook, unmet } = await savePlaybook(state.project.path, state.project.name);
       return { playbook, unmet };
     });
-    handle(CHANNELS.updatePlaybook, (_event, cover: unknown) => {
+    handle(CHANNELS.coverPlaybook, () => {
       const state = requireOpen();
-      return updatePlaybook(state.project.path, `Lessons from ${state.project.name}.`, [], playbookLibrary(), cover === true);
+      return updatePlaybook(state.project.path, `The cover of ${state.project.name}.`, [], playbookLibrary(), true);
     });
 
     // A playbook from anywhere but the Studio and openmotion.studio is the person's decision, made knowing it directs the
@@ -1801,6 +1899,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         state.studioMcp?.close();
         delete state.session;
         delete state.studioMcp;
+        delete state.playbook;
         state.mcpAllowed.clear();
         state.shellAllowed.clear();
         await saveAgent(state.project.path, state.agent);
@@ -1824,6 +1923,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       // The agent's process goes with it, so none goes on in the old session (Claude Code's would, resumed by itself).
       state.session?.close();
       delete state.session;
+      delete state.playbook;
       state.mcpAllowed.clear();
       state.shellAllowed.clear();
       await saveAgent(state.project.path, state.agent);
@@ -1966,6 +2066,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // A render the Studio closed under is said once, so the agent offers a fresh one rather than trusting old output.
         const interrupted = await state.renders.notice();
         if (interrupted) content.push({ type: 'text', text: interrupted });
+        // What changed in the playbook since the agent's session read it: its chapters whole, so a rule holds now.
+        const changed = await playbookTurnChanges(state);
+        if (changed) content.push({ type: 'text', text: changed });
         const said: ChatItem = { kind: 'user', text: text.trim(), marks: sentMarks(marks, content), ...(refs.length ? { refs, version: sentVersion } : {}) };
         if (!provider) return await outsideTurn(state, agent, history, { content, said }, controller.signal);
         const messages = await conversation(state);

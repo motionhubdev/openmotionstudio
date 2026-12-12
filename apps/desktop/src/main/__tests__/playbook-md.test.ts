@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { carriedBack, changedChapters, decideLesson, playbookMdChanges, playbookMdIn, playbookMdPage, playbookMdShare, makerUpdated, parsePlaybookMd, writeChapter, writtenPlaybookMd } from '../playbook-md';
+import { chapterOf, chaptersSince, changedChapters, decideLesson, playbookMdIn, playbookMdPage, playbookMdShare, makerUpdated, parsePlaybookMd, withoutLessons, writeChapter, writtenPlaybookMd } from '../playbook-md';
 
 const BOOK = `# Kinetic type
 
@@ -70,13 +70,14 @@ describe('a playbook', () => {
     expect(playbookMd.chapters).toEqual([{ heading: 'Brief', body: '```md\n## Not a chapter\n```' }]);
   });
 
-  it('gives an agent its chapters and only its new lessons, the newest first', () => {
+  it('gives an agent its chapters and no lesson', () => {
     const share = playbookMdShare(BOOK);
     expect(share.text).toContain('## House rules');
-    expect(share.lessons).toContain('Hold the last word a bar');
-    expect(share.lessons).not.toContain('slow track');
-    expect(share.lessons).not.toContain('accent fights');
-    expect(share.given).toEqual(['2026-12-03 — Hold the last word a bar']);
+    expect(share.text).not.toContain('Hold the last word a bar');
+    expect(share.text).not.toContain('## Lessons');
+    expect(share.rest).toEqual([]);
+    expect(withoutLessons(BOOK)).not.toContain('## Lessons');
+    expect(withoutLessons(BOOK)).toContain('## House rules');
   });
 
   it('gives a chapter that does not fit by its headings, and still the smaller ones after it', () => {
@@ -87,21 +88,13 @@ describe('a playbook', () => {
     expect(share.text).toContain('## House rules');
   });
 
-  it('gives the newest new lessons that fit, and names the others', () => {
-    const many = `${BOOK}\n### 2026-12-04 — Fourth\n\n${'x'.repeat(200)}\n\n### 2026-12-05 — Fifth\n\nShort.\n`;
-    const room = playbookMdShare(many).text.length + 60;
-    const share = playbookMdShare(many, room);
-    expect(share.given).toEqual(['2026-12-05 — Fifth']);
-    expect(share.older).toEqual(['### 2026-12-04 — Fourth', '### 2026-12-03 — Hold the last word a bar']);
-  });
-
   it('shows every fixed chapter, what changed since the last version, and the lesson\'s suggested rule', () => {
     const text = '# T\n\n## Craft\n\nx\n\n## Motion\n\ny\n\n## Lessons\n\n### 2026-12-03 — z\n\nSuggested rule: Do z.\n';
     const page = playbookMdPage(text, null);
     expect(page.title).toBe('T');
     expect(page.chapters.map((c) => c.heading)).toEqual(['Brief', 'Inputs', 'Structure', 'Craft', 'Motion', 'Checklist', 'House rules']);
     expect(page.chapters.every((c) => !('previous' in c))).toBe(true);
-    expect(page.lessons[0]).toMatchObject({ status: 'new', suggested: 'Do z.', given: true, changed: false });
+    expect(page.lessons[0]).toMatchObject({ status: 'new', suggested: 'Do z.', changed: false });
     // Against the last version: each chapter's text then, one it dropped still listed, and the lessons added since.
     const since = playbookMdPage(text, '# T\n\n## Craft\n\nw\n\n## Sound\n\nloud\n');
     expect(since.chapters.find((c) => c.heading === 'Craft')).toEqual({ heading: 'Craft', text: 'x', previous: 'w' });
@@ -153,13 +146,12 @@ describe('a playbook', () => {
     expect(parsePlaybookMd(makerUpdated(current, incoming, null)).chapters.map((c) => c.body)).toEqual(['Thirty seconds.', 'Keep the beat.', 'Quiet.', '- On every beat.', '- Mine.']);
   });
 
-  it("carries a film's chapters and new lessons back, with the playbook's states", () => {
-    const film = `${BOOK.replace('Keep the beat.', 'Keep the beat, always.').replace('Status: dismissed\n', '')}\n### 2026-12-09 — New\n\nFrom the film.\n`;
-    expect(playbookMdChanges(BOOK, film)).toEqual({ lessons: 1, chapters: true });
-    const back = parsePlaybookMd(carriedBack(BOOK, film));
-    expect(back.chapters[2]!.body).toContain('Keep the beat, always.');
-    expect(back.lessons.map((l) => l.status)).toEqual(['promoted', 'dismissed', 'new', 'new']);
-    expect(playbookMdChanges(BOOK, BOOK)).toEqual({ lessons: 0, chapters: false });
+  it("reads a chapter without its comments, and names the chapters that changed since a version", () => {
+    expect(chapterOf('# T\n\n## Inputs\n\n<!-- what each film brings -->\n- A photo.\n', 'Inputs')).toBe('- A photo.');
+    expect(chapterOf('# T\n\n## Brief\n\nx\n', 'Inputs')).toBe('');
+    const now = BOOK.replace('Keep the beat.', 'Keep the beat, always.');
+    expect(chaptersSince(BOOK, now)).toEqual([{ heading: 'Craft', text: expect.stringContaining('Keep the beat, always.') }]);
+    expect(chaptersSince(BOOK, BOOK)).toEqual([]);
   });
 
 });

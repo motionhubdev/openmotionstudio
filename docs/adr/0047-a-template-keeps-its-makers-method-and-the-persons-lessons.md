@@ -1,6 +1,6 @@
 # 47. A template keeps its maker's method and the person's lessons
 
-> **Status:** Superseded by [0052](0052-templates-become-playbooks-each-with-an-id-of-its-own.md) for the names of its files · **Date:** 2026-12-10
+> **Status:** Superseded by [0052](0052-templates-become-playbooks-each-with-an-id-of-its-own.md) for the names of its files, and by [0053](0053-every-film-reads-its-playbook-where-it-lives.md) for a project's copy and carrying it back · **Date:** 2026-12-10
 
 What a template is, where it lives on the computer, and how it keeps both its maker's method and what the person's
 episodes learned. It supersedes [0046](0046-a-series-template-carries-its-episodes-lessons.md) for where templates live

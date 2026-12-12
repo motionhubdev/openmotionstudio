@@ -7237,12 +7237,6 @@ input.switch:disabled {
   justify-content: space-between;
   gap: 12px;
 }
-.playbook-tag.given {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-}
 /* The playbook (ADR 0050): its chapters down the left, each tagged whose it is, the chosen one on the right. */
 .playbook-method {
   display: grid;

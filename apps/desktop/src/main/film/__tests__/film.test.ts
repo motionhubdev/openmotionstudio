@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BuildResult, ChatItem } from '../../../shared/api';
-import { AGENTS_MD_BYTES, FILM, HANDOFF_CHARS, HANDOFF_TAG, handoff, STATE_IMPORT_ERROR, buildDir, buildFilmOnce, filmSkill, hasFilm, located, skillWithProject, startFilm, watchFilm } from '../film';
+import { AGENTS_MD_BYTES, FILM, HANDOFF_CHARS, HANDOFF_TAG, handoff, STATE_IMPORT_ERROR, buildDir, buildFilmOnce, filmSkill, hasFilm, located, playbookNotice, playbookSection, skillWithProject, startFilm, watchFilm } from '../film';
 
 vi.mock('electron', () => ({}));
 
@@ -153,41 +153,59 @@ describe("the agent's skill", () => {
   });
 
   it("is followed by the project's AGENTS.md, labelled as the person's and below the skill's rules on claims and readability", async () => {
-    expect(await skillWithProject('THE SKILL', root)).toBe('THE SKILL');
+    expect(await skillWithProject('THE SKILL', root, '')).toBe('THE SKILL');
     await writeFile(join(root, 'AGENTS.md'), 'Always end on the logo.\n');
-    const told = await skillWithProject('THE SKILL', root);
+    const told = await skillWithProject('THE SKILL', root, '');
     expect(told.startsWith('THE SKILL\n\n# The project\'s instructions')).toBe(true);
     expect(told).toContain('<agents-md>\nAlways end on the logo.\n\n</agents-md>');
     expect(told).toMatch(/what a film may claim, what must be readable or flashing, the above comes first/);
     expect(told).not.toContain('first 8 KB');
   });
 
-  it("gives every agent the playbook's PLAYBOOK.md and new lessons, before AGENTS.md and also where the agent reads AGENTS.md itself", async () => {
-    await writeFile(
-      join(root, 'PLAYBOOK.md'),
-      '# Weekly\n\n## Craft\n\nCheck every clip loops.\n\n## House rules\n\n- Logos from media/brand.\n\n## Lessons\n\n### 2026-12-01 — Old\n\nold\n\n### 2026-12-05 — Decided\nStatus: dismissed\n\nno\n\n### 2026-12-08 — New\n\nnew\n',
-    );
+  it("gives the playbook's chapters but no lesson, before AGENTS.md and also where the agent reads AGENTS.md itself", async () => {
+    const md = '# Weekly\n\n## Inputs\n\n- A photo.\n\n## Craft\n\nCheck every clip loops.\n\n## House rules\n\n- Logos from media/brand.\n\n## Lessons\n\n### 2026-12-08 — New\n\nA note of the person\'s.\n';
+    const section = playbookSection({
+      name: 'Weekly',
+      version: 3,
+      md,
+      needs: [{ need: { kind: 'voice', provider: 'minimax', why: 'It narrates.' }, met: false }],
+      films: [{ n: 2, name: 'Week 2', date: '2026-12-10', settled: 'Calm, blue' }],
+      inventory: '',
+    });
     await writeFile(join(root, 'AGENTS.md'), 'Always end on the logo.\n');
-    const told = await skillWithProject('THE SKILL', root);
+    const told = await skillWithProject('THE SKILL', root, section);
     expect(told.startsWith('THE SKILL\n\n# The playbook')).toBe(true);
-    expect(told).toContain('<playbook>\n# Weekly\n## Craft\n\nCheck every clip loops.\n\n## House rules\n\n- Logos from media/brand.\n\n</playbook>');
-    // The newest new lesson first, and none the person decided on.
-    expect(told).toContain('<lessons>\n### 2026-12-08 — New\n\nnew\n\n### 2026-12-01 — Old\n\nold\n\n</lessons>');
-    expect(told).not.toContain('Decided');
-    expect(told.indexOf('<playbook>')).toBeLessThan(told.indexOf('<lessons>'));
-    expect(told.indexOf('<lessons>')).toBeLessThan(told.indexOf('<agents-md>'));
-    // The agent adds lessons, and changes another chapter where the person asks or the film shows it is wrong.
-    expect(told).toContain('Suggested rule:');
-    expect(told).toContain('Change another chapter where the person asks');
-    const own = await skillWithProject('THE SKILL', root, false);
+    expect(told).toContain('version 3');
+    expect(told).toContain('## Craft\n\nCheck every clip loops.');
+    expect(told).not.toContain("A note of the person's");
+    expect(told).toContain('- a voice (minimax): missing here. It narrates.');
+    expect(told).toContain('<earlier-films>\n2. Week 2 (2026-12-10): Calm, blue\n</earlier-films>');
+    expect(told).toContain('read_playbook');
+    expect(told.indexOf('</playbook>')).toBeLessThan(told.indexOf('<agents-md>'));
+    const own = await skillWithProject('THE SKILL', root, section, false);
     expect(own).toContain('<playbook>');
     expect(own).not.toContain('<agents-md>');
+    // A playbook that is not on this computer is named, and nothing else is claimed of it.
+    expect(playbookSection({ name: 'Gone', missing: true })).toContain('not in My playbooks on this computer');
+    expect(playbookSection(null)).toBe('');
+  });
+
+  it('tells an agent the chapters that changed, whole, or that only the files did, and nothing when nothing changed', () => {
+    expect(playbookNotice('Weekly', 4, [], false)).toBe('');
+    expect(playbookNotice('Weekly', 4, [], true)).toContain('its files changed, not its chapters');
+    const notice = playbookNotice('Weekly', 4, [{ heading: 'Craft', text: 'Loop twice.' }, { heading: 'Sound', text: '' }], false);
+    expect(notice.startsWith('<playbook-changes>')).toBe(true);
+    expect(notice).toContain('version 4');
+    expect(notice).toContain('## Craft\n\nLoop twice.');
+    expect(notice).toContain('## Sound\n\n(removed)');
+    expect(notice).not.toContain('files changed');
+    expect(playbookNotice('Weekly', 4, [{ heading: 'Craft', text: 'x' }], true)).toContain('Its files changed too');
   });
 
   it("gives only the first 8 KB of a longer AGENTS.md, and says so, without a broken character", async () => {
     // A three-byte character across the cut.
     await writeFile(join(root, 'AGENTS.md'), 'a'.repeat(AGENTS_MD_BYTES - 1) + '镜' + 'TAIL');
-    const told = await skillWithProject('S', root);
+    const told = await skillWithProject('S', root, '');
     expect(told).toContain('Only its first 8 KB is here');
     expect(told).toContain(`<agents-md>\n${'a'.repeat(AGENTS_MD_BYTES - 1)}\n</agents-md>`);
     expect(told).not.toContain('TAIL');
@@ -204,7 +222,7 @@ describe("the agent's skill", () => {
     } catch {
       return; // Windows without the right to make links.
     }
-    const told = await skillWithProject('S', project);
+    const told = await skillWithProject('S', project, '');
     expect(told).not.toContain('SECRET FROM ELSEWHERE');
     expect(told).toContain('is not a plain file');
   });

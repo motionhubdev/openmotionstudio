@@ -38,7 +38,7 @@ apps/desktop/
                        entries.json), and restoring one only when no file it touches was changed since (ADR 0007, 0036)
     playbooks.ts       playbooks (ADR 0047, 0048): built in, in ~/.oms/playbooks/, a new film from one, carrying its
                        lessons back, and a .omp packed and installed
-    playbook-md.ts     a playbook's PLAYBOOK.md (ADR 0050): its chapters and lessons read, merged, packed and shared
+    playbook-md.ts     a playbook's PLAYBOOK.md (ADR 0050, 0053): its chapters and lessons read, merged, packed and shared
     playbook-catalog.ts openmotion.studio's playbook catalog: read, cached, and a playbook downloaded and checked
     browser.ts         the built-in browser (ADR 0051): a project's view in persist:oms-browser, driven over its debugger,
                        its site and click cards, the snapshot, input, shots and takes
@@ -358,18 +358,19 @@ loudness that, its true peak under -1 dBTP. ffmpeg's `loudnorm` measures the mix
 whole film where the peak allows (`mix.ts`, `loudnessFinish`); the picture is the same in each. The dialog keeps the
 preset last chosen; `oms render --preset web` is the same.
 
-A film made one after another starts from a **playbook** ([playbook files](playbook-files.md), ADR 0047, 0048 and 0050): built in,
+A film made one after another starts from a **playbook** ([playbook files](playbook-files.md), ADR 0047, 0048, 0050 and 0053): built in,
 or one of **My playbooks** in `~/.oms/playbooks/` (a copy of a built-in one, one downloaded from openmotion.studio's
 catalog, one imported from a `.omp`, or one the person saved). A playbook holds its files and its `PLAYBOOK.md`:
-named chapters anyone may change, and its films' lessons, each promoted or dismissed on the playbook's page, which
-shows what changed since the last version; a project records where it came from in `.oms/playbook.json`. Every agent
-is given the project's playbook and its new lessons before its `AGENTS.md` (`film.ts`, `skillWithProject`), adds
-lessons and changes a chapter where the film shows it should, and its `update_playbook` carries the playbook and files
-back once the person approves its card. A film's playbook is always one in My playbooks: a
+named chapters the person changes on the playbook's page, which shows what changed since the last version, and lessons,
+their notes, each promoted into a rule or dismissed there; a project records where it came from in
+`.oms/playbook.json` and keeps no copy of `PLAYBOOK.md`. Every agent is given the playbook from My playbooks when its
+session starts, before its `AGENTS.md` (`film.ts`, `playbookSection`, `skillWithProject`), and each change since with
+the person's next message; it reads the playbook and earlier films with `read_playbook`, starts from an earlier film
+with `start_from_film`, and its `update_playbook` carries files back once the person approves its card. A film's playbook is always one in My playbooks: a
 built-in one is copied there for its first film, and a project imported or opened that names one from elsewhere has it
 taken in, or dropped where it is nowhere. Home's playbooks page lists My playbooks, each with a page of its own (method, films, versions, files),
 and under Discover the built-in ones and the catalog's; My projects says which playbook each film came from, and the
-editor's playbook chip carries a film's lessons back. `oms playbook` does the same from a terminal.
+editor's playbook chip gives the playbook the film's cover. `oms playbook` does the same from a terminal.
 
 Before either, a check **reminds** the person of what only they can confirm (`film/reminders.ts`): files in `media/`
 that the film's sources name and `media/credits.json` does not list (their licence and credit), and the figures its

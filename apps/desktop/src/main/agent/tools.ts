@@ -21,6 +21,7 @@ import { MAX_STUDY_FRAMES, contactSheet, findReference, referenceFile, reference
 import { MAX_TIMEOUT, type ShellHost, runShell } from './shell';
 import type { Place } from './codex';
 import type { SaveMediaInput } from '../mcp';
+import type { StartedFrom } from '../playbooks';
 
 type Tool = Anthropic.Beta.BetaTool;
 type Block = Anthropic.Beta.BetaToolResultBlockParam['content'];
@@ -28,7 +29,7 @@ type Block = Anthropic.Beta.BetaToolResultBlockParam['content'];
 /** What the tools reach in the app: the project, its build, and the catalogue. */
 export interface ToolContext {
   dir: string;
-  write?(path: string, content: string, expected?: string): Promise<void>;
+  write?(path: string, content: string | Buffer, expected?: string): Promise<void>;
   /** Builds the film now and returns the result. */
   build(): Promise<BuildResult>;
   /** Opens build `version` of the film for photographing. */
@@ -66,10 +67,14 @@ export interface ToolContext {
   /** Shows the agent's plan, whole, to the person (`update_plan`): the built-in agent's turn alone gives it. */
   plan?(plan: Omit<Plan, 'revision'>): void;
   /**
-   * Carries the film back to the playbook the project was made from (playbooks.ts updatePlaybook): its playbook's
-   * chapters and new lessons, and `files`, once the person approves the card; says what was done, or that they declined.
+   * Carries the film's `files` back to the playbook the project was made from (playbooks.ts updatePlaybook), once the
+   * person approves the card; says what was done, or that they declined.
    */
   updatePlaybook?(note: string, files: string[]): Promise<string>;
+  /** One file of the film's playbook, or of an earlier film made from it, read-only (playbooks.ts readPlaybookFile). */
+  readPlaybook?(input: { film?: unknown; path?: unknown }): Promise<string>;
+  /** Writes earlier film `film`'s files over the project's through `write` (playbooks.ts startFromFilm). */
+  startFromFilm?(film: unknown, write: (path: string, bytes: Buffer) => Promise<void>): Promise<StartedFrom>;
   /** Offers the person the message they would likely send next (`suggest_next`), in their composer, for this turn's end only. */
   suggest?(text: string): void;
   /** The project's browser for this turn (browser.ts); its tools are offered only with it. */
@@ -89,6 +94,9 @@ export interface ToolOutcome {
 const MAX_READ = 200_000;
 const MAX_LIST = 500;
 const SKIP = new Set(['node_modules', '.git', STATE_DIR]);
+
+/** The tools of a film made from a playbook, offered to the built-in agent only for one whose playbook is here. */
+export const PLAYBOOK_TOOLS = ['read_playbook', 'start_from_film'];
 
 export const TOOLS: Tool[] = [
   {
@@ -276,9 +284,31 @@ export const TOOLS: Tool[] = [
     input_schema: { type: 'object', properties: {} },
   },
   {
+    name: 'read_playbook',
+    description:
+      "Reads one text file of the playbook this film was made from, or of an earlier film made from it, read-only: the playbook's PLAYBOOK.md (its chapters; its lessons are the person's notes and are left out) or a file of its files/, or with film any file of that film, as its film.md or film.tsx. Without path, lists the files there are. Pictures, sounds and fonts answer with their kind and size. The playbook and the earlier films live outside the project: this is the only way to read them.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'The file, as PLAYBOOK.md or files/parts/intro.tsx for the playbook, or film.tsx for an earlier film.' },
+        film: { type: 'integer', description: 'An earlier film by its number in the list you were given, 1 the newest; leave it out for the playbook.' },
+      },
+    },
+  },
+  {
+    name: 'start_from_film',
+    description:
+      "Starts this film from an earlier film made from the same playbook, when the person would rather than from the playbook's files: writes that film's files over the project's (its film.md and its own footage aside), each write recorded in History, and deletes nothing. It names the motions that film used that the project lacks, for use_motion. Say what you did; the person can take it back from History.",
+    input_schema: {
+      type: 'object',
+      properties: { film: { type: 'integer', description: 'The earlier film by its number in the list you were given, 1 the newest.' } },
+      required: ['film'],
+    },
+  },
+  {
     name: 'update_playbook',
     description:
-      "Carries this film back to the playbook the project was made from, once the person approves: the new lessons at the end of PLAYBOOK.md's `## Lessons` (add what the film taught there, one `### YYYY-MM-DD — what was learned` entry each, before you call this), its other chapters as this film has them, and the files you name, which replace the playbook's. Name only what every later film should start from (a part redrawn better, a shared component, a logo), never this film's own words or footage. Only a project made from a playbook has one to update; call it when the film is done and the person agrees.",
+      "Carries files of this film back to the playbook the project was made from, once the person approves: the files you name replace the playbook's, and the next film starts from them. Name only what every later film should start from (a part redrawn better, a shared component, a logo), never this film's own words or footage. Only a project made from a playbook has one to update; call it when the film is done and the person agrees.",
     input_schema: {
       type: 'object',
       properties: {
@@ -533,7 +563,7 @@ export async function writablePath(dir: string, path: string): Promise<string> {
   return file;
 }
 
-async function write(ctx: ToolContext, path: string, content: string, expected?: string): Promise<void> {
+async function write(ctx: ToolContext, path: string, content: string | Buffer, expected?: string): Promise<void> {
   const file = await writablePath(ctx.dir, path);
   if (ctx.write) return ctx.write(path, content, expected);
   if (expected !== undefined && (await readFile(file, 'utf8')) !== expected) throw new Error(`${path} changed before editing.`);
@@ -694,6 +724,25 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
         const voiced = await ctx.voiceFilm();
         return text(
           `${voiced.spoken ? `Spoke ${voiced.spoken} line${voiced.spoken === 1 ? '' : 's'} (${voiced.characters} characters, ${voiced.seconds.toFixed(1)} s)` : 'Spoke nothing new'}; kept ${voiced.kept}. The film is built again with them: check it.${misreadNote(voiced.misread)}`,
+        );
+      }
+      case 'read_playbook': {
+        if (!ctx.readPlaybook) return text('This film was made from no playbook.', false);
+        return text(await ctx.readPlaybook({ film: input.film, path: input.path }));
+      }
+      case 'start_from_film': {
+        if (!ctx.startFromFilm) return text('This film was made from no playbook.', false);
+        const started = await ctx.startFromFilm(input.film, (path, bytes) => write(ctx, path, bytes));
+        return text(
+          [
+            started.written.length ? `Wrote ${started.written.length} file${started.written.length === 1 ? '' : 's'} from film ${input.film}: ${started.written.join(', ')}.` : `The project already had every file of film ${input.film}.`,
+            started.same ? `${started.same} were the same already.` : '',
+            started.left.length ? `Left that film's own footage: ${started.left.join(', ')}.` : '',
+            started.motions.length ? `It used motions the project lacks: take ${started.motions.join(', ')} with use_motion.` : '',
+            'Nothing was deleted. Run check.',
+          ]
+            .filter(Boolean)
+            .join(' '),
         );
       }
       case 'update_playbook': {

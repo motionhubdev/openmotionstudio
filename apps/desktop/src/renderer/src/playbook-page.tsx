@@ -4,7 +4,7 @@
 // it, its versions and its files. A playbook of the person's own is a series: each film made from it is an episode, which
 // starts where the last one left the playbook.
 
-import { ArrowLeft, ArrowRight, Check, Image as ImageIcon, Pause, Pencil, Play, Volume2, VolumeX, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Image as ImageIcon, Pause, Pencil, Play, Volume2, VolumeX, X } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
 import type { CoverSource, PlaybookMdChapter, PlaybookMdLesson, LibraryProject, PlaybookEntry, PlaybookExample, PlaybookSource, PlaybookStatus, PlaybookTexts } from '../../shared/api';
 import { Markdown } from './markdown';
@@ -155,7 +155,7 @@ function CarryBack({ film, status, disabled, onCancel, onCarry }: {
   const [cover, setCover] = useState(!status.playbook.cover);
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState('');
-  const nothing = !status.lessons && !status.chapters && !files.length && !cover;
+  const nothing = !files.length && !cover;
   async function carry() {
     setWorking(true);
     setProblem('');
@@ -170,10 +170,6 @@ function CarryBack({ film, status, disabled, onCancel, onCarry }: {
     <section className="playbook-carry" aria-label={t('Carry back to the playbook')}>
       <h3>{t('Carry “{0}” back to the playbook', { 0: film.name })}</h3>
       <p className="note">{t('The example above plays this film now: it is what the playbook starts each new film from once its files are carried back.')}</p>
-      <ul>
-        {status.lessons > 0 && <li>{t('{0} new lessons', { 0: status.lessons })}</li>}
-        {status.chapters && <li>{t('Its chapters')}</li>}
-      </ul>
       {status.files.length > 0 && (
         <fieldset>
           <legend>{t('Files that changed')}</legend>
@@ -189,7 +185,7 @@ function CarryBack({ film, status, disabled, onCancel, onCarry }: {
         <input type="checkbox" checked={cover} onChange={(event) => setCover(event.target.checked)} />
         <span>{t("Use the film's cover as the playbook's")}</span>
       </label>
-      {!status.lessons && !status.chapters && !status.files.length && <p className="note">{t('Its lessons, chapters and files are the same as the playbook’s.')}</p>}
+      {!status.files.length && <p className="note">{t('Its files are the same as the playbook’s.')}</p>}
       {problem && (
         <p className="error" role="alert">
           <SystemMessage text={problem} error />
@@ -408,12 +404,6 @@ function PlaybookMd({ texts, inLibrary, disabled, onWrite, onDecide }: {
                       {lesson.changed && dot}
                       <strong>{lesson.heading}</strong>
                       <span className={`playbook-tag ${lesson.status}`}>{status(lesson)}</span>
-                      {lesson.given && (
-                        <span className="playbook-tag given">
-                          <Check size={11} />
-                          {t('Given to the agent')}
-                        </span>
-                      )}
                     </div>
                     {lesson.text.replace(SUGGESTED, '').trim() && (
                       <div className="playbook-markdown">
@@ -448,7 +438,7 @@ function PlaybookMd({ texts, inLibrary, disabled, onWrite, onDecide }: {
                 ))}
               </ol>
             ) : (
-              <p className="note">{t('No lessons yet. When a film is done, carry what it taught back to this playbook.')}</p>
+              <p className="note">{t('No lessons yet: notes on what a film taught, kept here until one becomes a rule.')}</p>
             )}
           </>
         )}

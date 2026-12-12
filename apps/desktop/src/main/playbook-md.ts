@@ -1,15 +1,14 @@
-// A playbook's PLAYBOOK.md (ADR 0050, 0052): chapters under fixed English `## ` headings, any of which the person or an
-// agent may change, and the lessons the films learned under `## Lessons`, each with a state. A playbook keeps its
-// PLAYBOOK.md as it was at its last version beside it, to show what changed since. Everything here is text in, text out,
-// but `playbookMdIn`, which reads a folder's PLAYBOOK.md and builds one from the files it replaced.
+// A playbook's PLAYBOOK.md (ADR 0050, 0052, 0053): chapters under fixed English `## ` headings, any of which the person
+// may change, and the lessons the films learned under `## Lessons`, each with a state, which are the person's notes and
+// go to no agent. A playbook keeps its PLAYBOOK.md as it was at its last version beside it, to show what changed since.
+// Everything here is text in, text out, but `playbookMdIn` and `writePlaybookMd`, which read and write a folder's.
 
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { PlaybookMdChapter, PlaybookMdLesson, LessonDecision } from '../shared/api';
 
-/** A playbook's PLAYBOOK.md, at the root of its folder and of every project made from it. */
+/** A playbook's PLAYBOOK.md, at the root of its folder: a project made from it reads it there and keeps no copy. */
 export const PLAYBOOK_MD = 'PLAYBOOK.md';
-/** What the playbook replaced (ADR 0047): read once to build one where there is none, and never deleted. */
 
 export const BRIEF = 'Brief';
 /** What each film brings of its own (its data, footage, script or voice), and where it goes. */
@@ -23,8 +22,8 @@ export const LESSONS = 'Lessons';
 export const CHAPTERS = [BRIEF, INPUTS, STRUCTURE, CRAFT, CHECKLIST, HOUSE_RULES];
 
 /**
- * How much of a playbook an agent is given at every turn (about 1,500 tokens, as each turn carries it), and the most of
- * the file that is read for it.
+ * How much of a playbook an agent is given when its session starts (about 1,500 tokens), and the most of the file that
+ * is read for it.
  */
 export const PLAYBOOK_MD_CHARS = 6 * 1024;
 export const PLAYBOOK_MD_BYTES = 64 * 1024;
@@ -140,7 +139,6 @@ export function playbookMdPage(text: string, previous: string | null): { title: 
   for (const name of [...CHAPTERS, ...(before?.chapters.map((chapter) => chapter.heading) ?? [])]) {
     if (!all.chapters.some((chapter) => same(chapter.heading, name))) all = withChapter(all, name, '');
   }
-  const given = new Set(playbookMdShare(text).given);
   const was = (heading: string) => before?.chapters.find((chapter) => same(chapter.heading, heading))?.body ?? '';
   const ordered = [...all.chapters].sort((a, b) => rank(a.heading) - rank(b.heading));
   const lessonsBefore = new Map(before?.lessons.map((lesson) => [lesson.heading, lesson.status]));
@@ -150,7 +148,7 @@ export function playbookMdPage(text: string, previous: string | null): { title: 
     lessons: playbookMd.lessons.map((lesson) => {
       const suggested = SUGGESTED.exec(lesson.body)?.[1];
       const changed = !!before && lessonsBefore.get(lesson.heading) !== lesson.status;
-      return { heading: lesson.heading, text: lesson.body, status: lesson.status, ...(lesson.to ? { to: lesson.to } : {}), ...(suggested ? { suggested } : {}), given: given.has(lesson.heading), changed };
+      return { heading: lesson.heading, text: lesson.body, status: lesson.status, ...(lesson.to ? { to: lesson.to } : {}), ...(suggested ? { suggested } : {}), changed };
     }),
   };
 }
@@ -224,27 +222,6 @@ export function makerUpdated(current: string, incoming: string, base: string | n
   return writtenPlaybookMd({ head, chapters, lessonsIntro: kept.lessonsIntro || made.lessonsIntro, lessons: [...kept.lessons, ...made.lessons.filter((lesson) => !had.has(lesson.heading))] });
 }
 
-/**
- * A playbook's PLAYBOOK.md once a film made from it is carried back: the film's chapters, and its new lessons (by heading)
- * added after the playbook's, whose states stay.
- */
-export function carriedBack(playbook: string, film: string): string {
-  const into = parsePlaybookMd(playbook);
-  const from = parsePlaybookMd(film);
-  const had = new Set(into.lessons.map((lesson) => lesson.heading));
-  const lessons = [...into.lessons, ...from.lessons.filter((lesson) => !had.has(lesson.heading)).map(({ to: _to, ...lesson }) => ({ ...lesson, status: 'new' as const }))];
-  return writtenPlaybookMd({ head: from.head || into.head, chapters: from.chapters, lessonsIntro: into.lessonsIntro || from.lessonsIntro, lessons });
-}
-
-/** What carrying film's playbook back would change: how many lessons it adds, and whether its chapters differ. */
-export function playbookMdChanges(playbook: string, film: string): { lessons: number; chapters: boolean } {
-  const into = parsePlaybookMd(playbook);
-  const from = parsePlaybookMd(film);
-  const had = new Set(into.lessons.map((lesson) => lesson.heading));
-  const rest = (playbookMd: PlaybookMd) => writtenPlaybookMd({ ...playbookMd, lessonsIntro: '', lessons: [] });
-  return { lessons: from.lessons.filter((lesson) => !had.has(lesson.heading)).length, chapters: rest(into) !== rest(from) };
-}
-
 /** The PLAYBOOK.md in `dir` (a playbook's folder or a project); null where it has none. */
 export async function playbookMdIn(dir: string): Promise<string | null> {
   return readFile(join(dir, PLAYBOOK_MD), 'utf8').catch((error: NodeJS.ErrnoException) => {
@@ -264,12 +241,11 @@ export async function writePlaybookMd(dir: string, text: string): Promise<void> 
 const headingsOf = (prefix: string, heading: string, body: string) => [`${prefix} ${heading}`, ...split(body, '### ').parts.map((part) => `### ${part.heading}`)];
 
 /**
- * A playbook as an agent is given it, in `most` characters: its head and chapters but Lessons, in order, each whole where
- * it fits in what is left, else by its headings (`rest`); then its new lessons, the newest (last) first, whole while they
- * fit (`lessons`, and their headings `given`), and the headings of the new ones after (`older`). Promoted and dismissed
- * lessons are not given: their rules are, in their chapters.
+ * A playbook as an agent is given it, in `most` characters: its head and chapters, in order, each whole where it fits in
+ * what is left, else by its headings (`rest`). Its lessons are the person's notes and are never given: a lesson's rule
+ * reaches an agent once the person promotes it into a chapter.
  */
-export function playbookMdShare(text: string, most = PLAYBOOK_MD_CHARS): { text: string; rest: string[]; lessons: string; given: string[]; older: string[] } {
+export function playbookMdShare(text: string, most = PLAYBOOK_MD_CHARS): { text: string; rest: string[] } {
   const playbookMd = parsePlaybookMd(text);
   const kept: string[] = [];
   const rest: string[] = [];
@@ -285,16 +261,23 @@ export function playbookMdShare(text: string, most = PLAYBOOK_MD_CHARS): { text:
       left -= whole.length + 1;
     } else rest.push(...headingsOf('##', chapter.heading, chapter.body));
   }
-  const fresh = playbookMd.lessons.filter((lesson) => lesson.status === 'new').reverse();
-  const given: string[] = [];
-  const lessons: string[] = [];
-  let i = 0;
-  for (; i < fresh.length; i++) {
-    const whole = lessonText(fresh[i]!);
-    if (whole.length + 1 > left) break;
-    lessons.push(whole);
-    given.push(fresh[i]!.heading);
-    left -= whole.length + 1;
-  }
-  return { text: kept.join('\n'), rest, lessons: lessons.join('\n'), given, older: fresh.slice(i).map((lesson) => `### ${lesson.heading}`) };
+  return { text: kept.join('\n'), rest };
+}
+
+/** The text of a playbook's chapter `heading`, without the comments a scaffold leaves in it: "" where it has none. */
+export function chapterOf(text: string, heading: string): string {
+  const body = parsePlaybookMd(text).chapters.find((chapter) => same(chapter.heading, heading))?.body ?? '';
+  return body.replace(/<!--[\s\S]*?-->/g, '').trim();
+}
+
+/** A playbook without its lessons: what an agent may read of it. */
+export const withoutLessons = (text: string): string => writtenPlaybookMd({ ...parsePlaybookMd(text), lessonsIntro: '', lessons: [] });
+
+/**
+ * The chapters of `now` whose text differs from `was`, each whole as `now` has it (a removed one with no text), for an
+ * agent that read `was` when its session started; Lessons are never among them.
+ */
+export function chaptersSince(was: string, now: string): { heading: string; text: string }[] {
+  const after = parsePlaybookMd(now);
+  return changedChapters(now, was).map((heading) => ({ heading, text: after.chapters.find((chapter) => same(chapter.heading, heading))?.body ?? '' }));
 }

@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-12 — Every film reads its playbook where it lives
+
+- **What:** A film made from a playbook no longer holds a copy of its `PLAYBOOK.md`: its agent is given the playbook from My playbooks when its session starts, and the person's next message carries any chapter changed since. The agent can read the playbook's files and the earlier films made from it (`read_playbook`), and start a film from an earlier one's files (`start_from_film`, through History, deleting nothing). A new film's conversation opens with what the last film settled, what each film brings and what is missing here. Lessons are the person's notes and go to no agent; carrying a film back carries its files and cover, and the playbook's chapters are changed on its page.
+- **Why:** A copy in every project went stale while the film was made, and carrying it back wrote over what the person had changed on the playbook's page since.
+- **Breaking:** A project's `PLAYBOOK.md` is no longer read or carried back, so its chapters and lessons no longer reach the playbook. Until the next change to playbooks, an agent suggests a chapter's words rather than writing them.
+- **Upgrade:** Nothing is deleted. To keep what a project's `PLAYBOOK.md` holds that its playbook does not, copy it into the playbook's page.
+- **Refs:** [ADR 0053](docs/adr/0053-every-film-reads-its-playbook-where-it-lives.md), [playbook files](docs/tech/playbook-files.md), [playbooks plan](docs/tech/playbooks.md)
+
 ## 2026-12-12 — Templates are now playbooks
 
 - **What:** What the Studio called a template is a playbook (制作手册), in the app, in `oms playbook` and on disk: `~/.oms/playbooks/` with `playbook.json` and `PLAYBOOK.md`, a project's `.oms/playbook.json`, a shared playbook is a `.omp`, and openmotion.studio's catalog is at `/playbooks/index.json`. A playbook the person saves or imports has an id of its own, not its name; what its films need is a list of a kind (a voice service, an MCP server or an app), what it is and why; and `PLAYBOOK.md` has an Inputs chapter for what each film brings of its own.

@@ -9,8 +9,9 @@ each step pins with tests. When it lands this document replaces `playbook-files.
 ## Shape
 
 One idea carries the plan: **a playbook is one folder that every film reads as it is now and writes as things are
-agreed.** Today a project holds a copy of the handbook and carries it back at the end; that copy, the carry-back, the
-two-way merge (`carriedBack`) and the turn-end offer go. Everything else is an extension of code that exists:
+agreed.** A project held a copy of the handbook and carried it back at the end; slice 2 removed that copy, the
+two-way merge (`carriedBack`) and the turn-end offer ([ADR 0053](../adr/0053-every-film-reads-its-playbook-where-it-lives.md)),
+and slice 3 removes what is left of carrying back. Everything else is an extension of code that exists:
 
 | Today | Becomes |
 |---|---|
@@ -262,9 +263,9 @@ The plan's slices, in the order that keeps each one's code from being written tw
 
 | # | Slice | What lands | Decided by |
 |---|---|---|---|
-| 0 | **Scratch** | the scratch fix, for every agent | small and independent; first |
-| 1 | **The rename and the format** | `playbooks.ts`, `playbook-md.ts`, `playbook-catalog.ts`; `~/.oms/playbooks/`, `PLAYBOOK.md` with Inputs, `playbook.json` with `id`, `needs`, two versions; `.oms/playbook.json`; `.omp`; `oms playbook`; every IPC name and word in the app; built-ins rewritten; the site's `playbooks/` | everything after it writes these files: renaming last would rewrite every slice. A rename and formats only: no behaviour changes in it |
-| 2 | **The next film** | `playbookSection` from the playbook's folder (a session's snapshot and each turn's changes), no project copy, the opening notice, `read_playbook`, `start_from_film`, needs met or missing | the loop's first half |
+| 0 | **Scratch** (built) | the scratch fix, for every agent | small and independent; first |
+| 1 | **The rename and the format** (built) | `playbooks.ts`, `playbook-md.ts`, `playbook-catalog.ts`; `~/.oms/playbooks/`, `PLAYBOOK.md` with Inputs, `playbook.json` with `id`, `needs`, two versions; `.oms/playbook.json`; `.omp`; `oms playbook`; every IPC name and word in the app; built-ins rewritten; the site's `playbooks/` | everything after it writes these files: renaming last would rewrite every slice. A rename and formats only: no behaviour changes in it |
+| 2 | **The next film** (built) | `playbookSection` from the playbook's folder (a session's snapshot and each turn's changes), no project copy, the opening notice, `read_playbook`, `start_from_film`, needs met or missing | the loop's first half |
 | 3 | **Rules at the moment** | `changePlaybook` with its lock, versions by day, `add_rule` and Undo, `propose_change`, `add_lesson`; carry-back removed | the loop's second half, and the first writers that run at once |
 | 4 | **A film becomes a playbook** | `draftFor`, `inferNeeds`, `draft_playbook`, the draft panel, `savePlaybook`, several films, `takeForm`, the export offers | needs slice 3's writers |
 | 5 | **The editor and the page** | the chip and tab, `checklist` at export, the example, versions on the page, sharing without lessons | needs slice 3's versions |

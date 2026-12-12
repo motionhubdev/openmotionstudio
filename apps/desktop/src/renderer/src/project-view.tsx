@@ -67,7 +67,7 @@ import { Stage, silence, usePlayer } from './preview';
 import { Fold, Timeline } from './timeline';
 import { reason } from './reason';
 
-type ToastMessage = { text: string; error: boolean; file?: string; update?: boolean };
+type ToastMessage = { text: string; error: boolean; file?: string };
 
 /** The width of a side panel put away to its rail, in pixels. */
 const RAIL = 40;
@@ -456,29 +456,16 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     window.studio.takeBrief().then(setBrief, (e) => setToast({ text: reason(e), error: true }));
   }, []);
   const [busy, setBusy] = useState(false);
-  // When a turn ends with lessons the playbook does not have, the person is offered to carry them back, once a visit (ADR 0047).
+  // The playbook's version moves when a turn carries files back to it: read again at each turn's end.
   const turnRan = useRef(false);
-  const offered = useRef(false);
   useEffect(() => {
     if (busy) {
       turnRan.current = true;
       return;
     }
-    if (!turnRan.current || offered.current) return;
+    if (!turnRan.current) return;
     turnRan.current = false;
-    window.studio.playbookStatus().then(
-      (status) => {
-        setSeries(status);
-        if (!(status?.lessons || status?.chapters) || offered.current) return;
-        // Never over another toast (an error the turn raised): offered at a later turn's end instead.
-        setToast((open) => {
-          if (open) return open;
-          offered.current = true;
-          return { text: translate("This film has lessons the playbook “{0}” does not have yet.", false, { 0: status.playbook.name }), error: false, update: true };
-        });
-      },
-      () => undefined,
-    );
+    void readSeries();
   }, [busy]);
   const [historyRevision, setHistoryRevision] = useState(0);
   /** What the agent's last turn changed (activity.ts changeKey), lit in the outline and the timeline for a moment. */
@@ -780,10 +767,9 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     }
   }
 
-  /** The playbook this film was made from, beside its name: what it would carry back, and carrying it. */
+  /** The playbook this film was made from, beside its name, and what the film may give it. */
   function playbookChip(status: NonNullable<typeof series>) {
     const name = (chinese && status.playbook.name_zh) || status.playbook.name;
-    const pending = status.lessons > 0 || status.chapters;
     return (
       <span className="playbook-chip-wrap">
         <button
@@ -800,26 +786,14 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
           <Layers size={13} aria-hidden="true" />
           <span className="verbatim">{name}</span>
           <span className="mono">{`v${status.playbook.version}`}</span>
-          {pending && <span className="state-dot waiting" aria-label={tr("Lessons to carry back")} />}
         </button>
         {playbookMenu && (
           <span className="menu playbook-menu" role="menu" onClick={(event) => event.stopPropagation()}>
             <span className="playbook-menu-note">
-              {tr(status.playbook.origin.from === 'mine' ? "Your playbook. This film started from its files and its method." : "This film started from its files and its maker's method. Your lessons go to your copy in My playbooks.")}
+              {status.playbook.origin.from === 'mine' ? tr('Your playbook. This film started from its files, and follows it as it is now.') : tr("This film started from the files of its maker's playbook, and follows your copy in My playbooks.")}
             </span>
-            <button type="button" role="menuitem" disabled={!pending} onClick={() => void seriesAction(() => window.studio.updatePlaybook(), "Updated the playbook “{0}”")}>
-              <strong>{tr("Carry back what this film taught")}</strong>
-              <span>
-                {status.chapters
-                  ? tr("Carry this film's chapters back, as version {0}", { 0: status.playbook.version + 1 })
-                  : status.lessons
-                    ? tr("Carry this film's {0} new lessons back", { 0: status.lessons })
-                    : tr('The playbook has every lesson of this film')}
-              </span>
-            </button>
-            <button type="button" role="menuitem" onClick={() => void seriesAction(() => window.studio.updatePlaybook(true), "Updated the playbook “{0}”")}>
+            <button type="button" role="menuitem" onClick={() => void seriesAction(() => window.studio.coverPlaybook(), "Updated the playbook “{0}”")}>
               <strong>{tr("Use this film's cover for the playbook")}</strong>
-              <span>{tr("And carry back what it taught, if anything")}</span>
             </button>
             {status.playbook.origin.from !== 'mine' && (
               <button type="button" role="menuitem" onClick={() => void seriesAction(async () => { const { playbook, unmet } = await window.studio.savePlaybook(); return { ...playbook, unmet }; }, "Saved the playbook “{0}”")}>
@@ -1528,10 +1502,6 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
             toast.file ? (
               <button type="button" className="button" onClick={() => void window.studio.showExported()}>
                 {tr("Show in folder")}
-              </button>
-            ) : toast.update ? (
-              <button type="button" className="button" onClick={() => void seriesAction(() => window.studio.updatePlaybook(), "Updated the playbook “{0}”")}>
-                {tr("Update the playbook")}
               </button>
             ) : undefined
           }

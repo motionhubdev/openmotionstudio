@@ -1,23 +1,25 @@
-// Playbooks (ADR 0047, 0050): a film's starting point, with its playbook of method, rules and lessons.
+// Playbooks (ADR 0047, 0050, 0052, 0053): a film's starting point, with its method, rules and lessons.
 // A playbook is a folder: playbook.json (its id, names, version, origin, needs and history), PLAYBOOK.md (playbook-md.ts:
-// its chapters and the lessons its films left, which every agent in a project made from it is given), the playbook as it
-// was before its last change of version (PLAYBOOK.previous.md) and, for a copy of a built-in or catalog playbook, its
-// maker's text of the version it has (PLAYBOOK.maker.md), cover.jpg and files/ (the project files a film starts from).
-// Built-in playbooks ship in resources/playbooks/, read-only; My playbooks are in ~/.oms/playbooks/, the only place a
-// playbook is written. A project made from one records it in .oms/playbook.json. Carrying an episode back (with the
-// person's approval) writes its playbook's chapters, adds its new lessons and writes the files named. A built-in playbook
-// is copied into My playbooks when a film starts from it.
+// its chapters, which every agent in a film made from it reads from here, and the lessons its films left), the playbook
+// as it was before its last change of version (PLAYBOOK.previous.md) and, for a copy of a built-in or catalog playbook,
+// its maker's text of the version it has (PLAYBOOK.maker.md), cover.jpg and files/ (the project files a film starts
+// from). Built-in playbooks ship in resources/playbooks/, read-only; My playbooks are in ~/.oms/playbooks/, the only
+// place a playbook is written. A project made from one records it in .oms/playbook.json and keeps no copy of its
+// PLAYBOOK.md. Carrying a film back (with the person's approval) writes the files named. A built-in playbook is copied
+// into My playbooks when a film starts from it.
 
 import { randomUUID } from 'node:crypto';
-import { cp, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { cp, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join, normalize, posix, relative, sep } from 'node:path';
-import { FILM } from './film/film';
-import { PLAYBOOK_MD, carriedBack, changedChapters, decideLesson, playbookMdChanges, playbookMdIn, playbookMdPage, makerUpdated, writeChapter, writePlaybookMd } from './playbook-md';
+import { dirname, join, normalize, posix, relative, resolve, sep } from 'node:path';
+import { FILM, FILM_MD } from './film/film';
+import { NOTE_MAX_BYTES } from './history';
+import { PLAYBOOK_MD, changedChapters, decideLesson, playbookMdIn, playbookMdPage, makerUpdated, withoutLessons, writeChapter, writePlaybookMd } from './playbook-md';
 import { mediaImports, missingMedia } from './film/series';
 import { type PackedKind, packedFiles, tarOf, unpackedFiles } from './oms-file';
 import { COVER, STATE_DIR, createInWorkspace, originFile, projectAt, projectPlaybook, requireEmpty } from './project';
-import type { LessonDecision, Project, ProjectOrigin, Playbook, PlaybookFrom, PlaybookNeed, PlaybookOrigin, PlaybookSource, PlaybookStatus, PlaybookTexts } from '../shared/api';
+import type { LessonDecision, LibraryProject, Project, ProjectOrigin, Playbook, PlaybookFrom, PlaybookNeed, PlaybookOrigin, PlaybookSource, PlaybookStatus, PlaybookTexts } from '../shared/api';
 
 export { PLAYBOOK_MD, projectPlaybook };
 /** A media file larger than this is an episode's own footage, not the playbook's: a playbook leaves it out. */
@@ -400,8 +402,7 @@ export async function savePlaybook(
     await writePlaybook(partial, playbook);
     await mkdir(library, { recursive: true });
     await rename(partial, join(library, slug));
-    // The project now has the playbook's PLAYBOOK.md, and counts as made from it.
-    if (!(await exists(join(dir, PLAYBOOK_MD)))) await writePlaybookMd(dir, playbookMd);
+    // The project now counts as made from it, and reads its PLAYBOOK.md there.
     await markOrigin(dir, { from: 'mine', id, name, version: 1, folder: slug });
     return { playbook, left, unmet };
   } finally {
@@ -410,13 +411,13 @@ export async function savePlaybook(
 }
 
 /**
- * Makes a new project in `dir` from a playbook: its files and its playbook.
- * The folder is empty or new, or (`made`) one the Studio has just made a project in, holding only its state.
+ * Makes a new project in `dir` from a playbook: its files, and the record of the playbook it is made from, whose
+ * PLAYBOOK.md every agent reads from the playbook's folder. The folder is empty or new, or (`made`) one the Studio has just made a project in, holding only its state.
  */
 export async function newFromPlaybook(source: PlaybookSource, dir: string, library = playbookLibrary(), made = false): Promise<Playbook> {
   if (!made) await requireEmpty(dir);
   // A film's playbook is always one in My playbooks: a built-in one is copied there the first time, and every later
-  // film starts from the copy, lessons and all, so its lessons go back to it.
+  // film reads the copy, so what the person changes in it reaches every film made from it.
   if ('from' in source) {
     const { id } = source;
     const copy = (await listPlaybooks(library)).find((t) => t.origin.from === 'builtin' && t.origin.id === id);
@@ -427,8 +428,6 @@ export async function newFromPlaybook(source: PlaybookSource, dir: string, libra
   await cp(join(folder, 'files'), dir, { recursive: true, verbatimSymlinks: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') throw error;
   });
-  const playbookMd = await playbookMdIn(folder);
-  if (playbookMd !== null) await writePlaybookMd(dir, playbookMd);
   // What oms init ignores, where the playbook gives no .gitignore of its own: renders at the root, and the Studio's state.
   if (!made) await writeFile(join(dir, '.gitignore'), '/*.mp4\n/*.srt\n/*.png\n.oms/\n', { flag: 'wx' }).catch(() => undefined);
   await markOrigin(dir, { from: playbook.origin.from, id: playbook.origin.id, name: playbook.name, version: playbook.version, folder: playbook.folder });
@@ -493,23 +492,20 @@ async function materialise(playbook: Playbook, library: string, project: string)
 }
 
 /**
- * Carries an episode back to the playbook it was made from: its playbook's chapters and new lessons (playbook-md.ts
- * carriedBack), and `files` (paths in the project) as they now are, replacing the playbook's. The playbook it had is kept
- * as the previous version's. A playbook of the person's own goes up a version; a built-in or catalog one keeps its maker's
- * version and gains a line of history. A file not in the project, in a dot-folder, or over PLAYBOOK_FILE_LIMIT is refused,
- * and nothing is changed.
+ * Carries a film's `files` (paths in the project) back to the playbook it was made from, as they now are, replacing the
+ * playbook's, and with `cover` its still as the playbook's cover. Its PLAYBOOK.md is the playbook's own and is not
+ * touched. A playbook of the person's own goes up a version; a built-in or catalog one keeps its maker's version and
+ * gains a line of history. A file not in the project, in a dot-folder, or over PLAYBOOK_FILE_LIMIT is refused, and
+ * nothing is changed.
  */
 export async function updatePlaybook(dir: string, note: string, files: string[] = [], library = playbookLibrary(), cover = false): Promise<Playbook> {
-  const { origin, playbook, playbookMd, paths } = await checkUpdate(dir, note, files, library, cover);
+  const { origin, playbook, paths } = await checkUpdate(dir, note, files, library, cover);
   const name = origin.folder ?? (await materialise(playbook, library, projectName(dir)));
   const folder = join(library, name);
   for (const path of paths) {
     await mkdir(dirname(join(folder, 'files', path)), { recursive: true });
     await cp(join(dir, path), join(folder, 'files', path));
   }
-  const had = await playbookMdOf(folder);
-  await writeText(folder, PREVIOUS_MD, had);
-  if (playbookMd !== null) await writePlaybookMd(folder, carriedBack(had, playbookMd));
   const before = await readPlaybook(folder, name, 'mine');
   // The film's still becomes the cover when the person asks, or when the playbook has none: chosen, unless the maker's.
   const covering = (cover || !before.cover) && (await cp(join(dir, STATE_DIR, COVER), join(folder, COVER)).then(() => true, () => false));
@@ -530,18 +526,16 @@ export async function updatePlaybook(dir: string, note: string, files: string[] 
 }
 
 /**
- * What an update would carry, checked before anything is asked or written: the project's playbook, its playbook (null
- * where it has none), and `files` as paths in the project,
- * each a plain file in it (through no linked folder) and not over PLAYBOOK_FILE_LIMIT.
+ * What an update would carry, checked before anything is asked or written: the project's playbook, and `files` as paths
+ * in the project, each a plain file in it (through no linked folder) and not over PLAYBOOK_FILE_LIMIT.
  */
 export async function checkUpdate(dir: string, note: string, files: string[], library = playbookLibrary(), cover = false) {
   const found = await originPlaybook(dir, library);
   if (!found) throw new Error('This project was not made from a playbook: save it as one first.');
   if (!note.trim()) throw new Error('Say in a line what the episode changes in the playbook.');
   const { origin, folder, playbook } = found;
-  const playbookMd = await playbookMdIn(dir);
   const paths = [...new Set(files.map(projectPath))];
-  if (playbookMd === null && !paths.length && !cover) throw new Error(`The project has no ${PLAYBOOK_MD} and names no file to carry back.`);
+  if (!paths.length && !cover) throw new Error('Name the files to carry back.');
   const left = paths.find((path) => playbook.leave.some((leave) => path === leave || path.startsWith(`${leave}/`)));
   if (left) throw new Error(`"${left}" is in what the playbook leaves to each episode (${playbook.leave.join(', ')}).`);
   const root = await realpath(dir);
@@ -551,10 +545,10 @@ export async function checkUpdate(dir: string, note: string, files: string[], li
     if (!file?.isFile() || real !== join(root, ...path.split('/'))) throw new Error(`"${path}" is no file in the project.`);
     if (file.size > PLAYBOOK_FILE_LIMIT) throw new Error(`"${path}" is over ${PLAYBOOK_FILE_LIMIT / 1024 / 1024} MB: a playbook keeps what every episode shares, not an episode's footage.`);
   }
-  return { origin, folder, playbook, playbookMd, paths };
+  return { origin, folder, playbook, paths };
 }
 
-/** What carrying the project back would write: its playbook's new lessons and chapters, and each file new or changed. */
+/** What carrying the project back could write: each of its files new or changed against the playbook's. */
 export async function playbookChanges(dir: string, library = playbookLibrary()): Promise<PlaybookStatus | null> {
   const found = await originPlaybook(dir, library).catch(() => null);
   if (!found) return null;
@@ -570,9 +564,169 @@ export async function playbookChanges(dir: string, library = playbookLibrary()):
   const { files } = await playbookFiles(dir, playbook.leave);
   const changed: string[] = [];
   for (const file of files) if (!(await same(join(dir, file), join(folder, 'files', file)))) changed.push(file);
-  const film = await playbookMdIn(dir);
-  const { lessons, chapters } = film === null ? { lessons: 0, chapters: false } : playbookMdChanges(await playbookMdOf(folder), film);
-  return { playbook, lessons, chapters, files: changed };
+  return { playbook, files: changed };
+}
+
+/** The playbook a film was made from, as its agent reads it: in My playbooks, or only named where it is not here. */
+export type FilmPlaybook = { origin: ProjectOrigin; folder: string; playbook: Playbook; md: string } | { origin: ProjectOrigin; folder?: undefined };
+
+/** The playbook the project in `dir` was made from, read now from its folder in My playbooks; null for none. */
+export async function filmPlaybook(dir: string, library = playbookLibrary()): Promise<FilmPlaybook | null> {
+  const origin = await projectPlaybook(dir);
+  if (!origin) return null;
+  if (!origin.folder || !FOLDER.test(origin.folder)) return { origin };
+  const folder = join(library, origin.folder);
+  const playbook = await readPlaybook(folder, origin.folder, 'mine').catch(() => null);
+  if (!playbook) return { origin };
+  return { origin, folder, playbook, md: await playbookMdOf(folder) };
+}
+
+/** A film made from a playbook, as a later film's agent is told of it: numbered from the newest, 1. */
+export interface EarlierFilm {
+  n: number;
+  name: string;
+  /** When its film last changed, as YYYY-MM-DD. */
+  date: string;
+  /** What it settled: the first lines of its film.md, which its own agent wrote. */
+  settled: string;
+  dir: string;
+}
+
+/** Most characters of an earlier film's film.md an agent is told. */
+const SETTLED_CHARS = 280;
+
+/** The first lines of the film.md in `dir`, never through a symbolic link: "" where there is none. */
+async function settledIn(dir: string): Promise<string> {
+  const file = join(dir, FILM_MD);
+  if (!(await lstat(file).catch(() => null))?.isFile()) return '';
+  const text = (await readFile(file, 'utf8').catch(() => '')).slice(0, 4096);
+  const lines = text.split('\n').map((line) => line.replace(/^#+\s*|^-\s*/, '').trim()).filter(Boolean);
+  const said = lines.join(' / ');
+  return said.length > SETTLED_CHARS ? `${said.slice(0, SETTLED_CHARS - 1)}…` : said;
+}
+
+/**
+ * The films in `projects` (the library) made from the playbook in My playbooks' `folder`, but the one in `except`:
+ * the newest first, by when their film last changed.
+ */
+export async function earlierFilms(projects: LibraryProject[], folder: string, except: string): Promise<EarlierFilm[]> {
+  const when = (p: LibraryProject) => p.modified || p.lastOpened;
+  const made = projects.filter((p) => !p.missing && p.origin?.folder === folder && resolve(p.path) !== resolve(except)).sort((a, b) => when(b) - when(a));
+  return Promise.all(made.map(async (p, i) => ({ n: i + 1, name: p.name, date: new Date(when(p)).toISOString().slice(0, 10), settled: await settledIn(p.path), dir: p.path })));
+}
+
+/** Most bytes read_playbook gives of one text file. */
+export const READ_MOST = 256 * 1024;
+/** Most files read_playbook lists. */
+const LIST_MOST = 300;
+
+/** The earlier film numbered `film`, or a refusal that names the ones there are. */
+function earlierFilm(films: EarlierFilm[], film: unknown): EarlierFilm {
+  const found = films.find((each) => each.n === Number(film));
+  if (found) return found;
+  throw new Error(films.length ? `There is no earlier film ${String(film)}: they are numbered 1 to ${films.length}, the newest first.` : 'No other film in the library was made from this playbook.');
+}
+
+/** A file of `root` by its relative path, checked: in it, in no dot-folder, through no symbolic link, a plain file. */
+async function plainFileIn(root: string, path: string): Promise<{ file: string; bytes: number }> {
+  const clean = projectPath(path);
+  let at = root;
+  for (const part of clean.split('/')) {
+    at = join(at, part);
+    const found = await lstat(at).catch(() => null);
+    if (!found) throw new Error(`There is no ${clean}.`);
+    if (found.isSymbolicLink()) throw new Error(`${clean} passes through a symbolic link, which read_playbook does not follow.`);
+  }
+  const found = await stat(at);
+  if (!found.isFile()) throw new Error(`${clean} is a folder: name a file in it.`);
+  return { file: at, bytes: found.size };
+}
+
+const sizeOf = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+
+/**
+ * One text file of a playbook's folder (its PLAYBOOK.md, without the lessons, which go to no agent, or a file of its
+ * files/), or with `film` of earlier film `film`, read-only and at most READ_MOST bytes; a picture or a sound answers
+ * with its kind and size. Without `path`, what files there are. A path is relative, in no dot-folder and through no
+ * symbolic link, so nothing outside the folder or the film is reached.
+ */
+export async function readPlaybookFile(folder: string, films: EarlierFilm[], input: { film?: unknown; path?: unknown }): Promise<string> {
+  const film = input.film === undefined || input.film === null ? null : earlierFilm(films, input.film);
+  const root = film ? film.dir : folder;
+  const whose = film ? `film ${film.n} (${film.name})` : 'the playbook';
+  if (input.path === undefined || input.path === null || input.path === '') {
+    const listed = film ? (await playbookFiles(root)).files : [PLAYBOOK_MD, ...(await packedFiles(join(root, 'files')).catch(() => [] as string[])).sort().map((path) => `files/${path}`)];
+    if (film && (await lstat(join(root, FILM_MD)).catch(() => null))?.isFile()) listed.unshift(FILM_MD);
+    const lines = await Promise.all(listed.slice(0, LIST_MOST).map(async (path) => `- ${path} (${sizeOf((await stat(join(root, path)).catch(() => null))?.size ?? 0)})`));
+    return `The files of ${whose}${listed.length > LIST_MOST ? `, the first ${LIST_MOST} of ${listed.length}` : ''}:\n${lines.join('\n')}`;
+  }
+  if (typeof input.path !== 'string') throw new Error('Name the file by its path, as PLAYBOOK.md or files/film.tsx.');
+  // Checked as it would be read, so files/../PLAYBOOK.md is not files/ and its lessons stay the person's.
+  const path = projectPath(input.path.replace(/\\/g, '/'));
+  if (!film && path !== PLAYBOOK_MD && !path.startsWith('files/')) throw new Error(`The playbook holds ${PLAYBOOK_MD} and its files/: name one of them, as files/film.tsx.`);
+  const { file, bytes } = await plainFileIn(root, path);
+  const head = Buffer.alloc(Math.min(bytes, READ_MOST));
+  const handle = await open(file, 'r');
+  try {
+    await handle.read(head, 0, head.length, 0);
+  } finally {
+    await handle.close();
+  }
+  if (head.includes(0) || MEDIA.test(path)) return `${path} of ${whose} is a ${posix.extname(path).slice(1) || 'binary'} file of ${sizeOf(bytes)}: read_playbook reads text only.`;
+  const text = new TextDecoder().decode(head).replace(/\uFFFD$/, '');
+  const shown = !film && path === PLAYBOOK_MD ? withoutLessons(text) : text;
+  return `${path} of ${whose}${bytes > READ_MOST ? `, its first ${READ_MOST / 1024} KB of ${sizeOf(bytes)}` : ''}:\n\n${shown}`;
+}
+
+/** A file read_playbook names by its kind and size rather than read. */
+const MEDIA = /\.(png|jpe?g|gif|webp|avif|svg|mp4|mov|webm|mkv|mp3|wav|m4a|aac|ogg|flac|ttf|otf|woff2?|glb|gltf|blend|zip|pdf)$/i;
+
+/** What start_from_film wrote, and what it left. */
+export interface StartedFrom {
+  written: string[];
+  /** The earlier film's files the project already had, byte for byte. */
+  same: number;
+  /** That film's own footage, over PLAYBOOK_FILE_LIMIT, which it does not take. */
+  left: string[];
+  /** The motions that film has and the project lacks, which the agent takes from the hub. */
+  motions: string[];
+}
+
+/**
+ * Writes earlier film `film`'s files over the project in `dir` through `write` (which records each in History): every
+ * file a playbook would keep of it (playbookFiles), but what the playbook `leave`s to each film, its motions, which
+ * come from the hub, and its film.md, which is its own. It deletes nothing. A file the project has that is over `historyMost` and would change is refused, with
+ * nothing written, since History could not bring it back.
+ */
+export async function startFromFilm(
+  dir: string,
+  films: EarlierFilm[],
+  film: unknown,
+  write: (path: string, bytes: Buffer) => Promise<void>,
+  leave: string[] = [],
+  historyMost = NOTE_MAX_BYTES,
+): Promise<StartedFrom> {
+  const from = earlierFilm(films, film);
+  const { files, left } = await playbookFiles(from.dir, leave);
+  const motion = /^motions\/@[^/]+\/[^/]+\//;
+  const motions = [...new Set(files.filter((path) => motion.test(path)).map((path) => path.split('/').slice(1, 3).join('/')))].filter((id) => !existsSync(join(dir, 'motions', ...id.split('/'))));
+  const taken = files.filter((path) => !motion.test(path) && path !== 'motions.lock.json');
+  const changes: { path: string; bytes: Buffer }[] = [];
+  const tooLarge: string[] = [];
+  let same = 0;
+  for (const path of taken) {
+    const bytes = await readFile(join(from.dir, path));
+    const had = await lstat(join(dir, path)).catch(() => null);
+    if (had?.isFile() && had.size === bytes.length && (await readFile(join(dir, path))).equals(bytes)) {
+      same++;
+      continue;
+    }
+    if (had?.isFile() && had.size > historyMost) tooLarge.push(path);
+    changes.push({ path, bytes });
+  }
+  if (tooLarge.length) throw new Error(`Nothing was written: the project's ${tooLarge.join(', ')} ${tooLarge.length === 1 ? 'is' : 'are'} over ${historyMost / 1024 / 1024} MB, too large for History to bring back. Ask the person to move ${tooLarge.length === 1 ? 'it' : 'them'} aside first, or write what you need by hand.`);
+  for (const { path, bytes } of changes) await write(path, bytes);
+  return { written: changes.map(({ path }) => path), same, left, motions };
 }
 
 /**

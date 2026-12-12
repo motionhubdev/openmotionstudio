@@ -1,6 +1,6 @@
 # 50. A template keeps one handbook, in chapters
 
-> **Status:** Superseded by [0052](0052-templates-become-playbooks-each-with-an-id-of-its-own.md) for the names of its files and its chapters · **Date:** 2026-12-11
+> **Status:** Superseded by [0052](0052-templates-become-playbooks-each-with-an-id-of-its-own.md) for the names of its files and its chapters, and by [0053](0053-every-film-reads-its-playbook-where-it-lives.md) for a project's copy, carrying it back and what an agent is given · **Date:** 2026-12-11
 
 How a template keeps its method, the person's standing rules and what its films learned, and how a change to them is
 seen. It supersedes the two files of [0047](0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md)

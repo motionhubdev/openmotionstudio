@@ -1,10 +1,12 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { tarOf, unpackedFiles } from '../oms-file';
+import type { LibraryProject } from '../../shared/api';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-import { PLAYBOOK_FILE, builtinFolder, exampleSource, installPlaybook, listPlaybooks, readPlaybook, settlePlaybook, newFromPlaybook, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, playbookChanges, playbookFrom, playbookNeeds, playbookSlug, playbookTexts, tooNew, updateFromBuiltin, updatePlaybook, writePlaybookCover, writePlaybookChapter, decidePlaybookLesson } from '../playbooks';
+import { PLAYBOOK_FILE, builtinFolder, earlierFilms, filmPlaybook, readPlaybookFile, startFromFilm, exampleSource, installPlaybook, listPlaybooks, readPlaybook, settlePlaybook, newFromPlaybook, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, playbookChanges, playbookFrom, playbookNeeds, playbookSlug, playbookTexts, tooNew, updateFromBuiltin, updatePlaybook, writePlaybookCover, writePlaybookChapter, decidePlaybookLesson } from '../playbooks';
 
 /** The start of a JPEG: what a cover is checked for. */
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
@@ -53,15 +55,16 @@ it("saves an episode as a playbook of what every episode shares, and starts the 
   const kept = join(library, 'awesomebuilders-weekly', 'files');
   expect(await readFile(join(kept, 'parts', 'intro.tsx'), 'utf8')).toBe('intro v1');
   for (const gone of ['.oms', 'voice', 'Weekly 1.mp4', 'film.md', 'media/clip.mp4']) await expect(readFile(join(kept, gone))).rejects.toThrow();
-  // The episode gets the playbook's scaffold and counts as made from it.
-  expect(await readFile(join(episode, 'PLAYBOOK.md'), 'utf8')).toContain('## Checklist');
+  // The playbook gets its scaffold, and the episode keeps no copy of it but counts as made from it.
+  expect(await readFile(join(library, 'awesomebuilders-weekly', 'PLAYBOOK.md'), 'utf8')).toContain('## Checklist');
+  expect(existsSync(join(episode, 'PLAYBOOK.md'))).toBe(false);
   expect(await projectPlaybook(episode)).toEqual({ from: 'mine', id: playbook.id, name: 'AwesomeBuilders Weekly', version: 1, folder: 'awesomebuilders-weekly' });
   await expect(savePlaybook(episode, 'AwesomeBuilders Weekly', '', library)).rejects.toThrow('is there already');
 
   const next = join(root, 'Weekly 2');
   await newFromPlaybook({ folder: 'awesomebuilders-weekly' }, next, library);
   expect(await readFile(join(next, 'parts', 'intro.tsx'), 'utf8')).toBe('intro v1');
-  expect(await readFile(join(next, 'PLAYBOOK.md'), 'utf8')).toContain('## Checklist');
+  expect(existsSync(join(next, 'PLAYBOOK.md'))).toBe(false);
   expect(await projectPlaybook(next)).toEqual({ from: 'mine', id: playbook.id, name: 'AwesomeBuilders Weekly', version: 1, folder: 'awesomebuilders-weekly' });
   expect(await readFile(join(next, '.gitignore'), 'utf8')).toContain('.oms/');
   await expect(newFromPlaybook({ folder: 'awesomebuilders-weekly' }, next, library)).rejects.toThrow('not empty');
@@ -82,68 +85,150 @@ it('leaves the folders a series names to each episode, now and at every update',
   expect((await playbookChanges(episode, library))!.files).not.toContain('media/clips/builder.mp4');
 });
 
-it("carries an episode's lessons and chosen files back, as the playbook's next version", async () => {
+it("carries an episode's chosen files back, as the playbook's next version, and never its PLAYBOOK.md", async () => {
   await savePlaybook(episode, 'Weekly', '', library);
+  const md = await readFile(join(library, 'weekly', 'PLAYBOOK.md'), 'utf8');
   const next = join(root, 'Weekly 2');
   await newFromPlaybook({ folder: 'weekly' }, next, library);
-  await writeFile(join(next, 'PLAYBOOK.md'), '# Weekly\n\n## Checklist\n\n- Check every clip loops.\n');
-  await learn(next, '2026-12-10 — Loops', 'A clip that does not loop shows its seam.');
+  // A PLAYBOOK.md an agent wrote into the project is the project's file, and never reaches the playbook.
+  await writeFile(join(next, 'PLAYBOOK.md'), '# Weekly\n\n## Checklist\n\n- Stale.\n');
   await writeFile(join(next, 'parts', 'intro.tsx'), 'intro v2');
   await writeFile(join(next, 'parts', 'outro.tsx'), 'outro');
-  expect(await playbookChanges(next, library)).toMatchObject({ lessons: 1, chapters: true, files: ['parts/intro.tsx', 'parts/outro.tsx'] });
+  expect(await playbookChanges(next, library)).toMatchObject({ files: ['parts/intro.tsx', 'parts/outro.tsx'] });
   await expect(updatePlaybook(next, 'Loops', ['../secret.txt'], library)).rejects.toThrow('not a file in the project');
   await expect(updatePlaybook(next, 'Loops', ['.oms/agent.json'], library)).rejects.toThrow('not a file in the project');
   await expect(updatePlaybook(next, ' ', [], library)).rejects.toThrow('in a line');
-  const updated = await updatePlaybook(next, 'Loops checked; a better intro', ['parts/intro.tsx'], library);
+  await expect(updatePlaybook(next, 'Nothing', [], library)).rejects.toThrow('Name the files');
+  const updated = await updatePlaybook(next, 'A better intro', ['parts/intro.tsx'], library);
   expect(updated.version).toBe(2);
-  expect(updated.history.at(-1)).toMatchObject({ version: 2, project: 'Weekly 2', note: 'Loops checked; a better intro' });
+  expect(updated.history.at(-1)).toMatchObject({ version: 2, project: 'Weekly 2', note: 'A better intro' });
+  expect(await readFile(join(library, 'weekly', 'PLAYBOOK.md'), 'utf8')).toBe(md);
   const third = join(root, 'Weekly 3');
   await newFromPlaybook({ folder: 'weekly' }, third, library);
   expect(await readFile(join(third, 'parts', 'intro.tsx'), 'utf8')).toBe('intro v2');
-  expect(await readFile(join(third, 'PLAYBOOK.md'), 'utf8')).toMatch(/Check every clip loops[\s\S]*shows its seam/);
   // Not carried back, so not in the playbook.
   await expect(readFile(join(third, 'parts', 'outro.tsx'))).rejects.toThrow();
   expect((await listPlaybooks(library)).map((t) => [t.folder, t.version])).toEqual([['weekly', 2]]);
-  // The page compares the playbook with the one it had before version 2.
-  const texts = await playbookTexts({ folder: 'weekly' }, library);
-  expect(texts.chapters.find((c) => c.heading === 'Checklist')).toMatchObject({ text: '- Check every clip loops.', previous: expect.stringContaining('What every film is checked for') });
-  expect(texts.lessons[0]!.changed).toBe(true);
   await expect(updatePlaybook(join(root, 'library'), 'x', [], library)).rejects.toThrow('not made from a playbook');
 });
 
-it('copies a built-in playbook into My playbooks for its first film, which carries its PLAYBOOK.md back there', async () => {
+it("copies a built-in playbook into My playbooks for its first film, which carries its files back there", async () => {
   const film = join(root, 'Kinetic');
   await newFromPlaybook({ from: 'builtin', id: 'kinetic' }, film, library);
   const method = await readFile(join(builtinFolder('kinetic'), 'PLAYBOOK.md'), 'utf8');
-  await writeFile(join(film, 'PLAYBOOK.md'), method.replace('## Craft\n', '## Craft\n\nmy own method\n'));
-  await learn(film, '2026-12-10 — Short words', 'One syllable reads on a half beat.');
+  const builtFilm = await readFile(join(builtinFolder('kinetic'), 'files', 'film.tsx'), 'utf8');
+  await writeFile(join(film, 'film.tsx'), 'short words');
   expect(await projectPlaybook(film)).toEqual({ from: 'builtin', id: 'kinetic', name: 'Kinetic type', version: 1, folder: 'kinetic' });
-  expect(await playbookChanges(film, library)).toMatchObject({ playbook: { place: 'mine', origin: { from: 'builtin' } }, lessons: 1, chapters: true, files: [] });
-  const updated = await updatePlaybook(film, 'Short words', [], library);
-  // Its maker's version stays; the history says what this film taught.
+  expect(await playbookChanges(film, library)).toMatchObject({ playbook: { place: 'mine', origin: { from: 'builtin' } }, files: ['film.tsx'] });
+  const updated = await updatePlaybook(film, 'Short words', ['film.tsx'], library);
+  // Its maker's version stays; the history says what this film gave it.
   expect(updated).toMatchObject({ place: 'mine', folder: 'kinetic', version: 1, origin: { from: 'builtin', id: 'kinetic', version: 1 } });
   expect(updated.history.map((h) => h.note)).toEqual(['Copied from the built-in playbook.', 'Short words']);
-  // The film's chapters and its lesson go back; the maker's text of its version is kept to merge the next one against.
-  const copy = await readFile(join(library, 'kinetic', 'PLAYBOOK.md'), 'utf8');
-  expect(copy).toContain('my own method');
-  expect(copy).toContain('### 2026-12-10 — Short words');
+  // The maker's text of its version is kept to merge the next one against.
   expect(await readFile(join(library, 'kinetic', 'PLAYBOOK.maker.md'), 'utf8')).toBe(method);
-  expect(await readFile(join(library, 'kinetic', 'PLAYBOOK.previous.md'), 'utf8')).toBe(method);
-  expect(await projectPlaybook(film)).toEqual({ from: 'builtin', id: 'kinetic', name: 'Kinetic type', version: 1, folder: 'kinetic' });
-  // The next film starts from My playbooks' copy, lessons and all; the built-in playbook is unchanged.
+  // The next film starts from My playbooks' copy; the built-in playbook is unchanged.
   const next = join(root, 'Kinetic 2');
   await newFromPlaybook({ folder: 'kinetic' }, next, library);
-  expect(await readFile(join(next, 'PLAYBOOK.md'), 'utf8')).toContain('half beat');
-  expect(await readFile(join(builtinFolder('kinetic'), 'PLAYBOOK.md'), 'utf8')).toBe(method);
-  // A film started from the built-in playbook again starts from the copy, lessons and all, and goes back to it.
+  expect(await readFile(join(next, 'film.tsx'), 'utf8')).toBe('short words');
+  expect(await readFile(join(builtinFolder('kinetic'), 'files', 'film.tsx'), 'utf8')).toBe(builtFilm);
+  // A film started from the built-in playbook again starts from the copy, and goes back to it.
   const other = join(root, 'Kinetic 3');
   await newFromPlaybook({ from: 'builtin', id: 'kinetic' }, other, library);
   expect(await projectPlaybook(other)).toEqual({ from: 'builtin', id: 'kinetic', name: 'Kinetic type', version: 1, folder: 'kinetic' });
-  expect(await readFile(join(other, 'PLAYBOOK.md'), 'utf8')).toContain('half beat');
-  await learn(other, '2026-12-11 — Another', 'x');
-  expect((await updatePlaybook(other, 'Another', [], library)).folder).toBe('kinetic');
-  expect(await readFile(join(library, 'kinetic', 'PLAYBOOK.md'), 'utf8')).toMatch(/half beat[\s\S]*Another/);
+  expect(await readFile(join(other, 'film.tsx'), 'utf8')).toBe('short words');
+  await writeFile(join(other, 'film.tsx'), 'another');
+  expect((await updatePlaybook(other, 'Another', ['film.tsx'], library)).folder).toBe('kinetic');
   expect((await listPlaybooks(library)).map((t) => t.folder)).toEqual(['kinetic']);
+});
+
+describe("a later film's agent", () => {
+  /** A film made from `folder` as the library lists it. */
+  const listed = (path: string, folder: string, modified: number): LibraryProject => ({ path, name: path.split(/[\\/]/).pop()!, display: path, film: true, lastOpened: 0, modified, missing: false, origin: { from: 'mine' as const, id: 'x', name: 'Weekly', version: 1, folder } });
+
+  it('reads the playbook a film was made from in My playbooks, and names one that is not there', async () => {
+    expect(await filmPlaybook(episode, library)).toBeNull();
+    await savePlaybook(episode, 'Weekly', '', library);
+    const found = await filmPlaybook(episode, library);
+    expect(found).toMatchObject({ folder: join(library, 'weekly'), playbook: { name: 'Weekly' } });
+    expect(found && 'md' in found && found.md).toContain('## Checklist');
+    await rm(join(library, 'weekly'), { recursive: true });
+    expect(await filmPlaybook(episode, library)).toEqual({ origin: expect.objectContaining({ name: 'Weekly' }) });
+  });
+
+  it('lists the earlier films of a playbook, the newest first, each with what its film.md settled', async () => {
+    const old = join(root, 'Weekly 0');
+    await mkdir(old);
+    await writeFile(join(old, 'film.md'), '# Week zero\n\n- Calm, blue.\n');
+    const films = await earlierFilms([listed(old, 'weekly', 1), listed(episode, 'weekly', 3), listed(join(root, 'Other'), 'other', 5)], 'weekly', join(root, 'Weekly 2'));
+    expect(films.map((f) => [f.n, f.name])).toEqual([[1, 'Weekly 1'], [2, 'Weekly 0']]);
+    expect(films[0]!.settled).toBe("this episode's brief");
+    expect(films[1]!.settled).toBe('Week zero / Calm, blue.');
+    // The film asking is not among its own earlier films.
+    expect((await earlierFilms([listed(episode, 'weekly', 3)], 'weekly', episode))).toEqual([]);
+  });
+
+  it('reads the playbook and its earlier films, read-only, without lessons, and nothing outside them', async () => {
+    await savePlaybook(episode, 'Weekly', '', library);
+    await learn(join(library, 'weekly'), '2026-12-10 — Private', 'the person\'s note');
+    const folder = join(library, 'weekly');
+    const films = await earlierFilms([listed(episode, 'weekly', 3)], 'weekly', join(root, 'Weekly 2'));
+    expect(await readPlaybookFile(folder, films, {})).toContain('- files/parts/intro.tsx (8 B)');
+    const md = await readPlaybookFile(folder, films, { path: 'PLAYBOOK.md' });
+    expect(md).toContain('## Checklist');
+    expect(md).not.toContain("the person's note");
+    expect(await readPlaybookFile(folder, films, { path: 'files/parts/intro.tsx' })).toContain('intro v1');
+    expect(await readPlaybookFile(folder, films, { path: 'files/media/logo.svg' })).toContain('is a svg file of 6 B');
+    // A film's files, its film.md first.
+    const list = await readPlaybookFile(folder, films, { film: 1 });
+    expect(list.split('\n')[1]).toBe('- film.md (20 B)');
+    expect(await readPlaybookFile(folder, films, { film: 1, path: 'parts/intro.tsx' })).toContain('intro v1');
+    for (const path of ['../secret.txt', '/etc/passwd', '.oms/agent.json'])
+      await expect(readPlaybookFile(folder, films, { film: 1, path })).rejects.toThrow('not a file in the project');
+    for (const path of ['playbook.json', 'files/../playbook.json', 'files/../PLAYBOOK.md/'])
+      await expect(readPlaybookFile(folder, films, { path })).rejects.toThrow(/name one of them|not a file/);
+    expect(await readPlaybookFile(folder, films, { path: 'files/../PLAYBOOK.md' })).not.toContain("the person's note");
+    await expect(readPlaybookFile(folder, films, { film: 2 })).rejects.toThrow('numbered 1 to 1');
+    await writeFile(join(root, 'outside.txt'), 'SECRET');
+    try {
+      await symlink(join(root, 'outside.txt'), join(episode, 'linked.txt'));
+    } catch {
+      return; // Windows without the right to make links.
+    }
+    await expect(readPlaybookFile(folder, films, { film: 1, path: 'linked.txt' })).rejects.toThrow('symbolic link');
+  });
+
+  it("starts a film from an earlier one's files through History, deleting nothing, and refuses a change History could not undo", async () => {
+    await mkdir(join(episode, 'motions', '@acme', 'title'), { recursive: true });
+    await writeFile(join(episode, 'motions', '@acme', 'title', 'motion.json'), '{}');
+    await writeFile(join(episode, 'motions.lock.json'), '{}');
+    await mkdir(join(episode, 'media', 'clips'), { recursive: true });
+    await writeFile(join(episode, 'media', 'clips', 'week1.mp4'), 'week one only');
+    const next = join(root, 'Weekly 2');
+    await mkdir(join(next, 'parts'), { recursive: true });
+    await writeFile(join(next, 'parts', 'intro.tsx'), 'intro v1');
+    await writeFile(join(next, 'notes.txt'), 'mine');
+    await writeFile(join(next, 'film.md'), 'my brief');
+    const films = await earlierFilms([listed(episode, 'weekly', 3)], 'weekly', next);
+    const written: string[] = [];
+    const write = async (path: string, bytes: Buffer) => {
+      written.push(path);
+      await mkdir(dirname(join(next, path)), { recursive: true });
+      await writeFile(join(next, path), bytes);
+    };
+    const started = await startFromFilm(next, films, 1, write, ['media/clips']);
+    expect(started).toEqual({ written: ['film.tsx', 'media/logo.svg'], same: 1, left: ['media/clip.mp4'], motions: ['@acme/title'] });
+    expect(written).toEqual(started.written);
+    // Its own brief, its notes, its motions and what each film brings stay the project's.
+    expect(await readFile(join(next, 'film.md'), 'utf8')).toBe('my brief');
+    expect(await readFile(join(next, 'notes.txt'), 'utf8')).toBe('mine');
+    expect(existsSync(join(next, 'motions'))).toBe(false);
+    expect(existsSync(join(next, 'media', 'clips'))).toBe(false);
+    // A file too large for History to bring back is never written over, and nothing else is either.
+    await writeFile(join(next, 'film.tsx'), 'x'.repeat(64));
+    written.length = 0;
+    await expect(startFromFilm(next, films, 1, write, [], 32)).rejects.toThrow('Nothing was written');
+    expect(written).toEqual([]);
+  });
 });
 
 it('takes a project\'s playbook from outside My playbooks in, and drops one that is nowhere', async () => {
@@ -266,9 +351,9 @@ describe('a playbook file (.omp)', () => {
   it("updates a built-in playbook's copy from the Studio's, keeping its lessons", async () => {
     const film = join(root, 'Music');
     await newFromPlaybook({ from: 'builtin', id: 'music' }, film, library);
-    await learn(film, '2026-12-10 — Beat', 'on the beat');
     await writeFile(join(film, 'film.tsx'), 'changed');
     await updatePlaybook(film, 'Beat', ['film.tsx'], library);
+    await learn(join(library, 'music'), '2026-12-10 — Beat', 'on the beat');
     const updated = await updateFromBuiltin('music', library);
     expect(updated.folder).toBe('music');
     expect(await readFile(join(library, 'music', 'files', 'film.tsx'), 'utf8')).toBe(await readFile(join(builtinFolder('music'), 'files', 'film.tsx'), 'utf8'));
@@ -284,7 +369,7 @@ it("shows a playbook's PLAYBOOK.md, and writes any chapter of one in My playbook
   // A first version has nothing to compare with.
   expect(texts.chapters.map((c) => c.heading)).toEqual(['Brief', 'Inputs', 'Structure', 'Craft', 'Checklist', 'House rules']);
   expect(texts.chapters.every((c) => !('previous' in c))).toBe(true);
-  expect(texts.lessons).toEqual([{ heading: '2026-12-10 — Logos', text: 'from media/brand\nSuggested rule: Logos come from media/brand.', status: 'new', suggested: 'Logos come from media/brand.', given: true, changed: false }]);
+  expect(texts.lessons).toEqual([{ heading: '2026-12-10 — Logos', text: 'from media/brand\nSuggested rule: Logos come from media/brand.', status: 'new', suggested: 'Logos come from media/brand.', changed: false }]);
   expect(texts.files).toEqual([
     { path: 'film.tsx', bytes: 26 },
     { path: 'media/logo.svg', bytes: 6 },
@@ -294,7 +379,7 @@ it("shows a playbook's PLAYBOOK.md, and writes any chapter of one in My playbook
   const promoted = await decidePlaybookLesson({ folder: 'weekly' }, '2026-12-10 — Logos', { rule: 'Logos come from media/brand.', to: 'Checklist' }, library);
   expect(promoted.chapters.find((c) => c.heading === 'Craft')!.text).toBe('Method');
   expect(promoted.chapters.find((c) => c.heading === 'Checklist')!.text).toMatch(/- Logos come from media\/brand\.$/);
-  expect(promoted.lessons[0]).toMatchObject({ status: 'promoted', to: 'Checklist', given: false });
+  expect(promoted.lessons[0]).toMatchObject({ status: 'promoted', to: 'Checklist' });
   await expect(decidePlaybookLesson({ folder: 'weekly' }, '2026-12-10 — Logos', { dismiss: true }, library)).rejects.toThrow('promoted already');
   await expect(decidePlaybookLesson({ folder: 'weekly' }, 'x', { rule: 1 }, library)).rejects.toThrow('Promote the lesson');
   // A built-in playbook is the Studio's: its copy in My playbooks is written.
@@ -322,7 +407,7 @@ it("covers a playbook with its film's still, carries the cover in a .omp, a JPEG
   // Carried back, the film's still replaces the cover only when the person asks; a playbook of theirs never marks it chosen.
   const later = Buffer.concat([JPEG, Buffer.from('later')]);
   await writeFile(join(episode, '.oms', 'cover.jpg'), later);
-  await updatePlaybook(episode, 'Same cover', [], library);
+  await updatePlaybook(episode, 'Same cover', ['film.tsx'], library);
   expect(await readFile(join(library, 'covered', 'cover.jpg'))).toEqual(JPEG);
   expect(await updatePlaybook(episode, 'New cover', [], library, true)).not.toHaveProperty('coverChosen');
   expect(await readFile(join(library, 'covered', 'cover.jpg'))).toEqual(later);
