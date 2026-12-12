@@ -36,6 +36,10 @@ if (process.env.OMS_RENDER_GPU === '1') {
   app.commandLine.appendSwitch('enable-gpu-rasterization');
 }
 
+// Windows marks a window another app covers as hidden, and Chromium then draws none of its pages: the built-in browser
+// would stop answering the agent whenever the person looks at another app (docs/tech/built-in-browser.md).
+if (process.platform === 'win32') app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+
 app.once('gpu-info-update', () => {
   const { gpu_compositing, rasterization, webgl } = app.getGPUFeatureStatus();
   log('graphics.status', { requested: process.env.OMS_RENDER_GPU === '1', gpu_compositing, rasterization, webgl });
@@ -149,6 +153,7 @@ function detach(entry: Editor): void {
   entry.view.setVisible(false);
   if (activeEditor === entry) { activeEditor = null; mainWindow.setTitle('OpenMotionStudio'); }
   entry.host = null;
+  entry.workspace.moved();
 }
 
 /** The surface a Studio window shows: the main window's editor or Home, or a dedicated window's editor. */
@@ -209,7 +214,7 @@ function openInMain(entry: Editor): void {
   entry.host = mainWindow;
   activeEditor = entry;
   mainWindow.contentView.addChildView(entry.view);
-  entry.view.setVisible(true); fit(entry);
+  entry.view.setVisible(true); fit(entry); entry.workspace.moved();
   mainWindow.setTitle(`${entry.project.name} — OpenMotionStudio`);
   showMain(); entry.view.webContents.focus(); changed();
 }
@@ -224,7 +229,7 @@ function openSeparate(entry: Editor): void {
     title: `${entry.project.name} — OpenMotionStudio`, icon: icon(), show: false });
   entry.window = window; entry.host = window;
   window.contentView.addChildView(entry.view);
-  entry.view.setVisible(true); fit(entry);
+  entry.view.setVisible(true); fit(entry); entry.workspace.moved();
   window.on('resize', () => fit(entry));
   quietWhenLeft(window);
   window.on('close', () => {
@@ -249,6 +254,7 @@ async function editorFor(project: Project, brief: string | null = null): Promise
   let entry: Editor;
   const host: WorkspaceHost = {
     webContents: view.webContents,
+    editor: () => entry?.host ?? null,
     window: () => entry?.host ?? mainWindow,
     isDestroyed: () => view.webContents.isDestroyed(),
     isFocused: () => !!entry?.host?.isFocused(),

@@ -453,7 +453,7 @@ function credit(dir: string, file: string, entry: Credit): Promise<void> {
 }
 
 /** Whether a host is this machine or its own network, which a film's file never comes from. */
-function nearby(host: string): boolean {
+export function nearby(host: string): boolean {
   const bare = host.replace(/^\[|\]$/g, '').toLowerCase();
   if (bare === 'localhost' || bare.endsWith('.localhost') || bare.endsWith('.local')) return true;
   if (isIP(bare) === 4) {

@@ -1,6 +1,6 @@
 # The built-in browser
 
-> **Status:** Plan · **Updated:** 2026-12-11
+> **Status:** Plan — slice 1 built · **Updated:** 2026-12-11
 
 How the agent browses the web inside the Studio to gather material and record a web product for a film: a view of the
 Studio's own, driven over Electron's debugger, that the person watches and can take over, and takes recorded as clips
@@ -37,9 +37,11 @@ with the cursor kept as data for the film to draw.
   and a turn that goes beyond the sandbox after reading a page are asked on the approval card. A password or payment
   field is the person's: the agent cannot type into it and the snapshot does not show its value. Typing elsewhere asks
   nothing; submitting it does.
-- **Built in slices** (below): a throwaway probe that settles how frames are captured, then one path end to end (a
-  brief → the agent browses → a take → a film with its cursor → an MP4) on the built-in agent, then clips that stream
-  so a take can be long, then the outside agents, take-over and the rest.
+- **The view is always on screen.** Chromium draws nothing for a view out of sight and then never answers its input
+  (slice 1, below), so the browser is the top view of the project's window: over the pane's box while it shows, one
+  pixel in the corner while it does not.
+- **Built in slices** (below): a throwaway probe that settled how frames are captured; one path end to end on the
+  built-in agent (built); clips that stream so a take can be long; then the outside agents, take-over and the rest.
 
 ## What the person sees
 
@@ -51,8 +53,9 @@ with the cursor kept as data for the film to draw.
   while a browse tool runs; **Recording 0:12** with a red dot and **Stop** during a take; **You are browsing** with
   **Give back** after a take-over. **3 edits** when the agent has edited the page or its site: it opens their list, each
   with what it changed and an ×, and × takes one away and reloads the page.
-- **The page** fills the rest. While the agent acts, a ring marks where it clicks (drawn by the Studio over the view,
-  not in the page and not in a take).
+- **The page** fills the rest. While a take records, the page is laid out at the take's size, larger than the pane, so
+  the pane shows the take's own frames, scaled to fit, eight a second. Planned: a ring that marks where the agent
+  clicks (drawn by the Studio over the view, not in the page and not in a take).
 - **The agent opens it itself.** `browse_open` shows the browser if it is hidden and says so in the assistant; the
   person can go back to the picture, and the agent goes on out of sight. A take always shows it.
 - **In the assistant**, a browse tool's row says what it did (Opened stripe.com, Clicked "Pricing", Read 1 page); a
@@ -72,13 +75,14 @@ instructions.
 |---|---|---|
 | `browse_open` | `url` | Navigates and waits for the load (at most 30 s). A site not yet allowed in this session asks first (below). Answers the final address, the title and a snapshot of its controls. |
 | `browse_snapshot` | `mode?: 'controls' \| 'text'`, `query?` | `controls`: the page's accessibility tree, cut to what can be seen or reached, one line an element with a ref (`[e12] button "Start free"`), field values but never a password's or a card's. `text`: the page's readable text (its main or article, else the body), at most 12,000 characters, with links as refs. `query` keeps the lines that match. Refs live until the next navigation. |
-| `browse_act` | `ref`, `action: click \| type \| press \| hover \| scroll \| select`, `text?`, `key?` | Scrolls the element into view, finds its box and acts with trusted input events (`Input.dispatchMouseEvent`, `Input.insertText`, `Input.dispatchKeyEvent`). A covered or hidden element fails and says what covers it. A click the card guards (below) asks first. Answers what changed: a navigation, a dialog, or the snapshot's lines that differ. |
-| `browse_edit` | `target`, `op: text \| attr \| hide \| remove \| image \| html \| css`, `value?`, `name?`, `scope?: 'page' \| 'site'` | Edits the page as a rule (below), applied at once and kept while the project's session lasts. Answers the rule's id, how many elements it changed, and the snapshot's lines that differ; a target that matches nothing fails. `browse_edit({ undo: id })` takes one away and `browse_edit({ undo: 'all' })` every one on the page. |
-| `browse_shot` | `ref?`, `full?` | A JPEG at most 1280 px wide of the view, an element, or the whole page; counted as a turn's picture as `still` is, and pruned like one. |
+| `browse_act` | `ref` or `target`, `action: click \| type \| press \| hover \| scroll \| select`, `text?`, `append?`, `key?`, `by?`, `value?` | Scrolls the element into view, finds its box and acts with trusted input events (`Input.dispatchMouseEvent`, `Input.insertText`, `Input.dispatchKeyEvent`). A covered or hidden element fails and says what covers it. A click the card guards (below) asks first. Answers what changed: a navigation, a dialog, or the snapshot's lines that differ. |
+| `browse_edit` | `ref` or `target`, `op: text \| attr \| hide \| remove \| css` (`image` and `html` in slice 3), `value?`, `name?`, `scope?: 'page' \| 'site'` | Edits the page as a rule (below), applied at once and kept while the project's session lasts. Answers the rule's id, how many elements it changed, and the snapshot's lines that differ; a target that matches nothing fails. `browse_edit({ undo: id })` takes one away and `browse_edit({ undo: 'all' })` every one on the page. |
+| `browse_shot` | none | A JPEG at most 1280 px wide of the page as it shows (an element or the whole page later); counted as a turn's picture as `still` is, and pruned like one. |
 | `browse_take` | `ref` or `shot: true`, `name` | Keeps a picture on the page (by its ref: its source fetched through the view's session, so a signed-in image comes too) or a shot of the page in `media/`, with its credit in `media/credits.json`: source the page's address, author and licence unknown, "From the web: yours to clear." |
-| `browse_record` | `name`, `size`, `steps` | Plays the steps as a take (below) and answers the clip, its events file, its length, and any step that failed. |
+| `browse_record` | `name`, `width?`, `height?`, `steps` | Plays the steps as a take (below) and answers the clip, its events file, its length, and any step that failed. |
 
-`browse_record`'s steps name their element by what it is, not by a ref, because a take crosses navigations:
+In slice 1 the agent has six: `browse_take` comes with slice 3. `browse_record`'s steps name their element by what it
+is, not by a ref, because a take crosses navigations:
 `{ go: url }`, `{ click: 'button "Start free"' }` (a role and an accessible name, or `text "…"`), `{ type: target, text,
 cps? }`, `{ press: 'Enter' }`, `{ hover: target }`, `{ scroll: target | pixels, seconds? }`, `{ wait: seconds | 'text "…"' }`.
 A target is found at the moment of its step; one not found within 10 s fails the step and ends the take, which keeps
@@ -100,8 +104,8 @@ of the team instead of a customer's. The agent gets it there by editing the page
   - `html`: the element's whole HTML replaced (`DOM.setOuterHTML`) with markup the Studio cleans first: no `<script>`,
     `<iframe>`, `<object>`, `<embed>`, `<link>`, `<meta>` or `<base>`, no `on…` attributes, no `javascript:` or `data:`
     in a link or a source but a picture's;
-  - `css`: a style sheet added to the page (`webContents.insertCSS`), its `@import` and `url()`s to anything but a
-    picture in `media/` removed.
+  - `css`: a `<style>` the Studio's script adds to the page and keeps there, its `@import`, `url()` and `expression()`
+    removed (a picture in `media/` comes with `image`).
 - **A target** is a ref, a role and a name as in a take's steps, or a CSS selector (`css "…"`); a rule keeps the role
   and name or the selector, never the ref, which does not outlive the page.
 - **An edit holds.** A page made with React or Vue renders an element again and undoes a change to it, and a navigation
@@ -125,13 +129,14 @@ of the team instead of a customer's. The agent gets it there by editing the page
 
 ## Takes
 
-- **Size**: the film's (`size` defaults to the film's frame, else 1920×1080). The page is laid out at that size with
-  `Emulation.setDeviceMetricsOverride` at a device scale of 1, whatever the pane's size, and shown scaled in the pane.
-- **Frames**: `Page.startScreencast` (JPEG, quality 90, at most the take's size), each frame acknowledged and timed by
-  its compositor timestamp, encoded by the Studio's ffmpeg to H.264 at the film's rate (a frame repeated where the page
-  did not paint), without sound. Slice 0 found it the only capture that gives the take's exact size whatever the pane's
-  size and the display's scale, at about 60 frames a second, and it keeps going with the view hidden; the view is
-  created with `backgroundThrottling: false` for that.
+- **Size**: `width` and `height`, 1920×1080 by default; the agent gives the film's. The page is laid out at that size
+  with `Emulation.setDeviceMetricsOverride` at a device scale of 1, whatever the pane's size. `Emulation`'s `scale`
+  would fit the page into the pane but scales the screencast's frames with it, so the pane shows the frames instead.
+- **Frames**: `Page.startScreencast` (JPEG, quality 85, at most the take's size), each frame acknowledged; the latest
+  frame is written to the Studio's ffmpeg 30 times a second (`image2pipe`, MJPEG in, H.264 out, `+faststart`), so a page
+  that does not paint holds its picture; no sound. The take's clock stops while an approval card waits. Slice 0 found
+  the screencast the only capture that gives the take's exact size whatever the pane's size and the display's scale;
+  the view is created with `backgroundThrottling: false`.
 - **The cursor is not in the picture.** Chromium paints no cursor into its frames, and the take wants none: the runner
   moves the pointer along an eased path between targets (`mouseMoved` events, so hovers and menus open as for a
   person), types at `cps` characters a second (12 by default), and scrolls smoothly over `seconds`. Every move, click,
@@ -151,15 +156,16 @@ of the team instead of a customer's. The agent gets it there by editing the page
       { "op": "hide", "target": "region \"Cookie consent\"", "scope": "site" }
     ],
     "events": [
-      { "t": 0.40, "kind": "move", "x": 812, "y": 540 },
-      { "t": 1.10, "kind": "click", "x": 1460, "y": 96, "box": [1390, 76, 140, 40], "target": "button \"Start free\"" },
-      { "t": 2.30, "kind": "type", "box": [660, 410, 600, 48], "text": "ada@example.com" },
-      { "t": 5.00, "kind": "scroll", "from": 0, "to": 1400, "seconds": 1.2 }
+      { "t": 0.40, "kind": "move", "from": [960, 540], "to": [1460, 96], "seconds": 0.6 },
+      { "t": 1.10, "kind": "click", "at": [1460, 96], "box": [1390, 76, 140, 40], "target": "button \"Start free\"" },
+      { "t": 2.30, "kind": "type", "box": [660, 410, 600, 48], "target": "textbox \"Email\"", "text": "ada@example.com", "seconds": 1.3 },
+      { "t": 5.00, "kind": "scroll", "by": 1400, "seconds": 1.2 }
     ]
   }
   ```
 
-  `take` is the file's version. Text typed into a field the snapshot marks sensitive is not written.
+  `take` is the file's version; `go`, `press` and `edit` events, and `ended` when a take stopped before its last step,
+  complete it. A step cannot type into a secret field, so no secret is written.
 - **In the film**: the film skill gains a "Screen takes" section and an example the agent copies into the film: the clip
   as a `<Video>` layer, a cursor layer that follows the events with easing, a ripple at each click, and a camera that
   zooms to a click's box and back, all ordinary layers the person can point at and change. It lives in the skill, not
@@ -228,29 +234,31 @@ The approval card is the one already in the assistant (`Approval`, once, for the
 ## How it is built
 
 - **`main/browser.ts`**: one browser per open project, created on its first use and closed with the project's session
-  (ADR 0014): the `WebContentsView` in `persist:oms-browser` with the policies above, the debugger attached once
+  (ADR 0014): the `WebContentsView` in `persist:oms-browser` with the policies above, the top child of the project's
+  window (`index.ts` tells it when the project moves between windows), the debugger attached once
   (`1.3`) after the view's first load, since a command sent to a view that has loaded nothing never answers;
   `snapshot` (`Accessibility.getFullAXTree` with the main frame and its same-process frames, filtered to the roles a
   person acts on or reads and numbered, refs kept as `backendDOMNodeId`s; a field is secret by its element's attributes,
   `type=password` or an `autocomplete` of `cc-*`, `current-password`, `new-password` or `one-time-code`, read with
-  `DOM.describeNode`, since the accessibility tree marks none), `act` (`DOM.scrollIntoViewIfNeeded`, the element's box
-  from `DOM.getContentQuads`, which is in the viewport's coordinates where `DOM.getBoxModel`'s is not once the page has
-  scrolled; `document.elementFromPoint` at its centre to say what covers it, since `DOM.getNodeForLocation` fails below
-  the first screen; then input events), `shot` (`Page.captureScreenshot`), the site and click policy, and the view's
-  bounds and visibility.
-- **`main/browser-take.ts`**: the step runner, the pointer's paths, the frame capture to ffmpeg, the events file.
+  the Studio's script in its isolated world, since the accessibility tree marks none), `act` (the element scrolled into
+  view only when it is out of sight or cut off, its box read in the viewport's coordinates until it holds still,
+  `document.elementFromPoint` at its centre to say what covers it; then input events), `shot` (`Page.captureScreenshot`),
+  the site and click policy, the step runner and the pointer's eased paths.
+- **`main/browser-take.ts`**: the frame encoder to ffmpeg, the take's free name, and the events file.
 - **`main/browser-edits.ts`**: the rules, the cleaning of `html` and `css`, and the one script that applies them in
   the page's isolated world; the script is a fixed file of the Studio's, its rules handed to it as JSON.
-- **Tools**: the seven in `agent/tools.ts`, behind `ToolContext.browser`; `browse_take` writes through `media.ts`'s credit
-  code. Their names join `STUDIO_TOOLS` in `studio-mcp.ts`, so outside agents reach the same view and the same cards.
+- **Tools**: in `agent/tools.ts`, behind `ToolContext.browser`, which the workspace gives the built-in agent only in a
+  project open in a window; a take is checkpointed as the agent's write (`recordAround`). Slice 3: `browse_take` writes
+  through `media.ts`'s credit code, and their names join `STUDIO_TOOLS` in `studio-mcp.ts`, so outside agents reach the
+  same view and the same cards.
 - **IPC** (`StudioApi`, validated in the main process; the renderer never names a URL the view loads without the
-  person typing it): `browser.show(visible)`, `browser.place(rect)` (the renderer says where the view goes; the main
-  process clamps it to the window), `browser.go(address)`, `browser.back()`, `browser.forward()`, `browser.reload()`,
-  `browser.takeOver(on)`, `browser.clearData()`, and the event `browser.state` (address, title, loading, can go back or
-  forward, who is driving, the take's time).
+  person typing it): `browserState()`, `showBrowser(rect | null)` (the pane's box in the window, or none), `browse(command)`
+  (`{ go }` with what the person typed, `back`, `forward`, `reload`, `stop` for a take), and the events `browser:changed`
+  (address, title, loading, can go back or forward, who is driving, the take's seconds, the edits) and `browser:frame`
+  (a take's frame while it records). Slice 3: take over and Clear browser data.
 - **Renderer**: `browser-view.tsx`, the head and an empty box whose rect it reports as it moves or resizes (a
-  `ResizeObserver`); the view sits over that box in the window, as the project views do in `index.ts`. A dialog or menu
-  the Studio opens over the browser hides the view while open, since a native view draws above the page.
+  `ResizeObserver`); the view sits over that box in the window. A dialog or menu the Studio opens over the browser
+  (watched by a `MutationObserver`) sends no box while open, since a native view draws above the page.
 - **State**: nothing in `.oms/`; the partition is the app's own state in `userData`, one for the app and shared by
   every project, so a sign-in is made once and a client's sign-in is seen by every project; Clear browser data is the
   way to part them. Takes and pictures are the project's, in `media/`.
@@ -258,14 +266,14 @@ The approval card is the one already in the assistant (`Approval`, once, for the
 ## Slices
 
 0. **Probe**, done on Windows (below): the capture, the snapshot and the click, the user agent, and a five-minute clip
-   streamed against today's blob. Its scripts were thrown away. What it did not cover is checked at the start of
-   slice 1: the same capture on macOS, and what the pane shows while the page is laid out larger than it.
-1. **One path end to end, built-in agent**: the browser view and its head, `browse_open`, `browse_snapshot`,
+   streamed against today's blob. Its scripts were thrown away.
+1. **Built: one path end to end, built-in agent**: the browser view and its head, `browse_open`, `browse_snapshot`,
    `browse_act`, `browse_edit` with `text`, `attr`, `hide`, `remove` and `css` held across renders and loads,
    `browse_shot`, `browse_record`; sites, this computer, schemes and guarded clicks asked; secret fields masked and
    refused; the take's MP4, events and edits; the skill's rule on what an edit may claim; the skill's "Screen takes" with the cursor, ripple and zoom; an
    example brief ("a 20 s introduction of example.com's sign-up") driven through to an MP4 with the dev control
-   (ADR 0023). Takes are held to 30 s. The first ADR below is written with it.
+   (ADR 0023). Takes are held to 30 s. The first ADR below, 0051, was written with it. The capture on macOS is not yet
+   checked; the ring over clicks and the head's list of edits (it shows their count) move to slice 3.
 2. **Long takes**: ranges on the Studio's scheme, the capped range in headless Chrome, the core playing a clip from its
    address, five minutes a take; the second ADR below.
 3. **Every agent and the person**: the tools relayed to Claude Code, Codex and ACP agents with the same cards; Take
@@ -273,6 +281,25 @@ The approval card is the one already in the assistant (`Approval`, once, for the
    edits; Clear browser data.
 4. **Later, when a film asks for it**: tabs, cross-origin frames (`Target.setAutoAttach` with sessions), a file input
    filled from a file the person picks, a take's own sound, a web player that streams its clips.
+
+## What slice 1 found
+
+On the same machine, in the Studio itself.
+
+- **A view out of sight is not drawn, and then answers no input.** Nested inside the project's own view, hidden,
+  covered by another view, moved off the window, or in a minimised window, the view gave no screencast frame and each
+  `Input.dispatchMouseEvent` waited 5 s for a frame that never came. Slice 0's "keeps going with the view hidden" held
+  for the screencast it measured, not for input. A view directly in the window and on screen works at any size, one
+  pixel included, with the page emulated at the size it should have. `webContents.incrementCapturerCount` is gone from
+  Electron 45, and `beginFrameSubscription` did not keep a hidden view drawing.
+- **A window covered by another app** stops drawing too while Windows' native occlusion is on; the app turns it off
+  (`--disable-features=CalculateNativeWinOcclusion`). A minimised window cannot be helped: the browser says so and
+  does nothing.
+- **The pane while the page is laid out larger than it** shows the page's top left, cut off. `Emulation`'s `scale`
+  fits it, but the screencast's frames shrink with it, so the pane shows the take's frames instead.
+- **Speed**: `browse_open` of example.com answered with its snapshot in 0.2 s, typing in Wikipedia's search 0.1 s; a
+  take of five steps at 1920×1080 lasted 8 s and its frames matched what the steps did.
+- **Snapshots**: a closed combobox's options (Wikipedia's 300 languages) are left out.
 
 ## What slice 0 found
 
@@ -341,6 +368,7 @@ the web player alone, and the five-minute limit; it amends what ADR 0024 says of
 - **One partition for the app**, not one a project: a sign-in is made once.
 - **Typing asks nothing**; a submit, and Enter in a form, ask.
 - **Takes longer than 30 s**: up to five minutes, by making clips stream (slice 2).
+- **The view stays on screen**, a pixel when the pane is closed, and native occlusion is off on Windows (slice 1).
 - **The agent edits a page** by declared edits that hold across renders and loads, and runs no code of its own there.
 
 ## Open questions

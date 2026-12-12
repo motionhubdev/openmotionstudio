@@ -700,6 +700,25 @@ export interface Approval {
 /** The person's answer to an approval: this once, for the rest of the session, or not. */
 export type ApprovalAnswer = 'once' | 'session' | 'deny';
 
+/** The built-in browser as the workspace shows it (docs/tech/built-in-browser.md). */
+export interface BrowserState {
+  /** The page's address, empty before one is open. */
+  url: string;
+  title: string;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  /** Who drives it now: the person, the agent, or a take the agent records. */
+  driver: 'person' | 'agent' | 'recording';
+  /** How long the take has run, while one records. */
+  seconds?: number;
+  /** The page edits in force on the page shown, a line each. */
+  edits: string[];
+}
+
+/** What the person does from the browser's head: open an address, go back or forward, reload, or stop a take. */
+export type BrowseCommand = { go: string } | 'back' | 'forward' | 'reload' | 'stop';
+
 /** A question the agent puts to the person, ending its turn: their answer is their next message. */
 export interface Question {
   question: string;
@@ -1256,6 +1275,16 @@ export interface StudioApi {
   exportFilmFile(): Promise<{ file: string; leftOut: { path: string; bytes: number }[] } | null>;
   /** Shows the last exported file or folder in the system's file manager. */
   showExported(): Promise<void>;
+  /** How the open project's browser stands. */
+  browserState(): Promise<BrowserState>;
+  /** Shows the open project's browser over `rect` of the workspace (its CSS pixels), or hides it (null). */
+  showBrowser(rect: { x: number; y: number; width: number; height: number } | null): Promise<void>;
+  /** Drives the browser from its head: an address, back, forward, reload, or stopping a take. */
+  browse(command: BrowseCommand): Promise<void>;
+  /** Calls `listener` whenever the browser's state changes; returns the unsubscribe. */
+  onBrowserState(listener: (state: BrowserState) => void): () => void;
+  /** Calls `listener` with frames of the take being recorded, as JPEG data URLs, a few a second; returns the unsubscribe. */
+  onBrowserFrame(listener: (frame: string) => void): () => void;
 }
 
 /** Invoked channels, one per request method of StudioApi. */
@@ -1373,6 +1402,9 @@ export const CHANNELS = {
   exportRemotion: 'film:export-remotion',
   exportFilmFile: 'film:export-file',
   showExported: 'film:show-exported',
+  browserState: 'browser:state',
+  showBrowser: 'browser:show',
+  browse: 'browser:browse',
 } as const;
 
 /** Events the main process sends. */
@@ -1386,4 +1418,6 @@ export const EVENTS = {
   agent: 'agent:event',
   preferences: 'preferences:changed',
   settings: 'settings:changed',
+  browser: 'browser:changed',
+  browserFrame: 'browser:frame',
 } as const;

@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-11 — The built-in agent browses the web and records takes for the film
+
+- **What:** A Browser view in the workspace (the globe in the top bar, key B) shows a web page the built-in agent opens, reads, acts in, edits and records; the person can type an address and go back, forward or reload. The agent's six new tools open a page, read it as a list of its controls, click, type, press and scroll in it, change what it shows by declared edits (a text, an attribute, hiding, removing, a style), look at it, and record a take: steps played at a person's pace into `media/takes/<name>.mp4` (at most 30 s, never over a file) with `media/takes/<name>.json` holding the edits and every move, click and keystroke, from which the film draws the pointer. A new site, a page on this computer or its network, and a click that sends, pays or deletes are asked on the approval card; a password or card field shows no value and cannot be typed into. Sign-ins made in it are kept for every project in the app's data. The film skill gains "Screen takes". On Windows the app keeps drawing while another window covers it.
+- **Why:** A film that introduces a web product needs the product on screen, used as a person would use it, with data that may be shown; until now the agent could only find pictures and clips.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [ADR 0051](docs/adr/0051-the-agent-browses-in-a-view-of-the-studios-own.md), [the built-in browser](docs/tech/built-in-browser.md), `apps/desktop/src/main/browser.ts`
+
 ## 2026-12-11 — A picture Codex generates shows in the panel and is kept with save_media
 
 - **What:** When Codex makes a picture with its own image generation (on the person's OpenAI or ChatGPT account), the assistant panel shows it as a "Generating a picture" step with the picture and its prompt, or why it failed (the account's image limit among the reasons). The agent keeps it in the project with `save_media`, given the path Codex saved it at, into `media/` under the name it chose and never over a file; the original stays in Codex's own folder. The film skill tells every agent to generate a picture only when the person asked or agreed, at the size the film draws it, and never to copy or shrink it with a command.

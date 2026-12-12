@@ -188,6 +188,19 @@ export function summary(name: string, input: unknown): string {
       return 'Asking you';
     case 'shell':
       return `Running ${typeof i.command === 'string' ? i.command.split(/\s+/)[0] : 'a command'}`;
+    case 'browse_open':
+      return `Opening ${typeof i.url === 'string' ? i.url : 'a page'}`;
+    case 'browse_snapshot':
+      return 'Reading the page';
+    case 'browse_act':
+      if (i.action === 'press' && typeof i.key === 'string') return `Pressing ${i.key}`;
+      return ({ type: 'Typing in the page', scroll: 'Scrolling the page', hover: 'Pointing in the page', select: 'Choosing in the page' } as Record<string, string>)[String(i.action)] ?? 'Clicking in the page';
+    case 'browse_edit':
+      return 'Editing the page';
+    case 'browse_shot':
+      return 'Looking at the page';
+    case 'browse_record':
+      return `Recording the take ${typeof i.name === 'string' ? i.name : ''}`.trim();
     default:
       // A tool of one of the person's MCP servers: the server's id, then the tool's name (mcp.ts).
       return name.includes('__') ? name.replace('__', ': ') : name;

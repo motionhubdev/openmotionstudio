@@ -87,6 +87,11 @@ The shape is [`docs/tech/architecture.md`](docs/tech/architecture.md). What ever
   nothing beyond the scheme, and never gets the preload bridge
   ([ADR 0004](docs/adr/0004-a-films-code-runs-in-a-sandboxed-frame-on-its-own-scheme.md)). The renderer's network
   exceptions are posters from motionhub.dev, and template posters from openmotion.studio.
+- **A web page the agent browses is a page of the web's, not the Studio's**: it opens only in the built-in browser, a
+  view the main process owns in the `persist:oms-browser` partition with no preload, driven over its debugger; the
+  agent changes a page only by declared edits, never by code of its own, and a new site, this computer's network and a
+  click that sends, pays or deletes are asked of the person first
+  ([ADR 0051](docs/adr/0051-the-agent-browses-in-a-view-of-the-studios-own.md)).
 - **The folder is the truth.** The Studio's own state for a project is `.oms/` inside it, ignored by git; the
   app's own state (recent projects, settings) is in Electron's `userData`; bounded runtime diagnostics are in
   Electron's app log directory. Nothing else is written.

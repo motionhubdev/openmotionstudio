@@ -40,6 +40,10 @@ apps/desktop/
                        lessons back, and a .omt packed and installed
     handbook.ts        a template's HANDBOOK.md (ADR 0050): its chapters and lessons read, merged, packed and shared
     template-catalog.ts openmotion.studio's template catalog: read, cached, and a template downloaded and checked
+    browser.ts         the built-in browser (ADR 0051): a project's view in persist:oms-browser, driven over its debugger,
+                       its site and click cards, the snapshot, input, shots and takes
+    browser-edits.ts   a page's declared edits and the one script that applies them in an isolated world
+    browser-take.ts    a take's encoder (screencast frames through ffmpeg) and its media/takes/<name>.json
     assets.ts          images, fonts and sounds the person picks, copied into the project's media/ without
                        overwriting, and the list of what media/ holds
     blender-render.ts  a render in the person's Blender as a job (ADR 0042): frame by frame through their MCP for
@@ -124,6 +128,7 @@ apps/cli/
 | `providers` | The providers and the app's preferences (theme, language, first-run state) in `settings.json` (userData); each key sealed with `safeStorage` in `keys.json`, opened for a call | Put a key in a reply to the renderer, a log, an error or a project |
 | `motions` | Reading the public catalogue and taking a motion into a project, the way `@motionhub/cli get` does | Publish; a person's motion reaches the catalogue as a pull request to `motionhubdev/motionhub` |
 | renderer | Panels, selection, marks, settings | Reach the disk or network except through preload (posters from motionhub.dev, and openmotion.studio's template posters, are the exceptions) |
+| `browser` | A project's built-in browser: the web view over the pane's box (else one pixel), its navigation, the agent's browse tools and takes ([ADR 0051](../adr/0051-the-agent-browses-in-a-view-of-the-studios-own.md)) | Give a page a preload, run the agent's code in a page, or open a scheme but `http:` and `https:` |
 
 One main BrowserWindow hosts Home and switches between retained project WebContentsViews. A project's view can move
 to its own BaseWindow with Open in editor window or Ctrl/Cmd+Shift+N, preserving the same renderer and pending turn.
@@ -690,6 +695,7 @@ panels, built and planned, each a projection of the project:
 | **Preview** | The film's preview with transport and full screen; the mark tools (pick an element, drag a region) ask what should change there and attach it to the next message, flagged on the timeline. A picked element's words, type, colours and opacity can be tried on the picture (`oms:tweak`, a rule on that element inside the frame, gone at the next pick or when the mark closes) and go with the mark as exact changes (`Mark.changes`, validated against `TWEAKABLE`) for the agent to make in film.tsx. The film's size and rate open the usual sizes and rates, one chosen asked of the agent as an exact request (`specRequest`) (built) | Through the agent |
 | **Voice** | A view across the workspace: the script by scene, each line played in place and added to the message, and the voice and voicing beside it (built) | Through `voiceFilm` and the agent |
 | **Motion** | A view across the workspace: the project's motions as poster cards, each marked used when the film's code names it (`projectSource`); one opened shows its colours, its components with their previews and its MOTION.md (`motionDetail`); the whole catalogue from the start, narrowed by words and tags, a reel played on a poster pointed at; Apply to the video takes a motion and asks the agent to restyle the film with it; a hub motion the film does not use is removed with its line in the lock (`removeMotion`) (built) | Through `useMotion`, `removeMotion` and the agent |
+| **Browser** | A view across the workspace: back, forward, reload, the address the person may type, and while the agent drives it, The agent is browsing, or Recording with Stop the take; the page itself is the main process's view over the pane's box, put away under a dialog or menu, and the take's own frames shown while it records ([built-in browser](built-in-browser.md)) (built) | Through `browse` and the agent |
 | **Code** | The project's files as a tree (`projectFiles`, without dot folders or node_modules, then the managed `.oms/jobs/` walked last and folded away unless every file is asked for), each recognised as Blender source, Blender script, 3D model or clip (`fileKind` in `shared/api.ts`), a code file read-only across the stage with its syntax coloured by sugar-high (`readProjectFile`: text up to 1 MB, inside the project, through no symbolic link), opened in the person's own program (`openProjectFile`, refusing with why when no program opens it, and on Windows refusing a file the opener would run rather than open, `runsWhenOpened`) or shown in its folder (`showProjectFile`, `shell.showItemInFolder`); a model or a clip goes with the message as an `asset` reference naming its project path, which `readReferences` refuses outside the project; the outline's rows show the lines of film.tsx that write them (`filmSpans`, now in `shared/spans.ts`), and lines selected go with the message as a `code` reference (built) | Nothing: lines picked go to the agent |
 | **Timeline** | Read-only: a ruler to seek on (the moment under the pointer named with its scene), the film's scenes, each with a strip of its frames (a scene clicked seeks to its start), the marks (a drag along their lane marks a stretch), the check's issues at their moments (clicked, to the assistant) and the playhead; zoom about the pointer, a view that follows the playhead while it plays, and a chip that brings back a playhead out of view (built) | Nothing |
 | **Export** | Queue, progress, open the file | Nothing |
@@ -710,6 +716,8 @@ panels, built and planned, each a projection of the project:
 - **Where plugin code runs** (ADR 0028): a sandboxed page with only its manifest's hosts and no key, never the main
   process, for the Studio's own plugins as for any later one. The manifest and the bridge's messages are not a
   contract yet and may change in any release; [plugins](plugins.md) is how it is built.
+- **A take's files** (ADR 0051): `media/takes/<name>.mp4` and its `<name>.json` at `take: 1`, which films import; and
+  the browser's one partition, `persist:oms-browser`, which holds people's sign-ins.
 - **Where installed plugins are** (ADR 0029): `userData/plugins/<kind>/<id>/` and `removed.json`, which people's
   machines hold; and that a plugin runs only if its files match the catalogue the Studio carries.
 

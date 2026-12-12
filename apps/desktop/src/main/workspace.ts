@@ -34,6 +34,7 @@ import { HANDOVER_MS, type StudioMcp, startStudioMcp } from './agent/studio-mcp'
 import type { CallToolResult } from '@modelcontextprotocol/client';
 import { BLENDER, CODE_TOOL, blenderBinding } from './blender';
 import { type McpTool, type McpUser, mcpOutcome, mcpServers, modelTools, remember, saveLink, useMcpTool } from './mcp';
+import { BROWSE_TOOLS, Browser, type BrowseTurn } from './browser';
 import { RENDER_TOOLS, RenderJobs, STATUS_WAIT_MS, renderApproval, takeBlenderExample } from './blender-render';
 import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
@@ -98,6 +99,8 @@ const libraryFile = (): string => join(app.getPath('userData'), 'projects.json')
 /** A project can have only one writer window, including while it is being opened. */
 export type WorkspaceHost = Pick<BrowserWindow, 'webContents' | 'isDestroyed' | 'isFocused' | 'isVisible' | 'setTitle' | 'isMinimized' | 'restore' | 'focus' | 'flashFrame'> & {
   window?(): BaseWindow | null;
+  /** The window a project's view is in now, null while it is in none, where its browser is drawn (browser.ts); Home has none. */
+  editor?(): BaseWindow | null;
 };
 const projectOwners = new Map<string, WorkspaceHost>();
 
@@ -265,6 +268,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     mcpLinks: Set<string>;
     /** The project's Blender render jobs (blender-render.ts, ADR 0042): one at a time, within the turn that starts it. */
     renders: RenderJobs;
+    /** The project's browser (browser.ts), made the first time it is shown or driven, and its edits with it. */
+    browser?: Browser;
+    /** The sites the person let the agent browse for the session. */
+    browseAllowed: Set<string>;
     /** The MP4 the film was last exported to while the project is open, for a handoff (film.ts). */
     exportedFilm?: string;
     /**
@@ -529,6 +536,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     working?.abort();
     open?.session?.close();
     open?.studioMcp?.close();
+    open?.browser?.close();
     // Blender goes free with the project that held it.
     if (open) blenderBinding().release(open.project.path);
     for (const stage of stages) stage.close();
@@ -560,7 +568,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       await closeOpen(false);
       if (host.isDestroyed()) throw new Error('The window was closed.');
       await rememberProject(libraryFile(), project);
-      const state: NonNullable<typeof open> = { project, watcher: null, build: null, inputs: [], messages: null, mcpAllowed: new Set(), shellAllowed: new Set(), mcpLinks: new Set(), renders: new RenderJobs(project.path, { ffmpeg: ffmpegPath }) };
+      const state: NonNullable<typeof open> = { project, watcher: null, build: null, inputs: [], messages: null, mcpAllowed: new Set(), shellAllowed: new Set(), browseAllowed: new Set(), mcpLinks: new Set(), renders: new RenderJobs(project.path, { ffmpeg: ffmpegPath }) };
       open = state;
       host.setTitle(`${project.name} — OpenMotionStudio`);
       if (project.film) {
@@ -585,6 +593,23 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     } finally {
       opening = false;
     }
+  }
+
+  /** The open project's browser, made the first time it is asked for, over the project's own view. */
+  function browserOf(state: NonNullable<typeof open>): Browser {
+    const editor = host.editor;
+    if (!editor) throw new Error('The browser opens only in a project\'s window.');
+    state.browser ??= new Browser({
+      window: editor,
+      changed: (browsing) => {
+        if (open === state) send(EVENTS.browser, browsing);
+      },
+      frame: (frame) => {
+        if (open === state) send(EVENTS.browserFrame, frame);
+      },
+      ffmpeg: ffmpegPath,
+    });
+    return state.browser;
   }
 
   /** Asks for one folder, over the window that asked; null when the person cancels. */
@@ -1007,7 +1032,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       messages: await conversation(state),
       // save_media keeps what an MCP server linked to, so it is offered only beside their tools.
       // The render job tools only with MCP for Blender's code tool on.
-      call: caller(provider, (await skillWithProject(filmSkill(), dir)) + replyLanguage(await studioLanguage()), [...TOOLS.filter((t) => (t.name !== 'save_media' || tools.saveMedia) && (!RENDER_TOOLS.includes(t.name) || tools.render) && (t.name !== 'update_template' || tools.updateTemplate)), ...relayed]),
+      call: caller(provider, (await skillWithProject(filmSkill(), dir)) + replyLanguage(await studioLanguage()), [...TOOLS.filter((t) => (t.name !== 'save_media' || tools.saveMedia) && (!RENDER_TOOLS.includes(t.name) || tools.render) && (t.name !== 'update_template' || tools.updateTemplate) && (!BROWSE_TOOLS.includes(t.name) || tools.browser)), ...relayed]),
       tools,
       save: (messages) => saveConversation(dir, messages),
       window: contextWindow(provider),
@@ -1898,6 +1923,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const listed = provider ? await mcpServers().tools() : [];
         const relayed = provider ? modelTools(listed) : undefined;
         if (provider && beginRenders(state, listed, ask, show, controller.signal, STATUS_WAIT_MS)) tools.render = state.renders;
+        // The project's browser, made only when the agent first drives it (ADR 0051).
+        if (host.editor) {
+          const turn: BrowseTurn = { dir, ask, signal: controller.signal, allowed: state.browseAllowed, record: (run) => recordAround(dir, history, run) };
+          tools.browser = { run: (name, input) => browserOf(state).run(turn, name, input) };
+        }
         if (await projectTemplate(dir)) tools.updateTemplate = (note, files) => proposeTemplateUpdate(dir, note, files, ask);
         // Any file the film uses comes in through save_media: a link no server gave only once the person says yes.
         tools.saveMedia = async (input) => saveLink({ dir, links: state.mcpLinks, ask, emit: show }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() });
@@ -2097,6 +2127,24 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.showExported, () => {
       if (exported) shell.showItemInFolder(exported);
     });
+    handle(CHANNELS.browserState, () => {
+      const state = requireOpen();
+      return state.browser?.state() ?? { url: '', title: '', loading: false, canGoBack: false, canGoForward: false, driver: 'person', edits: [] };
+    });
+    handle(CHANNELS.showBrowser, (_event, rect: unknown) => {
+      const state = requireOpen();
+      if (rect === null) return state.browser?.show(null);
+      const r = rect as Record<string, unknown>;
+      if (!r || !['x', 'y', 'width', 'height'].every((key) => typeof r[key] === 'number' && Number.isFinite(r[key]) && (r[key] as number) >= 0 && (r[key] as number) < 20_000)) throw new Error('The browser is placed by a box of the window.');
+      browserOf(state).show({ x: r.x as number, y: r.y as number, width: r.width as number, height: r.height as number });
+    });
+    handle(CHANNELS.browse, async (_event, command: unknown) => {
+      const state = requireOpen();
+      if (command === 'back' || command === 'forward' || command === 'reload' || command === 'stop') return browserOf(state).command(command);
+      const go = (command as { go?: unknown } | null)?.go;
+      if (typeof go !== 'string') throw new Error('Give the browser an address, back, forward, reload or stop.');
+      await browserOf(state).command({ go });
+    });
   }
 
   registerHandlers();
@@ -2108,6 +2156,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     exampleDir,
     exampleOutput,
     project: () => open?.project ?? null,
+    /** The project's view moved to another window, or left its window: its browser goes with it. */
+    moved: () => open?.browser?.moved(),
     busy: () => tasks.size > 0 || !!working || !!exporting,
     /** The open project's build, and the share of a running export drawn (null while none runs): for a dev build's control. */
     state: () => ({ build: open?.build ? { ok: open.build.ok, version: open.build.version, errors: open.build.errors } : null, exporting: exporting ? exportShare : null }),
