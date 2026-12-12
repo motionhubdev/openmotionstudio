@@ -1698,7 +1698,17 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         chosen = { ...chosen, dir: copy };
       }
       const output = join(root, String(key));
-      const build = await buildFilmOnce(chosen.dir, output);
+      let build = await buildFilmOnce(chosen.dir, output);
+      // A film of the playbook that no longer builds gives way to the playbook's own files, as they are.
+      if (!build.ok && chosen.film) {
+        const own = await exampleSource(source, []);
+        await rm(output, { recursive: true, force: true });
+        const again = await buildFilmOnce(own.dir, output);
+        if (again.ok) {
+          chosen = own;
+          build = again;
+        }
+      }
       // Only the newest asking is served; the builds before it go.
       if (key === examples) {
         const before = example;

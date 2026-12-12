@@ -46,7 +46,8 @@ and the folders of the one before it go; the whole folder goes with Home's sessi
 (`example` in its `playbook.json`, a path on this computer, set by `setPlaybookExample` under the playbook's lock and
 starting no version) while it is in the library and has every media file its code names, else the newest such film;
 with none, and for a built-in or just-downloaded playbook, its own `files/`, which play without the media they lack or
-leave to each film (`missingMedia`, `leave`), and the page names what it lacks. Its Films tab sets the example.
+leave to each film (`missingMedia`, `leave`), and the page names what it lacks; a film that does not build gives way to
+the playbook's own files. Its Films tab sets the example.
 
 **My playbooks**, `~/.oms/playbooks/<folder>/` (`OMS_PLAYBOOKS_DIR`): the same, plus `origin` (`{ from: builtin |
 catalog | mine, id, version }`), `updated` and `history` in `playbook.json`; in `PLAYBOOK.md` whatever the person
@@ -202,7 +203,7 @@ comes back into focus.
 A gzipped ustar tar, packed the same way as a `.oms` (`tarOf` in `oms-file.ts`): `playbook.json` without `origin`,
 `history`, `updated`, `coverChosen` and `example`, then `PLAYBOOK.md`, then `cover.jpg`, then `files/` sorted, and never
 `versions/`; `packPlaybook` refuses a playbook with no cover. The person's House rules and lessons go only when they
-tick them (`choice.rules`, `choice.lessons`; the chapter's other text always goes). A playbook whose `files/` name
+tick them (`choice.rules`, `choice.lessons`); without them House rules keeps only its comments. A playbook whose `files/` name
 media they lack, outside what it leaves, is refused (`sharing` lists them first), unless the person fills them from
 the film its example plays, which goes into the pack only (ADR 0055). It is at most 24 MiB
 packed (`packPlaybook` names the largest files when it is over), and at most 64 MiB and 2,000 files unpacked.
@@ -220,7 +221,7 @@ and keeping an earlier copy's `SERIES.md` and `LESSONS.md` beside them, unread.
 
 - Home, My playbooks: **Import a playbook…** asks first, Cancel the default: a playbook runs code in the preview and
   export, and its `PLAYBOOK.md` directs every agent. **Share…** asks what goes (House rules, lessons, the missing media from the example's film) and saves a `.omp`.
-- `oms playbook pack <folder|name> [--out <file.omp>] [--rules] [--lessons]`, and `oms playbook import <file.omp> --yes`, which refuses
+- `oms playbook pack <folder|name> [--out <file.omp>] [--rules] [--lessons] [--fill <film folder>]`, and `oms playbook import <file.omp> --yes`, which refuses
   without `--yes` and says why.
 
 ## The catalog (`main/playbook-catalog.ts`)

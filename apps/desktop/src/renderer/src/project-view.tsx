@@ -409,7 +409,8 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   const showSide = layout.side && (!compact || compactSide);
   /** The playbook as the person last saw it on its tab, kept per film: the chip's dot says it changed since. */
   const seenKey = `oms.playbook-seen:${project.path}`;
-  const stamp = series ? `${series.playbook.version}:${series.playbook.updated}` : '';
+  // A version lasts a day (ADR 0054), so the stamp also takes today's line of history and the rules, which every change moves.
+  const stamp = series ? JSON.stringify([series.playbook.version, series.playbook.updated, series.playbook.history.at(-1)?.note ?? '', series.rules.map(({ text }) => text)]) : '';
   const [seen, setSeen] = useState(() => localStorage.getItem(seenKey));
   useEffect(() => {
     if (!stamp || seen === stamp) return;

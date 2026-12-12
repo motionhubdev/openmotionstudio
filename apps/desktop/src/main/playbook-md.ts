@@ -386,12 +386,15 @@ export const houseRules = (text: string): string[] =>
     .filter((line) => RULE_LINE.test(line))
     .map((line) => line.trim());
 
-/** A playbook without the rules in its House rules, the person's own, keeping what the chapter says besides. */
+/**
+ * A playbook without the rules in its House rules, the person's own: the chapter keeps only its comments (a scaffold's
+ * guidance), since a rule written as a number, a paragraph or a bullet's second line is as much theirs as a bullet.
+ */
 export function withoutRules(text: string): string {
   const playbookMd = parsePlaybookMd(text);
-  if (!houseRules(text).length) return text;
+  if (!chapterOf(text, HOUSE_RULES)) return text;
   const chapters = playbookMd.chapters.map((chapter) =>
-    same(chapter.heading, HOUSE_RULES) ? { ...chapter, body: chapter.body.split('\n').filter((line) => !RULE_LINE.test(line)).join('\n').trim() } : chapter,
+    same(chapter.heading, HOUSE_RULES) ? { ...chapter, body: (chapter.body.match(/<!--[\s\S]*?-->/g) ?? []).join('\n') } : chapter,
   );
   return writtenPlaybookMd({ ...playbookMd, chapters });
 }
