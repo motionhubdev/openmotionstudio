@@ -98,6 +98,35 @@ the moment is watched before it changes; the agent's own technical findings may 
   named in Craft. Code copied from someone else's repository is not yet credited as media is (its source and licence);
   that is a later step.
 
+## Another computer
+
+A playbook and its films move to another computer inside the films' own files.
+
+- **Every playbook has an id of its own**, a UUID made when it is created (saved from a film, or imported as a new one)
+  and kept in its `playbook.json` and its `.omp`. A built-in or catalog playbook keeps its origin's id. Today a
+  playbook of the person's own is named by its folder, so two computers can hold two different `weekly-news`, and every
+  import is a new template: neither a film nor a playbook can find its other half.
+- **A packed film remembers its playbook.** `.oms/playbook.json`, `{ id, name, version }` with no folder of this
+  computer's, is packed and imported, its fields checked: the one file of `.oms/` a film file carries besides the one
+  below.
+- **A film file may carry its playbook.** Packing a film made from a playbook offers *Include the playbook*
+  (`oms pack --with-playbook`); it puts the playbook's `.omp` in as it is, at `.oms/playbook.omp`, so importing it is
+  the `.omp` import with all its checks, and its bounds are the `.omp`'s own. Under it, *Include my house rules and
+  lessons* is off by default and says it is for moving to another computer of one's own, since they name the person's
+  projects and clients.
+- **Importing a film attaches it by id.** The import's confirmation says it carries a playbook, whose handbook directs
+  every agent. With no playbook of that id here, the one it carries is installed; with the same version, the film is
+  attached; with a newer one carried, the person is asked whether to update theirs; with an older one, the film is
+  attached to theirs and nothing is downgraded. A film that names a playbook this computer lacks and does not carry it
+  is imported and remembers the id, and is attached when the playbook arrives.
+- **Importing a `.omp` matches by id too**: a new id is a new playbook, a known one asks to update it or keep both.
+- Moving many films is one film file each; the playbook they all carry is installed once. Exporting several films at
+  once from the library is later. History, the conversation, reference videos and whole originals stay behind, as they
+  do for any packed film.
+
+This changes the film file ([ADR 0019](../adr/0019-a-film-travels-as-one-oms-file.md)): an earlier Studio refuses a film
+file with anything under `.oms/`, which the changelog says.
+
 ## Naming
 
 | Now | Planned |
@@ -121,7 +150,8 @@ folders are left where they are, and the changelog says what a person loses and 
 3. **The first film becomes a playbook.** The offer at export, and the agent's draft with Inputs and house rules.
 4. **The fixes:** carrying back against the film's start, sharing without lessons, and `.oms/scratch/` writable by
    the built-in agent.
-5. **The rename.**
+5. **The rename and the playbook's id.**
+6. **Another computer:** a film file that remembers its playbook and may carry it, attached by id on import.
 
 Each slice ends with an ADR where it changes a format: what a project keeps of its playbook, how earlier films are
 reached, and the names on disk.
