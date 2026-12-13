@@ -13,7 +13,7 @@ import { allowSoftwareWebGL } from './film/stage';
 import { startFilm } from './film/film';
 import { type CarriedAsk, settlePlaybook, playbookInWorkspace, playbookSource } from './playbooks';
 import { OMS_EXTENSION, filmFileQueue, filmFilesIn, takeProject } from './oms-file';
-import { createInWorkspace, duplicateProject, filmName, forgetProject, inLibrary, openProject, projectAt, projectLibrary, rememberProject, renameProject } from './project';
+import { createInWorkspace, duplicateProject, filmName, forgetProject, inLibrary, openProject, projectAt, projectLibrary, projectPlaybook, rememberProject, renameProject } from './project';
 import { askCatalogue } from './models/catalogue';
 import { providers, studioTranslator } from './providers';
 import { answerNextSave, createWorkspace, ffmpegPath, saveAgent, type WorkspaceHost } from './workspace';
@@ -353,12 +353,21 @@ async function openKnownProject(path: unknown, separate: unknown): Promise<void>
  */
 async function settleProjectPlaybook(dir: string, host: BaseWindow, imported = false): Promise<void> {
   const tr = await studioTranslator();
+  let askedAlready = false;
   const ask: CarriedAsk = async (asked) => {
-    const answer = await dialog.showMessageBox(host, asked.install
+    askedAlready = true;
+    const answer = await dialog.showMessageBox(host, asked.action === 'link'
+      ? {
+          type: 'question', title: 'OpenMotionStudio',
+          message: tr('Link this film to “{0}” on this computer?', { 0: asked.name }),
+          detail: tr('Linking lets this film’s agent receive the playbook and summaries of earlier films in this series, and read their files. Open separately to share none of these.'),
+          buttons: [tr('Open separately'), tr('Link to series')], defaultId: 0, cancelId: 0,
+        }
+      : asked.action === 'install'
       ? {
           type: 'warning', title: 'OpenMotionStudio',
           message: tr('This film carries the playbook “{0}”', { 0: asked.name }),
-          detail: tr('Install it into My playbooks only if you trust whoever sent the film: a playbook holds code the Studio runs in its preview and export, and a PLAYBOOK.md every agent of its films is given, which can direct the agent’s commands. Without it, the film opens on its own and uses the playbook once you import it.'),
+          detail: tr('Install it into My playbooks only if you trust whoever sent the film: a playbook holds code the Studio runs in its preview and export, and a PLAYBOOK.md every agent of its films is given, which can direct the agent’s commands. Installing also links this film: its agent can receive summaries and read files of other films in the series. Without it, the film opens separately.'),
           buttons: [tr('Not now'), tr('Install')], defaultId: 0, cancelId: 0,
         }
       : {
@@ -370,15 +379,17 @@ async function settleProjectPlaybook(dir: string, host: BaseWindow, imported = f
     return answer.response === 1;
   };
   try {
-    const settled = await settlePlaybook(dir, ask, undefined, app.getVersion());
-    if (!settled || ('waiting' in settled && !imported)) return;
+    const settled = await settlePlaybook(dir, ask, undefined, app.getVersion(), imported);
+    if (!settled || ('waiting' in settled && (!imported || askedAlready))) return;
     await dialog.showMessageBox(host, 'imported' in settled
       ? { type: 'info', title: 'OpenMotionStudio', message: tr('Imported the playbook “{0}” into My playbooks', { 0: settled.imported }), detail: tr('This project was made from it. A film only uses playbooks kept in My playbooks.') }
       : 'updated' in settled
         ? { type: 'info', title: 'OpenMotionStudio', message: tr('Updated the playbook “{0}”', { 0: settled.updated }) }
-        : { type: 'info', title: 'OpenMotionStudio', message: tr('The playbook “{0}” is not here', { 0: settled.waiting }), detail: tr('This film was made from a playbook that is not in My playbooks. It opens on its own, and uses the playbook once you import it; a playbook the film carries is asked about again the next time it opens. Its files are unchanged.') });
+        : { type: 'info', title: 'OpenMotionStudio', message: tr('This film is not linked to “{0}”', { 0: settled.waiting }), detail: tr('This film opens separately. You can link it when you reopen it with the playbook available.') });
   } catch (error) {
     logFailure('playbook.settle', error);
+    // Never open a picked folder with an untrusted link if detaching it failed.
+    if (imported && (await projectPlaybook(dir))?.folder) throw error;
     await dialog.showMessageBox(host, { type: 'warning', title: 'OpenMotionStudio', message: tr('Could not bring in the playbook this project was made from'), detail: error instanceof Error ? error.message : String(error) });
   }
 }
@@ -819,7 +830,7 @@ if (!primary) {
             });
             if (result.canceled || !result.filePaths[0]) return null;
             project = await takeProject(result.filePaths[0], (await workspaceSettings()).path);
-            await settleProjectPlaybook(project.path, entry?.host ?? mainWindow, result.filePaths[0].toLowerCase().endsWith(OMS_EXTENSION));
+            await settleProjectPlaybook(project.path, entry?.host ?? mainWindow, true);
           }
           openInMain(await editorFor(project, brief));
           count({ event: 'project_opened', how: channel === CHANNELS.newFromPlaybook ? 'example' : channel === CHANNELS.createProject ? 'create' : 'open' });

@@ -97,11 +97,11 @@ playbook is not here; `name` is the playbook's when the project was made from it
 - `settlePlaybook(dir, ask)` runs when a project is imported or opened from the library (`main/index.ts`, which asks
   and says what it did in a message box), and finds the project's playbook by its id
   ([ADR 0056](../adr/0056-a-film-file-carries-its-playbook-by-id.md)): a folder here holding another id is not it.
-  With none of its id here, the playbook its film file carried (`.oms/playbook.omp`) is installed on the person's yes,
-  keeping its id; with one here the film is attached, and a newer one carried updates it on their yes (an older one
-  never downgrades it). Only a playbook of the person's own is read from a film file. A built-in one is copied in. One
-  that is nowhere stays named without a folder (`waiting`, said only on a film file's import), and is attached at the
-  first opening after it arrives. The carried `.omp` goes once the film is attached, and stays while it waits.
+  A freshly imported folder's folder hint is discarded too. The film opens separately unless the person agrees to
+  share the local playbook, earlier films' summaries and access to their files with this film's agent. With no local
+  match, installing a carried playbook or taking a built-in one asks for the link too. Updating a linked playbook
+  to a newer carried copy asks separately; it is never downgraded. No link means no local folder, even if the same id
+  appears later. The carried `.omp` goes once linked, and stays while the film waits.
 - `changePlaybook(at, note, change)` is the one way a playbook in My playbooks is changed once it exists
   ([ADR 0054](../adr/0054-a-playbook-changes-at-the-moment-a-version-a-day.md)): under its lock (`withPlaybookLock`:
   `.<folder>.lock` beside the folder, made exclusively with the writer's pid and host; a live holder elsewhere is

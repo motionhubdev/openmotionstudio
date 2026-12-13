@@ -235,7 +235,9 @@ it("takes a project's playbook from outside My playbooks in, and keeps one that 
   const origin = (record: object) => writeFile(join(episode, '.oms', 'playbook.json'), JSON.stringify(record));
   // A built-in playbook the project names without a copy: copied in, and the project pointed at the copy.
   await origin({ from: 'builtin', id: 'kinetic', version: 1 });
-  expect(await settlePlaybook(episode, undefined, library)).toEqual({ imported: 'Kinetic type' });
+  expect(await settlePlaybook(episode, undefined, library)).toEqual({ waiting: 'kinetic' });
+  expect(await filmPlaybook(episode, library)).not.toHaveProperty('folder');
+  expect(await settlePlaybook(episode, async () => true, library)).toEqual({ imported: 'Kinetic type' });
   expect(await projectPlaybook(episode)).toEqual({ from: 'builtin', id: 'kinetic', name: 'Kinetic type', version: 1, folder: 'kinetic' });
   expect(await settlePlaybook(episode, undefined, library)).toBeNull();
   // One that is nowhere: still named, without a folder of this computer's, and its files kept.
@@ -872,7 +874,7 @@ describe('a film on another computer (ADR 0056)', () => {
     await expect(unpackedFiles(tarOf([['film.tsx', Buffer.from('f')], ['.oms/playbook.lock', Buffer.from('x')]]))).rejects.toThrow('outside its project');
   });
 
-  it('installs the playbook it carries on a yes, waits for it on a no, and attaches when it arrives', async () => {
+  it('installs the playbook it carries on a yes, waits on a no, and asks again before linking when it arrives', async () => {
     const file = await packed(true);
     const asked: unknown[] = [];
     const no = async (question: unknown) => (asked.push(question), false);
@@ -880,7 +882,7 @@ describe('a film on another computer (ADR 0056)', () => {
     // Its playbook.json is written back with only what is checked: no folder, no other field.
     expect(Object.keys(JSON.parse(await readFile(join(first.path, '.oms', 'playbook.json'), 'utf8'))).sort()).toEqual(['from', 'id', 'name', 'version']);
     expect(await settlePlaybook(first.path, no, other())).toEqual({ waiting: 'Weekly' });
-    expect(asked).toEqual([{ install: true, name: 'Weekly' }]);
+    expect(asked).toEqual([{ action: 'install', name: 'Weekly' }]);
     // Declined, what it carries stays, to be asked about at its next opening.
     expect(existsSync(join(first.path, '.oms', 'playbook.omp'))).toBe(true);
     const second = await importProject(file, workspace());
@@ -888,11 +890,36 @@ describe('a film on another computer (ADR 0056)', () => {
     const id = (await projectPlaybook(second.path))!.id;
     expect((await projectPlaybook(second.path))!.folder).toBe('weekly');
     expect((await readPlaybook(join(other(), 'weekly'), 'weekly', 'mine')).id).toBe(id);
-    // The first film, imported before its playbook, is attached at its next opening, asking nothing.
-    expect(await settlePlaybook(first.path, no, other())).toBeNull();
+    // Installing it through a different film does not authorize the first film to see the local series.
+    expect(await settlePlaybook(first.path, no, other())).toEqual({ waiting: 'Weekly' });
+    expect(await filmPlaybook(first.path, other())).toEqual({ origin: expect.not.objectContaining({ folder: expect.anything() }) });
+    expect(asked.at(-1)).toEqual({ action: 'link', name: 'Weekly' });
+    expect(await settlePlaybook(first.path, async () => true, other())).toBeNull();
     expect((await projectPlaybook(first.path))!.folder).toBe('weekly');
-    expect(asked).toHaveLength(1);
+    expect(asked).toHaveLength(2);
     expect(existsSync(join(first.path, '.oms', 'playbook.omp'))).toBe(false);
+  });
+
+  it('keeps a matching local series private for both an imported film file and a picked folder until consent', async () => {
+    const imported = await importProject(await packed(false), workspace());
+    const picked = join(root, 'Weekly 2'); // Its origin even names a valid local folder.
+    for (const dir of [imported.path, picked]) {
+      const decline = async () => {
+        expect(await filmPlaybook(dir, library)).not.toHaveProperty('folder');
+        return false;
+      };
+      expect(await settlePlaybook(dir, decline, library, undefined, true)).toEqual({ waiting: 'Weekly' });
+      expect(await filmPlaybook(dir, library)).not.toHaveProperty('md');
+      const record = async (): Promise<LibraryProject> => ({ ...imported, path: dir, origin: (await projectPlaybook(dir))!, modified: 1, lastOpened: 1, missing: false });
+      expect(await earlierFilms([await record()], 'weekly', episode)).toEqual([]);
+      await expect(settlePlaybook(dir, async () => { throw new Error('Dialog closed'); }, library)).rejects.toThrow('Dialog closed');
+      expect(await filmPlaybook(dir, library)).not.toHaveProperty('folder');
+      expect(await settlePlaybook(dir, decline, library)).toEqual({ waiting: 'Weekly' });
+      expect(await settlePlaybook(dir, async () => true, library)).toBeNull();
+      expect(await filmPlaybook(dir, library)).toHaveProperty('md');
+      expect(await earlierFilms([await record()], 'weekly', episode)).toHaveLength(1);
+      expect(await settlePlaybook(dir, async () => { throw new Error('Already linked'); }, library)).toBeNull();
+    }
   });
 
   it('carries only a playbook of the person\'s own, and reads only a carried file of a playbook\'s size', async () => {
@@ -928,14 +955,15 @@ describe('a film on another computer (ADR 0056)', () => {
     const asked: unknown[] = [];
     const older = await importProject(file, workspace());
     expect(await settlePlaybook(older.path, async (question) => (asked.push(question), true), other())).toBeNull();
-    expect(asked).toEqual([]);
+    expect(asked).toEqual([{ action: 'link', name: 'Weekly' }]);
+    asked.length = 0;
     expect((await projectPlaybook(older.path))!.folder).toBe('weekly');
     await writeFile(join(other(), 'weekly', 'playbook.json'), JSON.stringify({ ...json, version: 1 }));
     const at = join(library, 'weekly');
     await writeFile(join(at, 'playbook.json'), JSON.stringify({ ...JSON.parse(await readFile(join(at, 'playbook.json'), 'utf8')), version: 4 }));
     const newer = await importProject(await packed(true), workspace());
     expect(await settlePlaybook(newer.path, async (question) => (asked.push(question), true), other())).toEqual({ updated: 'Weekly' });
-    expect(asked).toEqual([{ install: false, name: 'Weekly', here: 1, incoming: 4 }]);
+    expect(asked).toEqual([{ action: 'link', name: 'Weekly' }, { action: 'update', name: 'Weekly', here: 1, incoming: 4 }]);
     expect((await readPlaybook(join(other(), 'weekly'), 'weekly', 'mine')).version).toBe(4);
   });
 });

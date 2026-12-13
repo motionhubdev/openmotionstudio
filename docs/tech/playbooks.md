@@ -246,8 +246,8 @@ scaffold with `## Inputs`, and says to fill it, as today. `template update` goes
 `{ id, name, version }`, and with `--with-playbook` `.oms/playbook.omp` as `packPlaybook` makes it. `unpackedFiles`
 accepts exactly those two paths under `.oms/` (the JSON's fields checked, the `.omp` within its own bounds) and refuses
 any other, as today. Importing: the confirmation names a carried playbook; `installPlaybook` runs first (its choice
-asked); the film is attached by id, or keeps `{ id, name, version }` without a folder until a playbook of that id is
-installed, when `settlePlaybook` attaches it at its next opening (not every such film at once: built so, ADR 0056).
+asked); the film keeps the travelling id without a folder until the person authorizes linking this film to the local
+series. The same consent is required if the playbook only becomes available at a later opening (ADR 0056).
 
 ## openmotion.studio (`openmotionstudio-web`)
 
@@ -312,7 +312,7 @@ What would be expensive to get wrong silently, per slice:
 - **5**: sharing without lessons has no `## Lessons` and never `versions/`; packing refuses a playbook that does not
   build whole.
 - **6**: a film file with any `.oms/` path but the two is refused; `playbook.json`'s extra fields are dropped; a film
-  imported before its playbook is attached when the playbook arrives; an older carried playbook never downgrades.
+  imported before its playbook is offered a link on reopening after the playbook arrives; an older carried playbook never downgrades.
 
 ## Risks
 

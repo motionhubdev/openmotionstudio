@@ -1003,7 +1003,6 @@ async function originPlaybook(dir: string, library: string): Promise<{ origin: P
   const origin = await projectPlaybook(dir);
   if (!origin) return null;
   if (origin.folder) return { origin, ...(await playbookAt({ folder: origin.folder }, library)) };
-  if (origin.from === 'builtin' && BUILTIN_IDS.includes(origin.id as never)) return { origin, ...(await playbookAt({ from: 'builtin', id: origin.id }, library)) };
   throw new Error(`The playbook this project was made from (${origin.name ?? origin.folder ?? origin.id}) is not in My playbooks.`);
 }
 
@@ -1014,19 +1013,18 @@ async function originPlaybook(dir: string, library: string): Promise<{ origin: P
 export type PlaybookSettled = { imported: string } | { updated: string } | { waiting: string } | null;
 
 /** What settlePlaybook asks the person before installing the playbook a film file carried, or updating theirs to it. */
-export type CarriedAsk = (asked: { install: true; name: string } | { install: false; name: string; here: number; incoming: number }) => Promise<boolean>;
+export type CarriedAsk = (asked: { action: 'link'; name: string } | { action: 'install'; name: string } | { action: 'update'; name: string; here: number; incoming: number }) => Promise<boolean>;
 
 /**
- * Keeps a project's playbook in My playbooks, the only place a film's playbook is read from, matched by its id (ADR
- * 0056): a folder here that holds another id does not count. With none of its id here, the playbook of the person's own
- * its film file carried (`.oms/playbook.omp`) is installed, on the person's yes; with one here, the film is attached to
- * it, and a newer one carried updates it on their yes (an older one never downgrades it). A built-in one is copied in.
- * One that is nowhere stays named without a folder, and the film is attached when it arrives, at its next opening.
- * What was carried goes once the film is attached, and stays while it waits, to be asked about again. Null when
- * nothing needed doing.
+ * A travelling id identifies a candidate, not permission to read a local series. Imported folders may also carry a
+ * foreign folder hint. Discard it before lookup: even a failed lookup or cancelled dialog leaves the film detached.
  */
-export async function settlePlaybook(dir: string, ask: CarriedAsk = async () => false, library = playbookLibrary(), studio?: string): Promise<PlaybookSettled> {
+export async function settlePlaybook(dir: string, ask: CarriedAsk = async () => false, library = playbookLibrary(), studio?: string, external = false): Promise<PlaybookSettled> {
   const origin = await projectPlaybook(dir);
+  if (external && origin?.folder) {
+    delete origin.folder;
+    await markOrigin(dir, origin);
+  }
   const carriedFile = join(dir, CARRIED_PLAYBOOK);
   const settled = async (folder?: string): Promise<void> => {
     if (origin && folder) await markOrigin(dir, { from: origin.from, id: origin.id, ...(origin.name ? { name: origin.name } : {}), version: origin.version, folder });
@@ -1038,15 +1036,16 @@ export async function settlePlaybook(dir: string, ask: CarriedAsk = async () => 
   // Only a playbook of the person's own travels in a film file: the Studio's and the catalog's come from their makers.
   const carried = origin.from === 'mine' ? await carriedIn(carriedFile) : null;
   const here = await playbookWithId(origin.id, library);
+  if (here && !(await ask({ action: 'link', name: here.name }))) return wait(dir, origin);
   if (carried) {
     const peeked = await peekPlaybook(carried, library);
     if (peeked.id !== origin.id) throw new Error(`The playbook this film file carries (${peeked.name}) is not the one the film was made from.`);
     if (!here) {
-      if (!(await ask({ install: true, name: peeked.name }))) return wait(dir, origin);
+      if (!(await ask({ action: 'install', name: peeked.name }))) return wait(dir, origin);
       await settled((await installPlaybook(carried, 'mine', library, studio)).folder);
       return { imported: peeked.name };
     }
-    if (peeked.version > here.version && (await ask({ install: false, name: here.name, here: here.version, incoming: peeked.version }))) {
+    if (peeked.version > here.version && (await ask({ action: 'update', name: here.name, here: here.version, incoming: peeked.version }))) {
       await settled((await installPlaybook(carried, 'mine', library, studio, 'update')).folder);
       return { updated: here.name };
     }
@@ -1055,6 +1054,7 @@ export async function settlePlaybook(dir: string, ask: CarriedAsk = async () => 
   if (origin.from === 'builtin' && BUILTIN_IDS.includes(origin.id as never)) {
     const copy = (await listPlaybooks(library)).find((t) => t.origin.from === 'builtin' && t.origin.id === origin.id);
     const builtin = (await playbookAt({ from: 'builtin', id: origin.id }, library)).playbook;
+    if (!(await ask({ action: 'link', name: copy?.name ?? builtin.name }))) return wait(dir, origin);
     const name = copy?.folder ?? (await materialise(builtin, library, projectName(dir)));
     await markOrigin(dir, { from: 'builtin', id: origin.id, name: builtin.name, version: origin.version, folder: name });
     await settled();

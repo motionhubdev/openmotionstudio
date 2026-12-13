@@ -108,6 +108,7 @@ export function carriedOrigin(data: Buffer): { from: 'builtin' | 'catalog' | 'mi
   } catch {
     return null;
   }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   if ((raw.from !== 'builtin' && raw.from !== 'catalog' && raw.from !== 'mine') || typeof raw.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(raw.id) || raw.id.length > 100) return null;
   const name = typeof raw.name === 'string' ? raw.name.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
   const version = Number.isInteger(raw.version) && (raw.version as number) > 0 ? (raw.version as number) : 1;
@@ -123,24 +124,31 @@ export async function packProject(dir: string, playbook?: Buffer): Promise<{ byt
   const leftOut: LeftOut[] = [];
   const paths = await packedFiles(dir, '', leftOut);
   if (!paths.includes('film.tsx')) throw new Error(`${dir} holds no film.tsx: name the project folder.`);
-  if (paths.length > MOST_FILES) throw new Error(`The project holds ${paths.length} files, more than ${MOST_FILES}.`);
-  const entries: [string, Buffer][] = [];
-  let total = 0;
-  for (const path of paths) {
-    const data = await readFile(join(dir, path));
-    total += data.length;
-    if (total > MOST_BYTES) throw new Error(`The project holds more than ${MOST_BYTES / 1024 ** 3} GB: leave its large media out of the folder.`);
-    entries.push([path, data]);
-  }
+  const carried: [string, Buffer][] = [];
   // The film's playbook goes by what another computer would accept of it; one it would refuse is left out, unless carried.
   const origin = await projectPlaybook(dir);
   const named = origin ? carriedOrigin(Buffer.from(JSON.stringify({ from: origin.from, id: origin.id, name: origin.name, version: origin.version }))) : null;
-  if (named) entries.push([CARRIED_ORIGIN, Buffer.from(`${JSON.stringify(named, null, 2)}\n`)]);
+  if (named) carried.push([CARRIED_ORIGIN, Buffer.from(`${JSON.stringify(named, null, 2)}\n`)]);
   if (playbook) {
     if (!named) throw new Error(origin ? 'This film names its playbook in a way another computer would not read, so the playbook cannot go with it.' : 'This film was made from no playbook, so it has none to carry.');
-    entries.push([CARRIED_PLAYBOOK, playbook]);
+    carried.push([CARRIED_PLAYBOOK, playbook]);
   }
-  return { bytes: tarOf(entries), files: paths.length, leftOut };
+  const files = paths.length + carried.length;
+  if (files > FILM_FILE.files) throw new Error(`The project holds ${files} files, more than ${FILM_FILE.files}.`);
+  const entries: [string, Buffer][] = [];
+  let total = carried.reduce((sum, [, data]) => sum + data.length, 0);
+  for (const path of paths) {
+    const data = await readFile(join(dir, path));
+    total += data.length;
+    if (total > FILM_FILE.most) throw new Error(`The project holds more than ${size(FILM_FILE.most)}: leave its large media out of the folder.`);
+    entries.push([path, data]);
+  }
+  entries.push(...carried);
+  const tarBytes = entries.reduce((sum, [, data]) => sum + 512 + Math.ceil(data.length / 512) * 512, 1024);
+  if (tarBytes > unpackLimit(FILM_FILE)) throw new Error(`The film file unpacks to more than ${size(FILM_FILE.most)}.`);
+  const bytes = tarOf(entries);
+  if (bytes.length > FILM_FILE.most) throw new Error(`The film file is larger than ${size(FILM_FILE.most)}.`);
+  return { bytes, files, leftOut };
 }
 
 /** A path an .oms file may hold: relative, in plain parts, nowhere the Studio keeps its state but the files its kind carries there. */
@@ -163,13 +171,14 @@ export interface PackedKind {
 /** A film file (ADR 0019). */
 export const FILM_FILE: PackedKind = { name: 'film file', extension: OMS_EXTENSION, inside: 'project', most: MOST_BYTES, files: MOST_FILES, requires: ['film.tsx'], state: [CARRIED_ORIGIN, CARRIED_PLAYBOOK] };
 
+const unpackLimit = (kind: PackedKind) => kind.most + 1024 * 1024;
 const size = (bytes: number) => (bytes >= 1024 ** 3 ? `${bytes / 1024 ** 3} GB` : `${bytes / 1024 ** 2} MB`);
 
 /** The files a packed file holds, by path, checked against its kind's bounds: its bytes are anyone's. */
 export async function unpackedFiles(bytes: Buffer, kind: PackedKind = FILM_FILE): Promise<Map<string, Buffer>> {
   let tar: Buffer;
   try {
-    tar = gunzipSync(bytes, { maxOutputLength: kind.most + 1024 * 1024 });
+    tar = gunzipSync(bytes, { maxOutputLength: unpackLimit(kind) });
   } catch (error) {
     throw new Error((error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE' ? `The ${kind.name} unpacks to more than ${size(kind.most)}.` : `This is not a ${kind.name} (${kind.extension}).`);
   }

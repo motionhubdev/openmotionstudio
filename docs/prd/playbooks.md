@@ -205,11 +205,10 @@ A playbook and its films move to another computer inside the films' own files.
   the `.omp` import with all its checks, and its bounds are the `.omp`'s own. Under it, *Include my house rules and
   lessons* is off by default and says it is for moving to another computer of one's own, since they name the person's
   projects and clients.
-- **Importing a film attaches it by id.** The import's confirmation says it carries a playbook, whose `PLAYBOOK.md` directs
-  every agent. With no playbook of that id here, the one it carries is installed; with the same version, the film is
-  attached; with a newer one carried, the person is asked whether to update theirs; with an older one, the film is
-  attached to theirs and nothing is downgraded. A film that names a playbook this computer lacks and does not carry it
-  is imported and remembers the id, and is attached when the playbook arrives.
+- **A film's id can identify a local series, not grant access to it.** Opening an imported film separately is the default.
+  Before linking it, the Studio asks whether its agent may receive the local playbook and summaries of earlier films
+  and read their files. Installing a carried playbook explains and authorizes the link too; updating a local copy is
+  a separate choice and never downgrades it. An unlinked film remembers the id, not a local folder.
 - **Importing a `.omp` matches by id too**: a new id is a new playbook, a known one asks to update it or keep both.
 - Moving many films is one film file each; the playbook they all carry is installed once. Exporting several films at
   once from the library is later. History, the conversation, reference videos and whole originals stay behind, as they
@@ -217,7 +216,7 @@ A playbook and its films move to another computer inside the films' own files.
 
 This changes the film file ([ADR 0019](../adr/0019-a-film-travels-as-one-oms-file.md), now
 [ADR 0056](../adr/0056-a-film-file-carries-its-playbook-by-id.md)): an earlier Studio refuses a film file with anything
-under `.oms/`, which the changelog says. A film imported before its playbook is attached when it is next opened.
+under `.oms/`, which the changelog says. A film imported before its playbook can be linked on a later opening, after asking.
 
 ## What a playbook needs
 

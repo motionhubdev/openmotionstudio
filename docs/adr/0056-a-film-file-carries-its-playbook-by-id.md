@@ -19,14 +19,14 @@ a new playbook with a new id).
   `.omp`, `packPlaybook`'s bytes, at `.oms/playbook.omp`, its missing media filled from the film. A film file holds no
   other path under `.oms/`, and an earlier Studio refuses one that holds these. A carried file that is not a plain file
   of a playbook file's size is refused, not skipped.
-- **A playbook is found by its id.** A film attaches to the playbook in My playbooks whose `id` is the one it names,
+- **A playbook is found by its id.** To link a film, the Studio offers the playbook in My playbooks whose `id` is the one it names,
   whatever its folder: a folder of that name holding another id is not it. Opening or importing a film settles it:
   - none of its id here, and it carries one: the person is asked, as for any playbook file, and on their yes it is
     installed keeping its id; on a no the film waits, and is asked again at its next opening;
-  - one here: the film is attached; a newer one carried (a higher `version`) asks to update it, warning as for an
+  - one here: ask before linking the film and giving its agent the local playbook, earlier films’ summaries and access to their files; a newer one carried (a higher `version`) asks to update it, warning as for an
     install, and an older one never downgrades it;
   - none here and nothing carried: the film keeps its playbook named, without a folder, and opens on its own; it is
-    attached at the first opening after a playbook of that id arrives.
+    offered a link at the first opening after a playbook of that id arrives.
   The carried `.omp` is deleted once the film is attached or the playbook installed, and kept while the film waits.
 - **A `.omp` of the person's own keeps its id.** Their ids are UUIDs; a file with any other id is a copy of a maker's
   playbook and takes a new UUID, so no file claims the Studio's or the catalog's id. Imported where no playbook has its
@@ -43,7 +43,7 @@ joined, with their rules and lessons when they choose; a person receiving someon
 
 ## What it costs
 
-- A film imported before its playbook is attached only when it is opened again, not when the playbook arrives; until
+- A film imported before its playbook can be linked only with consent when it is opened again, not when the playbook arrives; until
   then it is not among that playbook's earlier films.
 - `version` counts a person's versions on one computer: two computers changing the same playbook each count on, and
   the higher number wins the comparison whether or not it holds the other's changes. Updating keeps the replaced one
