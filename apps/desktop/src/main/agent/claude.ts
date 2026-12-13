@@ -18,7 +18,7 @@ import type { Approval, ApprovalAnswer } from '../../shared/api';
 import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
 import type { Place } from './codex';
 import { type Launch, type Opening, type OutsideSession, type TurnOutcome, AgentProblem, COMPACTED, claudeEnv, claudeSignedIn, planStatus, recovered, relayedServers, withHandoff } from './harness';
-import { protectedPaths } from './shell';
+import { protectedBesideScratch } from './shell';
 import { moment, question, summary } from './loop';
 import { NO_TOKENS, type Spent, addSpent, claudeResult, messageTokens } from '../usage';
 import { PERMISSION_PATH } from './studio-mcp';
@@ -337,10 +337,10 @@ export class ClaudeAdapter implements OutsideSession {
       this.session = undefined;
     }
     const start = async (id: string, resume: boolean) => {
-      // Its commands write none of what the Studio keeps: the same folders the built-in agent's shell protects.
-      const keep = await protectedPaths(this.dir);
       // Read by Claude Code as it starts, so written for each start: a change restarts it (startedWith).
       const skillFile = await writeClaudeSkill(this.dir, skill);
+      // Its commands write none of what the Studio keeps but scratch, as the built-in agent's shell.
+      const keep = await protectedBesideScratch(this.dir);
       const session = new ClaudeSession(this.launch, this.dir, claudeArgs(skillFile, opening.studioUrl, { id, resume }, opening.settings, relayed, keep));
       this.session = session;
       this.startedWith = startedWith;
@@ -579,7 +579,7 @@ export function claudeApproval(
     const path = typeof input[field] === 'string' ? (input[field] as string) : '';
     const where = path ? place(path) : 'outside';
     if (where === 'project') return { answer: allow };
-    if (where === 'protected') return { answer: deny(`${path} is kept by the Studio (.oms/, .git/, node_modules/ or a motion from motionhub) and may not be changed.`) };
+    if (where === 'protected') return { answer: deny(`${path} is kept by the Studio (.oms/ but .oms/scratch/, .git/, node_modules/ or a motion from motionhub) or reached through a symbolic link, and may not be changed.`) };
     return { ask: { title: 'Claude Code asks to change a file outside the project', detail: path || JSON.stringify(input).slice(0, 600), choices: ['once', 'deny'] }, answer: once };
   }
   if (name === 'Bash') {

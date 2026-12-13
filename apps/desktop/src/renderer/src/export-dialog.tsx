@@ -1,8 +1,8 @@
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { Check, Download, RefreshCw, X } from 'lucide-react';
-import type { FilmReview } from '../../shared/api';
+import type { ChecklistItem, FilmReview } from '../../shared/api';
 import { EXPORT_PRESETS } from '../../shared/export-presets';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Dialog } from './dialog';
 /** Where the dialog keeps the preset last exported with. */
 const PRESET_KEY = 'oms.exportPreset';
@@ -32,6 +32,18 @@ export function ExportDialog({
     const kept = localStorage.getItem(PRESET_KEY);
     return EXPORT_PRESETS.some((p) => p.id === kept) ? kept! : 'original';
   });
+  // The playbook's Checklist, each item with the agent's last check: the person ticks it; the export never waits on it.
+  const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
+  const [ticked, setTicked] = useState<Set<number>>(new Set());
+  useEffect(() => {
+    window.studio.filmChecklist().then(
+      (items) => {
+        setChecklist(items);
+        setTicked(new Set(items.flatMap((item, index) => (item.ok ? [index] : []))));
+      },
+      (e: unknown) => console.error('Reading the playbook’s checklist failed:', e),
+    );
+  }, []);
   const blocked = !review || stale || review.issues.some((i) => i.severity === 'error');
   // What the MP4's sound track holds: the export mixes the voiced lines with the <Sound>s (film/capture.ts).
   const sounds = review?.film?.sounds.length ?? 0;
@@ -118,6 +130,37 @@ export function ExportDialog({
             </p>
           </div>
         )
+      )}
+      {checklist.length > 0 && (
+        <div className="export-checklist">
+          <strong>{tr("The playbook's checklist")}</strong>
+          {checklist.map((item, index) => (
+            <label key={index}>
+              <input
+                type="checkbox"
+                checked={ticked.has(index)}
+                onChange={(event) =>
+                  setTicked((was) => {
+                    const next = new Set(was);
+                    if (event.target.checked) next.add(index);
+                    else next.delete(index);
+                    return next;
+                  })
+                }
+              />
+              <span>
+                <span className="verbatim">{item.item}</span>
+                {item.ok !== undefined && (
+                  <span className="note">
+                    {' · '}
+                    {item.ok ? tr("the agent found it met") : tr("the agent found it not met")}
+                    {item.note ? <span className="verbatim">{`: ${item.note}`}</span> : null}
+                  </span>
+                )}
+              </span>
+            </label>
+          ))}
+        </div>
       )}
       <div className="dialog-actions">
         <button className="button" onClick={onClose}>

@@ -24,6 +24,7 @@ import { loadPlugins, requireVoice, transcribers, voicePlugin, voicePlugins } fr
 import type { VoiceKind, VoicedFilm } from '../desktop/src/shared/api';
 import { removeBuilt, servePlayer, watchProject, writePlayer } from './web';
 import { OMS_EXTENSION, packProject } from '../desktop/src/main/oms-file';
+import { carriedPlaybook } from '../desktop/src/main/playbooks';
 
 // Motions come from motionhub when a film asks for one, taken into the project as the Studio and @motionhub/cli take them.
 export { motionWords, searchMotions, useMotion } from '../desktop/src/main/motions';
@@ -77,10 +78,11 @@ async function opener(dir: string, scratch: string) {
 /** How many Chromes draw a render at once: one a core, as memory allows (about 1.5 GB each, as VisoTalk measured), at most 8. */
 export { renderStages } from '../desktop/src/main/film/capture';
 export { confirmReminder } from '../desktop/src/main/film/reminders';
-import { builtinTemplatesAt } from '../desktop/src/main/templates';
-// The built-in templates, as oms's package carries them (build-cli.mjs).
-builtinTemplatesAt(join(__dirname, 'resources', 'templates'));
-export { OMT_MOST, builtinFolder, builtinTemplates, installTemplate, listTemplates, namedSource, newFromTemplate, packTemplate, saveTemplate, templateChanges, templateLibrary, updateTemplate } from '../desktop/src/main/templates';
+import { builtinPlaybooksAt } from '../desktop/src/main/playbooks';
+// The built-in playbooks, as oms's package carries them (build-cli.mjs).
+builtinPlaybooksAt(join(__dirname, 'resources', 'playbooks'));
+export { ruleBullet } from '../desktop/src/main/playbook-md';
+export { OMP_MOST, addPlaybookRule, peekPlaybook, builtinFolder, builtinPlaybooks, filmPlaybook, inferNeeds, installPlaybook, listPlaybooks, namedSource, newFromPlaybook, packPlaybook, savePlaybook, playbookLibrary } from '../desktop/src/main/playbooks';
 
 /** The film's review: build errors, its scenes and layers, a draw of its start, each scene's middle and its end, and its sounds. */
 export async function check(dir: string, scratch: string): Promise<FilmReview> {
@@ -151,10 +153,13 @@ async function filmOf(open: () => Promise<{ film: import('../desktop/src/shared/
 }
 
 /** The film as a web player in the new folder `out` (web.ts): plays in a browser without a render. */
-/** The project in `dir` packed into the film file `out` (ADR 0019), written whole, then moved into place. */
-export async function pack(dir: string, out: string): Promise<{ files: number; bytes: number; leftOut: { path: string; bytes: number }[] }> {
+/**
+ * The project in `dir` packed into the film file `out` (ADR 0019), written whole, then moved into place; with `carry`,
+ * the playbook it was made from goes in too (ADR 0056), its House rules and lessons only as `carry` takes them.
+ */
+export async function pack(dir: string, out: string, carry?: { rules: boolean; lessons: boolean }): Promise<{ files: number; bytes: number; leftOut: { path: string; bytes: number }[] }> {
   if (!out.toLowerCase().endsWith(OMS_EXTENSION)) throw new Error(`Name a film file ending in ${OMS_EXTENSION}.`);
-  const { bytes, files, leftOut } = await packProject(dir);
+  const { bytes, files, leftOut } = await packProject(dir, carry ? await carriedPlaybook(dir, carry) : undefined);
   const partial = `${out}.partial`;
   await writeFile(partial, bytes);
   await rename(partial, out);
@@ -306,7 +311,7 @@ export async function still(dir: string, scratch: string, seconds: number): Prom
 
 /**
  * Takes the project's cover, `.oms/cover.jpg`, unless it has one: the first scene's frame 60 % through it, as the Studio
- * takes it (capture.ts), made a JPEG 1280 px on its long side by the person's ffmpeg. A template carries its cover.
+ * takes it (capture.ts), made a JPEG 1280 px on its long side by the person's ffmpeg. A playbook carries its cover.
  */
 export async function keepCover(dir: string, scratch: string): Promise<void> {
   const file = join(dir, '.oms', 'cover.jpg');

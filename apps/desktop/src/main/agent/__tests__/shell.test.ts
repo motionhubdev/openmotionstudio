@@ -1,9 +1,10 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApprovalAnswer } from '../../../shared/api';
 import { ProjectHistory, recordAround } from '../../history';
+import { SCRATCH_DIR, STATE_ENTRIES } from '../../project';
 import {
   Capped,
   type Sandbox,
@@ -18,6 +19,8 @@ import {
   sessionKey,
   shellEnv,
   bwrapArgs,
+  protectedBesideScratch,
+  scratchFolder,
   seatbeltProfile,
 } from '../shell';
 import { createServer } from 'node:net';
@@ -315,6 +318,15 @@ describe.skipIf(!sandbox)(`the sandbox (${sandbox?.kind ?? 'none on this machine
     }
   });
 
+  it('writes the agents\' working files in .oms/scratch/ without asking, and still nothing else of .oms/', async () => {
+    const outcome = await runShell({ command: 'echo probe > .oms/scratch/probe.txt' }, dir, host);
+    expect(outcome.ok).toBe(true);
+    expect(await readFile(join(dir, '.oms', 'scratch', 'probe.txt'), 'utf8')).toBe('probe\n');
+    expect(host.ask).not.toHaveBeenCalled();
+    expect((await runShell({ command: 'echo x > .oms/session.json' }, dir, host)).ok).toBe(false);
+    await expect(readFile(join(dir, '.oms', 'session.json'))).rejects.toThrow();
+  });
+
   it('hides what it must never read', async () => {
     await writeFile(join(outside, 'secret'), 'hidden');
     const outcome = await runShell({ command: `cat '${join(outside, 'secret')}'` }, dir, host);
@@ -351,12 +363,12 @@ describe.skipIf(!sandbox)(`the sandbox (${sandbox?.kind ?? 'none on this machine
 it('keeps a command off the network, this computer\'s own programs included, unless the person allows it on a card that says so', async () => {
   // Seatbelt's network* covers loopback; bubblewrap's --unshare-all gives the command a network of its own, with its
   // own loopback, unless --share-net is passed.
-  expect(seatbeltProfile('/p', '/t', [], [], false)).toContain('(deny network*)');
-  expect(seatbeltProfile('/p', '/t', [], [], true)).not.toContain('network');
-  const args = await bwrapArgs('/p', '/t', [], [], false, '/p');
+  expect(seatbeltProfile('/p', '/t', [], [], [], false)).toContain('(deny network*)');
+  expect(seatbeltProfile('/p', '/t', [], [], [], true)).not.toContain('network');
+  const args = await bwrapArgs('/p', '/t', [], [], [], false, '/p');
   expect(args).toContain('--unshare-all');
   expect(args).not.toContain('--share-net');
-  expect(await bwrapArgs('/p', '/t', [], [], true, '/p')).toContain('--share-net');
+  expect(await bwrapArgs('/p', '/t', [], [], [], true, '/p')).toContain('--share-net');
   expect(decide(request('python3 send.py'), BWRAP)).toEqual({ run: 'sandboxed', network: false });
   for (const decision of [decide(request('python3 send.py', 'network'), BWRAP), decide(request('python3 send.py', 'everything'), BWRAP), decide(request('python3 send.py'), null, 'darwin')])
     expect(decision.ask?.reason).toContain('programs on this computer, such as Blender, which runs any Python sent to it');
@@ -376,4 +388,80 @@ it('says on the card what allowing it for the session allows, in English and Chi
       }
     }
   }
+});
+
+describe("the agents' scratch folder, .oms/scratch/", () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'oms-scratch-test-'));
+    await mkdir(join(dir, '.oms', 'history'), { recursive: true });
+    await writeFile(join(dir, '.oms', 'session.json'), '{}');
+  });
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+
+  it('is written again after the rest of .oms/ is kept, in both sandboxes, since a later rule or mount wins', async () => {
+    const profile = seatbeltProfile('/p', '/t', ['/p/.oms'], ['/p/.oms/scratch'], [], false);
+    expect(profile.indexOf('(allow file-write* (subpath "/p/.oms/scratch"))')).toBeGreaterThan(profile.indexOf('(deny file-write* (subpath "/p/.oms"))'));
+    await mkdir(join(dir, '.oms', 'scratch'));
+    const args = await bwrapArgs(dir, '/t', [join(dir, '.oms')], [join(dir, '.oms', 'scratch')], [], false, dir);
+    const kept = args.indexOf(join(dir, '.oms'));
+    const open = args.lastIndexOf(join(dir, '.oms', 'scratch'));
+    expect(args[kept - 1]).toBe('--ro-bind');
+    expect(args[open - 2]).toBe('--bind');
+    expect(open).toBeGreaterThan(kept);
+  });
+
+  it('is made where it is missing, and never opened through a link, which a bind would follow to its target', async () => {
+    expect(await scratchFolder(dir)).toBe(join(dir, '.oms', 'scratch'));
+    expect((await lstat(join(dir, '.oms', 'scratch'))).isDirectory()).toBe(true);
+    const target = await mkdtemp(join(tmpdir(), 'oms-scratch-target-'));
+    try {
+      await rm(join(dir, '.oms', 'scratch'), { recursive: true });
+      await symlink(target, join(dir, '.oms', 'scratch'));
+      expect(await scratchFolder(dir)).toBeUndefined();
+      await rm(join(dir, '.oms'), { recursive: true });
+      await mkdir(join(target, 'scratch'));
+      await symlink(target, join(dir, '.oms'));
+      expect(await scratchFolder(dir)).toBeUndefined();
+    } finally {
+      await rm(target, { recursive: true, force: true });
+    }
+  });
+
+  it('is none where the project cannot hold it, and a command runs as it would without', async () => {
+    await writeFile(join(dir, 'file'), '');
+    expect(await scratchFolder(join(dir, 'file', 'project'))).toBeUndefined();
+  });
+
+  it("names every entry of .oms/ the Studio writes, so Claude Code's sandbox keeps those not made yet", async () => {
+    const names = new Set<string>();
+    const walk = async (folder: string): Promise<void> => {
+      for (const entry of await readdir(folder, { withFileTypes: true })) {
+        const path = join(folder, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name !== '__tests__') await walk(path);
+        } else if (entry.name.endsWith('.ts')) {
+          const text = await readFile(path, 'utf8');
+          for (const found of text.matchAll(/join\([^()]*STATE_DIR, '([^']+)'/g)) names.add(found[1]!);
+          for (const found of text.matchAll(/'\.oms\/([^'/]+)/g)) names.add(found[1]!);
+        }
+      }
+    };
+    await walk(resolve(__dirname, '..', '..'));
+    expect(names.size).toBeGreaterThan(10);
+    for (const name of [...names].filter((name) => name !== SCRATCH_DIR && !name.includes('.ts'))) expect(STATE_ENTRIES, name).toContain(name);
+    const keep = await protectedBesideScratch(dir);
+    expect(keep).toEqual(expect.arrayContaining([join(dir, '.oms', 'agent.json'), join(dir, '.oms', 'claude-skill.md')]));
+  });
+
+  it("keeps every other entry of .oms/ for Claude Code's sandbox, which cannot open a folder again under a kept one", async () => {
+    await mkdir(join(dir, '.git'));
+    const keep = await protectedBesideScratch(dir);
+    expect(keep).toEqual(expect.arrayContaining([join(dir, '.oms', 'history'), join(dir, '.oms', 'session.json'), join(dir, '.git')]));
+    expect(keep).not.toContain(join(dir, '.oms'));
+    expect(keep).not.toContain(join(dir, '.oms', 'scratch'));
+    await rm(join(dir, '.oms', 'scratch'), { recursive: true });
+    await symlink(tmpdir(), join(dir, '.oms', 'scratch'));
+    expect(await protectedBesideScratch(dir)).toContain(join(dir, '.oms'));
+  });
 });

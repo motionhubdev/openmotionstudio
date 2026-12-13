@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 import { constants, existsSync } from 'node:fs';
-import { cp, copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | template list | template new <template> <folder> | template save <folder> --name <name> [--description <text>] [--leave <folder,…>] | template update <folder> --note <text> [--files <a,b>] | template pack <template|folder> [--out <file.omt>] | template import <file.omt> --yes | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
+const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | playbook list | playbook new <playbook> <folder> | playbook save <folder> --name <name> [--description <text>] [--leave <folder,…>] [--markdown <PLAYBOOK.md>] | playbook rule <folder> --rule <text> [--because <text>] | playbook pack <playbook|folder> [--out <file.omp>] [--rules] [--lessons] [--fill <film folder>] | playbook import <file.omp> --yes [--update | --keep-both] | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] [--with-playbook [--rules] [--lessons]] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
 
 /** `oms motion search <words…> [--json]` and `oms motion use <@scope/slug> <folder>`: motions from motionhub, on demand. */
 async function motion(args) {
@@ -94,7 +94,6 @@ async function font(args) {
     return at > 0 ? { family: given.slice(0, at), weights: weightsOf(given.slice(at + 1)) } : { family: given, weights: weightsOf(values.weights ?? '400,700') };
   });
   const worker = createRequire(import.meta.url)(join(root, 'dist/worker.cjs'));
-  const { readFile } = await import('node:fs/promises');
   const ofl = await readFile(worker.OFL, 'utf8');
   const name = (file) => file.replace(/^.*\//, '').replace(/\.ttf$/, '').replace(/-/g, '_').replace(/^(\d)/, '_$1');
   const declared = [];
@@ -159,69 +158,84 @@ async function voice(args) {
 }
 
 /**
- * `oms template list | new <template> <folder> | save <folder> --name <name> | update <folder> --note <text> [--files a,b] |
- * pack <template> [--out <file.omt>] | import <file.omt> --yes`:
- * templates (ADR 0047, 0050), built in or in My templates (~/.oms/templates), each film started from its files and its
- * handbook (HANDBOOK.md): its method, the person's House rules and the lessons of the films before it.
+ * `oms playbook list | new <playbook> <folder> | save <folder> --name <name> | rule <folder> --rule <text> |
+ * pack <playbook> [--out <file.omp>] | import <file.omp> --yes`:
+ * playbooks (ADR 0047, 0050, 0053, 0054), built in or in My playbooks (~/.oms/playbooks), each film started from its files
+ * and reading its PLAYBOOK.md where it lives in My playbooks: its method and the person's House rules.
  */
-async function template(args) {
-  const { values, positionals } = parseArgs({ args, options: { name: { type: 'string' }, description: { type: 'string' }, note: { type: 'string' }, files: { type: 'string' }, leave: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean' } }, allowPositionals: true });
+async function playbook(args) {
+  const { values, positionals } = parseArgs({ args, options: { name: { type: 'string' }, description: { type: 'string' }, leave: { type: 'string' }, markdown: { type: 'string' }, rule: { type: 'string' }, because: { type: 'string' }, out: { type: 'string' }, yes: { type: 'boolean' }, update: { type: 'boolean' }, 'keep-both': { type: 'boolean' }, rules: { type: 'boolean' }, lessons: { type: 'boolean' }, fill: { type: 'string' } }, allowPositionals: true });
   const [action, ...rest] = positionals;
   const worker = createRequire(import.meta.url)(join(root, 'dist/worker.cjs'));
   if (action === 'list' && !rest.length) {
-    for (const t of await worker.builtinTemplates()) console.log(`${t.id}\tbuilt in\tv${t.version}\t${t.name} — ${t.summary}`);
-    for (const t of await worker.listTemplates()) console.log(`${t.folder}\t${t.origin.from === 'mine' ? 'mine' : `from ${t.origin.from} ${t.origin.id}`}\tv${t.version}\t${t.updated}\t${t.name}${t.summary ? ` — ${t.summary}` : ''}`);
+    for (const t of await worker.builtinPlaybooks()) console.log(`${t.id}\tbuilt in\tv${t.version}\t${t.name} — ${t.summary}`);
+    for (const t of await worker.listPlaybooks()) console.log(`${t.folder}\t${t.origin.from === 'mine' ? 'mine' : `from ${t.origin.from} ${t.origin.id}`}\tv${t.version}\t${t.updated}\t${t.name}${t.summary ? ` — ${t.summary}` : ''}`);
     return;
   }
   if (action === 'new' && rest.length === 2) {
-    const made = await worker.newFromTemplate(await worker.namedSource(rest[0]), resolve(rest[1]));
+    const made = await worker.newFromPlaybook(await worker.namedSource(rest[0]), resolve(rest[1]));
     console.log(resolve(rest[1]));
-    return console.error(`A new film from ${made.name}, version ${made.version}. Read its HANDBOOK.md (the method, the person's House rules and what earlier films learned) first.`);
+    const md = join(worker.playbookLibrary(), made.folder, 'PLAYBOOK.md');
+    return console.error(`A new film from ${made.name}, version ${made.version}. Its PLAYBOOK.md stays in My playbooks, at ${md}: read it first (its method and the person's House rules), and never copy it into the project.`);
   }
   if (action === 'save' && rest.length === 1 && values.name) {
     const leave = values.leave ? values.leave.split(',').map((f) => f.trim()).filter(Boolean) : [];
-    // A template carries its cover: the film's, taken now if the project has none.
+    // A playbook carries its cover: the film's, taken now if the project has none.
     const scratch = await mkdtemp(join(tmpdir(), 'oms-cover-'));
     try {
       await worker.keepCover(resolve(rest[0]), scratch);
     } finally {
       await rm(scratch, { recursive: true, force: true, maxRetries: 4 });
     }
-    const { template: saved, left, unmet } = await worker.saveTemplate(resolve(rest[0]), values.name, values.description ?? '', undefined, leave);
+    // The PLAYBOOK.md the agent drafted with the person (as draft_playbook's markdown); the needs the Studio reads from the film.
+    const markdown = values.markdown ? await readFile(resolve(values.markdown), 'utf8') : undefined;
+    const needs = await worker.inferNeeds(resolve(rest[0]));
+    const { playbook: saved, left, unmet } = await worker.savePlaybook(resolve(rest[0]), { name: values.name, summary: values.description ?? '', leave, needs, ...(markdown ? { markdown } : {}) });
     console.log(saved.folder);
     if (left.length) console.error(`Left out, as an episode's own footage (over 20 MB): ${left.join(', ')}.`);
-    if (unmet.length) console.error(`Its code names media the template does not keep, which a new film replaces first (its agent is told): ${unmet.join(', ')}.`);
-    return console.error(`Saved the template "${saved.name}". Write its method in the project's HANDBOOK.md, its lessons under ## Lessons, and carry them back with oms template update.`);
+    if (unmet.length) console.error(`Its code names media the playbook does not keep, which a new film replaces first (its agent is told): ${unmet.join(', ')}.`);
+    return console.error(`Saved the playbook "${saved.name}". Its method is written in ${join(worker.playbookLibrary(), saved.folder, 'PLAYBOOK.md')}, or on its page in the Studio.`);
+  }
+  if (action === 'rule' && rest.length === 1 && values.rule) {
+    // A rule for every later film, which the person said yes to in the conversation: written at once (ADR 0054).
+    const film = await worker.filmPlaybook(resolve(rest[0]));
+    if (!film) throw new Error(`${rest[0]} was not made from a playbook.`);
+    if (!film.folder) throw new Error(`The playbook "${film.origin.name ?? film.origin.id}" is not in My playbooks on this computer.`);
+    const bullet = worker.ruleBullet(values.rule, values.because ?? '');
+    await worker.addPlaybookRule(film.folder, bullet, basename(resolve(rest[0])));
+    console.log(bullet);
+    return console.error(`The House rules of "${film.playbook.name}" have the rule: every later film follows it.`);
   }
   if (action === 'pack' && rest.length === 1) {
-    // A template's folder by its path, else one of My templates or a built-in one by its name.
+    // A playbook's folder by its path, else one of My playbooks or a built-in one by its name.
     let folder = resolve(rest[0]);
-    if (!existsSync(join(folder, 'template.json'))) {
+    if (!existsSync(join(folder, 'playbook.json'))) {
       const source = await worker.namedSource(rest[0]);
-      folder = 'from' in source ? worker.builtinFolder(source.id) : join(worker.templateLibrary(), source.folder);
-      if (!existsSync(join(folder, 'template.json'))) throw new Error(`No template is at ${rest[0]}: name a template's folder, or one oms template list names.`);
+      folder = 'from' in source ? worker.builtinFolder(source.id) : join(worker.playbookLibrary(), source.folder);
+      if (!existsSync(join(folder, 'playbook.json'))) throw new Error(`No playbook is at ${rest[0]}: name a playbook's folder, or one oms playbook list names.`);
     }
-    const out = resolve(values.out ?? `${folder.split(/[\\/]/).filter(Boolean).pop()}.omt`);
-    const bytes = await worker.packTemplate(folder);
+    const out = resolve(values.out ?? `${folder.split(/[\\/]/).filter(Boolean).pop()}.omp`);
+    // --fill: a film made from the playbook whose media fill what its files name and do not keep, into the pack alone.
+    const bytes = await worker.packPlaybook(folder, { rules: !!values.rules, lessons: !!values.lessons }, values.fill ? resolve(values.fill) : undefined);
     await writeFile(`${out}.partial`, bytes);
     const { rename } = await import('node:fs/promises');
     await rename(`${out}.partial`, out);
     console.log(out);
-    return console.error(`Packed ${(bytes.length / 1024 / 1024).toFixed(1)} MB: its template.json, its handbook's method (never its lessons), its cover and files/.`);
+    return console.error(`Packed ${(bytes.length / 1024 / 1024).toFixed(1)} MB: its playbook.json, its PLAYBOOK.md (${values.rules ? 'with' : 'without'} your House rules, ${values.lessons ? 'with' : 'without'} your lessons), its cover and files/.`);
   }
   if (action === 'import' && rest.length === 1) {
-    const warning = 'A template holds code the preview and export run, and a HANDBOOK.md every agent is given at every turn, which can direct its commands. Import one only from someone you trust.';
+    const warning = 'A playbook holds code the preview and export run, and a PLAYBOOK.md every film’s agent follows, which can direct its commands. Import one only from someone you trust.';
     if (!values.yes) throw new Error(`${warning} Run again with --yes to import ${rest[0]}.`);
     const { readFile, stat } = await import('node:fs/promises');
-    if ((await stat(resolve(rest[0]))).size > worker.OMT_MOST) throw new Error(`${rest[0]} is larger than ${worker.OMT_MOST / 1024 / 1024} MB.`);
-    const installed = await worker.installTemplate(await readFile(resolve(rest[0])), 'mine');
+    if ((await stat(resolve(rest[0]))).size > worker.OMP_MOST) throw new Error(`${rest[0]} is larger than ${worker.OMP_MOST / 1024 / 1024} MB.`);
+    const bytes = await readFile(resolve(rest[0]));
+    // One of an id here already (ADR 0056) waits for --update (its next version) or --keep-both.
+    const { here, version } = await worker.peekPlaybook(bytes);
+    if (values.update && values['keep-both']) throw new Error('Give --update or --keep-both, not both.');
+    if (here && !values.update && !values['keep-both']) throw new Error(`"${here.name}" is in My playbooks already, as version ${here.version} (the file has version ${version}). Run again with --update to make it its next version (yours is kept among its versions), or --keep-both.`);
+    const installed = await worker.installPlaybook(bytes, 'mine', undefined, undefined, here ? (values.update ? 'update' : 'both') : undefined);
     console.log(installed.folder);
-    return console.error(`Imported "${installed.name}" into My templates: oms template new ${installed.folder} <folder> starts a film from it.`);
-  }
-  if (action === 'update' && rest.length === 1 && values.note) {
-    const files = values.files ? values.files.split(',').map((f) => f.trim()).filter(Boolean) : [];
-    const updated = await worker.updateTemplate(resolve(rest[0]), values.note, files);
-    return console.log(`${updated.name} (version ${updated.version}) now has this film's new lessons${updated.origin.from === 'mine' ? " and its handbook's chapters" : ''}${files.length ? ` and ${files.join(', ')}` : ''}.`);
+    return console.error(`${here && values.update ? 'Updated' : 'Imported'} "${installed.name}" in My playbooks: oms playbook new ${installed.folder} <folder> starts a film from it.`);
   }
   throw new Error(usage);
 }
@@ -234,7 +248,7 @@ async function run() {
   if (command === 'sound') return sound(args);
   if (command === 'font') return font(args);
   if (command === 'voice') return voice(args);
-  if (command === 'template') return template(args);
+  if (command === 'playbook') return playbook(args);
   if (command === 'confirm') {
     // The person's word that a reminder of check (a licence, a number's source) is seen to: kept until what it is about changes.
     if (args.length !== 2) throw new Error(usage);
@@ -244,7 +258,8 @@ async function run() {
   }
   const options = command === 'still' ? { at: { type: 'string' }, out: { type: 'string' } }
     : command === 'render' ? { out: { type: 'string' }, preset: { type: 'string' } }
-    : command === 'player' || command === 'pack' ? { out: { type: 'string' } }
+    : command === 'player' ? { out: { type: 'string' } }
+    : command === 'pack' ? { out: { type: 'string' }, 'with-playbook': { type: 'boolean' }, rules: { type: 'boolean' }, lessons: { type: 'boolean' } }
     : command === 'preview' ? { port: { type: 'string' } }
     : command === 'check' ? { json: { type: 'boolean' } } : {};
   const { values, positionals } = parseArgs({ args, options, allowPositionals: true });
@@ -284,11 +299,15 @@ async function run() {
     // The film as one file for the Studio's Import (ADR 0019): beside the folder unless --out names another place.
     const out = resolve(values.out ?? `${dir}.oms`);
     const worker = createRequire(import.meta.url)(join(root, 'dist/worker.cjs'));
-    const { files, bytes, leftOut } = await worker.pack(dir, out);
+    if ((values.rules || values.lessons) && !values['with-playbook']) throw new Error('--rules and --lessons go with --with-playbook: they say what of the playbook the film file carries.');
+    // --with-playbook: the playbook the film was made from goes in (ADR 0056), its House rules and lessons only when asked.
+    const carry = values['with-playbook'] ? { rules: !!values.rules, lessons: !!values.lessons } : undefined;
+    const { files, bytes, leftOut } = await worker.pack(dir, out, carry);
     console.log(out);
     const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} MB`;
     if (leftOut.length) console.error(`Left out ${leftOut.map((folder) => `${folder.path} (${mb(folder.bytes)})`).join(', ')}: a film keeps nothing in a folder whose name starts with a dot.`);
-    return console.error(`Packed ${files} file${files === 1 ? '' : 's'} (${mb(bytes)}). In OpenMotionStudio, Import project opens it as a new project; renders, stills, dot-folders and the Studio's state are left out.`);
+    const playbook = carry ? ` It carries its playbook${carry.rules || carry.lessons ? `, with your ${[carry.rules && 'House rules', carry.lessons && 'lessons'].filter(Boolean).join(' and ')}` : ''}.` : '';
+    return console.error(`Packed ${files} file${files === 1 ? '' : 's'} (${mb(bytes)}).${playbook} In OpenMotionStudio, Import project opens it as a new project; renders, stills, dot-folders and the Studio's state but the playbook it names are left out.`);
   }
   if (!['still', 'check', 'render', 'player', 'preview'].includes(command)) throw new Error(usage);
   if (command === 'player' && !values.out) throw new Error(usage);

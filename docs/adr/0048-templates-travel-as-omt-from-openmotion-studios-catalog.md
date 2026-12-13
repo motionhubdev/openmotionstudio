@@ -1,6 +1,6 @@
 # 48. Templates travel as .omt from openmotion.studio's catalog
 
-> **Status:** Accepted · **Date:** 2026-12-10
+> **Status:** Superseded by [0052](0052-templates-become-playbooks-each-with-an-id-of-its-own.md) for the names of the file and the catalog · **Date:** 2026-12-10
 
 How a template ([0047](0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md)) reaches a computer other
 than the one it was made on, and which templates the Studio trusts.

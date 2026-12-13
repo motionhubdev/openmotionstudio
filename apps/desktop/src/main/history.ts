@@ -9,7 +9,7 @@ import { lstat, mkdir, open, readFile, readdir, rename, rm, unlink } from 'node:
 import { dirname, join, relative, sep } from 'node:path';
 import type { Checkpoint } from '../shared/api';
 import { writablePath } from './agent/tools';
-import { STATE_DIR } from './project';
+import { STATE_DIR, inScratch } from './project';
 
 /** A file's bytes before and after a change, null for absent. */
 type Change = { path: string; before: Buffer | null; after: Buffer | null };
@@ -71,7 +71,7 @@ export type FileNote = Map<string, Buffer>;
  * Files larger than this are media, not source, and are left out of a note: an outside agent's change to one is not in
  * History, and restoring never touches it (ADR 0036). The bound also keeps a note, held in memory for a turn, finite.
  */
-const NOTE_MAX_BYTES = 2 * 1024 * 1024;
+export const NOTE_MAX_BYTES = 2 * 1024 * 1024;
 /** A project with more files than this is noted no further. */
 const NOTE_MAX_FILES = 5000;
 
@@ -89,7 +89,8 @@ const RACY_NS = 2_000_000_000n;
 
 /**
  * A note of the project's files, skipping symbolic links and files over NOTE_MAX_BYTES: by default those an agent may
- * write (as writablePath allows: not `.oms/`, `node_modules/`, `.git/` or a motion from motionhub); with
+ * write (as writablePath allows: not `.oms/`, `node_modules/`, `.git/` or a motion from motionhub; and not
+ * `.oms/scratch/` either, though an agent writes it: its working files are kept out of History); with
  * `published`, the motions from motionhub alone (`motions/@*`), which a project never changes. Given an earlier note
  * of the same files, a file whose size, mtime, inode and ctime are as that note found them, and that was last written
  * well before that note was taken (RACY_NS), keeps its bytes from it instead of being read again.
@@ -287,13 +288,15 @@ export class ProjectHistory {
       .filter((entry) => entry.files.length > 0);
   }
 
-  async write(path: string, text: string, expected?: string): Promise<void> {
+  async write(path: string, text: string | Buffer, expected?: string): Promise<void> {
     const file = await writablePath(this.dir, path);
     const before = await contents(file);
     if (expected !== undefined && !before?.equals(Buffer.from(expected)))
       throw new Error(`${path} changed while the edit was being prepared. Read it again before editing.`);
     const after = Buffer.from(text);
     if (before?.equals(after)) return;
+    // An agent's working files are not the film's: no checkpoint holds them, as none holds what a command left there.
+    if (inScratch(relative(this.dir, file))) return void (await replace(file, after));
     // The bytes go into History before the entry that names them, and both before the source file changes.
     const was = await this.keep(before);
     const now = await this.keep(after);

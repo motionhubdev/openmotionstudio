@@ -504,7 +504,7 @@ function WorkspacePane() {
         <h2><Translated text="Workspace" /></h2>
 
       </div>
-      <p className="note"><Translated text="New films and copies of templates get their own folders here." /></p>
+      <p className="note"><Translated text="New films and copies of playbooks get their own folders here." /></p>
       <div className="fields">
         <label className="wide">
           <Translated text="Default workspace" />

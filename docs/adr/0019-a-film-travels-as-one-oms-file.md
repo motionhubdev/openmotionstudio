@@ -1,6 +1,6 @@
 # 19. A film travels as one .oms file
 
-> **Status:** Accepted · **Date:** 2026-11-23
+> **Status:** Superseded by [0056](0056-a-film-file-carries-its-playbook-by-id.md) for what it carries of the Studio's state · **Date:** 2026-11-23
 
 How a film an agent made with `oms` reaches the Studio, or another person, as one file rather than a folder.
 

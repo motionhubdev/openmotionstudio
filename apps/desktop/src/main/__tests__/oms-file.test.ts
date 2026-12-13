@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { filmFileQueue, filmFilesIn, importProject, packProject, packedFiles, takeProject, unpackedFiles } from '../oms-file';
+import { CARRIED_ORIGIN, CARRIED_PLAYBOOK, FILM_FILE, filmFileQueue, filmFilesIn, importProject, packProject, packedFiles, takeProject, unpackedFiles } from '../oms-file';
 
 let dir: string;
 beforeEach(async () => {
@@ -74,6 +74,25 @@ describe('packing a project', () => {
     expect(leftOut).toEqual([{ path: '.data-cache/', bytes: 3100 }, { path: 'parts/.vscode/', bytes: 2 }]);
   });
 
+  it('counts the reference and included playbook against the same file and byte limits as the film', async () => {
+    const root = await project(dir, { 'film.tsx': 'f', [CARRIED_ORIGIN]: JSON.stringify({ from: 'builtin', id: 'music', version: 1 }) });
+    const playbook = Buffer.alloc(1024);
+    const original = { ...FILM_FILE };
+    try {
+      FILM_FILE.files = 2;
+      expect((await packProject(root)).files).toBe(2);
+      await expect(packProject(root, playbook)).rejects.toThrow('3 files, more than 2');
+      FILM_FILE.files = 3;
+      const entries = await unpackedFiles((await packProject(root, playbook)).bytes);
+      FILM_FILE.most = [...entries.values()].reduce((sum, data) => sum + data.length, 0);
+      expect(await unpackedFiles((await packProject(root, playbook)).bytes)).toEqual(entries);
+      FILM_FILE.most--;
+      await expect(packProject(root, playbook)).rejects.toThrow('leave its large media out');
+    } finally {
+      Object.assign(FILM_FILE, original);
+    }
+  });
+
   it('gives the same bytes for the same files, whenever they were written', async () => {
     const one = await project(join(dir, 'one'), FILM);
     const two = await project(join(dir, 'two'), FILM);
@@ -122,6 +141,15 @@ describe('importing a film file', () => {
     expect(existsSync(join(first.path, '.oms'))).toBe(true);
     // A second import never touches the first.
     expect((await importProject(file, workspace)).path).toBe(join(workspace, 'Thunder 2'));
+  });
+
+  it('imports the film without an attached playbook when its reference is null', async () => {
+    const file = join(dir, 'Null.oms');
+    await writeFile(file, tarOf([['film.tsx', 'f'], [CARRIED_ORIGIN, 'null'], [CARRIED_PLAYBOOK, 'ignored']]));
+    const film = await importProject(file, join(dir, 'workspace'));
+    expect(await readFile(join(film.path, 'film.tsx'), 'utf8')).toBe('f');
+    expect(existsSync(join(film.path, CARRIED_ORIGIN))).toBe(false);
+    expect(existsSync(join(film.path, CARRIED_PLAYBOOK))).toBe(false);
   });
 
   it('leaves nothing in the workspace for a file it refuses', async () => {

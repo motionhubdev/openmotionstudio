@@ -11,9 +11,9 @@ import { CHANNELS, EVENTS, MAX_BRIEF, referenceVideo, type AgentKind, type ChatI
 import { keepFilmsInPlace, registerPreviewScheme, SCHEME, servePreview } from './film/preview';
 import { allowSoftwareWebGL } from './film/stage';
 import { startFilm } from './film/film';
-import { settleTemplate, templateInWorkspace, templateSource } from './templates';
+import { type CarriedAsk, settlePlaybook, playbookInWorkspace, playbookSource } from './playbooks';
 import { OMS_EXTENSION, filmFileQueue, filmFilesIn, takeProject } from './oms-file';
-import { createInWorkspace, duplicateProject, filmName, forgetProject, inLibrary, openProject, projectAt, projectLibrary, rememberProject, renameProject } from './project';
+import { createInWorkspace, duplicateProject, filmName, forgetProject, inLibrary, openProject, projectAt, projectLibrary, projectPlaybook, rememberProject, renameProject } from './project';
 import { askCatalogue } from './models/catalogue';
 import { providers, studioTranslator } from './providers';
 import { answerNextSave, createWorkspace, ffmpegPath, saveAgent, type WorkspaceHost } from './workspace';
@@ -338,7 +338,7 @@ async function openKnownProject(path: unknown, separate: unknown): Promise<void>
   if (typeof path !== 'string' || (separate !== undefined && typeof separate !== 'boolean')) throw new Error('Choose a project to open.');
   const known = [...editors.values()].find((e) => e.project.path === path);
   if (!known && !(await inLibrary(libraryFile(), path))) throw new Error('That project is not in your library.');
-  if (!known) await settleProjectTemplate(path, mainWindow);
+  if (!known) await settleProjectPlaybook(path, mainWindow);
   const entry = known ?? await editorFor(await openProject(path));
   await entry.ready;
   if (known) await rememberProject(libraryFile(), entry.project);
@@ -346,20 +346,51 @@ async function openKnownProject(path: unknown, separate: unknown): Promise<void>
 }
 
 /**
- * Keeps an opened or imported project's template in My templates (settleTemplate) and says what that did: a template
- * taken in from outside, or one that is nowhere and no longer named. A failure is said too, and the project still opens.
+ * Keeps an opened or imported project's playbook in My playbooks (settlePlaybook, ADR 0056) and says what that did:
+ * asking first before it installs the playbook a film file carries, or updates the person's to a newer one it carries.
+ * A film whose playbook is not here is said only on `imported`, as opening it again changes nothing. A failure is
+ * said too, and the project still opens.
  */
-async function settleProjectTemplate(dir: string, host: BaseWindow): Promise<void> {
+async function settleProjectPlaybook(dir: string, host: BaseWindow, imported = false): Promise<void> {
   const tr = await studioTranslator();
+  let askedAlready = false;
+  const ask: CarriedAsk = async (asked) => {
+    askedAlready = true;
+    const answer = await dialog.showMessageBox(host, asked.action === 'link'
+      ? {
+          type: 'question', title: 'OpenMotionStudio',
+          message: tr('Link this film to “{0}” on this computer?', { 0: asked.name }),
+          detail: tr('Linking lets this film’s agent receive the playbook and summaries of earlier films in this series, and read their files. Open separately to share none of these.'),
+          buttons: [tr('Open separately'), tr('Link to series')], defaultId: 0, cancelId: 0,
+        }
+      : asked.action === 'install'
+      ? {
+          type: 'warning', title: 'OpenMotionStudio',
+          message: tr('This film carries the playbook “{0}”', { 0: asked.name }),
+          detail: tr('Install it into My playbooks only if you trust whoever sent the film: a playbook holds code the Studio runs in its preview and export, and a PLAYBOOK.md every agent of its films is given, which can direct the agent’s commands. Installing also links this film: its agent can receive summaries and read files of other films in the series. Without it, the film opens separately.'),
+          buttons: [tr('Not now'), tr('Install')], defaultId: 0, cancelId: 0,
+        }
+      : {
+          type: 'warning', title: 'OpenMotionStudio',
+          message: tr('Update “{0}” to the version this film carries?', { 0: asked.name }),
+          detail: tr('Yours is version {0}; the film carries version {1}. Update only if you trust whoever sent the film: its playbook holds code the Studio runs and words every agent of its films is given. The one you have now is kept among its versions, to go back to.', { 0: asked.here, 1: asked.incoming }),
+          buttons: [tr('Keep mine'), tr('Update')], defaultId: 0, cancelId: 0,
+        });
+    return answer.response === 1;
+  };
   try {
-    const settled = await settleTemplate(dir);
-    if (!settled) return;
+    const settled = await settlePlaybook(dir, ask, undefined, app.getVersion(), imported);
+    if (!settled || ('waiting' in settled && (!imported || askedAlready))) return;
     await dialog.showMessageBox(host, 'imported' in settled
-      ? { type: 'info', title: 'OpenMotionStudio', message: tr('Imported the template “{0}” into My templates', { 0: settled.imported }), detail: tr('This project was made from it. A film only uses templates kept in My templates.') }
-      : { type: 'warning', title: 'OpenMotionStudio', message: tr('The template “{0}” is not here', { 0: settled.dropped }), detail: tr('This project was made from a template that is not in My templates and could not be found, so it no longer refers to one. Its files are unchanged.') });
+      ? { type: 'info', title: 'OpenMotionStudio', message: tr('Imported the playbook “{0}” into My playbooks', { 0: settled.imported }), detail: tr('This project was made from it. A film only uses playbooks kept in My playbooks.') }
+      : 'updated' in settled
+        ? { type: 'info', title: 'OpenMotionStudio', message: tr('Updated the playbook “{0}”', { 0: settled.updated }) }
+        : { type: 'info', title: 'OpenMotionStudio', message: tr('This film is not linked to “{0}”', { 0: settled.waiting }), detail: tr('This film opens separately. You can link it when you reopen it with the playbook available.') });
   } catch (error) {
-    logFailure('template.settle', error);
-    await dialog.showMessageBox(host, { type: 'warning', title: 'OpenMotionStudio', message: tr('Could not bring in the template this project was made from'), detail: error instanceof Error ? error.message : String(error) });
+    logFailure('playbook.settle', error);
+    // Never open a picked folder with an untrusted link if detaching it failed.
+    if (imported && (await projectPlaybook(dir))?.folder) throw error;
+    await dialog.showMessageBox(host, { type: 'warning', title: 'OpenMotionStudio', message: tr('Could not bring in the playbook this project was made from'), detail: error instanceof Error ? error.message : String(error) });
   }
 }
 
@@ -372,6 +403,7 @@ async function openFilmFile(file: string): Promise<void> {
   pendingActions++;
   try {
     const project = await takeProject(file, (await workspaceSettings()).path);
+    await settleProjectPlaybook(project.path, mainWindow, true);
     openInMain(await editorFor(project));
   } catch (error) {
     logFailure('film-file.open', error);
@@ -771,11 +803,11 @@ if (!primary) {
           if (entry?.window) entry.window.close();
           showHome(); return;
         }
-        if ([CHANNELS.openProject, CHANNELS.createProject, CHANNELS.openRecent, CHANNELS.newFromTemplate].includes(channel as never)) {
+        if ([CHANNELS.openProject, CHANNELS.createProject, CHANNELS.openRecent, CHANNELS.newFromPlaybook].includes(channel as never)) {
           let project: Project;
           let brief: string | null = null;
           if (channel === CHANNELS.openRecent) { await openKnown(args[0], false); count({ event: 'project_opened', how: 'recent' }); return null; }
-          if (channel === CHANNELS.newFromTemplate) project = await templateInWorkspace((await workspaceSettings()).path, templateSource(args[0]));
+          if (channel === CHANNELS.newFromPlaybook) project = await playbookInWorkspace((await workspaceSettings()).path, playbookSource(args[0]));
           else if (channel === CHANNELS.createProject) {
             if (args[0] !== undefined) {
               if (typeof args[0] !== 'string' || !args[0].trim() || args[0].length > MAX_BRIEF) throw new Error('Describe the film in a few words.');
@@ -798,10 +830,10 @@ if (!primary) {
             });
             if (result.canceled || !result.filePaths[0]) return null;
             project = await takeProject(result.filePaths[0], (await workspaceSettings()).path);
-            await settleProjectTemplate(project.path, entry?.host ?? mainWindow);
+            await settleProjectPlaybook(project.path, entry?.host ?? mainWindow, true);
           }
           openInMain(await editorFor(project, brief));
-          count({ event: 'project_opened', how: channel === CHANNELS.newFromTemplate ? 'example' : channel === CHANNELS.createProject ? 'create' : 'open' });
+          count({ event: 'project_opened', how: channel === CHANNELS.newFromPlaybook ? 'example' : channel === CHANNELS.createProject ? 'create' : 'open' });
           return null;
         }
         const handler = workspace.handlers.get(channel);

@@ -1,14 +1,14 @@
 // The built-in agent's shell (ADR 0037): a command runs in the operating system's sandbox, writing only in the
-// project (never its .oms/, .git/ or a motion from motionhub) and a temp folder of its own, with no network and the
+// project (never its .oms/ but .oms/scratch/, .git/ or a motion from motionhub) and a temp folder of its own, with no network and the
 // person's secrets out of reach; anything beyond that is asked of the person first, on the approval card outside agents
 // use. Where no sandbox can be had (Windows, a Linux without bubblewrap), every command is asked, and said unsandboxed.
 
 import { spawn } from 'node:child_process';
-import { access, constants, lstat, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
+import { access, constants, lstat, mkdir, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve, win32 } from 'node:path';
 import type { AgentEvent, Approval, ApprovalAnswer } from '../../shared/api';
-import { STATE_DIR } from '../project';
+import { SCRATCH_DIR, STATE_DIR, STATE_ENTRIES } from '../project';
 
 /** The sandbox this machine offers: Seatbelt on macOS, bubblewrap on Linux; none on Windows. */
 export type Sandbox = { kind: 'seatbelt' | 'bwrap'; path: string } | null;
@@ -83,6 +83,40 @@ export const SECRETS = [
   '.codex',
   'Library/Keychains',
 ];
+
+/**
+ * `.oms/scratch/`, the agents' working files, made where it is missing: the one folder of the Studio's state a command
+ * writes. Undefined where it cannot be made (a read-only project) or `.oms` or `scratch` is a symbolic link or not a
+ * folder, since a sandbox's bind follows a link and a planted one would open its target to the command.
+ */
+export async function scratchFolder(dir: string): Promise<string | undefined> {
+  const state = join(dir, STATE_DIR);
+  const scratch = join(state, SCRATCH_DIR);
+  for (const path of [state, scratch]) {
+    try {
+      await mkdir(path);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') return undefined;
+    }
+    const found = await lstat(path);
+    if (found.isSymbolicLink() || !found.isDirectory()) return undefined;
+  }
+  return scratch;
+}
+
+/**
+ * protectedPaths for a sandbox that denies writes by path and cannot open a folder again under a denied one (Claude
+ * Code's): every entry of `.oms/` but scratch, those there now and those the Studio makes (STATE_ENTRIES) whether or
+ * not they exist yet, in place of `.oms/` whole. A new name a command makes beside them the Studio never reads.
+ */
+export async function protectedBesideScratch(dir: string): Promise<string[]> {
+  const keep = await protectedPaths(dir);
+  if (!(await scratchFolder(dir))) return keep;
+  const state = join(dir, STATE_DIR);
+  const names = new Set([...STATE_ENTRIES, ...(await readdir(state))]);
+  names.delete(SCRATCH_DIR);
+  return [...[...names].sort().map((name) => join(state, name)), ...keep.filter((path) => path !== state)];
+}
 
 /** The project's parts a command never writes, even inside the sandbox: the Studio's state, git's, and motions. */
 export async function protectedPaths(dir: string): Promise<string[]> {
@@ -257,8 +291,11 @@ export function shellEnv(temp: string, first: string[], env: NodeJS.ProcessEnv =
 
 const sbpl = (path: string) => `"${path.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
-/** macOS: the Seatbelt profile for a command, writing only in the project and its temp folder, its secrets hidden. */
-export function seatbeltProfile(dir: string, temp: string, keep: string[], hidden: string[], network: boolean): string {
+/**
+ * macOS: the Seatbelt profile for a command, writing only in the project and its temp folder, never in `keep` but in
+ * `open` (folders under it written again: scratch), its secrets hidden. A later rule wins.
+ */
+export function seatbeltProfile(dir: string, temp: string, keep: string[], open: string[], hidden: string[], network: boolean): string {
   return [
     '(version 1)',
     '(allow default)',
@@ -266,12 +303,16 @@ export function seatbeltProfile(dir: string, temp: string, keep: string[], hidde
     '(deny file-write*)',
     `(allow file-write* (subpath ${sbpl(dir)}) (subpath ${sbpl(temp)}) (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper") (regex #"^/dev/fd/"))`,
     ...(keep.length ? [`(deny file-write* ${keep.map((p) => `(subpath ${sbpl(p)})`).join(' ')})`] : []),
+    ...(open.length ? [`(allow file-write* ${open.map((p) => `(subpath ${sbpl(p)})`).join(' ')})`] : []),
     ...(hidden.length ? [`(deny file-read* file-write* ${hidden.map((p) => `(subpath ${sbpl(p)})`).join(' ')})`] : []),
   ].join('\n');
 }
 
-/** Linux: bubblewrap's arguments for a command: the system read-only, the project and its temp folder writable. */
-export async function bwrapArgs(dir: string, temp: string, keep: string[], hidden: string[], network: boolean, cwd: string): Promise<string[]> {
+/**
+ * Linux: bubblewrap's arguments for a command: the system read-only, the project and its temp folder writable but
+ * `keep`, and `open` (folders under it, checked not to be links: scratch) writable again. A later mount wins.
+ */
+export async function bwrapArgs(dir: string, temp: string, keep: string[], open: string[], hidden: string[], network: boolean, cwd: string): Promise<string[]> {
   const args = ['--die-with-parent', '--new-session', '--unshare-all', ...(network ? ['--share-net'] : []), '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc'];
   // Hidden first, so a project that lives under one of them is still bound over it below.
   for (const path of hidden) {
@@ -282,6 +323,7 @@ export async function bwrapArgs(dir: string, temp: string, keep: string[], hidde
   }
   args.push('--bind', temp, temp, '--bind', dir, dir);
   for (const path of keep) if (await lstat(path).then((s) => !s.isSymbolicLink(), () => false)) args.push('--ro-bind', path, path);
+  for (const path of open) args.push('--bind', path, path);
   args.push('--chdir', cwd);
   return args;
 }
@@ -299,9 +341,11 @@ export async function launch(
   const dir = await realpath(places.dir);
   const temp = await realpath(places.temp);
   const keep = await protectedPaths(dir);
+  const scratch = await scratchFolder(dir);
+  const open = scratch ? [scratch] : [];
   const hidden = [...new Set(await Promise.all([...SECRETS.map((s) => join(homedir(), s)), ...places.hidden].map((p) => realpath(p).catch(() => p))))];
-  if (how.sandbox.kind === 'seatbelt') return [how.sandbox.path, '-p', seatbeltProfile(dir, temp, keep, hidden, how.network), ...shell];
-  return [how.sandbox.path, ...(await bwrapArgs(dir, temp, keep, hidden, how.network, await realpath(places.cwd))), '--', ...shell];
+  if (how.sandbox.kind === 'seatbelt') return [how.sandbox.path, '-p', seatbeltProfile(dir, temp, keep, open, hidden, how.network), ...shell];
+  return [how.sandbox.path, ...(await bwrapArgs(dir, temp, keep, open, hidden, how.network, await realpath(places.cwd))), '--', ...shell];
 }
 
 /** Output kept for the agent: the start, and the latest part, with how much was cut between. */

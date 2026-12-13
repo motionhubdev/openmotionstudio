@@ -10,13 +10,13 @@ const policy = (): Map<string, string[]> => {
   return new Map(content.split(';').map((part) => part.trim().split(/\s+/)).map(([name, ...sources]) => [name!, sources]));
 };
 
-it("plays a voice sample, which comes as data: audio, and no media from the network: a template's example is its own film (ADR 0049)", () => {
+it("plays a voice sample, which comes as data: audio, and no media from the network: a playbook's example is its own film (ADR 0049)", () => {
   const media = policy().get('media-src') ?? [];
   expect(media).toContain('data:');
   expect(media.filter((source) => /^(https?:|\*)/.test(source))).toEqual([]);
 });
 
-it("shows pictures from the network only as motionhub.dev's posters and openmotion.studio's template posters (ADR 0048)", () => {
+it("shows pictures from the network only as motionhub.dev's posters and openmotion.studio's playbook posters (ADR 0048)", () => {
   const images = policy().get('img-src') ?? [];
   expect(images.filter((source) => /^(https?:|\*)/.test(source))).toEqual(['https://motionhub.dev', 'https://openmotion.studio']);
 });

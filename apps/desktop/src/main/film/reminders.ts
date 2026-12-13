@@ -134,7 +134,7 @@ export async function reminders(dir: string, film: Pick<FilmInfo, 'scenes'>, tex
   return issues;
 }
 
-/** The smallest file left unused that a check names: a big one weighs on every copy, pack and template of the project. */
+/** The smallest file left unused that a check names: a big one weighs on every copy, pack and playbook of the project. */
 const IDLE_BYTES = 1024 * 1024;
 /** A picture, clip or sound, by its name. */
 const MEDIA_FILE = /\.(png|jpe?g|webp|gif|mp4|mov|webm|mkv|mp3|m4a|wav|ogg|aac)$/i;

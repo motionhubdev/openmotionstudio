@@ -460,7 +460,7 @@ describe('an ACP agent through recorded transcripts', () => {
     expect(sent.slice(1)).toMatchObject([
       { result: { outcome: { outcome: 'selected', optionId: 'reject' } } },
       { result: { outcome: { outcome: 'selected', optionId: 'reject' } } },
-      { error: { code: -32602, message: 'motions/@acme/title/index.tsx is kept by the Studio (.oms/, .git/, node_modules/ or a motion from motionhub) and may not be changed.' } },
+      { error: { code: -32602, message: 'motions/@acme/title/index.tsx is kept by the Studio (.oms/ but .oms/scratch/, .git/, node_modules/ or a motion from motionhub) or reached through a symbolic link, and may not be changed.' } },
     ]);
     // Neither the agent nor the person is told where the project is on disk.
     expect(JSON.stringify([events, sent])).not.toContain(JSON.stringify(dir).slice(1, -1));
@@ -605,7 +605,7 @@ describe('the file service an ACP agent writes and reads through', () => {
     const given = join(dir, 'parts', '..', 'motions', '@acme', 'title', 'index.tsx');
     expect(await refusal(files().write(given, 'x'))).toEqual({
       code: -32602,
-      message: 'motions/@acme/title/index.tsx is kept by the Studio (.oms/, .git/, node_modules/ or a motion from motionhub) and may not be changed.',
+      message: 'motions/@acme/title/index.tsx is kept by the Studio (.oms/ but .oms/scratch/, .git/, node_modules/ or a motion from motionhub) or reached through a symbolic link, and may not be changed.',
     });
     expect(await refusal(files().read(join(dir, 'parts', 'missing.tsx')))).toEqual({ code: -32002, message: 'parts/missing.tsx does not exist.' });
   });
