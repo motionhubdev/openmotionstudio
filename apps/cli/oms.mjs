@@ -224,7 +224,7 @@ async function playbook(args) {
     return console.error(`Packed ${(bytes.length / 1024 / 1024).toFixed(1)} MB: its playbook.json, its PLAYBOOK.md (${values.rules ? 'with' : 'without'} your House rules, ${values.lessons ? 'with' : 'without'} your lessons), its cover and files/.`);
   }
   if (action === 'import' && rest.length === 1) {
-    const warning = 'A playbook holds code the preview and export run, and a PLAYBOOK.md every film's agent follows, which can direct its commands. Import one only from someone you trust.';
+    const warning = 'A playbook holds code the preview and export run, and a PLAYBOOK.md every film’s agent follows, which can direct its commands. Import one only from someone you trust.';
     if (!values.yes) throw new Error(`${warning} Run again with --yes to import ${rest[0]}.`);
     const { readFile, stat } = await import('node:fs/promises');
     if ((await stat(resolve(rest[0]))).size > worker.OMP_MOST) throw new Error(`${rest[0]} is larger than ${worker.OMP_MOST / 1024 / 1024} MB.`);
