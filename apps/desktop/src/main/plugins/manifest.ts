@@ -8,7 +8,7 @@ const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const HOST = /^(\*\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 const HEADER = /^[A-Za-z][A-Za-z0-9-]{0,63}$/;
 const ENV = /^[A-Z][A-Z0-9_]{0,63}$/;
-const CAPABILITIES: VoiceCapability[] = ['speak', 'voices', 'transcribe', 'pause'];
+const CAPABILITIES: VoiceCapability[] = ['speak', 'voices', 'transcribe', 'pause', 'clone'];
 
 class Refusal extends Error {}
 
@@ -80,6 +80,8 @@ function check(json: unknown): VoiceManifest {
 
   if (!Array.isArray(m.capabilities) || m.capabilities.some((c) => !CAPABILITIES.includes(c as VoiceCapability))) throw new Refusal(`capabilities must be among ${CAPABILITIES.join(', ')}`);
   if (!m.capabilities.includes('speak') || !m.capabilities.includes('voices')) throw new Refusal('a voice speaks and lists its voices');
+  if (m.capabilities.includes('clone') !== (m.cloning !== undefined)) throw new Refusal('a voice that clones says what a clone costs in cloning, and only one that clones');
+  const cloning = m.cloning === undefined ? undefined : translated(text(m.cloning, 'cloning', 400), 'cloning');
 
   const guide = m.guide as Record<string, unknown> | undefined;
   if (!guide || !Array.isArray(guide.steps) || !guide.steps.length) throw new Refusal('guide.steps must say how to get a key');
@@ -103,6 +105,7 @@ function check(json: unknown): VoiceManifest {
     credential: { header: credential.header, ...(credential.scheme ? { scheme: 'Bearer' as const } : {}), env: credential.env },
     settings,
     capabilities: m.capabilities as VoiceCapability[],
+    ...(cloning ? { cloning } : {}),
     guide: { steps, link, linkLabel },
     translations: { zh: zh as Record<string, string> },
   };

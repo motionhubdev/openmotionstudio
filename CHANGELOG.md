@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-14 — The MiniMax and ElevenLabs plugins can clone a voice, and MiniMax lists your clones
+
+- **What:** The voice plugin protocol gains the capability `clone` (`clone` and `forget`, and a manifest's `cloning`, what a clone costs and needs). MiniMax 1.3.0 and ElevenLabs 1.2.0 implement it, and MiniMax's voice list now shows the account's clones first, beside its system voices. The Studio's own clone flow comes next.
+- **Why:** Cloning the person's own voice is a step of [your own voice](docs/prd/your-own-voice.md); each provider's calls belong in its plugin.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [plugins](docs/tech/plugins.md), `plugins/voice/minimax/index.ts`, `plugins/voice/elevenlabs/index.ts`
+
 ## 2026-12-14 — My voice keeps the voices you use, and the agent offers them first
 
 - **What:** Settings' Voice Services opens with My voice: your recording (kept from its first take), the AI voices you star from a provider's page or the Voice view's picker, each with a note ("product") and Hear, one the default a film with no voice is offered, and the Microphone card. The agent's `list_voices` lists My voice first with its notes. A take a provider transcribes is now counted in the project's usage.

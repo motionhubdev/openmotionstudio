@@ -2,7 +2,7 @@
   "manifest": 0,
   "kind": "voice",
   "id": "elevenlabs",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "name": "ElevenLabs",
   "icon": {
     "file": "icon.svg",
@@ -31,8 +31,10 @@
     "speak",
     "voices",
     "transcribe",
-    "pause"
+    "pause",
+    "clone"
   ],
+  "cloning": "Instant Voice Cloning needs a paid ElevenLabs plan (Starter or above); a clone uses no characters until it speaks.",
   "guide": {
     "steps": [
       "Sign in to ElevenLabs; its free plan speaks a monthly allowance.",
@@ -47,7 +49,8 @@
       "Model": "模型",
       "Sign in to ElevenLabs; its free plan speaks a monthly allowance.": "登录 ElevenLabs，免费计划每月提供一定的语音额度。",
       "Under API Keys, create a key with Text to Speech and Voices allowed.": "在 API Keys 中创建密钥，并授予 Text to Speech 和 Voices 权限。",
-      "Open API Keys": "打开 API 密钥页面"
+      "Open API Keys": "打开 API 密钥页面",
+      "Instant Voice Cloning needs a paid ElevenLabs plan (Starter or above); a clone uses no characters until it speaks.": "即时声音克隆需要 ElevenLabs 付费套餐（Starter 及以上）；克隆本身不消耗字符，合成语音时才计费。"
     }
   }
 }

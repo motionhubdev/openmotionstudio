@@ -19,9 +19,9 @@ export const MANIFEST_VERSION = 0;
 /**
  * What a voice plugin's code can do: every one speaks and lists voices; some transcribe a recording; some write a pause
  * into a line in their own markup (`speakParts`). A line with pauses spoken through any other is spoken a stretch at a
- * time and joined with silence by the host.
+ * time and joined with silence by the host. Some clone a voice from a sample the person gives, and forget it again.
  */
-export type VoiceCapability = 'speak' | 'voices' | 'transcribe' | 'pause';
+export type VoiceCapability = 'speak' | 'voices' | 'transcribe' | 'pause' | 'clone';
 
 /** One setting a person gives a plugin beside its key: a choice among values, or text matching a pattern. */
 export interface PluginSetting {
@@ -70,6 +70,8 @@ export interface VoiceManifest {
   credential: PluginCredential;
   settings: Record<string, PluginSetting>;
   capabilities: VoiceCapability[];
+  /** For a plugin that clones: what a clone costs and what the person's plan needs, said before they clone. */
+  cloning?: string;
   /** How a person gets its key: steps, and a link to the page where they do. */
   guide: { steps: string[]; link: string; linkLabel: string };
   /** The Chinese of every English string above a person reads, keyed by the English. */
@@ -264,6 +266,30 @@ export interface VoicePlugin {
   speakParts?(setup: PluginSetup, voice: string, parts: SpeechPart[], speed: number, io: PluginIo): Promise<PluginSpeech>;
   voices(setup: PluginSetup, io: PluginIo): Promise<{ id: string; name: string; language?: string }[]>;
   transcribe?(setup: PluginSetup, flac: Uint8Array, language: string, io: PluginIo): Promise<Word[]>;
+  /** A voice made from the person's sample at their provider: for a plugin with the capability `clone`. */
+  clone?(setup: PluginSetup, input: CloneRequest, io: PluginIo): Promise<CloneAnswer>;
+  /** A clone deleted at the provider; one the provider no longer holds is no error. */
+  forget?(setup: PluginSetup, voiceId: string, io: PluginIo): Promise<void>;
+}
+
+/** What a clone is made from: the sample (WAV, 48 kHz mono), what to call it, and the voice id the Studio chose. */
+export interface CloneRequest {
+  sample: Uint8Array;
+  /** The name the provider lists it by. */
+  name: string;
+  /** `oms` and 8 lower-case letters and digits: the id, where the provider takes one from the caller. */
+  voiceId: string;
+  /** A language code, as zh or en. */
+  language: string;
+  /** Whether the provider reduces the sample's noise first. */
+  denoise: boolean;
+}
+
+/** A clone made: its id as a film writes it after the provider's, and when the provider drops it unless it speaks. */
+export interface CloneAnswer {
+  voiceId: string;
+  /** ISO time. */
+  expires?: string;
 }
 
 // The bridge: one port between a plugin's page and its host. Every message is JSON, bytes packed as base64, so the

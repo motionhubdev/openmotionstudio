@@ -1,8 +1,9 @@
 // MiniMax (ADR 0012): `t2a_v2` with word subtitles, whose audio and subtitles come back as links to fetch; its system
-// voices; and `speech_to_text` for a person's own recording. The key is never here: the host adds it as a Bearer token
+// voices and the account's clones; `speech_to_text` for a person's own recording; and a clone made from the person's
+// sample (`files/upload`, `voice_clone`) or deleted (`delete_voice`). The key is never here: the host adds it as a Bearer token
 // to MiniMax's own hosts, and fetches the links it answered with, keyless (docs/tech/plugins.md).
 
-import type { PluginIo, PluginSetup, PluginSpeech, SpeechPart, VoicePlugin, Word } from '../../sdk/plugin';
+import type { CloneAnswer, CloneRequest, PluginIo, PluginSetup, PluginSpeech, SpeechPart, VoicePlugin, Word } from '../../sdk/plugin';
 import { answer, groupWords, marked, round, secondsText } from '../../sdk/words';
 
 /** A pause as MiniMax writes it in a line: `<#0.45#>`, 0.01 to 99.99 seconds. */
@@ -10,6 +11,8 @@ export const miniMaxText = (parts: SpeechPart[]): string => marked(parts, (s) =>
 const PAUSE = /^\s*<#[\d.]+#>\s*$/;
 
 const base = (setup: PluginSetup) => (setup.region === 'china' ? 'https://api.minimaxi.com' : 'https://api.minimax.io');
+/** The account's group id on a call that names it, as speech does. */
+const grouped = (setup: PluginSetup) => (setup.groupId ? `?GroupId=${encodeURIComponent(setup.groupId)}` : '');
 
 interface MiniMaxEntry {
   word: string;
@@ -82,11 +85,15 @@ export async function speak(setup: PluginSetup, voice: string, text: string, spe
 }
 
 export async function voices(setup: PluginSetup, io: PluginIo): Promise<{ id: string; name: string; language?: string }[]> {
-  const list = await answer<{ system_voice?: { voice_id: string; voice_name?: string }[] }>(
-    await io.fetch(`${base(setup)}/v1/get_voice`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voice_type: 'system' }) }),
+  const list = await answer<{ system_voice?: { voice_id: string; voice_name?: string }[]; voice_cloning?: { voice_id: string; description?: string[] }[] }>(
+    await io.fetch(`${base(setup)}/v1/get_voice`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voice_type: 'all' }) }),
     'MiniMax',
   );
-  return (list.system_voice ?? []).map((v) => ({ id: v.voice_id, name: v.voice_name ?? v.voice_id }));
+  // The account's clones beside the system voices: MiniMax lists one once it has spoken.
+  return [
+    ...(list.voice_cloning ?? []).map((v) => ({ id: v.voice_id, name: v.description?.[0] || v.voice_id })),
+    ...(list.system_voice ?? []).map((v) => ({ id: v.voice_id, name: v.voice_name ?? v.voice_id })),
+  ];
 }
 
 export async function transcribe(setup: PluginSetup, flac: Uint8Array, language: string, io: PluginIo): Promise<Word[]> {
@@ -104,4 +111,60 @@ export async function transcribe(setup: PluginSetup, flac: Uint8Array, language:
   return json.segments.filter((w) => w.text?.trim()).map((w) => ({ text: w.text.trim(), start: round(w.start), end: round(w.end) }));
 }
 
-export default { speak, speakParts, voices, transcribe } satisfies VoicePlugin;
+/** How long MiniMax keeps a clone that has not spoken: it drops one not used in synthesis within 7 days. */
+const CLONE_KEPT_MS = 7 * 24 * 3600 * 1000;
+
+type BaseResp = { base_resp?: { status_code?: number; status_msg?: string } };
+
+/** MiniMax's own refusal in an answer that came back 200, said with its code and message. */
+function refused(json: BaseResp, what: string): void {
+  const code = json.base_resp?.status_code;
+  if (code === 0 || code === undefined) return;
+  const why: Record<number, string> = { 1008: 'the account’s balance is too low', 2038: 'the account may not clone voices yet: verify it in MiniMax’s console', 1026: 'MiniMax found the sample unfit' };
+  throw new Error(`MiniMax could not ${what}: ${why[code] ?? json.base_resp?.status_msg ?? 'no reason given'} (${code}).`);
+}
+
+/**
+ * A clone at MiniMax: the sample uploaded as a file for voice cloning, then cloned under the Studio's voice id, its
+ * noise reduced as asked and its volume normalised. The clone is charged when it first speaks, and dropped if it does
+ * not within 7 days: the answer says when.
+ */
+export async function clone(setup: PluginSetup, input: CloneRequest, io: PluginIo): Promise<CloneAnswer> {
+  const form = new FormData();
+  form.set('purpose', 'voice_clone');
+  form.set('file', new Blob([input.sample as Uint8Array<ArrayBuffer>], { type: 'audio/mpeg' }), 'sample.mp3');
+  const uploaded = await io.fetch(`${base(setup)}/v1/files/upload${grouped(setup)}`, { method: 'POST', body: form });
+  const text = await uploaded.text();
+  if (!uploaded.ok) throw new Error(`MiniMax could not take the sample: ${uploaded.status} ${text.slice(0, 300)}`);
+  let json: BaseResp;
+  try {
+    json = JSON.parse(text) as BaseResp;
+  } catch {
+    throw new Error('MiniMax answered the sample with something that is not JSON.');
+  }
+  refused(json, 'take the sample');
+  // A file id is a 64-bit integer, past what a JavaScript number holds exactly: kept as its digits.
+  const fileId = /"file_id"\s*:\s*"?(\d{1,20})"?/.exec(text)?.[1];
+  if (!fileId) throw new Error('MiniMax took the sample but gave no file id.');
+  const body = JSON.stringify({ file_id: 0, voice_id: input.voiceId, need_noise_reduction: input.denoise, need_volume_normalization: true }).replace('"file_id":0', `"file_id":${fileId}`);
+  const cloned = await answer<BaseResp & { input_sensitive?: boolean | { type?: number }; input_sensitive_type?: number }>(
+    await io.fetch(`${base(setup)}/v1/voice_clone${grouped(setup)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }),
+    'MiniMax',
+  );
+  refused(cloned, 'clone the voice');
+  const sensitive = typeof cloned.input_sensitive === 'object' ? cloned.input_sensitive?.type : cloned.input_sensitive ? (cloned.input_sensitive_type ?? 7) : 0;
+  if (sensitive) throw new Error(`MiniMax refused the sample as unfit (${sensitive}).`);
+  return { voiceId: input.voiceId, expires: new Date(Date.now() + CLONE_KEPT_MS).toISOString() };
+}
+
+/** A clone deleted at MiniMax; one it no longer holds (deleted, or dropped unused) is gone already. */
+export async function forget(setup: PluginSetup, voiceId: string, io: PluginIo): Promise<void> {
+  const json = await answer<BaseResp>(
+    await io.fetch(`${base(setup)}/v1/delete_voice${grouped(setup)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voice_type: 'voice_cloning', voice_id: voiceId }) }),
+    'MiniMax',
+  );
+  if (json.base_resp?.status_code === 2013) return;
+  refused(json, 'forget the clone');
+}
+
+export default { speak, speakParts, voices, transcribe, clone, forget } satisfies VoicePlugin;

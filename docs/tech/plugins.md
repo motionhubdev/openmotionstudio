@@ -1,6 +1,6 @@
 # Plugins
 
-> **Status:** Current · **Updated:** 2026-12-10
+> **Status:** Current · **Updated:** 2026-12-14
 
 How the Studio's voices, coding agents and skill run as its own plugins, and why its model protocols do not
 ([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)): the design, each kind, what the
@@ -93,7 +93,8 @@ renderer's project (browser types), the tests with the main process's.
     "groupId": { "label": "Group id (optional)", "pattern": "[0-9]{1,40}", "optional": true, "env": "MINIMAX_GROUP_ID" },
     "model":   { "label": "Model", "pattern": "[A-Za-z0-9_.:-]{1,80}", "optional": true, "placeholder": "speech-2.8-hd", "env": "MINIMAX_TTS_MODEL" }
   },
-  "capabilities": ["speak", "voices", "transcribe"],
+  "capabilities": ["speak", "voices", "transcribe", "pause", "clone"],
+  "cloning": "A clone costs US$1.5 (¥9.9 on the China site), charged when it first speaks; …",
   "guide": { "steps": ["Sign in to MiniMax’s platform for your region: …", "Use a pay-as-you-go key from API Keys, or your Token Plan’s Subscription Key, …"], "link": "https://platform.minimax.io/console/keys", "linkLabel": "Open MiniMax’s keys" },
   "translations": { "zh": { "Natural Chinese voices": "自然的中文音色", "Region": "区域", "…": "…" } }
 }
@@ -229,7 +230,22 @@ speak(setup, voice: string, text: string, speed: number, io): Promise<{ audio: U
 voices(setup, io): Promise<{ id, name, language? }[]>
 transcribe?(setup, flac: Uint8Array, language: string, io): Promise<Word[]>   // capability "transcribe"
 speakParts?(setup, voice: string, parts: SpeechPart[], speed: number, io): Promise<{ audio; words; misread? }>   // capability "pause"
+clone?(setup, { sample, name, voiceId, language, denoise }, io): Promise<{ voiceId; expires? }>   // capability "clone"
+forget?(setup, voiceId: string, io): Promise<void>                                                // capability "clone"
 ```
+
+A plugin with the capability `clone` makes a voice from the person's sample (MP3, 10 s to 5 min) and deletes one
+(`forget`; a voice the provider no longer holds is gone already, not an error). It must say in its manifest's
+`cloning` what a clone costs and what the person's plan needs, translated like the rest; the registry refuses a
+`clone` capability without it and `cloning` without the capability. `voiceId` is the Studio's (`oms` and 8 letters or
+digits, `cloneId`), which a provider that lets the caller name the voice uses (MiniMax); one that names its own answers
+with its id (ElevenLabs). `expires` is when the provider drops a clone that has not spoken (MiniMax: 7 days); the
+Studio says so until it speaks. `voice.ts`'s `cloneVoice` checks the answer's id and time; a clone is given five
+minutes, a forget one. MiniMax uploads the sample (`files/upload`, purpose `voice_clone`), keeping the 64-bit file id
+as its digits, then clones it (`voice_clone`, volume normalised); a code it refuses with (1008 balance, 2038 no
+cloning yet, 1026 unfit) is said in words. ElevenLabs adds a voice (`voices/add`); one it asks to verify cannot speak,
+so it is deleted again and the person told to clone it in ElevenLabs. A plugin's `voices` lists the account's clones
+first (MiniMax lists one once it has spoken).
 
 A line said otherwise than its caption reads (`<Pause s>`, `<Say as>` in it, `@motionhub/runtime` 0.13) has `speech`,
 its parts: `{text}`, words as said, and `{pause}`, seconds between two stretches. A plugin with the capability `pause`
