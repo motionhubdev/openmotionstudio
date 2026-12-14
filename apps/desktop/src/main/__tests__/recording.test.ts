@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FilmInfo } from '../../shared/preview';
 import type { PluginHost } from '../plugins/bridge';
-import { alignLines, captionWords, fillerOf, heardFillers, languageOf, readTakes, recordTake, silencesFrom, silencesIn, speechSpan, takeExtension, takeSeconds, voiceClips, voiceRecording, voicedGaps } from '../recording';
+import { type CleanOptions, alignLines, captionWords, clipTime, discardTake, fillerOf, heardFillers, languageOf, lineTakes, measureRoom, planCuts, readCleaning, readTakes, recordTake, restoreCut, setCleaning, silencesFrom, silencesIn, speechSpan, takeAudio, takeExtension, takeSeconds, useTake, voiceClips, voiceRecording, voicedGaps } from '../recording';
 import type { Word } from '../voice';
 
 
@@ -319,6 +319,8 @@ describe('a take of a line', () => {
     voice,
     scenes: [{ id: 's', start: 0, duration: 6, layers: [], lines: [{ id: 'a', text: '潮汐是怎么来的？', start: 0, end: 3 }, { id: 'b', text: '答案在月球。', start: 3, end: 6 }] }],
   });
+  /** No transcriber, and the cleaning's defaults. */
+  const plain: CleanOptions = { cleaning: { pauses: true, fillers: true, denoise: false }, hear: null };
   /** A take as a microphone gives one: `lead` s of silence, `tone` s of sound, `tail` s of silence. */
   const takeOf = async (lead: number, tone: number, tail: number): Promise<Uint8Array> => {
     const file = join(dir, `take-${lead}-${tone}-${tail}.wav`);
@@ -336,7 +338,7 @@ describe('a take of a line', () => {
     await writeFile(join(dir, 'voice', 'kept.json'), '{}');
     await writeFile(join(dir, 'voice', 'kept.mp3'), '');
     const audio = await takeOf(0.8, 1, 1);
-    const done = await recordTake(dir, film('recording:me'), 'a', audio, 'audio/wav', ffmpeg, () => new Date('2026-12-14T10:00:00Z'));
+    const done = await recordTake(dir, film('recording:me'), 'a', audio, 'audio/wav', ffmpeg, plain, () => new Date('2026-12-14T10:00:00Z'));
     expect(done.line).toBe('a');
     // The tone with 0.12 s before it and 0.2 s after.
     expect(done.seconds).toBeGreaterThan(1.2);
@@ -353,18 +355,18 @@ describe('a take of a line', () => {
     expect(clip).toMatchObject({ text: '潮汐是怎么来的？', voice: 'recording:me' });
 
     // The same take again is the same take, listed once.
-    await recordTake(dir, film('recording:me'), 'a', audio, 'audio/wav', ffmpeg);
+    await recordTake(dir, film('recording:me'), 'a', audio, 'audio/wav', ffmpeg, plain);
     expect((await readTakes(dir)).lines.a!.takes).toHaveLength(1);
   });
 
   it('refuses a take it cannot use, saying why, and writes nothing for it', async () => {
     const audio = await takeOf(0.3, 0.5, 0.3);
-    await expect(recordTake(dir, film('minimax:x'), 'a', audio, 'audio/wav', ffmpeg)).rejects.toThrow(/recording:me/);
-    await expect(recordTake(dir, film('recording:me'), 'z', audio, 'audio/wav', ffmpeg)).rejects.toThrow(/does not have/);
-    await expect(recordTake(dir, film('recording:me'), 'a', new Uint8Array(), 'audio/wav', ffmpeg)).rejects.toThrow(/no sound/);
-    await expect(recordTake(dir, film('recording:me'), 'a', audio, 'video/mp4', ffmpeg)).rejects.toThrow(/not video\/mp4/);
+    await expect(recordTake(dir, film('minimax:x'), 'a', audio, 'audio/wav', ffmpeg, plain)).rejects.toThrow(/recording:me/);
+    await expect(recordTake(dir, film('recording:me'), 'z', audio, 'audio/wav', ffmpeg, plain)).rejects.toThrow(/does not have/);
+    await expect(recordTake(dir, film('recording:me'), 'a', new Uint8Array(), 'audio/wav', ffmpeg, plain)).rejects.toThrow(/no sound/);
+    await expect(recordTake(dir, film('recording:me'), 'a', audio, 'video/mp4', ffmpeg, plain)).rejects.toThrow(/not video\/mp4/);
     await expect(readdir(join(dir, '.oms'))).rejects.toThrow();
-    await expect(recordTake(dir, film('recording:me'), 'a', await takeOf(0.5, 0, 0.5), 'audio/wav', ffmpeg)).rejects.toThrow(/silent/);
+    await expect(recordTake(dir, film('recording:me'), 'a', await takeOf(0.5, 0, 0.5), 'audio/wav', ffmpeg, plain)).rejects.toThrow(/silent/);
     expect((await readTakes(dir)).lines).toEqual({});
   });
 
@@ -391,5 +393,165 @@ describe('a take of a line', () => {
     expect(speechSpan([{ start: 0, end: 0.8 }, { start: 1.8, end: 2.8 }], 2.8)).toEqual([0.68, 2]);
     expect(speechSpan([], 1.5)).toEqual([0, 1.5]);
     expect(speechSpan([{ start: 0, end: 1.5 }], 1.5)).toBeNull();
+  });
+});
+
+describe('a room measured', () => {
+  const room = async (filter: string): Promise<Uint8Array> => {
+    const file = join(dir, `room-${Math.random().toString(36).slice(2)}.wav`);
+    await new Promise<void>((done, fail) =>
+      execFile(ffmpeg, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', filter, '-ac', '1', file], (e) => (e ? fail(e) : done())));
+    return new Uint8Array(await readFile(file));
+  };
+
+  it('gives a quiet room\'s floor with nothing to say, and a noisy one\'s with what to do', async () => {
+    const quiet = await measureRoom(await room('anoisesrc=d=2:c=white:a=0.0005:r=48000'), 'audio/wav', ffmpeg);
+    expect(quiet.floor).toBeLessThan(-60);
+    expect(quiet.floor).toBeGreaterThan(-80);
+    expect(quiet.warnings).toEqual([]);
+    const noisy = await measureRoom(await room('anoisesrc=d=2:c=white:a=0.02:r=48000'), 'audio/wav', ffmpeg);
+    expect(noisy.floor).toBeGreaterThan(-50);
+    expect(noisy.warnings).toEqual(['The room is noisy: turn on Reduce noise, or record somewhere quieter.']);
+    const dead = await measureRoom(await room('anullsrc=r=48000:cl=mono:d=2'), 'audio/wav', ffmpeg);
+    expect(dead.floor).toBeLessThanOrEqual(-90);
+    expect(dead.warnings[0]).toMatch(/next to nothing/);
+    const loud = await measureRoom(await room('sine=f=440:d=2:r=48000'), 'audio/wav', ffmpeg);
+    expect(loud.warnings).toContain('Something loud was heard while measuring: measure again in silence.');
+  });
+
+  it('refuses what is no room, and keeps nothing of it', async () => {
+    await expect(measureRoom(new Uint8Array(), 'audio/wav', ffmpeg)).rejects.toThrow(/no sound/);
+    await expect(measureRoom(new Uint8Array(3 * 1024 * 1024), 'audio/wav', ffmpeg)).rejects.toThrow(/five seconds/);
+    await expect(measureRoom(new Uint8Array([1, 2, 3]), 'audio/wav', ffmpeg)).rejects.toThrow(/could not be read/);
+  });
+});
+
+describe('a take cleaned', () => {
+  const w = (text: string, start: number, end: number): Word => ({ text, start, end });
+  const all = { pauses: true, fillers: true, denoise: false };
+
+  it('trims its ends to its words, cuts a filler and the middle of a long pause, and keeps the rest', () => {
+    // 热量 | 嗯 | (1.2 s of silence) | 走
+    const heard = [w('热', 0.5, 0.7), w('量', 0.7, 0.9), w('嗯', 1.0, 1.3), w('走', 2.6, 2.9)];
+    const plan = planCuts({ seconds: 3.5, silences: [{ start: 1.35, end: 2.55 }], heard, text: '热量走。', cleaning: all })!;
+    expect(plan.cuts).toEqual([
+      { at: 0, seconds: 0.38, kind: 'end' },
+      { at: 1, seconds: 0.3, kind: 'filler', heard: '嗯' },
+      { at: 1.6, seconds: 0.7, kind: 'pause' },
+      { at: 3.1, seconds: 0.4, kind: 'end' },
+    ]);
+    expect(plan.kept).toEqual([[0.38, 1], [1.3, 1.6], [2.3, 3.1]]);
+    // A word's time in the clip: what was kept before it.
+    expect(clipTime(2.6, plan.kept)).toBe(1.22);
+    expect(clipTime(1.1, plan.kept)).toBe(0.62);
+  });
+
+  it('cuts only what the cleaning asks, and keeps what the person put back', () => {
+    const heard = [w('热', 0.5, 0.7), w('量', 0.7, 0.9), w('嗯', 1.0, 1.3), w('走', 2.6, 2.9)];
+    const silences = [{ start: 1.35, end: 2.55 }];
+    const none = planCuts({ seconds: 3.5, silences, heard, text: '热量走。', cleaning: { pauses: false, fillers: false, denoise: false } })!;
+    expect(none.cuts.map((c) => c.kind)).toEqual(['end', 'end']);
+    expect(none.kept).toEqual([[0.38, 3.1]]);
+    const back = planCuts({ seconds: 3.5, silences, heard, text: '热量走。', cleaning: all, restored: [1] })!;
+    expect(back.cuts[1]).toEqual({ at: 1, seconds: 0.3, kind: 'filler', heard: '嗯', restored: true });
+    expect(back.kept).toEqual([[0.38, 1.6], [2.3, 3.1]]);
+  });
+
+  it('keeps a filler the line writes, and without words trims by sound alone, leaving fillers', () => {
+    const heard = [w('嗯', 0.5, 0.8), w('热', 0.9, 1.1)];
+    expect(planCuts({ seconds: 2, silences: [], heard, text: '嗯，热。', cleaning: all })!.cuts.map((c) => c.kind)).toEqual(['end', 'end']);
+    const bySound = planCuts({ seconds: 3, silences: [{ start: 0, end: 0.8 }, { start: 2.5, end: 3 }], heard: null, text: '热量走。', cleaning: all })!;
+    expect(bySound.kept).toEqual([[0.68, 2.7]]);
+    expect(planCuts({ seconds: 2, silences: [{ start: 0, end: 2 }], heard: null, text: '热。', cleaning: all })).toBeNull();
+  });
+});
+
+describe('a line\'s takes', () => {
+  const film: Pick<FilmInfo, 'scenes' | 'voice'> = {
+    voice: 'recording:me',
+    scenes: [{ id: 's', start: 0, duration: 6, layers: [], lines: [{ id: 'a', text: '热量走。', start: 0, end: 3 }] }],
+  };
+  /** 0.5 s of silence, a tone, 1.2 s of silence, a tone, 0.5 s of silence: two words with a long pause between. */
+  const twoWords = async (f: number): Promise<Uint8Array> => {
+    const file = join(dir, `two-${f}.wav`);
+    await new Promise<void>((done, fail) =>
+      execFile(ffmpeg, ['-y', '-loglevel', 'error',
+        '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono:d=0.5', '-f', 'lavfi', '-i', `sine=f=${f}:r=48000:d=0.6`,
+        '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono:d=1.2', '-f', 'lavfi', '-i', `sine=f=${f}:r=48000:d=0.4`,
+        '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono:d=0.5',
+        '-filter_complex', '[0][1][2][3][4]concat=n=5:v=0:a=1', '-ac', '1', file], (e) => (e ? fail(e) : done())));
+    return new Uint8Array(await readFile(file));
+  };
+  const hearing = (words: Word[]): CleanOptions => ({ cleaning: { pauses: true, fillers: true, denoise: false }, hear: async () => words });
+  const heard = [w('热', 0.5, 0.8), w('量', 0.8, 1.1), w('走', 2.3, 2.7)];
+  function w(text: string, start: number, end: number): Word {
+    return { text, start, end };
+  }
+
+  it('cuts a long pause from the clip, times the caption by the words heard, and keeps what it found', async () => {
+    const done = await recordTake(dir, film, 'a', await twoWords(220), 'audio/wav', ffmpeg, hearing(heard));
+    expect(done.cuts.map((c) => c.kind)).toEqual(['end', 'pause', 'end']);
+    expect(done.heard).toBe(1);
+    // 0.38–2.9 kept, less 0.7 s of the pause.
+    expect(done.seconds).toBeGreaterThan(1.7);
+    expect(done.seconds).toBeLessThan(1.95);
+    const lines = JSON.parse(await readFile(join(dir, 'voice', 'lines.json'), 'utf8')) as { lines: Record<string, string> };
+    const clip = JSON.parse(await readFile(join(dir, 'voice', `${lines.lines.a}.json`), 'utf8')) as { take: string; words: Word[] };
+    expect(clip.take).toBe(done.take);
+    expect(clip.words.map((x) => x.text)).toEqual(['热', '量', '走。']);
+    expect(clip.words[2]!.start).toBeCloseTo(2.3 - 0.38 - 0.7, 2);
+    expect((await readTakes(dir)).lines.a!.takes[0]).toMatchObject({ heard: 1, said: '热量走' });
+    expect(await lineTakes(dir, film)).toEqual([{ line: 'a', chosen: done.take, cuts: done.cuts, takes: [expect.objectContaining({ hash: done.take, heard: 1 })] }]);
+  });
+
+  it('puts a cut back and takes it out again, choosing and dropping takes without deleting a raw one', async () => {
+    const first = await recordTake(dir, film, 'a', await twoWords(220), 'audio/wav', ffmpeg, hearing(heard));
+    const pause = first.cuts.find((c) => c.kind === 'pause')!;
+    const back = (await restoreCut(dir, film, 'a', first.take, pause.at, true, ffmpeg, hearing(heard)))!;
+    expect(back.seconds).toBeCloseTo(first.seconds + pause.seconds, 1);
+    expect(back.cuts.find((c) => c.kind === 'pause')!.restored).toBe(true);
+    expect((await readTakes(dir)).lines.a!.takes[0]!.restored).toEqual([pause.at]);
+    const out = (await restoreCut(dir, film, 'a', first.take, pause.at, false, ffmpeg, hearing(heard)))!;
+    expect(out.seconds).toBeCloseTo(first.seconds, 2);
+
+    const second = await recordTake(dir, film, 'a', await twoWords(330), 'audio/wav', ffmpeg, hearing(heard));
+    expect((await readTakes(dir)).lines.a!.chosen).toBe(second.take);
+    expect((await useTake(dir, film, 'a', first.take, ffmpeg, hearing(heard))).take).toBe(first.take);
+    expect(await takeAudio(dir, 'a', first.take, 'clean')).toMatch(/^data:audio\/mpeg;base64,/);
+    expect(await takeAudio(dir, 'a', second.take, 'raw')).toMatch(/^data:audio\/wav;base64,/);
+    await expect(takeAudio(dir, 'a', second.take, 'clean')).rejects.toThrow(/chosen take/);
+    await expect(useTake(dir, film, 'a', 'f'.repeat(64), ffmpeg, hearing(heard))).rejects.toThrow(/not one of the line/);
+
+    await discardTake(dir, film, 'a', first.take, ffmpeg, hearing(heard));
+    expect((await readTakes(dir)).lines.a).toMatchObject({ chosen: second.take, takes: [{ hash: second.take }] });
+    await discardTake(dir, film, 'a', second.take, ffmpeg, hearing(heard));
+    expect((await readTakes(dir)).lines.a).toEqual({ takes: [] });
+    expect(JSON.parse(await readFile(join(dir, 'voice', 'lines.json'), 'utf8')).lines).toEqual({});
+    // The raw takes stay.
+    expect((await readdir(join(dir, '.oms', 'takes'))).filter((f) => f.endsWith('.wav'))).toHaveLength(2);
+  });
+
+  it('cleans every take again when the cleaning changes, and keeps it in .oms/voice.json', async () => {
+    const first = await recordTake(dir, film, 'a', await twoWords(220), 'audio/wav', ffmpeg, hearing(heard));
+    expect(await readCleaning(dir)).toEqual({ pauses: true, fillers: true, denoise: false });
+    expect(await setCleaning(dir, film, { pauses: false, denoise: true }, ffmpeg, { hear: async () => heard })).toEqual({ pauses: false, fillers: true, denoise: true });
+    expect(JSON.parse(await readFile(join(dir, '.oms', 'voice.json'), 'utf8'))).toEqual({ cleaning: { pauses: false, fillers: true, denoise: true } });
+    const [line] = await lineTakes(dir, film);
+    expect(line!.cuts.map((c) => c.kind)).toEqual(['end', 'end']);
+    const lines = JSON.parse(await readFile(join(dir, 'voice', 'lines.json'), 'utf8')) as { lines: Record<string, string> };
+    const clip = JSON.parse(await readFile(join(dir, 'voice', `${lines.lines.a}.json`), 'utf8')) as { seconds: number };
+    expect(clip.seconds).toBeGreaterThan(first.seconds + 0.5);
+    await expect(setCleaning(dir, film, { pauses: 'yes' }, ffmpeg, { hear: null })).rejects.toThrow('Invalid cleaning');
+    await expect(setCleaning(dir, film, { volume: true }, ffmpeg, { hear: null })).rejects.toThrow('Invalid cleaning');
+  });
+
+  it('keeps a take a transcriber failed on, trimmed by its sound, and says why', async () => {
+    const done = await recordTake(dir, film, 'a', await twoWords(220), 'audio/wav', ffmpeg, {
+      cleaning: { pauses: true, fillers: true, denoise: false },
+      hear: async () => { throw new Error('MiniMax answered 401.'); },
+    });
+    expect(done.warning).toBe('The take was not transcribed, so its fillers were left in: MiniMax answered 401.');
+    expect(done.heard).toBeUndefined();
+    expect(done.cuts.map((c) => c.kind)).toEqual(['end', 'pause', 'end']);
   });
 });

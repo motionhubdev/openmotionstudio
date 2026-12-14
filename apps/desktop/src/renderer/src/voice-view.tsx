@@ -9,85 +9,16 @@
 
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { ArrowLeft, AtSign, Check, Circle, Loader, Mic, Play, Search, Settings, Square, Volume2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Marked, Reference, TakeDone, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceSetUp } from '../../shared/api';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Marked, Microphone, Reference, RoomMeasure, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceSetUp } from '../../shared/api';
 import type { FilmInfo } from '../../shared/preview';
 import { onSilence } from './preview';
 import { reason } from './reason';
 import { Toast } from './toast';
+import { Select } from './select';
+import { type MicrophoneDevice, type Taken, meterFill, microphoneTrouble, microphones, openMicrophone, recordFor, useRecorder } from './recorder';
 import { ServiceMark } from './provider-logo';
 import { pluginText, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
-
-/** A take stops by itself at this length, under what the Studio keeps of one line (MAX_TAKE in recording.ts). */
-const LONGEST_TAKE = 290_000;
-
-/** Why the microphone gave no sound, in words the person can act on. */
-export function microphoneTrouble(error: unknown): string {
-  const name = (error as { name?: string } | null)?.name;
-  if (name === 'NotAllowedError' || name === 'SecurityError') {
-    return 'The Studio may not use the microphone. Allow OpenMotionStudio in your system’s privacy settings for the microphone, then record again.';
-  }
-  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'No microphone is connected.';
-  if (name === 'NotReadableError') return 'The microphone is in use by another app, or the system could not open it.';
-  return reason(error);
-}
-
-/**
- * Recording a take of one line at a time, from the default microphone, as it gives it (no noise suppression, gain or
- * echo cancellation: the raw take is kept and cleaned later); stopping it sends it to be made the line's clip.
- */
-function useRecorder(onDone: (done: TakeDone) => void, onError: (message: string) => void) {
-  const [take, setTake] = useState<{ line: string; since: number; saving: boolean } | null>(null);
-  const recorder = useRef<MediaRecorder | null>(null);
-  const [now, setNow] = useState(0);
-  useEffect(() => {
-    if (!take || take.saving) return;
-    const tick = setInterval(() => setNow(Date.now()), 100);
-    return () => clearInterval(tick);
-  }, [take]);
-  // Leaving the view, or recording another line, drops a take not yet stopped.
-  useEffect(() => () => {
-    const live = recorder.current;
-    recorder.current = null;
-    if (live && live.state !== 'inactive') live.stop();
-  }, []);
-
-  const start = useCallback(async (line: string) => {
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    } catch (e) {
-      onError(microphoneTrouble(e));
-      return;
-    }
-    const type = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
-    const live = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 256_000 });
-    const chunks: Blob[] = [];
-    live.ondataavailable = (event) => event.data.size && chunks.push(event.data);
-    live.onstop = () => {
-      stream.getTracks().forEach((track) => track.stop());
-      if (recorder.current !== live) return;
-      recorder.current = null;
-      setTake((was) => (was ? { ...was, saving: true } : was));
-      void new Blob(chunks, { type: live.mimeType })
-        .arrayBuffer()
-        .then((audio) => window.studio.recordTake(line, new Uint8Array(audio), live.mimeType))
-        .then(onDone, (e) => onError(reason(e)))
-        .finally(() => setTake(null));
-    };
-    const last = recorder.current;
-    recorder.current = live;
-    if (last && last.state !== 'inactive') last.stop();
-    live.start(1000);
-    setTake({ line, since: Date.now(), saving: false });
-    setNow(Date.now());
-    setTimeout(() => recorder.current === live && live.state === 'recording' && live.stop(), LONGEST_TAKE);
-  }, [onDone, onError]);
-  const stop = useCallback(() => {
-    if (recorder.current?.state === 'recording') recorder.current.stop();
-  }, []);
-  return { take, seconds: take ? Math.max(0, (now - take.since) / 1000) : 0, start, stop };
-}
 
 /** What a voice says when heard: the film's own first line, cut short, else a sentence in its language. */
 export function sampleText(lines: { text: string }[], language?: string): string {
@@ -311,14 +242,15 @@ export function VoiceView({
   /** Back to the picture. */
   onClose(): void;
 }) {
-  const { t: tr, chinese } = usePreferences();
+  const { t: tr, chinese, preferences, save } = usePreferences();
   const [voices, setVoices] = useState<VoiceSetUp[] | null>(null);
   const [plugins, setPlugins] = useState<Marked<VoiceManifest>[]>([]);
   const [progress, setProgress] = useState<{ done: number; of: number } | null>(null);
   const [voiced, setVoiced] = useState<VoicedFilm | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [taken, setTaken] = useState<TakeDone | null>(null);
-  const take = useRecorder(setTaken, setError);
+  const [taken, setTaken] = useState<Taken | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const take = useRecorder(preferences.microphone?.device, { onSaved: setTaken, onError: setError, onNotice: setNotice });
   // The providers are read again whenever Settings changes, so setting one up shows at once.
   useEffect(() => {
     let live = true;
@@ -342,11 +274,15 @@ export function VoiceView({
   // Esc goes back to the picture, unless a dialog or a menu is open over the view.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !document.querySelector('.dialog, .menu')) onClose();
+      if (event.key !== 'Escape' || document.querySelector('.dialog, .menu')) return;
+      // Esc drops a take being recorded before it leaves the view.
+      if (taking) taking();
+      else onClose();
     };
+    const taking = take.take && !take.take.saving ? take.cancel : null;
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, take.take, take.cancel]);
 
   const script = scriptOf(film);
   const lines = script.flatMap((entry) => entry.lines);
@@ -513,7 +449,12 @@ export function VoiceView({
                           <span className="voice-text">{line.text}</span>
                           <span className="voice-state">
                             {taking
-                              ? taking.saving ? tr("Saving…") : `● ${take.seconds.toFixed(1)} ${tr("s")}`
+                              ? taking.saving ? tr("Saving…") : (
+                                <>
+                                  <span className="voice-meter" aria-hidden="true"><span style={{ width: `${meterFill(take.level) * 100}%` }} /></span>
+                                  {`● ${take.seconds.toFixed(1)} ${tr("s")}`}
+                                </>
+                              )
                               : speech ? `${speech.seconds.toFixed(1)} ${tr("s")}` : tr("Waiting")}
                           </span>
                           {recording && (
@@ -563,7 +504,9 @@ export function VoiceView({
                 </p>
               )}
             </section>
-          ) : blocked ? (
+          ) : null}
+          {recording && <MicrophoneCard microphone={preferences.microphone} busy={!!take.take} onChange={(microphone) => void save({ microphone })} onError={setError} />}
+          {recording ? null : blocked ? (
             <>
               <section className="voice-card voice-setup">{blocked}</section>
               {!film.voice && picker}
@@ -617,8 +560,16 @@ export function VoiceView({
         </Toast>
       )}
       {taken && (
-        <Toast duration={4000} onClose={() => setTaken(null)}>
-          {tr("Recorded: {0} s. The film plays with it now.", {0: taken.seconds.toFixed(1)})}
+        <Toast duration={taken.clipped || taken.end !== 'stopped' ? 8000 : 4000} tone={taken.clipped ? 'error' : undefined} onClose={() => setTaken(null)}>
+          {tr("Recorded: {0} s. The film plays with it now.", {0: taken.done.seconds.toFixed(1)})}
+          {taken.end === 'lost' && <> {tr("The microphone was disconnected: what was recorded before is kept.")}</>}
+          {taken.end === 'longest' && <> {tr("The take reached its longest and stopped.")}</>}
+          {taken.clipped && <> {tr("It clipped: move back from the microphone or turn its input down, and record it again.")}</>}
+        </Toast>
+      )}
+      {notice && (
+        <Toast duration={6000} onClose={() => setNotice(null)}>
+          {tr(notice)}
         </Toast>
       )}
       {error && (voices || recording) && (
@@ -627,5 +578,83 @@ export function VoiceView({
         </Toast>
       )}
     </div>
+  );
+}
+
+/**
+ * The microphone a film in the person's own voice is recorded from: which one (the system's default unless chosen; the
+ * names show once the Studio may use one), its level live, and the room measured for denoising.
+ */
+function MicrophoneCard({ microphone, busy, onChange, onError }: {
+  microphone: Microphone | undefined;
+  /** A take is being recorded: the card waits. */
+  busy: boolean;
+  onChange(microphone: Microphone): void;
+  onError(message: string): void;
+}) {
+  const { t: tr } = usePreferences();
+  const [devices, setDevices] = useState<MicrophoneDevice[]>([]);
+  const [measuring, setMeasuring] = useState<number | null>(null);
+  const [measured, setMeasured] = useState<RoomMeasure | null>(null);
+  useEffect(() => {
+    let live = true;
+    const read = () => void microphones().then((found) => live && setDevices(found), () => {});
+    read();
+    navigator.mediaDevices.addEventListener('devicechange', read);
+    return () => {
+      live = false;
+      navigator.mediaDevices.removeEventListener('devicechange', read);
+    };
+  }, [measuring]);
+  const chosen = microphone?.device && devices.some((d) => d.id === microphone.device) ? microphone.device : '';
+
+  async function measure() {
+    setMeasured(null);
+    let open;
+    try {
+      open = await openMicrophone(microphone?.device);
+    } catch (error) {
+      onError(microphoneTrouble(error));
+      return;
+    }
+    const until = Date.now() + 5000;
+    setMeasuring(5);
+    const tick = setInterval(() => setMeasuring(Math.max(1, Math.ceil((until - Date.now()) / 1000))), 250);
+    try {
+      const { audio, type } = await recordFor(open, 5);
+      const room = await window.studio.measureRoom(audio, type);
+      setMeasured(room);
+      onChange({ ...microphone, floor: room.floor });
+    } catch (error) {
+      onError(reason(error));
+    } finally {
+      clearInterval(tick);
+      setMeasuring(null);
+    }
+  }
+
+  return (
+    <section className="voice-card voice-microphone" aria-label={tr("Microphone")}>
+      <span className="eyebrow">{tr("Microphone")}</span>
+      <Select
+        aria-label={tr("Microphone")}
+        value={chosen}
+        disabled={busy || measuring !== null}
+        options={[{ value: '', label: tr("The system’s default") }, ...devices.map((d, i) => ({ value: d.id, label: d.label || tr("Microphone {0}", { 0: i + 1 }) }))]}
+        onValueChange={(device) => onChange({ ...microphone, device: device || undefined, floor: device === (microphone?.device ?? '') ? microphone?.floor : undefined })}
+      />
+      {microphone?.device && !chosen && devices.length > 0 && <p className="note">{tr("The chosen microphone is not connected: recording from the system’s default.")}</p>}
+      <span className="note">
+        {microphone?.floor !== undefined
+          ? tr("The room’s floor: {0} dB.", { 0: microphone.floor.toFixed(1) })
+          : tr("Measure the room once, in silence, so noise can be told from your voice.")}
+      </span>
+      {measured?.warnings.map((warning) => (
+        <p key={warning} className="note voice-warning">{tr(warning)}</p>
+      ))}
+      <button type="button" className="button" disabled={busy || measuring !== null} onClick={() => void measure()}>
+        {measuring !== null ? <><Loader size={14} className="spin" /> {tr("Stay silent… {0}", { 0: measuring })}</> : tr("Measure the room")}
+      </button>
+    </section>
   );
 }

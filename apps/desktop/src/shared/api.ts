@@ -282,6 +282,52 @@ export interface TakeDone {
   take: string;
   /** The line's clip, in seconds. */
   seconds: number;
+  /** What the cleaning cut from the raw take, and what the person put back. */
+  cuts: TakeCut[];
+  /** When it was transcribed: the share of the line heard as written (0 to 1), and what was heard. */
+  heard?: number;
+  said?: string;
+  /** Something the person should know that did not stop the take: why it was not transcribed. */
+  warning?: string;
+}
+
+/** How a film's takes are cleaned (`.oms/voice.json`): long pauses shortened, fillers cut, noise reduced. */
+export interface Cleaning {
+  pauses: boolean;
+  fillers: boolean;
+  denoise: boolean;
+}
+
+/** A stretch the cleaning cut from a raw take, in its time: before or after the speech, a filler, or part of a pause. */
+export interface TakeCut {
+  at: number;
+  seconds: number;
+  kind: 'end' | 'filler' | 'pause';
+  /** What was heard there, when a word was. */
+  heard?: string;
+  /** Put back by the person: the clip keeps it. */
+  restored?: boolean;
+}
+
+/** One take of a line, as `.oms/takes/takes.json` lists it. */
+export interface TakeView {
+  hash: string;
+  /** When it was taken (ISO). */
+  at: string;
+  seconds: number;
+  /** The line's words when it was taken. */
+  text: string;
+  heard?: number;
+  said?: string;
+}
+
+/** A line's takes, which one its clip is made from, and what that cut. */
+export interface LineTakes {
+  line: string;
+  takes: TakeView[];
+  chosen: string | null;
+  /** The chosen take's cuts, from its clip. */
+  cuts: TakeCut[];
 }
 
 /** A word the voice said otherwise than it is written, in a line. */
@@ -998,6 +1044,20 @@ export interface StudioPreferences {
   shareUsageStatistics?: boolean;
   theme: 'system' | 'light' | 'dark';
   language: 'system' | 'en' | 'zh-CN';
+  /** The microphone takes are recorded from (the browser's device id; none: the system's default) and its room's floor. */
+  microphone?: Microphone;
+}
+
+export interface Microphone {
+  device?: string;
+  /** The room's noise floor where it was last measured, in dBFS: what denoising takes for noise. */
+  floor?: number;
+}
+
+/** What five seconds of a room's silence told: its floor in dBFS, and what to do about it. */
+export interface RoomMeasure {
+  floor: number;
+  warnings: string[];
 }
 
 /** Launch at login: only installed Windows and macOS builds support it. */
@@ -1266,6 +1326,23 @@ export interface StudioApi {
    * names it): kept, cut to its speech and levelled as the line's clip, then the film built again.
    */
   recordTake(line: string, audio: Uint8Array, type: string): Promise<TakeDone>;
+  /** Each line's takes in the open film. */
+  takes(): Promise<LineTakes[]>;
+  /** The line's clip made from another of its takes. */
+  useTake(line: string, hash: string): Promise<TakeDone>;
+  /** A take to hear: as recorded, or as its clip (only the chosen one has a clip), as a data URL. */
+  takeAudio(line: string, hash: string, version: 'raw' | 'clean'): Promise<string>;
+  /** A cut put back into the clip (`restored`), or taken out again; the clip made again. */
+  restoreCut(line: string, hash: string, at: number, restored: boolean): Promise<TakeDone | null>;
+  /** The take dropped from the line's list (its raw file stays in .oms/takes/); the line's clip from its latest other take, or none. */
+  discardTake(line: string, hash: string): Promise<void>;
+  /** The raw take shown in the system's file manager. */
+  showTake(line: string, hash: string): Promise<void>;
+  /** How the film's takes are cleaned; every line's take cut again from its raw file. */
+  cleaning(): Promise<Cleaning>;
+  setCleaning(cleaning: Partial<Cleaning>): Promise<Cleaning>;
+  /** Five seconds of the room's silence from the microphone, measured (the window keeps its floor in the preferences). */
+  measureRoom(audio: Uint8Array, type: string): Promise<RoomMeasure>;
   /** The person's MCP servers, without the values of their headers. */
   mcpServers(): Promise<McpServerView[]>;
   /** Adds an MCP server (no id) or changes one; a header's value, when given, replaces the stored one. */
@@ -1385,6 +1462,15 @@ export const CHANNELS = {
   sampleVoice: 'voices:sample',
   voiceFilm: 'film:voice',
   recordTake: 'film:record-take',
+  measureRoom: 'microphone:measure-room',
+  takes: 'film:takes',
+  useTake: 'film:use-take',
+  takeAudio: 'film:take-audio',
+  restoreCut: 'film:restore-cut',
+  discardTake: 'film:discard-take',
+  showTake: 'film:show-take',
+  cleaning: 'film:cleaning',
+  setCleaning: 'film:set-cleaning',
   mcpServers: 'mcp:list',
   saveMcpServer: 'mcp:save',
   removeMcpServer: 'mcp:remove',

@@ -379,6 +379,15 @@ describe('Studio preferences', () => {
     expect(await store.preferences()).toEqual({ theme: 'dark', language: 'system' });
   });
 
+  it('keeps the microphone takes are recorded from, and its room\'s floor, refusing anything else', async () => {
+    const store = new ProviderStore(dir);
+    expect(await store.savePreferences({ microphone: { device: 'abc', floor: -62.5 } })).toMatchObject({ microphone: { device: 'abc', floor: -62.5 } });
+    for (const microphone of [null, 'abc', { device: 1 }, { floor: 3 }, { floor: Number.NaN }, { device: 'abc', path: '/x' }, { device: 'x'.repeat(513) }]) {
+      await expect(store.savePreferences({ microphone })).rejects.toThrow('Invalid preferences');
+    }
+    expect((await new ProviderStore(dir).preferences()).microphone).toEqual({ device: 'abc', floor: -62.5 });
+  });
+
   it('keeps the statistics switch and one random install id beside the rest', async () => {
     const store = new ProviderStore(dir);
     await expect(store.savePreferences({ shareUsageStatistics: 'no' })).rejects.toThrow('Invalid preferences');

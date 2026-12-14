@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-14 — A recorded line is cleaned, and the microphone is chosen and measured
+
+- **What:** A line recorded in the Voice view is now cleaned into its clip: trimmed to its words, long pauses shortened to half a second, fillers (嗯, 呃, um, uh…) cut when one of the person's voice providers transcribes (MiniMax, ElevenLabs or OpenAI, its transcript kept in the app's data so a take is paid for once), and noise reduced when asked; the raw take is never changed and each cut can be put back. `.oms/voice.json` holds how a film's takes are cleaned. The Voice view's Microphone card chooses the microphone (falling back to the system's default when it is gone), shows its level, and measures the room's floor in five seconds of silence; the line being recorded shows its level, and a take that clipped, hit its five-minute limit or lost its microphone says so.
+- **Why:** A take read in a real room has breaths, hesitations and long pauses that the person would otherwise cut by hand in another program.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/recording.ts`, `apps/desktop/src/renderer/src/recorder.ts`
+
 ## 2026-12-14 — A line is recorded in your own voice in the Voice view
 
 - **What:** In a film whose voice is the person's own (`recording:<name>`), each line in the Voice view has a record button: click to record from the default microphone, click to stop. The take is kept as it was heard in `.oms/takes/` (listed in `.oms/takes/takes.json`), cut to its speech, levelled and made the line's clip in `voice/`, and the film plays with it at once. On macOS the Studio asks for the microphone the first time. The windows now refuse every browser permission but the microphone (audio only), the clipboard and full screen, which only the Studio's own page may use; a film's frame gets none.

@@ -47,6 +47,8 @@ const systemTemplates = [
   'Blender is in use by the project {0}',
   "Cycles at {0} samples and {1} on the {2}: a frame may take longer than MCP for Blender's {3} s answer limit, which stops the render. EEVEE, fewer samples or a smaller size keep each frame within it.",
   'Release it to this project? The agent of {0} then cannot use Blender until it is released back. Its scenes stay in Blender as they are.',
+  'The take was not transcribed, so its fillers were left in: {0}', 'The raw take {0} is no longer in .oms/takes/: record the line again.',
+  'The take could not be cut: {0}',
 ];
 const patterns = systemTemplates.map(template => {
   const keys: string[] = [];

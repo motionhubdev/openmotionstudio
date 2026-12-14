@@ -10,8 +10,8 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import type { TakeDone } from '../shared/api';
+import { dirname, join } from 'node:path';
+import type { Cleaning, LineTakes, RoomMeasure, TakeCut, TakeDone, TakeView } from '../shared/api';
 import type { FilmInfo } from '../shared/preview';
 import { mediaSeconds } from './film/mix';
 import { type Clip, type Narration, VOICE_DIR, clipKey, keepNarration, normalised, readNarration } from './narration';
@@ -258,6 +258,42 @@ export interface RecordedFilm {
 }
 
 /**
+ * The words heard in `file` through `setup`, in `language`, in CHUNK_SECONDS parts; kept in `cache` by the file's hash,
+ * the transcriber and the language, so the same take is never paid for twice.
+ */
+export async function transcribed(
+  file: string,
+  setup: VoiceSetup,
+  ffmpeg: string,
+  cache: string,
+  language: string,
+  onStep: (text: string) => void = () => {},
+  via?: PluginHost,
+): Promise<{ heard: Word[]; cached: boolean }> {
+  const hash = createHash('sha256').update(await readFile(file)).digest('hex');
+  const transcript = join(cache, `${hash.slice(0, 32)}-${setup.kind}-${language}.json`);
+  if (existsSync(transcript)) return { heard: JSON.parse(await readFile(transcript, 'utf8')) as Word[], cached: true };
+  const seconds = await takeSeconds(ffmpeg, file);
+  const work = await mkdtemp(join(tmpdir(), 'oms-recording-'));
+  const heard: Word[] = [];
+  try {
+    for (let offset = 0; offset < seconds; offset += CHUNK_SECONDS) {
+      onStep(`Transcribing ${Math.round(offset)}–${Math.round(Math.min(seconds, offset + CHUNK_SECONDS))} s of ${Math.round(seconds)} s`);
+      const flac = join(work, 'part.flac');
+      await run(ffmpeg, ['-y', '-ss', String(offset), '-t', String(CHUNK_SECONDS), '-i', file, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'flac', flac]);
+      for (const word of await transcribe(setup, await readFile(flac), language, via))
+        heard.push({ text: word.text, start: round(word.start + offset), end: round(word.end + offset) });
+    }
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+  await mkdir(cache, { recursive: true });
+  await writeFile(`${transcript}.partial`, JSON.stringify(heard));
+  await rename(`${transcript}.partial`, transcript);
+  return { heard, cached: false };
+}
+
+/**
  * The film's narration from `file`, one take of its lines in order: transcribed through `setup` (kept by the file's hash
  * in `cache`), matched to the lines, and cut into voice/ in the film's voice, which names a recording
  * (`recording:<name>`). A line heard less than HEARD_ENOUGH as written is said with what was heard, and nothing is
@@ -278,30 +314,7 @@ export async function voiceRecording(
   if (!lines.length) throw new Error('The film has no lines to match the recording to: write what each scene says as its <Line>s.');
   if (!existsSync(file)) throw new Error(`There is no recording at ${file}.`);
   const hash = createHash('sha256').update(await readFile(file)).digest('hex');
-  const language = languageOf(lines.map((line) => line.text).join(''));
-  const transcript = join(cache, `${hash.slice(0, 32)}-${setup.kind}-${language}.json`);
-  let heard: Word[];
-  const cached = existsSync(transcript);
-  if (cached) heard = JSON.parse(await readFile(transcript, 'utf8')) as Word[];
-  else {
-    const seconds = await mediaSeconds(ffmpeg, file);
-    const work = await mkdtemp(join(tmpdir(), 'oms-recording-'));
-    heard = [];
-    try {
-      for (let offset = 0; offset < seconds; offset += CHUNK_SECONDS) {
-        onStep(`Transcribing ${Math.round(offset)}–${Math.round(Math.min(seconds, offset + CHUNK_SECONDS))} s of ${Math.round(seconds)} s`);
-        const flac = join(work, 'part.flac');
-        await run(ffmpeg, ['-ss', String(offset), '-t', String(CHUNK_SECONDS), '-i', file, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'flac', flac]);
-        for (const word of await transcribe(setup, await readFile(flac), language, via))
-          heard.push({ text: word.text, start: round(word.start + offset), end: round(word.end + offset) });
-      }
-    } finally {
-      await rm(work, { recursive: true, force: true });
-    }
-    await mkdir(cache, { recursive: true });
-    await writeFile(`${transcript}.partial`, JSON.stringify(heard));
-    await rename(`${transcript}.partial`, transcript);
-  }
+  const { heard, cached } = await transcribed(file, setup, ffmpeg, cache, languageOf(lines.map((line) => line.text).join('')), onStep, via);
   const fits = alignLines(lines, heard);
   const unheard = fits.filter((fit) => fit.heard < HEARD_ENOUGH);
   if (unheard.length)
@@ -379,12 +392,9 @@ export async function voiceClips(dir: string, film: Pick<FilmInfo, 'scenes' | 'v
   return { lines: lines.length, seconds: round(total) };
 }
 
-/**
- * One clip levelled into voice/ under `key` (the whole of `file`, or `span` of it in seconds), its words timed by their
- * share of its spoken characters; its length.
- */
-async function levelled(ffmpeg: string, file: string, voice: string, key: string, text: string, by: string, span?: [number, number]): Promise<number> {
-  await normalised(ffmpeg, file, join(voice, `${key}.partial.mp3`), span);
+/** One clip levelled into voice/ under `key`, its words timed by their share of its spoken characters; its length. */
+async function levelled(ffmpeg: string, file: string, voice: string, key: string, text: string, by: string): Promise<number> {
+  await normalised(ffmpeg, file, join(voice, `${key}.partial.mp3`));
   await rename(join(voice, `${key}.partial.mp3`), join(voice, `${key}.mp3`));
   const seconds = await mediaSeconds(ffmpeg, join(voice, `${key}.mp3`));
   const words = captionWords(text);
@@ -479,12 +489,12 @@ export function voicedGaps(heard: Word[], silences: { start: number; end: number
 export const SILENCE_DB = -40;
 const SILENT_FOR = 0.15;
 
-/** Where ffmpeg hears silence in `file` (below SILENCE_DB for SILENT_FOR); a silence still open at its end ends there. */
-export function silencesIn(ffmpeg: string, file: string, seconds: number): Promise<{ start: number; end: number }[]> {
+/** Where ffmpeg hears silence in `file` (below `noise` dBFS for SILENT_FOR); a silence still open at its end ends there. */
+export function silencesIn(ffmpeg: string, file: string, seconds: number, noise = SILENCE_DB): Promise<{ start: number; end: number }[]> {
   return new Promise((done, fail) =>
     execFile(
       ffmpeg,
-      ['-hide_banner', '-nostats', '-i', file, '-vn', '-af', `silencedetect=noise=${SILENCE_DB}dB:d=${SILENT_FOR}`, '-f', 'null', '-'],
+      ['-hide_banner', '-nostats', '-i', file, '-vn', '-af', `silencedetect=noise=${noise}dB:d=${SILENT_FOR}`, '-f', 'null', '-'],
       { timeout: 120_000, windowsHide: true },
       (error, _out, stderr) => {
         if (error) return fail(new Error(`ffmpeg could not read the take: ${String(stderr).trim().split('\n').pop() || error.message}`));
@@ -512,32 +522,38 @@ export function silencesFrom(log: string, seconds: number): { start: number; end
 }
 
 // A take: the person's own voice recorded in the Studio, a line at a time, for a film whose voice is a recording
-// (`recording:<name>`). The renderer captures it (the main window may use the microphone, audio only); everything after
-// is here. The raw take is kept in .oms/takes/ by its hash and never changed; the line's clip is cut from it a little
-// wide of its speech, levelled as every clip is, and named by the take and how it was cleaned, so another take or
-// another cleaning is another clip. .oms/takes/takes.json says which takes each line has and which one it uses.
+// (`recording:<name>`). The renderer captures it (ADR 0052); everything after is here. The raw take is kept in
+// .oms/takes/ by its hash and never changed; the line's clip is cut from it by `cleanTake`: its ends trimmed, and as
+// .oms/voice.json asks, long pauses shortened, fillers cut and noise reduced, each cut kept with the clip so the person
+// can put it back. A clip is named by the take and how it was cleaned, so another take or another cleaning is another
+// clip. .oms/takes/takes.json says which takes each line has and which one it uses.
 
 export const TAKES_DIR = 'takes';
 const TAKES = 'takes.json';
+const VOICE_SETTINGS = 'voice.json';
 /** The largest take of one line: about five minutes of Opus at 256 kbit/s. */
 export const MAX_TAKE = 10 * 1024 * 1024;
 /** What a take may be, as the renderer's MediaRecorder names it, and the extension it is kept under. */
 const TAKE_TYPES: Record<string, string> = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/wav': 'wav' };
-/** How a take is cleaned, as its clip's key names it: today its ends trimmed at a fixed level. */
-const CLEANING = 'e1';
+const TAKE_MIME: Record<string, string> = { webm: 'audio/webm', ogg: 'audio/ogg', m4a: 'audio/mp4', wav: 'audio/wav' };
 /** Speech is kept from this before its first sound to this after its last. */
 const LEAD = 0.12;
 const TAIL = 0.2;
+/** A pause inside a line longer than this is shortened to PAUSE_KEPT, the cut in its middle. */
+const LONG_PAUSE = 0.8;
+const PAUSE_KEPT = 0.5;
+/** Each kept stretch fades in and out over this, so a cut never clicks. */
+const FADE = 0.015;
+/** A kept stretch shorter than this is dropped with the cuts around it. */
+const SHORTEST_KEPT = 0.05;
 
-export interface Take {
-  hash: string;
+/** How a take is cleaned until the person says otherwise. Fillers: provisional until docs/tech/your-own-voice.md's measure. */
+export const DEFAULT_CLEANING: Cleaning = { pauses: true, fillers: true, denoise: false };
+
+export interface Take extends TakeView {
   ext: string;
-  /** When it was taken (ISO). */
-  at: string;
-  /** Its whole length, in seconds. */
-  seconds: number;
-  /** The line's words when it was taken: a line written otherwise since shows its take as old. */
-  text: string;
+  /** The start of each cut the person put back. */
+  restored?: number[];
 }
 
 export interface Takes {
@@ -585,6 +601,164 @@ export async function takeSeconds(ffmpeg: string, file: string): Promise<number>
   );
 }
 
+/** What a take's cleaning cuts and keeps, in the raw take's time. */
+export interface CutPlan {
+  /** Every cut found, those the person put back marked `restored`. */
+  cuts: TakeCut[];
+  /** What the clip is made of, in order. */
+  kept: [number, number][];
+}
+
+/**
+ * What to cut from a take of `text`: its ends, a little wide of its first and last word heard (or of its sound, when
+ * nothing was heard); as `cleaning` asks, fillers (heard as words beyond those the line writes, or voice where no word
+ * was heard) and the middle of long pauses; less the cuts starting at a time in `restored`. Null when it holds no speech.
+ */
+export function planCuts(input: {
+  seconds: number;
+  silences: { start: number; end: number }[];
+  heard: Word[] | null;
+  text: string;
+  cleaning: Cleaning;
+  restored?: number[];
+}): CutPlan | null {
+  const { seconds, silences, heard, text, cleaning } = input;
+  const words = heard?.length ? [...heard].sort((a, b) => a.start - b.start) : null;
+  const span: [number, number] | null = words
+    ? [round(Math.max(0, words[0]!.start - LEAD)), round(Math.min(seconds, words.at(-1)!.end + TAIL))]
+    : speechSpan(silences, seconds);
+  if (!span) return null;
+  const [from, to] = span;
+  const inside: TakeCut[] = [];
+  if (cleaning.fillers && words) {
+    for (const cut of [...heardFillers(text, words, languageOf(text)), ...voicedGaps(words, silences)])
+      if (cut.start >= from && cut.end <= to && cut.end > cut.start) inside.push({ at: round(cut.start), seconds: round(cut.end - cut.start), kind: 'filler', ...(cut.heard ? { heard: cut.heard } : {}) });
+  }
+  if (cleaning.pauses) {
+    for (const quiet of silences) {
+      const start = Math.max(quiet.start, from);
+      const end = Math.min(quiet.end, to);
+      if (end - start <= LONG_PAUSE || start <= from || end >= to) continue;
+      const half = PAUSE_KEPT / 2;
+      if (!inside.some((cut) => cut.at < end - half && cut.at + cut.seconds > start + half))
+        inside.push({ at: round(start + half), seconds: round(end - start - PAUSE_KEPT), kind: 'pause' });
+    }
+  }
+  const restored = new Set((input.restored ?? []).map((t) => Math.round(t * 1000)));
+  const cuts: TakeCut[] = [
+    ...(from > 0 ? [{ at: 0, seconds: from, kind: 'end' as const }] : []),
+    ...inside.sort((a, b) => a.at - b.at).map((cut) => (restored.has(Math.round(cut.at * 1000)) ? { ...cut, restored: true } : cut)),
+    ...(to < seconds ? [{ at: to, seconds: round(seconds - to), kind: 'end' as const }] : []),
+  ];
+  const kept: [number, number][] = [];
+  let at = from;
+  for (const cut of cuts) {
+    if (cut.kind === 'end' || cut.restored) continue;
+    if (cut.at - at >= SHORTEST_KEPT) kept.push([round(at), round(cut.at)]);
+    at = Math.max(at, cut.at + cut.seconds);
+  }
+  if (to - at >= SHORTEST_KEPT) kept.push([round(at), round(to)]);
+  return kept.length ? { cuts, kept } : null;
+}
+
+/** A time in the raw take as a time in its clip: what was kept before it, counted; a time cut lands where its cut is. */
+export function clipTime(t: number, kept: [number, number][]): number {
+  let clip = 0;
+  for (const [start, end] of kept) {
+    if (t <= start) break;
+    clip += Math.min(t, end) - start;
+  }
+  return round(clip);
+}
+
+/**
+ * The clip of a take: the kept stretches of `raw` (denoised first when asked, the floor taken for noise), each faded in
+ * and out, joined and levelled as every clip is, into `out` as MP3.
+ */
+function cutClip(ffmpeg: string, raw: string, out: string, kept: [number, number][], denoise: boolean, floor?: number): Promise<void> {
+  const nf = Math.min(-20, Math.max(-80, floor ?? -50));
+  const parts = kept.map(([start, end], i) => {
+    const length = end - start;
+    return `[s${i}]atrim=start=${start.toFixed(3)}:end=${end.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=${FADE},afade=t=out:st=${Math.max(0, length - FADE).toFixed(3)}:d=${FADE}[k${i}]`;
+  });
+  const graph = [
+    `[0:a]aformat=channel_layouts=mono,${denoise ? `afftdn=nr=12:nf=${nf},` : ''}asplit=${kept.length}${kept.map((_, i) => `[s${i}]`).join('')}`,
+    ...parts,
+    `${kept.map((_, i) => `[k${i}]`).join('')}concat=n=${kept.length}:v=0:a=1,loudnorm=I=-16:TP=-1.5:LRA=11[out]`,
+  ].join(';');
+  return run(ffmpeg, ['-y', '-hide_banner', '-loglevel', 'error', '-i', raw, '-filter_complex', graph, '-map', '[out]', '-ar', '48000', '-c:a', 'libmp3lame', '-b:a', '128k', out]).catch((error: Error) => {
+    throw new Error(`The take could not be cut: ${error.message}`);
+  });
+}
+
+/** The cleaning as a clip key names it: `p1f1n0`, the words' source, and the cuts put back. */
+function cleaningCode(cleaning: Cleaning, heard: boolean, restored: number[]): string {
+  const flags = `p${+cleaning.pauses}f${+cleaning.fillers}n${+cleaning.denoise}${heard ? 'w' : ''}`;
+  return restored.length ? `${flags}r${[...restored].sort((a, b) => a - b).map((t) => Math.round(t * 1000)).join(',')}` : flags;
+}
+
+/** What cleaning a take needs beyond the take: how, the room's floor, and who hears its words (none: no transcriber). */
+export interface CleanOptions {
+  cleaning: Cleaning;
+  floor?: number;
+  /** The words heard in a file, in the line's language; it throws why it could not. */
+  hear: ((file: string, language: string) => Promise<Word[]>) | null;
+}
+
+/**
+ * The clip of `take` of a line into voice/ (made only when that take, cleaned so, has none): its cuts planned from its
+ * silences and, when a transcriber is set up, its words; the line's caption timed by the words heard, else by its
+ * characters' share. A transcriber's failure leaves the take uncut of fillers and says why.
+ */
+export async function cleanTake(dir: string, voice: string, text: string, take: Take, ffmpeg: string, options: CleanOptions): Promise<{ key: string; done: Omit<TakeDone, 'line' | 'take'> }> {
+  const raw = join(dir, STATE_DIR, TAKES_DIR, `${take.hash}.${take.ext}`);
+  if (!existsSync(raw)) throw new Error(`The raw take ${take.hash.slice(0, 12)} is no longer in .oms/takes/: record the line again.`);
+  const noise = options.floor !== undefined ? Math.min(-30, Math.max(-60, options.floor + 10)) : SILENCE_DB;
+  const silences = await silencesIn(ffmpeg, raw, take.seconds, noise);
+  let heard: Word[] | null = null;
+  let warning: string | undefined;
+  if (options.hear) {
+    try {
+      heard = await options.hear(raw, languageOf(text));
+    } catch (error) {
+      warning = `The take was not transcribed, so its fillers were left in: ${(error as Error).message}`;
+    }
+  }
+  const fit = heard?.length ? alignLines([{ id: 'line', text }], heard)[0]! : null;
+  const restored = take.restored ?? [];
+  const plan = planCuts({ seconds: take.seconds, silences, heard: heard?.length ? heard : null, text, cleaning: options.cleaning, restored });
+  if (!plan) throw new Error('The take is silent: check that the microphone is the one you speak into, and its level.');
+  const folder = join(dir, VOICE_DIR);
+  await mkdir(folder, { recursive: true });
+  const key = clipKey(voice, `take:${take.hash.slice(0, 16)}:${cleaningCode(options.cleaning, !!fit, restored)}`, text);
+  const heardShare = fit ? { heard: round(fit.heard), said: fit.said } : {};
+  if (existsSync(join(folder, `${key}.json`)) && existsSync(join(folder, `${key}.mp3`))) {
+    const clip = JSON.parse(await readFile(join(folder, `${key}.json`), 'utf8')) as Clip;
+    return { key, done: { seconds: clip.seconds, cuts: clip.cuts ?? plan.cuts, ...heardShare, ...(warning ? { warning } : {}) } };
+  }
+  await cutClip(ffmpeg, raw, join(folder, `${key}.partial.mp3`), plan.kept, options.cleaning.denoise, options.floor);
+  await rename(join(folder, `${key}.partial.mp3`), join(folder, `${key}.mp3`));
+  const seconds = await mediaSeconds(ffmpeg, join(folder, `${key}.mp3`));
+  const words = fit
+    ? fit.words.map((w) => ({ text: w.text, start: clipTime(w.start, plan.kept), end: Math.min(seconds, clipTime(w.end, plan.kept)) }))
+    : sharedWords(text, seconds);
+  const clip: Clip = { text, voice, seconds, words, take: take.hash, cuts: plan.cuts };
+  await writeFile(join(folder, `${key}.json`), `${JSON.stringify(clip, null, 2)}\n`);
+  return { key, done: { seconds: round(seconds), cuts: plan.cuts, ...heardShare, ...(warning ? { warning } : {}) } };
+}
+
+/** A line's caption words timed by their share of its spoken characters over `seconds`. */
+function sharedWords(text: string, seconds: number): Word[] {
+  const words = captionWords(text);
+  const total = words.reduce((n, w) => n + w.spoken.length, 0) || 1;
+  let at = 0;
+  return words.map((w) => {
+    const start = at;
+    at += (w.spoken.length / total) * seconds;
+    return { text: w.text, start: round(start), end: round(at) };
+  });
+}
+
 const takesFile = (dir: string) => join(dir, STATE_DIR, TAKES_DIR, TAKES);
 
 /** The takes each line has, as .oms/takes/takes.json keeps them; none when there is no file. */
@@ -599,14 +773,75 @@ export async function readTakes(dir: string): Promise<Takes> {
 }
 
 async function writeWhole(file: string, data: string | Uint8Array): Promise<void> {
+  await mkdir(dirname(file), { recursive: true });
   await writeFile(`${file}.partial`, data);
   await rename(`${file}.partial`, file);
 }
 
+const writeTakes = (dir: string, takes: Takes) => writeWhole(takesFile(dir), `${JSON.stringify(takes, null, 2)}\n`);
+
+/** How the film's takes are cleaned, as .oms/voice.json says; the defaults where it says nothing. */
+export async function readCleaning(dir: string): Promise<Cleaning> {
+  try {
+    const value = JSON.parse(await readFile(join(dir, STATE_DIR, VOICE_SETTINGS), 'utf8')) as { cleaning?: Partial<Cleaning> };
+    return { ...DEFAULT_CLEANING, ...pickCleaning(value?.cleaning ?? {}) };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { ...DEFAULT_CLEANING };
+    throw new Error(`.oms/${VOICE_SETTINGS} could not be read: ${(error as Error).message}`);
+  }
+}
+
+/** The cleaning's switches in `input`, each a boolean; anything else is refused. */
+function pickCleaning(input: unknown): Partial<Cleaning> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Invalid cleaning.');
+  const out: Partial<Cleaning> = {};
+  for (const [name, value] of Object.entries(input)) {
+    if ((name !== 'pauses' && name !== 'fillers' && name !== 'denoise') || typeof value !== 'boolean') throw new Error('Invalid cleaning.');
+    out[name] = value;
+  }
+  return out;
+}
+
+/** The film in the person's own voice, its line `lineId`, or an error saying why a take cannot be of it. */
+function lineOf(film: Pick<FilmInfo, 'scenes' | 'voice'>, lineId: unknown): { voice: string; id: string; text: string } {
+  if (!film.voice?.startsWith('recording:')) throw new Error(`A take is the narration of a film whose voice is the person's own: give its <Film> voice="recording:me"${film.voice ? ` instead of "${film.voice}"` : ''}.`);
+  const line = film.scenes.flatMap((scene) => scene.lines).find((l) => l.id === lineId);
+  if (!line || typeof lineId !== 'string') throw new Error('The take is of a line the film does not have: open the Voice view again.');
+  if (!captionWords(line.text).length) throw new Error('That line has no words to record.');
+  return { voice: film.voice, id: line.id, text: line.text };
+}
+
+/** Makes `key` the clip of line `id` in voice/lines.json, the other lines left as they are. */
+async function useClip(dir: string, voice: string, id: string, key: string | null): Promise<void> {
+  const before = await readNarration(dir);
+  const narration: Narration = { voice, lines: before?.voice === voice ? { ...before.lines } : {} };
+  if (key) narration.lines[id] = key;
+  else delete narration.lines[id];
+  const folder = join(dir, VOICE_DIR);
+  await mkdir(folder, { recursive: true });
+  await keepNarration(folder, narration);
+}
+
+/** The line's take `hash`, or an error saying it has none such. */
+function takeOf(takes: Takes, id: string, hash: unknown): Take {
+  const take = takes.lines[id]?.takes.find((t) => t.hash === hash);
+  if (!take || typeof hash !== 'string') throw new Error('That take is not one of the line’s: open the Voice view again.');
+  return take;
+}
+
+/** Makes `take` the line's chosen take and its clip, the transcript's findings kept with it. */
+async function choose(dir: string, line: { voice: string; id: string; text: string }, takes: Takes, take: Take, ffmpeg: string, options: CleanOptions): Promise<TakeDone> {
+  const { key, done } = await cleanTake(dir, line.voice, line.text, take, ffmpeg, options);
+  if (done.heard !== undefined) Object.assign(take, { heard: done.heard, said: done.said });
+  takes.lines[line.id]!.chosen = take.hash;
+  await writeTakes(dir, takes);
+  await useClip(dir, line.voice, line.id, key);
+  return { line: line.id, take: take.hash, ...done };
+}
+
 /**
  * A take of the line `lineId` of `film` (whose voice names a recording): kept in .oms/takes/, listed in takes.json as the
- * line's chosen take, cut to its speech and levelled into voice/ as the line's clip, and the narration's other lines
- * left as they are.
+ * line's chosen take, and cleaned into voice/ as the line's clip, the narration's other lines left as they are.
  */
 export async function recordTake(
   dir: string,
@@ -615,41 +850,190 @@ export async function recordTake(
   audio: unknown,
   type: unknown,
   ffmpeg: string,
+  options: CleanOptions,
   now: () => Date = () => new Date(),
 ): Promise<TakeDone> {
-  if (!film.voice?.startsWith('recording:')) throw new Error(`A take is the narration of a film whose voice is the person's own: give its <Film> voice="recording:me"${film.voice ? ` instead of "${film.voice}"` : ''}.`);
-  const line = film.scenes.flatMap((scene) => scene.lines).find((l) => l.id === lineId);
-  if (!line || typeof lineId !== 'string') throw new Error('The take is of a line the film does not have: open the Voice view again.');
-  if (!captionWords(line.text).length) throw new Error('That line has no words to record.');
+  const line = lineOf(film, lineId);
   if (!(audio instanceof Uint8Array) || !audio.length) throw new Error('The take holds no sound.');
   if (audio.length > MAX_TAKE) throw new Error(`A take of one line is at most ${MAX_TAKE / 1024 / 1024} MB: record it again, shorter.`);
   const ext = takeExtension(type);
   const hash = createHash('sha256').update(audio).digest('hex');
-  const folder = join(dir, STATE_DIR, TAKES_DIR);
-  await mkdir(folder, { recursive: true });
-  const raw = join(folder, `${hash}.${ext}`);
+  const raw = join(dir, STATE_DIR, TAKES_DIR, `${hash}.${ext}`);
   if (!existsSync(raw)) await writeWhole(raw, audio);
-  const whole = await takeSeconds(ffmpeg, raw);
-  const span = speechSpan(await silencesIn(ffmpeg, raw, whole), whole);
-  if (!span) throw new Error('The take is silent: check that the microphone is the one you speak into, and its level.');
-
-  const voice = join(dir, VOICE_DIR);
-  await mkdir(voice, { recursive: true });
-  const key = clipKey(film.voice, `take:${hash.slice(0, 16)}:${CLEANING}`, line.text);
-  const seconds = existsSync(join(voice, `${key}.json`)) && existsSync(join(voice, `${key}.mp3`))
-    ? (JSON.parse(await readFile(join(voice, `${key}.json`), 'utf8')) as Clip).seconds
-    : await levelled(ffmpeg, raw, voice, key, line.text, film.voice, span);
-
   const takes = await readTakes(dir);
-  const entry = takes.lines[lineId] ?? { takes: [] };
-  if (!entry.takes.some((t) => t.hash === hash)) entry.takes.push({ hash, ext, at: now().toISOString(), seconds: round(whole), text: line.text });
-  entry.chosen = hash;
-  takes.lines[lineId] = entry;
-  await writeWhole(takesFile(dir), `${JSON.stringify(takes, null, 2)}\n`);
+  const entry = (takes.lines[line.id] ??= { takes: [] });
+  let take = entry.takes.find((t) => t.hash === hash);
+  if (!take) {
+    take = { hash, ext, at: now().toISOString(), seconds: round(await takeSeconds(ffmpeg, raw)), text: line.text };
+    entry.takes.push(take);
+  }
+  return choose(dir, line, takes, take, ffmpeg, options);
+}
 
-  const before = await readNarration(dir);
-  const narration: Narration = { voice: film.voice, lines: before?.voice === film.voice ? { ...before.lines } : {} };
-  narration.lines[lineId] = key;
-  await keepNarration(voice, narration);
-  return { line: lineId, take: hash, seconds: round(seconds) };
+/** The line's clip made from another of its takes. */
+export async function useTake(dir: string, film: Pick<FilmInfo, 'scenes' | 'voice'>, lineId: unknown, hash: unknown, ffmpeg: string, options: CleanOptions): Promise<TakeDone> {
+  const line = lineOf(film, lineId);
+  const takes = await readTakes(dir);
+  return choose(dir, line, takes, takeOf(takes, line.id, hash), ffmpeg, options);
+}
+
+/** A cut of a take put back (or taken out again); when the take is the line's, its clip made again. */
+export async function restoreCut(dir: string, film: Pick<FilmInfo, 'scenes' | 'voice'>, lineId: unknown, hash: unknown, at: unknown, restored: unknown, ffmpeg: string, options: CleanOptions): Promise<TakeDone | null> {
+  const line = lineOf(film, lineId);
+  if (typeof at !== 'number' || !Number.isFinite(at) || typeof restored !== 'boolean') throw new Error('Name a cut of the take, and whether it is put back.');
+  const takes = await readTakes(dir);
+  const take = takeOf(takes, line.id, hash);
+  const others = (take.restored ?? []).filter((t) => Math.round(t * 1000) !== Math.round(at * 1000));
+  take.restored = restored ? [...others, round(at)].sort((a, b) => a - b) : others;
+  if (!take.restored.length) delete take.restored;
+  if (takes.lines[line.id]!.chosen !== take.hash) {
+    await writeTakes(dir, takes);
+    return null;
+  }
+  return choose(dir, line, takes, take, ffmpeg, options);
+}
+
+/**
+ * The take dropped from the line's list, its raw file left in .oms/takes/ (the Studio never deletes a person's take);
+ * when it was the line's, the line's latest other take is made its clip, or the line has none.
+ */
+export async function discardTake(dir: string, film: Pick<FilmInfo, 'scenes' | 'voice'>, lineId: unknown, hash: unknown, ffmpeg: string, options: CleanOptions): Promise<void> {
+  const line = lineOf(film, lineId);
+  const takes = await readTakes(dir);
+  const take = takeOf(takes, line.id, hash);
+  const entry = takes.lines[line.id]!;
+  entry.takes = entry.takes.filter((t) => t !== take);
+  if (entry.chosen !== take.hash) return writeTakes(dir, takes);
+  const latest = entry.takes.at(-1);
+  if (latest) {
+    await choose(dir, line, takes, latest, ffmpeg, options);
+    return;
+  }
+  delete entry.chosen;
+  await writeTakes(dir, takes);
+  await useClip(dir, line.voice, line.id, null);
+}
+
+/** Where a take of a line is kept, for the person to see it: only a take takes.json lists. */
+export async function takeFile(dir: string, lineId: unknown, hash: unknown): Promise<{ file: string; ext: string }> {
+  if (typeof lineId !== 'string') throw new Error('That take is not one of the line’s: open the Voice view again.');
+  const take = takeOf(await readTakes(dir), lineId, hash);
+  return { file: join(dir, STATE_DIR, TAKES_DIR, `${take.hash}.${take.ext}`), ext: take.ext };
+}
+
+/** A take to hear, as a data URL: as it was recorded, or as the line's clip when it is the chosen take. */
+export async function takeAudio(dir: string, lineId: unknown, hash: unknown, version: unknown): Promise<string> {
+  const { file, ext } = await takeFile(dir, lineId, hash);
+  if (version === 'raw') return `data:${TAKE_MIME[ext] ?? 'application/octet-stream'};base64,${(await readFile(file)).toString('base64')}`;
+  if (version !== 'clean') throw new Error('Hear a take raw or clean.');
+  const narration = await readNarration(dir);
+  const key = narration?.lines[lineId as string];
+  const clip = key ? (JSON.parse(await readFile(join(dir, VOICE_DIR, `${key}.json`), 'utf8')) as Clip) : null;
+  if (!key || clip?.take !== hash) throw new Error('Only the line’s chosen take has a cleaned clip: use it first.');
+  return `data:audio/mpeg;base64,${(await readFile(join(dir, VOICE_DIR, `${key}.mp3`))).toString('base64')}`;
+}
+
+/** Each line of the film with its takes, its chosen take, and what that take's clip cut. */
+export async function lineTakes(dir: string, film: Pick<FilmInfo, 'scenes'>): Promise<LineTakes[]> {
+  const takes = await readTakes(dir);
+  const narration = await readNarration(dir);
+  const out: LineTakes[] = [];
+  for (const line of film.scenes.flatMap((scene) => scene.lines)) {
+    const entry = takes.lines[line.id];
+    if (!entry?.takes.length) continue;
+    let cuts: TakeCut[] = [];
+    const key = narration?.lines[line.id];
+    if (key && entry.chosen) {
+      try {
+        const clip = JSON.parse(await readFile(join(dir, VOICE_DIR, `${key}.json`), 'utf8')) as Clip;
+        if (clip.take === entry.chosen) cuts = clip.cuts ?? [];
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+    }
+    out.push({
+      line: line.id,
+      takes: entry.takes.map(({ hash, at, seconds, text, heard, said }) => ({ hash, at, seconds, text, ...(heard !== undefined ? { heard, said } : {}) })),
+      chosen: entry.chosen ?? null,
+      cuts,
+    });
+  }
+  return out;
+}
+
+/**
+ * How the film's takes are cleaned, changed and kept in .oms/voice.json; every line's chosen take cut again from its raw
+ * file (a line whose take cannot be is left as it was, and the first such failure thrown once the rest are done).
+ */
+export async function setCleaning(dir: string, film: Pick<FilmInfo, 'scenes' | 'voice'>, input: unknown, ffmpeg: string, options: Omit<CleanOptions, 'cleaning'>): Promise<Cleaning> {
+  const cleaning = { ...(await readCleaning(dir)), ...pickCleaning(input) };
+  const file = join(dir, STATE_DIR, VOICE_SETTINGS);
+  let kept: Record<string, unknown> = {};
+  try {
+    kept = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`.oms/${VOICE_SETTINGS} could not be read: ${(error as Error).message}`);
+  }
+  await writeWhole(file, `${JSON.stringify({ ...kept, cleaning }, null, 2)}\n`);
+  if (!film.voice?.startsWith('recording:')) return cleaning;
+  const takes = await readTakes(dir);
+  let failed: Error | null = null;
+  for (const line of film.scenes.flatMap((scene) => scene.lines)) {
+    const take = takes.lines[line.id]?.takes.find((t) => t.hash === takes.lines[line.id]!.chosen);
+    if (!take) continue;
+    try {
+      await choose(dir, lineOf(film, line.id), takes, take, ffmpeg, { ...options, cleaning });
+    } catch (error) {
+      failed ??= error as Error;
+    }
+  }
+  if (failed) throw failed;
+  return cleaning;
+}
+
+/** A room measured louder than this, in dBFS, is noisy enough for its takes to want denoising. */
+const NOISY_ROOM = -50;
+/** Quieter than this, a microphone gave next to nothing: muted, or not the one spoken into. */
+const DEAD_ROOM = -90;
+/** A peak louder than this while measuring silence was a sound, not the room. */
+const LOUD_PEAK = -20;
+/** The longest room measure kept: about thirty seconds of Opus. */
+const MAX_ROOM = 2 * 1024 * 1024;
+
+/** The mean and peak level of a recording, in dBFS, as ffmpeg's volumedetect hears them. */
+function levelsOf(ffmpeg: string, file: string): Promise<{ mean: number; peak: number }> {
+  return new Promise((done, fail) =>
+    execFile(ffmpeg, ['-hide_banner', '-nostats', '-i', file, '-vn', '-af', 'volumedetect', '-f', 'null', '-'], { timeout: 60_000, windowsHide: true }, (error, _out, stderr) => {
+      const text = String(stderr);
+      const mean = /mean_volume: (-?[\d.]+|-inf) dB/.exec(text);
+      const peak = /max_volume: (-?[\d.]+|-inf) dB/.exec(text);
+      if (error || !mean || !peak) return fail(new Error(`The room's sound could not be read: ${text.trim().split('\n').pop() || error?.message}`));
+      const value = (match: RegExpExecArray) => (match[1] === '-inf' ? -120 : Math.max(-120, Number(match[1])));
+      done({ mean: value(mean), peak: value(peak) });
+    }),
+  );
+}
+
+/**
+ * Five seconds or so of a room's silence from the microphone: its floor (the mean level, in dBFS), and what it says to
+ * do. The recording is read from a temporary folder and not kept.
+ */
+export async function measureRoom(audio: unknown, type: unknown, ffmpeg: string): Promise<RoomMeasure> {
+  if (!(audio instanceof Uint8Array) || !audio.length) throw new Error('The room was not heard: the microphone gave no sound.');
+  if (audio.length > MAX_ROOM) throw new Error('Measure the room for five seconds, not longer.');
+  const ext = takeExtension(type);
+  const folder = await mkdtemp(join(tmpdir(), 'oms-room-'));
+  try {
+    const file = join(folder, `room.${ext}`);
+    await writeFile(file, audio);
+    const { mean, peak } = await levelsOf(ffmpeg, file);
+    const floor = Math.round(mean * 10) / 10;
+    const warnings: string[] = [];
+    if (floor <= DEAD_ROOM) warnings.push('The microphone gave next to nothing: check that it is not muted and is the one you speak into.');
+    else if (floor > NOISY_ROOM) warnings.push('The room is noisy: turn on Reduce noise, or record somewhere quieter.');
+    if (peak > LOUD_PEAK) warnings.push('Something loud was heard while measuring: measure again in silence.');
+    return { floor, warnings };
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 }

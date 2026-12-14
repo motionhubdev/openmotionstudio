@@ -347,6 +347,15 @@ function needsModel(p: StoredProvider): boolean {
 }
 
 /** The providers as the renderer may see them: no key, only whether one is set. */
+/** A microphone as the preferences keep it: a device id of the browser's and a floor in dBFS, each optional. */
+function isMicrophone(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const { device, floor, ...rest } = value as Record<string, unknown>;
+  return !Object.keys(rest).length
+    && (device === undefined || (typeof device === 'string' && device.length <= 512))
+    && (floor === undefined || (typeof floor === 'number' && Number.isFinite(floor) && floor <= 0 && floor >= -120));
+}
+
 export class ProviderStore {
   constructor(private readonly dir: string) {}
 
@@ -382,7 +391,8 @@ export class ProviderStore {
   async savePreferences(input: unknown): Promise<StudioPreferences> {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Invalid preferences.');
     const value = input as Record<string, unknown>;
-    if (Object.keys(value).some(key => key !== 'theme' && key !== 'language' && key !== 'onboardingComplete' && key !== 'backgroundNoticeSeen' && key !== 'checkUpdatesAutomatically' && key !== 'shareUsageStatistics') ||
+    if (Object.keys(value).some(key => key !== 'theme' && key !== 'language' && key !== 'onboardingComplete' && key !== 'backgroundNoticeSeen' && key !== 'checkUpdatesAutomatically' && key !== 'shareUsageStatistics' && key !== 'microphone') ||
+        ('microphone' in value && !isMicrophone(value.microphone)) ||
         ('checkUpdatesAutomatically' in value && typeof value.checkUpdatesAutomatically !== 'boolean') ||
         ('shareUsageStatistics' in value && typeof value.shareUsageStatistics !== 'boolean') ||
         ('backgroundNoticeSeen' in value && typeof value.backgroundNoticeSeen !== 'boolean') ||

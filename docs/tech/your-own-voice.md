@@ -17,8 +17,8 @@ calls, the agent's tools, and the slices. What is built and why is [your own voi
   cut fillers, reduce noise, level to −16 LUFS; the raw file is never changed.
 - **Voice plugins gain `clone` and `forget`** (MiniMax, ElevenLabs), called only from Settings with the consent
   statement, which the main process requires.
-- **`settings.json` gains `myVoices` and `microphone`** and loses each provider's `voiceId`; samples live in
-  `userData/my-voice/`.
+- **`settings.json` gains `myVoices`** and loses each provider's `voiceId`, and its preferences gain `microphone`;
+  samples live in `userData/my-voice/`.
 - **An export with AI speech** gets metadata written at its final mux.
 
 ## Where it starts
@@ -51,7 +51,8 @@ calls, the agent's tools, and the slices. What is built and why is [your own voi
 | Which clip each line is | `<project>/voice/lines.json` | yes | as now |
 | A transcript of a take, by hash, provider and language | `userData/transcripts/<hash>-<kind>-<lang>.json` | — | `recording.ts` (as `oms`'s cache) |
 | A clone's sample | `userData/my-voice/<sha256>.<ext>` | — | `recordSample`, `importSample` |
-| My voice, the microphone | `userData/settings.json` (`myVoices`, `microphone`) | — | `ProviderStore` |
+| My voice | `userData/settings.json` (`myVoices`) | — | `ProviderStore` |
+| The microphone: its device, its room's floor | `userData/settings.json` (`preferences.microphone`) | — | `savePreferences` |
 | Keys | `userData/keys.json`, unchanged | — | as now |
 | Usage | `<project>/.oms/usage.jsonl`: `{at, take…}`, `{at, fill…}`, `{at, clone…}` lines | no | `usage.ts` |
 
@@ -80,7 +81,7 @@ of the same words, never share a clip.
                "sample": "<sha256>", "consent": { "text": "…", "at": "2026-12-20T10:00:00Z" },
                "expires": "2026-12-27T10:00:00Z" } }
 ],
-"microphone": { "device": "<deviceId>", "floor": -62.5 },
+"preferences": { "microphone": { "device": "<deviceId>", "floor": -62.5 } },   // with the app's other preferences
 "voices": { "minimax": { "region": "china" } }   // a provider's settings; voiceId no longer kept here
 ```
 
@@ -103,19 +104,18 @@ process opened.
 | `restoreCut(line: string, hash: string, at: number, restored: boolean): Promise<TakeDone>` | a cut put back or taken out again, the clip made again | 1 |
 | `discardTake(line: string, hash: string): Promise<void>` | the take dropped from `takes.json` (its raw file stays) | 1 |
 | `showTake(line: string, hash: string): Promise<void>` | the raw take shown in the file manager | 1 |
-| `setNarration(input: { fill?: string \| null; cleaning?: Cleaning }): Promise<void>` | `.oms/voice.json`; cleaning changed re-cuts every take from its raw file | 1, 5 |
-| `measureRoom(audio: Uint8Array): Promise<{ floor: number; warnings: string[] }>` | the noise floor of five seconds of silence, kept in `microphone` | 1 |
+| `cleaning(): Promise<Cleaning>`, `setCleaning(cleaning: Partial<Cleaning>): Promise<Cleaning>` | `.oms/voice.json`'s `cleaning`; a change re-cuts every line's chosen take from its raw file (the fill is set beside it in slice 5) | 1 |
+| `measureRoom(audio: Uint8Array, type: string): Promise<RoomMeasure>` | the noise floor (mean level, dBFS) of five seconds of silence and what to do about it; the window keeps it in `preferences.microphone` | 1 |
 | `importTake(kind?: VoiceKind): Promise<RecordedFilm>` | a dialog for one file, then `voiceRecording` and the cleaning | 2 |
 | `importClips(): Promise<{ lines: number; seconds: number }>` | a dialog for a folder, then `voiceClips` and the cleaning | 2 |
 | `myVoices(): Promise<MyVoice[]>`, `saveMyVoice(entry)`, `removeMyVoice(voice)` | the list, its notes, stars and default | 3 |
-| `saveMicrophone(input: { device?: string })` | the device chosen | 3 |
 | `recordSample(audio: Uint8Array, type: string)`, `importSample()` | a sample into `my-voice/`, checked: 10 s to 5 min, level, clipping | 4 |
 | `sampleAudio(hash)`, `saveSampleCopy(hash)`, `removeSample(hash)` | hear, save a copy through a dialog, delete (refused while a clone names it unless confirmed) | 4 |
 | `cloneVoice(input: CloneInput): Promise<MyVoice>` | refused unless `consent.accepted` and its text is the Studio's statement; the plugin's `clone`; the entry added | 4 |
 | `forgetClone(voice: string): Promise<void>` | the plugin's `forget`, then the entry removed | 4 |
 | `forgetMyVoice(): Promise<{ kept: string[] }>` | every clone forgotten, every sample removed, what stays on disk listed | 4 |
 | `fillLines(lines: string[] \| 'all'): Promise<VoicedFilm>` | the chosen clone speaks the lines without a usable take | 5 |
-| `onTakeProgress(listener)` | steps of cleaning, transcribing, cutting, filling | 1 |
+| `onTakeProgress(listener)` | steps of cleaning, transcribing, cutting, filling | 5 |
 
 `sampleVoice`, `voiceChoices` and `voiceFilm` stay. Caps: a line's take 10 MB (about five minutes at 256 kbit/s), a
 film's take 120 MB, a sample 20 MB.
@@ -135,9 +135,9 @@ film's take 120 MB, a sample 20 MB.
   `microphoneAccess` IPC is needed. A refusal is `NotAllowedError`, said with where to allow it (`microphoneTrouble`).
 - **Windows, Linux**: nothing in the build; `NotAllowedError` and `NotFoundError` are said with where to look (Windows'
   microphone privacy settings; the sound server on Linux).
-- **Capture** (slice 1 built the smallest: `useRecorder` in `voice-view.tsx`, the default device, 256 kbit/s Opus, stopped
-  at 290 s; `recorder.ts` takes it over in #1's remainder): `getUserMedia({ audio: { deviceId, echoCancellation: false,
-  noiseSuppression: false, autoGainControl: false, channelCount: 1, sampleRate: 48000 } })`; `MediaRecorder` with
+- **Capture** (built, `renderer/src/recorder.ts`): `getUserMedia({ audio: { deviceId: { exact }, echoCancellation: false,
+  noiseSuppression: false, autoGainControl: false, channelCount: 1 } })`, a device that is gone falling back to the
+  default with a notice; `MediaRecorder` with
   `audio/webm;codecs=opus` at 256 kbit/s (transparent for speech, and built in); an `AnalyserNode` for the level meter
   and clipping (a sample at full scale). The preview's audio is muted while a take runs. A device lost mid-take stops
   it and keeps what was captured, saying so.
@@ -336,11 +336,12 @@ to be corrected after the first pull request.
 
 ### M1: record your own narration (slices 1 and 2)
 
-Started as one thin slice through #1 and #2 rather than #1 alone, so that a take reaches the preview before either is
-filled out: the permission handlers and macOS's entitlement and description, `recordTake` (the raw take kept in
-`.oms/takes/`, `takes.json`, its ends trimmed at −40 dB, levelled as the line's clip, the film rebuilt), and a record
-button on each line of a film in the person's own voice. What remains of #1 is `recorder.ts` (device, level, clipping,
-device loss) and `measureRoom`; of #2, `cleanTake` with pauses, fillers and noise, and the take's other methods.
+Started as one thin slice through #1 and #2 rather than #1 alone, so that a take reached the preview before either was
+filled out; both are now built: the permission handlers, macOS's entitlement and description, `recorder.ts` (devices,
+level, clipping, a lost device, the 290 s stop), `measureRoom`, the microphone card in the Voice view, and in
+`recording.ts` `cleanTake` (ends, pauses, fillers when a transcriber is set up, denoise; `planCuts` is the pure part),
+`recordTake`, `useTake`, `restoreCut`, `discardTake`, `takeAudio`, `lineTakes`, `setCleaning`. The default of Remove
+fillers is on until 0a's measure says otherwise. Not built yet: a line in `usage.jsonl` for a take's transcription.
 
 | # | Pull request | Track | Days | Depends on | Done when |
 | --- | --- | --- | --- | --- | --- |

@@ -8774,6 +8774,29 @@ input.switch:disabled {
   background: var(--accent);
   color: var(--on-accent);
 }
+/* The level of the line being recorded, beside its clock. */
+.voice-meter {
+  display: inline-block;
+  width: 48px;
+  height: 4px;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-radius: 2px;
+  background: var(--s2);
+  overflow: hidden;
+}
+.voice-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 60ms linear;
+}
+.voice-microphone .button {
+  align-self: flex-start;
+}
+.voice-warning {
+  color: var(--bad);
+}
 .voice-ask {
   opacity: 0;
 }

@@ -58,9 +58,9 @@ import { studioScripts } from './film/preview';
 import ffmpegStatic from 'ffmpeg-static';
 import { filePeaks, soundPeaks } from './film/mix';
 import { voiceFilm } from './narration';
-import { recordTake } from './recording';
+import { type CleanOptions, discardTake, lineTakes, measureRoom, readCleaning, recordTake, restoreCut, setCleaning, takeAudio, takeFile, transcribed, useTake } from './recording';
 import { speak, voicesOf } from './voice';
-import { agentPlugin, agentPlugins, mcpPlugin, pluginMark, voicePlugins } from './plugins/registry';
+import { agentPlugin, agentPlugins, mcpPlugin, pluginMark, transcribers, voicePlugins } from './plugins/registry';
 import { pluginInstalls } from './plugins/installs';
 import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
@@ -641,6 +641,38 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     }
     if (open === state && state.watcher) await state.watcher.rebuild();
     return voiced;
+  }
+
+  /**
+   * How the open project's takes are cleaned: its .oms/voice.json, the microphone's floor, and the person's first voice
+   * provider with a key that transcribes (none: fillers are left in), its transcripts kept in userData/transcripts/.
+   */
+  async function cleanOptions(dir: string): Promise<CleanOptions> {
+    const store = providers();
+    const [cleaning, preferences, voices] = await Promise.all([readCleaning(dir), store.preferences(), store.voices()]);
+    const hearing = new Set(transcribers().map((plugin) => plugin.id));
+    const by = voices.find((voice) => voice.hasKey && hearing.has(voice.kind));
+    const cache = join(app.getPath('userData'), 'transcripts');
+    return {
+      cleaning,
+      ...(preferences.microphone?.floor !== undefined ? { floor: preferences.microphone.floor } : {}),
+      hear: by ? async (file, language) => (await transcribed(file, await store.voiceSetup(by.kind), ffmpegPath(), cache, language)).heard : null,
+    };
+  }
+
+  /** Work on the open film's takes, one at a time and never beside another task, then the film built again. */
+  async function takeWork<T>(doing: string, work: (dir: string, film: FilmInfo, options: CleanOptions) => Promise<T>): Promise<T> {
+    const state = requireOpen();
+    if (working || exporting) throw new Error(`Finish the current task before ${doing}.`);
+    const controller = new AbortController();
+    working = controller;
+    try {
+      const done = await work(state.project.path, await latestFilm(state, doing), await cleanOptions(state.project.path));
+      if (open === state && state.watcher) await state.watcher.rebuild();
+      return done;
+    } finally {
+      if (working === controller) working = null;
+    }
   }
 
   /** The open film as its latest build describes it; `doing` names what a film that does not build cannot have. */
@@ -1658,20 +1690,29 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (working === controller) working = null;
       }
     });
-    // A take of a line in the person's own voice made the line's clip, then the film built again to time it.
-    handle(CHANNELS.recordTake, async (_event, line: unknown, audio: unknown, type: unknown) => {
+    // A take of a line in the person's own voice: recorded, chosen, a cut put back, dropped, or every take cleaned
+    // otherwise; each makes a line's clip, then the film is built again to time it.
+    handle(CHANNELS.recordTake, (_event, line: unknown, audio: unknown, type: unknown) =>
+      takeWork('recording a line', (dir, film, options) => recordTake(dir, film, line, audio, type, ffmpegPath(), options)));
+    handle(CHANNELS.useTake, (_event, line: unknown, hash: unknown) =>
+      takeWork('choosing a take', (dir, film, options) => useTake(dir, film, line, hash, ffmpegPath(), options)));
+    handle(CHANNELS.restoreCut, (_event, line: unknown, hash: unknown, at: unknown, restored: unknown) =>
+      takeWork('changing a take', (dir, film, options) => restoreCut(dir, film, line, hash, at, restored, ffmpegPath(), options)));
+    handle(CHANNELS.discardTake, (_event, line: unknown, hash: unknown) =>
+      takeWork('dropping a take', (dir, film, options) => discardTake(dir, film, line, hash, ffmpegPath(), options)));
+    handle(CHANNELS.setCleaning, (_event, input: unknown) =>
+      takeWork('cleaning the takes', (dir, film, options) => setCleaning(dir, film, input, ffmpegPath(), options)));
+    handle(CHANNELS.cleaning, () => readCleaning(requireOpen().project.path));
+    handle(CHANNELS.takes, async () => {
       const state = requireOpen();
-      if (working || exporting) throw new Error('Finish the current task before recording a line.');
-      const controller = new AbortController();
-      working = controller;
-      try {
-        const done = await recordTake(state.project.path, await latestFilm(state, 'recording a line'), line, audio, type, ffmpegPath());
-        if (open === state && state.watcher) await state.watcher.rebuild();
-        return done;
-      } finally {
-        if (working === controller) working = null;
-      }
+      return lineTakes(state.project.path, await latestFilm(state, 'listing its takes'));
     });
+    handle(CHANNELS.takeAudio, (_event, line: unknown, hash: unknown, version: unknown) => takeAudio(requireOpen().project.path, line, hash, version));
+    handle(CHANNELS.showTake, async (_event, line: unknown, hash: unknown) => {
+      shell.showItemInFolder((await takeFile(requireOpen().project.path, line, hash)).file);
+    });
+    // The room's silence measured; the window keeps its floor with the microphone in the preferences.
+    handle(CHANNELS.measureRoom, (_event, audio: unknown, type: unknown) => measureRoom(audio, type, ffmpegPath()));
     handle(CHANNELS.soundPeaks, (_event, src: unknown) => {
       if (typeof src !== 'string') throw new Error('Name a sound of the film.');
       return soundPeaks(requireOpen().project.path, ffmpegPath(), src);

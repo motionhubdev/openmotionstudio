@@ -16,7 +16,7 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { VoicedFilm } from '../shared/api';
+import type { TakeCut, VoicedFilm } from '../shared/api';
 import { type FilmInfo, saidText } from '../shared/preview';
 import { mediaSeconds } from './film/mix';
 import { voicePlugin, voicePlugins } from './plugins/registry';
@@ -34,6 +34,9 @@ export interface Clip {
   voice: string;
   seconds: number;
   words: Word[];
+  /** A take's clip: the raw take's hash in .oms/takes/, and what its cleaning cut (the runtime reads neither). */
+  take?: string;
+  cuts?: TakeCut[];
 }
 
 export interface Narration {
