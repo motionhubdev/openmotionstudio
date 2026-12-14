@@ -5,7 +5,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 ## Product
 
 - [Positioning](prd/positioning.md) — what the Studio is, for whom, instead of what, and its non-goals.
-- [Your own voice](prd/your-own-voice.md) — plan: a narration recorded and cleaned in the Studio, a take imported, a voice cloned by the person at MiniMax or ElevenLabs filling what was not recorded, My voice, the Voice view made over, and AI speech labelled in the export.
+- [Your own voice](prd/your-own-voice.md) — a narration recorded and cleaned in the Studio, a recording or clips imported, a voice cloned by the person at MiniMax or ElevenLabs filling what was not recorded, My voice, the Voice view for a film in the person's voice, and AI speech labelled in the export's metadata.
 
 ## Technical
 
@@ -13,7 +13,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 
 - [The creator’s workflow](tech/creator-workflow.md) — examples, structure, references, recovery, assets and checks.
 - [Sound, narration and captions](tech/sound-and-captions.md) — plan: music and effects in and out, captions from lines, a narration per line that times them.
-- [Your own voice (technical)](tech/your-own-voice.md) — plan: what reaches the disk, the IPC surface, the microphone, the cleaning pipeline, cloning through MiniMax and ElevenLabs plugins, filling, the agent and `oms`, the export label, tests and slices.
+- [Your own voice (technical)](tech/your-own-voice.md) — what reaches the disk, the IPC surface, the microphone, the cleaning pipeline, cloning through MiniMax and ElevenLabs plugins, filling, the agent and `oms`, the export label, tests, and what is still open.
 - [Remaking a reference](tech/reference-remake.md) — a reference video studied by the agent, its look as a project motion and its shots in `shots.md`, compared beside the film; three slices.
 - [The assistant panel](tech/assistant-panel.md) — how it was rebuilt in five slices: turns' tokens and time, turns as blocks, the coding agents' settings, the composer, questions and errors.
 

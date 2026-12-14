@@ -272,7 +272,7 @@ export interface VoicePlugin {
   forget?(setup: PluginSetup, voiceId: string, io: PluginIo): Promise<void>;
 }
 
-/** What a clone is made from: the sample (WAV, 48 kHz mono), what to call it, and the voice id the Studio chose. */
+/** What a clone is made from: the sample (MP3 at 192 kbit/s, mono, 10 s to 5 min), what to call it, and the voice id the Studio chose. */
 export interface CloneRequest {
   sample: Uint8Array;
   /** The name the provider lists it by. */
