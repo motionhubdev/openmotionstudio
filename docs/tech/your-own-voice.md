@@ -299,7 +299,7 @@ rewritten to describe what was built, or folded into `architecture.md`, `design.
 
 ## Delivery
 
-Thirteen pull requests in four milestones, on two tracks that can run side by side: **audio** (main process, plugins,
+Twelve pull requests in three milestones, after two preparations (M0), on two tracks that can run side by side: **audio** (main process, plugins,
 `oms`) and **interface** (renderer). Each pull request passes the gate, changes the documents it makes wrong and writes
 its changelog entry, and is driven in the app (run-desktop) before review. Estimates are one developer's working days,
 to be corrected after the first pull request.
