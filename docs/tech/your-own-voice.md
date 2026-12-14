@@ -1,270 +1,302 @@
-# Your own voice: recorded and cloned
+# Your own voice (technical)
 
-> **Status:** Plan · **Updated:** 2026-12-12
+> **Status:** Plan · **Updated:** 2026-12-14
 
-How a person narrates an explainer in their own voice: recorded line by line in the Studio, cleaned of noise and
-fillers, or cloned once at their own voice provider and then used like any voice, with the clone filling the lines a
-recording lacks; and where the voices a person uses, their own and the AI voices they like, are kept.
+How the Studio records, cleans, imports, clones and fills a narration in the person's own voice, keeps My voice, and
+labels AI speech in an export: what reaches the disk and where, the IPC surface, the audio pipeline, the plugins'
+calls, the agent's tools, and the slices. What is built and why is [your own voice](../prd/your-own-voice.md).
 
 ## Conclusion
 
-Five slices, each usable on its own, in this order:
-
-1. **Record in the Studio**: a microphone in the Voice view, a take per line (or one take of the film), cut, cleaned
-   and levelled into `voice/` as a spoken narration is. No provider is needed.
-2. **Import a take in the Studio**: the Voice view's door onto what `oms voice --recording` already does.
-3. **My voice**: the voices a person uses, in one list at the top of Settings' Voice Services: their recording, their
-   clones and the AI voices they starred. It replaces each provider's single `voiceId`.
-4. **Clone your voice**: a voice plugin gains a `clone` capability (MiniMax and ElevenLabs); the person, never the
-   agent, clones from a sample after a consent statement, and the sample is kept in My voice. The clone is an
-   ordinary `provider:voiceId` voice, so the film format, the narration pipeline, captions and export do not change.
-5. **Recording first, clone fills**: in a film voiced from a recording, a line never recorded or whose words changed
-   is spoken by the person's clone instead of being recorded again.
-
-Beside them, an export whose narration is synthesized or cloned carries an AI-content label in its metadata
-(below).
-
-Nothing here changes `@motionhub/runtime`: a filled line's clip carries the film's voice and says who spoke it, which the
-preview core already accepts (`preview/core.tsx` matches a clip by its line's text and the film's voice).
+- **No format change in `@motionhub/runtime`.** A recording is already a voice (`recording:<name>`); a take and a fill
+  are clips in `voice/` with the film's voice, which `preview/core.tsx` plays as it plays any clip. A clone is an
+  ordinary `provider:voiceId`.
+- **The renderer captures, the main process does everything else.** The main window may use the microphone, audio only;
+  bytes reach the main process through new `StudioApi` methods, which write, clean, transcribe, cut and level.
+- **One cleaning path** (`recording.ts`) for a line's take, an imported take's lines and a sample: trim, shorten pauses,
+  cut fillers, reduce noise, level to −16 LUFS; the raw file is never changed.
+- **Voice plugins gain `clone` and `forget`** (MiniMax, ElevenLabs), called only from Settings with the consent
+  statement, which the main process requires.
+- **`settings.json` gains `myVoices` and `microphone`** and loses each provider's `voiceId`; samples live in
+  `userData/my-voice/`.
+- **An export with AI speech** gets metadata written at its final mux.
 
 ## Where it starts
 
-- A film's voice is `<Film voice="provider:name">`; `narration.ts` speaks each line into `voice/<key>.mp3` with
-  `voice/<key>.json` (its words' times) and `voice/lines.json` maps lines to clips
-  ([ADR 0011](../adr/0011-narration-is-synthesized-per-line-and-times-the-captions.md),
-  [ADR 0012](../adr/0012-a-narration-speaks-through-the-persons-own-voice-provider.md)).
-- A recording is already a voice: `recording:<name>`. `recording.ts` has `voiceRecording` (one take, transcribed by a
-  voice plugin's `transcribe`, aligned character by character, a line under 75 % as written stops it) and `voiceClips`
-  (a clip a line, words timed by their share of characters). Both are reached only from `oms voice`; the Voice view
-  says a recording film speaks from a recording and offers nothing to make or change one.
-- Voices are plugins (`plugins/voice/{azure,elevenlabs,minimax,openai}`) with `speak`, `voices`, `transcribe` and
-  `pause` capabilities, run in sandboxed pages that reach only their manifest's hosts, keys sealed in `keys.json`
-  ([plugins](plugins.md)). Each provider keeps one chosen `voiceId` in `settings.json`.
-- No window may use the microphone: the browser and plugin sessions refuse every permission, and the main window asks
-  for none. The macOS build is hardened with no audio-input entitlement and no `NSMicrophoneUsageDescription`.
+- `narration.ts`: `voiceFilm` speaks each line through a plugin into `voice/<key>.mp3` and `voice/<key>.json`
+  (`Clip`: text, said?, voice, seconds, words) and writes `voice/lines.json` (`Narration`: voice, lines id → key);
+  `normalised` levels to −16 LUFS, −1.5 dBTP, MP3 48 kHz 128 kbit/s; `clipKey(voice, model, text)`.
+- `recording.ts`: `voiceRecording` (one take, transcribed in 300 s chunks, cached by hash, `alignLines` character by
+  character, `HEARD_ENOUGH` 0.75, cut a little wide of the words) and `voiceClips` (a file a line, words timed by
+  character share). Reached only from `apps/cli/worker.ts` (`oms voice --recording | --clips`).
+- `voice.ts`: `speak`, `speakParts`, `voicesOf`, `transcribe` through the plugin host; plugins in
+  `plugins/voice/*/` with capabilities `speak`, `voices`, `transcribe`, `pause` ([plugins](plugins.md)).
+- `providers.ts` (`ProviderStore`): `settings.voices[kind]` holds a provider's settings and one `voiceId`; keys in
+  `keys.json` as `voice:<kind>`.
+- `preview/core.tsx` reads `project/voice/lines.json` and each clip, and uses one whose text matches the line and whose
+  `voice` is the film's (a recording is matched by its caption alone).
+- Permissions: `browser.ts` and `plugins/host.ts` refuse all in their sessions; the main window's session sets no
+  handler. macOS is hardened with no audio-input entitlement and no `NSMicrophoneUsageDescription`.
+- `statistics.ts` holds the fixed list of anonymous events (ADR 0025).
 
-## The Voice view, made over
+## What reaches the disk
 
-Today's Voice view (`voice-view.tsx`, `design.md`'s workspace) was made for a provider's voice: its head counts lines
-voiced and waiting; each line's row holds ▷, its text, its length or Waiting, and @; the side holds the film's voice,
-an always-open picker and Voice N lines. A recording film's view only says the Studio does not speak over it. With
-takes, cleaning, clones and fills, a line has a source and things to do, so the view is made over, a part with each
-slice:
+| What | Where | Kept by git | Written by |
+| --- | --- | --- | --- |
+| A raw take (Opus in WebM, or an imported file's copy) | `<project>/.oms/takes/<sha256>.<ext>` | no | `recordTake`, `importTake` |
+| The takes of each line | `<project>/.oms/takes/takes.json` | no | `recordTake`, `useTake` |
+| The film's voice choices: the clone that fills, the cleaning | `<project>/.oms/voice.json` | no | `setNarration` |
+| A take's, a fill's, an AI line's clip | `<project>/voice/<key>.mp3`, `<key>.json` | yes | as now, plus takes and fills |
+| Which clip each line is | `<project>/voice/lines.json` | yes | as now |
+| A transcript of a take, by hash, provider and language | `userData/transcripts/<hash>-<kind>-<lang>.json` | — | `recording.ts` (as `oms`'s cache) |
+| A clone's sample | `userData/my-voice/<sha256>.<ext>` | — | `recordSample`, `importSample` |
+| My voice, the microphone | `userData/settings.json` (`myVoices`, `microphone`) | — | `ProviderStore` |
+| Keys | `userData/keys.json`, unchanged | — | as now |
+| Usage | `<project>/.oms/usage.jsonl`: `{at, take…}`, `{at, fill…}`, `{at, clone…}` lines | no | `usage.ts` |
 
+Nothing else is written; the raw takes and samples are never deleted by the Studio but by the person's Remove.
+
+**`takes.json`**: `{ lines: { [lineId]: { takes: { hash, ext, at, seconds, text }[], chosen?: hash } } }`. `text` is
+the line's words when taken, so a take whose line changed shows Words changed.
+
+**`voice.json`**: `{ fill?: "minimax:oms-…", cleaning: { pauses: true, fillers: true, denoise: false } }`.
+
+**A clip's JSON** gains optional fields the runtime ignores: `take` (the raw take's hash), `cuts` (`{ at, seconds,
+kind: "filler" | "pause" | "end" }[]` in the raw take's time, for the waveform's marks and Before / After), `by` (the
+clone that spoke a fill). Its key is `clipKey(voice, model, text)` with model `take:<hash>:<cleaning>` (a cleaning
+string such as `p1f1n0`), `fill:<clone>`, or the provider's model as now: a take cleaned otherwise, or a fill and a take
+of the same words, never share a clip.
+
+**`settings.json`**:
+
+```jsonc
+"myVoices": [
+  { "voice": "recording:me", "source": "recording", "default": true },
+  { "voice": "azure:zh-CN-XiaoxiaoNeural", "source": "ai", "note": "product" },
+  { "voice": "minimax:oms-k3v9q2m8", "source": "clone",
+    "clone": { "provider": "minimax", "voiceId": "oms-k3v9q2m8", "owner": null,
+               "sample": "<sha256>", "consent": { "text": "…", "at": "2026-12-20T10:00:00Z" },
+               "expires": "2026-12-27T10:00:00Z" } }
+],
+"microphone": { "device": "<deviceId>", "floor": -62.5 },
+"voices": { "minimax": { "region": "china" } }   // a provider's settings; voiceId no longer kept here
 ```
-┌ ← Picture   Voice   12 lines · 7 recorded · 2 filled · 1 AI · 2 to record · 1:48   [All|To do|Issues] ┐
-├──────────────────────────────────────────────┬─────────────────────────┤
-│ Scene 1  0.0–12.4 s           ▷ Play scene   │ 1 Narration             │
-│  ▷ Heat moves downhill…     Take 3.2 s  ~~ ⋯ │   [My recording|AI voice]│
-│  ▷ unless you push it.      Filled 1.9 s   ⋯ │   recording:me           │
-│  ▷ That is a fridge.        To record   ● R  │   fills: minimax:oms-…   │
-│ Scene 2  …                                   │   [Change voice…]        │
-│  ▷ …            Read otherwise 62 %  ⚠     ⋯ │ 2 Microphone             │
-│                                              │ 3 [● Record 2 lines]     │
-│                                              │ 4 Cleaning               │
-│                                              │ 5 Findings               │
-└──────────────────────────────────────────────┴─────────────────────────┘
+
+On first read, each `voices[kind].voiceId` becomes an `ai` entry, in the plugins' order, the first the default, and is
+dropped from `voices`. Changelog: nothing is lost; a Studio of an earlier version no longer sees each provider's chosen
+voice. The device id is the browser's, stable per origin; a missing device falls back to the default and says so.
+
+## The IPC surface
+
+New `StudioApi` methods (`shared/api.ts`, channels in `CHANNELS`), each validated in the main process: a line id must be
+the open film's, a hash must name a file the Studio wrote, sizes are capped, and every path comes from a dialog the main
+process opened.
+
+| Method | Does | Slice |
+| --- | --- | --- |
+| `microphoneAccess(): Promise<'granted' \| 'denied' \| 'restricted' \| 'not-determined'>` | macOS `askForMediaAccess('microphone')`, else `granted` | 1 |
+| `recordTake(line: string \| null, audio: Uint8Array, type: string): Promise<TakeDone>` | a take of a line (or of the film, `null`) written, cleaned, cut, levelled; the film rebuilt | 1 |
+| `takes(): Promise<LineTakes[]>` | each line's takes, chosen take, state and cuts | 1 |
+| `useTake(line: string, hash: string): Promise<TakeDone>` | the line's clip made from another of its takes | 1 |
+| `takeAudio(line: string, hash: string, version: 'raw' \| 'clean'): Promise<string>` | a data URL for Before / After | 1 |
+| `setNarration(input: { fill?: string \| null; cleaning?: Cleaning }): Promise<void>` | `.oms/voice.json`; cleaning changed re-cuts every take from its raw file | 1, 5 |
+| `measureRoom(audio: Uint8Array): Promise<{ floor: number; warnings: string[] }>` | the noise floor of five seconds of silence, kept in `microphone` | 1 |
+| `importTake(kind?: VoiceKind): Promise<RecordedFilm>` | a dialog for one file, then `voiceRecording` and the cleaning | 2 |
+| `importClips(): Promise<{ lines: number; seconds: number }>` | a dialog for a folder, then `voiceClips` and the cleaning | 2 |
+| `myVoices(): Promise<MyVoice[]>`, `saveMyVoice(entry)`, `removeMyVoice(voice)` | the list, its notes, stars and default | 3 |
+| `saveMicrophone(input: { device?: string })` | the device chosen | 3 |
+| `recordSample(audio: Uint8Array, type: string)`, `importSample()` | a sample into `my-voice/`, checked: 10 s to 5 min, level, clipping | 4 |
+| `sampleAudio(hash)`, `saveSampleCopy(hash)`, `removeSample(hash)` | hear, save a copy through a dialog, delete (refused while a clone names it unless confirmed) | 4 |
+| `cloneVoice(input: CloneInput): Promise<MyVoice>` | refused unless `consent.accepted` and its text is the Studio's statement; the plugin's `clone`; the entry added | 4 |
+| `forgetClone(voice: string): Promise<void>` | the plugin's `forget`, then the entry removed | 4 |
+| `forgetMyVoice(): Promise<{ kept: string[] }>` | every clone forgotten, every sample removed, what stays on disk listed | 4 |
+| `fillLines(lines: string[] \| 'all'): Promise<VoicedFilm>` | the chosen clone speaks the lines without a usable take | 5 |
+| `onTakeProgress(listener)` | steps of cleaning, transcribing, cutting, filling | 1 |
+
+`sampleVoice`, `voiceChoices` and `voiceFilm` stay. Caps: a line's take 10 MB (about five minutes at 256 kbit/s), a
+film's take 120 MB, a sample 20 MB.
+
+## Microphone
+
+- **Permission**: the session the Studio's windows use gets `setPermissionRequestHandler` and
+  `setPermissionCheckHandler` that allow `media` only when the asker is a Studio window's own `webContents` (the main
+  window or a project editor, by identity), its URL the renderer's (`file:` of `out/renderer/index.html`, or the dev
+  server in a dev build), and the request's `mediaTypes` exactly `['audio']`. Every other permission and asker is
+  refused, as now. The browser partition and plugin sessions keep their refuse-all handlers.
+- **macOS**: `NSMicrophoneUsageDescription` ("OpenMotionStudio records your voice for a film's narration when you
+  press Record.") in `electron-builder.yml`'s `extendInfo`; a `build/entitlements.mac.plist` with Electron's defaults and
+  `com.apple.security.device.audio-input`, named by `entitlements` and `entitlementsInherit`; `microphoneAccess()`
+  before the first capture. Denied says to turn it on in System Settings → Privacy & Security → Microphone.
+- **Windows, Linux**: nothing in the build; `NotAllowedError` and `NotFoundError` are said with where to look (Windows'
+  microphone privacy settings; the sound server on Linux).
+- **Capture** (`renderer/src/recorder.ts`): `getUserMedia({ audio: { deviceId, echoCancellation: false,
+  noiseSuppression: false, autoGainControl: false, channelCount: 1, sampleRate: 48000 } })`; `MediaRecorder` with
+  `audio/webm;codecs=opus` at 256 kbit/s (transparent for speech, and built in); an `AnalyserNode` for the level meter
+  and clipping (a sample at full scale). The preview's audio is muted while a take runs. A device lost mid-take stops
+  it and keeps what was captured, saying so.
+
+## The audio pipeline
+
+One function in `recording.ts`, `cleanTake(ffmpeg, raw, text, cleaning, words?, floor?)`, used by a line's take, by an
+imported take's lines (after `voiceRecording`'s alignment, in place of its plain cut) and by a sample (trim and
+denoise only).
+
+1. **Decode** the raw take to 48 kHz mono WAV in a temporary folder.
+2. **Words**: when a transcriber is set up (the person's first that has `transcribe`, or the one they chose), the take
+   as 16 kHz FLAC is transcribed (cached by hash in `userData/transcripts/`, a line in `usage.jsonl`), then
+   `alignLines([line], heard)` gives the words, how much was heard as written and what was said otherwise. Under
+   `HEARD_ENOUGH` the take is kept and cut but marked Read otherwise. With no transcriber, words are timed by character
+   share and marked estimated, and fillers are not touched.
+3. **Spans to cut**, in the raw take's time:
+   - *Ends*: before the first word less 0.12 s, after the last plus 0.2 s; without words, ffmpeg's `silencedetect`
+     (noise at the floor plus 10 dB, at least 0.15 s).
+   - *Fillers* (`fillers`): a heard word in the language's filler list (zh: 啊 呃 额 嗯 哦 那个; en: um uh er erm hmm;
+     each list a constant beside `languageOf`) that the line does not hold; and a gap between two words longer than
+     0.25 s in which `silencedetect` finds under 20 % silence (voiced, but no word heard: a filler the transcriber
+     dropped). A filler written in the line is the script's and kept.
+   - *Pauses* (`pauses`): silence inside the line over 0.8 s shortened to 0.5 s, the cut in its middle.
+4. **The filter graph**: optional `afftdn=nr=12:nf=<floor>` (`denoise`, the floor clamped to −80…−20 dB, −50 without a
+   measure), then each kept span as `atrim` with 15 ms `afade` in and out, joined by `concat`, then `normalised`'s
+   `loudnorm=I=-16:TP=-1.5:LRA=11`, MP3 48 kHz 128 kbit/s, written as `<key>.partial.mp3` and renamed.
+5. **The clip's words** shifted by the time cut before each, clamped to the clip; `cuts` kept for the view.
+6. **The film rebuilt** so the line is timed by its new length, as `voiceFilm` does.
+
+Before the default of `fillers` is fixed, `scripts/` gains a measurement over recorded takes in Chinese and English
+(with fillers marked by hand) of what MiniMax, ElevenLabs and OpenAI transcribe and what the voiced-gap rule finds; it is
+run by hand with keys, never in CI.
+
+## Cloning
+
+`plugins/sdk/plugin.ts` adds the capability `clone` (the manifest check requires `voices` and `speak` beside it) and:
+
+```ts
+clone(settings, input: { name: string; samples: Uint8Array[]; type: string; language: string; denoise: boolean }, io)
+  : Promise<{ voiceId: string; expires?: string }>
+forget(settings, voiceId: string, io): Promise<void>
 ```
 
-- **Head**: lines counted by source (recorded, filled, AI, to record) and the narration's length; filters All, To do
-  (waiting or changed) and Issues (read otherwise, cut short, misread), so a long film's work is found at once.
-- **A line's row**: its state as a tag (Take, Filled, AI, To record, Words changed, Read otherwise, Cut short), a row
-  with an issue lit. On hover, beside ▷ and @: Record (or Record again), Fill with my voice, its takes to choose from
-  (the one chosen is used, not merely the last), and Before / After to hear its cleaning. A take's row draws a thin
-  waveform with a mark at each cut. The words stay the film's: they change through the agent, never in the view.
-- **The prompter** takes the script's column in place (not a dialog), the side staying in reach; Esc returns to the
-  script with the line just taken lit.
-- **The side**, in order: (1) Narration: My recording or AI voice, the voice, and for a recording the clone that fills;
-  Change voice… opens the picker as a drawer (My voice first, with its stars, then each provider's voices), no longer
-  always open; (2) Microphone, for a recording: the device, its level and whether the room's noise floor is measured,
-  linking to My voice; (3) the one action for the source, with its cost: Record N lines, Voice N lines or Fill N lines;
-  (4) Cleaning for the film: shorten pauses, fillers, noise reduction; (5) Findings: words a voice misread (as now),
-  lines read otherwise, words said between lines, fillers cut, each opening its row.
-- **Keys**: J and K move between lines, Space plays the line, R records it, F fills it.
-- **Later**: Again on an AI voice's line, a variant number in its clip key, to hear another reading and keep one.
+`voice.ts` gains `cloneVoice` and `forgetClone`, checking the answer (a voice id of at most 200 printable characters; an
+ISO expiry) as it checks speech; deadlines 5 min and 60 s. The voice id a plugin uses where the provider asks for one is
+made by the Studio: `oms` followed by 8 random lower-case letters and digits.
 
-| Slice | The view gains |
-| --- | --- |
-| 1 | the head's counts and filters, the picker as a drawer, Narration's two sources, the row's states and Record, the prompter, Microphone, Cleaning, Findings, the keys |
-| 2 | Import a take and Import clips in the side, their findings in Findings |
-| 3 | My voice's group and stars in the picker |
-| 5 | Filled, Fill with my voice for a line or all, the clone that fills |
+- **MiniMax** (`plugins/voice/minimax`): upload the sample as a file with purpose `voice_clone`, then the voice-clone
+  call with the file's id and the voice id, noise reduction as asked and volume normalisation on; `forget` deletes a
+  cloned voice. A clone not used in synthesis within its grace period is dropped by MiniMax; the plugin answers its
+  expiry, and the Studio's Hear it (one `speak`) keeps it, which is also when the clone is charged. Its `voices` lists
+  cloned voices beside the system ones.
+- **ElevenLabs** (`plugins/voice/elevenlabs`): add a voice (Instant Voice Cloning) with the sample as a file and
+  background-noise removal as asked; `forget` deletes the voice. A plan that cannot clone answers an error the guide
+  explains.
+- Both are within their manifests' hosts. Each request's endpoint, fields, limits (MiniMax: 10 s to 5 min, 20 MB, mp3,
+  m4a or wav, at the time of writing) and prices are checked against the makers' documentation when the slice is built,
+  and each plugin is tested against recorded answers with no key sent, as the voices are now. The sample is converted
+  by the main process to what the provider takes (WAV 48 kHz mono) before it is handed over.
 
-## Slice 1: record in the Studio
+**Consent**: `CloneInput` is `{ provider, sample, name, owner: string | null, language, denoise, consent: { accepted:
+true; text: string } }`. The main process refuses a call whose text is not the statement the Studio shows for that
+owner, in the person's language (`shared/translations.ts`), and writes the text and the time with the entry. The
+passage read for a sample opens with the same statement.
 
-**What the person sees.** In a film whose voice is `recording:<name>` (or a new film, where the Voice view offers "Use
-my own voice", which has the agent write `voice="recording:me"`), each line's row has a record button. Record the film
-opens a prompter: the line large, the next one small, a level meter, a three-beat count-in, Space to stop and move on,
-R to take the line again, Esc to leave. A line can be played back, kept or taken again; the last take kept wins. A
-whole-film take is the same prompter running without stops, then cut by `voiceRecording`.
+## Filling
 
-**How.**
+- `fillLines` and the agent's `voice_lines` on a recording film speak, through the clone in `voice.json`'s `fill` (else
+  My voice's default clone), each line with words and no usable take (none, or one whose `text` is not the line's), by
+  `narration.ts`'s own path, with the clip's `voice` the film's (`recording:<name>`) and `by` the clone.
+- A take recorded for a line replaces its fill in `lines.json`; the fill's clip is removed by the existing cleanup of
+  clips no line uses.
+- With no clone chosen, `voice_lines` on a recording film says to record the lines in the Voice view or choose a clone.
 
-- **Microphone.** The main window's session answers `media` requests with audio only, from the Studio's own renderer
-  origin and nothing else (`oms-preview:`, the browser partition and plugin pages keep refusing all). On macOS:
-  `NSMicrophoneUsageDescription` in `extendInfo`, the `com.apple.security.device.audio-input` entitlement for the
-  hardened runtime, and `systemPreferences.askForMediaAccess('microphone')` before the first take; a refusal says where
-  to turn it on. Windows and Linux need nothing from the build; a denied device is said with the OS's settings page.
-- **Capture** in the renderer: `getUserMedia` with echo cancellation, noise suppression and gain control off (a voice
-  for a film, not a call), the input device chosen in My voice, `MediaRecorder` to Opus in WebM. While recording, the
-  preview is muted.
-- **To disk** through one new `StudioApi` method, `saveTake(line: string | null, audio: Uint8Array)`: the main process
-  checks the line is the open film's, caps the size, writes the raw take to `.oms/takes/<sha256>.webm` (ignored by
-  git, the person's source, never deleted by the Studio), then cleans and cuts it into `voice/` as `voiceClips` does:
-  levelled to −16 LUFS, clip key `clipKey(voice, 'take:<hash>:<cleaning>', text)`, so a take cleaned otherwise is
-  another clip.
-- **Word times**: by a transcriber where the person has one set up (a short request per line, logged in `usage.jsonl`),
-  which also checks the take says the line (the same 75 % rule, said on the row, the take still kept); else by
-  characters, marked estimated as today.
-- **Agent**: nothing new. `check` already names lines not yet spoken; for a recording film it says to record them in the
-  Voice view.
+## The agent and `oms`
 
-**Cleaning a take.** Each is shown on the row, heard before and after, and undone by choosing the raw take; the raw
-file is never changed.
+- `list_voices`: My voice first, each `(yours: recording | clone | starred, "<note>")`, then each provider's voices.
+- `voice_lines`: as above for a recording film; unchanged otherwise.
+- `check`: for a recording film, lines to record, lines whose words changed since their take, lines read otherwise,
+  and fills, each named.
+- The film skill (`plugins/skill/film/SKILL.md`): a film the person narrates is `voice="recording:me"`; rewording a
+  recorded line means recording it again or a fill, so ask first.
+- No agent tool records, clones or fills on its own.
+- `oms`: `oms voice` takes a clone like any voice (the provider's key in its environment); `--recording` and `--clips`
+  run the same cleaning with flags `--no-pauses`, `--no-fillers`, `--denoise`; `oms check` reports as `check` does;
+  `oms render` writes the label. `oms` neither records nor clones.
 
-- **Silence** trimmed at the ends, and a pause inside a line longer than 0.8 s shortened to 0.5 s (on by default).
-- **Noise reduction**: ffmpeg's `afftdn` with the room's noise floor measured in My voice's five seconds of silence
-  (off by default, a switch per film).
-- **Fillers** (啊, 额, 呃, 嗯, um, uh, er), on by default where the take has word times: a filler heard that the line
-  does not hold is cut, joined with a 15 ms crossfade, and listed on the row. Transcribers often drop fillers from
-  their words, so the gap between two words that holds voice (ffmpeg's `silencedetect` finding none) is taken as one
-  too. How well each transcriber (MiniMax, ElevenLabs, OpenAI) hears fillers is measured on recorded takes in Chinese
-  and English before the default is decided; without a transcriber, fillers are not touched and the row says why.
-- A filler written in the line (`<Line>嗯，这就是……</Line>`) is the script's, and kept.
+## The export's label
 
-**Tests**: the permission handler (audio from the main renderer only; video, other origins and partitions refused);
-`saveTake` refusing a line that is not the film's and an oversized take; a take cut, levelled and written under its key
-with `lines.json`; fillers found from words and from voiced gaps, a written filler kept, the cuts' filter graph; the
-prompter's keys (jsdom); `i18n.test.ts` for every new label.
+When any clip a line uses has a `voice` that is not a recording, or has `by`, the final mux of `film/capture.ts` (and
+`oms render`'s) adds `-movflags +use_metadata_tags` and:
 
-## Slice 2: import a take in the Studio
+- `-metadata comment="Contains AI-synthesized speech (<provider names>), made with OpenMotionStudio"`;
+- `-metadata AIGC=<JSON>` with the fields China's GB 45438-2025 names for an implicit label (label, producer, produce
+  id), its exact shape confirmed before it is built.
 
-Import a take (a file chosen in a dialog) runs `voiceRecording` with the transcriber the person picks, its progress on
-the Voice view, then the same cleaning, and shows `recordingReport`'s findings: lines read otherwise (each a row to
-take again in slice 1's prompter), words said between lines. Import clips (a folder) runs `voiceClips`. The Voice view
-stops saying the Studio cannot import one, and `sound-and-captions.md` is corrected.
+Show an AI voice label in the export dialog overlays a small mark (a PNG the Studio draws, in a corner) on every
+segment's encode, or adds a two-second closing card; off by default. The Remotion export is not labelled in this plan:
+its dialog says so. An ADR records the label before it lands.
 
-## Slice 3: My voice
+## Security and privacy
 
-**What the person sees.** Settings' Voice Services (语音服务, its name kept) opens with **My voice** above the
-providers: one list of the voices the person uses, each row its source (recording, clone or AI voice), its provider and
-name, an optional note ("for product explainers"), Hear, Make default and Remove. Below the list: the microphone (the
-input device, its level, five seconds of the room's silence for its noise floor, warnings for clipping, a level too
-low or a room too live). In the Voice view's picker, My voice is the first group, every voice has a star that adds it
-to My voice without leaving the film, and a new project's default voice is chosen from the list.
+- The microphone is reachable from the Studio's own windows only, audio only, and only while a take or a room check
+  runs; the browser, plugin pages and a film's frame keep refusing every permission.
+- Audio crosses IPC as bytes; paths never come from the renderer. Hashes and line ids are checked against what the main
+  process holds.
+- Keys stay sealed and are opened for each call; no key or audio is logged. Errors from a provider are passed with the
+  key removed, as now.
+- A sample leaves the computer only in `cloneVoice`, to the provider the person chose; a take only in a transcription,
+  to the transcriber they set up. Both are said before they happen.
+- Statistics: `take_recorded` `{ lines }`, `voice_cloned` `{ provider }`, `lines_filled` `{ lines }` join the fixed
+  list, with numbers and a plugin id only.
 
-**How.**
+## Errors
 
-- `settings.json` gains `myVoices`: `{ voice: "provider:id" | "recording:<name>", source: "recording" | "clone" | "ai",
-  note?, default? }[]`, and the microphone's device and noise floor. It replaces each provider's `voiceId`: on first
-  read, each provider's chosen voice becomes an entry, in the providers' order, the first the default. Changelog:
-  nothing is lost; a downgraded Studio no longer sees which voice each provider had chosen.
-- `list_voices` lists My voice first, marked as the person's own, each with its note, so "my usual voice" or "my clone"
-  names one.
-- No "recently used": what a person stars is what they mean.
+Never swallowed, each said where the person is: microphone denied or missing (with where to turn it on), a device lost
+mid-take (what was kept), a transcriber's failure (the take kept with estimated words, and why), ffmpeg's last line, a
+sample too short, long, quiet or clipped (before anything is sent), a provider's refusal of a clone (its message, the key
+removed), a clone expired or deleted at its provider (the entry marked, fills kept, filling more refused with why).
 
-**Tests**: `settings.json` read with providers' `voiceId` and written with `myVoices`; starring from the picker;
-`list_voices`' order and marks.
+## Tests
 
-## Slice 4: clone your voice
+Pinned, per the stage's rule, where a mistake would be silent and expensive:
 
-**What the person sees.** My voice → Clone a voice: which provider (MiniMax or ElevenLabs, set up), whose voice it is
-(mine, or someone's whose written permission I hold, named), a passage to read for 30 to 90 seconds in the prompter (or
-a file they choose), what it costs and that the sample leaves the computer for that provider, then a sentence to hear in
-the clone. The clone joins My voice, marked as a clone and, for someone else's voice, with their name. Removing it
-deletes it at the provider and removes its sample.
+- **Permission handler**: audio from a Studio window allowed; video, audio and video, another URL, the browser
+  partition, a plugin page, a film's frame refused.
+- **IPC**: `recordTake` refusing a line not the film's, a size over its cap, an unknown type; `useTake` and
+  `takeAudio` refusing a hash the project does not hold; `cloneVoice` refusing without consent or with another text.
+- **Disk**: `takes.json`, `voice.json` and a clip's new fields written and read; a raw take never rewritten; clip keys
+  differing by cleaning and between a take and a fill; `settings.json` read with providers' `voiceId` and written with
+  `myVoices`, and an older file read as it is.
+- **Cleaning**: the spans for a set of words (fillers heard, a filler written, a voiced gap, long pauses, ends); the
+  filter graph for those spans; words shifted by the cuts.
+- **Plugins**: MiniMax's and ElevenLabs' `clone` and `forget` against recorded answers, no key in what they send; the
+  manifest check of `clone`.
+- **Agent**: `list_voices`' order and marks; which lines `voice_lines` fills, and that it leaves takes; `check`'s notes.
+- **Renderer** (jsdom): the prompter's keys; the head's filters; a row's states.
+- **Export**: the mux's arguments with and without AI speech.
+- `i18n.test.ts` for every new label; `pnpm test:ui` drives Voice with a fake microphone
+  (`--use-fake-device-for-media-stream --use-file-for-fake-audio-capture`) through a take and its cleaning.
 
-**How.**
+Each slice ends driven in the app with the run-desktop skill and an export listened to; slices 1 and 4 also on a signed
+macOS build, where a missing entitlement only shows.
 
-- **Plugin capability `clone`**, and its calls in `plugins/sdk/plugin.ts`:
-  `clone(settings, { name, samples: Uint8Array[], language, denoise }, io): { voiceId, expires? }` and
-  `forget(settings, voiceId, io)`. The manifest check requires `voices` and `speak` beside it.
-  - **MiniMax**: upload the sample as a file for voice cloning, then the voice-clone call with a voice id the Studio
-    makes (`oms-<random>`). A clone not used in synthesis within MiniMax's grace period is dropped, so hearing the
-    sentence right after cloning keeps it (and is when MiniMax charges for the clone); My voice warns of a clone near
-    its end. The Studio says both.
-  - **ElevenLabs**: Instant Voice Cloning (add a voice with the samples); needs a paid plan, which the guide says.
-  - The exact endpoints, limits (length, size, formats) and prices are checked against each maker's documentation when
-    the slice is built, and each plugin is tested against recorded answers as the voices are now.
-- **Only the person clones.** It is a Settings action through a new `StudioApi` method, `cloneVoice(input)`, which the
-  main process refuses without the consent statement; no agent tool clones, and `oms` neither clones nor records (a
-  clone is an ordinary voice to `oms voice`, with the provider's key in its environment).
-- **Consent**: the person ticks the statement (their own voice, or the named owner's written permission), and the
-  passage they read opens with it said aloud, so the sample carries it. The statement, its wording, when, and the
-  sample's SHA-256 are kept with the clone.
-- **The sample is kept in My voice**: `userData/my-voice/<sha256>.<ext>`, the app's own state, never in a project. It
-  is what a clone can be made again from at the other provider or after MiniMax drops one; My voice lists it, plays it,
-  saves a copy where the person chooses, and deletes it, the clones made from it saying so first.
-- `settings.json`'s `myVoices` entry for a clone adds `{ provider, voiceId, owner?, sample, consent: { text, at },
-  expires? }`; no key.
-- **Usage**: each clone is a line in `usage.jsonl` of the project it was made from, or none outside a project; the
-  anonymous count gains `voice_cloned` with the provider only (ADR 0025's fixed list).
+## Slices
 
-**Tests**: each plugin's `clone` and `forget` against recorded answers with no key sent; `cloneVoice` refused without
-the statement; a sample written to `my-voice/` and removed with its last clone only after asking; the consent kept.
-
-## Slice 5: recording first, the clone fills
-
-**What the person sees.** In a recording film, the Voice view's lines not recorded or changed since their take show
-"Fill with my voice", one line or all. A filled line is marked as the clone's, plays in place, and is replaced by a
-take the moment one is recorded. The agent's `voice_lines` on a recording film fills the same lines when the person has
-chosen a clone for it, and otherwise says to record them.
-
-**How.**
-
-- **Which clone**: the person's choice in the Voice view, kept per project in `.oms/voice.json` (`{ fill:
-  "minimax:oms-…" }`), from My voice's clones; a project without one takes My voice's default clone.
-- **The clip**: spoken by the clone through `narration.ts`'s own path, written with `voice` set to the film's
-  (`recording:<name>`, so the preview core plays it), a new field `by: "minimax:oms-…"`, and key
-  `clipKey(filmVoice, 'fill:<clone>', text)`, so a take and a fill of the same words never share a clip.
-- **Sound**: both are levelled to −16 LUFS already; a fill is cut at its silences as a take is. The Voice view says the
-  two may differ in room and tone, which a person hears before exporting.
-- **Elsewhere**: a filled clip plays on any computer like any clip in `voice/`; filling more needs the clone, which
-  lives in the person's provider account.
-
-**Tests**: which lines `voice_lines` fills in a recording film, and that it leaves takes alone; a fill's clip key and
-`by`; a take replacing a fill; `check`'s notes for a film with takes and fills.
-
-## An AI voice is labelled in the export
-
-China's measures for labelling AI-generated content (in force since 2025-09-01) and the EU AI Act's Article 50
-(applying from August 2026) ask for synthetic audio to be marked. Every export whose narration holds a provider's or a
-clone's speech, the export's own and `oms render`'s, writes an implicit label into the MP4's metadata: that the audio
-holds AI-synthesized speech, made with OpenMotionStudio, and by which provider. A visible label (a corner mark or a
-closing card) is an option in the export dialog, off by default. A narration wholly from the person's recording carries
-none. What each rule requires of the label's wording and place is confirmed with someone who knows the law before the
-label is built; it is one ADR, apart from this plan, since it touches every export.
-
-## Decisions to record
-
-- When slice 1 lands: **the renderer may use the microphone, audio only, in the main window** (the first device a
-  window of the Studio's reaches).
-- When slice 4 lands: **a voice is cloned only by the person, at their own provider, after a consent statement said
-  in the sample; the sample is kept in the app's own data until they delete it**. It amends ADR 0012; "no voice runs
-  inside the Studio" stands, and a local cloning model (a speech server the person runs) is a later provider, not
-  this plan.
-- With the label: **an export with AI speech is labelled in its metadata**.
-
-## Order and files
-
-| Slice | Main | Renderer | Plugins | Docs |
+| Slice | Main | Renderer | Plugins, build | Docs |
 | --- | --- | --- | --- | --- |
-| 1 | `index.ts` (permission, macOS ask), `recording.ts` (`saveTake`, cleaning), `shared/api.ts` | `voice-view.tsx`, a prompter | — | ADR, `architecture.md`, `design.md`, CHANGELOG |
-| 2 | — | `voice-view.tsx` | — | `sound-and-captions.md`, CHANGELOG |
-| 3 | `workspace.ts` (`myVoices`), `agent/tools.ts` (`list_voices`) | `settings.tsx` (My voice), `voice-view.tsx` (picker) | — | `design.md`, CHANGELOG |
-| 4 | `voice.ts` (`clone`, `forget`), `workspace.ts` (clones, `my-voice/`), `shared/api.ts` | `settings.tsx` | `sdk/plugin.ts`, `minimax`, `elevenlabs`, manifest check | ADR, [plugins](plugins.md), CHANGELOG |
-| 5 | `narration.ts` (fill), `agent/tools.ts` (`voice_lines`, `check`) | `voice-view.tsx` | — | `sound-and-captions.md`, CHANGELOG |
-| Label | `film/capture.ts`, `apps/cli` | `export-dialog.tsx` | — | ADR, CHANGELOG |
+| 1 Record | `index.ts` (permission, `microphoneAccess`), `recording.ts` (`recordTake`, `cleanTake`, takes), `narration.ts` (keys), `usage.ts`, `statistics.ts`, `shared/api.ts` | `recorder.ts`, `voice-view.tsx` (head, rows, prompter, side, picker as a drawer) | `electron-builder.yml`, `build/entitlements.mac.plist` | ADR (the microphone), `architecture.md`, `design.md`, CHANGELOG |
+| 2 Import | `recording.ts` (`voiceRecording` through `cleanTake`), `index.ts` | `voice-view.tsx` | `apps/cli` flags | `sound-and-captions.md`, CHANGELOG |
+| 3 My voice | `providers.ts` (`myVoices`, `microphone`, the move from `voiceId`), `agent/tools.ts` (`list_voices`) | `settings.tsx` (My voice), `voice-view.tsx` (stars) | — | `design.md`, CHANGELOG (Breaking: none; Upgrade: as above) |
+| 4 Clone | `voice.ts` (`cloneVoice`, `forgetClone`), `providers.ts` (clones, `my-voice/`), `statistics.ts` | `settings.tsx` (clone flow, samples) | `sdk/plugin.ts`, `manifest.ts`, `minimax`, `elevenlabs` | ADR (cloning), [plugins](plugins.md), CHANGELOG |
+| 5 Fill | `narration.ts` (fill), `agent/tools.ts` (`voice_lines`, `check`) | `voice-view.tsx` | `plugins/skill/film/SKILL.md` | `sound-and-captions.md`, CHANGELOG |
+| Label | `film/capture.ts`, `apps/cli` | `export-dialog.tsx` | — | ADR (the label), CHANGELOG |
 
-Build config for slice 1: `electron-builder.yml` (`NSMicrophoneUsageDescription`) and the macOS entitlements file.
-Each slice ends driven in the app with the run-desktop skill and a real export listened to; slices 1 and 4 also on a
-signed macOS build, where a missing entitlement only shows. `design.md` changes with each slice as it lands, not
-before.
+ADRs, each written in the slice that makes the decision: **the main window may use the microphone, audio only**;
+**a voice is cloned only by the person, at their own provider, after a consent statement said in the sample, and its
+sample is kept in the app's data until they delete it** (amending ADR 0012; no voice model runs in the Studio);
+**an export with AI speech is labelled in its metadata**. When the slices land, this document and the product one are
+rewritten to describe what was built, or folded into `architecture.md`, `design.md` and `sound-and-captions.md`.
 
-## Later
+## Risks
 
-- Recording while the scene plays, so a take is paced to its picture (the prompter beside the scene, the narration
-  muted).
-- A personal pronunciation list (names, terms, abbreviations) given to each new film's `<Film say>`.
-- My voice as an entry of Home's rail, when it holds more than voices (the pronunciation list, styles, where each
-  voice is used).
+- Transcribers dropping fillers: measured first; the voiced-gap rule is the fallback; the default waits for the result.
+- A cut audible in a take: 15 ms fades, a cut never inside a word's time, and Before / After on every line.
+- A fill heard as different from the takes around it: both levelled alike; the view says so; recording again replaces it.
+- A provider changing its cloning API or terms: each is one plugin, versioned and updated through the catalogue.
+- The label's wording changing with the rules: metadata written in one function, its fields in one constant.
