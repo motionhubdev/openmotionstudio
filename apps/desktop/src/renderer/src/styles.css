@@ -8925,6 +8925,63 @@ input.switch:disabled {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The prompter, in the script's place: the line to read large, the ones around it small. */
+.prompter {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 100%;
+  padding: 8px 4px;
+}
+.prompter-head,
+.prompter-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.prompter-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 18px;
+  padding: 0 24px;
+}
+.prompter-before,
+.prompter-after {
+  margin: 0;
+  min-height: 1.5em;
+  font-size: 17px;
+  color: var(--muted);
+}
+.prompter-line {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.prompter-count {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.prompter-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.prompter-meter {
+  flex: 1;
+  height: 6px;
+}
+.prompter-keys {
+  margin: 0;
+}
 .voice-microphone .button {
   align-self: flex-start;
 }

@@ -58,7 +58,7 @@ import { studioScripts } from './film/preview';
 import ffmpegStatic from 'ffmpeg-static';
 import { filePeaks, soundPeaks } from './film/mix';
 import { voiceFilm } from './narration';
-import { type CleanOptions, discardTake, lineTakes, measureRoom, readCleaning, recordTake, restoreCut, setCleaning, takeAudio, takeFile, transcribed, useTake } from './recording';
+import { type CleanOptions, discardTake, lineTakes, measureRoom, readCleaning, recordFilmTake, recordTake, restoreCut, setCleaning, takeAudio, takeFile, transcribed, useTake } from './recording';
 import { speak, voicesOf } from './voice';
 import { agentPlugin, agentPlugins, mcpPlugin, pluginMark, transcribers, voicePlugins } from './plugins/registry';
 import { pluginInstalls } from './plugins/installs';
@@ -660,8 +660,17 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     };
   }
 
-  /** Work on the open film's takes, one at a time and never beside another task, then the film built again. */
-  async function takeWork<T>(doing: string, work: (dir: string, film: FilmInfo, options: CleanOptions) => Promise<T>): Promise<T> {
+  /**
+   * Work on the open film's takes, never beside another task, then the film built again. Takes wait for each other in
+   * turn (the prompter saves one line while the next is read), where another task is refused.
+   */
+  let takeQueue: Promise<unknown> = Promise.resolve();
+  function takeWork<T>(doing: string, work: (dir: string, film: FilmInfo, options: CleanOptions) => Promise<T>): Promise<T> {
+    const next = takeQueue.then(() => takeStep(doing, work));
+    takeQueue = next.catch(() => {});
+    return next;
+  }
+  async function takeStep<T>(doing: string, work: (dir: string, film: FilmInfo, options: CleanOptions) => Promise<T>): Promise<T> {
     const state = requireOpen();
     if (working || exporting) throw new Error(`Finish the current task before ${doing}.`);
     const controller = new AbortController();
@@ -1694,6 +1703,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     // otherwise; each makes a line's clip, then the film is built again to time it.
     handle(CHANNELS.recordTake, (_event, line: unknown, audio: unknown, type: unknown) =>
       takeWork('recording a line', (dir, film, options) => recordTake(dir, film, line, audio, type, ffmpegPath(), options)));
+    handle(CHANNELS.recordFilmTake, (_event, audio: unknown, type: unknown, marks: unknown) =>
+      takeWork('recording the film', (dir, film, options) => recordFilmTake(dir, film, audio, type, marks, ffmpegPath(), options)));
     handle(CHANNELS.useTake, (_event, line: unknown, hash: unknown) =>
       takeWork('choosing a take', (dir, film, options) => useTake(dir, film, line, hash, ffmpegPath(), options)));
     handle(CHANNELS.restoreCut, (_event, line: unknown, hash: unknown, at: unknown, restored: unknown) =>

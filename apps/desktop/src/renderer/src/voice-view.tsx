@@ -10,12 +10,13 @@
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { ArrowLeft, AtSign, Check, Circle, Loader, Mic, MoreHorizontal, Play, Search, Settings, Square, Volume2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { LineTakes, Marked, Microphone, Reference, RoomMeasure, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceSetUp } from '../../shared/api';
+import type { FilmTakeDone, LineTakes, Marked, Microphone, Reference, RoomMeasure, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceSetUp } from '../../shared/api';
 import type { FilmInfo } from '../../shared/preview';
 import { onSilence } from './preview';
 import { reason } from './reason';
 import { Toast } from './toast';
 import { Select } from './select';
+import { Prompter } from './prompter';
 import { CleaningCard, FindingsCard, LineTakesPanel, STATE_LABEL, anIssue, clock, lineStateOf, toDo } from './voice-takes';
 import { type MicrophoneDevice, type Taken, meterFill, microphoneTrouble, microphones, openMicrophone, recordFor, useRecorder } from './recorder';
 import { ServiceMark } from './provider-logo';
@@ -254,10 +255,13 @@ export function VoiceView({
   const [error, setError] = useState<string | null>(null);
   const [taken, setTaken] = useState<Taken | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [filmTaken, setFilmTaken] = useState<FilmTakeDone | null>(null);
   const [takeList, setTakeList] = useState<LineTakes[]>([]);
   const [filter, setFilter] = useState<'all' | 'todo' | 'issues'>('all');
   const [opened, setOpened] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
+  /** The prompter, in the script's place: the lines it reads. */
+  const [prompting, setPrompting] = useState<{ id: string; text: string }[] | null>(null);
   const recordingFilm = recordingOf(film.voice) !== null;
   // A film in the person's own voice: each line's takes, read again whenever the film is built or a take changes.
   const readTakeList = useCallback(() => {
@@ -296,7 +300,7 @@ export function VoiceView({
   // Esc goes back to the picture, unless a dialog or a menu is open over the view.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (document.querySelector('.dialog, .menu')) return;
+      if (document.querySelector('.dialog, .menu') || prompting) return;
       const target = event.target as HTMLElement | null;
       if (target?.closest('input, textarea, select, [contenteditable="true"], [role="combobox"]')) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -326,7 +330,7 @@ export function VoiceView({
     const taking = take.take && !take.take.saving ? take.cancel : null;
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [onClose, take, opened, focused, recordingFilm, busy]);
+  }, [onClose, take, opened, focused, recordingFilm, busy, prompting]);
   const shownIds = useRef<string[]>([]);
 
   const script = scriptOf(film);
@@ -343,12 +347,9 @@ export function VoiceView({
   shownIds.current = lines.filter(shown).map((line) => line.id);
   const toRecord = lines.filter((line) => toDo(stateOf(line)));
   const spoken = lines.reduce((sum, line) => sum + (film.speech[line.id]?.seconds ?? 0), 0);
+  /** The prompter, on the lines left to record. */
   function recordNext() {
-    const next = toRecord[0];
-    if (!next) return;
-    setFocused(next.id);
-    document.getElementById(`voice-line-${next.id}`)?.scrollIntoView({ block: 'nearest' });
-    void take.start(next.id);
+    if (toRecord.length) setPrompting(toRecord);
   }
   const kind = film.voice?.split(':')[0] as VoiceKind | undefined;
   const provider = plugins.find((p) => p.id === kind);
@@ -498,9 +499,32 @@ export function VoiceView({
         )}
       </div>
       <div className="voice-body">
-        {/* The script, read straight through: a card for each scene, a row for each line. */}
+        {/* The script, read straight through: a card for each scene, a row for each line; or the prompter. */}
         <div className="voice-script">
-          {lines.length ? (
+          {prompting ? (
+            <Prompter
+              lines={prompting}
+              device={preferences.microphone?.device}
+              onSaved={(done) => {
+                if (done.warning) setNotice(done.warning);
+                readTakeList();
+              }}
+              onFilmSaved={(done) => {
+                setFilmTaken(done);
+                readTakeList();
+              }}
+              onChanged={readTakeList}
+              onError={setError}
+              onClose={(line) => {
+                setPrompting(null);
+                readTakeList();
+                if (line) {
+                  setFocused(line);
+                  requestAnimationFrame(() => document.getElementById(`voice-line-${line}`)?.scrollIntoView({ block: 'nearest' }));
+                }
+              }}
+            />
+          ) : lines.length ? (
             <ol className="voice-scenes">
               {script.filter((entry) => entry.lines.some(shown)).map(({ scene, index, lines: said }) => (
                 <li key={scene.id} className="voice-scene-card">
@@ -619,7 +643,7 @@ export function VoiceView({
               {toRecord.length ? (
                 <>
                   <p className="note">{tr("{0} lines to record. R records the line chosen, J and K move between lines.", { 0: toRecord.length })}</p>
-                  <button type="button" className="button primary" disabled={!!take.take || busy} onClick={recordNext}
+                  <button type="button" className="button primary" disabled={!!take.take || busy || !!prompting} onClick={recordNext}
                     data-tip={busy ? tr("Record when the agent has finished its turn") : undefined}>
                     <Circle size={14} /> {tr("Record {0} lines", { 0: toRecord.length })}
                   </button>
@@ -705,9 +729,17 @@ export function VoiceView({
           {taken.clipped && <> {tr("It clipped: move back from the microphone or turn its input down, and record it again.")}</>}
         </Toast>
       )}
+      {filmTaken && (
+        <Toast duration={8000} tone={filmTaken.failed.length ? 'error' : undefined} onClose={() => setFilmTaken(null)}>
+          {tr("The take was cut into {0} lines.", { 0: filmTaken.lines.length })}
+          {filmTaken.failed.map((failed) => (
+            <span key={failed.line}> {lines.find((l) => l.id === failed.line)?.text ?? failed.line}: <SystemMessage text={failed.reason} error /></span>
+          ))}
+        </Toast>
+      )}
       {notice && (
         <Toast duration={6000} onClose={() => setNotice(null)}>
-          {tr(notice)}
+          <SystemMessage text={notice} />
         </Toast>
       )}
       {error && (voices || recording) && (

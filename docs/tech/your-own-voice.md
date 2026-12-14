@@ -97,7 +97,8 @@ process opened.
 
 | Method | Does | Slice |
 | --- | --- | --- |
-| `recordTake(line: string \| null, audio: Uint8Array, type: string): Promise<TakeDone>` | a take of a line (or of the film, `null`) written, cleaned, cut, levelled; the film rebuilt | 1 |
+| `recordTake(line: string, audio: Uint8Array, type: string): Promise<TakeDone>` | a take of a line written, cleaned, cut, levelled; the film rebuilt | 1 |
+| `recordFilmTake(audio: Uint8Array, type: string, marks: LineMark[]): Promise<FilmTakeDone>` | a whole take of the film kept, then each line's stretch (where Space marked it in the prompter) decoded as that line's take and made its clip as `recordTake` does; a line that cannot be is listed with why | 1 |
 | `takes(): Promise<LineTakes[]>` | each line's takes, chosen take, state and cuts | 1 |
 | `useTake(line: string, hash: string): Promise<TakeDone>` | the line's clip made from another of its takes | 1 |
 | `takeAudio(line: string, hash: string, version: 'raw' \| 'clean'): Promise<string>` | a data URL for Before / After | 1 |
@@ -344,6 +345,10 @@ level, clipping, a lost device, the 290 s stop), `measureRoom`, the microphone c
 fillers is on until 0a's measure says otherwise. Not built yet: a line in `usage.jsonl` for a take's transcription.
 #3 is built in `voice-takes.tsx` and `voice-view.tsx` except what waits on other milestones: the picker as a drawer with
 My voice's stars (M2) and Fill (M3); the keys are J, K, Enter, R and Esc (Space stays the film's play).
+#4 is built in `prompter.tsx`: Record N lines opens it on the lines left; a line at a time (Space keeps and goes on while
+the take saves, R, P, Backspace, Esc) or a whole take, which is cut by the marks Space makes as each line is read
+rather than by aligning a transcript, so it needs no transcriber. The main process takes the takes in turn: one saving
+while the next is read waits rather than being refused.
 
 | # | Pull request | Track | Days | Depends on | Done when |
 | --- | --- | --- | --- | --- | --- |

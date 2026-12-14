@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { Cleaning, LineTakes, RoomMeasure, TakeCut, TakeDone, TakeView } from '../shared/api';
+import type { Cleaning, FilmTakeDone, LineTakes, RoomMeasure, TakeCut, TakeDone, TakeView } from '../shared/api';
 import type { FilmInfo } from '../shared/preview';
 import { mediaSeconds } from './film/mix';
 import { type Clip, type Narration, VOICE_DIR, clipKey, keepNarration, normalised, readNarration } from './narration';
@@ -533,6 +533,8 @@ const TAKES = 'takes.json';
 const VOICE_SETTINGS = 'voice.json';
 /** The largest take of one line: about five minutes of Opus at 256 kbit/s. */
 export const MAX_TAKE = 10 * 1024 * 1024;
+/** The largest take of a whole film: about an hour of Opus at 256 kbit/s. */
+export const MAX_FILM_TAKE = 120 * 1024 * 1024;
 /** What a take may be, as the renderer's MediaRecorder names it, and the extension it is kept under. */
 const TAKE_TYPES: Record<string, string> = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/wav': 'wav' };
 const TAKE_MIME: Record<string, string> = { webm: 'audio/webm', ogg: 'audio/ogg', m4a: 'audio/mp4', wav: 'audio/wav' };
@@ -868,6 +870,59 @@ export async function recordTake(
     entry.takes.push(take);
   }
   return choose(dir, line, takes, take, ffmpeg, options);
+}
+
+/**
+ * One take of the film's lines read in turn: kept whole in .oms/takes/ (and never changed), then each mark's stretch
+ * decoded as a line's own take and made its clip as recordTake does. A line whose stretch cannot be made a take (silent,
+ * say) is listed with why, and the others go on.
+ */
+export async function recordFilmTake(
+  dir: string,
+  film: Pick<FilmInfo, 'scenes' | 'voice'>,
+  audio: unknown,
+  type: unknown,
+  marks: unknown,
+  ffmpeg: string,
+  options: CleanOptions,
+  now: () => Date = () => new Date(),
+): Promise<FilmTakeDone> {
+  if (!film.voice?.startsWith('recording:')) throw new Error(`A take is the narration of a film whose voice is the person's own: give its <Film> voice="recording:me"${film.voice ? ` instead of "${film.voice}"` : ''}.`);
+  if (!(audio instanceof Uint8Array) || !audio.length) throw new Error('The take holds no sound.');
+  if (audio.length > MAX_FILM_TAKE) throw new Error(`A take of the film is at most ${MAX_FILM_TAKE / 1024 / 1024} MB: record it in parts.`);
+  const ids = new Set(film.scenes.flatMap((scene) => scene.lines).map((line) => line.id));
+  if (!Array.isArray(marks) || !marks.length || marks.length > ids.size) throw new Error('The take says nothing of where its lines were read.');
+  let last = 0;
+  for (const mark of marks as unknown[]) {
+    const { line, start, end } = (mark ?? {}) as Record<string, unknown>;
+    if (typeof line !== 'string' || !ids.has(line) || typeof start !== 'number' || typeof end !== 'number' || !Number.isFinite(start) || !Number.isFinite(end) || start < last - 0.001 || end <= start)
+      throw new Error('The take says where its lines were read in a way the Studio cannot use: record it again.');
+    last = end;
+  }
+  const ext = takeExtension(type);
+  const hash = createHash('sha256').update(audio).digest('hex');
+  const raw = join(dir, STATE_DIR, TAKES_DIR, `${hash}.${ext}`);
+  if (!existsSync(raw)) await writeWhole(raw, audio);
+  const seconds = await takeSeconds(ffmpeg, raw);
+  const work = await mkdtemp(join(tmpdir(), 'oms-film-take-'));
+  const done: FilmTakeDone = { lines: [], failed: [] };
+  try {
+    for (const [i, mark] of (marks as { line: string; start: number; end: number }[]).entries()) {
+      const part = join(work, `${i}.wav`);
+      const from = Math.max(0, mark.start);
+      const to = Math.min(seconds, mark.end);
+      try {
+        if (to - from < 0.1) throw new Error('The take is silent: check that the microphone is the one you speak into, and its level.');
+        await run(ffmpeg, ['-y', '-hide_banner', '-loglevel', 'error', '-i', raw, '-ss', from.toFixed(3), '-to', to.toFixed(3), '-vn', '-ac', '1', '-ar', '48000', '-c:a', 'pcm_s16le', part]);
+        done.lines.push(await recordTake(dir, film, mark.line, new Uint8Array(await readFile(part)), 'audio/wav', ffmpeg, options, now));
+      } catch (error) {
+        done.failed.push({ line: mark.line, reason: (error as Error).message });
+      }
+    }
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+  return done;
 }
 
 /** The line's clip made from another of its takes. */

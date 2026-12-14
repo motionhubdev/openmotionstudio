@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-14 — A prompter records the lines in turn, or the film in one take
+
+- **What:** Record N lines in the Voice view opens a prompter in the script's place: the line to read large, the lines before and after small, the level and a count of three. A line at a time, Space keeps the take and moves on while it saves, R takes the line again, P plays the last take, Backspace drops it and Esc returns to the script. Whole take records the lines in one take, Space marking where each ends (R reads a line again, Backspace goes back a line); the take is kept whole in `.oms/takes/` and cut into each line's take by those marks.
+- **Why:** A narration of a dozen lines is read in one sitting, not a click per line.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [your own voice](docs/prd/your-own-voice.md), `apps/desktop/src/renderer/src/prompter.tsx`, `apps/desktop/src/main/recording.ts`
+
 ## 2026-12-14 — The Voice view shows each line's takes, for a film in your own voice
 
 - **What:** In a film whose voice is the person's own, the Voice view counts the lines recorded and to record and the narration's length, filters All, To do and Issues, and tags each line Take, To record, Words changed or Read otherwise. ⋯ (or Enter) opens a line: the take used drawn with what the cleaning cut, each cut put back on its own, and every take heard as recorded or cleaned, chosen, shown in its folder or dropped from the list (its file stays in `.oms/takes/`). The side gains Record N lines, Cleaning (Shorten long pauses, Remove fillers, Reduce noise) and Findings. J and K move between lines and R records. A film with no voice is offered Use my own voice.

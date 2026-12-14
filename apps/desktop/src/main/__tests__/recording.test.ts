@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FilmInfo } from '../../shared/preview';
 import type { PluginHost } from '../plugins/bridge';
-import { type CleanOptions, alignLines, captionWords, clipTime, discardTake, fillerOf, heardFillers, languageOf, lineTakes, measureRoom, planCuts, readCleaning, readTakes, recordTake, restoreCut, setCleaning, silencesFrom, silencesIn, speechSpan, takeAudio, takeExtension, takeSeconds, useTake, voiceClips, voiceRecording, voicedGaps } from '../recording';
+import { type CleanOptions, alignLines, captionWords, clipTime, discardTake, fillerOf, heardFillers, languageOf, lineTakes, measureRoom, planCuts, readCleaning, readTakes, recordFilmTake, recordTake, restoreCut, setCleaning, silencesFrom, silencesIn, speechSpan, takeAudio, takeExtension, takeSeconds, useTake, voiceClips, voiceRecording, voicedGaps } from '../recording';
 import type { Word } from '../voice';
 
 
@@ -553,5 +553,42 @@ describe('a line\'s takes', () => {
     expect(done.warning).toBe('The take was not transcribed, so its fillers were left in: MiniMax answered 401.');
     expect(done.heard).toBeUndefined();
     expect(done.cuts.map((c) => c.kind)).toEqual(['end', 'pause', 'end']);
+  });
+});
+
+describe('a whole take of the film', () => {
+  const film: Pick<FilmInfo, 'scenes' | 'voice'> = {
+    voice: 'recording:me',
+    scenes: [{ id: 's', start: 0, duration: 6, layers: [], lines: [{ id: 'a', text: '潮汐是怎么来的？', start: 0, end: 3 }, { id: 'b', text: '答案在月球。', start: 3, end: 6 }, { id: 'c', text: '没有读。', start: 6, end: 7 }] }],
+  };
+  const plain: CleanOptions = { cleaning: { pauses: true, fillers: true, denoise: false }, hear: null };
+
+  it('keeps the take whole, makes each line\'s stretch its take, and lists a line it could not', async () => {
+    // A: 0.3 s silence, 0.8 s tone, 0.4 s silence | B: 0.8 s tone, 0.4 s silence | C: 1 s silence.
+    const file = join(dir, 'film.wav');
+    await new Promise<void>((done, fail) =>
+      execFile(ffmpeg, ['-y', '-loglevel', 'error',
+        '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono:d=0.3', '-f', 'lavfi', '-i', 'sine=f=220:r=48000:d=0.8',
+        '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono:d=0.4', '-f', 'lavfi', '-i', 'sine=f=330:r=48000:d=0.8',
+        '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono:d=1.4',
+        '-filter_complex', '[0][1][2][3][4]concat=n=5:v=0:a=1', '-ac', '1', file], (e) => (e ? fail(e) : done())));
+    const audio = new Uint8Array(await readFile(file));
+    const done = await recordFilmTake(dir, film, audio, 'audio/wav', [{ line: 'a', start: 0, end: 1.5 }, { line: 'b', start: 1.5, end: 2.7 }, { line: 'c', start: 2.7, end: 3.7 }], ffmpeg, plain);
+    expect(done.lines.map((l) => l.line)).toEqual(['a', 'b']);
+    expect(done.lines[0]!.seconds).toBeGreaterThan(1);
+    expect(done.lines[0]!.seconds).toBeLessThan(1.2);
+    expect(done.failed).toEqual([{ line: 'c', reason: expect.stringMatching(/silent/) }]);
+    const takes = await readTakes(dir);
+    expect(Object.keys(takes.lines)).toEqual(['a', 'b']);
+    // The whole take is kept beside each line's, the silent line's stretch too, as any take is kept before it is cleaned.
+    const files = await readdir(join(dir, '.oms', 'takes'));
+    expect(files.filter((f) => f.endsWith('.wav'))).toHaveLength(4);
+  });
+
+  it('refuses marks it cannot use before keeping anything', async () => {
+    const audio = new Uint8Array([1, 2, 3]);
+    for (const marks of [[], [{ line: 'z', start: 0, end: 1 }], [{ line: 'a', start: 1, end: 0.5 }], [{ line: 'a', start: 1, end: 2 }, { line: 'b', start: 0.5, end: 3 }], 'a'])
+      await expect(recordFilmTake(dir, film, audio, 'audio/wav', marks, ffmpeg, plain)).rejects.toThrow(/where its lines were read/);
+    await expect(readdir(join(dir, '.oms'))).rejects.toThrow();
   });
 });

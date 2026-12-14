@@ -291,6 +291,19 @@ export interface TakeDone {
   warning?: string;
 }
 
+/** Where a line was read in a whole take of the film, in seconds from its start. */
+export interface LineMark {
+  line: string;
+  start: number;
+  end: number;
+}
+
+/** What a whole take of the film came to: each line's take, and the lines it could not make one of, with why. */
+export interface FilmTakeDone {
+  lines: TakeDone[];
+  failed: { line: string; reason: string }[];
+}
+
 /** How a film's takes are cleaned (`.oms/voice.json`): long pauses shortened, fillers cut, noise reduced. */
 export interface Cleaning {
   pauses: boolean;
@@ -1326,6 +1339,11 @@ export interface StudioApi {
    * names it): kept, cut to its speech and levelled as the line's clip, then the film built again.
    */
   recordTake(line: string, audio: Uint8Array, type: string): Promise<TakeDone>;
+  /**
+   * One take of the film's lines read in turn (`marks` says where each was read): kept whole in .oms/takes/, then each
+   * line's stretch made its take and its clip as recordTake does.
+   */
+  recordFilmTake(audio: Uint8Array, type: string, marks: LineMark[]): Promise<FilmTakeDone>;
   /** Each line's takes in the open film. */
   takes(): Promise<LineTakes[]>;
   /** The line's clip made from another of its takes. */
@@ -1464,6 +1482,7 @@ export const CHANNELS = {
   recordTake: 'film:record-take',
   measureRoom: 'microphone:measure-room',
   takes: 'film:takes',
+  recordFilmTake: 'film:record-film-take',
   useTake: 'film:use-take',
   takeAudio: 'film:take-audio',
   restoreCut: 'film:restore-cut',

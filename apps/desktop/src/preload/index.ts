@@ -133,6 +133,7 @@ const api: StudioApi = {
   recordTake: (line, audio, type) => ipcRenderer.invoke(CHANNELS.recordTake, line, audio, type),
   measureRoom: (audio, type) => ipcRenderer.invoke(CHANNELS.measureRoom, audio, type),
   takes: () => ipcRenderer.invoke(CHANNELS.takes),
+  recordFilmTake: (audio, type, marks) => ipcRenderer.invoke(CHANNELS.recordFilmTake, audio, type, marks),
   useTake: (line, hash) => ipcRenderer.invoke(CHANNELS.useTake, line, hash),
   takeAudio: (line, hash, version) => ipcRenderer.invoke(CHANNELS.takeAudio, line, hash, version),
   restoreCut: (line, hash, at, restored) => ipcRenderer.invoke(CHANNELS.restoreCut, line, hash, at, restored),
