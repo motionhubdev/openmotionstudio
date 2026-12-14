@@ -197,7 +197,7 @@ function broadcast(event: typeof EVENTS.preferences | typeof EVENTS.settings, fr
 }
 const SETTINGS_CHANNELS: string[] = [
   CHANNELS.saveProvider, CHANNELS.removeProvider, CHANNELS.activateProvider, CHANNELS.saveAgentSettings, CHANNELS.saveVoice, CHANNELS.removeVoice,
-  CHANNELS.saveMyVoice, CHANNELS.removeMyVoice, CHANNELS.installPlugin, CHANNELS.uninstallPlugin, CHANNELS.saveMcpServer, CHANNELS.removeMcpServer, CHANNELS.signInMcpServer,
+  CHANNELS.saveMyVoice, CHANNELS.removeMyVoice, CHANNELS.cloneVoice, CHANNELS.forgetClone, CHANNELS.forgetMyVoice, CHANNELS.installPlugin, CHANNELS.uninstallPlugin, CHANNELS.saveMcpServer, CHANNELS.removeMcpServer, CHANNELS.signInMcpServer,
 ];
 
 function showHome(): void {

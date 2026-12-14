@@ -1,6 +1,6 @@
 # Your own voice (technical)
 
-> **Status:** Plan, M1 built · **Updated:** 2026-12-14
+> **Status:** Plan, M1 and M2 built · **Updated:** 2026-12-14
 
 How the Studio records, cleans, imports, clones and fills a narration in the person's own voice, keeps My voice, and
 labels AI speech in an export: what reaches the disk and where, the IPC surface, the audio pipeline, the plugins'
@@ -51,11 +51,11 @@ calls, the agent's tools, and the slices. What is built and why is [your own voi
 | A take's, a fill's, an AI line's clip | `<project>/voice/<key>.mp3`, `<key>.json` | yes | as now, plus takes and fills |
 | Which clip each line is | `<project>/voice/lines.json` | yes | as now |
 | A transcript of a take, by hash, provider and language | `userData/transcripts/<hash>-<kind>-<lang>.json` | — | `recording.ts` (as `oms`'s cache) |
-| A clone's sample | `userData/my-voice/<sha256>.<ext>` | — | `recordSample`, `importSample` |
+| A clone's sample, and the list of them | `userData/my-voice/<sha256>.<ext>`, `samples.json` | — | `recordSample`, `importSample` (`my-voice.ts`) |
 | My voice | `userData/settings.json` (`myVoices`) | — | `ProviderStore` |
 | The microphone: its device, its room's floor | `userData/settings.json` (`preferences.microphone`) | — | `savePreferences` |
 | Keys | `userData/keys.json`, unchanged | — | as now |
-| Usage | `<project>/.oms/usage.jsonl`: `{at, take…}`, `{at, fill…}`, `{at, clone…}` lines | no | `usage.ts` |
+| Usage | `<project>/.oms/usage.jsonl`: `{at, transcriber, seconds}` and `{at, fill…}` lines | no | `usage.ts` |
 
 Nothing else is written; the raw takes and samples are never deleted by the Studio but by the person's Remove.
 
@@ -113,9 +113,10 @@ process opened.
 | `myVoices(): Promise<MyVoice[]>`, `saveMyVoice(entry)`, `removeMyVoice(voice)` | the list, its notes, stars and default | 3 |
 | `recordSample(audio: Uint8Array, type: string)`, `importSample()` | a sample into `my-voice/`, checked: 10 s to 5 min, level, clipping | 4 |
 | `sampleAudio(hash)`, `saveSampleCopy(hash)`, `removeSample(hash)` | hear, save a copy through a dialog, delete (refused while a clone names it unless confirmed) | 4 |
-| `cloneVoice(input: CloneInput): Promise<MyVoice>` | refused unless `consent.accepted` and its text is the Studio's statement; the plugin's `clone`; the entry added | 4 |
-| `forgetClone(voice: string): Promise<void>` | the plugin's `forget`, then the entry removed | 4 |
-| `forgetMyVoice(): Promise<{ kept: string[] }>` | every clone forgotten, every sample removed, what stays on disk listed | 4 |
+| `cloneVoice(input: CloneInput): Promise<MyVoice[]>` | refused unless `consent.accepted` and its text is the Studio's statement; the plugin's `clone`; the entry added | 4 |
+| `forgetClone(voice: string): Promise<MyVoice[]>` | the plugin's `forget`, then the entry removed | 4 |
+| `voiceSamples(): Promise<VoiceSample[]>` | the samples kept, newest first | 4 |
+| `forgetMyVoice(): Promise<{ failed: { voice, reason }[] }>` | every clone forgotten, every sample removed; a clone that could not be forgotten stays listed with why | 4 |
 | `fillLines(lines: string[] \| 'all'): Promise<VoicedFilm>` | the chosen clone speaks the lines without a usable take | 5 |
 | `onTakeProgress(listener)` | steps of cleaning, transcribing, cutting, filling | 5 |
 
@@ -188,7 +189,7 @@ runs the very rules `cleanTake` will use, so a change to them is measured again 
 `plugins/sdk/plugin.ts` adds the capability `clone` (the manifest check requires `voices` and `speak` beside it) and:
 
 ```ts
-clone(settings, input: { name: string; samples: Uint8Array[]; type: string; language: string; denoise: boolean }, io)
+clone(settings, input: { sample: Uint8Array; name: string; voiceId: string; language: string; denoise: boolean }, io)
   : Promise<{ voiceId: string; expires?: string }>
 forget(settings, voiceId: string, io): Promise<void>
 ```
@@ -208,7 +209,7 @@ made by the Studio: `oms` followed by 8 random lower-case letters and digits.
 - Both are within their manifests' hosts. Each request's endpoint, fields, limits (MiniMax: 10 s to 5 min, 20 MB, mp3,
   m4a or wav, at the time of writing) and prices are checked against the makers' documentation when the slice is built,
   and each plugin is tested against recorded answers with no key sent, as the voices are now. The sample is converted
-  by the main process to what the provider takes (WAV 48 kHz mono) before it is handed over.
+  by the main process to MP3 (192 kbit/s, mono) before it is handed over.
 
 **Consent**: `CloneInput` is `{ provider, sample, name, owner: string | null, language, denoise, consent: { accepted:
 true; text: string } }`. The main process refuses a call whose text is not the statement the Studio shows for that
@@ -387,6 +388,20 @@ the project's totals.
 | 7 | **My voice in Settings**: the list (tags, notes, default, Hear, Remove), the microphone card with Measure the room, the providers below; stars in the picker | interface | 3 | 6, 3 | the Settings screen on the design canvas, in both languages, light and dark |
 | 8 | **Clone in the plugins**: `clone` and `forget` in `plugins/sdk/plugin.ts` and the manifest check; MiniMax and ElevenLabs, each against answers recorded once with a real key, no key in what they send; `cloneVoice`, `forgetClone` in `voice.ts`; the plugins' versions raised in the catalogue | audio | 4 | — | each provider's endpoints, limits and prices checked against its documentation, written in the plugin's guide |
 | 9 | **The clone flow**: the five steps, the consent statement checked in the main process, the sample recorded or chosen and checked, `my-voice/`, Samples (hear, save a copy, delete), Delete everything about my voice, the expiry warning, `voice_cloned` | both | 4 | 7, 8 | a clone made at each provider from the Studio and heard; refused without consent; ADR on cloning |
+
+#8 and #9 are built. The capability is `clone(setup, { sample, name, voiceId, language, denoise })` (one MP3 sample)
+and `forget`; a manifest that clones says what a clone costs in `cloning`. MiniMax's calls carry the group id as its
+speech does, and treat a delete answered 2013 as gone already. The sample is converted to MP3 at 192 kbit/s mono, not
+WAV: five minutes of WAV is over MiniMax's 20 MB. Samples are `my-voice.ts` (`recordSample`, `importSample`,
+`sampleAudio`, `removeSample`, `sampleForClone`, `checkCloneInput`), with `samples.json` beside them; a sample is
+checked in a temporary folder (10 s to 5 min, a peak above −20 dBFS, at most 100 samples at full scale) and nothing
+of a refused one is kept. The consent statements are `CONSENT_MINE`, `CONSENT_OTHER` and `CONSENT_SAID_BY_OTHER` in
+`shared/api.ts`, translated as any message; `checkCloneInput` accepts either language. `providers.ts` keeps a clone
+(`keepClone`, the default when none is), drops it once forgotten (`dropClone`), and clears its expiry when it speaks in
+Hear or in Voice the film (`spoke`); a clone past its expiry or marked gone may be removed without Forget.
+`forgetMyVoice` answers the clones it could not forget, each with why, rather than what stays: the dialog says what
+stays before it runs. A clone writes no line in a project's `usage.jsonl`, since none is open in Settings.
+`voice_cloned` is counted with the plugin id alone.
 
 **M2 ships**: a person keeps their voices and clones their own. About 13 days, about 7 on two tracks.
 

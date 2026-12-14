@@ -285,7 +285,7 @@ export async function transcribed(
 export const IMPORT_TYPES: Record<string, string> = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.flac': 'audio/flac', '.ogg': 'audio/ogg', '.webm': 'audio/webm' };
 
 /** An audio file the person chose, read whole when it is a kind and size a take may be. */
-async function importedAudio(file: string, most: number): Promise<{ audio: Uint8Array; type: string }> {
+export async function importedAudio(file: string, most: number): Promise<{ audio: Uint8Array; type: string }> {
   const type = IMPORT_TYPES[extname(file).toLowerCase()];
   if (!type) throw new Error(`An imported recording is ${Object.keys(IMPORT_TYPES).join(', ')}, not ${basename(file)}.`);
   const size = (await stat(file).catch(() => null))?.size;
@@ -1065,16 +1065,20 @@ const LOUD_PEAK = -20;
 /** The longest room measure kept: about thirty seconds of Opus. */
 const MAX_ROOM = 2 * 1024 * 1024;
 
-/** The mean and peak level of a recording, in dBFS, as ffmpeg's volumedetect hears them. */
-function levelsOf(ffmpeg: string, file: string): Promise<{ mean: number; peak: number }> {
+/**
+ * The mean and peak level of a recording, in dBFS, as ffmpeg's volumedetect hears them, and how many of its samples
+ * were at full scale (clipped).
+ */
+export function levelsOf(ffmpeg: string, file: string): Promise<{ mean: number; peak: number; full: number }> {
   return new Promise((done, fail) =>
     execFile(ffmpeg, ['-hide_banner', '-nostats', '-i', file, '-vn', '-af', 'volumedetect', '-f', 'null', '-'], { timeout: 60_000, windowsHide: true }, (error, _out, stderr) => {
       const text = String(stderr);
       const mean = /mean_volume: (-?[\d.]+|-inf) dB/.exec(text);
       const peak = /max_volume: (-?[\d.]+|-inf) dB/.exec(text);
-      if (error || !mean || !peak) return fail(new Error(`The room's sound could not be read: ${text.trim().split('\n').pop() || error?.message}`));
+      if (error || !mean || !peak) return fail(new Error(`The recording's sound could not be read: ${text.trim().split('\n').pop() || error?.message}`));
       const value = (match: RegExpExecArray) => (match[1] === '-inf' ? -120 : Math.max(-120, Number(match[1])));
-      done({ mean: value(mean), peak: value(peak) });
+      const full = /histogram_0db: (\d+)/.exec(text);
+      done({ mean: value(mean), peak: value(peak), full: full ? Number(full[1]) : 0 });
     }),
   );
 }

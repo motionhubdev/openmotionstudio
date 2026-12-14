@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-14 — Clone your own voice in Settings, with your consent kept
+
+- **What:** Voice Services gains Clone a voice: choose MiniMax or ElevenLabs (each saying what a clone costs), whose voice it is, tick the consent, read the passage (opening with that consent) or choose a recording, see what leaves the computer, clone, hear it and keep it. The clone joins My voice; a MiniMax clone not yet heard says when MiniMax drops it, and Forget deletes a clone at its provider. Samples are kept in the app's data (`my-voice/` in userData), each to hear, save a copy of or delete, and Delete everything about my voice forgets every clone and deletes every sample.
+- **Why:** A person who narrates in their own voice can have the lines they did not record said in it, and only they can make a clone, after a consent the Studio keeps.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [ADR 0053](docs/adr/0053-a-voice-is-cloned-only-by-the-person-after-their-consent.md), [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/my-voice.ts`, `apps/desktop/src/renderer/src/my-voice.tsx`
+
 ## 2026-12-14 — The MiniMax and ElevenLabs plugins can clone a voice, and MiniMax lists your clones
 
 - **What:** The voice plugin protocol gains the capability `clone` (`clone` and `forget`, and a manifest's `cloning`, what a clone costs and needs). MiniMax 1.3.0 and ElevenLabs 1.2.0 implement it, and MiniMax's voice list now shows the account's clones first, beside its system voices. The Studio's own clone flow comes next.

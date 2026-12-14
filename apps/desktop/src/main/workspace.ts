@@ -2,7 +2,7 @@
 
 import { studioLanguage, studioTranslator } from './providers';
 import { BrowserWindow, Notification, app, dialog, nativeImage, powerSaveBlocker, shell, type BaseWindow, type IpcMainInvokeEvent, type OpenDialogOptions, type WebContents } from 'electron';
-import { cp, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
 import { log, logFailure } from './log';
@@ -59,7 +59,8 @@ import ffmpegStatic from 'ffmpeg-static';
 import { filePeaks, soundPeaks } from './film/mix';
 import { voiceFilm } from './narration';
 import { type CleanOptions, IMPORT_TYPES, discardTake, lineTakes, measureRoom, readCleaning, recordFilmTake, recordTake, restoreCut, setCleaning, takeAudio, takeFile, transcribed, takeSeconds, useTake, voiceClips, voiceRecording } from './recording';
-import { type VoiceSetup, speak, voicesOf } from './voice';
+import { type VoiceSetup, cloneId, cloneVoice, forgetClone, speak, voicesOf } from './voice';
+import { checkCloneInput, importSample, readSamples, recordSample, removeSample, removeSamples, sampleAudio, sampleFile, sampleForClone } from './my-voice';
 import { agentPlugin, agentPlugins, mcpPlugin, pluginMark, transcribers, voicePlugins } from './plugins/registry';
 import { pluginInstalls } from './plugins/installs';
 import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
@@ -82,7 +83,7 @@ import { NO_TOKENS, type Spent, readUsage, recordUsage, totals } from './usage';
 import { count } from './statistics';
 import { randomUUID } from 'node:crypto';
 import { isAbsolute, relative, resolve } from 'node:path';
-import { type Provider, ProviderStore, providers, vouched } from './providers';
+import { type Provider, ProviderStore, cloneGone, providers, vouched } from './providers';
 import type Anthropic from '@anthropic-ai/sdk';
 import { packProject } from './oms-file';
 import { takeFont } from './font';
@@ -631,6 +632,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       send(EVENTS.voiceProgress, { done, of }),
     );
     if (voiced.spoken) {
+      await providers().spoke(film.voice!);
       await recordUsage(state.project.path, {
         at: new Date().toISOString(),
         voice: film.voice!,
@@ -1710,8 +1712,74 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (typeof voice !== 'string' || !/^[\w.:-]{1,120}$/.test(voice)) throw new Error('Choose a voice to hear.');
       if (typeof text !== 'string' || !text.trim() || text.length > 300) throw new Error('A sample is a sentence of up to 300 characters.');
       const draft = input as { kind?: unknown } | null;
-      const speech = await speak(await providers().voiceSetup(draft?.kind, input), voice, text.trim());
+      const setup = await providers().voiceSetup(draft?.kind, input);
+      const speech = await speak(setup, voice, text.trim());
+      await providers().spoke(`${setup.kind}:${voice}`);
       return `data:audio/mpeg;base64,${speech.audio.toString('base64')}`;
+    });
+    // A clone's samples, kept in userData/my-voice/ (my-voice.ts), and the clones made from them at the person's
+    // provider, only from Settings and only after the consent is given (ADR 0053).
+    const USER_DATA = () => app.getPath('userData');
+    handle(CHANNELS.voiceSamples, () => readSamples(USER_DATA()));
+    handle(CHANNELS.recordSample, (_event, audio: unknown, type: unknown) => recordSample(USER_DATA(), audio, type, ffmpegPath()));
+    handle(CHANNELS.importSample, async (event) => {
+      const file = await choosePath(event.sender, {
+        title: (await studioTranslator())('Choose a recording of your voice'),
+        properties: ['openFile'],
+        filters: [{ name: 'Audio', extensions: Object.keys(IMPORT_TYPES).map((ext) => ext.slice(1)) }],
+      });
+      return file ? importSample(USER_DATA(), file, ffmpegPath()) : null;
+    });
+    handle(CHANNELS.sampleAudio, (_event, hash: unknown) => sampleAudio(USER_DATA(), hash));
+    handle(CHANNELS.saveSampleCopy, async (event, hash: unknown) => {
+      const { file, sample } = await sampleFile(USER_DATA(), hash);
+      const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
+      const where = await askWhereToSave(window, {
+        title: (await studioTranslator())('Save a copy of the sample'),
+        defaultPath: join(app.getPath('documents'), `voice-sample-${sample.at.slice(0, 10)}.${sample.ext}`),
+      });
+      if (where.canceled || !where.filePath) return false;
+      await copyFile(file, where.filePath);
+      return true;
+    });
+    handle(CHANNELS.removeSample, async (_event, hash: unknown, confirmed: unknown) => removeSample(USER_DATA(), hash, confirmed, await providers().myVoices()));
+    handle(CHANNELS.cloneVoice, async (_event, input: unknown) => {
+      const given = checkCloneInput(input);
+      const setup = await providers().voiceSetup(given.provider);
+      const sample = await sampleForClone(USER_DATA(), given.sample, ffmpegPath());
+      const at = new Date().toISOString();
+      const made = await cloneVoice(setup, { sample, name: given.name, voiceId: cloneId(), language: given.language, denoise: given.denoise });
+      const mine = await providers().keepClone({
+        provider: setup.kind,
+        voiceId: made.voiceId,
+        owner: given.owner,
+        sample: given.sample,
+        consent: { text: given.consent, at },
+        ...(made.expires ? { expires: made.expires } : {}),
+      });
+      count({ event: 'voice_cloned', provider: setup.kind });
+      return mine;
+    });
+    handle(CHANNELS.forgetClone, async (_event, voice: unknown) => {
+      const entry = await providers().myClone(voice);
+      if (!cloneGone(entry)) await forgetClone(await providers().voiceSetup(entry.clone.provider), entry.clone.voiceId);
+      return providers().dropClone(entry.voice);
+    });
+    // Every clone forgotten at its provider (one that cannot be stays listed, with why) and every sample deleted.
+    handle(CHANNELS.forgetMyVoice, async () => {
+      const failed: { voice: string; reason: string }[] = [];
+      for (const entry of await providers().myVoices()) {
+        if (!entry.clone) continue;
+        try {
+          if (!cloneGone(entry)) await forgetClone(await providers().voiceSetup(entry.clone.provider), entry.clone.voiceId);
+          await providers().dropClone(entry.voice);
+        } catch (error) {
+          failed.push({ voice: entry.voice, reason: error instanceof Error ? error.message : String(error) });
+        }
+      }
+      await removeSamples(USER_DATA());
+      log('my-voice-forgotten', { failed: failed.length });
+      return { failed };
     });
     // The film's lines spoken in its voice into voice/, then the film built again, so the preview times them by their speech.
     handle(CHANNELS.voiceFilm, async () => {

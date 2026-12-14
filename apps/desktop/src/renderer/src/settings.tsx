@@ -37,7 +37,7 @@ import type {
   WorkspaceSettings,
 } from '../../shared/api';
 import { reason } from './reason';
-import { MyVoiceList, StarVoice } from './my-voice';
+import { MyVoiceClones, MyVoiceList, StarVoice } from './my-voice';
 import { MicrophoneCard } from './voice-view';
 import { ServiceMark } from './provider-logo';
 import { Toast } from './toast';
@@ -2061,6 +2061,7 @@ export function Settings({
           <h2><Translated text="Voice Services" /></h2>
           <p className="note"><Translated text="Speaks a film’s lines, with each word’s time for its captions." /></p>
           <MyVoiceList mine={mine} voices={voices ?? []} names={Object.fromEntries(voicePlugins.map((p) => [p.id, p.name]))} onMine={setMine} />
+          <MyVoiceClones plugins={voicePlugins} voices={voices ?? []} mine={mine ?? []} onMine={setMine} />
           <MicrophoneCard microphone={preferences.microphone} busy={false} onChange={(microphone) => void savePreferences({ microphone })} onError={setVoiceError} />
           <h3 className="voice-providers-head">{tr("Providers")}</h3>
           <ul>

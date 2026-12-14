@@ -23,7 +23,8 @@ export type StatisticsEvent =
     }
   | { event: 'export_finished'; seconds: number }
   | { event: 'export_failed' }
-  | { event: 'export_cancelled' };
+  | { event: 'export_cancelled' }
+  | { event: 'voice_cloned'; provider: string };
 
 export const POSTHOG = 'https://us.i.posthog.com/i/v0/e/';
 const TOKEN = 'phc_B5dnhVbykZ48YL9YVCdcZcjSL7ASXL6qXT6heLduLKDG';
@@ -58,6 +59,8 @@ export function properties(e: StatisticsEvent): Record<string, string | number> 
       };
     case 'export_finished':
       return { seconds: Math.round(e.seconds) };
+    case 'voice_cloned':
+      return /^[a-z0-9-]{1,40}$/.test(e.provider) ? { provider: e.provider } : {};
   }
 }
 

@@ -9,7 +9,7 @@ import { app, safeStorage } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
-import type { StudioPreferences, AgentChoice, AgentModel, AgentSettings, McpChoice, McpRuntime, McpServerView, MyVoice, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceView } from '../shared/api';
+import type { StudioPreferences, AgentChoice, AgentModel, AgentSettings, McpChoice, McpRuntime, McpServerView, MyVoice, CloneRecord, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceView } from '../shared/api';
 import { checkSettings } from './plugins/manifest';
 import { agentPlugin, agentPlugins, mcpPlugin, mcpPlugins, pluginMark, requireVoice, voicePlugin, voicePlugins } from './plugins/registry';
 import { mcpOfferIds } from './plugins/installs';
@@ -227,6 +227,10 @@ export function movedVoiceIds<T extends { voices?: Record<string, Record<string,
   }
   return { ...settings, voices, myVoices: mine };
 }
+
+/** Whether a clone of My voice is no longer at its provider: deleted there, or dropped there unspoken at its expiry. */
+export const cloneGone = (entry: MyVoice, now = new Date()): boolean =>
+  !!entry.clone && (!!entry.clone.gone || (!!entry.clone.expires && Date.parse(entry.clone.expires) <= now.getTime()));
 
 /** The most a note in My voice holds. */
 const NOTE_LENGTH = 80;
@@ -650,17 +654,60 @@ export class ProviderStore {
     });
   }
 
-  /** Takes a recording or an AI voice out of My voice; a clone is forgotten at its provider instead (forgetClone). */
-  async removeMyVoice(voice: unknown): Promise<MyVoice[]> {
+  /**
+   * Takes a recording or an AI voice out of My voice; a clone is forgotten at its provider instead (forgetClone), unless
+   * the provider no longer holds it.
+   */
+  async removeMyVoice(voice: unknown, now = new Date()): Promise<MyVoice[]> {
     return this.change(async () => {
       const settings = await this.settings();
       const mine = settings.myVoices ?? [];
       const entry = mine.find((m) => m.voice === voice);
       if (!entry) throw new Error('That voice is not in My voice.');
-      if (entry.source === 'clone' && !entry.clone?.gone) throw new Error('A clone is removed by forgetting it at its provider: choose Forget.');
+      if (entry.source === 'clone' && !cloneGone(entry, now)) throw new Error('A clone is removed by forgetting it at its provider: choose Forget.');
       settings.myVoices = mine.filter((m) => m !== entry);
       await writeJson(this.settingsFile, settings);
       return settings.myVoices;
+    });
+  }
+
+  /** A clone just made kept in My voice: the default when none is. */
+  async keepClone(clone: CloneRecord): Promise<MyVoice[]> {
+    const voice = `${clone.provider}:${clone.voiceId}`;
+    myVoiceOf(voice);
+    return this.change(async () => {
+      const settings = await this.settings();
+      const mine = (settings.myVoices ?? []).filter((m) => m.voice !== voice);
+      settings.myVoices = [...mine, { voice, source: 'clone', clone, ...(mine.some((m) => m.default) ? {} : { default: true }) }];
+      await writeJson(this.settingsFile, settings);
+      return settings.myVoices;
+    });
+  }
+
+  /** A clone of My voice, or an error when there is none by that voice. */
+  async myClone(voice: unknown): Promise<MyVoice & { clone: CloneRecord }> {
+    const entry = (await this.myVoices()).find((m) => m.voice === voice);
+    if (!entry?.clone) throw new Error('That clone is not in My voice.');
+    return entry as MyVoice & { clone: CloneRecord };
+  }
+
+  /** A clone forgotten at its provider taken out of My voice. */
+  async dropClone(voice: string): Promise<MyVoice[]> {
+    return this.change(async () => {
+      const settings = await this.settings();
+      settings.myVoices = (settings.myVoices ?? []).filter((m) => !(m.voice === voice && m.source === 'clone'));
+      await writeJson(this.settingsFile, settings);
+      return settings.myVoices;
+    });
+  }
+
+  /** A clone has spoken: its provider keeps it now, so it no longer expires. Any other voice is left as it is. */
+  async spoke(voice: string): Promise<void> {
+    if (!(await this.myVoices()).some((m) => m.voice === voice && m.clone?.expires)) return;
+    await this.change(async () => {
+      const settings = await this.settings();
+      for (const m of settings.myVoices ?? []) if (m.voice === voice && m.clone) delete m.clone.expires;
+      await writeJson(this.settingsFile, settings);
     });
   }
 

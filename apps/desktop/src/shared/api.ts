@@ -201,6 +201,43 @@ export interface CloneRecord {
   gone?: boolean;
 }
 
+/** A recording a clone is made from, kept in userData/my-voice/ until the person deletes it. */
+export interface VoiceSample {
+  hash: string;
+  ext: string;
+  /** When it was recorded or chosen, as ISO time. */
+  at: string;
+  seconds: number;
+  /** Its mean and peak level, in dBFS. */
+  mean: number;
+  peak: number;
+}
+
+/**
+ * The consent a clone is made after, as the person ticks it: their own voice, or someone else's whose written
+ * permission they hold. The main process refuses a clone whose consent is not one of these, in English or Chinese.
+ */
+export const CONSENT_MINE = 'This is my own voice, and I agree to sending this recording to my voice provider to clone it for my films.';
+export const CONSENT_OTHER = 'This is the voice of {0}, who gave me written permission to clone it and reads their consent at the start of this recording.';
+/** What the sample opens with when it is someone else's: their consent, in their own voice. */
+export const CONSENT_SAID_BY_OTHER = 'My name is {0}, and I agree to my voice being cloned from this recording for films made in OpenMotionStudio.';
+
+/** A clone asked for in Settings: the provider, the sample, the name and owner, and the consent ticked. */
+export interface CloneInput {
+  provider: VoiceKind;
+  /** The sample's hash. */
+  sample: string;
+  /** What the clone is called at its provider. */
+  name: string;
+  /** Whose voice it is, when not the person's own. */
+  owner: string | null;
+  /** The sample's language, `en` or `zh`. */
+  language: string;
+  /** Whether the provider reduces the sample's noise. */
+  denoise: boolean;
+  consent: { accepted: boolean; text: string };
+}
+
 /** A voice to keep in My voice, or a change to one: its note and whether it is the default. */
 export interface MyVoiceInput {
   voice: string;
@@ -1386,6 +1423,24 @@ export interface StudioApi {
   saveMyVoice(input: MyVoiceInput): Promise<MyVoice[]>;
   /** Takes a recording or an AI voice (or a clone its provider no longer holds) out of My voice. */
   removeMyVoice(voice: string): Promise<MyVoice[]>;
+  /** The samples clones are made from, newest first. */
+  voiceSamples(): Promise<VoiceSample[]>;
+  /** A sample recorded in Settings kept in userData/my-voice/, refused when too short, long, quiet or clipped. */
+  recordSample(audio: Uint8Array, type: string): Promise<VoiceSample>;
+  /** A sample chosen in a dialog, checked and kept as a recorded one; null when cancelled. */
+  importSample(): Promise<VoiceSample | null>;
+  /** A sample as a data URL, to hear. */
+  sampleAudio(hash: string): Promise<string>;
+  /** A copy of a sample saved where the person chooses; false when cancelled. */
+  saveSampleCopy(hash: string): Promise<boolean>;
+  /** A sample deleted; refused while a clone was made from it unless `confirmed`. */
+  removeSample(hash: string, confirmed: boolean): Promise<VoiceSample[]>;
+  /** A voice cloned at the person's provider from a sample, after their consent; it joins My voice. */
+  cloneVoice(input: CloneInput): Promise<MyVoice[]>;
+  /** A clone deleted at its provider and taken out of My voice. */
+  forgetClone(voice: string): Promise<MyVoice[]>;
+  /** Every clone forgotten at its provider and every sample deleted; the clones that could not be, each with why. */
+  forgetMyVoice(): Promise<{ failed: { voice: string; reason: string }[] }>;
   /** The voices a provider offers: the one the form describes (its key typed, or the stored one). */
   voiceChoices(input: VoiceInput): Promise<VoiceChoice[]>;
   /** A sentence spoken in `voice` through the provider the form describes, as an MP3 data URL to hear. */
@@ -1544,6 +1599,15 @@ export const CHANNELS = {
   myVoices: 'my-voice:list',
   saveMyVoice: 'my-voice:save',
   removeMyVoice: 'my-voice:remove',
+  voiceSamples: 'my-voice:samples',
+  recordSample: 'my-voice:record-sample',
+  importSample: 'my-voice:import-sample',
+  sampleAudio: 'my-voice:sample-audio',
+  saveSampleCopy: 'my-voice:save-sample-copy',
+  removeSample: 'my-voice:remove-sample',
+  cloneVoice: 'my-voice:clone',
+  forgetClone: 'my-voice:forget-clone',
+  forgetMyVoice: 'my-voice:forget-all',
   voiceChoices: 'voices:choices',
   sampleVoice: 'voices:sample',
   voiceFilm: 'film:voice',

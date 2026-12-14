@@ -335,6 +335,19 @@ describe('the voice providers', () => {
     await expect(store.removeMyVoice('minimax:oms-k3v9q2m8')).rejects.toThrow('choose Forget');
   });
 
+  it('keep a clone made, until it has spoken expiring, and let one its provider dropped be removed', async () => {
+    const store = new ProviderStore(dir);
+    const record = { provider: 'minimax', voiceId: 'omsabc12345', owner: null, sample: 'a'.repeat(64), consent: { text: 't', at: '2026-12-14T00:00:00Z' }, expires: '2026-12-21T00:00:00Z' };
+    expect(await store.keepClone(record)).toEqual([{ voice: 'minimax:omsabc12345', source: 'clone', clone: record, default: true }]);
+    await store.spoke('minimax:omsabc12345');
+    expect((await store.myClone('minimax:omsabc12345')).clone.expires).toBeUndefined();
+    await store.keepClone({ ...record, voiceId: 'omsother0000' });
+    await expect(store.removeMyVoice('minimax:omsother0000', new Date('2026-12-20T00:00:00Z'))).rejects.toThrow('choose Forget');
+    expect((await store.removeMyVoice('minimax:omsother0000', new Date('2026-12-22T00:00:00Z'))).map((m) => m.voice)).toEqual(['minimax:omsabc12345']);
+    expect(await store.dropClone('minimax:omsabc12345')).toEqual([]);
+    await expect(store.myClone('minimax:omsabc12345')).rejects.toThrow('not in My voice');
+  });
+
   it('keep a recording in My voice from its first take, the default only when none is', async () => {
     const store = new ProviderStore(dir);
     await store.keepRecording('recording:me');
