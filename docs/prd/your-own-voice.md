@@ -136,8 +136,8 @@ none. Nothing is drawn on the picture: there is no visible label.
 
 ## Not built
 
-- A visible AI voice label (a corner mark, or a closing card) in the export dialog: it waits on the legal questions
-  below.
+- A visible AI voice label (a corner mark, or a closing card) and a watermark: deferred until the standards that ask
+  for them are settled and enforced, and added then.
 - Cloning at Azure (Personal Voice) or OpenAI (custom voices): their makers approve each customer.
 - A voice model running in the Studio; a speech server the person runs is a later provider (ADR 0012).
 - Recording in `oms`; cloning from `oms` or by the agent.
@@ -159,7 +159,7 @@ cloned), and how many films with takes also have fills (scenario 2 working).
 - The label's wording and place under China's labelling measures (GB 45438-2025) and the EU AI Act's Article 50,
   confirmed by someone who knows the law (M0 0b): who the "service provider" is for a tool driven with the person's own
   key, whether a clone of their own voice is a "deep fake" asking for a visible disclosure, and the producer field.
-- The visible AI voice label, once 0b is answered.
+- The visible AI voice label and a watermark, once the standards that ask for them are settled and enforced.
 - Checked by hand, still to do: the microphone's first ask on a signed macOS build; a real clone at MiniMax and at
   ElevenLabs; importing a phone's recording with a real transcriber key.
 - **A clone deleted at its provider is not noticed.** `CloneRecord.gone` is never set: a clone deleted in the provider's

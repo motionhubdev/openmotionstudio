@@ -357,8 +357,10 @@ Pinned, per the stage's rule, where a mistake would be silent and expensive:
   value of `ContentProducer` (the Studio's name, or the voice provider's code). The EU's Code of Practice on marking
   AI-generated content asks for a machine-readable mark beside a visible one; C2PA manifests and audio watermarks are
   not built.
-- **A visible AI voice label** (a corner mark or a closing card, offered in the export dialog) is not built: the
-  bundled ffmpeg draws no text, so it needs an image overlaid on every segment's encode, and it waits on 0b.
+- **A visible AI voice label and a watermark are deferred** by the product's decision: neither a visible label (a
+  corner mark or a closing card in the export dialog) nor an audio or picture watermark is built until the standards
+  that ask for them are settled and enforced; they are added then. The visible label needs an image overlaid on every
+  segment's encode, since the bundled ffmpeg draws no text.
 - **Checked by hand, still to do**: the microphone's first ask on a signed macOS build; a real clone made, heard and
   forgotten at MiniMax and at ElevenLabs with real keys; a phone's recording imported with a real transcriber key.
 - **A clone deleted at its provider is not noticed.** `CloneRecord.gone` is never set: a clone deleted in the provider's
