@@ -162,6 +162,3 @@ cloned), and how many films with takes also have fills (scenario 2 working).
 - The visible AI voice label and a watermark, once the standards that ask for them are settled and enforced.
 - Checked by hand, still to do: the microphone's first ask on a signed macOS build; a real clone at MiniMax and at
   ElevenLabs; importing a phone's recording with a real transcriber key.
-- **A clone deleted at its provider is not noticed.** `CloneRecord.gone` is never set: a clone deleted in the provider's
-  own console, or dropped by it, shows as kept until its expiry passes, and speaking it fails with the provider's error.
-  Marking it on that error is the next step.

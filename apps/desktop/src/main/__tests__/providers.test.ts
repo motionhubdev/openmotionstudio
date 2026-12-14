@@ -344,6 +344,11 @@ describe('the voice providers', () => {
     await store.keepClone({ ...record, voiceId: 'omsother0000' });
     await expect(store.removeMyVoice('minimax:omsother0000', new Date('2026-12-20T00:00:00Z'))).rejects.toThrow('choose Forget');
     expect((await store.removeMyVoice('minimax:omsother0000', new Date('2026-12-22T00:00:00Z'))).map((m) => m.voice)).toEqual(['minimax:omsabc12345']);
+    // A clone its provider no longer holds is marked so, and may then be removed without Forget.
+    await store.markCloneGone('minimax:omsabc12345');
+    expect((await store.myClone('minimax:omsabc12345')).clone.gone).toBe(true);
+    expect(await store.removeMyVoice('minimax:omsabc12345')).toEqual([]);
+    await store.keepClone(record);
     expect(await store.dropClone('minimax:omsabc12345')).toEqual([]);
     await expect(store.myClone('minimax:omsabc12345')).rejects.toThrow('not in My voice');
   });

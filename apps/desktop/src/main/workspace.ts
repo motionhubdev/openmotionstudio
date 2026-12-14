@@ -60,8 +60,8 @@ import { filePeaks, soundPeaks } from './film/mix';
 import { voiceFilm } from './narration';
 import { type CleanOptions, IMPORT_TYPES, discardTake, fillLines, readFill, lineTakes, measureRoom, readCleaning, recordFilmTake, recordTake, restoreCut, setCleaning, takeAudio, takeFile, transcribed, takeSeconds, useTake, voiceClips, voiceRecording } from './recording';
 import { type VoiceSetup, cloneId, cloneVoice, forgetClone, speak, voicesOf } from './voice';
-import { checkCloneInput, importSample, readSamples, recordSample, removeSample, removeSamples, sampleAudio, sampleFile, sampleForClone } from './my-voice';
-import { agentPlugin, agentPlugins, mcpPlugin, pluginMark, transcribers, voicePlugins } from './plugins/registry';
+import { checkCloneInput, cloneHeld, importSample, readSamples, recordSample, removeSample, removeSamples, sampleAudio, sampleFile, sampleForClone } from './my-voice';
+import { agentPlugin, agentPlugins, mcpPlugin, pluginMark, transcribers, voicePlugin, voicePlugins } from './plugins/registry';
 import { pluginInstalls } from './plugins/installs';
 import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
@@ -629,8 +629,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   async function voiceOpenFilm(state: NonNullable<typeof open>, lines: unknown = 'all', clone?: unknown): Promise<VoicedFilm> {
     const film = await latestFilm(state, 'voicing it');
     if (film.voice?.startsWith('recording:')) return fillOpenFilm(state, film, lines, clone);
-    const voiced = await voiceFilm(state.project.path, film, (kind) => providers().voiceSetup(kind), ffmpegPath(), (done, of) =>
-      send(EVENTS.voiceProgress, { done, of }),
+    const voiced = await speakingWith(film.voice ?? '', () =>
+      voiceFilm(state.project.path, film, (kind) => providers().voiceSetup(kind), ffmpegPath(), (done, of) => send(EVENTS.voiceProgress, { done, of })),
     );
     if (voiced.spoken) {
       await providers().spoke(film.voice!);
@@ -647,6 +647,21 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   }
 
   /**
+   * `work`, which speaks with `voice`; when it fails and `voice` is a clone of My voice its provider no longer lists,
+   * the clone is marked gone and the failure says so. Any other failure is thrown as it came.
+   */
+  async function speakingWith<T>(voice: string, work: () => Promise<T>): Promise<T> {
+    try {
+      return await work();
+    } catch (error) {
+      const clone = (await providers().myVoices()).find((m) => m.voice === voice && m.clone && !m.clone.gone)?.clone;
+      if (!clone || (await cloneHeld(clone, async () => voicesOf(await providers().voiceSetup(clone.provider)))) !== false) throw error;
+      await providers().markCloneGone(voice);
+      throw new Error(`${voicePlugin(clone.provider)?.name ?? clone.provider} no longer holds the clone ${voice}: it is marked so in My voice. Clone your voice again, or choose another voice.`);
+    }
+  }
+
+  /**
    * A film in the person's own voice: its lines with no usable take (or `lines` of them) said by their clone, `clone`
    * when given, else the film's fill, else My voice's default clone or its only one; then built again.
    */
@@ -657,6 +672,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     const fill = await readFill(dir);
     if (given !== undefined && given !== null && !clones.some((m) => m.voice === given)) throw new Error('That clone is not in My voice, or its provider no longer holds it: choose another, or clone your voice again in Settings, under Voice Services.');
     const clone = (given as string | undefined) ?? clones.find((m) => m.voice === fill)?.voice ?? clones.find((m) => m.default)?.voice ?? (clones.length === 1 ? clones[0]!.voice : undefined);
+    const lost = !given && fill && mine.find((m) => m.voice === fill && m.clone && cloneGone(m));
+    if (lost && !clones.some((m) => m.voice === clone)) {
+      throw new Error(`The clone that fills this film, ${fill}, is no longer at its provider: choose another in the Voice view, or clone your voice again in Settings, under Voice Services.`);
+    }
     if (!clone) {
       throw new Error(
         clones.length
@@ -664,7 +683,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           : 'No clone of your voice fills this film’s lines: record them in the Voice view, or clone your voice in Settings, under Voice Services.',
       );
     }
-    const filled = await fillLines(dir, film, lines, clone, (kind) => providers().voiceSetup(kind), ffmpegPath(), (done, of) => send(EVENTS.voiceProgress, { done, of }));
+    const filled = await speakingWith(clone, () => fillLines(dir, film, lines, clone, (kind) => providers().voiceSetup(kind), ffmpegPath(), (done, of) => send(EVENTS.voiceProgress, { done, of })));
     if (filled.spoken) {
       await providers().spoke(clone);
       await recordUsage(dir, { at: new Date().toISOString(), voice: clone, lines: filled.spoken, characters: filled.characters, speech: Math.round(filled.seconds * 100) / 100 });
@@ -1742,7 +1761,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (typeof text !== 'string' || !text.trim() || text.length > 300) throw new Error('A sample is a sentence of up to 300 characters.');
       const draft = input as { kind?: unknown } | null;
       const setup = await providers().voiceSetup(draft?.kind, input);
-      const speech = await speak(setup, voice, text.trim());
+      const speech = await speakingWith(`${setup.kind}:${voice}`, () => speak(setup, voice, text.trim()));
       await providers().spoke(`${setup.kind}:${voice}`);
       return `data:audio/mpeg;base64,${speech.audio.toString('base64')}`;
     });

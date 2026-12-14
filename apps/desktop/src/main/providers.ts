@@ -701,6 +701,15 @@ export class ProviderStore {
     });
   }
 
+  /** A clone its provider no longer holds marked so: it stays listed, to be removed, and fills no more. */
+  async markCloneGone(voice: string): Promise<void> {
+    await this.change(async () => {
+      const settings = await this.settings();
+      for (const m of settings.myVoices ?? []) if (m.voice === voice && m.clone) m.clone.gone = true;
+      await writeJson(this.settingsFile, settings);
+    });
+  }
+
   /** A clone has spoken: its provider keeps it now, so it no longer expires. Any other voice is left as it is. */
   async spoke(voice: string): Promise<void> {
     if (!(await this.myVoices()).some((m) => m.voice === voice && m.clone?.expires)) return;

@@ -22,6 +22,8 @@ const systemTemplates = [
   'A sample is at most {0} MB.', 'Name the person whose voice it is, in at most {0} characters.', 'Name the clone, in at most {0} characters.',
   'The sample could not be made an MP3: {0}', "{0} answered without the clone's voice id.", '{0} does not clone a voice here.',
   "The recording's sound could not be read: {0}",
+  '{0} no longer holds the clone {1}: it is marked so in My voice. Clone your voice again, or choose another voice.',
+  'The clone that fills this film, {0}, is no longer at its provider: choose another in the Voice view, or clone your voice again in Settings, under Voice Services.',
   "Type {0}'s key to test it.", "Type {0}'s key again for its new address.", '{0} has no key: add one in Settings.',
   'Not an address: {0}', '{0} takes an effort of {1}.', 'There is already a folder named {0} beside this project.',
   'Stopped after {0} model calls. Send a message to let it go on.',

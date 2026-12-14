@@ -156,6 +156,20 @@ export async function sampleForClone(dir: string, hash: string, ffmpeg: string):
   }
 }
 
+/**
+ * After a clone failed to speak, whether its provider still holds it, by the voices the provider lists: false when it
+ * is not among them. Null when that cannot be told: a clone not yet spoken (one with an expiry) is not listed by
+ * MiniMax until it speaks, and a list that fails says nothing.
+ */
+export async function cloneHeld(clone: { voiceId: string; expires?: string }, list: () => Promise<{ id: string }[]>): Promise<boolean | null> {
+  if (clone.expires) return null;
+  try {
+    return (await list()).some((v) => v.id === clone.voiceId);
+  } catch {
+    return null;
+  }
+}
+
 /** The consent the Studio shows for a clone of `owner`'s voice (null: the person's own), in English or Chinese. */
 export function consentFor(owner: string | null, chinese: boolean): string {
   return owner ? translate(CONSENT_OTHER, chinese, { 0: owner }) : translate(CONSENT_MINE, chinese);

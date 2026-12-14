@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-14 — A clone deleted at its provider is marked so
+
+- **What:** When a clone fails to speak (Hear, voicing, a fill) and its provider no longer lists it, My voice marks it "No longer at its provider", the error says so, and it can be removed; a film whose fill was that clone asks for another. A clone not yet heard, or a provider whose list cannot be read, is left as it was.
+- **Why:** A clone deleted in the provider's own console stayed listed as usable, and each use failed with only the provider's error.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/my-voice.ts`, `apps/desktop/src/main/workspace.ts`
+
 ## 2026-12-14 — An export with AI speech says so in its metadata
 
 - **What:** An MP4 whose narration holds speech a voice service said or a clone filled carries an AI-content label in its metadata: a comment naming the services, and China's GB 45438-2025 implicit label as an `AIGC` field. A narration wholly your own recording carries none. `oms render` writes the same. Other metadata the film's media carried no longer reaches the export. The Remotion export's README says a Remotion render carries no label.

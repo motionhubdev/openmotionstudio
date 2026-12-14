@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CONSENT_MINE, CONSENT_OTHER } from '../../shared/api';
 import { translate } from '../../shared/i18n';
-import { checkCloneInput, consentFor, readSamples, recordSample, removeSample, sampleAudio, sampleForClone, sampleTrouble } from '../my-voice';
+import { checkCloneInput, cloneHeld, consentFor, readSamples, recordSample, removeSample, sampleAudio, sampleForClone, sampleTrouble } from '../my-voice';
 
 const ffmpeg = ffmpegStatic as unknown as string;
 let dir: string;
@@ -82,5 +82,15 @@ describe('a sample', () => {
     await expect(recordSample(dir, await tone(3, 4), 'audio/wav', ffmpeg)).rejects.toThrow('at least 10 seconds');
     await expect(recordSample(dir, await tone(11, 0.01), 'audio/wav', ffmpeg)).rejects.toThrow('too quiet');
     expect(await readSamples(dir)).toEqual([]);
+  });
+});
+
+describe('a clone that failed to speak', () => {
+  it('is gone when its provider no longer lists it; one not yet spoken, or a list that fails, says nothing', async () => {
+    const list = async () => [{ id: 'omsother0000' }];
+    expect(await cloneHeld({ voiceId: 'omsabc12345' }, list)).toBe(false);
+    expect(await cloneHeld({ voiceId: 'omsother0000' }, list)).toBe(true);
+    expect(await cloneHeld({ voiceId: 'omsabc12345', expires: '2026-12-21T00:00:00Z' }, list)).toBeNull();
+    expect(await cloneHeld({ voiceId: 'omsabc12345' }, async () => { throw new Error('offline'); })).toBeNull();
   });
 });

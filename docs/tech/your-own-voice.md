@@ -248,8 +248,10 @@ the plugin id alone. A clone writes no line in a project's `usage.jsonl`, since 
 **After it is made**: `keepClone` adds the entry, the default when none is. `spoke` clears its expiry when it speaks in
 Hear (`sampleVoice`), in voicing or in a fill. `cloneGone` takes a clone as no longer at its provider once its expiry
 has passed or `clone.gone` is set; such a clone is left out of `list_voices` and the fill choices and may be removed
-without Forget. Nothing sets `gone` yet, so a clone deleted at the provider's own console stays listed until a call to
-it fails. `forgetMyVoice` answers the clones it could not forget, each with why; the dialog says before it runs what
+without Forget. `gone` is set when a clone fails to speak (Hear, Voice the film on a clone's voice, a fill) and its
+provider no longer lists it (`speakingWith` in the workspace, `cloneHeld` in `my-voice.ts`, `markCloneGone`): the
+failure then says so. A clone not yet spoken is not judged, since MiniMax lists one only once it has spoken, nor is
+one whose provider's list fails; a fill whose clone is gone is refused with why. `forgetMyVoice` answers the clones it could not forget, each with why; the dialog says before it runs what
 stays on the computer.
 
 ## Filling
@@ -363,6 +365,3 @@ Pinned, per the stage's rule, where a mistake would be silent and expensive:
   segment's encode, since the bundled ffmpeg draws no text.
 - **Checked by hand, still to do**: the microphone's first ask on a signed macOS build; a real clone made, heard and
   forgotten at MiniMax and at ElevenLabs with real keys; a phone's recording imported with a real transcriber key.
-- **A clone deleted at its provider is not noticed.** `CloneRecord.gone` is never set: a clone deleted in the provider's
-  own console, or dropped by it, shows as kept until its expiry passes, and speaking it fails with the provider's error.
-  Marking it on that error is the next step.

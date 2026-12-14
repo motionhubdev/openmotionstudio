@@ -1591,4 +1591,6 @@ export const zh: Record<string, string> = {
   "That clone is not in My voice, or its provider no longer holds it: choose another, or clone your voice again in Settings, under Voice Services.": "这个克隆不在“我的声音”中，或服务商已不再保留它：请选择其他克隆，或在设置的“语音服务”中重新克隆。",
   "Choose the clone that fills this film’s lines in the Voice view.": "请在配音视图中选择填补这部影片台词的克隆。",
   "No clone of your voice fills this film’s lines: record them in the Voice view, or clone your voice in Settings, under Voice Services.": "没有可填补这部影片台词的克隆：请在配音视图中录制，或在设置的“语音服务”中克隆你的声音。",
+  "{0} no longer holds the clone {1}: it is marked so in My voice. Clone your voice again, or choose another voice.": "{0} 已不再保留克隆 {1}：已在“我的声音”中标记为失效。请重新克隆你的声音，或选择其他声音。",
+  "The clone that fills this film, {0}, is no longer at its provider: choose another in the Voice view, or clone your voice again in Settings, under Voice Services.": "填补这部影片的克隆 {0} 已不在服务商处：请在配音视图中选择其他克隆，或在设置的“语音服务”中重新克隆。",
 };
