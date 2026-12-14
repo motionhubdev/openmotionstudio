@@ -95,7 +95,8 @@ For a film whose voice is the person's recording, the view across the workspace 
 - **Head**: the number of lines, how many are recorded and how many are left, and the narration's length; filters All,
   To do (to record, words changed) and Issues (read otherwise, words changed).
 - **A line**: ▷ to play it in the film, its words, its state as a tag (Take, Filled, To record, Words changed, Read
-  otherwise) and length, its takes (⋯), Record or Stop, and @ to ask the agent about it. Its words are the film's,
+  otherwise) and length, its takes (⋯), Record or Stop, Fill (the line said by the clone chosen in Fill with your
+  clone, on a line with no usable take), and @ to ask the agent about it. Its words are the film's,
   changed through the agent.
 - **A line opened** (⋯ or Enter): a waveform of the chosen take marked where the cleaning cut it; each cut by kind
   (filler, pause) to put back on its own ("that pause was meant") or cut again; each take to hear as Original, the
@@ -109,7 +110,8 @@ For a film whose voice is the person's recording, the view across the workspace 
   the lines to do and those filled, with a choice of clone when there are several); Made elsewhere (Import a recording,
   Import clips); Cleaning (Shorten long pauses, Remove fillers, Reduce noise, each cutting every take again from its
   raw file); Findings (lines read otherwise or reworded, each opening its line, and the fillers cut).
-- **Keys**: J and K move between lines, Enter opens one, R records the line chosen or stops its take, Esc drops a take
+- **Keys**: J and K move between lines, Enter opens one, R records the line chosen or stops its take, F fills it with
+  the clone, Esc drops a take
   being recorded, then closes a line opened, then leaves the view; Space plays the film.
 - **Starting**: a film with lines and no voice offers Use my own voice beside the AI voices, first when My voice's
   default is the recording; choosing it has the agent write `voice="recording:me"`. For a film in an AI voice the side

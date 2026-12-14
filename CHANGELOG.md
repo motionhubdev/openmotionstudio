@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-14 — Fill one line with your clone
+
+- **What:** In the Voice view of a film in your own voice, each line with no usable take has a Fill button, and F fills the line chosen, with the clone chosen in Fill with your clone; Fill N lines still fills them all.
+- **Why:** A person who records most lines can have the clone say just the one they cannot, without paying for the rest.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [your own voice](docs/prd/your-own-voice.md), `apps/desktop/src/renderer/src/voice-view.tsx`
+
 ## 2026-12-14 — oms check names the lines still to record
 
 - **What:** On a film in your own voice (`voice="recording:…"`), `oms check` warns of the lines not yet recorded, those reworded since their take and those a clone filled, from the project's takes, where it said they were "not yet spoken" and to run `oms voice`. The agent's `check` names the same three from the takes too, and now tells reworded and filled lines apart.

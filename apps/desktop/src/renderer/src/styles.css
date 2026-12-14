@@ -8813,7 +8813,7 @@ input.switch:disabled {
   box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
 }
 .voice-line.recorded {
-  grid-template-columns: auto minmax(0, 1fr) auto auto auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto auto auto;
 }
 .voice-line.focused {
   box-shadow: inset 0 0 0 1px var(--line);

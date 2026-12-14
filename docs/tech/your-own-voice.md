@@ -261,6 +261,8 @@ stays on the computer.
   `by` the clone, and keeps the clone as `.oms/voice.json`'s `fill`. A line recorded is never filled over; a fill
   already spoken in that clone with those words is kept. `lines.json` is written after each line, so a failure keeps
   the lines filled before it.
+- The Voice view fills the lines to do all at once (Fill N lines) or one at a time (a line's Fill button, or F on the
+  line chosen), each through `fillLines` with the clone chosen in Fill with your clone.
 - `fillOpenFilm` (`workspace.ts`) chooses the clone for Voice the film, the agent's `voice_lines` and `fillLines(lines,
   clone?)` on a recording film: the clone given, else the film's `fill`, else My voice's default clone or its only one,
   among the clones still at their provider; else an error saying to record the lines or clone a voice in Settings.

@@ -293,6 +293,9 @@ export function VoiceView({
   const [focused, setFocused] = useState<string | null>(null);
   /** The prompter, in the script's place: the lines it reads. */
   const [prompting, setPrompting] = useState<{ id: string; text: string }[] | null>(null);
+  /** The clone chosen to fill lines (else My voice's default clone, or its first), and the lines it is filling. */
+  const [fillClone, setFillClone] = useState<string | null>(null);
+  const [filling, setFilling] = useState<string[] | null>(null);
   const recordingFilm = recordingOf(film.voice) !== null;
   // A film in the person's own voice: each line's takes, read again whenever the film is built or a take changes.
   const readTakeList = useCallback(() => {
@@ -356,7 +359,8 @@ export function VoiceView({
       else if (event.key === 'r' && recordingFilm) {
         if (take.take && !take.take.saving) take.stop();
         else if (!take.take && focused && !busy) void take.start(focused);
-      } else return;
+      } else if (event.key === 'f' && recordingFilm && focused && canFill.current(focused)) void fill.current([focused]);
+      else return;
       event.preventDefault();
     };
     const taking = take.take && !take.take.saving ? take.cancel : null;
@@ -364,6 +368,9 @@ export function VoiceView({
     return () => removeEventListener('keydown', onKey);
   }, [onClose, take, opened, focused, recordingFilm, busy, prompting]);
   const shownIds = useRef<string[]>([]);
+  // The F key reads the latest of these, without the handler being added again for each render.
+  const canFill = useRef<(line: string) => boolean>(() => false);
+  const fill = useRef<(lines: string[]) => Promise<void>>(async () => {});
 
   const script = scriptOf(film);
   const lines = script.flatMap((entry) => entry.lines);
@@ -378,6 +385,27 @@ export function VoiceView({
     !recording || filter === 'all' || (filter === 'todo' ? toDo(stateOf(line)) : anIssue(stateOf(line)));
   shownIds.current = lines.filter(shown).map((line) => line.id);
   const toRecord = lines.filter((line) => toDo(stateOf(line)));
+  // A line with no usable take may be filled by a clone of the person's voice: one alone, or all at once.
+  const fillable = (line: { id: string; text: string }) => { const state = stateOf(line); return toDo(state) || state === 'filled'; };
+  const clones = mine.filter((m) => m.clone && !m.clone.gone && !(m.clone.expires && Date.parse(m.clone.expires) <= Date.now()));
+  const chosenClone = clones.find((m) => m.voice === fillClone)?.voice ?? (clones.find((m) => m.default) ?? clones[0])?.voice;
+  const fillBlocked = busy || !!take.take || !!prompting || !!filling || !chosenClone;
+  canFill.current = (id) => {
+    const line = lines.find((l) => l.id === id);
+    return !!line && fillable(line) && !fillBlocked;
+  };
+  fill.current = async (ids) => {
+    setError(null);
+    setFilling(ids);
+    try {
+      setVoiced(await window.studio.fillLines(ids, chosenClone));
+    } catch (e) {
+      setError(reason(e));
+    } finally {
+      setFilling(null);
+      readTakeList();
+    }
+  };
   const spoken = lines.reduce((sum, line) => sum + (film.speech[line.id]?.seconds ?? 0), 0);
   /** The prompter, on the lines left to record. */
   function recordNext() {
@@ -645,6 +673,24 @@ export function VoiceView({
                               {taking?.saving ? <Loader size={14} className="spin" /> : taking ? <Square size={12} /> : <Circle size={12} />}
                             </button>
                           )}
+                          {recording && (
+                            <button
+                              type="button"
+                              className="icon-button voice-fill"
+                              aria-label={tr("Fill this line with your clone")}
+                              data-tip={
+                                !clones.length ? tr("Clone your voice in Settings, under Voice Services, to fill the lines you do not record.")
+                                : !fillable(line) ? tr("This line has its take")
+                                : busy ? tr("Fill when the agent has finished its turn")
+                                : tr("Fill this line with your clone")
+                              }
+                              data-key="F"
+                              disabled={fillBlocked || !fillable(line)}
+                              onClick={() => void fill.current([line.id])}
+                            >
+                              {filling?.includes(line.id) ? <Loader size={14} className="spin" /> : <Volume2 size={14} />}
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="icon-button voice-ask"
@@ -682,7 +728,11 @@ export function VoiceView({
             <section className="voice-card voice-generate" aria-label={tr("Record the lines")}>
               {toRecord.length ? (
                 <>
-                  <p className="note">{tr("{0} lines to record. R records the line chosen, J and K move between lines.", { 0: toRecord.length })}</p>
+                  <p className="note">
+                    {clones.length
+                      ? tr("{0} lines to record. R records the line chosen, F fills it with your clone, J and K move between lines.", { 0: toRecord.length })
+                      : tr("{0} lines to record. R records the line chosen, J and K move between lines.", { 0: toRecord.length })}
+                  </p>
                   <button type="button" className="button primary" disabled={!!take.take || busy || !!prompting} onClick={recordNext}
                     data-tip={busy ? tr("Record when the agent has finished its turn") : undefined}>
                     <Circle size={14} /> {tr("Record {0} lines", { 0: toRecord.length })}
@@ -697,14 +747,13 @@ export function VoiceView({
           )}
           {recording && (
             <FillCard
-              lines={lines.filter((line) => { const state = stateOf(line); return toDo(state) || state === 'filled'; }).map((line) => line.id)}
-              mine={mine}
+              lines={lines.filter(fillable).map((line) => line.id)}
+              clones={clones}
+              chosen={chosenClone}
+              filling={!!filling}
               busy={busy || !!take.take || !!prompting}
-              onDone={(done) => {
-                setVoiced(done);
-                readTakeList();
-              }}
-              onError={setError}
+              onChoose={setFillClone}
+              onFill={(ids) => void fill.current(ids)}
             />
           )}
           {recording && (
@@ -831,19 +880,19 @@ export function VoiceView({
  * The lines left to record said by a clone of the person's voice instead, each marked Filled until a take replaces it:
  * the clone chosen among My voice's (the default first), each line paid for at its provider.
  */
-function FillCard({ lines, mine, busy, onDone, onError }: {
+function FillCard({ lines, clones, chosen, filling, busy, onChoose, onFill }: {
   /** The lines with no usable take, filled or not. */
   lines: string[];
-  mine: MyVoice[];
+  /** My voice's clones still at their providers, and the one that fills. */
+  clones: MyVoice[];
+  chosen: string | undefined;
+  /** Lines are being filled, from here or from a line's own button. */
+  filling: boolean;
   busy: boolean;
-  onDone(done: VoicedFilm): void;
-  onError(message: string): void;
+  onChoose(clone: string): void;
+  onFill(lines: string[]): void;
 }) {
   const { t: tr } = usePreferences();
-  const clones = mine.filter((m) => m.clone && !m.clone.gone && !(m.clone.expires && Date.parse(m.clone.expires) <= Date.now()));
-  const [clone, setClone] = useState<string | null>(null);
-  const [filling, setFilling] = useState(false);
-  const chosen = clones.find((m) => m.voice === clone)?.voice ?? (clones.find((m) => m.default) ?? clones[0])?.voice;
   if (!lines.length) return null;
   return (
     <section className="voice-card" aria-label={tr("Fill with your clone")}>
@@ -852,18 +901,9 @@ function FillCard({ lines, mine, busy, onDone, onError }: {
         <>
           <span className="note">{tr("Lines you do not record are said by your clone and marked Filled; a take you record later replaces a fill. Each line is paid for at its provider.")}</span>
           {clones.length > 1 && (
-            <Select aria-label={tr("The clone that fills")} value={chosen ?? ''} options={clones.map((m) => ({ value: m.voice, label: m.note ? `${m.note} · ${m.voice}` : m.voice }))} onValueChange={setClone} />
+            <Select aria-label={tr("The clone that fills")} value={chosen ?? ''} options={clones.map((m) => ({ value: m.voice, label: m.note ? `${m.note} · ${m.voice}` : m.voice }))} onValueChange={onChoose} />
           )}
-          <button type="button" className="button" disabled={busy || filling || !chosen} onClick={async () => {
-            setFilling(true);
-            try {
-              onDone(await window.studio.fillLines(lines, chosen));
-            } catch (e) {
-              onError(reason(e));
-            } finally {
-              setFilling(false);
-            }
-          }}>
+          <button type="button" className="button" disabled={busy || filling || !chosen} onClick={() => onFill(lines)}>
             {filling ? <Loader size={14} className="spin" /> : <Volume2 size={14} />} {tr("Fill {0} lines", { 0: lines.length })}
           </button>
         </>
