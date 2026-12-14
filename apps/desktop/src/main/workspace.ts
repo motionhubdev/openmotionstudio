@@ -58,6 +58,7 @@ import { studioScripts } from './film/preview';
 import ffmpegStatic from 'ffmpeg-static';
 import { filePeaks, soundPeaks } from './film/mix';
 import { voiceFilm } from './narration';
+import { recordTake } from './recording';
 import { speak, voicesOf } from './voice';
 import { agentPlugin, agentPlugins, mcpPlugin, pluginMark, voicePlugins } from './plugins/registry';
 import { pluginInstalls } from './plugins/installs';
@@ -625,16 +626,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
    * so the preview and the agent's check time each line by its speech.
    */
   async function voiceOpenFilm(state: NonNullable<typeof open>): Promise<VoicedFilm> {
-    if (state.watcher) await state.watcher.rebuild();
-    const build = state.build;
-    if (!build?.ok) throw new Error('The film does not build: fix its errors before voicing it.');
-    const stage = await openStage(build.version);
-    let film: FilmInfo;
-    try {
-      film = stage.film;
-    } finally {
-      stage.close();
-    }
+    const film = await latestFilm(state, 'voicing it');
     const voiced = await voiceFilm(state.project.path, film, (kind) => providers().voiceSetup(kind), ffmpegPath(), (done, of) =>
       send(EVENTS.voiceProgress, { done, of }),
     );
@@ -649,6 +641,19 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     }
     if (open === state && state.watcher) await state.watcher.rebuild();
     return voiced;
+  }
+
+  /** The open film as its latest build describes it; `doing` names what a film that does not build cannot have. */
+  async function latestFilm(state: NonNullable<typeof open>, doing: string): Promise<FilmInfo> {
+    if (state.watcher) await state.watcher.rebuild();
+    const build = state.build;
+    if (!build?.ok) throw new Error(`The film does not build: fix its errors before ${doing}.`);
+    const stage = await openStage(build.version);
+    try {
+      return stage.film;
+    } finally {
+      stage.close();
+    }
   }
 
   /**
@@ -1649,6 +1654,20 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       working = controller;
       try {
         return await voiceOpenFilm(state);
+      } finally {
+        if (working === controller) working = null;
+      }
+    });
+    // A take of a line in the person's own voice made the line's clip, then the film built again to time it.
+    handle(CHANNELS.recordTake, async (_event, line: unknown, audio: unknown, type: unknown) => {
+      const state = requireOpen();
+      if (working || exporting) throw new Error('Finish the current task before recording a line.');
+      const controller = new AbortController();
+      working = controller;
+      try {
+        const done = await recordTake(state.project.path, await latestFilm(state, 'recording a line'), line, audio, type, ffmpegPath());
+        if (open === state && state.watcher) await state.watcher.rebuild();
+        return done;
       } finally {
         if (working === controller) working = null;
       }

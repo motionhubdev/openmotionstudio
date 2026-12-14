@@ -275,6 +275,15 @@ export interface VoicedFilm {
   misread: Misread[];
 }
 
+/** A take of a line recorded in the Studio: kept in .oms/takes/ and made the line's clip. */
+export interface TakeDone {
+  line: string;
+  /** The take, by its hash. */
+  take: string;
+  /** The line's clip, in seconds. */
+  seconds: number;
+}
+
 /** A word the voice said otherwise than it is written, in a line. */
 export interface Misread {
   line: string;
@@ -1252,6 +1261,11 @@ export interface StudioApi {
   sampleVoice(input: VoiceInput, voice: string, text: string): Promise<string>;
   /** Speaks the open film's lines in its voice into voice/ (only what changed), then builds the film again to time them. */
   voiceFilm(): Promise<VoicedFilm>;
+  /**
+   * A take of a line of the open film, whose voice is a recording, as the microphone gave it (`type` as MediaRecorder
+   * names it): kept, cut to its speech and levelled as the line's clip, then the film built again.
+   */
+  recordTake(line: string, audio: Uint8Array, type: string): Promise<TakeDone>;
   /** The person's MCP servers, without the values of their headers. */
   mcpServers(): Promise<McpServerView[]>;
   /** Adds an MCP server (no id) or changes one; a header's value, when given, replaces the stored one. */
@@ -1370,6 +1384,7 @@ export const CHANNELS = {
   voiceChoices: 'voices:choices',
   sampleVoice: 'voices:sample',
   voiceFilm: 'film:voice',
+  recordTake: 'film:record-take',
   mcpServers: 'mcp:list',
   saveMcpServer: 'mcp:save',
   removeMcpServer: 'mcp:remove',

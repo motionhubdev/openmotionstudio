@@ -1,6 +1,6 @@
 # Sound, narration and captions
 
-> **Status:** Plan, slices A, B and C built · **Updated:** 2026-12-05
+> **Status:** Plan, slices A, B and C built · **Updated:** 2026-12-14
 
 How a film gets sound, a spoken narration and captions, in three slices: music and effects that play and export, captions
 drawn from a film's lines, and a narration synthesized line by line whose word times time the captions.
@@ -93,7 +93,8 @@ A voice says each line; its words time the captions.
   removes; ducking measured in the mix; the agent's `list_voices`, `voice_lines` and `check` notes.
 
 A narration from the person's own recording (`recording.ts`, `oms voice --recording`; the Studio plays it, and its
-Voice view says the film speaks from a recording and offers no provider to speak over it, but cannot import one): one take of the film's lines, read as written, in a film whose voice is `recording:<name>`. It is transcribed
+Voice view offers no provider to speak over it, records a take of each line from the microphone, cut to its speech
+([your own voice](your-own-voice.md)), but cannot import a whole take yet): one take of the film's lines, read as written, in a film whose voice is `recording:<name>`. It is transcribed
 with each word's time by MiniMax, OpenAI or ElevenLabs (kept by the file's hash), matched to the lines character by
 character, and cut into `voice/` one clip a line, as a spoken narration's are, each word the script's own text timed by
 the characters heard for it. A line heard less than 75 % as written stops the import, which writes nothing. Every

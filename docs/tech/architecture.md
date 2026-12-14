@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-11
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-14
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -70,6 +70,10 @@ apps/desktop/
                        reach, the bridge to its page, and the two hosts that run its code: host.ts (a sandboxed page
                        each) and chrome-host.ts (oms's headless Chrome)
     narration.ts       a film's lines voiced into the project's voice/, each clip once per voice, model and words
+    recording.ts       the person's own voice: a take of a line kept in .oms/takes/ and cut into its clip, a whole
+                       recording or a file a line imported, and the rules that find fillers and silence
+    permissions.ts     what a window's page may ask of Chromium (ADR 0052): the interface's main frame the
+                       microphone, audio only; a film's frame and any other page nothing
       review.ts        the sampled check before an export: build errors, a size MP4 refuses, layers past the frame,
                        and a draw of the start, each scene's middle, 85 % through each line and the end, in which
                        text past the frame's edge and faces never loaded are found

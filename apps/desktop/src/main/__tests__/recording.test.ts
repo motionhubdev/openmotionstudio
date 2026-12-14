@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FilmInfo } from '../../shared/preview';
 import type { PluginHost } from '../plugins/bridge';
-import { alignLines, captionWords, fillerOf, heardFillers, languageOf, silencesFrom, silencesIn, voiceClips, voiceRecording, voicedGaps } from '../recording';
+import { alignLines, captionWords, fillerOf, heardFillers, languageOf, readTakes, recordTake, silencesFrom, silencesIn, speechSpan, takeExtension, takeSeconds, voiceClips, voiceRecording, voicedGaps } from '../recording';
 import type { Word } from '../voice';
 
 
@@ -311,5 +311,85 @@ describe('fillers', () => {
     expect(silences[0]!.start).toBe(0);
     expect(silences[0]!.end).toBeCloseTo(0.5, 1);
     expect(silences[1]!.start).toBeCloseTo(1.5, 1);
+  });
+});
+
+describe('a take of a line', () => {
+  const film = (voice: string | null): Pick<FilmInfo, 'scenes' | 'voice'> => ({
+    voice,
+    scenes: [{ id: 's', start: 0, duration: 6, layers: [], lines: [{ id: 'a', text: '潮汐是怎么来的？', start: 0, end: 3 }, { id: 'b', text: '答案在月球。', start: 3, end: 6 }] }],
+  });
+  /** A take as a microphone gives one: `lead` s of silence, `tone` s of sound, `tail` s of silence. */
+  const takeOf = async (lead: number, tone: number, tail: number): Promise<Uint8Array> => {
+    const file = join(dir, `take-${lead}-${tone}-${tail}.wav`);
+    const sound = tone ? ['-f', 'lavfi', '-i', `sine=f=220:r=48000:d=${tone}`] : ['-f', 'lavfi', '-i', `anullsrc=r=48000:cl=mono:d=0.1`];
+    await new Promise<void>((done, fail) =>
+      execFile(ffmpeg, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `anullsrc=r=48000:cl=mono:d=${lead}`, ...sound, '-f', 'lavfi', '-i', `anullsrc=r=48000:cl=mono:d=${tail}`,
+        '-filter_complex', '[0][1][2]concat=n=3:v=0:a=1', '-ac', '1', file], (e) => (e ? fail(e) : done())),
+    );
+    return new Uint8Array(await readFile(file));
+  };
+
+  it('keeps the raw take, makes it the line\'s clip cut to its speech, and leaves the other lines', async () => {
+    await mkdir(join(dir, 'voice'), { recursive: true });
+    await writeFile(join(dir, 'voice', 'lines.json'), JSON.stringify({ voice: 'recording:me', lines: { b: 'kept' } }));
+    await writeFile(join(dir, 'voice', 'kept.json'), '{}');
+    await writeFile(join(dir, 'voice', 'kept.mp3'), '');
+    const audio = await takeOf(0.8, 1, 1);
+    const done = await recordTake(dir, film('recording:me'), 'a', audio, 'audio/wav', ffmpeg, () => new Date('2026-12-14T10:00:00Z'));
+    expect(done.line).toBe('a');
+    // The tone with 0.12 s before it and 0.2 s after.
+    expect(done.seconds).toBeGreaterThan(1.2);
+    expect(done.seconds).toBeLessThan(1.45);
+
+    const raw = await readFile(join(dir, '.oms', 'takes', `${done.take}.wav`));
+    expect(new Uint8Array(raw)).toEqual(audio);
+    const takes = await readTakes(dir);
+    expect(takes.lines.a).toEqual({ chosen: done.take, takes: [{ hash: done.take, ext: 'wav', at: '2026-12-14T10:00:00.000Z', seconds: 2.8, text: '潮汐是怎么来的？' }] });
+    const lines = JSON.parse(await readFile(join(dir, 'voice', 'lines.json'), 'utf8')) as { voice: string; lines: Record<string, string> };
+    expect(lines.voice).toBe('recording:me');
+    expect(lines.lines.b).toBe('kept');
+    const clip = JSON.parse(await readFile(join(dir, 'voice', `${lines.lines.a}.json`), 'utf8')) as { text: string; voice: string };
+    expect(clip).toMatchObject({ text: '潮汐是怎么来的？', voice: 'recording:me' });
+
+    // The same take again is the same take, listed once.
+    await recordTake(dir, film('recording:me'), 'a', audio, 'audio/wav', ffmpeg);
+    expect((await readTakes(dir)).lines.a!.takes).toHaveLength(1);
+  });
+
+  it('refuses a take it cannot use, saying why, and writes nothing for it', async () => {
+    const audio = await takeOf(0.3, 0.5, 0.3);
+    await expect(recordTake(dir, film('minimax:x'), 'a', audio, 'audio/wav', ffmpeg)).rejects.toThrow(/recording:me/);
+    await expect(recordTake(dir, film('recording:me'), 'z', audio, 'audio/wav', ffmpeg)).rejects.toThrow(/does not have/);
+    await expect(recordTake(dir, film('recording:me'), 'a', new Uint8Array(), 'audio/wav', ffmpeg)).rejects.toThrow(/no sound/);
+    await expect(recordTake(dir, film('recording:me'), 'a', audio, 'video/mp4', ffmpeg)).rejects.toThrow(/not video\/mp4/);
+    await expect(readdir(join(dir, '.oms'))).rejects.toThrow();
+    await expect(recordTake(dir, film('recording:me'), 'a', await takeOf(0.5, 0, 0.5), 'audio/wav', ffmpeg)).rejects.toThrow(/silent/);
+    expect((await readTakes(dir)).lines).toEqual({});
+  });
+
+  it('measures a recorder\'s WebM, whose header holds no length, as far as it decodes', async () => {
+    // ffmpeg writing WebM to a pipe cannot go back to write its length, as MediaRecorder cannot.
+    const webm = await new Promise<Buffer>((done, fail) =>
+      execFile(ffmpeg, ['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=f=220:r=48000:d=1.5', '-c:a', 'libopus', '-f', 'webm', '-'], { encoding: 'buffer', maxBuffer: 1 << 24 },
+        (e, out) => (e ? fail(e) : done(out))),
+    );
+    const file = join(dir, 'take.webm');
+    await writeFile(file, webm);
+    expect(await takeSeconds(ffmpeg, file)).toBeCloseTo(1.5, 1);
+    await writeFile(join(dir, 'noise.webm'), 'not a take');
+    await expect(takeSeconds(ffmpeg, join(dir, 'noise.webm'))).rejects.toThrow(/no sound ffmpeg can read/);
+  });
+
+  it('names a take by what MediaRecorder says it is', () => {
+    expect(takeExtension('audio/webm;codecs=opus')).toBe('webm');
+    expect(takeExtension('audio/mp4')).toBe('m4a');
+    expect(() => takeExtension(undefined)).toThrow(/not nothing/);
+  });
+
+  it('finds the speech in a take a little wide of it, or none in silence', () => {
+    expect(speechSpan([{ start: 0, end: 0.8 }, { start: 1.8, end: 2.8 }], 2.8)).toEqual([0.68, 2]);
+    expect(speechSpan([], 1.5)).toEqual([0, 1.5]);
+    expect(speechSpan([{ start: 0, end: 1.5 }], 1.5)).toBeNull();
   });
 });

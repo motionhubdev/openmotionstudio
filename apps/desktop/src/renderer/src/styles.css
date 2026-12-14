@@ -8758,6 +8758,22 @@ input.switch:disabled {
 .voice-line.waiting .voice-state {
   color: var(--cobalt);
 }
+.voice-line.recorded {
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+}
+/* A line being recorded: the accent's red, as a recording light. */
+.voice-line.taking {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: inset 2px 0 var(--accent);
+}
+.voice-line.taking .voice-state,
+.voice-record {
+  color: var(--accent);
+}
+.voice-record.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
 .voice-ask {
   opacity: 0;
 }

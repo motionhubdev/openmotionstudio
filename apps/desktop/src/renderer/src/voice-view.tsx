@@ -3,19 +3,91 @@
 // Settings; then the film's voice, which the agent writes (the Studio never edits film.tsx). Then the script read
 // straight through, a card for each scene and a row for each line, voiced or waiting, each played in place (the film
 // stays loaded out of sight) and each to be pointed at in the next message; and beside it, what the voice still needs,
-// or the voice and voicing the lines waiting with its progress line by line. Only lines whose words changed are spoken, and paid for, again. A
+// or the voice and voicing the lines waiting with its progress line by line; a film in the person's own voice records
+// each line from the microphone instead. Only lines whose words changed are spoken, and paid for, again. A
 // line's words are the film's own and are never translated.
 
 import { SystemMessage, Translated, usePreferences } from './preferences';
-import { ArrowLeft, AtSign, Check, Loader, Mic, Play, Search, Settings, Volume2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Marked, Reference, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceSetUp } from '../../shared/api';
+import { ArrowLeft, AtSign, Check, Circle, Loader, Mic, Play, Search, Settings, Square, Volume2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Marked, Reference, TakeDone, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceSetUp } from '../../shared/api';
 import type { FilmInfo } from '../../shared/preview';
 import { onSilence } from './preview';
 import { reason } from './reason';
 import { Toast } from './toast';
 import { ServiceMark } from './provider-logo';
 import { pluginText, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
+
+/** A take stops by itself at this length, under what the Studio keeps of one line (MAX_TAKE in recording.ts). */
+const LONGEST_TAKE = 290_000;
+
+/** Why the microphone gave no sound, in words the person can act on. */
+export function microphoneTrouble(error: unknown): string {
+  const name = (error as { name?: string } | null)?.name;
+  if (name === 'NotAllowedError' || name === 'SecurityError') {
+    return 'The Studio may not use the microphone. Allow OpenMotionStudio in your system’s privacy settings for the microphone, then record again.';
+  }
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'No microphone is connected.';
+  if (name === 'NotReadableError') return 'The microphone is in use by another app, or the system could not open it.';
+  return reason(error);
+}
+
+/**
+ * Recording a take of one line at a time, from the default microphone, as it gives it (no noise suppression, gain or
+ * echo cancellation: the raw take is kept and cleaned later); stopping it sends it to be made the line's clip.
+ */
+function useRecorder(onDone: (done: TakeDone) => void, onError: (message: string) => void) {
+  const [take, setTake] = useState<{ line: string; since: number; saving: boolean } | null>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    if (!take || take.saving) return;
+    const tick = setInterval(() => setNow(Date.now()), 100);
+    return () => clearInterval(tick);
+  }, [take]);
+  // Leaving the view, or recording another line, drops a take not yet stopped.
+  useEffect(() => () => {
+    const live = recorder.current;
+    recorder.current = null;
+    if (live && live.state !== 'inactive') live.stop();
+  }, []);
+
+  const start = useCallback(async (line: string) => {
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    } catch (e) {
+      onError(microphoneTrouble(e));
+      return;
+    }
+    const type = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
+    const live = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 256_000 });
+    const chunks: Blob[] = [];
+    live.ondataavailable = (event) => event.data.size && chunks.push(event.data);
+    live.onstop = () => {
+      stream.getTracks().forEach((track) => track.stop());
+      if (recorder.current !== live) return;
+      recorder.current = null;
+      setTake((was) => (was ? { ...was, saving: true } : was));
+      void new Blob(chunks, { type: live.mimeType })
+        .arrayBuffer()
+        .then((audio) => window.studio.recordTake(line, new Uint8Array(audio), live.mimeType))
+        .then(onDone, (e) => onError(reason(e)))
+        .finally(() => setTake(null));
+    };
+    const last = recorder.current;
+    recorder.current = live;
+    if (last && last.state !== 'inactive') last.stop();
+    live.start(1000);
+    setTake({ line, since: Date.now(), saving: false });
+    setNow(Date.now());
+    setTimeout(() => recorder.current === live && live.state === 'recording' && live.stop(), LONGEST_TAKE);
+  }, [onDone, onError]);
+  const stop = useCallback(() => {
+    if (recorder.current?.state === 'recording') recorder.current.stop();
+  }, []);
+  return { take, seconds: take ? Math.max(0, (now - take.since) / 1000) : 0, start, stop };
+}
 
 /** What a voice says when heard: the film's own first line, cut short, else a sentence in its language. */
 export function sampleText(lines: { text: string }[], language?: string): string {
@@ -245,6 +317,8 @@ export function VoiceView({
   const [progress, setProgress] = useState<{ done: number; of: number } | null>(null);
   const [voiced, setVoiced] = useState<VoicedFilm | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [taken, setTaken] = useState<TakeDone | null>(null);
+  const take = useRecorder(setTaken, setError);
   // The providers are read again whenever Settings changes, so setting one up shows at once.
   useEffect(() => {
     let live = true;
@@ -278,7 +352,7 @@ export function VoiceView({
   const lines = script.flatMap((entry) => entry.lines);
   const waiting = lines.filter((line) => !film.speech[line.id]);
   const characters = waiting.reduce((sum, line) => sum + line.text.length, 0);
-  // A recording of the person's own is no provider's: nothing here speaks over it (oms voice --recording cuts it).
+  // A recording of the person's own is no provider's: nothing here speaks over it; each line is recorded here, a take each.
   const recording = recordingOf(film.voice) !== null;
   const kind = film.voice?.split(':')[0] as VoiceKind | undefined;
   const provider = plugins.find((p) => p.id === kind);
@@ -424,8 +498,9 @@ export function VoiceView({
                     {said.map((line) => {
                       const speech = film.speech[line.id];
                       const now = playing && t >= line.start && t < line.end;
+                      const taking = take.take?.line === line.id ? take.take : null;
                       return (
-                        <li key={line.id} className={`voice-line${speech ? ' voiced' : ' waiting'}${now ? ' now' : ''}`}>
+                        <li key={line.id} className={`voice-line${recording ? ' recorded' : ''}${speech ? ' voiced' : ' waiting'}${now ? ' now' : ''}${taking ? ' taking' : ''}`}>
                           <button
                             type="button"
                             className="icon-button"
@@ -436,7 +511,23 @@ export function VoiceView({
                             <Play size={14} />
                           </button>
                           <span className="voice-text">{line.text}</span>
-                          <span className="voice-state">{speech ? `${speech.seconds.toFixed(1)} ${tr("s")}` : tr("Waiting")}</span>
+                          <span className="voice-state">
+                            {taking
+                              ? taking.saving ? tr("Saving…") : `● ${take.seconds.toFixed(1)} ${tr("s")}`
+                              : speech ? `${speech.seconds.toFixed(1)} ${tr("s")}` : tr("Waiting")}
+                          </span>
+                          {recording && (
+                            <button
+                              type="button"
+                              className={`icon-button voice-record${taking ? ' on' : ''}`}
+                              aria-label={taking ? tr("Stop recording") : tr("Record this line")}
+                              data-tip={taking ? tr("Stop recording") : busy ? tr("Record when the agent has finished its turn") : tr("Record this line")}
+                              disabled={(!!take.take && !taking) || !!taking?.saving || (busy && !taking)}
+                              onClick={() => (taking ? take.stop() : void take.start(line.id))}
+                            >
+                              {taking?.saving ? <Loader size={14} className="spin" /> : taking ? <Square size={12} /> : <Circle size={12} />}
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="icon-button voice-ask"
@@ -463,9 +554,9 @@ export function VoiceView({
             <section className="voice-card" aria-label={tr("The film’s voice")}>
               <span className="eyebrow">{tr("The film’s voice")}</span>
               <strong className="mono">{film.voice}</strong>
-              <span className="note">{tr("A recording of the person’s own, cut into one clip a line. The Studio does not speak over it.")}</span>
+              <span className="note">{tr("Your own voice: a take of each line, recorded here and cut to its speech. The Studio does not speak over it.")}</span>
               {waiting.length ? (
-                <p className="note">{tr("{0} lines are not in the recording: record them and import the take again with oms voice --recording.", {0: waiting.length})}</p>
+                <p className="note">{tr("{0} lines are not recorded yet: record each with its ● button.", {0: waiting.length})}</p>
               ) : (
                 <p className="voice-done">
                   <Check size={14} /> {tr("Every line is voiced")}
@@ -525,7 +616,12 @@ export function VoiceView({
           {voiced.kept ? tr(" Kept {0}.", {0: voiced.kept}) : ''} {tr("The film plays with it now.")}
         </Toast>
       )}
-      {voices && error && (
+      {taken && (
+        <Toast duration={4000} onClose={() => setTaken(null)}>
+          {tr("Recorded: {0} s. The film plays with it now.", {0: taken.seconds.toFixed(1)})}
+        </Toast>
+      )}
+      {error && (voices || recording) && (
         <Toast tone="error" onClose={() => setError(null)}>
           <SystemMessage text={error} error />
         </Toast>

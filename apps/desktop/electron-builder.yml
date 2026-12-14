@@ -47,6 +47,8 @@ mac:
   target: [dmg, zip]
   # The Studio declares the film file's type, so Finder names its kind and shows its icon.
   extendInfo:
+    # What macOS shows when the Studio first asks for the microphone, to record a take (build/entitlements.mac.plist).
+    NSMicrophoneUsageDescription: OpenMotionStudio records your narration from the microphone when you record a line.
     UTExportedTypeDeclarations:
       - UTTypeIdentifier: dev.motionhub.studio.film
         UTTypeDescription: OpenMotionStudio film

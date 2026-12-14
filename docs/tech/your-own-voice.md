@@ -35,8 +35,9 @@ calls, the agent's tools, and the slices. What is built and why is [your own voi
   `keys.json` as `voice:<kind>`.
 - `preview/core.tsx` reads `project/voice/lines.json` and each clip, and uses one whose text matches the line and whose
   `voice` is the film's (a recording is matched by its caption alone).
-- Permissions: `browser.ts` and `plugins/host.ts` refuse all in their sessions; the main window's session sets no
-  handler. macOS is hardened with no audio-input entitlement and no `NSMicrophoneUsageDescription`.
+- Permissions: `browser.ts` and `plugins/host.ts` refuse all in their sessions; the windows' sessions set no handler,
+  so Electron granted every request, a film's frame's included, until slice 1 gave them `permissions.ts`. macOS is
+  hardened with no audio-input entitlement and no `NSMicrophoneUsageDescription`.
 - `statistics.ts` holds the fixed list of anonymous events (ADR 0025).
 
 ## What reaches the disk
@@ -95,7 +96,6 @@ process opened.
 
 | Method | Does | Slice |
 | --- | --- | --- |
-| `microphoneAccess(): Promise<'granted' \| 'denied' \| 'restricted' \| 'not-determined'>` | macOS `askForMediaAccess('microphone')`, else `granted` | 1 |
 | `recordTake(line: string \| null, audio: Uint8Array, type: string): Promise<TakeDone>` | a take of a line (or of the film, `null`) written, cleaned, cut, levelled; the film rebuilt | 1 |
 | `takes(): Promise<LineTakes[]>` | each line's takes, chosen take, state and cuts | 1 |
 | `useTake(line: string, hash: string): Promise<TakeDone>` | the line's clip made from another of its takes | 1 |
@@ -122,18 +122,21 @@ film's take 120 MB, a sample 20 MB.
 
 ## Microphone
 
-- **Permission**: the session the Studio's windows use gets `setPermissionRequestHandler` and
-  `setPermissionCheckHandler` that allow `media` only when the asker is a Studio window's own `webContents` (the main
-  window or a project editor, by identity), its URL the renderer's (`file:` of `out/renderer/index.html`, or the dev
-  server in a dev build), and the request's `mediaTypes` exactly `['audio']`. Every other permission and asker is
-  refused, as now. The browser partition and plugin sessions keep their refuse-all handlers.
-- **macOS**: `NSMicrophoneUsageDescription` ("OpenMotionStudio records your voice for a film's narration when you
-  press Record.") in `electron-builder.yml`'s `extendInfo`; a `build/entitlements.mac.plist` with Electron's defaults and
-  `com.apple.security.device.audio-input`, named by `entitlements` and `entitlementsInherit`; `microphoneAccess()`
-  before the first capture. Denied says to turn it on in System Settings → Privacy & Security → Microphone.
+- **Permission** (built, `main/permissions.ts`): each window's session (Home's and every project editor's, each its own
+  partition) gets request, check and device handlers through `mayUse`. Only the window's main frame at the interface's
+  URL (`file:`, or the dev server in a dev build) is given anything: `media` when it asks for audio alone, and the
+  clipboard write and full screen it already used. A frame inside it (a film's preview on `oms-preview:`), any other
+  page, the camera, the screen and every other permission are refused. Before this, those sessions had no handler and
+  Electron granted every request. The browser partition and plugin sessions keep their refuse-all handlers; a stage is
+  headless Chrome, which grants nothing unasked.
+- **macOS** (built): `NSMicrophoneUsageDescription` in `electron-builder.yml`'s `extendInfo`, and
+  `build/entitlements.mac.plist` (electron-builder's defaults and `com.apple.security.device.audio-input`), which
+  electron-builder signs the app with; its helpers keep the defaults. Chromium asks macOS on the first capture; no
+  `microphoneAccess` IPC is needed. A refusal is `NotAllowedError`, said with where to allow it (`microphoneTrouble`).
 - **Windows, Linux**: nothing in the build; `NotAllowedError` and `NotFoundError` are said with where to look (Windows'
   microphone privacy settings; the sound server on Linux).
-- **Capture** (`renderer/src/recorder.ts`): `getUserMedia({ audio: { deviceId, echoCancellation: false,
+- **Capture** (slice 1 built the smallest: `useRecorder` in `voice-view.tsx`, the default device, 256 kbit/s Opus, stopped
+  at 290 s; `recorder.ts` takes it over in #1's remainder): `getUserMedia({ audio: { deviceId, echoCancellation: false,
   noiseSuppression: false, autoGainControl: false, channelCount: 1, sampleRate: 48000 } })`; `MediaRecorder` with
   `audio/webm;codecs=opus` at 256 kbit/s (transparent for speech, and built in); an `AnalyserNode` for the level meter
   and clipping (a sample at full scale). The preview's audio is muted while a take runs. A device lost mid-take stops
@@ -333,9 +336,15 @@ to be corrected after the first pull request.
 
 ### M1: record your own narration (slices 1 and 2)
 
+Started as one thin slice through #1 and #2 rather than #1 alone, so that a take reaches the preview before either is
+filled out: the permission handlers and macOS's entitlement and description, `recordTake` (the raw take kept in
+`.oms/takes/`, `takes.json`, its ends trimmed at −40 dB, levelled as the line's clip, the film rebuilt), and a record
+button on each line of a film in the person's own voice. What remains of #1 is `recorder.ts` (device, level, clipping,
+device loss) and `measureRoom`; of #2, `cleanTake` with pauses, fillers and noise, and the take's other methods.
+
 | # | Pull request | Track | Days | Depends on | Done when |
 | --- | --- | --- | --- | --- | --- |
-| 1 | **Microphone**: the permission handlers, `microphoneAccess`, `NSMicrophoneUsageDescription`, `build/entitlements.mac.plist`, `recorder.ts` (capture, level, clipping, device loss), `measureRoom` | both | 3 | — | a take is captured on macOS (signed build), Windows and Linux; every other asker refused, pinned by tests; ADR on the microphone |
+| 1 | **Microphone**: the permission handlers, `NSMicrophoneUsageDescription`, `build/entitlements.mac.plist`, `recorder.ts` (capture, level, clipping, device loss), `measureRoom` | both | 3 | — | a take is captured on macOS (signed build), Windows and Linux; every other asker refused, pinned by tests; ADR on the microphone |
 | 2 | **Takes and cleaning**: `recordTake`, `takes`, `useTake`, `takeAudio`, `restoreCut`, `discardTake`, `showTake`, `setNarration`; `.oms/takes/`, `takes.json`, `voice.json`, the clip's new fields and keys; `cleanTake` (ends, pauses, fillers, denoise, levelling, words shifted); the film rebuilt | audio | 5 | 0a for the default only | a take of each line becomes a clip the preview plays and the export mixes; the raw file is never changed; disk, IPC and cleaning tests |
 | 3 | **The Voice view made over**: head counts and filters, a line's states and actions, a line opened (takes, Original / Cleaned, cuts restored), the side's five cards, the picker as a drawer, the keys; Use my own voice for a film with none | interface | 5 | 2's API (mocked until it lands) | every state on the design canvas is reached in the app; jsdom tests of filters, states and keys; `design.md` rewritten for the view |
 | 4 | **The prompter**: a line at a time and a whole take, count-in, Space, R, P, Backspace, Esc, the level, device loss; a whole take through `voiceRecording` and `cleanTake` | both | 3 | 1, 2, 3 | a 12-line film is recorded in one sitting and exported; `pnpm test:ui` drives a take with Chromium's fake microphone |

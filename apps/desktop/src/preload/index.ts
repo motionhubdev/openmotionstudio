@@ -130,6 +130,7 @@ const api: StudioApi = {
   voiceChoices: (input) => ipcRenderer.invoke(CHANNELS.voiceChoices, input),
   sampleVoice: (input, voice, text) => ipcRenderer.invoke(CHANNELS.sampleVoice, input, voice, text),
   voiceFilm: () => ipcRenderer.invoke(CHANNELS.voiceFilm),
+  recordTake: (line, audio, type) => ipcRenderer.invoke(CHANNELS.recordTake, line, audio, type),
   mcpServers: () => ipcRenderer.invoke(CHANNELS.mcpServers),
   saveMcpServer: (input) => ipcRenderer.invoke(CHANNELS.saveMcpServer, input),
   removeMcpServer: (id) => ipcRenderer.invoke(CHANNELS.removeMcpServer, id),

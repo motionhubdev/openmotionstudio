@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-14 — A line is recorded in your own voice in the Voice view
+
+- **What:** In a film whose voice is the person's own (`recording:<name>`), each line in the Voice view has a record button: click to record from the default microphone, click to stop. The take is kept as it was heard in `.oms/takes/` (listed in `.oms/takes/takes.json`), cut to its speech, levelled and made the line's clip in `voice/`, and the film plays with it at once. On macOS the Studio asks for the microphone the first time. The windows now refuse every browser permission but the microphone (audio only), the clipboard and full screen, which only the Studio's own page may use; a film's frame gets none.
+- **Why:** An explainer narrated in its maker's own voice could only be imported as one take with `oms voice --recording`; and the windows' sessions had no permission handler, so Electron granted what a film's code asked for.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [ADR 0052](docs/adr/0052-a-window-may-hear-the-microphone-and-nothing-else-new.md), [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/permissions.ts`, `apps/desktop/src/main/recording.ts`
+
 ## 2026-12-11 — The built-in agent drags, waits, browses as a phone and keeps pictures from a page
 
 - **What:** In the built-in browser the agent can go back, forward and reload, wait for a page, drag (a slider, a card between lists, an HTML drag and drop) and click or drag at a point for a canvas or a map, in `browse_act` and in a take's steps (a `drag` event in the take's JSON). `browse_open` lays a tab out for a screen size or a phone (touch, mobile layout and user agent), and a take of that tab records that screen. A new tool, `browse_take`, keeps a page's image, an SVG it draws, a shot of an element, or the page in `media/`, credited to the page with its licence not stated for the person to confirm.
