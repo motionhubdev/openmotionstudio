@@ -283,6 +283,9 @@ describe('voices', () => {
     expect((await runTool('voice_lines', {}, ctx)).text).toBe('Spoke 2 lines (33 characters, 3.4 s); kept 1. The film is built again with them: check it.');
     ctx.voiceFilm = vi.fn().mockResolvedValueOnce({ spoken: 1, kept: 0, characters: 9, seconds: 1, misread: [{ line: 'end', written: 'Sun.', said: 'Sunday' }] });
     expect((await runTool('voice_lines', {}, ctx)).text).toContain('in end, "Sun." was read as "Sunday"');
+    // A film the person narrates is filled by their clone where no take says the line, never over a recording.
+    ctx.voiceFilm = vi.fn().mockResolvedValueOnce({ spoken: 1, kept: 1, characters: 9, seconds: 1, misread: [], recorded: 3 });
+    expect((await runTool('voice_lines', {}, ctx)).text).toBe("Filled 2 lines with the person's clone (1 spoken now); 3 lines keep their recording. A take the person records later replaces a fill. The film is built again: check it.");
     ctx.voiceFilm = vi.fn().mockRejectedValue(new Error('Azure is not set up: add it in Models, under Voices.'));
     expect(await runTool('voice_lines', {}, ctx)).toMatchObject({ ok: false, text: 'Azure is not set up: add it in Models, under Voices.' });
   });

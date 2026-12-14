@@ -14,11 +14,12 @@ import { reason } from './reason';
 const HEARD_ENOUGH = 0.75;
 
 /** What a line of a film in the person's own voice needs, as its tag says. */
-export type LineState = 'take' | 'to-record' | 'words-changed' | 'read-otherwise';
+export type LineState = 'take' | 'filled' | 'to-record' | 'words-changed' | 'read-otherwise';
 
-/** A line's state from its takes: none, taken of other words, heard less than as written, or a take. */
+/** A line's state from its takes: none, taken of other words, heard less than as written, a take, or filled by a clone. */
 export function lineStateOf(text: string, takes: LineTakes | undefined): LineState {
   const chosen = takes?.takes.find((take) => take.hash === takes.chosen);
+  if (takes?.filled && chosen?.text !== text) return 'filled';
   if (!chosen) return 'to-record';
   if (chosen.text !== text) return 'words-changed';
   if (chosen.heard !== undefined && chosen.heard < HEARD_ENOUGH) return 'read-otherwise';
@@ -31,6 +32,7 @@ export const anIssue = (state: LineState) => state === 'read-otherwise' || state
 
 export const STATE_LABEL: Record<LineState, string> = {
   take: 'Take',
+  filled: 'Filled',
   'to-record': 'To record',
   'words-changed': 'Words changed',
   'read-otherwise': 'Read otherwise',

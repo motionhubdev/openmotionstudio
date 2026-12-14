@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FilmInfo } from '../../shared/preview';
 import type { PluginHost } from '../plugins/bridge';
-import { type CleanOptions, alignLines, captionWords, clipTime, discardTake, fillerOf, heardFillers, languageOf, lineTakes, measureRoom, planCuts, readCleaning, readTakes, recordFilmTake, recordTake, restoreCut, setCleaning, silencesFrom, silencesIn, speechSpan, takeAudio, takeExtension, takeSeconds, useTake, voiceClips, voiceRecording, voicedGaps } from '../recording';
-import type { Word } from '../voice';
+import { type CleanOptions, alignLines, captionWords, clipTime, discardTake, fillLines, fillerOf, heardFillers, languageOf, lineTakes, measureRoom, planCuts, readCleaning, readFill, readTakes, recordFilmTake, recordTake, restoreCut, setCleaning, silencesFrom, silencesIn, speechSpan, takeAudio, takeExtension, takeSeconds, useTake, voiceClips, voiceRecording, voicedGaps } from '../recording';
+import type { Speech, VoiceSetup, Word } from '../voice';
 
 
 const ffmpeg = ffmpegStatic as unknown as string;
@@ -377,6 +377,37 @@ describe('a take of a line', () => {
     // The same take again is the same take, listed once.
     await recordTake(dir, film('recording:me'), 'a', audio, 'audio/wav', ffmpeg, plain);
     expect((await readTakes(dir)).lines.a!.takes).toHaveLength(1);
+  });
+
+  it('fills only the lines with no take of their words, by the clone, until a take replaces the fill', async () => {
+    const take = await takeOf(0.3, 1, 0.3);
+    await recordTake(dir, film('recording:me'), 'a', take, 'audio/wav', ffmpeg, plain);
+    const said: string[] = [];
+    const speech = async (_setup: VoiceSetup, voice: string, text: string): Promise<Speech> => {
+      said.push(`${voice}: ${text}`);
+      return { audio: Buffer.from(await takeOf(0.1, 1, 0.1)), words: [{ text, start: 0.1, end: 1 }] };
+    };
+    const setupFor = async (kind: string) => ({ kind, key: 'k' });
+    const filled = await fillLines(dir, film('recording:me'), 'all', 'minimax:omsabc12345', setupFor, ffmpeg, () => {}, speech);
+    expect(said).toEqual(['omsabc12345: 答案在月球。']);
+    expect(filled).toMatchObject({ spoken: 1, kept: 0, recorded: 1 });
+    const lines = JSON.parse(await readFile(join(dir, 'voice', 'lines.json'), 'utf8')) as { lines: Record<string, string> };
+    const clip = JSON.parse(await readFile(join(dir, 'voice', `${lines.lines.b}.json`), 'utf8'));
+    expect(clip).toMatchObject({ text: '答案在月球。', voice: 'recording:me', by: 'minimax:omsabc12345' });
+    expect(JSON.parse(await readFile(join(dir, '.oms', 'voice.json'), 'utf8')).fill).toBe('minimax:omsabc12345');
+    expect(await readFill(dir)).toBe('minimax:omsabc12345');
+    expect((await lineTakes(dir, film('recording:me'))).find((l) => l.line === 'b')).toMatchObject({ filled: 'minimax:omsabc12345', takes: [] });
+
+    // The same fill again is kept, not spoken twice.
+    expect(await fillLines(dir, film('recording:me'), ['b'], 'minimax:omsabc12345', setupFor, ffmpeg, () => {}, speech)).toMatchObject({ spoken: 0, kept: 1, recorded: 0 });
+    // A take recorded later replaces the fill, whose clip goes.
+    const fillKey = lines.lines.b!;
+    await recordTake(dir, film('recording:me'), 'b', take, 'audio/wav', ffmpeg, plain);
+    const after = JSON.parse(await readFile(join(dir, 'voice', 'lines.json'), 'utf8')) as { lines: Record<string, string> };
+    expect(after.lines.b).not.toBe(fillKey);
+    expect(await readdir(join(dir, 'voice'))).not.toContain(`${fillKey}.mp3`);
+    expect((await lineTakes(dir, film('recording:me'))).find((l) => l.line === 'b')!.filled).toBeUndefined();
+    await expect(fillLines(dir, film('minimax:x'), 'all', 'minimax:omsabc12345', setupFor, ffmpeg)).rejects.toThrow(/recording:me/);
   });
 
   it('refuses a take it cannot use, saying why, and writes nothing for it', async () => {

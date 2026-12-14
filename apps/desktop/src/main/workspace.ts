@@ -58,7 +58,7 @@ import { studioScripts } from './film/preview';
 import ffmpegStatic from 'ffmpeg-static';
 import { filePeaks, soundPeaks } from './film/mix';
 import { voiceFilm } from './narration';
-import { type CleanOptions, IMPORT_TYPES, discardTake, lineTakes, measureRoom, readCleaning, recordFilmTake, recordTake, restoreCut, setCleaning, takeAudio, takeFile, transcribed, takeSeconds, useTake, voiceClips, voiceRecording } from './recording';
+import { type CleanOptions, IMPORT_TYPES, discardTake, fillLines, readFill, lineTakes, measureRoom, readCleaning, recordFilmTake, recordTake, restoreCut, setCleaning, takeAudio, takeFile, transcribed, takeSeconds, useTake, voiceClips, voiceRecording } from './recording';
 import { type VoiceSetup, cloneId, cloneVoice, forgetClone, speak, voicesOf } from './voice';
 import { checkCloneInput, importSample, readSamples, recordSample, removeSample, removeSamples, sampleAudio, sampleFile, sampleForClone } from './my-voice';
 import { agentPlugin, agentPlugins, mcpPlugin, pluginMark, transcribers, voicePlugins } from './plugins/registry';
@@ -155,14 +155,14 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   let task: Omit<ProjectTask, 'separate'> | null = null;
   let needsInput = false;
   const taskChannels = new Set<string>([
-    CHANNELS.sendMessage, CHANNELS.exportFilm, CHANNELS.exportRemotion, CHANNELS.voiceFilm,
+    CHANNELS.sendMessage, CHANNELS.exportFilm, CHANNELS.exportRemotion, CHANNELS.voiceFilm, CHANNELS.fillLines,
     CHANNELS.importAssets, CHANNELS.importDroppedAssets, CHANNELS.addReferences, CHANNELS.addDroppedReferences, CHANNELS.useMotion, CHANNELS.undoTurn, CHANNELS.restoreCheckpoint,
   ]);
   const handle = (channel: string, listener: Handler) => handlers.set(channel, (event, ...args) => {
     const tracked = taskChannels.has(channel) && !working && !exporting && tasks.size === 0 && open;
     if (tracked) {
       needsInput = false;
-      const kind = channel === CHANNELS.sendMessage ? 'agent' : channel === CHANNELS.voiceFilm ? 'voice'
+      const kind = channel === CHANNELS.sendMessage ? 'agent' : channel === CHANNELS.voiceFilm || channel === CHANNELS.fillLines ? 'voice'
         : channel === CHANNELS.exportFilm || channel === CHANNELS.exportRemotion ? 'export' : 'work';
       task = {
         project: tracked.project, kind, status: 'running',
@@ -626,8 +626,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
    * Speaks the open film's lines in its voice into voice/ (only what changed), from its latest build, then builds it again
    * so the preview and the agent's check time each line by its speech.
    */
-  async function voiceOpenFilm(state: NonNullable<typeof open>): Promise<VoicedFilm> {
+  async function voiceOpenFilm(state: NonNullable<typeof open>, lines: unknown = 'all', clone?: unknown): Promise<VoicedFilm> {
     const film = await latestFilm(state, 'voicing it');
+    if (film.voice?.startsWith('recording:')) return fillOpenFilm(state, film, lines, clone);
     const voiced = await voiceFilm(state.project.path, film, (kind) => providers().voiceSetup(kind), ffmpegPath(), (done, of) =>
       send(EVENTS.voiceProgress, { done, of }),
     );
@@ -643,6 +644,34 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     }
     if (open === state && state.watcher) await state.watcher.rebuild();
     return voiced;
+  }
+
+  /**
+   * A film in the person's own voice: its lines with no usable take (or `lines` of them) said by their clone, `clone`
+   * when given, else the film's fill, else My voice's default clone or its only one; then built again.
+   */
+  async function fillOpenFilm(state: NonNullable<typeof open>, film: FilmInfo, lines: unknown, given: unknown): Promise<VoicedFilm> {
+    const dir = state.project.path;
+    const mine = await providers().myVoices();
+    const clones = mine.filter((m) => m.clone && !cloneGone(m));
+    const fill = await readFill(dir);
+    if (given !== undefined && given !== null && !clones.some((m) => m.voice === given)) throw new Error('That clone is not in My voice, or its provider no longer holds it: choose another, or clone your voice again in Settings, under Voice Services.');
+    const clone = (given as string | undefined) ?? clones.find((m) => m.voice === fill)?.voice ?? clones.find((m) => m.default)?.voice ?? (clones.length === 1 ? clones[0]!.voice : undefined);
+    if (!clone) {
+      throw new Error(
+        clones.length
+          ? 'Choose the clone that fills this film’s lines in the Voice view.'
+          : 'No clone of your voice fills this film’s lines: record them in the Voice view, or clone your voice in Settings, under Voice Services.',
+      );
+    }
+    const filled = await fillLines(dir, film, lines, clone, (kind) => providers().voiceSetup(kind), ffmpegPath(), (done, of) => send(EVENTS.voiceProgress, { done, of }));
+    if (filled.spoken) {
+      await providers().spoke(clone);
+      await recordUsage(dir, { at: new Date().toISOString(), voice: clone, lines: filled.spoken, characters: filled.characters, speech: Math.round(filled.seconds * 100) / 100 });
+      count({ event: 'lines_filled', lines: filled.spoken });
+    }
+    if (open === state && state.watcher) await state.watcher.rebuild();
+    return filled;
   }
 
   /**
@@ -1782,23 +1811,34 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       return { failed };
     });
     // The film's lines spoken in its voice into voice/, then the film built again, so the preview times them by their speech.
-    handle(CHANNELS.voiceFilm, async () => {
+    // In a film in the person's own voice, the lines with no usable take are filled by their clone instead.
+    const voicing = async (lines: unknown, clone?: unknown) => {
       const state = requireOpen();
       if (working || exporting) throw new Error('Finish the current task before voicing the film.');
       const controller = new AbortController();
       working = controller;
       try {
-        return await voiceOpenFilm(state);
+        return await voiceOpenFilm(state, lines, clone);
       } finally {
         if (working === controller) working = null;
       }
-    });
+    };
+    handle(CHANNELS.voiceFilm, () => voicing('all'));
+    handle(CHANNELS.fillLines, (_event, lines: unknown, clone: unknown) => voicing(lines, clone));
     // A take of a line in the person's own voice: recorded, chosen, a cut put back, dropped, or every take cleaned
     // otherwise; each makes a line's clip, then the film is built again to time it.
     handle(CHANNELS.recordTake, (_event, line: unknown, audio: unknown, type: unknown) =>
-      takeWork('recording a line', (dir, film, options) => recordTake(dir, film, line, audio, type, ffmpegPath(), options)));
+      takeWork('recording a line', async (dir, film, options) => {
+        const done = await recordTake(dir, film, line, audio, type, ffmpegPath(), options);
+        count({ event: 'take_recorded', lines: 1 });
+        return done;
+      }));
     handle(CHANNELS.recordFilmTake, (_event, audio: unknown, type: unknown, marks: unknown) =>
-      takeWork('recording the film', (dir, film, options) => recordFilmTake(dir, film, audio, type, marks, ffmpegPath(), options)));
+      takeWork('recording the film', async (dir, film, options) => {
+        const done = await recordFilmTake(dir, film, audio, type, marks, ffmpegPath(), options);
+        count({ event: 'take_recorded', lines: done.lines.length });
+        return done;
+      }));
     // A recording or clips made elsewhere: chosen first, then taken in turn with the other takes.
     handle(CHANNELS.importTake, async (event) => {
       const hearing = await hearer();

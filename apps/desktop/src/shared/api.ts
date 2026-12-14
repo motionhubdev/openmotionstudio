@@ -342,6 +342,8 @@ export interface VoicedFilm {
   seconds: number;
   /** Words a line spoken now was read otherwise than written (MiniMax's "Sun." as "Sunday"): rewrite and voice again. */
   misread: Misread[];
+  /** A film in the person's own voice: the lines asked for that kept their take, never filled over. */
+  recorded?: number;
 }
 
 /** A take of a line recorded in the Studio: kept in .oms/takes/ and made the line's clip. */
@@ -428,6 +430,8 @@ export interface LineTakes {
   chosen: string | null;
   /** The chosen take's cuts, from its clip. */
   cuts: TakeCut[];
+  /** The clone whose fill is the line's clip now, in place of a take. */
+  filled?: string;
 }
 
 /** A word the voice said otherwise than it is written, in a line. */
@@ -1423,6 +1427,11 @@ export interface StudioApi {
   saveMyVoice(input: MyVoiceInput): Promise<MyVoice[]>;
   /** Takes a recording or an AI voice (or a clone its provider no longer holds) out of My voice. */
   removeMyVoice(voice: string): Promise<MyVoice[]>;
+  /**
+   * A film in the person's own voice: `lines` (or all) with no usable take said by the clone `clone` (else the film's
+   * fill or My voice's default clone), which becomes the film's fill; a line recorded is never filled over.
+   */
+  fillLines(lines: string[] | 'all', clone?: string): Promise<VoicedFilm>;
   /** The samples clones are made from, newest first. */
   voiceSamples(): Promise<VoiceSample[]>;
   /** A sample recorded in Settings kept in userData/my-voice/, refused when too short, long, quiet or clipped. */
@@ -1599,6 +1608,7 @@ export const CHANNELS = {
   myVoices: 'my-voice:list',
   saveMyVoice: 'my-voice:save',
   removeMyVoice: 'my-voice:remove',
+  fillLines: 'voice:fill-lines',
   voiceSamples: 'my-voice:samples',
   recordSample: 'my-voice:record-sample',
   importSample: 'my-voice:import-sample',

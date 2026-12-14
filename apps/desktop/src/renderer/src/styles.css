@@ -8842,6 +8842,9 @@ input.switch:disabled {
 .voice-tag.recording {
   color: var(--good);
 }
+.voice-tag.filled {
+  color: var(--accent);
+}
 .voice-tag.clone {
   color: var(--cobalt);
 }

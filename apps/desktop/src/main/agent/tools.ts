@@ -272,7 +272,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'voice_lines',
     description:
-      "Speaks the film's <Line>s in its <Film voice> into the project's voice/ (only lines whose words changed; each one is paid for), then builds the film again, timing each voiced line by its speech. Run check after it.",
+      "Speaks the film's <Line>s in its <Film voice> into the project's voice/ (only lines whose words changed; each one is paid for), then builds the film again, timing each voiced line by its speech. In a film the person narrates (voice=\"recording:…\") it never replaces their recording: only the lines with no take of their words are filled, by the clone of their voice they chose. Run check after it.",
     input_schema: { type: 'object', properties: {} },
   },
   {
@@ -668,6 +668,12 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
         return await listVoices(ctx, input.provider, input.language);
       case 'voice_lines': {
         const voiced = await ctx.voiceFilm();
+        if (voiced.recorded !== undefined) {
+          const filled = voiced.spoken + voiced.kept;
+          return text(
+            `${filled ? `Filled ${filled} line${filled === 1 ? '' : 's'} with the person's clone (${voiced.spoken} spoken now)` : 'Filled nothing'}; ${voiced.recorded} line${voiced.recorded === 1 ? ' keeps its' : 's keep their'} recording. A take the person records later replaces a fill. The film is built again: check it.${misreadNote(voiced.misread)}`,
+          );
+        }
         return text(
           `${voiced.spoken ? `Spoke ${voiced.spoken} line${voiced.spoken === 1 ? '' : 's'} (${voiced.characters} characters, ${voiced.seconds.toFixed(1)} s)` : 'Spoke nothing new'}; kept ${voiced.kept}. The film is built again with them: check it.${misreadNote(voiced.misread)}`,
         );
@@ -800,7 +806,9 @@ function narrationNotes(film: Pick<FilmInfo, 'voice' | 'scenes'>): string[] {
   const lines = film.scenes.flatMap((scene) => scene.lines).filter((line) => line.text.trim());
   const notes: string[] = [];
   const unvoiced = lines.filter((line) => !line.voiced);
-  if (film.voice && unvoiced.length) {
+  if (film.voice?.startsWith('recording:') && unvoiced.length) {
+    notes.push(`Not yet recorded, or reworded since their take: ${unvoiced.map((line) => `"${line.text}"`).join(' ')}. The person records them in the Voice view; voice_lines fills them with their clone, if they have chosen one.`);
+  } else if (film.voice && unvoiced.length) {
     notes.push(`Not yet spoken in ${film.voice}: ${unvoiced.map((line) => `"${line.text}"`).join(' ')}. voice_lines speaks them.`);
   }
   const estimated = estimatedScenes(film);

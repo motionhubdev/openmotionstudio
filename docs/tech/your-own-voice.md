@@ -1,6 +1,6 @@
 # Your own voice (technical)
 
-> **Status:** Plan, M1 and M2 built · **Updated:** 2026-12-14
+> **Status:** Plan, M1, M2 and fills built · **Updated:** 2026-12-14
 
 How the Studio records, cleans, imports, clones and fills a narration in the person's own voice, keeps My voice, and
 labels AI speech in an export: what reaches the disk and where, the IPC surface, the audio pipeline, the plugins'
@@ -406,6 +406,17 @@ stays before it runs. A clone writes no line in a project's `usage.jsonl`, since
 **M2 ships**: a person keeps their voices and clones their own. About 13 days, about 7 on two tracks.
 
 ### M3: the clone fills, and the label (slice 5 and the label)
+
+#10 is built. `fillLines` (`recording.ts`) speaks, by `narration.ts`'s `speakClip` (Voice the film's own loop, taken
+out of it), each line of a recording film with words and no chosen take of those words, the clip keyed `fill:<clone>`
+with `by` the clone, and keeps the clone as `.oms/voice.json`'s `fill`. In the workspace, Voice the film, the agent's
+`voice_lines` and the new `fillLines(lines, clone?)` (the Voice view's Fill card, on the lines to record and those
+filled) take that path on a recording film: the clone given, else the film's fill, else My voice's default clone or
+its only one, else an error saying to record or clone. `VoicedFilm.recorded` counts the lines that kept their take;
+`LineTakes.filled` marks a line whose clip is a fill, shown with the Filled tag. A take recorded later replaces the
+fill through `useClip`, and `keepNarration` removes the fill's clip. A fill is a usage line under the clone's voice.
+`check` says on a recording film which lines are not yet recorded or were reworded. `take_recorded` and `lines_filled`
+(a count of lines) join the anonymous events.
 
 | # | Pull request | Track | Days | Depends on | Done when |
 | --- | --- | --- | --- | --- | --- |

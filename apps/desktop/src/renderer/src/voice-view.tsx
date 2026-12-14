@@ -696,6 +696,18 @@ export function VoiceView({
             </section>
           )}
           {recording && (
+            <FillCard
+              lines={lines.filter((line) => { const state = stateOf(line); return toDo(state) || state === 'filled'; }).map((line) => line.id)}
+              mine={mine}
+              busy={busy || !!take.take || !!prompting}
+              onDone={(done) => {
+                setVoiced(done);
+                readTakeList();
+              }}
+              onError={setError}
+            />
+          )}
+          {recording && (
             <ImportCard
               firstLine={lines[0]?.id}
               busy={busy || !!take.take || !!prompting}
@@ -764,7 +776,12 @@ export function VoiceView({
           )}
         </aside>
       </div>
-      {voiced && (
+      {voiced && voiced.recorded !== undefined && (
+        <Toast duration={6000} onClose={() => setVoiced(null)}>
+          {tr("Filled {0} lines with your clone ({1} spoken now); {2} keep your recording. A take you record later replaces a fill.", { 0: voiced.spoken + voiced.kept, 1: voiced.spoken, 2: voiced.recorded })}
+        </Toast>
+      )}
+      {voiced && voiced.recorded === undefined && (
         <Toast duration={6000} onClose={() => setVoiced(null)}>
           {voiced.spoken
             ? tr("Spoke {0} line{1}: {2} characters, {3} s of speech.", {0: voiced.spoken, 1: voiced.spoken === 1 ? '' : 's', 2: voiced.characters, 3: voiced.seconds.toFixed(1)})
@@ -810,6 +827,53 @@ export function VoiceView({
  * A narration made elsewhere, taken as the lines' takes and cleaned as a recorded one: a recording of the lines read in
  * turn (matched to them by its words, so it needs a transcriber), or a folder of clips named by the lines' ids.
  */
+/**
+ * The lines left to record said by a clone of the person's voice instead, each marked Filled until a take replaces it:
+ * the clone chosen among My voice's (the default first), each line paid for at its provider.
+ */
+function FillCard({ lines, mine, busy, onDone, onError }: {
+  /** The lines with no usable take, filled or not. */
+  lines: string[];
+  mine: MyVoice[];
+  busy: boolean;
+  onDone(done: VoicedFilm): void;
+  onError(message: string): void;
+}) {
+  const { t: tr } = usePreferences();
+  const clones = mine.filter((m) => m.clone && !m.clone.gone && !(m.clone.expires && Date.parse(m.clone.expires) <= Date.now()));
+  const [clone, setClone] = useState<string | null>(null);
+  const [filling, setFilling] = useState(false);
+  const chosen = clones.find((m) => m.voice === clone)?.voice ?? (clones.find((m) => m.default) ?? clones[0])?.voice;
+  if (!lines.length) return null;
+  return (
+    <section className="voice-card" aria-label={tr("Fill with your clone")}>
+      <span className="eyebrow">{tr("Fill with your clone")}</span>
+      {clones.length ? (
+        <>
+          <span className="note">{tr("Lines you do not record are said by your clone and marked Filled; a take you record later replaces a fill. Each line is paid for at its provider.")}</span>
+          {clones.length > 1 && (
+            <Select aria-label={tr("The clone that fills")} value={chosen ?? ''} options={clones.map((m) => ({ value: m.voice, label: m.note ? `${m.note} · ${m.voice}` : m.voice }))} onValueChange={setClone} />
+          )}
+          <button type="button" className="button" disabled={busy || filling || !chosen} onClick={async () => {
+            setFilling(true);
+            try {
+              onDone(await window.studio.fillLines(lines, chosen));
+            } catch (e) {
+              onError(reason(e));
+            } finally {
+              setFilling(false);
+            }
+          }}>
+            {filling ? <Loader size={14} className="spin" /> : <Volume2 size={14} />} {tr("Fill {0} lines", { 0: lines.length })}
+          </button>
+        </>
+      ) : (
+        <span className="note">{tr("Clone your voice in Settings, under Voice Services, to fill the lines you do not record.")}</span>
+      )}
+    </section>
+  );
+}
+
 function ImportCard({ firstLine, busy, onDone, onError }: {
   firstLine: string | undefined;
   busy: boolean;

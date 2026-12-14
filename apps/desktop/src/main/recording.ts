@@ -11,13 +11,13 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join } from 'node:path';
-import type { Cleaning, ClipsDone, FilmTakeDone, LineMark, LineTakes, RecordedFilm, RoomMeasure, TakeCut, TakeDone, TakeView } from '../shared/api';
-import type { FilmInfo } from '../shared/preview';
+import type { Cleaning, ClipsDone, FilmTakeDone, VoicedFilm, LineMark, LineTakes, RecordedFilm, RoomMeasure, TakeCut, TakeDone, TakeView } from '../shared/api';
+import { type FilmInfo, saidText } from '../shared/preview';
 import { mediaSeconds } from './film/mix';
-import { type Clip, type Narration, VOICE_DIR, clipKey, keepNarration, readNarration } from './narration';
+import { type Clip, type Narration, VOICE_DIR, clipKey, keepNarration, readNarration, sayLine, speakClip, voiceOf } from './narration';
 import { STATE_DIR } from './project';
 import type { PluginHost } from './plugins/bridge';
-import { type VoiceSetup, type Word, transcribe } from './voice';
+import { type Speech, type SpeechPart, type VoiceSetup, type Word, transcribe } from './voice';
 
 /** How much of a recording one request transcribes: MiniMax takes at most 470 s, OpenAI 25 MB. */
 const CHUNK_SECONDS = 300;
@@ -765,6 +765,74 @@ async function writeWhole(file: string, data: string | Uint8Array): Promise<void
 
 const writeTakes = (dir: string, takes: Takes) => writeWhole(takesFile(dir), `${JSON.stringify(takes, null, 2)}\n`);
 
+/** .oms/voice.json with `change` written over it, the rest kept. */
+async function changeVoiceSettings(dir: string, change: Record<string, unknown>): Promise<void> {
+  const file = join(dir, STATE_DIR, VOICE_SETTINGS);
+  let kept: Record<string, unknown> = {};
+  try {
+    kept = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`.oms/${VOICE_SETTINGS} could not be read: ${(error as Error).message}`);
+  }
+  await writeWhole(file, `${JSON.stringify({ ...kept, ...change }, null, 2)}\n`);
+}
+
+/** The clone that fills the film's lines with no usable take, as .oms/voice.json's `fill` names it; null when none does. */
+export async function readFill(dir: string): Promise<string | null> {
+  try {
+    const value = JSON.parse(await readFile(join(dir, STATE_DIR, VOICE_SETTINGS), 'utf8')) as { fill?: unknown };
+    return typeof value?.fill === 'string' && value.fill ? value.fill : null;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw new Error(`.oms/${VOICE_SETTINGS} could not be read: ${(error as Error).message}`);
+  }
+}
+
+/**
+ * The lines of a recording film with words and no usable take (none chosen, or one of other words) spoken by the clone
+ * `clone` (`provider:voice id`) into voice/, each clip the film's voice and `by` the clone, and made its line's clip;
+ * `which` narrows them to some line ids. A line recorded is never filled over, and a take recorded later replaces a
+ * fill. The clone is kept as the film's `fill`. A fill already spoken in that clone with those words is kept.
+ */
+export async function fillLines(
+  dir: string,
+  film: Pick<FilmInfo, 'scenes' | 'voice'>,
+  which: unknown,
+  clone: string,
+  setupFor: (kind: string) => Promise<VoiceSetup>,
+  ffmpeg: string,
+  onLine: (done: number, of: number) => void = () => {},
+  speech?: (setup: VoiceSetup, voice: string, text: string, parts: SpeechPart[]) => Promise<Speech>,
+): Promise<VoicedFilm> {
+  const lines = spokenLines(film);
+  if (which !== 'all' && (!Array.isArray(which) || !which.every((id) => typeof id === 'string'))) throw new Error('Name the lines to fill, or all of them.');
+  const { kind, name } = voiceOf(clone);
+  const takes = await readTakes(dir);
+  const usable = (line: { id: string; text: string }) => takes.lines[line.id]?.takes.some((t) => t.hash === takes.lines[line.id]!.chosen && t.text === line.text);
+  const asked = which === 'all' ? lines : lines.filter((line) => (which as string[]).includes(line.id));
+  const targets = asked.filter((line) => !usable(line));
+  const outcome: VoicedFilm = { spoken: 0, kept: 0, characters: 0, seconds: 0, misread: [], recorded: asked.length - targets.length };
+  await changeVoiceSettings(dir, { fill: clone });
+  if (!targets.length) return outcome;
+  const setup = await setupFor(kind);
+  const folder = join(dir, VOICE_DIR);
+  await mkdir(folder, { recursive: true });
+  const before = await readNarration(dir);
+  const narration: Narration = { voice: film.voice!, lines: before?.voice === film.voice ? { ...before.lines } : {} };
+  const say = speech ?? ((s: VoiceSetup, voice: string, text: string, parts: SpeechPart[]) => sayLine(kind, s, voice, text, parts, ffmpeg, folder));
+  for (const [i, line] of targets.entries()) {
+    const said = saidText(line);
+    const key = clipKey(film.voice!, `fill:${clone}`, said);
+    if (existsSync(join(folder, `${key}.mp3`)) && existsSync(join(folder, `${key}.json`))) outcome.kept++;
+    else await speakClip(folder, key, line, film.voice!, (parts) => say(setup, name, said, parts), ffmpeg, outcome, clone);
+    narration.lines[line.id] = key;
+    // Kept as each is made, so a failure later keeps the lines filled before it.
+    await keepNarration(folder, narration);
+    onLine(i + 1, targets.length);
+  }
+  return outcome;
+}
+
 /** How the film's takes are cleaned, as .oms/voice.json says; the defaults where it says nothing. */
 export async function readCleaning(dir: string): Promise<Cleaning> {
   try {
@@ -1005,22 +1073,24 @@ export async function lineTakes(dir: string, film: Pick<FilmInfo, 'scenes'>): Pr
   const out: LineTakes[] = [];
   for (const line of film.scenes.flatMap((scene) => scene.lines)) {
     const entry = takes.lines[line.id];
-    if (!entry?.takes.length) continue;
-    let cuts: TakeCut[] = [];
     const key = narration?.lines[line.id];
-    if (key && entry.chosen) {
+    let clip: Clip | null = null;
+    if (key) {
       try {
-        const clip = JSON.parse(await readFile(join(dir, VOICE_DIR, `${key}.json`), 'utf8')) as Clip;
-        if (clip.take === entry.chosen) cuts = clip.cuts ?? [];
+        clip = JSON.parse(await readFile(join(dir, VOICE_DIR, `${key}.json`), 'utf8')) as Clip;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
     }
+    // A line spoken by a clone in a recording film is filled, until a take of it is recorded.
+    const filled = clip?.by && clip.text === line.text ? clip.by : undefined;
+    if (!entry?.takes.length && !filled) continue;
     out.push({
       line: line.id,
-      takes: entry.takes.map(({ hash, at, seconds, text, heard, said }) => ({ hash, at, seconds, text, ...(heard !== undefined ? { heard, said } : {}) })),
-      chosen: entry.chosen ?? null,
-      cuts,
+      takes: (entry?.takes ?? []).map(({ hash, at, seconds, text, heard, said }) => ({ hash, at, seconds, text, ...(heard !== undefined ? { heard, said } : {}) })),
+      chosen: entry?.chosen ?? null,
+      cuts: clip && entry?.chosen && clip.take === entry.chosen ? (clip.cuts ?? []) : [],
+      ...(filled ? { filled } : {}),
     });
   }
   return out;
@@ -1032,14 +1102,7 @@ export async function lineTakes(dir: string, film: Pick<FilmInfo, 'scenes'>): Pr
  */
 export async function setCleaning(dir: string, film: Pick<FilmInfo, 'scenes' | 'voice'>, input: unknown, ffmpeg: string, options: Omit<CleanOptions, 'cleaning'>): Promise<Cleaning> {
   const cleaning = { ...(await readCleaning(dir)), ...pickCleaning(input) };
-  const file = join(dir, STATE_DIR, VOICE_SETTINGS);
-  let kept: Record<string, unknown> = {};
-  try {
-    kept = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`.oms/${VOICE_SETTINGS} could not be read: ${(error as Error).message}`);
-  }
-  await writeWhole(file, `${JSON.stringify({ ...kept, cleaning }, null, 2)}\n`);
+  await changeVoiceSettings(dir, { cleaning });
   if (!film.voice?.startsWith('recording:')) return cleaning;
   const takes = await readTakes(dir);
   let failed: Error | null = null;

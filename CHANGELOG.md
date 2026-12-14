@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-14 — Your clone fills the lines you did not record
+
+- **What:** In a film you narrate yourself, the Voice view's Fill card (and Voice the film, and the agent's `voice_lines`) has a clone of your voice say the lines with no take of their words; each is marked Filled, and a take you record later replaces it. A recorded line is never filled over. `.oms/voice.json` keeps the clone that fills; a fill's clip in `voice/` names it as `by`. `check` names the lines not yet recorded or reworded, and the film skill asks before rewording a recorded line.
+- **Why:** A person who reworded two lines, or never recorded some, should hear their own voice say them without a re-record.
+- **Breaking:** `voice_lines` on a film whose voice is `recording:…` now fills with the person's clone, or says how to get one, where before it refused.
+- **Upgrade:** Nothing.
+- **Refs:** [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/recording.ts`, `apps/desktop/src/renderer/src/voice-view.tsx`
+
 ## 2026-12-14 — Clone your own voice in Settings, with your consent kept
 
 - **What:** Voice Services gains Clone a voice: choose MiniMax or ElevenLabs (each saying what a clone costs), whose voice it is, tick the consent, read the passage (opening with that consent) or choose a recording, see what leaves the computer, clone, hear it and keep it. The clone joins My voice; a MiniMax clone not yet heard says when MiniMax drops it, and Forget deletes a clone at its provider. Samples are kept in the app's data (`my-voice/` in userData), each to hear, save a copy of or delete, and Delete everything about my voice forgets every clone and deletes every sample.

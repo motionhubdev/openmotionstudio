@@ -130,6 +130,7 @@ const api: StudioApi = {
   myVoices: () => ipcRenderer.invoke(CHANNELS.myVoices),
   saveMyVoice: (input) => ipcRenderer.invoke(CHANNELS.saveMyVoice, input),
   removeMyVoice: (voice) => ipcRenderer.invoke(CHANNELS.removeMyVoice, voice),
+  fillLines: (lines, clone) => ipcRenderer.invoke(CHANNELS.fillLines, lines, clone),
   voiceSamples: () => ipcRenderer.invoke(CHANNELS.voiceSamples),
   recordSample: (audio, type) => ipcRenderer.invoke(CHANNELS.recordSample, audio, type),
   importSample: () => ipcRenderer.invoke(CHANNELS.importSample),
