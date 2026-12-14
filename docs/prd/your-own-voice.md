@@ -20,7 +20,8 @@ A person narrating an explainer can, without leaving the Studio:
 - export with **AI speech labelled** in the file's metadata, and a visible label if they want one.
 
 The Voice view is made over around each line's source (take, filled, AI, to record), so a long film's narration is a
-list of what is done and what is left.
+list of what is done and what is left. The screens are drawn on the
+[design canvas](https://claude.ai/artifact/FC2PhfsHLrzid6G6M5LxR5).
 
 ## For whom, and why
 
@@ -108,8 +109,12 @@ The view across the workspace (`voice-view.tsx`) is made over:
 - **A line**: its state as a tag (Take, Filled, AI, To record, Words changed, Read otherwise, Cut short); on hover
   Record or Record again, Fill with my voice, its takes to choose from, Before / After for its cleaning, ▷ and @. A
   take draws a thin waveform marked where it was cut. Its words are the film's, changed through the agent.
-- **The prompter** takes the script's place: the line large, the next small, the level, a three-beat count-in; Space
-  keeps and moves on, R takes again, Esc returns to the script with the line just taken lit.
+- **The prompter** takes the script's place: the previous line small, the line large, the next small, the level, a
+  three-beat count-in; Space keeps and moves on, R takes again, P plays the last take, Backspace discards it, Esc returns
+  to the script with the line just taken lit. Whole take switches it to one take of the film, cut by line afterwards.
+- **A line opened** (⋯ or Enter): its takes, the one chosen marked; Original / Cleaned over a waveform whose cuts are
+  marked by kind (filler, pause, ends), each cut restorable on its own ("that pause was meant"); Record again, Fill,
+  @, and Show the raw take in its folder.
 - **The side**: (1) Narration: My recording or AI voice, the voice, and for a recording the clone that fills; Change
   voice… opens the picker as a drawer, My voice first with its stars; (2) Microphone, for a recording; (3) one action
   for the source, with its cost: Record N lines, Voice N lines or Fill N lines; (4) Cleaning: Shorten pauses, Remove

@@ -56,8 +56,9 @@ calls, the agent's tools, and the slices. What is built and why is [your own voi
 
 Nothing else is written; the raw takes and samples are never deleted by the Studio but by the person's Remove.
 
-**`takes.json`**: `{ lines: { [lineId]: { takes: { hash, ext, at, seconds, text }[], chosen?: hash } } }`. `text` is
-the line's words when taken, so a take whose line changed shows Words changed.
+**`takes.json`**: `{ lines: { [lineId]: { takes: { hash, ext, at, seconds, text, restored?: number[] }[], chosen?: hash
+} } }`. `text` is the line's words when taken, so a take whose line changed shows Words changed; `restored` holds the
+start times of cuts the person put back, which `cleanTake` then leaves (and which join the clip key's cleaning string).
 
 **`voice.json`**: `{ fill?: "minimax:oms-…", cleaning: { pauses: true, fillers: true, denoise: false } }`.
 
@@ -99,6 +100,9 @@ process opened.
 | `takes(): Promise<LineTakes[]>` | each line's takes, chosen take, state and cuts | 1 |
 | `useTake(line: string, hash: string): Promise<TakeDone>` | the line's clip made from another of its takes | 1 |
 | `takeAudio(line: string, hash: string, version: 'raw' \| 'clean'): Promise<string>` | a data URL for Before / After | 1 |
+| `restoreCut(line: string, hash: string, at: number, restored: boolean): Promise<TakeDone>` | a cut put back or taken out again, the clip made again | 1 |
+| `discardTake(line: string, hash: string): Promise<void>` | the take dropped from `takes.json` (its raw file stays) | 1 |
+| `showTake(line: string, hash: string): Promise<void>` | the raw take shown in the file manager | 1 |
 | `setNarration(input: { fill?: string \| null; cleaning?: Cleaning }): Promise<void>` | `.oms/voice.json`; cleaning changed re-cuts every take from its raw file | 1, 5 |
 | `measureRoom(audio: Uint8Array): Promise<{ floor: number; warnings: string[] }>` | the noise floor of five seconds of silence, kept in `microphone` | 1 |
 | `importTake(kind?: VoiceKind): Promise<RecordedFilm>` | a dialog for one file, then `voiceRecording` and the cleaning | 2 |
@@ -293,8 +297,70 @@ sample is kept in the app's data until they delete it** (amending ADR 0012; no v
 **an export with AI speech is labelled in its metadata**. When the slices land, this document and the product one are
 rewritten to describe what was built, or folded into `architecture.md`, `design.md` and `sound-and-captions.md`.
 
+## Delivery
+
+Thirteen pull requests in four milestones, on two tracks that can run side by side: **audio** (main process, plugins,
+`oms`) and **interface** (renderer). Each pull request passes the gate, changes the documents it makes wrong and writes
+its changelog entry, and is driven in the app (run-desktop) before review. Estimates are one developer's working days,
+to be corrected after the first pull request.
+
+### M0: before the code (in parallel with M1)
+
+| # | Pull request | Track | Days | Done when |
+| --- | --- | --- | --- | --- |
+| 0a | `scripts/measure-fillers.mjs` and a dozen takes in Chinese and English with their fillers marked by hand | audio | 2 | MiniMax, ElevenLabs and OpenAI are measured on fillers heard and missed, and the voiced-gap rule's hits and false cuts; the default of Remove fillers is decided |
+| 0b | The label's wording and fields, confirmed by someone who knows the law | product | — | GB 45438-2025's implicit fields and the EU's wording settled; blocks #12 only |
+
+### M1: record your own narration (slices 1 and 2)
+
+| # | Pull request | Track | Days | Depends on | Done when |
+| --- | --- | --- | --- | --- | --- |
+| 1 | **Microphone**: the permission handlers, `microphoneAccess`, `NSMicrophoneUsageDescription`, `build/entitlements.mac.plist`, `recorder.ts` (capture, level, clipping, device loss), `measureRoom` | both | 3 | — | a take is captured on macOS (signed build), Windows and Linux; every other asker refused, pinned by tests; ADR on the microphone |
+| 2 | **Takes and cleaning**: `recordTake`, `takes`, `useTake`, `takeAudio`, `restoreCut`, `discardTake`, `showTake`, `setNarration`; `.oms/takes/`, `takes.json`, `voice.json`, the clip's new fields and keys; `cleanTake` (ends, pauses, fillers, denoise, levelling, words shifted); the film rebuilt | audio | 5 | 0a for the default only | a take of each line becomes a clip the preview plays and the export mixes; the raw file is never changed; disk, IPC and cleaning tests |
+| 3 | **The Voice view made over**: head counts and filters, a line's states and actions, a line opened (takes, Original / Cleaned, cuts restored), the side's five cards, the picker as a drawer, the keys; Use my own voice for a film with none | interface | 5 | 2's API (mocked until it lands) | every state on the design canvas is reached in the app; jsdom tests of filters, states and keys; `design.md` rewritten for the view |
+| 4 | **The prompter**: a line at a time and a whole take, count-in, Space, R, P, Backspace, Esc, the level, device loss; a whole take through `voiceRecording` and `cleanTake` | both | 3 | 1, 2, 3 | a 12-line film is recorded in one sitting and exported; `pnpm test:ui` drives a take with Chromium's fake microphone |
+| 5 | **Import**: Import a take and Import clips in the side, their findings; `oms voice --recording | --clips` through `cleanTake` with `--no-pauses`, `--no-fillers`, `--denoise` | both | 2 | 2 | a phone's take is imported and its lines read otherwise listed; `sound-and-captions.md` corrected |
+
+**M1 ships** as one release: a person records their narration in the Studio. About 21 days for one developer, about
+12 on two tracks.
+
+### M2: My voice and cloning (slices 3 and 4)
+
+| # | Pull request | Track | Days | Depends on | Done when |
+| --- | --- | --- | --- | --- | --- |
+| 6 | **My voice on disk**: `myVoices` and `microphone` in `settings.json`, each provider's `voiceId` moved into it on first read; `myVoices`, `saveMyVoice`, `removeMyVoice`, `saveMicrophone`; `list_voices` lists them first | audio | 2 | — | an older `settings.json` read and rewritten with nothing lost; changelog's Upgrade says what an older Studio no longer sees |
+| 7 | **My voice in Settings**: the list (tags, notes, default, Hear, Remove), the microphone card with Measure the room, the providers below; stars in the picker | interface | 3 | 6, 3 | the Settings screen on the design canvas, in both languages, light and dark |
+| 8 | **Clone in the plugins**: `clone` and `forget` in `plugins/sdk/plugin.ts` and the manifest check; MiniMax and ElevenLabs, each against answers recorded once with a real key, no key in what they send; `cloneVoice`, `forgetClone` in `voice.ts`; the plugins' versions raised in the catalogue | audio | 4 | — | each provider's endpoints, limits and prices checked against its documentation, written in the plugin's guide |
+| 9 | **The clone flow**: the five steps, the consent statement checked in the main process, the sample recorded or chosen and checked, `my-voice/`, Samples (hear, save a copy, delete), Delete everything about my voice, the expiry warning, `voice_cloned` | both | 4 | 7, 8 | a clone made at each provider from the Studio and heard; refused without consent; ADR on cloning |
+
+**M2 ships**: a person keeps their voices and clones their own. About 13 days, about 7 on two tracks.
+
+### M3: the clone fills, and the label (slice 5 and the label)
+
+| # | Pull request | Track | Days | Depends on | Done when |
+| --- | --- | --- | --- | --- | --- |
+| 10 | **Fill**: `fillLines`, the clip's `by`, a take replacing a fill; `voice_lines` and `check` on a recording film; the film skill asks before rewording a recorded line; Filled and Fill in the view; `lines_filled` | both | 3 | 9 | scenario 2 end to end: the agent rewords two lines, the clone fills them, a later take replaces one |
+| 11 | **The label**: metadata at the final mux of `film/capture.ts` and `oms render`; Show an AI voice label (corner mark, closing card) in the export dialog; the Remotion export's note | both | 3 | 0b | an export with a fill carries the label, one wholly recorded carries none, checked with `ffprobe`; ADR on the label |
+| 12 | **Close the plan**: this document and the product one rewritten as what was built, or folded into `architecture.md`, `design.md`, `sound-and-captions.md`; `positioning.md`'s speech line | — | 1 | all | no plan left describing built work |
+
+**M3 ships**: about 7 days, about 4 on two tracks.
+
+### In all
+
+About 41 developer days, or six to seven weeks for two developers on the two tracks, M0 alongside M1. The order holds
+where a later milestone uses an earlier one (M2's microphone card reuses M1's recorder; M3's fill needs M2's clones);
+#6 and #8 can start during M1 on the audio track once #2 is in review.
+
+### What is checked by hand at each milestone
+
+- A real film recorded, cleaned and exported, listened to end to end with headphones, in Chinese and in English.
+- On a signed macOS build: the microphone's first ask (M1), and a clone made (M2).
+- Both languages, light and dark, and the smallest window the workspace allows, for every new screen.
+
 ## Risks
 
+- Restoring a cut and cleaning per film multiply the clips a line can have: each is a key, and clips no line uses are
+  removed as now.
 - Transcribers dropping fillers: measured first; the voiced-gap rule is the fallback; the default waits for the result.
 - A cut audible in a take: 15 ms fades, a cut never inside a word's time, and Before / After on every line.
 - A fill heard as different from the takes around it: both levelled alike; the view says so; recording again replaces it.
