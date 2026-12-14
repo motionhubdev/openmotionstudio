@@ -8758,9 +8758,6 @@ input.switch:disabled {
 .voice-line.waiting .voice-state {
   color: var(--cobalt);
 }
-.voice-line.recorded {
-  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
-}
 /* A line being recorded: the accent's red, as a recording light. */
 .voice-line.taking {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -8790,6 +8787,143 @@ input.switch:disabled {
   height: 100%;
   background: var(--accent);
   transition: width 60ms linear;
+}
+/* A film in the person's own voice: the filter, a line's tag, the line chosen and a line opened on its takes. */
+.voice-filter button {
+  height: 24px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--r-control);
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+}
+.voice-filter button[aria-pressed='true'] {
+  background: var(--sheet);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}
+.voice-line.recorded {
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto auto;
+}
+.voice-line.focused {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.voice-tag {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--s2);
+  color: var(--muted);
+}
+.voice-tag.take {
+  color: var(--good);
+}
+.voice-tag.to-record,
+.voice-tag.todo {
+  color: var(--cobalt);
+}
+.voice-tag.words-changed,
+.voice-tag.read-otherwise,
+.voice-tag.issue {
+  color: var(--bad);
+}
+.voice-takes {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 6px 34px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--sheet);
+}
+.voice-wave {
+  width: 100%;
+  height: 48px;
+}
+.voice-wave-bar {
+  fill: var(--text2);
+}
+.voice-wave-cut {
+  opacity: 0.18;
+}
+.voice-wave-cut.end {
+  fill: var(--muted);
+}
+.voice-wave-cut.filler {
+  fill: var(--bad);
+  opacity: 0.3;
+}
+.voice-wave-cut.pause {
+  fill: var(--cobalt);
+}
+.voice-wave-cut.restored {
+  opacity: 0;
+}
+.voice-cuts,
+.voice-take-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.voice-cut,
+.voice-take-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 12px;
+}
+.voice-cut > span:first-child,
+.voice-take-name {
+  flex: 1;
+  min-width: 0;
+}
+.voice-cut.restored > span:first-child {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.voice-take-list li.used .voice-take-name {
+  font-weight: 600;
+}
+.voice-take-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.voice-said {
+  flex-basis: 100%;
+}
+.voice-switch {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.voice-switch > span {
+  display: flex;
+  flex-direction: column;
+}
+.voice-finding {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 4px 0;
+  border: none;
+  background: none;
+  text-align: left;
+  color: var(--text);
+}
+.voice-finding-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .voice-microphone .button {
   align-self: flex-start;

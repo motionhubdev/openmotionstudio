@@ -1238,6 +1238,12 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
                 setCentre(null);
                 generateNarration(voice);
               }}
+              onOwnVoice={() => {
+                setLayout({ assistant: true });
+                assistant.current?.send(
+                  'Narrate this film in my own voice: set <Film voice="recording:me">, keep the script and change nothing else. I will record the lines myself in the Voice view.',
+                );
+              }}
               onPlay={(start, end) => player.playRange(start, end)}
               onReference={reference}
               onClose={closeCentre}

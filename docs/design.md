@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-12-11
+> **Status:** Current · **Updated:** 2026-12-14
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -105,7 +105,15 @@ A top bar over a grid of panels (`project-view.tsx`):
   chips, a search, and the provider's voices (name, language and id; the film's own marked In use), each with a
   speaker that has it say the film's first line; Use this voice remembers it as Settings does and has the agent give
   the film that voice and speak its lines again, and Keys and providers opens Settings, where keys stay. Then Voice N
-  lines with the characters it will speak, its progress line by line and what it did, or Every line is voiced. Asking the agent to apply a voice goes back to the picture. On a Mac the window has no title bar (`hiddenInset`): its buttons sit over the top bar, which
+  lines with the characters it will speak, its progress line by line and what it did, or Every line is voiced. Asking the agent to apply a voice goes back to the picture. A film with no voice is also offered Use my own voice, which has the agent set `voice="recording:me"`.
+  A film in the person's own voice (`voice-takes.tsx`) changes the view: the head counts lines recorded and to record
+  and the narration's length, with All, To do and Issues; each line carries a tag (Take in green, To record in cobalt,
+  Words changed and Read otherwise in the error red), a ● to record it (vermilion while it runs, with its level and
+  clock) and ⋯ to open it. A line opened shows the take used as a waveform whose cuts are tinted by kind (the ends grey,
+  a filler red, a pause cobalt), each cut listed with Put back, and every take with Original, Cleaned, Use this take,
+  its folder and Drop. The side holds the voice, the Microphone (its device, Measure the room), Record N lines, Cleaning
+  (Shorten long pauses, Remove fillers, Reduce noise) and Findings, each opening its line. J and K move between lines,
+  Enter opens one, R records it or stops the take, Esc drops a take running, then closes a line, then the view. On a Mac the window has no title bar (`hiddenInset`): its buttons sit over the top bar, which
   leaves them room and moves the window; Home keeps a strip at its top to move it by.
 - **Assistant** down the whole left, the **stage** in the middle, the **project tools** on the right, the **timeline**
   along the bottom under the stage and the project tools. A shown panel hides from its own head (the assistant's left

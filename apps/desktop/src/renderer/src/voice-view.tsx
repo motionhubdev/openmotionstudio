@@ -8,14 +8,15 @@
 // line's words are the film's own and are never translated.
 
 import { SystemMessage, Translated, usePreferences } from './preferences';
-import { ArrowLeft, AtSign, Check, Circle, Loader, Mic, Play, Search, Settings, Square, Volume2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Marked, Microphone, Reference, RoomMeasure, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceSetUp } from '../../shared/api';
+import { ArrowLeft, AtSign, Check, Circle, Loader, Mic, MoreHorizontal, Play, Search, Settings, Square, Volume2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { LineTakes, Marked, Microphone, Reference, RoomMeasure, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceSetUp } from '../../shared/api';
 import type { FilmInfo } from '../../shared/preview';
 import { onSilence } from './preview';
 import { reason } from './reason';
 import { Toast } from './toast';
 import { Select } from './select';
+import { CleaningCard, FindingsCard, LineTakesPanel, STATE_LABEL, anIssue, clock, lineStateOf, toDo } from './voice-takes';
 import { type MicrophoneDevice, type Taken, meterFill, microphoneTrouble, microphones, openMicrophone, recordFor, useRecorder } from './recorder';
 import { ServiceMark } from './provider-logo';
 import { pluginText, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
@@ -219,6 +220,7 @@ export function VoiceView({
   busy,
   onSetUp,
   onGenerate,
+  onOwnVoice,
   onPlay,
   onReference,
   onClose,
@@ -235,6 +237,8 @@ export function VoiceView({
   onSetUp(kind: VoiceKind): void;
   /** Asks the project's agent to apply a voice (or choose one) and synthesize the narration. */
   onGenerate(voice?: string): void;
+  /** Asks the project's agent to make the film's voice the person's own recording, to record its lines here. */
+  onOwnVoice(): void;
   /** Plays the film from one moment to another, where a line or a scene is said. */
   onPlay(start: number, end: number): void;
   /** Points at a line in the next message. */
@@ -250,7 +254,25 @@ export function VoiceView({
   const [error, setError] = useState<string | null>(null);
   const [taken, setTaken] = useState<Taken | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const take = useRecorder(preferences.microphone?.device, { onSaved: setTaken, onError: setError, onNotice: setNotice });
+  const [takeList, setTakeList] = useState<LineTakes[]>([]);
+  const [filter, setFilter] = useState<'all' | 'todo' | 'issues'>('all');
+  const [opened, setOpened] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+  const recordingFilm = recordingOf(film.voice) !== null;
+  // A film in the person's own voice: each line's takes, read again whenever the film is built or a take changes.
+  const readTakeList = useCallback(() => {
+    if (!recordingFilm) return;
+    window.studio.takes().then(setTakeList, (e: unknown) => setError(reason(e)));
+  }, [recordingFilm]);
+  useEffect(readTakeList, [readTakeList, film]);
+  const take = useRecorder(preferences.microphone?.device, {
+    onSaved: (done) => {
+      setTaken(done);
+      readTakeList();
+    },
+    onError: setError,
+    onNotice: setNotice,
+  });
   // The providers are read again whenever Settings changes, so setting one up shows at once.
   useEffect(() => {
     let live = true;
@@ -274,22 +296,60 @@ export function VoiceView({
   // Esc goes back to the picture, unless a dialog or a menu is open over the view.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || document.querySelector('.dialog, .menu')) return;
-      // Esc drops a take being recorded before it leaves the view.
-      if (taking) taking();
-      else onClose();
+      if (document.querySelector('.dialog, .menu')) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="combobox"]')) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === 'Escape') {
+        // Esc drops a take being recorded, then closes a line opened, then leaves the view.
+        if (taking) taking();
+        else if (opened) setOpened(null);
+        else onClose();
+        return;
+      }
+      // J and K move between the lines shown, Enter opens one, R records it (or stops the take).
+      const ids = shownIds.current;
+      const at = focused ? ids.indexOf(focused) : -1;
+      if (event.key === 'j' || event.key === 'k') {
+        const next = ids[Math.min(ids.length - 1, Math.max(0, at + (event.key === 'j' ? 1 : -1)))];
+        if (next) {
+          setFocused(next);
+          document.getElementById(`voice-line-${next}`)?.scrollIntoView({ block: 'nearest' });
+        }
+      } else if (event.key === 'Enter' && focused && recordingFilm) setOpened((was) => (was === focused ? null : focused));
+      else if (event.key === 'r' && recordingFilm) {
+        if (take.take && !take.take.saving) take.stop();
+        else if (!take.take && focused && !busy) void take.start(focused);
+      } else return;
+      event.preventDefault();
     };
     const taking = take.take && !take.take.saving ? take.cancel : null;
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [onClose, take.take, take.cancel]);
+  }, [onClose, take, opened, focused, recordingFilm, busy]);
+  const shownIds = useRef<string[]>([]);
 
   const script = scriptOf(film);
   const lines = script.flatMap((entry) => entry.lines);
   const waiting = lines.filter((line) => !film.speech[line.id]);
   const characters = waiting.reduce((sum, line) => sum + line.text.length, 0);
   // A recording of the person's own is no provider's: nothing here speaks over it; each line is recorded here, a take each.
-  const recording = recordingOf(film.voice) !== null;
+  const recording = recordingFilm;
+  // A film in the person's own voice: each line's state from its takes, the filter, and what is left to record.
+  const takesBy = new Map(takeList.map((entry) => [entry.line, entry]));
+  const stateOf = (line: { id: string; text: string }) => lineStateOf(line.text, takesBy.get(line.id));
+  const shown = (line: { id: string; text: string }) =>
+    !recording || filter === 'all' || (filter === 'todo' ? toDo(stateOf(line)) : anIssue(stateOf(line)));
+  shownIds.current = lines.filter(shown).map((line) => line.id);
+  const toRecord = lines.filter((line) => toDo(stateOf(line)));
+  const spoken = lines.reduce((sum, line) => sum + (film.speech[line.id]?.seconds ?? 0), 0);
+  function recordNext() {
+    const next = toRecord[0];
+    if (!next) return;
+    setFocused(next.id);
+    document.getElementById(`voice-line-${next.id}`)?.scrollIntoView({ block: 'nearest' });
+    void take.start(next.id);
+  }
   const kind = film.voice?.split(':')[0] as VoiceKind | undefined;
   const provider = plugins.find((p) => p.id === kind);
   const ready = voices?.some((v) => v.kind === kind);
@@ -309,6 +369,14 @@ export function VoiceView({
     }
   }
 
+  // Recording the lines in the person's own voice, offered beside the AI voices to a film with none.
+  const ownVoice = !film.voice && (
+    <button type="button" className="button" onClick={onOwnVoice} disabled={!canGenerate}
+      data-tip={tr("The agent sets the film’s voice to your recording; you record each line here")}>
+      <Circle size={14} /> {tr("Use my own voice")}
+    </button>
+  );
+
   /** What stands between the film and its voice, or null once it can speak. */
   function setup() {
     if (!voices) {
@@ -326,6 +394,7 @@ export function VoiceView({
       return (
         <>
           <p className="note">{tr("Choose a provider to speak the film’s lines. Models shows how to get its key; it stays in this computer’s keychain.")}</p>
+          {ownVoice && <div className="voice-actions">{ownVoice}</div>}
           <div className="presets voice-providers">
             {plugins.map((p) => (
               <button key={p.id} type="button" className="preset" onClick={() => onSetUp(p.id)}>
@@ -355,6 +424,7 @@ export function VoiceView({
             <button type="button" className="button primary" onClick={() => onGenerate(selectedVoice)} disabled={!canGenerate}>
               <Mic size={14} /> {tr("Generate with agent")}
             </button>
+            {ownVoice}
           </div>
         </>
       );
@@ -408,8 +478,23 @@ export function VoiceView({
         <h2>
           <Translated text="Voice" />
         </h2>
-        {lines.length > 0 && (
+        {lines.length > 0 && !recording && (
           <span className="note">{tr("{0} lines · {1} voiced · {2} waiting", {0: lines.length, 1: lines.length - waiting.length, 2: waiting.length})}</span>
+        )}
+        {lines.length > 0 && recording && (
+          <>
+            <span className="note">
+              {tr("{0} lines · {1} recorded · {2} to record · {3}", { 0: lines.length, 1: lines.length - toRecord.length, 2: toRecord.length, 3: clock(spoken) })}
+            </span>
+            <span className="spacer" />
+            <div className="segmented voice-filter" role="group" aria-label={tr("Show")}>
+              {(['all', 'todo', 'issues'] as const).map((which) => (
+                <button key={which} type="button" aria-pressed={filter === which} onClick={() => setFilter(which)}>
+                  {tr(which === 'all' ? 'All' : which === 'todo' ? 'To do' : 'Issues')}
+                </button>
+              ))}
+            </div>
+          </>
         )}
       </div>
       <div className="voice-body">
@@ -417,7 +502,7 @@ export function VoiceView({
         <div className="voice-script">
           {lines.length ? (
             <ol className="voice-scenes">
-              {script.map(({ scene, index, lines: said }) => (
+              {script.filter((entry) => entry.lines.some(shown)).map(({ scene, index, lines: said }) => (
                 <li key={scene.id} className="voice-scene-card">
                   <div className="voice-scene-head">
                     <span className="eyebrow">{tr("Scene {0}", {0: index + 1})}</span>
@@ -431,12 +516,19 @@ export function VoiceView({
                     </button>
                   </div>
                   <ol>
-                    {said.map((line) => {
+                    {said.filter(shown).map((line) => {
                       const speech = film.speech[line.id];
+                      const state = recording ? stateOf(line) : null;
+                      const lineTakes = takesBy.get(line.id);
                       const now = playing && t >= line.start && t < line.end;
                       const taking = take.take?.line === line.id ? take.take : null;
                       return (
-                        <li key={line.id} className={`voice-line${recording ? ' recorded' : ''}${speech ? ' voiced' : ' waiting'}${now ? ' now' : ''}${taking ? ' taking' : ''}`}>
+                        <li
+                          key={line.id}
+                          id={`voice-line-${line.id}`}
+                          className={`voice-line${recording ? ' recorded' : ''}${speech ? ' voiced' : ' waiting'}${now ? ' now' : ''}${taking ? ' taking' : ''}${focused === line.id ? ' focused' : ''}`}
+                          onClick={() => setFocused(line.id)}
+                        >
                           <button
                             type="button"
                             className="icon-button"
@@ -455,8 +547,28 @@ export function VoiceView({
                                   {`● ${take.seconds.toFixed(1)} ${tr("s")}`}
                                 </>
                               )
+                              : state ? (
+                                <>
+                                  <span className={`voice-tag ${state}`}>{tr(STATE_LABEL[state])}</span>
+                                  {speech && state !== 'words-changed' ? ` ${speech.seconds.toFixed(1)} ${tr("s")}` : ''}
+                                </>
+                              )
                               : speech ? `${speech.seconds.toFixed(1)} ${tr("s")}` : tr("Waiting")}
                           </span>
+                          {recording && (
+                            <button
+                              type="button"
+                              className="icon-button voice-open"
+                              aria-label={tr("This line’s takes")}
+                              aria-expanded={opened === line.id}
+                              data-tip={tr("This line’s takes")}
+                              data-key="Enter"
+                              disabled={!lineTakes}
+                              onClick={() => setOpened(opened === line.id ? null : line.id)}
+                            >
+                              <MoreHorizontal size={14} />
+                            </button>
+                          )}
                           {recording && (
                             <button
                               type="button"
@@ -478,6 +590,9 @@ export function VoiceView({
                           >
                             <AtSign size={14} />
                           </button>
+                          {opened === line.id && lineTakes && (
+                            <LineTakesPanel line={line.id} takes={lineTakes} busy={busy || !!take.take} onChanged={readTakeList} onError={setError} />
+                          )}
                         </li>
                       );
                     })}
@@ -496,16 +611,39 @@ export function VoiceView({
               <span className="eyebrow">{tr("The film’s voice")}</span>
               <strong className="mono">{film.voice}</strong>
               <span className="note">{tr("Your own voice: a take of each line, recorded here and cut to its speech. The Studio does not speak over it.")}</span>
-              {waiting.length ? (
-                <p className="note">{tr("{0} lines are not recorded yet: record each with its ● button.", {0: waiting.length})}</p>
-              ) : (
-                <p className="voice-done">
-                  <Check size={14} /> {tr("Every line is voiced")}
-                </p>
-              )}
             </section>
           ) : null}
           {recording && <MicrophoneCard microphone={preferences.microphone} busy={!!take.take} onChange={(microphone) => void save({ microphone })} onError={setError} />}
+          {recording && (
+            <section className="voice-card voice-generate" aria-label={tr("Record the lines")}>
+              {toRecord.length ? (
+                <>
+                  <p className="note">{tr("{0} lines to record. R records the line chosen, J and K move between lines.", { 0: toRecord.length })}</p>
+                  <button type="button" className="button primary" disabled={!!take.take || busy} onClick={recordNext}
+                    data-tip={busy ? tr("Record when the agent has finished its turn") : undefined}>
+                    <Circle size={14} /> {tr("Record {0} lines", { 0: toRecord.length })}
+                  </button>
+                </>
+              ) : (
+                <p className="voice-done">
+                  <Check size={14} /> {tr("Every line is recorded")}
+                </p>
+              )}
+            </section>
+          )}
+          {recording && <CleaningCard busy={busy || !!take.take} onChanged={readTakeList} onError={setError} />}
+          {recording && (
+            <FindingsCard
+              lines={lines}
+              takes={takeList}
+              onOpen={(id) => {
+                setFilter('all');
+                setFocused(id);
+                setOpened(id);
+                requestAnimationFrame(() => document.getElementById(`voice-line-${id}`)?.scrollIntoView({ block: 'nearest' }));
+              }}
+            />
+          )}
           {recording ? null : blocked ? (
             <>
               <section className="voice-card voice-setup">{blocked}</section>

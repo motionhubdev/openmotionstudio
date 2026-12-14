@@ -342,6 +342,8 @@ level, clipping, a lost device, the 290 s stop), `measureRoom`, the microphone c
 `recording.ts` `cleanTake` (ends, pauses, fillers when a transcriber is set up, denoise; `planCuts` is the pure part),
 `recordTake`, `useTake`, `restoreCut`, `discardTake`, `takeAudio`, `lineTakes`, `setCleaning`. The default of Remove
 fillers is on until 0a's measure says otherwise. Not built yet: a line in `usage.jsonl` for a take's transcription.
+#3 is built in `voice-takes.tsx` and `voice-view.tsx` except what waits on other milestones: the picker as a drawer with
+My voice's stars (M2) and Fill (M3); the keys are J, K, Enter, R and Esc (Space stays the film's play).
 
 | # | Pull request | Track | Days | Depends on | Done when |
 | --- | --- | --- | --- | --- | --- |
