@@ -276,13 +276,15 @@ stays on the computer.
   a clone no longer at its provider left out, then each provider's voices.
 - `voice_lines`: on a recording film, fills as above and says how many lines were filled and how many keep their
   recording; unchanged otherwise.
-- `check`: on a recording film, names the lines not yet recorded or reworded since their take, and says the person
-  records them or `voice_lines` fills them with their chosen clone.
+- `check`: on a recording film, from its takes and clips (`recordingNotes` in `recording.ts`), names the lines not yet
+  recorded, those reworded since their take, and those a clone filled; the person records them, or `voice_lines` fills
+  them with their chosen clone.
 - The film skill (`plugins/skill/film/SKILL.md`): a film the person narrates is `voice="recording:me"`; rewording a
   recorded line means recording it again or a fill, so the agent asks first.
 - No agent tool records or clones; it fills only through `voice_lines`, with the clone the person chose.
 - `oms`: `oms voice` speaks in a clone like any voice (the provider's key in its environment); `--recording` and
-  `--clips` run the same cleaning; `oms render` writes the label. `oms` neither records nor clones.
+  `--clips` run the same cleaning; `oms check` reports a recording film's lines as `check` does, each a warning, pointing
+  to the Studio's Voice view or `oms voice --recording | --clips`; `oms render` writes the label. `oms` neither records nor clones.
 
 ## The export's label
 

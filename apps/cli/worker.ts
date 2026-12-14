@@ -16,7 +16,7 @@ import { exportFrames, renderStages } from '../desktop/src/main/film/capture';
 import { findFfmpeg } from './ffmpeg';
 import { describePath, drawPath, findChrome, openChromeStage } from '../desktop/src/main/film/chrome';
 import { voiceFilm } from '../desktop/src/main/narration';
-import { readCleaning, voiceClips, voiceRecording, type RecordedFilm } from '../desktop/src/main/recording';
+import { readCleaning, recordingNotes, voiceClips, voiceRecording, type RecordedFilm } from '../desktop/src/main/recording';
 import { usePluginHost, voicesOf, type VoiceSetup } from '../desktop/src/main/voice';
 import { ChromePluginHost } from '../desktop/src/main/plugins/chrome-host';
 import { checkSettings } from '../desktop/src/main/plugins/manifest';
@@ -91,7 +91,11 @@ export async function check(dir: string, scratch: string): Promise<FilmReview> {
   // The narration, as the Studio's agent hears of it: lines its voice has not spoken yet, and speech cut short.
   const lines = (review.film?.scenes ?? []).flatMap((scene) => scene.lines.map((line) => ({ ...line, scene: scene.id }))).filter((line) => line.text.trim());
   const unvoiced = lines.filter((line) => !line.voiced);
-  if (review.film?.voice && unvoiced.length)
+  if (review.film) {
+    for (const [i, text] of (await recordingNotes(dir, review.film, 'Record them in the Studio’s Voice view, or import them with oms voice --recording or --clips', 'the Studio’s Voice view fills them with the person’s clone')).entries())
+      review.issues.push({ id: `recording-${i}`, kind: 'export', severity: 'warning', text });
+  }
+  if (review.film?.voice && !review.film.voice.startsWith('recording:') && unvoiced.length)
     review.issues.push({ id: 'unvoiced', kind: 'export', severity: 'warning', text: `Not yet spoken in ${review.film.voice}: ${unvoiced.map((line) => `"${line.text}"`).join(' ')}. oms voice speaks them.` });
   const estimated = review.film ? estimatedScenes(review.film) : [];
   if (estimated.length)

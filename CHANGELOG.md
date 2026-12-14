@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-14 — oms check names the lines still to record
+
+- **What:** On a film in your own voice (`voice="recording:…"`), `oms check` warns of the lines not yet recorded, those reworded since their take and those a clone filled, from the project's takes, where it said they were "not yet spoken" and to run `oms voice`. The agent's `check` names the same three from the takes too, and now tells reworded and filled lines apart.
+- **Why:** A film narrated by its maker should be checked for its missing recordings outside the Studio as well.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/recording.ts`, `apps/cli/worker.ts`
+
 ## 2026-12-14 — A clone deleted at its provider is marked so
 
 - **What:** When a clone fails to speak (Hear, voicing, a fill) and its provider no longer lists it, My voice marks it "No longer at its provider", the error says so, and it can be removed; a film whose fill was that clone asks for another. A clone not yet heard, or a provider whose list cannot be read, is left as it was.

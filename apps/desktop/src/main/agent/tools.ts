@@ -3,6 +3,7 @@
 // Studio's own state, the motions taken from motionhub (which a project never changes),
 // dependencies and git's.
 
+import { recordingNotes } from '../recording';
 import type Anthropic from '@anthropic-ai/sdk';
 import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -758,7 +759,7 @@ async function check(ctx: ToolContext): Promise<ToolOutcome> {
     const missing: string[] = [];
     for (const sound of sounds) await soundFile(ctx.dir, sound.src).catch((error: Error) => missing.push(error.message));
     const heard = sounds.length ? ['Sounds:', ...sounds.map(soundLine)] : [];
-    const said = narrationNotes(stage.film);
+    const said = await narrationNotes(ctx.dir, stage.film);
     const webgl = await ctx.webgl?.();
     if (webgl) said.push(webgl);
     if (missing.length) return text([summary, ...scenes.map(outlineLine), ...heard, ...said, 'But:', ...missing].join('\n'), false);
@@ -802,13 +803,11 @@ function outlineLine(scene: SceneInfo): string {
 }
 
 /** What `check` says of the narration: lines not yet spoken in the film's voice, and speech cut short by what follows. */
-function narrationNotes(film: Pick<FilmInfo, 'voice' | 'scenes'>): string[] {
+async function narrationNotes(dir: string, film: Pick<FilmInfo, 'voice' | 'scenes'>): Promise<string[]> {
   const lines = film.scenes.flatMap((scene) => scene.lines).filter((line) => line.text.trim());
-  const notes: string[] = [];
+  const notes = await recordingNotes(dir, film, 'The person records them in the Voice view', 'voice_lines fills them with their clone, if they have one');
   const unvoiced = lines.filter((line) => !line.voiced);
-  if (film.voice?.startsWith('recording:') && unvoiced.length) {
-    notes.push(`Not yet recorded, or reworded since their take: ${unvoiced.map((line) => `"${line.text}"`).join(' ')}. The person records them in the Voice view; voice_lines fills them with their clone, if they have chosen one.`);
-  } else if (film.voice && unvoiced.length) {
+  if (film.voice && !film.voice.startsWith('recording:') && unvoiced.length) {
     notes.push(`Not yet spoken in ${film.voice}: ${unvoiced.map((line) => `"${line.text}"`).join(' ')}. voice_lines speaks them.`);
   }
   const estimated = estimatedScenes(film);

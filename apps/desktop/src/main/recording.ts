@@ -1097,6 +1097,34 @@ export async function lineTakes(dir: string, film: Pick<FilmInfo, 'scenes'>): Pr
 }
 
 /**
+ * What `check` says of a film in the person's own voice, from its takes and clips: the lines with words not yet
+ * recorded, those reworded since their take, and those a clone filled; `record` says how to record them, `fill` how
+ * to fill them (null where that cannot be done). Nothing for a film in any other voice.
+ */
+export async function recordingNotes(dir: string, film: Pick<FilmInfo, 'scenes' | 'voice'>, record: string, fill: string | null): Promise<string[]> {
+  if (!film.voice?.startsWith('recording:')) return [];
+  const lines = film.scenes.flatMap((scene) => scene.lines).filter((line) => captionWords(line.text).length);
+  const takes = new Map((await lineTakes(dir, film)).map((entry) => [entry.line, entry]));
+  const toRecord: string[] = [];
+  const reworded: string[] = [];
+  const filled: string[] = [];
+  for (const line of lines) {
+    const entry = takes.get(line.id);
+    const chosen = entry?.takes.find((take) => take.hash === entry.chosen);
+    if (chosen?.text === line.text) continue;
+    if (entry?.filled) filled.push(`"${line.text}" (${entry.filled})`);
+    else if (chosen) reworded.push(`"${line.text}"`);
+    else toRecord.push(`"${line.text}"`);
+  }
+  const notes: string[] = [];
+  const then = fill ? `${record}; ${fill}` : record;
+  if (toRecord.length) notes.push(`Not yet recorded: ${toRecord.join(' ')}. ${then}.`);
+  if (reworded.length) notes.push(`Reworded since their take: ${reworded.join(' ')}. ${then}.`);
+  if (filled.length) notes.push(`Filled by a clone, not recorded: ${filled.join(' ')}. A take recorded later replaces each.`);
+  return notes;
+}
+
+/**
  * How the film's takes are cleaned, changed and kept in .oms/voice.json; every line's chosen take cut again from its raw
  * file (a line whose take cannot be is left as it was, and the first such failure thrown once the rest are done).
  */

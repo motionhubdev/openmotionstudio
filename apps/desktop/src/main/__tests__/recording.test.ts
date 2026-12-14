@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FilmInfo } from '../../shared/preview';
 import type { PluginHost } from '../plugins/bridge';
-import { type CleanOptions, alignLines, captionWords, clipTime, discardTake, fillLines, fillerOf, heardFillers, languageOf, lineTakes, measureRoom, planCuts, readCleaning, readFill, readTakes, recordFilmTake, recordTake, restoreCut, setCleaning, silencesFrom, silencesIn, speechSpan, takeAudio, takeExtension, takeSeconds, useTake, voiceClips, voiceRecording, voicedGaps } from '../recording';
+import { type CleanOptions, alignLines, captionWords, clipTime, discardTake, fillLines, fillerOf, heardFillers, languageOf, lineTakes, measureRoom, planCuts, readCleaning, readFill, readTakes, recordingNotes, recordFilmTake, recordTake, restoreCut, setCleaning, silencesFrom, silencesIn, speechSpan, takeAudio, takeExtension, takeSeconds, useTake, voiceClips, voiceRecording, voicedGaps } from '../recording';
 import type { Speech, VoiceSetup, Word } from '../voice';
 
 
@@ -381,6 +381,8 @@ describe('a take of a line', () => {
 
   it('fills only the lines with no take of their words, by the clone, until a take replaces the fill', async () => {
     const take = await takeOf(0.3, 1, 0.3);
+    const notes = (f: Pick<FilmInfo, 'scenes' | 'voice'>) => recordingNotes(dir, f, 'Record them', 'fill them');
+    expect(await notes(film('recording:me'))).toEqual(['Not yet recorded: "潮汐是怎么来的？" "答案在月球。". Record them; fill them.']);
     await recordTake(dir, film('recording:me'), 'a', take, 'audio/wav', ffmpeg, plain);
     const said: string[] = [];
     const speech = async (_setup: VoiceSetup, voice: string, text: string): Promise<Speech> => {
@@ -397,6 +399,12 @@ describe('a take of a line', () => {
     expect(JSON.parse(await readFile(join(dir, '.oms', 'voice.json'), 'utf8')).fill).toBe('minimax:omsabc12345');
     expect(await readFill(dir)).toBe('minimax:omsabc12345');
     expect((await lineTakes(dir, film('recording:me'))).find((l) => l.line === 'b')).toMatchObject({ filled: 'minimax:omsabc12345', takes: [] });
+    expect(await notes(film('recording:me'))).toEqual(['Filled by a clone, not recorded: "答案在月球。" (minimax:omsabc12345). A take recorded later replaces each.']);
+    // A line reworded since its take is named, and a film in a provider's voice has no such notes.
+    const reworded = film('recording:me');
+    reworded.scenes[0]!.lines[0]!.text = '潮汐从哪里来？';
+    expect((await notes(reworded))[0]).toBe('Reworded since their take: "潮汐从哪里来？". Record them; fill them.');
+    expect(await notes(film('minimax:x'))).toEqual([]);
 
     // The same fill again is kept, not spoken twice.
     expect(await fillLines(dir, film('recording:me'), ['b'], 'minimax:omsabc12345', setupFor, ffmpeg, () => {}, speech)).toMatchObject({ spoken: 0, kept: 1, recorded: 0 });
