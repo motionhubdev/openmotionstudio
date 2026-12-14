@@ -58,7 +58,7 @@ import { studioScripts } from './film/preview';
 import ffmpegStatic from 'ffmpeg-static';
 import { filePeaks, soundPeaks } from './film/mix';
 import { voiceFilm } from './narration';
-import { type CleanOptions, IMPORT_TYPES, discardTake, lineTakes, measureRoom, readCleaning, recordFilmTake, recordTake, restoreCut, setCleaning, takeAudio, takeFile, transcribed, useTake, voiceClips, voiceRecording } from './recording';
+import { type CleanOptions, IMPORT_TYPES, discardTake, lineTakes, measureRoom, readCleaning, recordFilmTake, recordTake, restoreCut, setCleaning, takeAudio, takeFile, transcribed, takeSeconds, useTake, voiceClips, voiceRecording } from './recording';
 import { type VoiceSetup, speak, voicesOf } from './voice';
 import { agentPlugin, agentPlugins, mcpPlugin, pluginMark, transcribers, voicePlugins } from './plugins/registry';
 import { pluginInstalls } from './plugins/installs';
@@ -652,8 +652,20 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     return {
       cleaning,
       ...(preferences.microphone?.floor !== undefined ? { floor: preferences.microphone.floor } : {}),
-      hear: hearing ? async (file, language) => (await transcribed(file, await hearing.setup(), ffmpegPath(), TRANSCRIPTS(), language)).heard : null,
+      hear: hearing
+        ? async (file, language) => {
+            const setup = await hearing.setup();
+            const { heard, cached } = await transcribed(file, setup, ffmpegPath(), TRANSCRIPTS(), language);
+            if (!cached) await logTranscription(dir, setup.kind, file);
+            return heard;
+          }
+        : null,
     };
+  }
+
+  /** A take a provider transcribed, in the project's usage log: what it may charge for. */
+  async function logTranscription(dir: string, transcriber: string, file: string): Promise<void> {
+    await recordUsage(dir, { at: new Date().toISOString(), transcriber, seconds: Math.round((await takeSeconds(ffmpegPath(), file)) * 100) / 100 });
   }
 
   /** The person's first voice provider with a key that transcribes, or null. */
@@ -683,7 +695,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     const controller = new AbortController();
     working = controller;
     try {
-      const done = await work(state.project.path, await latestFilm(state, doing), await cleanOptions(state.project.path));
+      const film = await latestFilm(state, doing);
+      const done = await work(state.project.path, film, await cleanOptions(state.project.path));
+      // The person's recording is one of My voice from its first take.
+      if (film.voice?.startsWith('recording:')) await providers().keepRecording(film.voice);
       if (open === state && state.watcher) await state.watcher.rebuild();
       return done;
     } finally {
@@ -1049,6 +1064,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         return taken;
       },
       voiceKinds: async () => (await providers().voices()).map((v) => v.kind),
+      myVoices: () => providers().myVoices(),
       voiceChoices: async (kind) => voicesOf(await providers().voiceSetup(kind)),
       voiceFilm: () => voiceOpenFilm(state),
       ffmpeg: ffmpegPath,
@@ -1683,6 +1699,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     });
     handle(CHANNELS.saveVoice, (_event, input: unknown) => providers().saveVoice(input));
     handle(CHANNELS.removeVoice, (_event, kind: unknown) => providers().removeVoice(kind));
+    handle(CHANNELS.myVoices, () => providers().myVoices());
+    handle(CHANNELS.saveMyVoice, (_event, input: unknown) => providers().saveMyVoice(input));
+    handle(CHANNELS.removeMyVoice, (_event, voice: unknown) => providers().removeMyVoice(voice));
     handle(CHANNELS.voiceChoices, async (_event, input: unknown) => {
       const draft = input as { kind?: unknown } | null;
       return voicesOf(await providers().voiceSetup(draft?.kind, input));
@@ -1722,8 +1741,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         filters: [{ name: 'Audio', extensions: Object.keys(IMPORT_TYPES).map((ext) => ext.slice(1)) }],
       });
       if (!file) return null;
-      return takeWork('importing a recording', async (dir, film, options) =>
-        voiceRecording(dir, film, file, await hearing.setup(), ffmpegPath(), TRANSCRIPTS(), options));
+      return takeWork('importing a recording', async (dir, film, options) => {
+        const setup = await hearing.setup();
+        const done = await voiceRecording(dir, film, file, setup, ffmpegPath(), TRANSCRIPTS(), options);
+        if (!done.cached) await logTranscription(dir, setup.kind, file);
+        return done;
+      });
     });
     handle(CHANNELS.importClips, async (event) => {
       const folder = await choosePath(event.sender, { title: (await studioTranslator())('Import a folder of clips, one a line'), properties: ['openDirectory'] });

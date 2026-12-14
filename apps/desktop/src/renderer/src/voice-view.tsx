@@ -8,9 +8,9 @@
 // line's words are the film's own and are never translated.
 
 import { SystemMessage, Translated, usePreferences } from './preferences';
-import { ArrowLeft, AtSign, Check, Circle, FileAudio, FolderOpen, Loader, Mic, MoreHorizontal, Play, Search, Settings, Square, Volume2 } from 'lucide-react';
+import { ArrowLeft, AtSign, Check, Circle, FileAudio, FolderOpen, Loader, Mic, MoreHorizontal, Play, Search, Settings, Square, Star, Volume2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { FilmTakeDone, LineTakes, RecordedFilm, Marked, Microphone, Reference, RoomMeasure, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceSetUp } from '../../shared/api';
+import type { FilmTakeDone, LineTakes, RecordedFilm, Marked, MyVoice, Microphone, Reference, RoomMeasure, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceSetUp } from '../../shared/api';
 import type { FilmInfo } from '../../shared/preview';
 import { onSilence } from './preview';
 import { reason } from './reason';
@@ -20,6 +20,7 @@ import { Prompter } from './prompter';
 import { CleaningCard, FindingsCard, LineTakesPanel, STATE_LABEL, anIssue, clock, lineStateOf, toDo } from './voice-takes';
 import { type MicrophoneDevice, type Taken, meterFill, microphoneTrouble, microphones, openMicrophone, recordFor, useRecorder } from './recorder';
 import { ServiceMark } from './provider-logo';
+import { StarVoice, providerOf } from './my-voice';
 import { pluginText, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
 
 /** What a voice says when heard: the film's own first line, cut short, else a sentence in its language. */
@@ -51,10 +52,15 @@ function VoicePicker({
   current,
   sample,
   canGenerate,
+  mine,
+  onMine,
   onUse,
   onSetUp,
 }: {
   providers: VoiceSetUp[];
+  /** My voice, offered first and starred into. */
+  mine: MyVoice[];
+  onMine(next: MyVoice[]): void;
   /** The voice plugins, for their names. */
   plugins: Marked<VoiceManifest>[];
   /** The film's voice as it writes it, `provider:voice`, if it has one. */
@@ -109,22 +115,44 @@ function VoicePicker({
       setHearing(null);
     }
   }
-  async function use() {
+  function use() {
     if (!chosen) return;
     setError(null);
-    try {
-      // Remembered as the provider's chosen voice, as Settings remembers one, then given to the film by the agent.
-      await window.studio.saveVoice({ ...input, voiceId: chosen });
-      onUse(`${kind}:${chosen}`);
-    } catch (e) {
-      setError(reason(e));
-    }
+    onUse(`${kind}:${chosen}`);
   }
 
   const isCurrent = (id: string) => kind === currentKind && id === currentId;
+  // My voice's voices of the providers set up, offered first: a clone, or a voice starred, with its note.
+  const kept = mine.flatMap((m) => {
+    const of = providerOf(m.voice);
+    return of && !m.clone?.gone && providers.some((p) => p.kind === of.kind) ? [{ ...m, ...of }] : [];
+  });
   return (
     <section className="voice-card voice-picker" aria-label={tr("Choose a voice")}>
       <span className="eyebrow">{tr("Choose a voice")}</span>
+      {kept.length > 0 && (
+        <ul className="voice-choices voice-mine" role="listbox" aria-label={tr("My voice")}>
+          {kept.map((m) => (
+            <li key={m.voice} role="option" aria-selected={kind === m.kind && chosen === m.id} className={kind === m.kind && chosen === m.id ? 'chosen' : undefined}>
+              <button
+                type="button"
+                className="voice-choice"
+                onClick={() => {
+                  setKind(m.kind);
+                  setChosen(m.id);
+                }}
+              >
+                <strong>
+                  <Star size={12} fill="currentColor" /> {m.note || m.id}
+                  {m.source === 'clone' && <span className="voice-tag clone">{tr("Clone")}</span>}
+                </strong>
+                <span className="mono">{m.voice}</span>
+              </button>
+              {kind === m.kind && isCurrent(m.id) && <span className="motion-state used">{tr("In use")}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
       {providers.length > 1 && (
         <div className="voice-kinds" role="group" aria-label={tr("Voice provider")}>
           {providers.map((p) => (
@@ -166,6 +194,7 @@ function VoicePicker({
                 <span className="mono">{c.language ? `${c.language} · ${c.id}` : c.id}</span>
               </button>
               {isCurrent(c.id) && <span className="motion-state used">{tr("In use")}</span>}
+              <StarVoice voice={`${kind}:${c.id}`} mine={mine} onMine={onMine} onError={setError} />
               <button
                 type="button"
                 className="icon-button"
@@ -193,7 +222,7 @@ function VoicePicker({
           className="button primary"
           disabled={!chosen || isCurrent(chosen) || !canGenerate}
           data-tip={canGenerate ? tr("The agent changes the film’s voice and speaks its lines again") : tr("Waits until the agent is ready")}
-          onClick={() => void use()}
+          onClick={use}
         >
           <Mic size={14} />
           {tr("Use this voice")}
@@ -249,6 +278,7 @@ export function VoiceView({
 }) {
   const { t: tr, chinese, preferences, save } = usePreferences();
   const [voices, setVoices] = useState<VoiceSetUp[] | null>(null);
+  const [mine, setMine] = useState<MyVoice[]>([]);
   const [plugins, setPlugins] = useState<Marked<VoiceManifest>[]>([]);
   const [progress, setProgress] = useState<{ done: number; of: number } | null>(null);
   const [voiced, setVoiced] = useState<VoicedFilm | null>(null);
@@ -282,11 +312,12 @@ export function VoiceView({
   useEffect(() => {
     let live = true;
     const read = () =>
-      Promise.all([window.studio.voices(), window.studio.voicePlugins()]).then(
-        ([found, known]) => {
+      Promise.all([window.studio.voices(), window.studio.voicePlugins(), window.studio.myVoices()]).then(
+        ([found, known, kept]) => {
           if (!live) return;
           setPlugins(known);
           setVoices(found);
+          setMine(kept);
         },
         (e) => live && setError(reason(e)),
       );
@@ -355,8 +386,11 @@ export function VoiceView({
   const kind = film.voice?.split(':')[0] as VoiceKind | undefined;
   const provider = plugins.find((p) => p.id === kind);
   const ready = voices?.some((v) => v.kind === kind);
-  const selected = voices?.find((v) => v.hasKey && v.voiceId);
-  const selectedVoice = selected ? `${selected.kind}:${selected.voiceId}` : undefined;
+  // The default of My voice, what a film with none is offered: a provider's voice once that provider is set up.
+  const preferred = mine.find((m) => m.default && !m.clone?.gone);
+  const preferredOf = preferred && providerOf(preferred.voice);
+  const selectedVoice = preferredOf && voices?.some((v) => v.hasKey && v.kind === preferredOf.kind) ? preferred!.voice : undefined;
+  const ownFirst = !!preferred && !preferredOf;
 
   async function voice() {
     setError(null);
@@ -415,18 +449,21 @@ export function VoiceView({
       return (
         <>
           <p className="note">
-            {selected
-              ? tr("Your selected voice is {0}:{1}. The agent will apply it to this film and generate the narration.", {0: selected.kind, 1: selected.voiceId})
-              : tr("No narration voice is selected for this film. Choose one in Voice settings, or let the agent choose a voice that suits the script.")}
+            {ownFirst
+              ? tr("Your default voice is your own: record the lines here once the agent sets it as the film’s voice.")
+              : selectedVoice
+              ? tr("Your default voice is {0}. The agent will apply it to this film and generate the narration.", {0: selectedVoice})
+              : tr("No narration voice is selected for this film. Star one in My voice, or let the agent choose a voice that suits the script.")}
             {' '}
             {tr("Generating speech may use your provider’s paid allowance.")}
           </p>
           {!canGenerate && <p className="note">{tr("The agent must be connected and idle to generate narration.")}</p>}
           <div className="voice-actions">
-            <button type="button" className="button primary" onClick={() => onGenerate(selectedVoice)} disabled={!canGenerate}>
+            {ownFirst && ownVoice}
+            <button type="button" className={ownFirst ? 'button' : 'button primary'} onClick={() => onGenerate(selectedVoice)} disabled={!canGenerate}>
               <Mic size={14} /> {tr("Generate with agent")}
             </button>
-            {ownVoice}
+            {!ownFirst && ownVoice}
           </div>
         </>
       );
@@ -466,6 +503,8 @@ export function VoiceView({
       current={film.voice ?? undefined}
       sample={sampleText(lines, film.voice?.split(':')[1])}
       canGenerate={canGenerate}
+      mine={mine}
+      onMine={setMine}
       onUse={onGenerate}
       onSetUp={onSetUp}
     />
@@ -812,7 +851,7 @@ function ImportCard({ firstLine, busy, onDone, onError }: {
  * The microphone a film in the person's own voice is recorded from: which one (the system's default unless chosen; the
  * names show once the Studio may use one), its level live, and the room measured for denoising.
  */
-function MicrophoneCard({ microphone, busy, onChange, onError }: {
+export function MicrophoneCard({ microphone, busy, onChange, onError }: {
   microphone: Microphone | undefined;
   /** A take is being recorded: the card waits. */
   busy: boolean;

@@ -25,6 +25,7 @@ import type {
   McpChoice,
   McpServerView,
   McpToolView,
+  MyVoice,
   ProviderInput,
   ProviderTest,
   Providers,
@@ -36,6 +37,8 @@ import type {
   WorkspaceSettings,
 } from '../../shared/api';
 import { reason } from './reason';
+import { MyVoiceList, StarVoice } from './my-voice';
+import { MicrophoneCard } from './voice-view';
 import { ServiceMark } from './provider-logo';
 import { Toast } from './toast';
 import { pluginText, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
@@ -53,10 +56,15 @@ function VoicePane({
   plugin,
   view,
   onVoices,
+  mine,
+  onMine,
 }: {
   plugin: Marked<VoiceManifest>;
   view: VoiceView | undefined;
   onVoices(voices: VoiceView[]): void;
+  /** My voice, to star a voice of this provider's into. */
+  mine: MyVoice[];
+  onMine(next: MyVoice[]): void;
   onClose(): void;
 }) {
   const { t: tr, chinese } = usePreferences();
@@ -64,7 +72,7 @@ function VoicePane({
   const kind = plugin.id;
   const [draft, setDraft] = useState<Required<Pick<VoiceInput, 'kind' | 'settings'>> & { key: string }>({ kind, settings: startSettings(plugin, view), key: '' });
   const [choices, setChoices] = useState<VoiceChoice[] | null>(null);
-  const [voice, setVoice] = useState(view?.voiceId ?? '');
+  const [voice, setVoice] = useState('');
   const [sample, setSample] = useState<string | null>(null);
   const [busy, setBusy] = useState<'saving' | 'listing' | 'speaking' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -182,9 +190,10 @@ function VoicePane({
             {busy === 'speaking' ? <Loader size={14} className="spin" /> : <Volume2 size={14} />}
             {tr("Hear it")}
           </button>
+          {view && <StarVoice voice={`${kind}:${voice.trim()}`} mine={mine} onMine={onMine} onError={setError} />}
           {sample && <audio src={sample} controls autoPlay />}
           <p className="hint">
-            {tr("Save this voice, then generate the film’s narration from Voice in the top bar.")}
+            {view ? tr("Star a voice to keep it in My voice: the Voice view and the agent offer it first.") : tr("Save the provider, then star a voice to keep it in My voice.")}
           </p>
         </div>
       )}
@@ -215,7 +224,7 @@ function VoicePane({
           data-action="save"
           disabled={busy !== null}
           onClick={() =>
-            void act('saving', () => window.studio.saveVoice({ ...draft, voiceId: voice.trim() })).then((next) => {
+            void act('saving', () => window.studio.saveVoice(draft)).then((next) => {
               if (!next) return;
               setDraft(d => ({ ...d, key: '' }));
               setVoiceDirty(false);
@@ -1625,7 +1634,7 @@ export function Settings({
   onClose(): void;
 }) {
   const { agent, provider, voice, workspace, maker } = target;
-  const { t, t: tr, chinese } = usePreferences();
+  const { t, t: tr, chinese, preferences, save: savePreferences } = usePreferences();
   const page = useRef<HTMLDivElement>(null);
   const dirty = useRef(false);
   function setDirty(value: boolean) {
@@ -1680,6 +1689,7 @@ export function Settings({
   const [shown, setShown] = useState<OutsideKind | null>(agent ?? null);
   /** The voice providers set up, and which one is open in the right pane, if any. */
   const [voices, setVoices] = useState<VoiceView[] | null>(null);
+  const [mine, setMine] = useState<MyVoice[] | null>(null);
   const [voicePlugins, setVoicePlugins] = useState<Marked<VoiceManifest>[]>([]);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [agentError, setAgentError] = useState('');
@@ -1713,11 +1723,12 @@ export function Settings({
       (found) => live && setAgents(found),
       (e) => live && setAgentError(reason(e)),
     );
-    Promise.all([window.studio.voices(), window.studio.voicePlugins()]).then(
-      ([found, plugins]) => {
+    Promise.all([window.studio.voices(), window.studio.voicePlugins(), window.studio.myVoices()]).then(
+      ([found, plugins, kept]) => {
         if (!live) return;
         setVoices(found);
         setVoicePlugins(plugins);
+        setMine(kept);
       },
       (e) => live && setVoiceError(reason(e)),
     );
@@ -2049,6 +2060,9 @@ export function Settings({
           {section === 'voices' && <>
           <h2><Translated text="Voice Services" /></h2>
           <p className="note"><Translated text="Speaks a film’s lines, with each word’s time for its captions." /></p>
+          <MyVoiceList mine={mine} voices={voices ?? []} names={Object.fromEntries(voicePlugins.map((p) => [p.id, p.name]))} onMine={setMine} />
+          <MicrophoneCard microphone={preferences.microphone} busy={false} onChange={(microphone) => void savePreferences({ microphone })} onError={setVoiceError} />
+          <h3 className="voice-providers-head">{tr("Providers")}</h3>
           <ul>
             {voicePlugins.map((plugin) => {
               const kind = plugin.id;
@@ -2096,7 +2110,7 @@ export function Settings({
         </nav>
         {voiceShown ? (
           voices && shownVoice ? (
-            <VoicePane key={`${voiceShown}-${reload}`} plugin={shownVoice} view={voices.find((v) => v.kind === voiceShown)} onVoices={next => { setVoices(next); markSaved(); }} onClose={onClose} />
+            <VoicePane key={`${voiceShown}-${reload}`} plugin={shownVoice} view={voices.find((v) => v.kind === voiceShown)} onVoices={next => { setVoices(next); markSaved(); }} mine={mine ?? []} onMine={setMine} onClose={onClose} />
           ) : (
             <div className="provider-form agent-pane">
               <div className="panel-head">

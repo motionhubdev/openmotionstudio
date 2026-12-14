@@ -372,6 +372,15 @@ take is. `oms voice --recording | --clips` take the project's `.oms/voice.json`,
 
 ### M2: My voice and cloning (slices 3 and 4)
 
+#6 and #7 are built: `myVoices` in `settings.json` (`MyVoice`, the move from `voiceId` in `movedVoiceIds`, applied on
+every read and kept by the next write), `myVoices`, `saveMyVoice`, `removeMyVoice` (a clone is forgotten, not removed),
+`keepRecording` (a recording joins from its first take, the default when none is); `list_voices` lists My voice first
+with its notes; My voice and the Microphone card in Settings' Voice Services (`my-voice.tsx`); stars in a provider's
+page and in the Voice view's picker, which lists My voice first; a film with no voice is offered My voice's default
+(Use my own voice first when it is the recording). `saveMicrophone` was not needed: the preferences keep the
+microphone (M1). A take a provider transcribes is a line of `usage.jsonl` (`{at, transcriber, seconds}`), shown with
+the project's totals.
+
 | # | Pull request | Track | Days | Depends on | Done when |
 | --- | --- | --- | --- | --- | --- |
 | 6 | **My voice on disk**: `myVoices` and `microphone` in `settings.json`, each provider's `voiceId` moved into it on first read; `myVoices`, `saveMyVoice`, `removeMyVoice`, `saveMicrophone`; `list_voices` lists them first | audio | 2 | — | an older `settings.json` read and rewritten with nothing lost; changelog's Upgrade says what an older Studio no longer sees |

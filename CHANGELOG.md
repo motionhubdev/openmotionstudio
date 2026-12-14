@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-14 — My voice keeps the voices you use, and the agent offers them first
+
+- **What:** Settings' Voice Services opens with My voice: your recording (kept from its first take), the AI voices you star from a provider's page or the Voice view's picker, each with a note ("product") and Hear, one the default a film with no voice is offered, and the Microphone card. The agent's `list_voices` lists My voice first with its notes. A take a provider transcribes is now counted in the project's usage.
+- **Why:** A person who narrates with a few voices of their own should not search a provider's hundreds each time, and the agent should know which "my product voice" is.
+- **Breaking:** `settings.json` no longer keeps a chosen voice beside each provider (`voices.<provider>.voiceId`); it is moved into `myVoices` (the first, in the plugins' order, the default). A Studio of an earlier version no longer sees each provider's chosen voice.
+- **Upgrade:** Nothing: the voices are moved when the Studio first reads the file, and written so at its next save.
+- **Refs:** [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/providers.ts`, `apps/desktop/src/renderer/src/my-voice.tsx`
+
 ## 2026-12-14 — A recording or clips made elsewhere are imported as takes and cleaned
 
 - **What:** Made elsewhere in the Voice view imports a recording of the film's lines read in turn (transcribed by the person's first voice provider that transcribes, matched to the lines, kept whole in `.oms/takes/`) or a folder of clips one a line, each named by its line's id. Each line becomes a take, cleaned as a recorded one is and opened, put back or replaced in the same way. A line not heard in the recording, or with no clip, keeps what it had and is listed, where before one such line stopped the whole import. `oms voice --recording | --clips` take the same path, the project's cleaning with `--no-pauses`, `--no-fillers` and `--denoise` over it, and report what the cleaning cut.

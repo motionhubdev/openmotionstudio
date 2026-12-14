@@ -76,8 +76,9 @@ A voice says each line; its words time the captions.
   - OpenAI (`/audio/speech`, its words from one `/audio/transcriptions` call with word timestamps): a key many already
     have.
   - Each with its model, its voices listed to search, and a sentence to hear in one.
-  - Save keeps the person's selected `voiceId` with the provider and closes Models. Opened from Voice, it returns
-    to that dialog; Generate with agent applies the saved voice to the film before synthesizing its lines.
+  - Save keeps the provider's settings and key; a voice listed is starred into My voice
+    ([your own voice](your-own-voice.md)). Opened from Voice, it returns to that dialog; Generate with agent applies My
+    voice's default to the film before synthesizing its lines.
 - **Synthesis** is asked for, never automatic, since it may cost money: Voice the film in the stage bar and the agent's
   `voice_lines` tool. Each line is synthesized once per text, voice, speed and provider, into the project's `voice/`
   (the clip and its words), which git keeps with the film; only changed lines are spoken again.

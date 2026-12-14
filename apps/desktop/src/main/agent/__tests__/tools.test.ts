@@ -25,6 +25,7 @@ beforeEach(async () => {
     searchMedia: vi.fn(),
     useMedia: vi.fn(),
     voiceKinds: vi.fn(),
+    myVoices: vi.fn().mockResolvedValue([]),
     voiceChoices: vi.fn(),
     voiceFilm: vi.fn(),
     verifyFilm: vi.fn(),
@@ -234,6 +235,31 @@ describe('voices', () => {
     const outcome = await runTool('list_voices', { language: 'zh' }, ctx);
     expect(outcome.text.split('\n')).toEqual(['azure: 1 voice', '- azure:zh-CN-XiaoxiaoNeural (晓晓 · Female, zh-CN)', 'openai: 1 voice', '- openai:nova (Nova)']);
     expect((await runTool('list_voices', { provider: 'minimax' }, ctx)).ok).toBe(false);
+  });
+
+  it('lists My voice first, with whose each is, its note and the default, a clone gone left out', async () => {
+    ctx.voiceKinds = vi.fn().mockResolvedValue(['openai']);
+    ctx.voiceChoices = vi.fn().mockResolvedValue([{ id: 'nova', name: 'Nova' }]);
+    const clone = { provider: 'minimax' as const, voiceId: 'oms-k3v9q2m8', owner: null, sample: 'abc', consent: { text: 'x', at: '2026-12-20T10:00:00Z' } };
+    ctx.myVoices = vi.fn().mockResolvedValue([
+      { voice: 'recording:me', source: 'recording', default: true },
+      { voice: 'minimax:oms-k3v9q2m8', source: 'clone', clone },
+      { voice: 'minimax:oms-gone0000', source: 'clone', clone: { ...clone, voiceId: 'oms-gone0000', gone: true } },
+      { voice: 'openai:nova', source: 'ai', note: 'product' },
+    ]);
+    const lines = (await runTool('list_voices', {}, ctx)).text.split('\n');
+    expect(lines.slice(1, 5)).toEqual([
+      '- recording:me (yours: recording, default): the person records each line in the Voice view',
+      '- minimax:oms-k3v9q2m8 (yours: clone)',
+      '- openai:nova (yours: starred, "product")',
+      '',
+    ]);
+    expect(lines.slice(5)).toEqual(['openai: 1 voice', '- openai:nova (Nova)']);
+    // With no provider set up, My voice is still listed, with what to set up.
+    ctx.voiceKinds = vi.fn().mockResolvedValue([]);
+    const none = await runTool('list_voices', {}, ctx);
+    expect(none.ok).toBe(true);
+    expect(none.text).toMatch(/recording:me[\s\S]*Models, under Voices/);
   });
 
   it('asks for a provider to be set up before any voice is listed', async () => {

@@ -1192,7 +1192,7 @@ export function Assistant({
         {usage && usage.turns > 0 && allTokens(usage) > 0 && (
           <span
             className="usage-total"
-            title={tr("This project, {0} {1}: {2}{3}", {0: usage.turns, 1: usage.turns === 1 ? 'turn' : 'turns', 2: tokenParts(usage, tr), 3: usage.voicedCharacters ? tr(". Voiced {0} characters, {1} s of speech", {0: usage.voicedCharacters, 1: usage.voicedSeconds.toFixed(1)}) : ''})}
+            title={tr("This project, {0} {1}: {2}{3}", {0: usage.turns, 1: usage.turns === 1 ? 'turn' : 'turns', 2: tokenParts(usage, tr), 3: `${usage.voicedCharacters ? tr(". Voiced {0} characters, {1} s of speech", {0: usage.voicedCharacters, 1: usage.voicedSeconds.toFixed(1)}) : ''}${usage.transcribedSeconds ? tr(". Transcribed {0} s of takes", {0: usage.transcribedSeconds.toFixed(1)}) : ''}`})}
           >
             {tokenCount(allTokens(usage))} {tr("tokens")}
           </span>

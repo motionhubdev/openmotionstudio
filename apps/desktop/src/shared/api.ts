@@ -158,8 +158,6 @@ export interface PluginListing {
 /** A voice provider as Models shows it: what is set, never its key, only whether one is. */
 export interface VoiceView {
   kind: VoiceKind;
-  /** The voice explicitly selected by the person, used when giving a film its first voice. */
-  voiceId?: string;
   hasKey: boolean;
   /** Its plugin's settings as the person gave them (Azure's region, MiniMax's site), by the plugin's names. */
   settings: Record<string, string>;
@@ -168,13 +166,47 @@ export interface VoiceView {
 /** A voice provider as the form gives it; a key, when given, replaces the stored one. */
 export interface VoiceInput {
   kind: VoiceKind;
-  voiceId?: string;
   key?: string;
   settings?: Record<string, string>;
 }
 
 /** What the person lets a tool of an MCP server do: run without asking, ask each time, or not be offered at all. */
 export type McpChoice = 'allow' | 'ask' | 'off';
+
+/**
+ * A voice the person keeps in My voice (settings.json's `myVoices`): their recording, a clone of a voice made at their
+ * provider, or an AI voice they starred; its note, and whether a film with no voice starts with it.
+ */
+export interface MyVoice {
+  /** As a film writes it: `recording:<name>` or `<provider>:<voice id>`. */
+  voice: string;
+  source: 'recording' | 'clone' | 'ai';
+  note?: string;
+  default?: boolean;
+  clone?: CloneRecord;
+}
+
+/** What the Studio keeps of a clone it made: where, from which sample, whose voice, the consent given and its expiry. */
+export interface CloneRecord {
+  provider: VoiceKind;
+  voiceId: string;
+  /** The person whose voice it is, when not the person's own. */
+  owner: string | null;
+  /** The sample's hash, in userData/my-voice/. */
+  sample: string;
+  consent: { text: string; at: string };
+  /** When the provider drops it unless it speaks first (MiniMax), as ISO time. */
+  expires?: string;
+  /** The provider no longer holds it: it was deleted there or expired. */
+  gone?: boolean;
+}
+
+/** A voice to keep in My voice, or a change to one: its note and whether it is the default. */
+export interface MyVoiceInput {
+  voice: string;
+  note?: string;
+  default?: boolean;
+}
 
 /** What a local MCP server is started through: Node's npx or uv's uvx, as the person installed it (ADR 0033). */
 export type McpRuntime = 'npx' | 'uvx';
@@ -701,6 +733,8 @@ export interface UsageTotals extends Tokens {
   /** What voicing the film spoke (ADR 0012): the characters a provider bills, and the speech they made, in seconds. */
   voicedCharacters: number;
   voicedSeconds: number;
+  /** Seconds of takes a provider transcribed (each take once: a transcript is kept). */
+  transcribedSeconds: number;
 }
 
 /** Where the latest turn's rows begin: after the person's last message that started a turn, steered words aside. */
@@ -1346,6 +1380,12 @@ export interface StudioApi {
   /** Sets a voice provider up or changes it; a key, when given, replaces the stored one. */
   saveVoice(input: VoiceInput): Promise<VoiceView[]>;
   removeVoice(kind: VoiceKind): Promise<VoiceView[]>;
+  /** My voice: the voices the person keeps (settings.json's `myVoices`). */
+  myVoices(): Promise<MyVoice[]>;
+  /** Keeps a recording or an AI voice in My voice, or changes the note or the default of one kept. */
+  saveMyVoice(input: MyVoiceInput): Promise<MyVoice[]>;
+  /** Takes a recording or an AI voice (or a clone its provider no longer holds) out of My voice. */
+  removeMyVoice(voice: string): Promise<MyVoice[]>;
   /** The voices a provider offers: the one the form describes (its key typed, or the stored one). */
   voiceChoices(input: VoiceInput): Promise<VoiceChoice[]>;
   /** A sentence spoken in `voice` through the provider the form describes, as an MP3 data URL to hear. */
@@ -1501,6 +1541,9 @@ export const CHANNELS = {
   uninstallPlugin: 'plugins:uninstall',
   saveVoice: 'voices:save',
   removeVoice: 'voices:remove',
+  myVoices: 'my-voice:list',
+  saveMyVoice: 'my-voice:save',
+  removeMyVoice: 'my-voice:remove',
   voiceChoices: 'voices:choices',
   sampleVoice: 'voices:sample',
   voiceFilm: 'film:voice',

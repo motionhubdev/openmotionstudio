@@ -253,8 +253,8 @@ page's network (`fetch`, `socket`), through which a test gives recorded answers.
   `voicePlugins()`, one new `StudioApi` method.
 - `cleanVoice` checks the form against the manifest's settings; the form is drawn from them. `VoiceView` and
   `VoiceInput` carry a voice's settings as one object, `settings`.
-- `settings.json`'s `voices` (each voice's settings flat beside its chosen voice) and `keys.json`'s `voice:<id>` keep
-  their shape; a v0.1 file is a test fixture.
+- `settings.json`'s `voices` (each voice's settings flat) and `keys.json`'s `voice:<id>` keep their shape; the voice
+  an older Studio kept beside them (`voiceId`) moves into `myVoices` when read. A v0.1 file is a test fixture.
 
 ### Model services: no plugins since ADR 0031
 

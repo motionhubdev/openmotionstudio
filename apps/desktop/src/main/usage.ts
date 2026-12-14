@@ -1,5 +1,6 @@
 // What each turn of an agent took, on one footing for every agent, and the project's log of it: one JSON line a turn
-// appended to .oms/usage.jsonl (ADR 0009), never rewritten, and one for each voicing of the film (ADR 0012). Each agent counts its tokens its own way; the
+// appended to .oms/usage.jsonl (ADR 0009), never rewritten, one for each voicing of the film (ADR 0012) and one for each
+// take a provider transcribed. Each agent counts its tokens its own way; the
 // readers here put them as the Messages API does, the input apart from what the prompt cache read or wrote.
 
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
@@ -128,16 +129,25 @@ export interface VoicingLine {
   speech: number;
 }
 
+/** One transcription of a take in the log, paid at the provider: who transcribed it and its length in seconds. */
+export interface TranscriptionLine {
+  at: string;
+  transcriber: string;
+  seconds: number;
+}
+
+type LogLine = UsageLine | VoicingLine | TranscriptionLine;
+
 export const usageFile = (dir: string): string => join(dir, STATE_DIR, 'usage.jsonl');
 
-/** Adds a turn, or a voicing, to the project's log. */
-export async function recordUsage(dir: string, line: UsageLine | VoicingLine): Promise<void> {
+/** Adds a turn, a voicing or a transcription to the project's log. */
+export async function recordUsage(dir: string, line: LogLine): Promise<void> {
   await mkdir(join(dir, STATE_DIR), { recursive: true });
   await appendFile(usageFile(dir), `${JSON.stringify(line)}\n`);
 }
 
 /** The project's turns and voicings, from its log; a line that does not read (a write cut short) is left out and said. */
-export async function readUsage(dir: string): Promise<(UsageLine | VoicingLine)[]> {
+export async function readUsage(dir: string): Promise<LogLine[]> {
   let text: string;
   try {
     text = await readFile(usageFile(dir), 'utf8');
@@ -145,11 +155,11 @@ export async function readUsage(dir: string): Promise<(UsageLine | VoicingLine)[
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;
   }
-  const lines: (UsageLine | VoicingLine)[] = [];
+  const lines: LogLine[] = [];
   for (const [n, raw] of text.split('\n').entries()) {
     if (!raw.trim()) continue;
     try {
-      lines.push(JSON.parse(raw) as UsageLine | VoicingLine);
+      lines.push(JSON.parse(raw) as LogLine);
     } catch {
       console.warn(`Line ${n + 1} of ${usageFile(dir)} does not read; it is left out of the totals.`);
     }
@@ -157,13 +167,15 @@ export async function readUsage(dir: string): Promise<(UsageLine | VoicingLine)[
   return lines;
 }
 
-/** The project's turns added up, and its voicings. */
-export function totals(lines: (UsageLine | VoicingLine)[]): UsageTotals {
+/** The project's turns added up, its voicings and its transcriptions. */
+export function totals(lines: LogLine[]): UsageTotals {
   return lines.reduce<UsageTotals>(
     (sum, line) =>
-      'voice' in line
+      'transcriber' in line
+        ? { ...sum, transcribedSeconds: sum.transcribedSeconds + count(line.seconds) }
+        : 'voice' in line
         ? { ...sum, voicedCharacters: sum.voicedCharacters + count(line.characters), voicedSeconds: sum.voicedSeconds + count(line.speech) }
         : { ...sum, ...addTokens(sum, { ...NO_TOKENS, ...line }), turns: sum.turns + 1, seconds: sum.seconds + count(line.seconds) },
-    { ...NO_TOKENS, turns: 0, seconds: 0, voicedCharacters: 0, voicedSeconds: 0 },
+    { ...NO_TOKENS, turns: 0, seconds: 0, voicedCharacters: 0, voicedSeconds: 0, transcribedSeconds: 0 },
   );
 }

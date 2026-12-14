@@ -428,6 +428,10 @@ window, a window hidden, minimised or closed; going to another application does 
   opened shows large; one the video does not use can be renamed there (its extension kept beside the field) or moved
   to the system's trash, and one it uses says why it cannot be. The list is read again when the window comes back
   into focus or the film is rebuilt; there is no refresh button.
+- **Voice Services** opens with **My voice**: a row a voice the person keeps, its source as a tag (Recording green,
+  Clone cobalt, AI voice grey), the voice in mono with its provider, a note field, Hear, Make default (or the Default
+  mark) and Remove; then the Microphone card as in the Voice view, then the providers' list. A voice is starred into
+  My voice from a provider's page or the Voice view's picker, which lists My voice above the provider's voices.
 - **Local Agents, Model Providers, Voice Services** (Settings): each a list, then a page for one. The list is one sheet
   of rows, each with its mark, its name, what it runs on or why it cannot, a dot (green ready, `--bad` not signed in,
   too old or needing a model, hollow not installed or not set up) and a chevron; nothing in it is selected, a row only
