@@ -18,6 +18,9 @@ import { buildDir } from './film';
 import { srt } from './captions';
 import { MIX_FORMAT, loudnessFinish, mixFinish, mixSounds, soundInputs } from './mix';
 import { spokenSound } from '../../shared/sound';
+import type { SpokenLine } from '../../shared/preview';
+import { voicePlugin } from '../plugins/registry';
+import { randomUUID } from 'node:crypto';
 import { availableParallelism, freemem } from 'node:os';
 
 const VIDEO = [
@@ -231,6 +234,30 @@ const run = (ffmpeg: string, args: string[]) =>
 export const renderStages = (cores = availableParallelism(), free = freemem()): number =>
   Math.max(1, Math.min(cores, Math.floor(free / 1.5e9), 8));
 
+/**
+ * The voice services whose speech a film's narration holds, by name: a clip spoken by a provider's voice, or filled by
+ * a clone; none when every line is the person's own recording (ADR 0054).
+ */
+export async function aiSpeechIn(dir: string, narration: SpokenLine[]): Promise<string[]> {
+  const kinds = new Set<string>();
+  for (const { src } of narration) {
+    const clip = JSON.parse(await readFile(join(dir, src.replace(/\.mp3$/, '.json')), 'utf8')) as { voice?: string; by?: string };
+    const voice = clip.by ?? clip.voice ?? '';
+    if (!voice.startsWith('recording:')) kinds.add(voice.split(':')[0] ?? '');
+  }
+  return [...kinds].map((kind) => voicePlugin(kind)?.name ?? (kind || 'an AI voice')).sort();
+}
+
+/**
+ * The AI-content label an export holding synthesized speech carries in its metadata (ADR 0054): a comment naming the
+ * services, and the implicit label of China's GB 45438-2025 as one field named AIGC. Nothing for a film with none.
+ */
+export function aiLabel(services: string[], id: string = randomUUID()): string[] {
+  if (!services.length) return [];
+  const aigc = { Label: '1', ContentProducer: 'OpenMotionStudio', ProduceID: id, ReservedCode1: '', ContentPropagator: '', PropagateID: '', ReservedCode2: '' };
+  return ['-metadata', `comment=Contains AI-synthesized speech (${services.join(', ')}), made with OpenMotionStudio`, '-metadata', `AIGC=${JSON.stringify(aigc)}`];
+}
+
 export async function exportFrames(
   dir: string,
   version: number,
@@ -294,6 +321,7 @@ export async function exportFrames(
     // show them twice where a player turns it on. Its SubRip file is still written beside it.
     const track = subtitles && !film.captions;
     const subtitleInput = 1 + (mix ? 1 : 0);
+    const label = aiLabel(await aiSpeechIn(dir, film.narration));
     await run(ffmpeg, [
       '-i',
       picture,
@@ -305,8 +333,12 @@ export async function exportFrames(
       'copy',
       ...(mix ? ['-filter_complex', `[1:a]${finish}[aout]`, '-map', '[aout]', '-c:a', 'aac', '-b:a', '192k'] : []),
       ...(track ? ['-map', `${subtitleInput}:s`, '-c:s', 'mov_text', '-metadata:s:s:0', 'language=und'] : []),
+      // The picture's own metadata (a source's label among it) is not carried over: the label is written once, here.
+      '-map_metadata',
+      '-1',
+      ...label,
       '-movflags',
-      '+faststart',
+      label.length ? '+faststart+use_metadata_tags' : '+faststart',
       partial,
     ]);
     await rename(partial, file);

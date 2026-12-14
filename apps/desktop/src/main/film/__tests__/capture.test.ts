@@ -204,6 +204,28 @@ describe('an export drawn by several stages', () => {
     expect(frames(join(dir, 'one.mp4'))).toHaveLength(small.seconds * small.fps);
   }, 30_000);
 
+  it('labels an export holding synthesized speech in its metadata, and one wholly recorded not at all', async () => {
+    await mkdir(join(dir, 'voice'), { recursive: true });
+    execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=f=220:r=48000:d=1', '-c:a', 'libmp3lame', join(dir, 'voice', 'a.mp3')]);
+    execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=f=330:r=48000:d=1', '-c:a', 'libmp3lame', join(dir, 'voice', 'b.mp3')]);
+    await writeFile(join(dir, 'voice', 'a.json'), JSON.stringify({ text: 'A', voice: 'recording:me', seconds: 1, words: [] }));
+    await writeFile(join(dir, 'voice', 'b.json'), JSON.stringify({ text: 'B', voice: 'recording:me', by: 'minimax:omsabc12345', seconds: 1, words: [] }));
+    const tags = (file: string) => execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', file, '-f', 'ffmetadata', '-'], { encoding: 'utf8' });
+    for (const [name, narration] of [
+      ['recorded', [{ line: 'a', src: 'voice/a.mp3', at: 0, until: 1 }]],
+      ['filled', [{ line: 'a', src: 'voice/a.mp3', at: 0, until: 1 }, { line: 'b', src: 'voice/b.mp3', at: 1, until: 2 }]],
+    ] as const) {
+      const open = async () => ({ film: { ...small, narration }, png: async (t: number) => png(t), inspect: async () => ({ outside: [], unloaded: [] }), close: vi.fn() });
+      await exportFrames(dir, 1, join(dir, `${name}.mp4`), () => {}, new AbortController().signal, open as never, ffmpeg, { output: dir });
+    }
+    expect(tags(join(dir, 'recorded.mp4'))).not.toMatch(/AIGC|AI-synthesized/);
+    const filled = tags(join(dir, 'filled.mp4'));
+    expect(filled).toMatch(/comment=Contains AI-synthesized speech \((MiniMax|minimax)\), made with OpenMotionStudio/);
+    const aigc = JSON.parse(/AIGC=(.*)/.exec(filled)![1]!.replace(/\\(.)/g, '$1'));
+    expect(aigc).toMatchObject({ Label: '1', ContentProducer: 'OpenMotionStudio', ContentPropagator: '' });
+    expect(aigc.ProduceID).toMatch(/^[0-9a-f-]{36}$/);
+  }, 30_000);
+
   it('carries the lines as a subtitle track, but not in a film that draws them as captions; SubRip beside it either way', async () => {
     const said = { ...small, scenes: [{ ...small.scenes[0]!, lines: [{ id: 'l', text: 'Hello.', start: 0.5, end: 2 }] }] } as unknown as FilmInfo;
     const streams = (file: string) => {

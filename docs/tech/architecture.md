@@ -260,7 +260,9 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   driven so, passing its PNG on as it is, and
   export pipes the frames to ffmpeg (shipped with the app) as H.264 High at level 4.1, BT.709, a key frame every two
   seconds, faststart, in segments joined as they are, with the sound mixed in blocks and added after
-  ([ADR 0017](../adr/0017-an-export-is-encoded-in-segments-and-mixed-in-blocks.md)).
+  ([ADR 0017](../adr/0017-an-export-is-encoded-in-segments-and-mixed-in-blocks.md)); a narration a voice service or a
+  clone said is labelled in the file's metadata at the final mux
+  ([ADR 0054](../adr/0054-an-export-with-synthesized-speech-is-labelled-in-its-metadata.md)).
 - **What a frame loads**: a film loads a model, or anything a frame needs, with `@motionhub/runtime`'s
   `useAsset(label, load)`, labelled by its path. The still page gives the runtime an `assets` (`createAssets()`), and
   `seek(t)` resolves only once the frame is committed, its clips are on their frame and `assets.settle(45)` says

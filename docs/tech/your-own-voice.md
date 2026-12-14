@@ -1,6 +1,6 @@
 # Your own voice (technical)
 
-> **Status:** Plan, M1, M2 and fills built · **Updated:** 2026-12-14
+> **Status:** Plan, built but the visible label · **Updated:** 2026-12-14
 
 How the Studio records, cleans, imports, clones and fills a narration in the person's own voice, keeps My voice, and
 labels AI speech in an export: what reaches the disk and where, the IPC surface, the audio pipeline, the plugins'
@@ -259,9 +259,11 @@ metadata is written as proposed, since it costs a viewer nothing, and the visibl
 EU's Code of Practice on marking AI-generated content asks for a machine-readable mark beside a visible one; C2PA
 manifests and audio watermarks are out of this plan.
 
-Show an AI voice label in the export dialog overlays a small mark (a PNG the Studio draws, in a corner) on every
-segment's encode, or adds a two-second closing card; off by default. The Remotion export is not labelled in this plan:
-its dialog says so. An ADR records the label before it lands.
+Built as [ADR 0054](../adr/0054-an-export-with-synthesized-speech-is-labelled-in-its-metadata.md): the metadata above,
+written by `aiSpeechIn` and `aiLabel` in `film/capture.ts` with `-map_metadata -1` so it is the file's only label. Show
+an AI voice label (a corner mark or a closing card) is not built: the bundled ffmpeg draws no text, so it needs an
+image overlaid on every segment's encode, and it waits on 0b. The Remotion export's README says its render carries no
+label.
 
 ## Security and privacy
 

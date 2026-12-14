@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-14 — An export with AI speech says so in its metadata
+
+- **What:** An MP4 whose narration holds speech a voice service said or a clone filled carries an AI-content label in its metadata: a comment naming the services, and China's GB 45438-2025 implicit label as an `AIGC` field. A narration wholly your own recording carries none. `oms render` writes the same. Other metadata the film's media carried no longer reaches the export. The Remotion export's README says a Remotion render carries no label.
+- **Why:** Labelling rules in China and the EU ask for a machine-readable mark on synthetic audio; it costs a viewer nothing.
+- **Breaking:** An export no longer carries metadata from the film's media, and an AI-voiced export now has these two fields.
+- **Upgrade:** Nothing.
+- **Refs:** [ADR 0054](docs/adr/0054-an-export-with-synthesized-speech-is-labelled-in-its-metadata.md), `apps/desktop/src/main/film/capture.ts`
+
 ## 2026-12-14 — Your clone fills the lines you did not record
 
 - **What:** In a film you narrate yourself, the Voice view's Fill card (and Voice the film, and the agent's `voice_lines`) has a clone of your voice say the lines with no take of their words; each is marked Filled, and a take you record later replaces it. A recorded line is never filled over. `.oms/voice.json` keeps the clone that fills; a fill's clip in `voice/` names it as `by`. `check` names the lines not yet recorded or reworded, and the film skill asks before rewording a recorded line.

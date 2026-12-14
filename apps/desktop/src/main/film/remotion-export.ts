@@ -123,6 +123,9 @@ added, taken out or moved in \`SCENES\` and the \`Series\` in \`src/Root.tsx\` t
 What the film loads with \`useAsset\` (a model) holds Remotion's render until it has loaded, so no frame is rendered without it; a
 load that fails or still runs after 60 s stops the render with an error naming it.
 
+An MP4 the Studio exports carries an AI-content label in its metadata when its narration holds speech a voice service or a
+clone said; a video Remotion renders from this project carries none. Where that is so, say it where you publish the video.
+
 Remotion has its own licence: free for individuals and for companies of up to three people, a company licence beyond
 (https://remotion.dev/license).
 `;
