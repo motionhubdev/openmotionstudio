@@ -398,3 +398,110 @@ async function levelled(ffmpeg: string, file: string, voice: string, key: string
   await writeFile(join(voice, `${key}.json`), `${JSON.stringify(clip, null, 2)}\n`);
   return seconds;
 }
+
+// What a take's cleaning cuts as fillers (docs/tech/your-own-voice.md, "The audio pipeline"): sounds made while
+// thinking that the line does not hold. Two ways to find one, measured against takes marked by hand before either is on
+// by default (scripts/measure-fillers.mjs): a word the transcriber heard that is a filler, and a stretch between two
+// heard words that holds voice but no word, since transcribers often leave fillers out of their words.
+
+/** A filler's sound, by language: a word made only of these (or of one of them drawn out) is a filler. */
+const FILLER_SOUNDS: Record<string, RegExp> = {
+  zh: /^[啊呃额嗯唔哦噢诶欸哎呣]{1,3}$/u,
+  en: /^(u+m+|u+h+|e+r+m*|a+h+|h+m+|m{2,}|m+h+m+)$/u,
+};
+
+/** The filler a heard word is, folded to its sound, or null; a language with no list has none. */
+export function fillerOf(word: string, language: string): string | null {
+  const sound = [...word].filter((c) => SPOKEN.test(c)).map(folded).join('');
+  return sound && FILLER_SOUNDS[language]?.test(sound) ? sound : null;
+}
+
+/** A stretch of a take to cut, in seconds into it, and what was heard there (empty for a voiced gap). */
+export interface Cut {
+  start: number;
+  end: number;
+  heard: string;
+}
+
+/**
+ * The fillers heard in a take of `text`: each heard word that is a filler, past as many of the same sound as the line
+ * itself writes (a written 嗯 is the script's, and kept).
+ */
+export function heardFillers(text: string, heard: Word[], language: string): Cut[] {
+  const written = new Map<string, number>();
+  for (const word of captionWords(text)) {
+    const sound = fillerOf(word.text, language);
+    if (sound) written.set(sound, (written.get(sound) ?? 0) + 1);
+  }
+  const cuts: Cut[] = [];
+  for (const word of heard) {
+    const sound = fillerOf(word.text, language);
+    if (!sound) continue;
+    const left = written.get(sound) ?? 0;
+    if (left) written.set(sound, left - 1);
+    else cuts.push({ start: word.start, end: word.end, heard: word.text });
+  }
+  return cuts;
+}
+
+/** A stretch of voice between two heard words longer than this is taken for a filler no word holds. */
+export const VOICED_GAP = 0.25;
+/** How far a voiced stretch's cut keeps from the words and silences on either side. */
+const GAP_MARGIN = 0.03;
+
+/**
+ * The stretches of voice between heard words (the gaps less the silences ffmpeg heard in them) longer than VOICED_GAP,
+ * each cut a little inside the words and silences around it: "嗯……然后" loses its 嗯 and keeps its pause.
+ */
+export function voicedGaps(heard: Word[], silences: { start: number; end: number }[]): Cut[] {
+  const words = [...heard].sort((a, b) => a.start - b.start);
+  const quiet = [...silences].sort((a, b) => a.start - b.start);
+  const cuts: Cut[] = [];
+  for (let i = 1; i < words.length; i++) {
+    const to = words[i]!.start;
+    let from = words[i - 1]!.end;
+    for (const s of [...quiet.filter((q) => q.end > from && q.start < to), { start: to, end: to }]) {
+      const end = Math.min(s.start, to);
+      if (end - from - 2 * GAP_MARGIN > VOICED_GAP) cuts.push({ start: round(from + GAP_MARGIN), end: round(end - GAP_MARGIN), heard: '' });
+      from = Math.max(from, s.end);
+      if (from >= to) break;
+    }
+  }
+  return cuts;
+}
+
+/** Quieter than this for at least SILENT_FOR, a stretch of a take is silence. */
+export const SILENCE_DB = -40;
+const SILENT_FOR = 0.15;
+
+/** Where ffmpeg hears silence in `file` (below SILENCE_DB for SILENT_FOR); a silence still open at its end ends there. */
+export function silencesIn(ffmpeg: string, file: string, seconds: number): Promise<{ start: number; end: number }[]> {
+  return new Promise((done, fail) =>
+    execFile(
+      ffmpeg,
+      ['-hide_banner', '-nostats', '-i', file, '-vn', '-af', `silencedetect=noise=${SILENCE_DB}dB:d=${SILENT_FOR}`, '-f', 'null', '-'],
+      { timeout: 120_000, windowsHide: true },
+      (error, _out, stderr) => {
+        if (error) return fail(new Error(`ffmpeg could not read the take: ${String(stderr).trim().split('\n').pop() || error.message}`));
+        done(silencesFrom(String(stderr), seconds));
+      },
+    ),
+  );
+}
+
+/** The silences in what ffmpeg's silencedetect wrote. */
+export function silencesFrom(log: string, seconds: number): { start: number; end: number }[] {
+  const out: { start: number; end: number }[] = [];
+  let open: number | null = null;
+  for (const line of log.split('\n')) {
+    const start = /silence_start: (-?[\d.]+)/.exec(line);
+    const end = /silence_end: ([\d.]+)/.exec(line);
+    if (start) open = Math.max(0, Number(start[1]));
+    if (end && open !== null) {
+      out.push({ start: open, end: Number(end[1]) });
+      open = null;
+    }
+  }
+  if (open !== null) out.push({ start: open, end: seconds });
+  return out;
+}

@@ -1,11 +1,12 @@
 import ffmpegStatic from 'ffmpeg-static';
+import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FilmInfo } from '../../shared/preview';
 import type { PluginHost } from '../plugins/bridge';
-import { alignLines, captionWords, languageOf, voiceClips, voiceRecording } from '../recording';
+import { alignLines, captionWords, fillerOf, heardFillers, languageOf, silencesFrom, silencesIn, voiceClips, voiceRecording, voicedGaps } from '../recording';
 import type { Word } from '../voice';
 
 
@@ -256,5 +257,59 @@ describe('voiceClips', () => {
     await expect(voiceClips(join(dir, 'p'), film('recording:weekly'), clips, ffmpeg)).rejects.toThrow('No clip in');
     await expect(voiceClips(join(dir, 'p'), film('recording:weekly'), clips, ffmpeg)).rejects.toThrow('for b: name');
     await expect(voiceClips(join(dir, 'p'), film('minimax:x'), clips, ffmpeg)).rejects.toThrow('voice="recording:take" instead of "minimax:x"');
+  });
+});
+
+describe('fillers', () => {
+  const w = (text: string, start: number, end: number): Word => ({ text, start, end });
+
+  it('knows a filler by its sound, drawn out or not, in Chinese and English, and nothing in a language with no list', () => {
+    expect(['嗯', '嗯嗯', '呃，', '额', '啊'].map((x) => fillerOf(x, 'zh'))).toEqual(['嗯', '嗯嗯', '呃', '额', '啊']);
+    expect(['Um,', 'uhh', 'erm', 'Hmm', 'mhm'].map((x) => fillerOf(x, 'en'))).toEqual(['um', 'uhh', 'erm', 'hmm', 'mhm']);
+    expect(['热', '嗯好'].map((x) => fillerOf(x, 'zh'))).toEqual([null, null]);
+    expect(['umbrella', 'her', 'a', 'm'].map((x) => fillerOf(x, 'en'))).toEqual([null, null, null, null]);
+    expect(fillerOf('えー', 'ja')).toBeNull();
+  });
+
+  it('cuts each filler heard that the line does not write, and keeps as many as it writes', () => {
+    const heard = [w('嗯', 0, 0.3), w('热', 0.4, 0.6), w('量', 0.6, 0.8), w('呃', 1.0, 1.2), w('走', 1.3, 1.5), w('嗯', 1.6, 1.8)];
+    expect(heardFillers('热量走。', heard, 'zh')).toEqual([
+      { start: 0, end: 0.3, heard: '嗯' },
+      { start: 1.0, end: 1.2, heard: '呃' },
+      { start: 1.6, end: 1.8, heard: '嗯' },
+    ]);
+    expect(heardFillers('嗯，热量走。', heard, 'zh').map((c) => c.start)).toEqual([1.0, 1.6]);
+    expect(heardFillers('So, um, heat moves.', [w('So', 0, 0.2), w('um', 0.3, 0.5), w('uh', 0.6, 0.8), w('heat', 0.9, 1.1)], 'en')).toEqual([{ start: 0.6, end: 0.8, heard: 'uh' }]);
+  });
+
+  it('takes the voice in a gap between words for a filler, and leaves the silence of a pause', () => {
+    const heard = [w('heat', 0, 0.4), w('moves', 1.0, 1.4), w('down', 2.4, 2.8), w('slowly', 4.0, 4.4)];
+    // 0.4–1.0 holds no silence: a filler the transcriber left out. 1.4–2.4 is a pause with a breath of noise in it.
+    // 2.8–4.0 is a filler (2.8–3.3) and then a pause: "嗯……然后".
+    const silences = [{ start: 1.45, end: 1.85 }, { start: 1.9, end: 2.35 }, { start: 3.3, end: 3.95 }];
+    expect(voicedGaps(heard, silences)).toEqual([
+      { start: 0.43, end: 0.97, heard: '' },
+      { start: 2.83, end: 3.27, heard: '' },
+    ]);
+    expect(voicedGaps([w('a', 0, 0.2), w('b', 0.4, 0.6)], [])).toEqual([]);
+  });
+
+  it('reads ffmpeg silencedetect, a silence open at the end ending there', () => {
+    const log = '[silencedetect @ 0x1] silence_start: -0.002\n[silencedetect @ 0x1] silence_end: 0.51 | silence_duration: 0.51\nsize=N/A\n[silencedetect @ 0x1] silence_start: 2.4\n';
+    expect(silencesFrom(log, 3)).toEqual([{ start: 0, end: 0.51 }, { start: 2.4, end: 3 }]);
+  });
+
+  it('hears the silences in a real take', async () => {
+    const take = join(dir, 'take.wav');
+    // 0.5 s of silence, 1 s of tone, 0.6 s of silence.
+    await new Promise<void>((done, fail) =>
+      execFile(ffmpeg, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono:d=0.5', '-f', 'lavfi', '-i', 'sine=f=220:r=48000:d=1', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono:d=0.6',
+        '-filter_complex', '[0][1][2]concat=n=3:v=0:a=1', take], (e) => (e ? fail(e) : done())),
+    );
+    const silences = await silencesIn(ffmpeg, take, 2.1);
+    expect(silences).toHaveLength(2);
+    expect(silences[0]!.start).toBe(0);
+    expect(silences[0]!.end).toBeCloseTo(0.5, 1);
+    expect(silences[1]!.start).toBeCloseTo(1.5, 1);
   });
 });
