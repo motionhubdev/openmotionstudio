@@ -147,53 +147,69 @@ describe('voiceRecording', () => {
     scenes: [{ id: 's', start: 0, duration: 6, layers: [], lines: [{ id: 'a', text: '潮汐是怎么来的？', start: 0, end: 3 }, { id: 'b', text: '答案在月球。', start: 3, end: 6 }] }],
   });
 
-  it('cuts one clip a line into voice/, its words the script’s own, and asks the provider once for the same take', async () => {
+  const cleaning = { cleaning: { pauses: true, fillers: true, denoise: false } };
+
+  it('keeps the recording whole, makes each line’s stretch its take and clip, its words the script’s own, and asks the provider once', async () => {
     const file = await take(6);
     const heard = { segments: [...heardAt('潮汐是怎么来的', 0.5), ...heardAt('答案在月球', 3)] };
     const minimax = io(() => heard);
     const cache = join(dir, 'cache');
     const project = join(dir, 'project');
-    const done = await voiceRecording(project, film('recording:take'), file, { kind: 'minimax', key: 'k', region: 'china' }, ffmpeg, cache, () => {}, minimax.io);
-    expect(done).toEqual({ lines: 2, seconds: done.seconds, heard: 1, transcriber: 'minimax', cached: false, changed: [], asides: [] });
+    const done = await voiceRecording(project, film('recording:take'), file, { kind: 'minimax', key: 'k', region: 'china' }, ffmpeg, cache, cleaning, () => {}, minimax.io);
+    expect(done).toMatchObject({ failed: [], heard: 1, transcriber: 'minimax', cached: false, changed: [], asides: [] });
+    expect(done.lines.map((line) => [line.line, line.heard])).toEqual([['a', 1], ['b', 1]]);
+    // The recording kept as it came, beside each line's take.
+    const kept = await readdir(join(project, '.oms', 'takes'));
+    expect(kept.filter((f) => f.endsWith('.wav'))).toHaveLength(3);
+    const takes = await readTakes(project);
+    expect(Object.keys(takes.lines)).toEqual(['a', 'b']);
     const lines = JSON.parse(await readFile(join(project, 'voice', 'lines.json'), 'utf8')) as { voice: string; lines: Record<string, string> };
     expect(lines.voice).toBe('recording:take');
     const clip = JSON.parse(await readFile(join(project, 'voice', `${lines.lines.a}.json`), 'utf8'));
-    expect(clip).toMatchObject({ text: '潮汐是怎么来的？', voice: 'recording:take' });
-    // Cut from 0.38 s (0.12 s before its first word): its words start 0.12 s in.
+    expect(clip).toMatchObject({ text: '潮汐是怎么来的？', voice: 'recording:take', take: takes.lines.a!.chosen });
+    // Cut from 0.12 s before its first word: its words start 0.12 s in.
     expect(clip.words[0]).toEqual({ text: '潮', start: 0.12, end: 0.37 });
     expect(clip.words.map((w: { text: string }) => w.text).join('')).toBe('潮汐是怎么来的？');
     expect(clip.seconds).toBeGreaterThan(1.8);
-    expect((await readdir(join(project, 'voice'))).filter((f) => f.endsWith('.mp3'))).toHaveLength(2);
-    const again = await voiceRecording(project, film('recording:take'), file, { kind: 'minimax', key: 'k', region: 'china' }, ffmpeg, cache, () => {}, minimax.io);
+    const again = await voiceRecording(project, film('recording:take'), file, { kind: 'minimax', key: 'k', region: 'china' }, ffmpeg, cache, cleaning, () => {}, minimax.io);
     expect(minimax.asked).toHaveLength(1);
     expect(again.cached).toBe(true);
+    expect((await readTakes(project)).lines.a!.takes).toHaveLength(1);
   }, 60_000);
 
-  it('cuts a take with a word changed and a word said between lines, and says both', async () => {
+  it('cuts a take with a word changed and a filler said between lines, and says both', async () => {
     const file = await take(6);
     const heard = io(() => ({ segments: [...heardAt('潮汐是怎样来的', 0.5), ...heardAt('嗯', 2.4), ...heardAt('答案在月球', 3)] }));
     const project = join(dir, 'project');
-    const done = await voiceRecording(project, film('recording:take'), file, { kind: 'minimax', key: 'k' }, ffmpeg, join(dir, 'cache'), () => {}, heard.io);
-    expect(done).toMatchObject({ lines: 2, changed: [{ id: 'a', changes: [{ written: '么', heard: '样' }] }], asides: [{ text: '嗯', at: 2.4 }] });
+    const done = await voiceRecording(project, film('recording:take'), file, { kind: 'minimax', key: 'k' }, ffmpeg, join(dir, 'cache'), cleaning, () => {}, heard.io);
+    expect(done).toMatchObject({ failed: [], changed: [{ id: 'a', changes: [{ written: '么', heard: '样' }] }], asides: [{ text: '嗯', at: 2.4 }] });
+    // The filler at the end of a's stretch is cut by the cleaning.
+    expect(done.lines[0]!.cuts.some((cut) => cut.kind === 'filler' && cut.heard === '嗯')).toBe(true);
     // The caption keeps the written word, at the time the changed one was said.
     const lines = JSON.parse(await readFile(join(project, 'voice', 'lines.json'), 'utf8')) as { lines: Record<string, string> };
     const clip = JSON.parse(await readFile(join(project, 'voice', `${lines.lines.a}.json`), 'utf8'));
     expect(clip.words.map((w: { text: string }) => w.text).join('')).toBe('潮汐是怎么来的？');
   }, 60_000);
 
-  it('writes nothing for a take that reads a line otherwise, and says what was heard', async () => {
+  it('cuts the lines heard and lists one not heard with what was heard there, its clip left as it was', async () => {
     const file = await take(6);
     const heard = io(() => ({ segments: [...heardAt('潮汐是怎么来的', 0.5), ...heardAt('今天天气很好', 3)] }));
     const project = join(dir, 'project');
-    await expect(voiceRecording(project, film('recording:take'), file, { kind: 'minimax', key: 'k' }, ffmpeg, join(dir, 'cache'), () => {}, heard.io)).rejects.toThrow(
-      /does not read this line as written, so nothing was cut:\n- b: written "答案在月球。", heard "今天天气很好" \(0% as written\)/,
-    );
-    await expect(readdir(join(project, 'voice'))).rejects.toThrow();
+    const done = await voiceRecording(project, film('recording:take'), file, { kind: 'minimax', key: 'k' }, ffmpeg, join(dir, 'cache'), cleaning, () => {}, heard.io);
+    expect(done.lines.map((line) => line.line)).toEqual(['a']);
+    expect(done.failed).toEqual([{ line: 'b', reason: expect.stringContaining('今天天气很好') }]);
+    const lines = JSON.parse(await readFile(join(project, 'voice', 'lines.json'), 'utf8')) as { lines: Record<string, string> };
+    expect(Object.keys(lines.lines)).toEqual(['a']);
   }, 60_000);
 
-  it('asks for a film whose voice names a recording', async () => {
-    await expect(voiceRecording(dir, film('minimax:x'), 'take.wav', { kind: 'minimax', key: 'k' }, ffmpeg, dir)).rejects.toThrow('voice="recording:take" instead of "minimax:x"');
-  });
+  it('refuses a recording that reads none of the lines, a kind it cannot be, and a film whose voice is not a recording', async () => {
+    const file = await take(2);
+    const heard = io(() => ({ segments: heardAt('今天天气很好', 0.2) }));
+    await expect(voiceRecording(join(dir, 'p'), film('recording:take'), file, { kind: 'minimax', key: 'k' }, ffmpeg, join(dir, 'cache'), cleaning, () => {}, heard.io)).rejects.toThrow('None of the film');
+    await writeFile(join(dir, 'take.txt'), 'x');
+    await expect(voiceRecording(join(dir, 'p'), film('recording:take'), join(dir, 'take.txt'), { kind: 'minimax', key: 'k' }, ffmpeg, dir, cleaning)).rejects.toThrow('not take.txt');
+    await expect(voiceRecording(dir, film('minimax:x'), 'take.wav', { kind: 'minimax', key: 'k' }, ffmpeg, dir, cleaning)).rejects.toThrow('voice="recording:me" instead of "minimax:x"');
+  }, 60_000);
 });
 
 describe('voiceClips', () => {
@@ -222,16 +238,19 @@ describe('voiceClips', () => {
     await writeFile(file, Buffer.concat([head, pcm]));
   }
 
-  it('levels each line\'s own clip into voice/, its words timed by their share of its characters, nothing transcribed', async () => {
+  const cleaning: CleanOptions = { cleaning: { pauses: true, fillers: true, denoise: false }, hear: null };
+
+  it('makes each line\'s own clip its take and cleans it into voice/, its words timed by their share of its characters', async () => {
     const clips = join(dir, 'clips');
     const project = join(dir, 'project');
     await rm(clips, { recursive: true, force: true });
     await mkdir(clips, { recursive: true });
     await tone(join(clips, 'a.wav'), 2);
     await tone(join(clips, 'b.wav'), 1);
-    const done = await voiceClips(project, film('recording:weekly'), clips, ffmpeg);
-    expect(done.lines).toBe(2);
-    expect(done.seconds).toBeGreaterThan(2.9);
+    const done = await voiceClips(project, film('recording:weekly'), clips, ffmpeg, cleaning);
+    expect(done).toMatchObject({ failed: [], missing: [] });
+    expect(done.lines.map((line) => line.line)).toEqual(['a', 'b']);
+    expect(done.lines[0]!.seconds).toBeGreaterThan(1.9);
     const lines = JSON.parse(await readFile(join(project, 'voice', 'lines.json'), 'utf8')) as { voice: string; lines: Record<string, string> };
     expect(lines.voice).toBe('recording:weekly');
     const a = JSON.parse(await readFile(join(project, 'voice', `${lines.lines.a}.json`), 'utf8'));
@@ -239,24 +258,25 @@ describe('voiceClips', () => {
     expect(a.words.map((w: { text: string }) => w.text)).toEqual(['Four', 'new', 'models.']);
     expect(a.words[0].start).toBe(0);
     expect(a.words.at(-1).end).toBeCloseTo(a.seconds, 2);
-    // A clip already levelled is kept, not levelled again.
+    expect(Object.keys((await readTakes(project)).lines)).toEqual(['a', 'b']);
+    // A clip already taken is the same take, cut again from nothing.
     const before = (await readdir(join(project, 'voice'))).sort();
-    expect(await voiceClips(project, film('recording:weekly'), clips, ffmpeg)).toEqual(done);
+    expect(await voiceClips(project, film('recording:weekly'), clips, ffmpeg, cleaning)).toEqual(done);
     expect((await readdir(join(project, 'voice'))).sort()).toEqual(before);
-    // One whose MP3 is gone is levelled again.
-    await rm(join(project, 'voice', `${lines.lines.a}.mp3`));
-    await voiceClips(project, film('recording:weekly'), clips, ffmpeg);
-    expect((await readdir(join(project, 'voice'))).sort()).toEqual(before);
+    expect((await readTakes(project)).lines.a!.takes).toHaveLength(1);
   });
 
-  it('names the lines without a clip, and a film whose voice is not a recording', async () => {
+  it('lists the lines without a clip, and refuses a folder with none and a film whose voice is not a recording', async () => {
     const clips = join(dir, 'clips');
     await rm(clips, { recursive: true, force: true });
     await mkdir(clips, { recursive: true });
+    await expect(voiceClips(join(dir, 'p'), film('recording:weekly'), clips, ffmpeg, cleaning)).rejects.toThrow('No clip in');
     await tone(join(clips, 'a.wav'), 1);
-    await expect(voiceClips(join(dir, 'p'), film('recording:weekly'), clips, ffmpeg)).rejects.toThrow('No clip in');
-    await expect(voiceClips(join(dir, 'p'), film('recording:weekly'), clips, ffmpeg)).rejects.toThrow('for b: name');
-    await expect(voiceClips(join(dir, 'p'), film('minimax:x'), clips, ffmpeg)).rejects.toThrow('voice="recording:take" instead of "minimax:x"');
+    const done = await voiceClips(join(dir, 'p'), film('recording:weekly'), clips, ffmpeg, cleaning);
+    expect(done.lines.map((line) => line.line)).toEqual(['a']);
+    expect(done.failed).toEqual([]);
+    expect(done.missing).toEqual(['b']);
+    await expect(voiceClips(join(dir, 'p'), film('minimax:x'), clips, ffmpeg, cleaning)).rejects.toThrow('voice="recording:me" instead of "minimax:x"');
   });
 });
 

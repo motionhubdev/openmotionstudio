@@ -8764,6 +8764,15 @@ input.switch:disabled {
   box-shadow: inset 2px 0 var(--accent);
 }
 .voice-line.taking .voice-state,
+.voice-failed {
+  display: block;
+  margin-top: 4px;
+}
+.voice-import {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .voice-record {
   color: var(--accent);
 }

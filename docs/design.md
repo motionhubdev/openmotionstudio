@@ -111,8 +111,8 @@ A top bar over a grid of panels (`project-view.tsx`):
   Words changed and Read otherwise in the error red), a ● to record it (vermilion while it runs, with its level and
   clock) and ⋯ to open it. A line opened shows the take used as a waveform whose cuts are tinted by kind (the ends grey,
   a filler red, a pause cobalt), each cut listed with Put back, and every take with Original, Cleaned, Use this take,
-  its folder and Drop. The side holds the voice, the Microphone (its device, Measure the room), Record N lines, Cleaning
-  (Shorten long pauses, Remove fillers, Reduce noise) and Findings, each opening its line. J and K move between lines,
+  its folder and Drop. The side holds the voice, the Microphone (its device, Measure the room), Record N lines, Made
+  elsewhere (Import a recording, Import clips), Cleaning (Shorten long pauses, Remove fillers, Reduce noise) and Findings, each opening its line. J and K move between lines,
   Enter opens one, R records it or stops the take, Esc drops a take running, then closes a line, then the view. On a Mac the window has no title bar (`hiddenInset`): its buttons sit over the top bar, which
   leaves them room and moves the window; Home keeps a strip at its top to move it by.
 - **Assistant** down the whole left, the **stage** in the middle, the **project tools** on the right, the **timeline**

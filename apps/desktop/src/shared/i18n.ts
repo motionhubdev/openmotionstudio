@@ -49,6 +49,10 @@ const systemTemplates = [
   'Release it to this project? The agent of {0} then cannot use Blender until it is released back. Its scenes stay in Blender as they are.',
   'The take was not transcribed, so its fillers were left in: {0}', 'The raw take {0} is no longer in .oms/takes/: record the line again.',
   'The take could not be cut: {0}',
+  'An imported recording is {0}, not {1}.', 'There is no recording at {0}.', '{0} is over {1} MB: import it in parts.',
+  'A recording narrates a film whose voice is the person\'s own: give its <Film> voice="recording:me" instead of "{0}".',
+  "None of the film's lines was heard in {0}: is it a reading of this film's script?", 'Not heard in the recording: heard “{0}” where it should be.',
+  "No clip in {0} is named for a line of the film: name each line's clip by its id, as {1}.mp3.",
 ];
 const patterns = systemTemplates.map(template => {
   const keys: string[] = [];

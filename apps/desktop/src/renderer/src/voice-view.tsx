@@ -8,9 +8,9 @@
 // line's words are the film's own and are never translated.
 
 import { SystemMessage, Translated, usePreferences } from './preferences';
-import { ArrowLeft, AtSign, Check, Circle, Loader, Mic, MoreHorizontal, Play, Search, Settings, Square, Volume2 } from 'lucide-react';
+import { ArrowLeft, AtSign, Check, Circle, FileAudio, FolderOpen, Loader, Mic, MoreHorizontal, Play, Search, Settings, Square, Volume2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { FilmTakeDone, LineTakes, Marked, Microphone, Reference, RoomMeasure, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceSetUp } from '../../shared/api';
+import type { FilmTakeDone, LineTakes, RecordedFilm, Marked, Microphone, Reference, RoomMeasure, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceSetUp } from '../../shared/api';
 import type { FilmInfo } from '../../shared/preview';
 import { onSilence } from './preview';
 import { reason } from './reason';
@@ -255,7 +255,8 @@ export function VoiceView({
   const [error, setError] = useState<string | null>(null);
   const [taken, setTaken] = useState<Taken | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [filmTaken, setFilmTaken] = useState<FilmTakeDone | null>(null);
+  /** What a whole take, an imported recording or imported clips came to. */
+  const [filmTaken, setFilmTaken] = useState<(FilmTakeDone & { clips?: boolean; missing?: string[]; asides?: RecordedFilm['asides'] }) | null>(null);
   const [takeList, setTakeList] = useState<LineTakes[]>([]);
   const [filter, setFilter] = useState<'all' | 'todo' | 'issues'>('all');
   const [opened, setOpened] = useState<string | null>(null);
@@ -655,6 +656,17 @@ export function VoiceView({
               )}
             </section>
           )}
+          {recording && (
+            <ImportCard
+              firstLine={lines[0]?.id}
+              busy={busy || !!take.take || !!prompting}
+              onDone={(done, clips) => {
+                setFilmTaken({ ...done, ...(clips ? { clips } : {}) });
+                readTakeList();
+              }}
+              onError={setError}
+            />
+          )}
           {recording && <CleaningCard busy={busy || !!take.take} onChanged={readTakeList} onError={setError} />}
           {recording && (
             <FindingsCard
@@ -731,10 +743,14 @@ export function VoiceView({
       )}
       {filmTaken && (
         <Toast duration={8000} tone={filmTaken.failed.length ? 'error' : undefined} onClose={() => setFilmTaken(null)}>
-          {tr("The take was cut into {0} lines.", { 0: filmTaken.lines.length })}
+          {filmTaken.clips ? tr("Took {0} clips as the lines’ takes.", { 0: filmTaken.lines.length }) : tr("The take was cut into {0} lines.", { 0: filmTaken.lines.length })}
           {filmTaken.failed.map((failed) => (
-            <span key={failed.line}> {lines.find((l) => l.id === failed.line)?.text ?? failed.line}: <SystemMessage text={failed.reason} error /></span>
+            <span key={failed.line} className="voice-failed">“{lines.find((l) => l.id === failed.line)?.text ?? failed.line}” <SystemMessage text={failed.reason} error /></span>
           ))}
+          {filmTaken.missing?.length ? <span> {tr("No clip for {0} lines in the folder: they keep what they had.", { 0: filmTaken.missing.length })}</span> : null}
+          {filmTaken.asides?.length ? (
+            <span> {tr("Said between the lines, and in no clip:")} {filmTaken.asides.map((aside) => `“${aside.text}” ${clock(aside.at)}`).join(', ')}</span>
+          ) : null}
         </Toast>
       )}
       {notice && (
@@ -748,6 +764,47 @@ export function VoiceView({
         </Toast>
       )}
     </div>
+  );
+}
+
+/**
+ * A narration made elsewhere, taken as the lines' takes and cleaned as a recorded one: a recording of the lines read in
+ * turn (matched to them by its words, so it needs a transcriber), or a folder of clips named by the lines' ids.
+ */
+function ImportCard({ firstLine, busy, onDone, onError }: {
+  firstLine: string | undefined;
+  busy: boolean;
+  onDone(done: FilmTakeDone, clips: boolean): void;
+  onError(message: string): void;
+}) {
+  const { t: tr } = usePreferences();
+  const [importing, setImporting] = useState<'take' | 'clips' | null>(null);
+  const bring = async (what: 'take' | 'clips') => {
+    setImporting(what);
+    try {
+      const done = what === 'take' ? await window.studio.importTake() : await window.studio.importClips();
+      if (done) onDone(done, what === 'clips');
+    } catch (e) {
+      onError(reason(e));
+    } finally {
+      setImporting(null);
+    }
+  };
+  return (
+    <section className="voice-card" aria-label={tr("Made elsewhere")}>
+      <span className="eyebrow">{tr("Made elsewhere")}</span>
+      <p className="note">
+        {tr("A recording of the lines read in turn is matched to them by its words. Clips are one a line, each named by its line’s id, as {0}.mp3.", { 0: firstLine ?? 'line' })}
+      </p>
+      <div className="voice-import">
+        <button type="button" className="button" disabled={busy || !!importing} onClick={() => void bring('take')}>
+          {importing === 'take' ? <Loader size={14} className="spin" /> : <FileAudio size={14} />} {tr("Import a recording")}
+        </button>
+        <button type="button" className="button" disabled={busy || !!importing} onClick={() => void bring('clips')}>
+          {importing === 'clips' ? <Loader size={14} className="spin" /> : <FolderOpen size={14} />} {tr("Import clips")}
+        </button>
+      </div>
+    </section>
   );
 }
 

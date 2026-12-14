@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-14 — A recording or clips made elsewhere are imported as takes and cleaned
+
+- **What:** Made elsewhere in the Voice view imports a recording of the film's lines read in turn (transcribed by the person's first voice provider that transcribes, matched to the lines, kept whole in `.oms/takes/`) or a folder of clips one a line, each named by its line's id. Each line becomes a take, cleaned as a recorded one is and opened, put back or replaced in the same way. A line not heard in the recording, or with no clip, keeps what it had and is listed, where before one such line stopped the whole import. `oms voice --recording | --clips` take the same path, the project's cleaning with `--no-pauses`, `--no-fillers` and `--denoise` over it, and report what the cleaning cut.
+- **Why:** A narration recorded on a phone or in another program should be as clean, and as easy to fix line by line, as one recorded in the Studio.
+- **Breaking:** `oms voice --recording` and `--clips` now cut each line's ends and long pauses (and a recording's fillers) where they kept them before, and write `.oms/takes/`; a line read too differently no longer stops the import.
+- **Upgrade:** Nothing. To keep a recording's pauses as read, pass `--no-pauses` (and `--no-fillers`).
+- **Refs:** [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/recording.ts`, `apps/cli/oms.mjs`
+
 ## 2026-12-14 — A prompter records the lines in turn, or the film in one take
 
 - **What:** Record N lines in the Voice view opens a prompter in the script's place: the line to read large, the lines before and after small, the level and a count of three. A line at a time, Space keeps the take and moves on while it saves, R takes the line again, P plays the last take, Backspace drops it and Esc returns to the script. Whole take records the lines in one take, Space marking where each ends (R reads a line again, Backspace goes back a line); the take is kept whole in `.oms/takes/` and cut into each line's take by those marks.

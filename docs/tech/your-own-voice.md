@@ -1,6 +1,6 @@
 # Your own voice (technical)
 
-> **Status:** Plan · **Updated:** 2026-12-14
+> **Status:** Plan, M1 built · **Updated:** 2026-12-14
 
 How the Studio records, cleans, imports, clones and fills a narration in the person's own voice, keeps My voice, and
 labels AI speech in an export: what reaches the disk and where, the IPC surface, the audio pipeline, the plugins'
@@ -28,7 +28,8 @@ calls, the agent's tools, and the slices. What is built and why is [your own voi
   `normalised` levels to −16 LUFS, −1.5 dBTP, MP3 48 kHz 128 kbit/s; `clipKey(voice, model, text)`.
 - `recording.ts`: `voiceRecording` (one take, transcribed in 300 s chunks, cached by hash, `alignLines` character by
   character, `HEARD_ENOUGH` 0.75, cut a little wide of the words) and `voiceClips` (a file a line, words timed by
-  character share). Reached only from `apps/cli/worker.ts` (`oms voice --recording | --clips`).
+  character share). Reached only from `apps/cli/worker.ts` (`oms voice --recording | --clips`). *(Before M1; since #5
+  both keep each line as a take and clean it, as below.)*
 - `voice.ts`: `speak`, `speakParts`, `voicesOf`, `transcribe` through the plugin host; plugins in
   `plugins/voice/*/` with capabilities `speak`, `voices`, `transcribe`, `pause` ([plugins](plugins.md)).
 - `providers.ts` (`ProviderStore`): `settings.voices[kind]` holds a provider's settings and one `voiceId`; keys in
@@ -107,8 +108,8 @@ process opened.
 | `showTake(line: string, hash: string): Promise<void>` | the raw take shown in the file manager | 1 |
 | `cleaning(): Promise<Cleaning>`, `setCleaning(cleaning: Partial<Cleaning>): Promise<Cleaning>` | `.oms/voice.json`'s `cleaning`; a change re-cuts every line's chosen take from its raw file (the fill is set beside it in slice 5) | 1 |
 | `measureRoom(audio: Uint8Array, type: string): Promise<RoomMeasure>` | the noise floor (mean level, dBFS) of five seconds of silence and what to do about it; the window keeps it in `preferences.microphone` | 1 |
-| `importTake(kind?: VoiceKind): Promise<RecordedFilm>` | a dialog for one file, then `voiceRecording` and the cleaning | 2 |
-| `importClips(): Promise<{ lines: number; seconds: number }>` | a dialog for a folder, then `voiceClips` and the cleaning | 2 |
+| `importTake(): Promise<RecordedFilm \| null>` | a dialog for one file, then `voiceRecording` through the person's first voice provider that transcribes (refused with none), each line's stretch a take and cleaned; null when cancelled | 2 |
+| `importClips(): Promise<ClipsDone \| null>` | a dialog for a folder, then `voiceClips`: each line's clip a take and cleaned, the lines with none listed as `missing`; null when cancelled | 2 |
 | `myVoices(): Promise<MyVoice[]>`, `saveMyVoice(entry)`, `removeMyVoice(voice)` | the list, its notes, stars and default | 3 |
 | `recordSample(audio: Uint8Array, type: string)`, `importSample()` | a sample into `my-voice/`, checked: 10 s to 5 min, level, clipping | 4 |
 | `sampleAudio(hash)`, `saveSampleCopy(hash)`, `removeSample(hash)` | hear, save a copy through a dialog, delete (refused while a clone names it unless confirmed) | 4 |
@@ -145,9 +146,10 @@ film's take 120 MB, a sample 20 MB.
 
 ## The audio pipeline
 
-One function in `recording.ts`, `cleanTake(ffmpeg, raw, text, cleaning, words?, floor?)`, used by a line's take, by an
-imported take's lines (after `voiceRecording`'s alignment, in place of its plain cut) and by a sample (trim and
-denoise only).
+One function in `recording.ts`, `cleanTake`, used by a line's take, by a whole take's and an imported recording's lines
+(each line's stretch made its own take first; an imported recording's by `voiceRecording`'s alignment, reaching 0.6 s
+past its words short of its neighbours', its words the transcript's in that stretch, so nothing is transcribed twice),
+by an imported clip and by a sample (trim and denoise only).
 
 1. **Decode** the raw take to 48 kHz mono WAV in a temporary folder.
 2. **Words**: when a transcriber is set up (the person's first that has `transcribe`, or the one they chose), the take
@@ -349,6 +351,13 @@ My voice's stars (M2) and Fill (M3); the keys are J, K, Enter, R and Esc (Space 
 the take saves, R, P, Backspace, Esc) or a whole take, which is cut by the marks Space makes as each line is read
 rather than by aligning a transcript, so it needs no transcriber. The main process takes the takes in turn: one saving
 while the next is read waits rather than being refused.
+#5 is built: Made elsewhere in the side imports a recording (`importTake`, with no choice of transcriber: the first
+keyed one, as a take's) or a folder of clips (`importClips`). Both go through the takes, so an imported line can be
+opened, its cuts put back and another take chosen. A line not heard at all in a recording is listed and left as it
+was, instead of the whole import being refused as before; a line read otherwise is cut and marked Read otherwise. A
+clip is not transcribed by `oms` (its fillers stay), but is in the Studio when a transcriber is set up, as a recorded
+take is. `oms voice --recording | --clips` take the project's `.oms/voice.json`, `--no-pauses`, `--no-fillers` and
+`--denoise` over it.
 
 | # | Pull request | Track | Days | Depends on | Done when |
 | --- | --- | --- | --- | --- | --- |

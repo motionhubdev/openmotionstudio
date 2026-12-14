@@ -304,6 +304,24 @@ export interface FilmTakeDone {
   failed: { line: string; reason: string }[];
 }
 
+/** What importing a folder of clips came to: as a whole take's, and the lines it held no clip for, which keep what they had. */
+export interface ClipsDone extends FilmTakeDone {
+  missing: string[];
+}
+
+/** What importing a recording of the film came to: each line's take, as a whole take's, and what its transcript found. */
+export interface RecordedFilm extends FilmTakeDone {
+  /** Characters of the script heard as written, 0 to 1, over the whole film. */
+  heard: number;
+  /** Who transcribed the take, and whether its transcript was the one kept from an earlier import (nothing paid). */
+  transcriber: string;
+  cached: boolean;
+  /** The lines cut though read otherwise than written: what was written, and what was heard (either may be empty). */
+  changed: { id: string; changes: { written: string; heard: string }[] }[];
+  /** Words heard between the lines that no line holds, and so no clip, with when, in seconds. */
+  asides: { text: string; at: number }[];
+}
+
 /** How a film's takes are cleaned (`.oms/voice.json`): long pauses shortened, fillers cut, noise reduced. */
 export interface Cleaning {
   pauses: boolean;
@@ -1344,6 +1362,13 @@ export interface StudioApi {
    * line's stretch made its take and its clip as recordTake does.
    */
   recordFilmTake(audio: Uint8Array, type: string, marks: LineMark[]): Promise<FilmTakeDone>;
+  /**
+   * A recording of the film's lines made elsewhere, chosen in a dialog: kept whole, transcribed by the person's first
+   * voice provider that transcribes, matched to the lines, and each line's stretch made its take; null when cancelled.
+   */
+  importTake(): Promise<RecordedFilm | null>;
+  /** A folder of clips one a line, chosen in a dialog, each named by its line's id: each made its line's take; null when cancelled. */
+  importClips(): Promise<ClipsDone | null>;
   /** Each line's takes in the open film. */
   takes(): Promise<LineTakes[]>;
   /** The line's clip made from another of its takes. */
@@ -1483,6 +1508,8 @@ export const CHANNELS = {
   measureRoom: 'microphone:measure-room',
   takes: 'film:takes',
   recordFilmTake: 'film:record-film-take',
+  importTake: 'film:import-take',
+  importClips: 'film:import-clips',
   useTake: 'film:use-take',
   takeAudio: 'film:take-audio',
   restoreCut: 'film:restore-cut',

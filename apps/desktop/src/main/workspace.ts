@@ -58,8 +58,8 @@ import { studioScripts } from './film/preview';
 import ffmpegStatic from 'ffmpeg-static';
 import { filePeaks, soundPeaks } from './film/mix';
 import { voiceFilm } from './narration';
-import { type CleanOptions, discardTake, lineTakes, measureRoom, readCleaning, recordFilmTake, recordTake, restoreCut, setCleaning, takeAudio, takeFile, transcribed, useTake } from './recording';
-import { speak, voicesOf } from './voice';
+import { type CleanOptions, IMPORT_TYPES, discardTake, lineTakes, measureRoom, readCleaning, recordFilmTake, recordTake, restoreCut, setCleaning, takeAudio, takeFile, transcribed, useTake, voiceClips, voiceRecording } from './recording';
+import { type VoiceSetup, speak, voicesOf } from './voice';
 import { agentPlugin, agentPlugins, mcpPlugin, pluginMark, transcribers, voicePlugins } from './plugins/registry';
 import { pluginInstalls } from './plugins/installs';
 import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
@@ -614,8 +614,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     return state.browser;
   }
 
-  /** Asks for one folder, over the window that asked; null when the person cancels. */
-  async function chooseFolder(sender: WebContents, options: OpenDialogOptions): Promise<string | null> {
+  /** Asks for one folder or file, as `options` say, over the window that asked; null when the person cancels. */
+  async function choosePath(sender: WebContents, options: OpenDialogOptions): Promise<string | null> {
     const window = host.window?.() ?? BrowserWindow.fromWebContents(sender);
     const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
     return result.canceled ? null : (result.filePaths[0] ?? null);
@@ -648,17 +648,24 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
    * provider with a key that transcribes (none: fillers are left in), its transcripts kept in userData/transcripts/.
    */
   async function cleanOptions(dir: string): Promise<CleanOptions> {
-    const store = providers();
-    const [cleaning, preferences, voices] = await Promise.all([readCleaning(dir), store.preferences(), store.voices()]);
-    const hearing = new Set(transcribers().map((plugin) => plugin.id));
-    const by = voices.find((voice) => voice.hasKey && hearing.has(voice.kind));
-    const cache = join(app.getPath('userData'), 'transcripts');
+    const [cleaning, preferences, hearing] = await Promise.all([readCleaning(dir), providers().preferences(), hearer()]);
     return {
       cleaning,
       ...(preferences.microphone?.floor !== undefined ? { floor: preferences.microphone.floor } : {}),
-      hear: by ? async (file, language) => (await transcribed(file, await store.voiceSetup(by.kind), ffmpegPath(), cache, language)).heard : null,
+      hear: hearing ? async (file, language) => (await transcribed(file, await hearing.setup(), ffmpegPath(), TRANSCRIPTS(), language)).heard : null,
     };
   }
+
+  /** The person's first voice provider with a key that transcribes, or null. */
+  async function hearer(): Promise<{ setup: () => Promise<VoiceSetup> } | null> {
+    const store = providers();
+    const hearing = new Set(transcribers().map((plugin) => plugin.id));
+    const by = (await store.voices()).find((voice) => voice.hasKey && hearing.has(voice.kind));
+    return by ? { setup: () => store.voiceSetup(by.kind) } : null;
+  }
+  /** Where the words heard in a take are kept, by its hash: one take is paid for once. */
+  const TRANSCRIPTS = () => join(app.getPath('userData'), 'transcripts');
+
 
   /**
    * Work on the open film's takes, never beside another task, then the film built again. Takes wait for each other in
@@ -1705,6 +1712,24 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       takeWork('recording a line', (dir, film, options) => recordTake(dir, film, line, audio, type, ffmpegPath(), options)));
     handle(CHANNELS.recordFilmTake, (_event, audio: unknown, type: unknown, marks: unknown) =>
       takeWork('recording the film', (dir, film, options) => recordFilmTake(dir, film, audio, type, marks, ffmpegPath(), options)));
+    // A recording or clips made elsewhere: chosen first, then taken in turn with the other takes.
+    handle(CHANNELS.importTake, async (event) => {
+      const hearing = await hearer();
+      if (!hearing) throw new Error('An imported recording is matched to its lines by its words: add a key for a voice provider that transcribes (MiniMax, ElevenLabs or OpenAI) in Models, under Voices.');
+      const file = await choosePath(event.sender, {
+        title: (await studioTranslator())('Import a recording of the film'),
+        properties: ['openFile'],
+        filters: [{ name: 'Audio', extensions: Object.keys(IMPORT_TYPES).map((ext) => ext.slice(1)) }],
+      });
+      if (!file) return null;
+      return takeWork('importing a recording', async (dir, film, options) =>
+        voiceRecording(dir, film, file, await hearing.setup(), ffmpegPath(), TRANSCRIPTS(), options));
+    });
+    handle(CHANNELS.importClips, async (event) => {
+      const folder = await choosePath(event.sender, { title: (await studioTranslator())('Import a folder of clips, one a line'), properties: ['openDirectory'] });
+      if (!folder) return null;
+      return takeWork('importing clips', (dir, film, options) => voiceClips(dir, film, folder, ffmpegPath(), options));
+    });
     handle(CHANNELS.useTake, (_event, line: unknown, hash: unknown) =>
       takeWork('choosing a take', (dir, film, options) => useTake(dir, film, line, hash, ffmpegPath(), options)));
     handle(CHANNELS.restoreCut, (_event, line: unknown, hash: unknown, at: unknown, restored: unknown) =>
@@ -2167,7 +2192,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       exporting = controller;
       try {
         const tr = await studioTranslator();
-        const path = await chooseFolder(event.sender, {
+        const path = await choosePath(event.sender, {
           title: tr('Choose an empty folder for the Remotion project'),
           buttonLabel: tr('Export'),
           properties: ['openDirectory', 'createDirectory'],

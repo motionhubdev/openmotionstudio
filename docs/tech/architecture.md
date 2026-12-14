@@ -70,8 +70,9 @@ apps/desktop/
                        reach, the bridge to its page, and the two hosts that run its code: host.ts (a sandboxed page
                        each) and chrome-host.ts (oms's headless Chrome)
     narration.ts       a film's lines voiced into the project's voice/, each clip once per voice, model and words
-    recording.ts       the person's own voice: a take of a line kept in .oms/takes/ and cut into its clip, a whole
-                       recording or a file a line imported, and the rules that find fillers and silence
+    recording.ts       the person's own voice: every take of a line (recorded, a whole take's or an imported
+                       recording's stretch, or an imported clip) kept in .oms/takes/ and cleaned into its clip, and
+                       the rules that find fillers and silence
     permissions.ts     what a window's page may ask of Chromium (ADR 0052): the interface's main frame the
                        microphone, audio only; a film's frame and any other page nothing
       review.ts        the sampled check before an export: build errors, a size MP4 refuses, layers past the frame,

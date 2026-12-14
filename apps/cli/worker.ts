@@ -16,12 +16,12 @@ import { exportFrames, renderStages } from '../desktop/src/main/film/capture';
 import { findFfmpeg } from './ffmpeg';
 import { describePath, drawPath, findChrome, openChromeStage } from '../desktop/src/main/film/chrome';
 import { voiceFilm } from '../desktop/src/main/narration';
-import { voiceClips, voiceRecording, type RecordedFilm } from '../desktop/src/main/recording';
+import { readCleaning, voiceClips, voiceRecording, type RecordedFilm } from '../desktop/src/main/recording';
 import { usePluginHost, voicesOf, type VoiceSetup } from '../desktop/src/main/voice';
 import { ChromePluginHost } from '../desktop/src/main/plugins/chrome-host';
 import { checkSettings } from '../desktop/src/main/plugins/manifest';
 import { loadPlugins, requireVoice, transcribers, voicePlugin, voicePlugins } from '../desktop/src/main/plugins/registry';
-import type { VoiceKind, VoicedFilm } from '../desktop/src/shared/api';
+import type { Cleaning, ClipsDone, FilmTakeDone, TakeCut, VoiceKind, VoicedFilm } from '../desktop/src/shared/api';
 import { removeBuilt, servePlayer, watchProject, writePlayer } from './web';
 import { OMS_EXTENSION, packProject } from '../desktop/src/main/oms-file';
 
@@ -246,25 +246,45 @@ export async function voice(dir: string, scratch: string, onLine: (done: number,
 const TRANSCRIPTS = join(homedir(), '.cache', 'oms', 'transcripts');
 
 /**
+ * How `oms voice --recording | --clips` cleans the takes: as the project's .oms/voice.json says, with the flags over it.
+ * oms hears no clip's words, so a clip's fillers stay in; a recording's are heard in its transcript.
+ */
+const cleaningOf = async (dir: string, flags: Partial<Cleaning>): Promise<Cleaning> => ({ ...(await readCleaning(dir)), ...flags });
+
+/**
  * The film's narration from the person's own recording `file`, one take of its lines in order, in its <Film
  * voice="recording:…">: transcribed by `kind` (else the first voice plugin, in the plugins' order, that transcribes
- * and whose key the environment holds), matched to the lines and cut into voice/.
+ * and whose key the environment holds), matched to the lines, each line's stretch kept as its take and cleaned into voice/.
  */
-export async function record(dir: string, scratch: string, file: string, kind: VoiceKind | undefined, onStep: (text: string) => void): Promise<RecordedFilm> {
+export async function record(dir: string, scratch: string, file: string, kind: VoiceKind | undefined, flags: Partial<Cleaning>, onStep: (text: string) => void): Promise<RecordedFilm> {
   const able = transcribers();
   const by = kind ?? able.find((p) => process.env[p.credential.env]?.trim())?.id;
   if (!by) throw new Error(`A recording is transcribed by ${able.map((p) => p.name).join(', ')}, with its key in ${able.map((p) => p.credential.env).join(', ')}: set one in the environment oms runs in.`);
   if (!able.some((p) => p.id === by)) throw new Error(`${voicePlugin(by)?.name ?? by} does not transcribe a recording here: use ${able.map((p) => p.id).join(', ')}.`);
   const { build, open } = await opener(dir, scratch);
   if (!build.ok) throw new Error(build.errors.join('\n'));
-  return voiceRecording(dir, await filmOf(open), file, voiceSetup(by), await findFfmpeg(), TRANSCRIPTS, onStep);
+  return voiceRecording(dir, await filmOf(open), file, voiceSetup(by), await findFfmpeg(), TRANSCRIPTS, { cleaning: await cleaningOf(dir, flags) }, onStep);
 }
 
-/** The film's narration from clips made elsewhere, one a line named by its id, in `folder`: levelled into voice/, nothing transcribed. */
-export async function clips(dir: string, scratch: string, folder: string): Promise<{ lines: number; seconds: number }> {
+/** The film's narration from clips made elsewhere, one a line named by its id, in `folder`: each kept as its line's take and cleaned into voice/, nothing transcribed. */
+export async function clips(dir: string, scratch: string, folder: string, flags: Partial<Cleaning>): Promise<ClipsDone> {
   const { build, open } = await opener(dir, scratch);
   if (!build.ok) throw new Error(build.errors.join('\n'));
-  return voiceClips(dir, await filmOf(open), folder, await findFfmpeg());
+  return voiceClips(dir, await filmOf(open), folder, await findFfmpeg(), { cleaning: await cleaningOf(dir, flags), hear: null });
+}
+
+/** What `oms voice --recording | --clips` cut from `from`: the lines and their speech, what the cleaning cut, each line with no clip, and each not cut with why. */
+export function takesReport(done: FilmTakeDone & { missing?: string[] }, from: string): string[] {
+  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  const cut = (kind: TakeCut['kind']) => done.lines.reduce((n, line) => n + line.cuts.filter((c) => c.kind === kind && !c.restored).length, 0);
+  const seconds = done.lines.reduce((n, line) => n + line.seconds, 0);
+  const report = [
+    `Cut ${plural(done.lines.length, 'line')} (${seconds.toFixed(1)} s of speech) from ${from} into voice/, each kept whole as a take in .oms/takes/; cleaning cut ${plural(cut('filler'), 'filler')} and ${plural(cut('pause'), 'long pause')}.`,
+  ];
+  if (done.missing?.length) report.push(`No clip for ${done.missing.join(', ')}: ${done.missing.length === 1 ? 'it keeps' : 'they keep'} what ${done.missing.length === 1 ? 'it' : 'they'} had.`);
+  if (done.failed.length) report.push(`Not cut, ${plural(done.failed.length, 'line')}:`, ...done.failed.map((line) => `- ${line.line}: ${line.reason}`));
+  for (const warning of new Set(done.lines.flatMap((line) => (line.warning ? [line.warning] : [])))) report.push(`warning: ${warning}`);
+  return report;
 }
 
 /** What `oms voice --recording` says it did: who transcribed, what was cut, and every place the take differs from the script. */
@@ -274,8 +294,8 @@ export function recordingReport(done: RecordedFilm, file: string): string[] {
     !written ? `added ${quote(heard)}` : !heard ? `${quote(written)} not heard` : `${quote(written)} heard as ${quote(heard)}`;
   const by = voicePlugin(done.transcriber)?.name ?? done.transcriber;
   const report = [
-    done.cached ? `Used the transcript kept from an earlier import of this take (by ${by}): nothing was paid.` : `Transcribed by ${by}.`,
-    `Cut ${done.lines} line${done.lines === 1 ? '' : 's'} (${done.seconds.toFixed(1)} s of speech) from ${file} into voice/, ${Math.round(done.heard * 100)}% of the script heard as written.`,
+    done.cached ? `Used the transcript kept from an earlier import of this take (by ${by}): nothing was paid.` : `Transcribed by ${by}: ${Math.round(done.heard * 100)}% of the script heard as written.`,
+    ...takesReport(done, file),
   ];
   if (done.changed.length)
     report.push(
