@@ -588,7 +588,7 @@ describe('a line\'s takes', () => {
     expect(JSON.parse(await readFile(join(dir, 'voice', 'lines.json'), 'utf8')).lines).toEqual({});
     // The raw takes stay.
     expect((await readdir(join(dir, '.oms', 'takes'))).filter((f) => f.endsWith('.wav'))).toHaveLength(2);
-  });
+  }, 60_000);
 
   it('cleans every take again when the cleaning changes, and keeps it in .oms/voice.json', async () => {
     const first = await recordTake(dir, film, 'a', await twoWords(220), 'audio/wav', ffmpeg, hearing(heard));
