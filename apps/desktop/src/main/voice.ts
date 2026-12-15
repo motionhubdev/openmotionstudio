@@ -4,12 +4,12 @@
 // an MP3 and its words, each with when it is said.
 
 import type { VoiceChoice } from '../shared/api';
-import type { SpeechPart, Word } from '../../../../plugins/sdk/plugin';
+import type { CloneAnswer, CloneRequest, SpeechPart, Word } from '../../../../plugins/sdk/plugin';
 import type { PluginHost } from './plugins/bridge';
 import { checkSettings } from './plugins/manifest';
-import { requireVoice, transcribers } from './plugins/registry';
+import { requireVoice, transcribers, voicePlugins } from './plugins/registry';
 
-export type { SpeechPart, Word };
+export type { CloneAnswer, CloneRequest, SpeechPart, Word };
 
 /** A line spoken: its MP3, and its words in seconds into it. */
 export interface Speech {
@@ -27,10 +27,12 @@ export interface VoiceSetup {
   [setting: string]: string | undefined;
 }
 
-/** How long a line, a list of voices and a recording's transcription may take. */
+/** How long a line, a list of voices, a recording's transcription, a clone and forgetting one may take. */
 const LINE_MS = 120_000;
 const LIST_MS = 60_000;
 const TRANSCRIBE_MS = 10 * 60_000;
+const CLONE_MS = 5 * 60_000;
+const FORGET_MS = 60_000;
 /** The largest clip a plugin may answer with. */
 const MAX_AUDIO = 50 * 1024 * 1024;
 
@@ -109,4 +111,30 @@ export async function transcribe(setup: VoiceSetup, flac: Buffer, language: stri
   const { plugin, settings, key } = split(setup);
   if (!plugin.capabilities.includes('transcribe')) throw new Error(`${plugin.name} does not transcribe a recording here: use ${transcribers().map((p) => p.name).join(', ')}.`);
   return words(await via.call(plugin, 'transcribe', [settings, new Uint8Array(flac), language], key, TRANSCRIBE_MS), plugin.name);
+}
+
+/** A voice id the Studio makes for a clone: `oms` and 8 random lower-case letters and digits. */
+export function cloneId(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
+  const letters = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  return `oms${[...random(8)].map((b) => letters[b % letters.length]).join('')}`;
+}
+
+/**
+ * A voice cloned from `request.sample` at the provider set up, through its plugin: its id (at most 200 printable
+ * characters, no blanks) and its expiry (an ISO time) checked as its speech is.
+ */
+export async function cloneVoice(setup: VoiceSetup, request: CloneRequest, via: PluginHost = current()): Promise<CloneAnswer> {
+  const { plugin, settings, key } = split(setup);
+  if (!plugin.capabilities.includes('clone')) throw new Error(`${plugin.name} does not clone a voice here: use ${voicePlugins().filter((p) => p.capabilities.includes('clone')).map((p) => p.name).join(', ')}.`);
+  const answer = (await via.call(plugin, 'clone', [settings, request], key, CLONE_MS)) as Partial<CloneAnswer> | null;
+  if (typeof answer?.voiceId !== 'string' || !/^[^\s\x00-\x1f]{1,200}$/.test(answer.voiceId)) throw new Error(`${plugin.name} answered without the clone's voice id.`);
+  if (answer.expires !== undefined && (typeof answer.expires !== 'string' || Number.isNaN(Date.parse(answer.expires)))) throw new Error(`${plugin.name} answered with an expiry that is not a time.`);
+  return { voiceId: answer.voiceId, ...(answer.expires ? { expires: new Date(answer.expires).toISOString() } : {}) };
+}
+
+/** A clone deleted at the provider set up. */
+export async function forgetClone(setup: VoiceSetup, voiceId: string, via: PluginHost = current()): Promise<void> {
+  const { plugin, settings, key } = split(setup);
+  if (!plugin.capabilities.includes('clone')) throw new Error(`${plugin.name} does not clone a voice here.`);
+  await via.call(plugin, 'forget', [settings, voiceId], key, FORGET_MS);
 }

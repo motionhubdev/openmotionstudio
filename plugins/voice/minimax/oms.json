@@ -2,7 +2,7 @@
   "manifest": 0,
   "kind": "voice",
   "id": "minimax",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "name": "MiniMax",
   "icon": {
     "file": "icon.svg",
@@ -56,8 +56,10 @@
     "speak",
     "voices",
     "transcribe",
-    "pause"
+    "pause",
+    "clone"
   ],
+  "cloning": "A clone costs US$1.5 (¥9.9 on the China site), charged when it first speaks; MiniMax drops one that has not spoken within 7 days. Hearing it once in the Studio keeps it. The account may need to be verified to clone.",
   "guide": {
     "steps": [
       "Sign in to MiniMax’s platform for your region: platform.minimax.cn in mainland China, or platform.minimax.io elsewhere. Pick the same region below.",
@@ -76,7 +78,8 @@
       "Mainland China": "中国大陆",
       "International": "国际",
       "Sign in to MiniMax’s platform for your region: platform.minimax.cn in mainland China, or platform.minimax.io elsewhere. Pick the same region below.": "登录对应区域的 MiniMax 平台：中国大陆为 platform.minimax.cn，其他地区为 platform.minimax.io。在下方选择相同的区域。",
-      "Use a pay-as-you-go key from API Keys, or your Token Plan’s Subscription Key, whose allowance speech shares with text. Group id is optional; leave it empty unless your account needs it.": "使用 API Keys 下的按量付费密钥，或 Token Plan 的订阅密钥（语音与文本共用套餐额度）。群组 ID 为选填项，仅在账号要求时填写。"
+      "Use a pay-as-you-go key from API Keys, or your Token Plan’s Subscription Key, whose allowance speech shares with text. Group id is optional; leave it empty unless your account needs it.": "使用 API Keys 下的按量付费密钥，或 Token Plan 的订阅密钥（语音与文本共用套餐额度）。群组 ID 为选填项，仅在账号要求时填写。",
+      "A clone costs US$1.5 (¥9.9 on the China site), charged when it first speaks; MiniMax drops one that has not spoken within 7 days. Hearing it once in the Studio keeps it. The account may need to be verified to clone.": "克隆一个声音收费 1.5 美元（国内站 9.9 元），在它第一次合成语音时扣费；7 天内没有用过的克隆会被 MiniMax 删除。在 Studio 里试听一次即可保留。账号可能需要先完成认证才能克隆。"
     }
   }
 }

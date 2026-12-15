@@ -17,6 +17,7 @@ const tools: ToolContext = {
   searchMedia: vi.fn(),
   useMedia: vi.fn(),
   voiceKinds: vi.fn(),
+  myVoices: vi.fn().mockResolvedValue([]),
   voiceChoices: vi.fn(),
   voiceFilm: vi.fn(),
   verifyFilm: vi.fn(),

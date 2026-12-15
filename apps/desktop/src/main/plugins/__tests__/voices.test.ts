@@ -10,11 +10,12 @@ import minimax, { miniMaxMisread, miniMaxText, miniMaxWords } from '../../../../
 import openai, { openAiWords } from '../../../../../../plugins/voice/openai/index';
 
 /** A fetch that answers each call in turn, and keeps what it was asked. */
-function answers(...replies: (object | ArrayBuffer | string)[]) {
+function answers(...replies: (object | ArrayBuffer | string | Response)[]) {
   const calls: { url: string; init?: RequestInit }[] = [];
   const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     calls.push({ url: String(url), init });
     const reply = replies.shift();
+    if (reply instanceof Response) return reply;
     if (reply instanceof ArrayBuffer) return new Response(reply);
     return new Response(typeof reply === 'string' ? reply : JSON.stringify(reply), { headers: { 'content-type': 'application/json' } });
   }) as unknown as typeof globalThis.fetch;
@@ -242,5 +243,70 @@ describe('a line\'s pauses, each in its provider\'s own markup', () => {
   it('the pauses MiniMax was asked for are no words in its subtitles', () => {
     const subtitles = { timestamped_words: [{ word: 'One', time_begin: 0, time_end: 300 }, { word: ' ', time_begin: 300, time_end: 300 }, { word: '<#0.5#>', time_begin: 300, time_end: 800 }, { word: ' ', time_begin: 800, time_end: 800 }, { word: 'two', time_begin: 800, time_end: 1100 }] };
     expect(miniMaxWords(subtitles).map((w) => w.text)).toEqual(['One', 'two']);
+  });
+});
+
+describe('cloning a voice from the person\'s sample', () => {
+  const sample = new TextEncoder().encode('MP3');
+  const request = { sample, name: 'Ada', voiceId: 'omsabc12345', language: 'en', denoise: true };
+
+  it('at MiniMax: the sample uploaded for cloning, then cloned under the Studio\'s id with its 64-bit file id kept whole', async () => {
+    const { io, calls } = answers(
+      '{"file":{"file_id":362738191912345678,"purpose":"voice_clone"},"base_resp":{"status_code":0}}',
+      { base_resp: { status_code: 0 } },
+    );
+    const before = Date.now();
+    const made = await minimax.clone({ groupId: 'g1' }, request, io);
+    expect(calls.map((c) => c.url)).toEqual(['https://api.minimax.io/v1/files/upload?GroupId=g1', 'https://api.minimax.io/v1/voice_clone?GroupId=g1']);
+    const form = calls[0]!.init!.body as FormData;
+    expect([form.get('purpose'), (form.get('file') as File).name]).toEqual(['voice_clone', 'sample.mp3']);
+    const body = String(calls[1]!.init!.body);
+    expect(body).toContain('"file_id":362738191912345678');
+    expect(JSON.parse(body)).toMatchObject({ voice_id: 'omsabc12345', need_noise_reduction: true, need_volume_normalization: true });
+    expect(made.voiceId).toBe('omsabc12345');
+    expect(Date.parse(made.expires!) - before).toBeGreaterThanOrEqual(7 * 24 * 3600 * 1000 - 1000);
+    noKey(calls);
+  });
+
+  it('at MiniMax: a refusal says why, and a sample it found unfit is refused', async () => {
+    const upload = '{"file":{"file_id":1},"base_resp":{"status_code":0}}';
+    await expect(minimax.clone({}, request, answers(upload, { base_resp: { status_code: 2038 } }).io)).rejects.toThrow('may not clone voices yet');
+    await expect(minimax.clone({}, request, answers(upload, { base_resp: { status_code: 0 }, input_sensitive: { type: 2 } }).io)).rejects.toThrow('unfit (2)');
+    await expect(minimax.clone({}, request, answers('{"base_resp":{"status_code":1008}}').io)).rejects.toThrow('balance is too low');
+  });
+
+  it('at MiniMax: forgotten by its id, and one it no longer holds is gone already', async () => {
+    const { io, calls } = answers({ base_resp: { status_code: 0 } });
+    await minimax.forget({}, 'omsabc12345', io);
+    expect(JSON.parse(String(calls[0]!.init!.body))).toEqual({ voice_type: 'voice_cloning', voice_id: 'omsabc12345' });
+    await expect(minimax.forget({}, 'x', answers({ base_resp: { status_code: 2013 } }).io)).resolves.toBeUndefined();
+    await expect(minimax.forget({}, 'x', answers({ base_resp: { status_code: 1004, status_msg: 'invalid api key' } }).io)).rejects.toThrow('invalid api key');
+    noKey(calls);
+  });
+
+  it('at MiniMax: the account\'s clones are listed before its system voices', async () => {
+    const { io, calls } = answers({ voice_cloning: [{ voice_id: 'omsabc12345', description: ['Ada'] }], system_voice: [{ voice_id: 'female-shaonv', voice_name: '少女' }] });
+    expect((await minimax.voices({}, io)).map((v) => [v.id, v.name])).toEqual([['omsabc12345', 'Ada'], ['female-shaonv', '少女']]);
+    expect(JSON.parse(String(calls[0]!.init!.body))).toEqual({ voice_type: 'all' });
+  });
+
+  it('at ElevenLabs: the sample added as a voice under its name, with the id ElevenLabs gives it', async () => {
+    const { io, calls } = answers({ voice_id: 'el-123', requires_verification: false });
+    expect(await elevenlabs.clone({}, request, io)).toEqual({ voiceId: 'el-123' });
+    expect(calls[0]!.url).toBe('https://api.elevenlabs.io/v1/voices/add');
+    const form = calls[0]!.init!.body as FormData;
+    expect([form.get('name'), form.get('remove_background_noise'), (form.get('files') as File).name]).toEqual(['Ada', 'true', 'sample.mp3']);
+    noKey(calls);
+  });
+
+  it('at ElevenLabs: a clone it asks to verify is deleted again, and the person told why', async () => {
+    const { io, calls } = answers({ voice_id: 'el-123', requires_verification: true }, { status: 'ok' });
+    await expect(elevenlabs.clone({}, request, io)).rejects.toThrow('asks to verify');
+    expect([calls[1]!.url, calls[1]!.init!.method]).toEqual(['https://api.elevenlabs.io/v1/voices/el-123', 'DELETE']);
+  });
+
+  it('at ElevenLabs: forgotten by its id, a voice it no longer holds is gone already, and any other failure is said', async () => {
+    await expect(elevenlabs.forget({}, 'el-123', answers(new Response('{"detail":"not found"}', { status: 404 })).io)).resolves.toBeUndefined();
+    await expect(elevenlabs.forget({}, 'el-123', answers(new Response('{"detail":"unauthorized"}', { status: 401 })).io)).rejects.toThrow();
   });
 });

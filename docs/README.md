@@ -6,6 +6,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 
 - [Positioning](prd/positioning.md) — what the Studio is, for whom, instead of what, and its non-goals.
 - [Playbooks](prd/playbooks.md) — plan: how a creator makes the same kind of film again and again, the first film becoming a playbook and every film after it.
+- [Your own voice](prd/your-own-voice.md) — a narration recorded and cleaned in the Studio, a recording or clips imported, a voice cloned by the person at MiniMax or ElevenLabs filling what was not recorded, My voice, the Voice view for a film in the person's voice, and AI speech labelled in the export's metadata.
 
 ## Technical
 
@@ -13,6 +14,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 
 - [The creator’s workflow](tech/creator-workflow.md) — examples, structure, references, recovery, assets and checks.
 - [Sound, narration and captions](tech/sound-and-captions.md) — plan: music and effects in and out, captions from lines, a narration per line that times them.
+- [Your own voice (technical)](tech/your-own-voice.md) — what reaches the disk, the IPC surface, the microphone, the cleaning pipeline, cloning through MiniMax and ElevenLabs plugins, filling, the agent and `oms`, the export label, tests, and what is still open.
 - [Remaking a reference](tech/reference-remake.md) — a reference video studied by the agent, its look as a project motion and its shots in `shots.md`, compared beside the film; three slices.
 - [The assistant panel](tech/assistant-panel.md) — how it was rebuilt in five slices: turns' tokens and time, turns as blocks, the coding agents' settings, the composer, questions and errors.
 
@@ -89,3 +91,6 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [0054 A playbook changes at the moment, a version a day](adr/0054-a-playbook-changes-at-the-moment-a-version-a-day.md) — one writer at a time under a lock; `add_rule` on a card (Every film / This film only, with Undo), `propose_change` against the chapter as asked, `add_lesson` for the person; a version a day kept in `versions/` (20); carrying files back from a film is gone.
 - [0055 A playbook's example is a whole film made from it](adr/0055-a-playbooks-example-is-a-whole-film-made-from-it.md) — a playbook plays the film set as its example, else the newest whole film made from it, else its own files; `example` is this computer's only; sharing refuses media its files lack unless filled from that film, and carries House rules and lessons only when ticked (supersedes 0049's example).
 - [0056 A film file carries its playbook by id](adr/0056-a-film-file-carries-its-playbook-by-id.md) — a film file names its playbook (`.oms/playbook.json` without the folder) and may carry it (`.oms/playbook.omp`); films and `.omp` files find a playbook by its id, asking before installing or updating, never downgrading (supersedes 0019 on `.oms/` and 0052 on importing).
+- [0057 A Studio window may hear the microphone, and nothing else new](adr/0057-a-window-may-hear-the-microphone-and-nothing-else-new.md) — one permission rule for every window's session: the interface's main frame gets audio capture, the clipboard write and full screen; a film's frame and every other page get nothing; macOS's audio-input entitlement and usage description.
+- [0058 A voice is cloned only by the person, at their own provider, after their consent](adr/0058-a-voice-is-cloned-only-by-the-person-after-their-consent.md) — cloning in Settings alone, through a voice plugin's `clone`, after a consent statement the main process checks and keeps; samples in userData/my-voice/, never in a project; a clone forgotten at its provider.
+- [0059 An export with synthesized speech is labelled in its metadata](adr/0059-an-export-with-synthesized-speech-is-labelled-in-its-metadata.md) — a comment and GB 45438-2025's AIGC field at the final mux when any line was spoken by a service or a clone; none for a wholly recorded narration; the visible label waits on legal advice.

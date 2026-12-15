@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | playbook list | playbook new <playbook> <folder> | playbook save <folder> --name <name> [--description <text>] [--leave <folder,…>] [--markdown <PLAYBOOK.md>] | playbook rule <folder> --rule <text> [--because <text>] | playbook pack <playbook|folder> [--out <file.omp>] [--rules] [--lessons] [--fill <film folder>] | playbook import <file.omp> --yes [--update | --keep-both] | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] [--with-playbook [--rules] [--lessons]] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] | voice --list <minimax|elevenlabs|openai|azure>';
+const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | playbook list | playbook new <playbook> <folder> | playbook save <folder> --name <name> [--description <text>] [--leave <folder,…>] [--markdown <PLAYBOOK.md>] | playbook rule <folder> --rule <text> [--because <text>] | playbook pack <playbook|folder> [--out <file.omp>] [--rules] [--lessons] [--fill <film folder>] | playbook import <file.omp> --yes [--update | --keep-both] | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] [--with-playbook [--rules] [--lessons]] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] [--no-pauses] [--no-fillers] [--denoise] | voice --list <minimax|elevenlabs|openai|azure>';
 
 /** `oms motion search <words…> [--json]` and `oms motion use <@scope/slug> <folder>`: motions from motionhub, on demand. */
 async function motion(args) {
@@ -123,7 +123,7 @@ async function font(args) {
  * key from the environment. `oms voice --list <provider>`: the voices that provider offers.
  */
 async function voice(args) {
-  const { values, positionals } = parseArgs({ args, options: { list: { type: 'string' }, recording: { type: 'string' }, transcribe: { type: 'string' }, clips: { type: 'string' } }, allowPositionals: true });
+  const { values, positionals } = parseArgs({ args, options: { list: { type: 'string' }, recording: { type: 'string' }, transcribe: { type: 'string' }, clips: { type: 'string' }, 'no-pauses': { type: 'boolean' }, 'no-fillers': { type: 'boolean' }, denoise: { type: 'boolean' } }, allowPositionals: true });
   const worker = createRequire(import.meta.url)(join(root, 'dist/worker.cjs'));
   if (values.list) {
     if (positionals.length || !worker.voiceIds().includes(values.list)) throw new Error(usage);
@@ -135,16 +135,18 @@ async function voice(args) {
     }
     return;
   }
-  if (positionals.length !== 1 || (values.transcribe && !values.recording) || (values.clips && values.recording)) throw new Error(usage);
+  // A recording's or clips' cleaning, over the project's own (.oms/voice.json).
+  const flags = { ...(values['no-pauses'] ? { pauses: false } : {}), ...(values['no-fillers'] ? { fillers: false } : {}), ...(values.denoise ? { denoise: true } : {}) };
+  if (positionals.length !== 1 || (values.transcribe && !values.recording) || (values.clips && values.recording) || (Object.keys(flags).length && !values.recording && !values.clips)) throw new Error(usage);
   const dir = resolve(positionals[0]);
   const scratch = await mkdtemp(join(tmpdir(), 'oms-voice-'));
   try {
     if (values.clips) {
-      const done = await worker.clips(dir, scratch, resolve(values.clips));
-      return console.log(`Took ${done.lines} line${done.lines === 1 ? '' : 's'} (${done.seconds.toFixed(1)} s of speech) from ${values.clips} into voice/. Run oms check: each line now lasts as long as its clip.`);
+      const done = await worker.clips(dir, scratch, resolve(values.clips), flags);
+      return console.log([...worker.takesReport(done, values.clips), 'Run oms check: each line now lasts as long as its clip.'].join('\n'));
     }
     if (values.recording) {
-      const done = await worker.record(dir, scratch, resolve(values.recording), values.transcribe, (text) => console.error(text));
+      const done = await worker.record(dir, scratch, resolve(values.recording), values.transcribe, flags, (text) => console.error(text));
       return console.log(worker.recordingReport(done, values.recording).join('\n'));
     }
     const done = await worker.voice(dir, scratch, (n, of) => process.stderr.isTTY && process.stderr.write(`\rSpeaking ${n}/${of}`));

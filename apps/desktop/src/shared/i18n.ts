@@ -17,6 +17,13 @@ const systemTemplates = [
   'Listing {0}', 'Downloading {0}', 'Cutting {0}–{1} s', 'Looking at {0} s', 'Searching motionhub for "{0}"', 'Taking {0}', 'Reading outside the project: {0}', 'Reading {0}', 'Writing {0}', 'Editing {0}', 'Running {0}', 'Searching for {0}',
   'Voicing {0} of {1} lines', 'Rendering {0} of {1} frames in Blender', 'Layer “{0}” extends beyond the frame. This may be intentional.',
   '{0} needs its key.', '{0} is not set up: add it in Models, under Voices.',
+  'A sample is at least {0} seconds of speech: this is {1}. Read the whole passage.',
+  'A sample is at most {0} minutes: this is {1}. Read the passage once, or choose a shorter file.',
+  'A sample is at most {0} MB.', 'Name the person whose voice it is, in at most {0} characters.', 'Name the clone, in at most {0} characters.',
+  'The sample could not be made an MP3: {0}', "{0} answered without the clone's voice id.", '{0} does not clone a voice here.',
+  "The recording's sound could not be read: {0}",
+  '{0} no longer holds the clone {1}: it is marked so in My voice. Clone your voice again, or choose another voice.',
+  'The clone that fills this film, {0}, is no longer at its provider: choose another in the Voice view, or clone your voice again in Settings, under Voice Services.',
   "Type {0}'s key to test it.", "Type {0}'s key again for its new address.", '{0} has no key: add one in Settings.',
   'Not an address: {0}', '{0} takes an effort of {1}.', 'There is already a folder named {0} beside this project.',
   'Stopped after {0} model calls. Send a message to let it go on.',
@@ -47,6 +54,12 @@ const systemTemplates = [
   'Blender is in use by the project {0}',
   "Cycles at {0} samples and {1} on the {2}: a frame may take longer than MCP for Blender's {3} s answer limit, which stops the render. EEVEE, fewer samples or a smaller size keep each frame within it.",
   'Release it to this project? The agent of {0} then cannot use Blender until it is released back. Its scenes stay in Blender as they are.',
+  'The take was not transcribed, so its fillers were left in: {0}', 'The raw take {0} is no longer in .oms/takes/: record the line again.',
+  'The take could not be cut: {0}',
+  'An imported recording is {0}, not {1}.', 'There is no recording at {0}.', '{0} is over {1} MB: import it in parts.',
+  'A recording narrates a film whose voice is the person\'s own: give its <Film> voice="recording:me" instead of "{0}".',
+  "None of the film's lines was heard in {0}: is it a reading of this film's script?", 'Not heard in the recording: heard “{0}” where it should be.',
+  "No clip in {0} is named for a line of the film: name each line's clip by its id, as {1}.mp3.", 'Not a voice a film can write: {0}',
 ];
 const patterns = systemTemplates.map(template => {
   const keys: string[] = [];

@@ -16,7 +16,7 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { VoicedFilm } from '../shared/api';
+import type { TakeCut, VoicedFilm } from '../shared/api';
 import { type FilmInfo, saidText } from '../shared/preview';
 import { mediaSeconds } from './film/mix';
 import { voicePlugin, voicePlugins } from './plugins/registry';
@@ -34,6 +34,11 @@ export interface Clip {
   voice: string;
   seconds: number;
   words: Word[];
+  /** A take's clip: the raw take's hash in .oms/takes/, and what its cleaning cut (the runtime reads neither). */
+  take?: string;
+  cuts?: TakeCut[];
+  /** A fill's clip: the clone that spoke it, in a film narrated by the person's own recording. */
+  by?: string;
 }
 
 export interface Narration {
@@ -108,39 +113,55 @@ export async function voiceFilm(
   const narration: Narration = { voice: film.voice!, lines: {} };
   const outcome: VoicedFilm = { spoken: 0, kept: 0, characters: 0, seconds: 0, misread: [] };
   for (const [i, line] of lines.entries()) {
-    const parts = partsOf(line);
     const said = saidText(line);
     const key = clipKey(film.voice!, setup.model, said);
     narration.lines[line.id] = key;
-    if (kept.has(`${key}.mp3`) && kept.has(`${key}.json`)) {
-      outcome.kept++;
-    } else {
-      const spoken = await say(setup, name, said, parts);
-      // Written whole, then moved into place: a clip there is always a whole one.
-      const raw = join(folder, `${key}.raw.mp3`);
-      await writeFile(raw, spoken.audio);
-      try {
-        await normalised(ffmpeg, raw, join(folder, `${key}.partial.mp3`));
-      } finally {
-        await rm(raw, { force: true });
-      }
-      await rename(join(folder, `${key}.partial.mp3`), join(folder, `${key}.mp3`));
-      const seconds = await mediaSeconds(ffmpeg, join(folder, `${key}.mp3`));
-      const clip: Clip = { text: line.text, ...(line.speech ? { said } : {}), voice: film.voice!, seconds, words: spoken.words.map((w) => ({ ...w, end: Math.min(w.end, seconds) })) };
-      await writeFile(join(folder, `${key}.json`), `${JSON.stringify(clip, null, 2)}\n`);
-      for (const m of spoken.misread ?? []) outcome.misread.push({ line: line.id, ...m });
-      outcome.spoken++;
-      outcome.characters += parts.reduce((n, p) => n + ('text' in p ? p.text.length : 0), 0);
-      outcome.seconds += seconds;
-    }
+    if (kept.has(`${key}.mp3`) && kept.has(`${key}.json`)) outcome.kept++;
+    else await speakClip(folder, key, line, film.voice!, (parts) => say(setup, name, said, parts), ffmpeg, outcome);
     onLine(i + 1, lines.length);
   }
   await keepNarration(folder, narration);
   return outcome;
 }
 
+/**
+ * One line's clip spoken by `say` into `folder` under `key`: levelled, written whole and moved into place, its words
+ * timed within it; `voice` is the film's and `by` the voice that spoke it when another (a clone filling a recording).
+ * What was spoken is added to `outcome`.
+ */
+export async function speakClip(
+  folder: string,
+  key: string,
+  line: { id: string; text: string; speech?: SpeechPart[] },
+  voice: string,
+  say: (parts: SpeechPart[]) => Promise<Speech>,
+  ffmpeg: string,
+  outcome: VoicedFilm,
+  by?: string,
+): Promise<void> {
+  const parts = partsOf(line);
+  const said = saidText(line);
+  const spoken = await say(parts);
+  // Written whole, then moved into place: a clip there is always a whole one.
+  const raw = join(folder, `${key}.raw.mp3`);
+  await writeFile(raw, spoken.audio);
+  try {
+    await normalised(ffmpeg, raw, join(folder, `${key}.partial.mp3`));
+  } finally {
+    await rm(raw, { force: true });
+  }
+  await rename(join(folder, `${key}.partial.mp3`), join(folder, `${key}.mp3`));
+  const seconds = await mediaSeconds(ffmpeg, join(folder, `${key}.mp3`));
+  const clip: Clip = { text: line.text, ...(line.speech ? { said } : {}), voice, ...(by ? { by } : {}), seconds, words: spoken.words.map((w) => ({ ...w, end: Math.min(w.end, seconds) })) };
+  await writeFile(join(folder, `${key}.json`), `${JSON.stringify(clip, null, 2)}\n`);
+  for (const m of spoken.misread ?? []) outcome.misread.push({ line: line.id, ...m });
+  outcome.spoken++;
+  outcome.characters += parts.reduce((n, p) => n + ('text' in p ? p.text.length : 0), 0);
+  outcome.seconds += seconds;
+}
+
 /** Says one line through the provider set up: whole, its pauses in the provider's markup, or a stretch at a time, joined. */
-async function sayLine(kind: string, setup: VoiceSetup, voice: string, text: string, parts: SpeechPart[], ffmpeg: string, folder: string): Promise<Speech> {
+export async function sayLine(kind: string, setup: VoiceSetup, voice: string, text: string, parts: SpeechPart[], ffmpeg: string, folder: string): Promise<Speech> {
   if (!parts.some((p) => 'pause' in p)) return speak(setup, voice, text);
   if (writesPauses(kind)) return speakParts(setup, voice, parts);
   return joinSpeech(parts, (words) => speak(setup, voice, words), ffmpeg, folder);

@@ -73,11 +73,13 @@ describe('ProviderStore', () => {
     await Promise.all([
       store.save({ ...WIRE, name: 'A', baseUrl: 'https://a.example', model: 'a', key: KEY }),
       store.save({ ...WIRE, name: 'B', baseUrl: 'https://b.example', model: 'b', key: 'second-key' }),
-      store.saveVoice({ kind: 'minimax', key: 'voice-key', voiceId: 'female-tianmei' }),
+      store.saveVoice({ kind: 'minimax', key: 'voice-key' }),
+      store.saveMyVoice({ voice: 'minimax:female-tianmei', default: true }),
     ]);
     expect((await store.list()).providers.map((p) => [p.name, p.hasKey])).toEqual([['A', true], ['B', true]]);
     expect(await store.voiceSetup('minimax')).toMatchObject({ key: 'voice-key' });
-    expect((await store.voices())[0]).toMatchObject({ kind: 'minimax', voiceId: 'female-tianmei' });
+    expect((await store.voices())[0]).toMatchObject({ kind: 'minimax' });
+    expect(await store.myVoices()).toEqual([{ voice: 'minimax:female-tianmei', source: 'ai', default: true }]);
   });
 
   it('keeps the key sealed, out of the settings and out of what the renderer sees', async () => {
@@ -287,27 +289,76 @@ describe('a provider from the catalogue (ADR 0031)', () => {
 });
 
 describe('the voice providers', () => {
-  it('read a v0.1 settings.json and keys.json as they are, and write voices back the same shape', async () => {
+  it('read a v0.1 settings.json and keys.json, each chosen voice moved into My voice, and write it so', async () => {
     // As v0.1 kept them: each voice's settings flat beside its chosen voice, its key as voice:<kind>.
-    await writeFile(join(dir, 'settings.json'), JSON.stringify({ providers: [], active: null, voices: { minimax: { region: 'china', groupId: '123', voiceId: 'female-tianmei' }, azure: { region: 'eastasia' } } }));
+    await writeFile(join(dir, 'settings.json'), JSON.stringify({ providers: [], active: null, voices: { minimax: { region: 'china', groupId: '123', voiceId: 'female-tianmei' }, azure: { region: 'eastasia', voiceId: 'zh-CN-XiaoxiaoNeural' } } }));
     await writeFile(join(dir, 'keys.json'), JSON.stringify({ 'voice:minimax': Buffer.from([...KEY].reverse().join('')).toString('base64'), 'voice:azure': Buffer.from('ka').toString('base64') }));
     const store = new ProviderStore(dir);
     expect(await store.voices()).toEqual([
       { kind: 'azure', settings: { region: 'eastasia' }, hasKey: true },
-      { kind: 'minimax', voiceId: 'female-tianmei', settings: { region: 'china', groupId: '123' }, hasKey: true },
+      { kind: 'minimax', settings: { region: 'china', groupId: '123' }, hasKey: true },
+    ]);
+    // In the plugins' order, the first the default.
+    expect(await store.myVoices()).toEqual([
+      { voice: 'azure:zh-CN-XiaoxiaoNeural', source: 'ai', default: true },
+      { voice: 'minimax:female-tianmei', source: 'ai' },
     ]);
     expect(await store.voiceSetup('minimax')).toEqual({ kind: 'minimax', region: 'china', groupId: '123', key: KEY });
-    await store.saveVoice({ kind: 'minimax', settings: { region: 'china', groupId: '123' }, voiceId: 'female-tianmei' });
-    expect(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8')).voices.minimax).toEqual({ region: 'china', groupId: '123', voiceId: 'female-tianmei' });
+    // Read, nothing is written; the next save writes the moved shape.
+    expect(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8')).voices.minimax.voiceId).toBe('female-tianmei');
+    await store.saveVoice({ kind: 'minimax', settings: { region: 'china', groupId: '123' } });
+    const written = JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'));
+    expect(written.voices).toEqual({ azure: { region: 'eastasia' }, minimax: { region: 'china', groupId: '123' } });
+    expect(written.myVoices).toHaveLength(2);
   });
 
-  it('keeps the selected voice across settings reloads, and lets the person clear it', async () => {
+  it('keep My voice: a recording or an AI voice starred with a note, one default, and a clone not removed but forgotten', async () => {
     const store = new ProviderStore(dir);
-    await store.saveVoice({ kind: 'minimax', key: KEY, voiceId: ' female-tianmei ' });
-    expect(await new ProviderStore(dir).voices()).toEqual([{ kind: 'minimax', voiceId: 'female-tianmei', settings: { region: 'global' }, hasKey: true }]);
-    await store.saveVoice({ kind: 'minimax', voiceId: '' });
-    expect(await store.voices()).toEqual([{ kind: 'minimax', settings: { region: 'global' }, hasKey: true }]);
-    await expect(store.saveVoice({ kind: 'minimax', voiceId: 'bad\nvoice' })).rejects.toThrow('voice id');
+    await store.saveMyVoice({ voice: 'recording:me', default: true });
+    await store.saveMyVoice({ voice: ' azure:zh-CN-XiaoxiaoNeural ', note: ' product ' });
+    expect(await new ProviderStore(dir).myVoices()).toEqual([
+      { voice: 'recording:me', source: 'recording', default: true },
+      { voice: 'azure:zh-CN-XiaoxiaoNeural', source: 'ai', note: 'product' },
+    ]);
+    // Made the default, it is the only one; an empty note clears it; saved again, it is not added twice.
+    const mine = await store.saveMyVoice({ voice: 'azure:zh-CN-XiaoxiaoNeural', note: '', default: true });
+    expect(mine).toEqual([{ voice: 'recording:me', source: 'recording' }, { voice: 'azure:zh-CN-XiaoxiaoNeural', source: 'ai', default: true }]);
+    await expect(store.saveMyVoice({ voice: 'nobody:x' })).rejects.toThrow('Not a voice a film can write');
+    await expect(store.saveMyVoice({ voice: 'azure:bad\nvoice' })).rejects.toThrow('Not a voice a film can write');
+    await expect(store.saveMyVoice({ voice: 'recording:me', note: 'x'.repeat(81) })).rejects.toThrow('at most 80');
+    expect(await store.removeMyVoice('recording:me')).toEqual([{ voice: 'azure:zh-CN-XiaoxiaoNeural', source: 'ai', default: true }]);
+    await expect(store.removeMyVoice('recording:me')).rejects.toThrow('not in My voice');
+    // A clone its provider holds is forgotten there, not taken off the list.
+    const clone = { voice: 'minimax:oms-k3v9q2m8', source: 'clone', clone: { provider: 'minimax', voiceId: 'oms-k3v9q2m8', owner: null, sample: 'abc', consent: { text: 't', at: 'now' } } };
+    const settings = JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'));
+    await writeFile(join(dir, 'settings.json'), JSON.stringify({ ...settings, myVoices: [...settings.myVoices, clone] }));
+    await expect(store.removeMyVoice('minimax:oms-k3v9q2m8')).rejects.toThrow('choose Forget');
+  });
+
+  it('keep a clone made, until it has spoken expiring, and let one its provider dropped be removed', async () => {
+    const store = new ProviderStore(dir);
+    const record = { provider: 'minimax', voiceId: 'omsabc12345', owner: null, sample: 'a'.repeat(64), consent: { text: 't', at: '2026-12-14T00:00:00Z' }, expires: '2026-12-21T00:00:00Z' };
+    expect(await store.keepClone(record)).toEqual([{ voice: 'minimax:omsabc12345', source: 'clone', clone: record, default: true }]);
+    await store.spoke('minimax:omsabc12345');
+    expect((await store.myClone('minimax:omsabc12345')).clone.expires).toBeUndefined();
+    await store.keepClone({ ...record, voiceId: 'omsother0000' });
+    await expect(store.removeMyVoice('minimax:omsother0000', new Date('2026-12-20T00:00:00Z'))).rejects.toThrow('choose Forget');
+    expect((await store.removeMyVoice('minimax:omsother0000', new Date('2026-12-22T00:00:00Z'))).map((m) => m.voice)).toEqual(['minimax:omsabc12345']);
+    // A clone its provider no longer holds is marked so, and may then be removed without Forget.
+    await store.markCloneGone('minimax:omsabc12345');
+    expect((await store.myClone('minimax:omsabc12345')).clone.gone).toBe(true);
+    expect(await store.removeMyVoice('minimax:omsabc12345')).toEqual([]);
+    await store.keepClone(record);
+    expect(await store.dropClone('minimax:omsabc12345')).toEqual([]);
+    await expect(store.myClone('minimax:omsabc12345')).rejects.toThrow('not in My voice');
+  });
+
+  it('keep a recording in My voice from its first take, the default only when none is', async () => {
+    const store = new ProviderStore(dir);
+    await store.keepRecording('recording:me');
+    await store.keepRecording('recording:me');
+    await store.keepRecording('recording:podcast');
+    expect(await store.myVoices()).toEqual([{ voice: 'recording:me', source: 'recording', default: true }, { voice: 'recording:podcast', source: 'recording' }]);
   });
 
   it('keep their keys sealed, out of the settings and out of what the renderer sees', async () => {
@@ -377,6 +428,15 @@ describe('Studio preferences', () => {
       await expect(store.savePreferences(input)).rejects.toThrow('Invalid preferences');
     }
     expect(await store.preferences()).toEqual({ theme: 'dark', language: 'system' });
+  });
+
+  it('keeps the microphone takes are recorded from, and its room\'s floor, refusing anything else', async () => {
+    const store = new ProviderStore(dir);
+    expect(await store.savePreferences({ microphone: { device: 'abc', floor: -62.5 } })).toMatchObject({ microphone: { device: 'abc', floor: -62.5 } });
+    for (const microphone of [null, 'abc', { device: 1 }, { floor: 3 }, { floor: Number.NaN }, { device: 'abc', path: '/x' }, { device: 'x'.repeat(513) }]) {
+      await expect(store.savePreferences({ microphone })).rejects.toThrow('Invalid preferences');
+    }
+    expect((await new ProviderStore(dir).preferences()).microphone).toEqual({ device: 'abc', floor: -62.5 });
   });
 
   it('keeps the statistics switch and one random install id beside the rest', async () => {

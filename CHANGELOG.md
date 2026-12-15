@@ -3,6 +3,118 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-15 — A filled line is tagged AI; filling offers the clone that filled the film last
+
+- **What:** In the Voice view of a film in your own voice, a line said by your clone carries an AI tag beside Filled, and the head counts the lines filled by AI apart from those recorded (they were counted as recorded). Fill with your clone first offers the clone that last filled the film, before My voice's default.
+- **Why:** An export holding a fill is labelled as AI speech, so the lines that cause it should be plain to see; and filling again should keep the voice the film already speaks in.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [your own voice](docs/prd/your-own-voice.md), `apps/desktop/src/renderer/src/voice-view.tsx`
+
+## 2026-12-14 — Fill one line with your clone
+
+- **What:** In the Voice view of a film in your own voice, each line with no usable take has a Fill button, and F fills the line chosen, with the clone chosen in Fill with your clone; Fill N lines still fills them all.
+- **Why:** A person who records most lines can have the clone say just the one they cannot, without paying for the rest.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [your own voice](docs/prd/your-own-voice.md), `apps/desktop/src/renderer/src/voice-view.tsx`
+
+## 2026-12-14 — oms check names the lines still to record
+
+- **What:** On a film in your own voice (`voice="recording:…"`), `oms check` warns of the lines not yet recorded, those reworded since their take and those a clone filled, from the project's takes, where it said they were "not yet spoken" and to run `oms voice`. The agent's `check` names the same three from the takes too, and now tells reworded and filled lines apart.
+- **Why:** A film narrated by its maker should be checked for its missing recordings outside the Studio as well.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/recording.ts`, `apps/cli/worker.ts`
+
+## 2026-12-14 — A clone deleted at its provider is marked so
+
+- **What:** When a clone fails to speak (Hear, voicing, a fill) and its provider no longer lists it, My voice marks it "No longer at its provider", the error says so, and it can be removed; a film whose fill was that clone asks for another. A clone not yet heard, or a provider whose list cannot be read, is left as it was.
+- **Why:** A clone deleted in the provider's own console stayed listed as usable, and each use failed with only the provider's error.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/my-voice.ts`, `apps/desktop/src/main/workspace.ts`
+
+## 2026-12-14 — An export with AI speech says so in its metadata
+
+- **What:** An MP4 whose narration holds speech a voice service said or a clone filled carries an AI-content label in its metadata: a comment naming the services, and China's GB 45438-2025 implicit label as an `AIGC` field. A narration wholly your own recording carries none. `oms render` writes the same. Other metadata the film's media carried no longer reaches the export. The Remotion export's README says a Remotion render carries no label.
+- **Why:** Labelling rules in China and the EU ask for a machine-readable mark on synthetic audio; it costs a viewer nothing.
+- **Breaking:** An export no longer carries metadata from the film's media, and an AI-voiced export now has these two fields.
+- **Upgrade:** Nothing.
+- **Refs:** [ADR 0059](docs/adr/0059-an-export-with-synthesized-speech-is-labelled-in-its-metadata.md), `apps/desktop/src/main/film/capture.ts`
+
+## 2026-12-14 — Your clone fills the lines you did not record
+
+- **What:** In a film you narrate yourself, the Voice view's Fill card (and Voice the film, and the agent's `voice_lines`) has a clone of your voice say the lines with no take of their words; each is marked Filled, and a take you record later replaces it. A recorded line is never filled over. `.oms/voice.json` keeps the clone that fills; a fill's clip in `voice/` names it as `by`. `check` names the lines not yet recorded or reworded, and the film skill asks before rewording a recorded line.
+- **Why:** A person who reworded two lines, or never recorded some, should hear their own voice say them without a re-record.
+- **Breaking:** `voice_lines` on a film whose voice is `recording:…` now fills with the person's clone, or says how to get one, where before it refused.
+- **Upgrade:** Nothing.
+- **Refs:** [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/recording.ts`, `apps/desktop/src/renderer/src/voice-view.tsx`
+
+## 2026-12-14 — Clone your own voice in Settings, with your consent kept
+
+- **What:** Voice Services gains Clone a voice: choose MiniMax or ElevenLabs (each saying what a clone costs), whose voice it is, tick the consent, read the passage (opening with that consent) or choose a recording, see what leaves the computer, clone, hear it and keep it. The clone joins My voice; a MiniMax clone not yet heard says when MiniMax drops it, and Forget deletes a clone at its provider. Samples are kept in the app's data (`my-voice/` in userData), each to hear, save a copy of or delete, and Delete everything about my voice forgets every clone and deletes every sample.
+- **Why:** A person who narrates in their own voice can have the lines they did not record said in it, and only they can make a clone, after a consent the Studio keeps.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [ADR 0058](docs/adr/0058-a-voice-is-cloned-only-by-the-person-after-their-consent.md), [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/my-voice.ts`, `apps/desktop/src/renderer/src/my-voice.tsx`
+
+## 2026-12-14 — The MiniMax and ElevenLabs plugins can clone a voice, and MiniMax lists your clones
+
+- **What:** The voice plugin protocol gains the capability `clone` (`clone` and `forget`, and a manifest's `cloning`, what a clone costs and needs). MiniMax 1.3.0 and ElevenLabs 1.2.0 implement it, and MiniMax's voice list now shows the account's clones first, beside its system voices. The Studio's own clone flow comes next.
+- **Why:** Cloning the person's own voice is a step of [your own voice](docs/prd/your-own-voice.md); each provider's calls belong in its plugin.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [plugins](docs/tech/plugins.md), `plugins/voice/minimax/index.ts`, `plugins/voice/elevenlabs/index.ts`
+
+## 2026-12-14 — My voice keeps the voices you use, and the agent offers them first
+
+- **What:** Settings' Voice Services opens with My voice: your recording (kept from its first take), the AI voices you star from a provider's page or the Voice view's picker, each with a note ("product") and Hear, one the default a film with no voice is offered, and the Microphone card. The agent's `list_voices` lists My voice first with its notes. A take a provider transcribes is now counted in the project's usage.
+- **Why:** A person who narrates with a few voices of their own should not search a provider's hundreds each time, and the agent should know which "my product voice" is.
+- **Breaking:** `settings.json` no longer keeps a chosen voice beside each provider (`voices.<provider>.voiceId`); it is moved into `myVoices` (the first, in the plugins' order, the default). A Studio of an earlier version no longer sees each provider's chosen voice.
+- **Upgrade:** Nothing: the voices are moved when the Studio first reads the file, and written so at its next save.
+- **Refs:** [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/providers.ts`, `apps/desktop/src/renderer/src/my-voice.tsx`
+
+## 2026-12-14 — A recording or clips made elsewhere are imported as takes and cleaned
+
+- **What:** Made elsewhere in the Voice view imports a recording of the film's lines read in turn (transcribed by the person's first voice provider that transcribes, matched to the lines, kept whole in `.oms/takes/`) or a folder of clips one a line, each named by its line's id. Each line becomes a take, cleaned as a recorded one is and opened, put back or replaced in the same way. A line not heard in the recording, or with no clip, keeps what it had and is listed, where before one such line stopped the whole import. `oms voice --recording | --clips` take the same path, the project's cleaning with `--no-pauses`, `--no-fillers` and `--denoise` over it, and report what the cleaning cut.
+- **Why:** A narration recorded on a phone or in another program should be as clean, and as easy to fix line by line, as one recorded in the Studio.
+- **Breaking:** `oms voice --recording` and `--clips` now cut each line's ends and long pauses (and a recording's fillers) where they kept them before, and write `.oms/takes/`; a line read too differently no longer stops the import.
+- **Upgrade:** Nothing. To keep a recording's pauses as read, pass `--no-pauses` (and `--no-fillers`).
+- **Refs:** [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/recording.ts`, `apps/cli/oms.mjs`
+
+## 2026-12-14 — A prompter records the lines in turn, or the film in one take
+
+- **What:** Record N lines in the Voice view opens a prompter in the script's place: the line to read large, the lines before and after small, the level and a count of three. A line at a time, Space keeps the take and moves on while it saves, R takes the line again, P plays the last take, Backspace drops it and Esc returns to the script. Whole take records the lines in one take, Space marking where each ends (R reads a line again, Backspace goes back a line); the take is kept whole in `.oms/takes/` and cut into each line's take by those marks.
+- **Why:** A narration of a dozen lines is read in one sitting, not a click per line.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [your own voice](docs/prd/your-own-voice.md), `apps/desktop/src/renderer/src/prompter.tsx`, `apps/desktop/src/main/recording.ts`
+
+## 2026-12-14 — The Voice view shows each line's takes, for a film in your own voice
+
+- **What:** In a film whose voice is the person's own, the Voice view counts the lines recorded and to record and the narration's length, filters All, To do and Issues, and tags each line Take, To record, Words changed or Read otherwise. ⋯ (or Enter) opens a line: the take used drawn with what the cleaning cut, each cut put back on its own, and every take heard as recorded or cleaned, chosen, shown in its folder or dropped from the list (its file stays in `.oms/takes/`). The side gains Record N lines, Cleaning (Shorten long pauses, Remove fillers, Reduce noise) and Findings. J and K move between lines and R records. A film with no voice is offered Use my own voice.
+- **Why:** Recording a narration is done line by line and again; the person needs to see what is left, hear what the cleaning did, and undo a cut that was meant.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [your own voice](docs/prd/your-own-voice.md), `apps/desktop/src/renderer/src/voice-takes.tsx`
+
+## 2026-12-14 — A recorded line is cleaned, and the microphone is chosen and measured
+
+- **What:** A line recorded in the Voice view is now cleaned into its clip: trimmed to its words, long pauses shortened to half a second, fillers (嗯, 呃, um, uh…) cut when one of the person's voice providers transcribes (MiniMax, ElevenLabs or OpenAI, its transcript kept in the app's data so a take is paid for once), and noise reduced when asked; the raw take is never changed and each cut can be put back. `.oms/voice.json` holds how a film's takes are cleaned. The Voice view's Microphone card chooses the microphone (falling back to the system's default when it is gone) and measures the room's floor in five seconds of silence; the line being recorded shows its level, and a take that clipped, hit its five-minute limit or lost its microphone says so.
+- **Why:** A take read in a real room has breaths, hesitations and long pauses that the person would otherwise cut by hand in another program.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/recording.ts`, `apps/desktop/src/renderer/src/recorder.ts`
+
+## 2026-12-14 — A line is recorded in your own voice in the Voice view
+
+- **What:** In a film whose voice is the person's own (`recording:<name>`), each line in the Voice view has a record button: click to record from the default microphone, click to stop. The take is kept as it was heard in `.oms/takes/` (listed in `.oms/takes/takes.json`), cut to its speech, levelled and made the line's clip in `voice/`, and the film plays with it at once. On macOS the Studio asks for the microphone the first time. The windows now refuse every browser permission but the microphone (audio only), the clipboard and full screen, which only the Studio's own page may use; a film's frame gets none.
+- **Why:** An explainer narrated in its maker's own voice could only be imported as one take with `oms voice --recording`; and the windows' sessions had no permission handler, so Electron granted what a film's code asked for.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [ADR 0057](docs/adr/0057-a-window-may-hear-the-microphone-and-nothing-else-new.md), [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/permissions.ts`, `apps/desktop/src/main/recording.ts`
+
 ## 2026-12-12 — A film file carries its playbook, and a playbook is found by its id
 
 - **What:** A film file made from a playbook now names it, and *Save the film file* asks whether to include the playbook itself when it is one of your own (your House rules and lessons only when you tick them; `oms pack --with-playbook [--rules] [--lessons]`). Importing such a film on another computer installs the playbook it carries after asking, asks before linking the film to a matching local series, and asks separately before updating its playbook. Opening separately shares no series summaries or earlier films with the film’s agent. A film whose playbook is not there yet opens on its own, asks again at its next opening if it carries one, and can be linked with your permission after the playbook arrives. The file count and size limits include the carried playbook and its reference, so saving refuses an oversized film before it travels. An unreadable playbook reference does not prevent the film itself from opening. Importing a `.omp` of your own keeps its id, and one whose id you have already asks to update yours (only to a newer version) or keep both (`oms playbook import --update` or `--keep-both`).

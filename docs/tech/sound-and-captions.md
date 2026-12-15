@@ -1,6 +1,6 @@
 # Sound, narration and captions
 
-> **Status:** Plan, slices A, B and C built · **Updated:** 2026-12-05
+> **Status:** Plan, slices A, B and C built · **Updated:** 2026-12-14
 
 How a film gets sound, a spoken narration and captions, in three slices: music and effects that play and export, captions
 drawn from a film's lines, and a narration synthesized line by line whose word times time the captions.
@@ -76,8 +76,9 @@ A voice says each line; its words time the captions.
   - OpenAI (`/audio/speech`, its words from one `/audio/transcriptions` call with word timestamps): a key many already
     have.
   - Each with its model, its voices listed to search, and a sentence to hear in one.
-  - Save keeps the person's selected `voiceId` with the provider and closes Models. Opened from Voice, it returns
-    to that dialog; Generate with agent applies the saved voice to the film before synthesizing its lines.
+  - Save keeps the provider's settings and key; a voice listed is starred into My voice
+    ([your own voice](your-own-voice.md)). Opened from Voice, it returns to that dialog; Generate with agent applies My
+    voice's default to the film before synthesizing its lines.
 - **Synthesis** is asked for, never automatic, since it may cost money: Voice the film in the stage bar and the agent's
   `voice_lines` tool. Each line is synthesized once per text, voice, speed and provider, into the project's `voice/`
   (the clip and its words), which git keeps with the film; only changed lines are spoken again.
@@ -92,14 +93,17 @@ A voice says each line; its words time the captions.
 - **Tests**: each provider's request and words read into one shape (fixtures); the clip's key, what voicing keeps and
   removes; ducking measured in the mix; the agent's `list_voices`, `voice_lines` and `check` notes.
 
-A narration from the person's own recording (`recording.ts`, `oms voice --recording`; the Studio plays it, and its
-Voice view says the film speaks from a recording and offers no provider to speak over it, but cannot import one): one take of the film's lines, read as written, in a film whose voice is `recording:<name>`. It is transcribed
-with each word's time by MiniMax, OpenAI or ElevenLabs (kept by the file's hash), matched to the lines character by
-character, and cut into `voice/` one clip a line, as a spoken narration's are, each word the script's own text timed by
-the characters heard for it. A line heard less than 75 % as written stops the import, which writes nothing. Every
-other line read otherwise is cut and listed with each difference, written against heard, and words said between the
-lines (no line holds them, so no clip does) are listed with their times; the import also says who transcribed the take
-and whether the kept transcript was used.
+A narration from the person's own recording, in a film whose voice is `recording:<name>` (`recording.ts`; the Voice
+view offers no provider to speak over it, and records, imports and cleans it: [your own voice](your-own-voice.md)). An
+imported recording (the Voice view's Import a recording, or `oms voice --recording`) is one take of the film's lines,
+read in turn. It is kept whole in `.oms/takes/`, transcribed with each word's time by MiniMax, OpenAI or ElevenLabs
+(kept by the file's hash), and matched to the lines character by character. Each line's stretch is then made its own
+take and cleaned into `voice/` as a recorded line is (ends, long pauses and fillers cut, as `.oms/voice.json` says),
+each word the script's own text timed by the characters heard for it. A line not heard at all is listed with what was
+heard there and keeps what it had; a line read otherwise is cut and listed with each difference, written against
+heard; words said between the lines (no line holds them, so no clip does) are listed with their times; the import also
+says who transcribed the take and whether the kept transcript was used. Clips made elsewhere, one a line named by its
+id (Import clips, or `oms voice --clips`), are taken and cleaned the same way, without the transcript.
 
 ## Order
 

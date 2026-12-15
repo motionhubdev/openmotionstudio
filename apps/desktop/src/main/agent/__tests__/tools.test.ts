@@ -25,6 +25,7 @@ beforeEach(async () => {
     searchMedia: vi.fn(),
     useMedia: vi.fn(),
     voiceKinds: vi.fn(),
+    myVoices: vi.fn().mockResolvedValue([]),
     voiceChoices: vi.fn(),
     voiceFilm: vi.fn(),
     verifyFilm: vi.fn(),
@@ -272,6 +273,31 @@ describe('voices', () => {
     expect((await runTool('list_voices', { provider: 'minimax' }, ctx)).ok).toBe(false);
   });
 
+  it('lists My voice first, with whose each is, its note and the default, a clone gone left out', async () => {
+    ctx.voiceKinds = vi.fn().mockResolvedValue(['openai']);
+    ctx.voiceChoices = vi.fn().mockResolvedValue([{ id: 'nova', name: 'Nova' }]);
+    const clone = { provider: 'minimax' as const, voiceId: 'oms-k3v9q2m8', owner: null, sample: 'abc', consent: { text: 'x', at: '2026-12-20T10:00:00Z' } };
+    ctx.myVoices = vi.fn().mockResolvedValue([
+      { voice: 'recording:me', source: 'recording', default: true },
+      { voice: 'minimax:oms-k3v9q2m8', source: 'clone', clone },
+      { voice: 'minimax:oms-gone0000', source: 'clone', clone: { ...clone, voiceId: 'oms-gone0000', gone: true } },
+      { voice: 'openai:nova', source: 'ai', note: 'product' },
+    ]);
+    const lines = (await runTool('list_voices', {}, ctx)).text.split('\n');
+    expect(lines.slice(1, 5)).toEqual([
+      '- recording:me (yours: recording, default): the person records each line in the Voice view',
+      '- minimax:oms-k3v9q2m8 (yours: clone)',
+      '- openai:nova (yours: starred, "product")',
+      '',
+    ]);
+    expect(lines.slice(5)).toEqual(['openai: 1 voice', '- openai:nova (Nova)']);
+    // With no provider set up, My voice is still listed, with what to set up.
+    ctx.voiceKinds = vi.fn().mockResolvedValue([]);
+    const none = await runTool('list_voices', {}, ctx);
+    expect(none.ok).toBe(true);
+    expect(none.text).toMatch(/recording:me[\s\S]*Models, under Voices/);
+  });
+
   it('asks for a provider to be set up before any voice is listed', async () => {
     ctx.voiceKinds = vi.fn().mockResolvedValue([]);
     const outcome = await runTool('list_voices', {}, ctx);
@@ -293,6 +319,9 @@ describe('voices', () => {
     expect((await runTool('voice_lines', {}, ctx)).text).toBe('Spoke 2 lines (33 characters, 3.4 s); kept 1. The film is built again with them: check it.');
     ctx.voiceFilm = vi.fn().mockResolvedValueOnce({ spoken: 1, kept: 0, characters: 9, seconds: 1, misread: [{ line: 'end', written: 'Sun.', said: 'Sunday' }] });
     expect((await runTool('voice_lines', {}, ctx)).text).toContain('in end, "Sun." was read as "Sunday"');
+    // A film the person narrates is filled by their clone where no take says the line, never over a recording.
+    ctx.voiceFilm = vi.fn().mockResolvedValueOnce({ spoken: 1, kept: 1, characters: 9, seconds: 1, misread: [], recorded: 3 });
+    expect((await runTool('voice_lines', {}, ctx)).text).toBe("Filled 2 lines with the person's clone (1 spoken now); 3 lines keep their recording. A take the person records later replaces a fill. The film is built again: check it.");
     ctx.voiceFilm = vi.fn().mockRejectedValue(new Error('Azure is not set up: add it in Models, under Voices.'));
     expect(await runTool('voice_lines', {}, ctx)).toMatchObject({ ok: false, text: 'Azure is not set up: add it in Models, under Voices.' });
   });

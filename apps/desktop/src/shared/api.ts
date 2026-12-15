@@ -158,8 +158,6 @@ export interface PluginListing {
 /** A voice provider as Models shows it: what is set, never its key, only whether one is. */
 export interface VoiceView {
   kind: VoiceKind;
-  /** The voice explicitly selected by the person, used when giving a film its first voice. */
-  voiceId?: string;
   hasKey: boolean;
   /** Its plugin's settings as the person gave them (Azure's region, MiniMax's site), by the plugin's names. */
   settings: Record<string, string>;
@@ -168,13 +166,84 @@ export interface VoiceView {
 /** A voice provider as the form gives it; a key, when given, replaces the stored one. */
 export interface VoiceInput {
   kind: VoiceKind;
-  voiceId?: string;
   key?: string;
   settings?: Record<string, string>;
 }
 
 /** What the person lets a tool of an MCP server do: run without asking, ask each time, or not be offered at all. */
 export type McpChoice = 'allow' | 'ask' | 'off';
+
+/**
+ * A voice the person keeps in My voice (settings.json's `myVoices`): their recording, a clone of a voice made at their
+ * provider, or an AI voice they starred; its note, and whether a film with no voice starts with it.
+ */
+export interface MyVoice {
+  /** As a film writes it: `recording:<name>` or `<provider>:<voice id>`. */
+  voice: string;
+  source: 'recording' | 'clone' | 'ai';
+  note?: string;
+  default?: boolean;
+  clone?: CloneRecord;
+}
+
+/** What the Studio keeps of a clone it made: where, from which sample, whose voice, the consent given and its expiry. */
+export interface CloneRecord {
+  provider: VoiceKind;
+  voiceId: string;
+  /** The person whose voice it is, when not the person's own. */
+  owner: string | null;
+  /** The sample's hash, in userData/my-voice/. */
+  sample: string;
+  consent: { text: string; at: string };
+  /** When the provider drops it unless it speaks first (MiniMax), as ISO time. */
+  expires?: string;
+  /** The provider no longer holds it: it was deleted there or expired. */
+  gone?: boolean;
+}
+
+/** A recording a clone is made from, kept in userData/my-voice/ until the person deletes it. */
+export interface VoiceSample {
+  hash: string;
+  ext: string;
+  /** When it was recorded or chosen, as ISO time. */
+  at: string;
+  seconds: number;
+  /** Its mean and peak level, in dBFS. */
+  mean: number;
+  peak: number;
+}
+
+/**
+ * The consent a clone is made after, as the person ticks it: their own voice, or someone else's whose written
+ * permission they hold. The main process refuses a clone whose consent is not one of these, in English or Chinese.
+ */
+export const CONSENT_MINE = 'This is my own voice, and I agree to sending this recording to my voice provider to clone it for my films.';
+export const CONSENT_OTHER = 'This is the voice of {0}, who gave me written permission to clone it and reads their consent at the start of this recording.';
+/** What the sample opens with when it is someone else's: their consent, in their own voice. */
+export const CONSENT_SAID_BY_OTHER = 'My name is {0}, and I agree to my voice being cloned from this recording for films made in OpenMotionStudio.';
+
+/** A clone asked for in Settings: the provider, the sample, the name and owner, and the consent ticked. */
+export interface CloneInput {
+  provider: VoiceKind;
+  /** The sample's hash. */
+  sample: string;
+  /** What the clone is called at its provider. */
+  name: string;
+  /** Whose voice it is, when not the person's own. */
+  owner: string | null;
+  /** The sample's language, `en` or `zh`. */
+  language: string;
+  /** Whether the provider reduces the sample's noise. */
+  denoise: boolean;
+  consent: { accepted: boolean; text: string };
+}
+
+/** A voice to keep in My voice, or a change to one: its note and whether it is the default. */
+export interface MyVoiceInput {
+  voice: string;
+  note?: string;
+  default?: boolean;
+}
 
 /** What a local MCP server is started through: Node's npx or uv's uvx, as the person installed it (ADR 0033). */
 export type McpRuntime = 'npx' | 'uvx';
@@ -273,6 +342,96 @@ export interface VoicedFilm {
   seconds: number;
   /** Words a line spoken now was read otherwise than written (MiniMax's "Sun." as "Sunday"): rewrite and voice again. */
   misread: Misread[];
+  /** A film in the person's own voice: the lines asked for that kept their take, never filled over. */
+  recorded?: number;
+}
+
+/** A take of a line recorded in the Studio: kept in .oms/takes/ and made the line's clip. */
+export interface TakeDone {
+  line: string;
+  /** The take, by its hash. */
+  take: string;
+  /** The line's clip, in seconds. */
+  seconds: number;
+  /** What the cleaning cut from the raw take, and what the person put back. */
+  cuts: TakeCut[];
+  /** When it was transcribed: the share of the line heard as written (0 to 1), and what was heard. */
+  heard?: number;
+  said?: string;
+  /** Something the person should know that did not stop the take: why it was not transcribed. */
+  warning?: string;
+}
+
+/** Where a line was read in a whole take of the film, in seconds from its start. */
+export interface LineMark {
+  line: string;
+  start: number;
+  end: number;
+}
+
+/** What a whole take of the film came to: each line's take, and the lines it could not make one of, with why. */
+export interface FilmTakeDone {
+  lines: TakeDone[];
+  failed: { line: string; reason: string }[];
+}
+
+/** What importing a folder of clips came to: as a whole take's, and the lines it held no clip for, which keep what they had. */
+export interface ClipsDone extends FilmTakeDone {
+  missing: string[];
+}
+
+/** What importing a recording of the film came to: each line's take, as a whole take's, and what its transcript found. */
+export interface RecordedFilm extends FilmTakeDone {
+  /** Characters of the script heard as written, 0 to 1, over the whole film. */
+  heard: number;
+  /** Who transcribed the take, and whether its transcript was the one kept from an earlier import (nothing paid). */
+  transcriber: string;
+  cached: boolean;
+  /** The lines cut though read otherwise than written: what was written, and what was heard (either may be empty). */
+  changed: { id: string; changes: { written: string; heard: string }[] }[];
+  /** Words heard between the lines that no line holds, and so no clip, with when, in seconds. */
+  asides: { text: string; at: number }[];
+}
+
+/** How a film's takes are cleaned (`.oms/voice.json`): long pauses shortened, fillers cut, noise reduced. */
+export interface Cleaning {
+  pauses: boolean;
+  fillers: boolean;
+  denoise: boolean;
+}
+
+/** A stretch the cleaning cut from a raw take, in its time: before or after the speech, a filler, or part of a pause. */
+export interface TakeCut {
+  at: number;
+  seconds: number;
+  kind: 'end' | 'filler' | 'pause';
+  /** What was heard there, when a word was. */
+  heard?: string;
+  /** Put back by the person: the clip keeps it. */
+  restored?: boolean;
+}
+
+/** One take of a line, as `.oms/takes/takes.json` lists it. */
+export interface TakeView {
+  hash: string;
+  /** When it was taken (ISO). */
+  at: string;
+  seconds: number;
+  /** The line's words when it was taken. */
+  text: string;
+  heard?: number;
+  said?: string;
+}
+
+/** A line's takes, which one its clip is made from, and what that cut. */
+export interface LineTakes {
+  line: string;
+  takes: TakeView[];
+  chosen: string | null;
+  /** The chosen take's cuts, from its clip. */
+  cuts: TakeCut[];
+  /** The clone whose fill is the line's clip now, in place of a take. */
+  filled?: string;
 }
 
 /** A word the voice said otherwise than it is written, in a line. */
@@ -620,6 +779,8 @@ export interface UsageTotals extends Tokens {
   /** What voicing the film spoke (ADR 0012): the characters a provider bills, and the speech they made, in seconds. */
   voicedCharacters: number;
   voicedSeconds: number;
+  /** Seconds of takes a provider transcribed (each take once: a transcript is kept). */
+  transcribedSeconds: number;
 }
 
 /** Where the latest turn's rows begin: after the person's last message that started a turn, steered words aside. */
@@ -1088,6 +1249,20 @@ export interface StudioPreferences {
   shareUsageStatistics?: boolean;
   theme: 'system' | 'light' | 'dark';
   language: 'system' | 'en' | 'zh-CN';
+  /** The microphone takes are recorded from (the browser's device id; none: the system's default) and its room's floor. */
+  microphone?: Microphone;
+}
+
+export interface Microphone {
+  device?: string;
+  /** The room's noise floor where it was last measured, in dBFS: what denoising takes for noise. */
+  floor?: number;
+}
+
+/** What five seconds of a room's silence told: its floor in dBFS, and what to do about it. */
+export interface RoomMeasure {
+  floor: number;
+  warnings: string[];
 }
 
 /** Launch at login: only installed Windows and macOS builds support it. */
@@ -1362,12 +1537,77 @@ export interface StudioApi {
   /** Sets a voice provider up or changes it; a key, when given, replaces the stored one. */
   saveVoice(input: VoiceInput): Promise<VoiceView[]>;
   removeVoice(kind: VoiceKind): Promise<VoiceView[]>;
+  /** My voice: the voices the person keeps (settings.json's `myVoices`). */
+  myVoices(): Promise<MyVoice[]>;
+  /** Keeps a recording or an AI voice in My voice, or changes the note or the default of one kept. */
+  saveMyVoice(input: MyVoiceInput): Promise<MyVoice[]>;
+  /** Takes a recording or an AI voice (or a clone its provider no longer holds) out of My voice. */
+  removeMyVoice(voice: string): Promise<MyVoice[]>;
+  /**
+   * A film in the person's own voice: `lines` (or all) with no usable take said by the clone `clone` (else the film's
+   * fill or My voice's default clone), which becomes the film's fill; a line recorded is never filled over.
+   */
+  fillLines(lines: string[] | 'all', clone?: string): Promise<VoicedFilm>;
+  /** The clone that last filled the open film's lines (`.oms/voice.json`'s fill), offered first to fill again. */
+  fillClone(): Promise<string | null>;
+  /** The samples clones are made from, newest first. */
+  voiceSamples(): Promise<VoiceSample[]>;
+  /** A sample recorded in Settings kept in userData/my-voice/, refused when too short, long, quiet or clipped. */
+  recordSample(audio: Uint8Array, type: string): Promise<VoiceSample>;
+  /** A sample chosen in a dialog, checked and kept as a recorded one; null when cancelled. */
+  importSample(): Promise<VoiceSample | null>;
+  /** A sample as a data URL, to hear. */
+  sampleAudio(hash: string): Promise<string>;
+  /** A copy of a sample saved where the person chooses; false when cancelled. */
+  saveSampleCopy(hash: string): Promise<boolean>;
+  /** A sample deleted; refused while a clone was made from it unless `confirmed`. */
+  removeSample(hash: string, confirmed: boolean): Promise<VoiceSample[]>;
+  /** A voice cloned at the person's provider from a sample, after their consent; it joins My voice. */
+  cloneVoice(input: CloneInput): Promise<MyVoice[]>;
+  /** A clone deleted at its provider and taken out of My voice. */
+  forgetClone(voice: string): Promise<MyVoice[]>;
+  /** Every clone forgotten at its provider and every sample deleted; the clones that could not be, each with why. */
+  forgetMyVoice(): Promise<{ failed: { voice: string; reason: string }[] }>;
   /** The voices a provider offers: the one the form describes (its key typed, or the stored one). */
   voiceChoices(input: VoiceInput): Promise<VoiceChoice[]>;
   /** A sentence spoken in `voice` through the provider the form describes, as an MP3 data URL to hear. */
   sampleVoice(input: VoiceInput, voice: string, text: string): Promise<string>;
   /** Speaks the open film's lines in its voice into voice/ (only what changed), then builds the film again to time them. */
   voiceFilm(): Promise<VoicedFilm>;
+  /**
+   * A take of a line of the open film, whose voice is a recording, as the microphone gave it (`type` as MediaRecorder
+   * names it): kept, cut to its speech and levelled as the line's clip, then the film built again.
+   */
+  recordTake(line: string, audio: Uint8Array, type: string): Promise<TakeDone>;
+  /**
+   * One take of the film's lines read in turn (`marks` says where each was read): kept whole in .oms/takes/, then each
+   * line's stretch made its take and its clip as recordTake does.
+   */
+  recordFilmTake(audio: Uint8Array, type: string, marks: LineMark[]): Promise<FilmTakeDone>;
+  /**
+   * A recording of the film's lines made elsewhere, chosen in a dialog: kept whole, transcribed by the person's first
+   * voice provider that transcribes, matched to the lines, and each line's stretch made its take; null when cancelled.
+   */
+  importTake(): Promise<RecordedFilm | null>;
+  /** A folder of clips one a line, chosen in a dialog, each named by its line's id: each made its line's take; null when cancelled. */
+  importClips(): Promise<ClipsDone | null>;
+  /** Each line's takes in the open film. */
+  takes(): Promise<LineTakes[]>;
+  /** The line's clip made from another of its takes. */
+  useTake(line: string, hash: string): Promise<TakeDone>;
+  /** A take to hear: as recorded, or as its clip (only the chosen one has a clip), as a data URL. */
+  takeAudio(line: string, hash: string, version: 'raw' | 'clean'): Promise<string>;
+  /** A cut put back into the clip (`restored`), or taken out again; the clip made again. */
+  restoreCut(line: string, hash: string, at: number, restored: boolean): Promise<TakeDone | null>;
+  /** The take dropped from the line's list (its raw file stays in .oms/takes/); the line's clip from its latest other take, or none. */
+  discardTake(line: string, hash: string): Promise<void>;
+  /** The raw take shown in the system's file manager. */
+  showTake(line: string, hash: string): Promise<void>;
+  /** How the film's takes are cleaned; every line's take cut again from its raw file. */
+  cleaning(): Promise<Cleaning>;
+  setCleaning(cleaning: Partial<Cleaning>): Promise<Cleaning>;
+  /** Five seconds of the room's silence from the microphone, measured (the window keeps its floor in the preferences). */
+  measureRoom(audio: Uint8Array, type: string): Promise<RoomMeasure>;
   /** The person's MCP servers, without the values of their headers. */
   mcpServers(): Promise<McpServerView[]>;
   /** Adds an MCP server (no id) or changes one; a header's value, when given, replaces the stored one. */
@@ -1489,9 +1729,36 @@ export const CHANNELS = {
   uninstallPlugin: 'plugins:uninstall',
   saveVoice: 'voices:save',
   removeVoice: 'voices:remove',
+  myVoices: 'my-voice:list',
+  saveMyVoice: 'my-voice:save',
+  removeMyVoice: 'my-voice:remove',
+  fillLines: 'voice:fill-lines',
+  fillClone: 'voice:fill-clone',
+  voiceSamples: 'my-voice:samples',
+  recordSample: 'my-voice:record-sample',
+  importSample: 'my-voice:import-sample',
+  sampleAudio: 'my-voice:sample-audio',
+  saveSampleCopy: 'my-voice:save-sample-copy',
+  removeSample: 'my-voice:remove-sample',
+  cloneVoice: 'my-voice:clone',
+  forgetClone: 'my-voice:forget-clone',
+  forgetMyVoice: 'my-voice:forget-all',
   voiceChoices: 'voices:choices',
   sampleVoice: 'voices:sample',
   voiceFilm: 'film:voice',
+  recordTake: 'film:record-take',
+  measureRoom: 'microphone:measure-room',
+  takes: 'film:takes',
+  recordFilmTake: 'film:record-film-take',
+  importTake: 'film:import-take',
+  importClips: 'film:import-clips',
+  useTake: 'film:use-take',
+  takeAudio: 'film:take-audio',
+  restoreCut: 'film:restore-cut',
+  discardTake: 'film:discard-take',
+  showTake: 'film:show-take',
+  cleaning: 'film:cleaning',
+  setCleaning: 'film:set-cleaning',
   mcpServers: 'mcp:list',
   saveMcpServer: 'mcp:save',
   removeMcpServer: 'mcp:remove',

@@ -8819,6 +8819,311 @@ input.switch:disabled {
 .voice-line.waiting .voice-state {
   color: var(--cobalt);
 }
+/* A line being recorded: the accent's red, as a recording light. */
+.voice-line.taking {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: inset 2px 0 var(--accent);
+}
+.voice-line.taking .voice-state,
+.voice-failed {
+  display: block;
+  margin-top: 4px;
+}
+.voice-import {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.voice-record {
+  color: var(--accent);
+}
+.voice-record.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+/* The level of the line being recorded, beside its clock. */
+.voice-meter {
+  display: inline-block;
+  width: 48px;
+  height: 4px;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-radius: 2px;
+  background: var(--s2);
+  overflow: hidden;
+}
+.voice-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 60ms linear;
+}
+/* A film in the person's own voice: the filter, a line's tag, the line chosen and a line opened on its takes. */
+.voice-filter button {
+  height: 24px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--r-control);
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+}
+.voice-filter button[aria-pressed='true'] {
+  background: var(--sheet);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}
+.voice-line.recorded {
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto auto auto;
+}
+.voice-line.focused {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.voice-tag {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--s2);
+  color: var(--muted);
+}
+.voice-tag.take {
+  color: var(--good);
+}
+.voice-tag.to-record,
+.voice-tag.todo {
+  color: var(--cobalt);
+}
+.voice-tag.words-changed,
+.voice-tag.read-otherwise,
+.voice-tag.issue {
+  color: var(--bad);
+}
+.voice-tag.recording {
+  color: var(--good);
+}
+.voice-tag.filled {
+  color: var(--accent);
+}
+.voice-tag.clone {
+  color: var(--cobalt);
+}
+/* AI beside Filled: a line said by the clone, which labels the export. */
+.voice-tag + .voice-tag {
+  margin-left: 4px;
+}
+.voice-mine {
+  max-height: none;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.voice-mine strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.voice-star.on {
+  color: var(--cobalt);
+}
+.my-voice {
+  margin: 12px 0 20px;
+}
+.my-voice h3 {
+  margin: 0 0 8px;
+}
+.my-voice-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.my-voice-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(90px, 160px) auto auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--sheet);
+}
+.my-voice-row .who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.my-voice-row .who strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.my-voice-note {
+  min-width: 0;
+}
+.voice-providers-head {
+  margin: 24px 0 8px;
+}
+.voice-takes {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 6px 34px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--sheet);
+}
+.voice-wave {
+  width: 100%;
+  height: 48px;
+}
+.voice-wave-bar {
+  fill: var(--text2);
+}
+.voice-wave-cut {
+  opacity: 0.18;
+}
+.voice-wave-cut.end {
+  fill: var(--muted);
+}
+.voice-wave-cut.filler {
+  fill: var(--bad);
+  opacity: 0.3;
+}
+.voice-wave-cut.pause {
+  fill: var(--cobalt);
+}
+.voice-wave-cut.restored {
+  opacity: 0;
+}
+.voice-cuts,
+.voice-take-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.voice-cut,
+.voice-take-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 12px;
+}
+.voice-cut > span:first-child,
+.voice-take-name {
+  flex: 1;
+  min-width: 0;
+}
+.voice-cut.restored > span:first-child {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.voice-take-list li.used .voice-take-name {
+  font-weight: 600;
+}
+.voice-take-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.voice-said {
+  flex-basis: 100%;
+}
+.voice-switch {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.voice-switch > span {
+  display: flex;
+  flex-direction: column;
+}
+.voice-finding {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 4px 0;
+  border: none;
+  background: none;
+  text-align: left;
+  color: var(--text);
+}
+.voice-finding-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The prompter, in the script's place: the line to read large, the ones around it small. */
+.prompter {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 100%;
+  padding: 8px 4px;
+}
+.prompter-head,
+.prompter-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.prompter-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 18px;
+  padding: 0 24px;
+}
+.prompter-before,
+.prompter-after {
+  margin: 0;
+  min-height: 1.5em;
+  font-size: 17px;
+  color: var(--muted);
+}
+.prompter-line {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.prompter-count {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.prompter-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.prompter-meter {
+  flex: 1;
+  height: 6px;
+}
+.prompter-keys {
+  margin: 0;
+}
+.voice-microphone .button {
+  align-self: flex-start;
+}
+.voice-warning {
+  color: var(--bad);
+}
 .voice-ask {
   opacity: 0;
 }
@@ -9061,4 +9366,97 @@ input.switch:disabled {
 .browser-page > .note {
   max-width: 420px;
   text-align: center;
+}
+/* My voice's clones: the samples, the actions under the list, and the five steps of Clone a voice. */
+.my-voice-actions {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.my-voice-clones h3 {
+  margin: 0 0 8px;
+}
+.my-voice-row.sample-row {
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+}
+.clone-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.studio-settings .modal-shell > .dialog:has(.clone-flow) {
+  width: min(560px, calc(100vw - 32px));
+}
+.clone-flow h2,
+.clone-flow h3 {
+  margin: 0;
+}
+.clone-flow section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.clone-steps {
+  display: flex;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.clone-steps li {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  background: var(--s2);
+  color: var(--muted);
+}
+.clone-steps li.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.clone-choice,
+.clone-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+}
+.clone-choice > span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.clone-choice.off {
+  opacity: 0.6;
+}
+.clone-consent {
+  border-color: transparent;
+  padding: 0;
+}
+.clone-passage {
+  margin: 0;
+  padding: 12px 14px;
+  border-left: 3px solid var(--accent);
+  background: var(--sheet);
+  line-height: 1.6;
+  max-height: 220px;
+  overflow: auto;
+}
+.clone-record {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.clone-record .voice-meter {
+  width: 120px;
+}
+.clone-name {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }

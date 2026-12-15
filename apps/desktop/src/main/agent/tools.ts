@@ -3,11 +3,12 @@
 // Studio's own state, the motions taken from motionhub (which a project never changes),
 // dependencies and git's.
 
+import { recordingNotes } from '../recording';
 import type Anthropic from '@anthropic-ai/sdk';
 import { lstatSync } from 'node:fs';
 import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import type { BuildResult, Plan, PlanStep, Question, Verification, VoiceChoice, VoicedFilm, VoiceKind } from '../../shared/api';
+import type { BuildResult, MyVoice, Plan, PlanStep, Question, Verification, VoiceChoice, VoicedFilm, VoiceKind } from '../../shared/api';
 import { type FilmInfo, type SceneInfo, estimatedScenes, estimatedText } from '../../shared/preview';
 import type { FilmSound } from '../../shared/sound';
 import type { Stage } from '../film/capture';
@@ -46,6 +47,8 @@ export interface ToolContext {
   useMedia(id: string, name: string, cut: { from?: number; seconds?: number }): ReturnType<typeof takeMedia>;
   /** The voice providers the person has set up. */
   voiceKinds(): Promise<VoiceKind[]>;
+  /** My voice: the voices the person keeps (their recording, their clones, the AI voices they starred). */
+  myVoices(): Promise<MyVoice[]>;
   /** The voices a set-up provider offers. */
   voiceChoices(kind: VoiceKind): Promise<VoiceChoice[]>;
   /** Speaks the film's lines in its voice into voice/, only what changed, and builds it again. */
@@ -278,7 +281,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'list_voices',
     description:
-      'Lists the voices the film\'s lines can be spoken in, from the voice providers the person has set up, as `provider:name` for <Film voice>. Give a language (as zh, en-US) to narrow a long list.',
+      'Lists the voices the film\'s lines can be spoken in, as `provider:name` for <Film voice>: first My voice, the person\'s own (their recording, their clones and the voices they starred, with their notes), then those of the voice providers they set up. Give a language (as zh, en-US) to narrow a long list.',
     input_schema: {
       type: 'object',
       properties: {
@@ -290,7 +293,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'voice_lines',
     description:
-      "Speaks the film's <Line>s in its <Film voice> into the project's voice/ (only lines whose words changed; each one is paid for), then builds the film again, timing each voiced line by its speech. Run check after it.",
+      "Speaks the film's <Line>s in its <Film voice> into the project's voice/ (only lines whose words changed; each one is paid for), then builds the film again, timing each voiced line by its speech. In a film the person narrates (voice=\"recording:…\") it never replaces their recording: only the lines with no take of their words are filled, by the clone of their voice they chose. Run check after it.",
     input_schema: { type: 'object', properties: {} },
   },
   {
@@ -813,6 +816,12 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
         return await listVoices(ctx, input.provider, input.language);
       case 'voice_lines': {
         const voiced = await ctx.voiceFilm();
+        if (voiced.recorded !== undefined) {
+          const filled = voiced.spoken + voiced.kept;
+          return text(
+            `${filled ? `Filled ${filled} line${filled === 1 ? '' : 's'} with the person's clone (${voiced.spoken} spoken now)` : 'Filled nothing'}; ${voiced.recorded} line${voiced.recorded === 1 ? ' keeps its' : 's keep their'} recording. A take the person records later replaces a fill. The film is built again: check it.${misreadNote(voiced.misread)}`,
+          );
+        }
         return text(
           `${voiced.spoken ? `Spoke ${voiced.spoken} line${voiced.spoken === 1 ? '' : 's'} (${voiced.characters} characters, ${voiced.seconds.toFixed(1)} s)` : 'Spoke nothing new'}; kept ${voiced.kept}. The film is built again with them: check it.${misreadNote(voiced.misread)}`,
         );
@@ -931,7 +940,7 @@ async function check(ctx: ToolContext): Promise<ToolOutcome> {
     const missing: string[] = [];
     for (const sound of sounds) await soundFile(ctx.dir, sound.src).catch((error: Error) => missing.push(error.message));
     const heard = sounds.length ? ['Sounds:', ...sounds.map(soundLine)] : [];
-    const said = narrationNotes(stage.film);
+    const said = await narrationNotes(ctx.dir, stage.film);
     const webgl = await ctx.webgl?.();
     if (webgl) said.push(webgl);
     if (missing.length) return text([summary, ...scenes.map(outlineLine), ...heard, ...said, 'But:', ...missing].join('\n'), false);
@@ -975,11 +984,11 @@ function outlineLine(scene: SceneInfo): string {
 }
 
 /** What `check` says of the narration: lines not yet spoken in the film's voice, and speech cut short by what follows. */
-function narrationNotes(film: Pick<FilmInfo, 'voice' | 'scenes'>): string[] {
+async function narrationNotes(dir: string, film: Pick<FilmInfo, 'voice' | 'scenes'>): Promise<string[]> {
   const lines = film.scenes.flatMap((scene) => scene.lines).filter((line) => line.text.trim());
-  const notes: string[] = [];
+  const notes = await recordingNotes(dir, film, 'The person records them in the Voice view', 'voice_lines fills them with their clone, if they have one');
   const unvoiced = lines.filter((line) => !line.voiced);
-  if (film.voice && unvoiced.length) {
+  if (film.voice && !film.voice.startsWith('recording:') && unvoiced.length) {
     notes.push(`Not yet spoken in ${film.voice}: ${unvoiced.map((line) => `"${line.text}"`).join(' ')}. voice_lines speaks them.`);
   }
   const estimated = estimatedScenes(film);
@@ -990,20 +999,36 @@ function narrationNotes(film: Pick<FilmInfo, 'voice' | 'scenes'>): string[] {
   return notes.length ? ['Narration:', ...notes.map((note) => `- ${note}`)] : [];
 }
 
+/**
+ * My voice as `list_voices` puts it first: each voice the person keeps, whose it is and their note, the default marked.
+ * A clone its provider no longer holds is left out.
+ */
+function myVoiceLines(mine: MyVoice[]): string[] {
+  const shown = mine.filter((m) => !m.clone?.gone);
+  if (!shown.length) return [];
+  const kind = { recording: 'recording', clone: 'clone', ai: 'starred' } as const;
+  return [
+    "My voice, the person's own choices: offer these first, and match what they call one (its note) to its voice.",
+    ...shown.map((m) => {
+      const marks = [`yours: ${kind[m.source]}`, ...(m.note ? [`"${m.note}"`] : []), ...(m.clone?.owner ? [`the voice of ${m.clone.owner}`] : []), ...(m.default ? ['default'] : [])];
+      return `- ${m.voice} (${marks.join(', ')})${m.source === 'recording' ? ': the person records each line in the Voice view' : ''}`;
+    }),
+  ];
+}
+
 /** The voices `list_voices` reports: of one provider, or of each set up, narrowed to a language. */
 async function listVoices(ctx: ToolContext, provider: unknown, language: unknown): Promise<ToolOutcome> {
-  const set = await ctx.voiceKinds();
+  const [set, mine] = await Promise.all([ctx.voiceKinds(), provider === undefined ? ctx.myVoices() : Promise.resolve([])]);
+  const kept = myVoiceLines(mine);
   if (!set.length) {
-    return text(
-      `The person has set up no voice provider. Ask them to set one up in Models, under Voices (${voicePlugins().map((p) => p.name).join(', ')}), then list the voices again.`,
-      false,
-    );
+    const none = `The person has set up no voice provider. Ask them to set one up in Models, under Voices (${voicePlugins().map((p) => p.name).join(', ')}), then list the voices again.`;
+    return kept.length ? text([...kept, '', none].join('\n')) : text(none, false);
   }
   if (provider !== undefined && !set.includes(provider as VoiceKind)) {
     return text(`${String(provider)} is not set up; these are: ${set.join(', ')}.`, false);
   }
   const lang = typeof language === 'string' ? language.trim().toLowerCase() : '';
-  const out: string[] = [];
+  const out: string[] = kept.length ? [...kept, ''] : [];
   for (const kind of provider ? [provider as VoiceKind] : set) {
     const voices = (await ctx.voiceChoices(kind)).filter((v) => !lang || !v.language || v.language.toLowerCase().startsWith(lang));
     out.push(`${kind}: ${voices.length} voice${voices.length === 1 ? '' : 's'}`);

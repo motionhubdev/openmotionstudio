@@ -1,7 +1,7 @@
 // ElevenLabs (ADR 0012): `with-timestamps` gives a line's audio and each character's time, read into words; its voices;
-// and `speech-to-text` for a person's own recording. The key is never here: the host adds it as xi-api-key.
+// `speech-to-text` for a person's own recording; and a clone made from the person's sample (`voices/add`) or deleted. The key is never here: the host adds it as xi-api-key.
 
-import { fromBase64, type PluginIo, type PluginSetup, type PluginSpeech, type SpeechPart, type VoicePlugin, type Word } from '../../sdk/plugin';
+import { fromBase64, type CloneAnswer, type CloneRequest, type PluginIo, type PluginSetup, type PluginSpeech, type SpeechPart, type VoicePlugin, type Word } from '../../sdk/plugin';
 import { answer, groupWords, marked, round, secondsText } from '../../sdk/words';
 
 /**
@@ -79,4 +79,31 @@ export async function transcribe(_setup: PluginSetup, flac: Uint8Array, language
   return (json.words ?? []).filter((w) => (w.type ?? 'word') === 'word' && w.text.trim()).map((w) => ({ text: w.text.trim(), start: round(w.start), end: round(w.end) }));
 }
 
-export default { speak, speakParts, voices, transcribe } satisfies VoicePlugin;
+/**
+ * A clone at ElevenLabs (Instant Voice Cloning): the sample added as a voice under `name`, its background noise removed
+ * as asked; ElevenLabs gives it its own id. A plan that cannot clone is refused by ElevenLabs, with its reason. A clone
+ * ElevenLabs asks to verify first (one like a protected voice of its library) cannot speak, so it is deleted again.
+ */
+export async function clone(_setup: PluginSetup, input: CloneRequest, io: PluginIo): Promise<CloneAnswer> {
+  const form = new FormData();
+  form.set('name', input.name);
+  form.set('files', new Blob([input.sample as Uint8Array<ArrayBuffer>], { type: 'audio/mpeg' }), 'sample.mp3');
+  form.set('remove_background_noise', String(input.denoise));
+  form.set('description', 'Cloned by its owner in OpenMotionStudio.');
+  const json = await answer<{ voice_id?: string; requires_verification?: boolean }>(await io.fetch('https://api.elevenlabs.io/v1/voices/add', { method: 'POST', body: form }), 'ElevenLabs');
+  if (!json.voice_id) throw new Error('ElevenLabs answered without the clone’s voice id.');
+  if (json.requires_verification) {
+    await forget(_setup, json.voice_id, io);
+    throw new Error('ElevenLabs asks to verify this voice before it may speak, so it was not kept: clone it in ElevenLabs’ own Voices, where it can be verified.');
+  }
+  return { voiceId: json.voice_id };
+}
+
+/** A clone deleted at ElevenLabs; one it no longer holds is gone already. */
+export async function forget(_setup: PluginSetup, voiceId: string, io: PluginIo): Promise<void> {
+  const response = await io.fetch(`https://api.elevenlabs.io/v1/voices/${encodeURIComponent(voiceId)}`, { method: 'DELETE' });
+  if (response.status === 404) return;
+  await answer(response, 'ElevenLabs');
+}
+
+export default { speak, speakParts, voices, transcribe, clone, forget } satisfies VoicePlugin;

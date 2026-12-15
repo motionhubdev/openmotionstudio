@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-12
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-15
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -70,6 +70,11 @@ apps/desktop/
                        reach, the bridge to its page, and the two hosts that run its code: host.ts (a sandboxed page
                        each) and chrome-host.ts (oms's headless Chrome)
     narration.ts       a film's lines voiced into the project's voice/, each clip once per voice, model and words
+    recording.ts       the person's own voice: every take of a line (recorded, a whole take's or an imported
+                       recording's stretch, or an imported clip) kept in .oms/takes/ and cleaned into its clip, and
+                       the rules that find fillers and silence
+    permissions.ts     what a window's page may ask of Chromium (ADR 0057): the interface's main frame the
+                       microphone, audio only; a film's frame and any other page nothing
       review.ts        the sampled check before an export: build errors, a size MP4 refuses, layers past the frame,
                        and a draw of the start, each scene's middle, 85 % through each line and the end, in which
                        text past the frame's edge and faces never loaded are found
@@ -256,7 +261,9 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   driven so, passing its PNG on as it is, and
   export pipes the frames to ffmpeg (shipped with the app) as H.264 High at level 4.1, BT.709, a key frame every two
   seconds, faststart, in segments joined as they are, with the sound mixed in blocks and added after
-  ([ADR 0017](../adr/0017-an-export-is-encoded-in-segments-and-mixed-in-blocks.md)).
+  ([ADR 0017](../adr/0017-an-export-is-encoded-in-segments-and-mixed-in-blocks.md)); a narration a voice service or a
+  clone said is labelled in the file's metadata at the final mux
+  ([ADR 0059](../adr/0059-an-export-with-synthesized-speech-is-labelled-in-its-metadata.md)).
 - **What a frame loads**: a film loads a model, or anything a frame needs, with `@motionhub/runtime`'s
   `useAsset(label, load)`, labelled by its path. The still page gives the runtime an `assets` (`createAssets()`), and
   `seek(t)` resolves only once the frame is committed, its clips are on their frame and `assets.settle(45)` says

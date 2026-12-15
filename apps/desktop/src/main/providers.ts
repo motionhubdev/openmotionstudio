@@ -9,9 +9,9 @@ import { app, safeStorage } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
-import type { StudioPreferences, AgentChoice, AgentModel, AgentSettings, McpChoice, McpRuntime, McpServerView, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceView } from '../shared/api';
+import type { StudioPreferences, AgentChoice, AgentModel, AgentSettings, McpChoice, McpRuntime, McpServerView, MyVoice, CloneRecord, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceView } from '../shared/api';
 import { checkSettings } from './plugins/manifest';
-import { agentPlugin, agentPlugins, mcpPlugin, mcpPlugins, pluginMark, requireVoice, voicePlugins } from './plugins/registry';
+import { agentPlugin, agentPlugins, mcpPlugin, mcpPlugins, pluginMark, requireVoice, voicePlugin, voicePlugins } from './plugins/registry';
 import { mcpOfferIds } from './plugins/installs';
 import { findRuntime } from './mcp-stdio';
 import { type McpSignIn, type SignInStore, hasSignIn } from './mcp-oauth';
@@ -45,9 +45,12 @@ interface Settings {
   agentModels?: Record<string, AgentModel[]>;
   /**
    * The voice providers set up, by their plugin's id: its settings by the plugin's names (`region`, `groupId`, `model`),
-   * and the voice the person chose; their keys are in keys.json as `voice:<id>`.
+   * their keys in keys.json as `voice:<id>`. An older Studio kept the voice the person chose here as `voiceId`: it is
+   * moved into myVoices when read (movedVoiceIds).
    */
   voices?: Record<string, Record<string, string>>;
+  /** My voice: the voices the person keeps, their recording, clones and starred AI voices. */
+  myVoices?: MyVoice[];
   /** The install's random id for usage statistics (ADR 0025), tied to nothing else. */
   statisticsId?: string;
   /**
@@ -189,25 +192,56 @@ export function cleanMcpServer(input: unknown, taken: string[], reserved: string
 
 
 /** A voice provider as the form gave it, checked: its plugin's settings as the plugin takes them, and nothing else. */
-function cleanVoice(input: unknown): Required<Pick<VoiceInput, 'kind' | 'settings'>> & Pick<VoiceInput, 'key' | 'voiceId'> {
+function cleanVoice(input: unknown): Required<Pick<VoiceInput, 'kind' | 'settings'>> & Pick<VoiceInput, 'key'> {
   if (!input || typeof input !== 'object') throw new Error('Not a voice provider.');
   const given = input as Record<string, unknown>;
   const plugin = requireVoice(given.kind);
   const settings = checkSettings(plugin, given.settings && typeof given.settings === 'object' ? (given.settings as Record<string, unknown>) : {});
   const key = typeof given.key === 'string' && given.key.trim() ? given.key.trim() : undefined;
-  let voiceId: string | undefined;
-  if (given.voiceId !== undefined && given.voiceId !== null && given.voiceId !== '') {
-    if (typeof given.voiceId !== 'string' || !/^[^\s\x00-\x1f]{1,200}$/.test(given.voiceId.trim())) throw new Error('Not a voice id.');
-    voiceId = given.voiceId.trim();
-  }
-  return { kind: plugin.id, settings, ...(key ? { key } : {}), ...(voiceId ? { voiceId } : {}) };
+  return { kind: plugin.id, settings, ...(key ? { key } : {}) };
 }
 
-/** A voice as settings.json keeps it, read back: the voice chosen, and the plugin's own settings only. */
-function storedVoice(kind: string, saved: Record<string, string>): { voiceId?: string; settings: Record<string, string> } {
+/** A voice as settings.json keeps it, read back: the plugin's own settings only. */
+function storedVoice(kind: string, saved: Record<string, string>): { settings: Record<string, string> } {
   const names = Object.keys(requireVoice(kind).settings);
-  const settings = Object.fromEntries(Object.entries(saved).filter(([name, value]) => names.includes(name) && typeof value === 'string'));
-  return { ...(typeof saved.voiceId === 'string' && saved.voiceId ? { voiceId: saved.voiceId } : {}), settings };
+  return { settings: Object.fromEntries(Object.entries(saved).filter(([name, value]) => names.includes(name) && typeof value === 'string')) };
+}
+
+/**
+ * Settings as an older Studio wrote them, read now: each provider's chosen `voiceId` becomes an AI voice in My voice
+ * (in the voice plugins' order, then any other provider's), the first the default when none is, and leaves `voices`.
+ * The next write keeps it so; nothing is lost.
+ */
+export function movedVoiceIds<T extends { voices?: Record<string, Record<string, string>>; myVoices?: MyVoice[] }>(settings: T, order: string[]): T {
+  const saved = settings.voices ?? {};
+  const kinds = [...order.filter((kind) => kind in saved), ...Object.keys(saved).filter((kind) => !order.includes(kind))];
+  if (!kinds.some((kind) => typeof saved[kind]?.voiceId === 'string')) return settings;
+  const mine = [...(settings.myVoices ?? [])];
+  const voices: Record<string, Record<string, string>> = {};
+  for (const kind of kinds) {
+    const { voiceId, ...rest } = saved[kind]!;
+    voices[kind] = rest;
+    if (typeof voiceId !== 'string' || !voiceId.trim()) continue;
+    const voice = `${kind}:${voiceId.trim()}`;
+    if (!mine.some((m) => m.voice === voice)) mine.push({ voice, source: 'ai', ...(mine.some((m) => m.default) ? {} : { default: true }) });
+  }
+  return { ...settings, voices, myVoices: mine };
+}
+
+/** Whether a clone of My voice is no longer at its provider: deleted there, or dropped there unspoken at its expiry. */
+export const cloneGone = (entry: MyVoice, now = new Date()): boolean =>
+  !!entry.clone && (!!entry.clone.gone || (!!entry.clone.expires && Date.parse(entry.clone.expires) <= now.getTime()));
+
+/** The most a note in My voice holds. */
+const NOTE_LENGTH = 80;
+
+/** A voice as a film may write it for My voice: `recording:<name>`, or a voice plugin's id and a voice id; its source. */
+function myVoiceOf(voice: unknown): { voice: string; source: 'recording' | 'ai' } {
+  if (typeof voice !== 'string') throw new Error('Not a voice.');
+  const [kind, id] = voice.trim().split(/:(.*)/s);
+  if (kind === 'recording' && id && /^[a-z0-9][a-z0-9-]{0,39}$/.test(id)) return { voice: voice.trim(), source: 'recording' };
+  if (!kind || !voicePlugin(kind) || !id || !/^[^\s\x00-\x1f]{1,200}$/.test(id)) throw new Error(`Not a voice a film can write: ${voice}`);
+  return { voice: `${kind}:${id}`, source: 'ai' };
 }
 
 /** An agent's settings when the person set none: its own default model and effort, and Claude Code's no cap. */
@@ -347,6 +381,15 @@ function needsModel(p: StoredProvider): boolean {
 }
 
 /** The providers as the renderer may see them: no key, only whether one is set. */
+/** A microphone as the preferences keep it: a device id of the browser's and a floor in dBFS, each optional. */
+function isMicrophone(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const { device, floor, ...rest } = value as Record<string, unknown>;
+  return !Object.keys(rest).length
+    && (device === undefined || (typeof device === 'string' && device.length <= 512))
+    && (floor === undefined || (typeof floor === 'number' && Number.isFinite(floor) && floor <= 0 && floor >= -120));
+}
+
 export class ProviderStore {
   constructor(private readonly dir: string) {}
 
@@ -367,8 +410,8 @@ export class ProviderStore {
     return join(this.dir, 'keys.json');
   }
 
-  private settings() {
-    return readJson<Settings>(this.settingsFile, { providers: [], active: null });
+  private async settings() {
+    return movedVoiceIds(await readJson<Settings>(this.settingsFile, { providers: [], active: null }), voicePlugins().map((p) => p.id));
   }
 
   private keys() {
@@ -382,7 +425,8 @@ export class ProviderStore {
   async savePreferences(input: unknown): Promise<StudioPreferences> {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Invalid preferences.');
     const value = input as Record<string, unknown>;
-    if (Object.keys(value).some(key => key !== 'theme' && key !== 'language' && key !== 'onboardingComplete' && key !== 'backgroundNoticeSeen' && key !== 'checkUpdatesAutomatically' && key !== 'shareUsageStatistics') ||
+    if (Object.keys(value).some(key => key !== 'theme' && key !== 'language' && key !== 'onboardingComplete' && key !== 'backgroundNoticeSeen' && key !== 'checkUpdatesAutomatically' && key !== 'shareUsageStatistics' && key !== 'microphone') ||
+        ('microphone' in value && !isMicrophone(value.microphone)) ||
         ('checkUpdatesAutomatically' in value && typeof value.checkUpdatesAutomatically !== 'boolean') ||
         ('shareUsageStatistics' in value && typeof value.shareUsageStatistics !== 'boolean') ||
         ('backgroundNoticeSeen' in value && typeof value.backgroundNoticeSeen !== 'boolean') ||
@@ -546,7 +590,7 @@ export class ProviderStore {
   /** Sets a voice provider up, or changes it; a key, when given, replaces the stored one, sealed as a model provider's is. */
   async saveVoice(input: unknown): Promise<VoiceView[]> {
     return this.change(async () => {
-      const { kind, key, voiceId, settings: chosen } = cleanVoice(input);
+      const { kind, key, settings: chosen } = cleanVoice(input);
       const settings = await this.settings();
       const keys = await this.keys();
       if (key) {
@@ -556,9 +600,123 @@ export class ProviderStore {
       } else if (!(`voice:${kind}` in keys)) {
         throw new Error(`${requireVoice(kind).name} needs its key.`);
       }
-      settings.voices = { ...settings.voices, [kind]: { ...chosen, ...(voiceId ? { voiceId } : {}) } };
+      settings.voices = { ...settings.voices, [kind]: chosen };
       await writeJson(this.settingsFile, settings);
       return this.voices();
+    });
+  }
+
+  /** My voice: the voices the person keeps, in the order they were kept. */
+  async myVoices(): Promise<MyVoice[]> {
+    return (await this.settings()).myVoices ?? [];
+  }
+
+  /**
+   * Keeps a voice in My voice, or changes the note or the default of one kept: a recording or an AI voice (a clone
+   * joins only by being made). Making one the default makes it the only one.
+   */
+  async saveMyVoice(input: unknown): Promise<MyVoice[]> {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Not a voice.');
+    const given = input as Record<string, unknown>;
+    if (given.note !== undefined && (typeof given.note !== 'string' || given.note.length > NOTE_LENGTH)) throw new Error(`A note is at most ${NOTE_LENGTH} characters.`);
+    if (given.default !== undefined && typeof given.default !== 'boolean') throw new Error('Not a voice.');
+    return this.change(async () => {
+      const settings = await this.settings();
+      const mine = [...(settings.myVoices ?? [])];
+      const { voice, source } = mine.find((m) => m.voice === given.voice) ?? myVoiceOf(given.voice);
+      let entry = mine.find((m) => m.voice === voice);
+      if (!entry) mine.push((entry = { voice, source }));
+      const note = typeof given.note === 'string' ? given.note.trim() : undefined;
+      if (note !== undefined) {
+        if (note) entry.note = note;
+        else delete entry.note;
+      }
+      if (given.default === true) for (const m of mine) if (m !== entry) delete m.default;
+      if (given.default !== undefined) {
+        if (given.default) entry.default = true;
+        else delete entry.default;
+      }
+      settings.myVoices = mine;
+      await writeJson(this.settingsFile, settings);
+      return mine;
+    });
+  }
+
+  /** Keeps a recording in My voice once a take of it is made, the default when none is; a recording kept is left as it is. */
+  async keepRecording(voice: string): Promise<void> {
+    if ((await this.myVoices()).some((m) => m.voice === voice)) return;
+    await this.change(async () => {
+      const settings = await this.settings();
+      const mine = settings.myVoices ?? [];
+      if (mine.some((m) => m.voice === voice)) return;
+      settings.myVoices = [...mine, { ...myVoiceOf(voice), ...(mine.some((m) => m.default) ? {} : { default: true }) }];
+      await writeJson(this.settingsFile, settings);
+    });
+  }
+
+  /**
+   * Takes a recording or an AI voice out of My voice; a clone is forgotten at its provider instead (forgetClone), unless
+   * the provider no longer holds it.
+   */
+  async removeMyVoice(voice: unknown, now = new Date()): Promise<MyVoice[]> {
+    return this.change(async () => {
+      const settings = await this.settings();
+      const mine = settings.myVoices ?? [];
+      const entry = mine.find((m) => m.voice === voice);
+      if (!entry) throw new Error('That voice is not in My voice.');
+      if (entry.source === 'clone' && !cloneGone(entry, now)) throw new Error('A clone is removed by forgetting it at its provider: choose Forget.');
+      settings.myVoices = mine.filter((m) => m !== entry);
+      await writeJson(this.settingsFile, settings);
+      return settings.myVoices;
+    });
+  }
+
+  /** A clone just made kept in My voice: the default when none is. */
+  async keepClone(clone: CloneRecord): Promise<MyVoice[]> {
+    const voice = `${clone.provider}:${clone.voiceId}`;
+    myVoiceOf(voice);
+    return this.change(async () => {
+      const settings = await this.settings();
+      const mine = (settings.myVoices ?? []).filter((m) => m.voice !== voice);
+      settings.myVoices = [...mine, { voice, source: 'clone', clone, ...(mine.some((m) => m.default) ? {} : { default: true }) }];
+      await writeJson(this.settingsFile, settings);
+      return settings.myVoices;
+    });
+  }
+
+  /** A clone of My voice, or an error when there is none by that voice. */
+  async myClone(voice: unknown): Promise<MyVoice & { clone: CloneRecord }> {
+    const entry = (await this.myVoices()).find((m) => m.voice === voice);
+    if (!entry?.clone) throw new Error('That clone is not in My voice.');
+    return entry as MyVoice & { clone: CloneRecord };
+  }
+
+  /** A clone forgotten at its provider taken out of My voice. */
+  async dropClone(voice: string): Promise<MyVoice[]> {
+    return this.change(async () => {
+      const settings = await this.settings();
+      settings.myVoices = (settings.myVoices ?? []).filter((m) => !(m.voice === voice && m.source === 'clone'));
+      await writeJson(this.settingsFile, settings);
+      return settings.myVoices;
+    });
+  }
+
+  /** A clone its provider no longer holds marked so: it stays listed, to be removed, and fills no more. */
+  async markCloneGone(voice: string): Promise<void> {
+    await this.change(async () => {
+      const settings = await this.settings();
+      for (const m of settings.myVoices ?? []) if (m.voice === voice && m.clone) m.clone.gone = true;
+      await writeJson(this.settingsFile, settings);
+    });
+  }
+
+  /** A clone has spoken: its provider keeps it now, so it no longer expires. Any other voice is left as it is. */
+  async spoke(voice: string): Promise<void> {
+    if (!(await this.myVoices()).some((m) => m.voice === voice && m.clone?.expires)) return;
+    await this.change(async () => {
+      const settings = await this.settings();
+      for (const m of settings.myVoices ?? []) if (m.voice === voice && m.clone) delete m.clone.expires;
+      await writeJson(this.settingsFile, settings);
     });
   }
 

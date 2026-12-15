@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-12-12
+> **Status:** Current · **Updated:** 2026-12-15
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -105,7 +105,15 @@ A top bar over a grid of panels (`project-view.tsx`):
   chips, a search, and the provider's voices (name, language and id; the film's own marked In use), each with a
   speaker that has it say the film's first line; Use this voice remembers it as Settings does and has the agent give
   the film that voice and speak its lines again, and Keys and providers opens Settings, where keys stay. Then Voice N
-  lines with the characters it will speak, its progress line by line and what it did, or Every line is voiced. Asking the agent to apply a voice goes back to the picture. On a Mac the window has no title bar (`hiddenInset`): its buttons sit over the top bar, which
+  lines with the characters it will speak, its progress line by line and what it did, or Every line is voiced. Asking the agent to apply a voice goes back to the picture. A film with no voice is also offered Use my own voice, which has the agent set `voice="recording:me"`.
+  A film in the person's own voice (`voice-takes.tsx`) changes the view: the head counts lines recorded and to record
+  and the narration's length, with All, To do and Issues; each line carries a tag (Take in green, To record in cobalt,
+  Words changed and Read otherwise in the error red), a ● to record it (vermilion while it runs, with its level and
+  clock) and ⋯ to open it. A line opened shows the take used as a waveform whose cuts are tinted by kind (the ends grey,
+  a filler red, a pause cobalt), each cut listed with Put back, and every take with Original, Cleaned, Use this take,
+  its folder and Drop. The side holds the voice, the Microphone (its device, Measure the room), Record N lines, Made
+  elsewhere (Import a recording, Import clips), Cleaning (Shorten long pauses, Remove fillers, Reduce noise) and Findings, each opening its line. J and K move between lines,
+  Enter opens one, R records it or stops the take, Esc drops a take running, then closes a line, then the view. On a Mac the window has no title bar (`hiddenInset`): its buttons sit over the top bar, which
   leaves them room and moves the window; Home keeps a strip at its top to move it by.
 - **Assistant** down the whole left, the **stage** in the middle, the **project tools** on the right, the **timeline**
   along the bottom under the stage and the project tools. A shown panel hides from its own head (the assistant's left
@@ -420,6 +428,16 @@ window, a window hidden, minimised or closed; going to another application does 
   opened shows large; one the video does not use can be renamed there (its extension kept beside the field) or moved
   to the system's trash, and one it uses says why it cannot be. The list is read again when the window comes back
   into focus or the film is rebuilt; there is no refresh button.
+- **Voice Services** opens with **My voice**: a row a voice the person keeps, its source as a tag (Recording green,
+  Clone cobalt, AI voice grey), the voice in mono with its provider, a note field, Hear, Make default (or the Default
+  mark) and Remove (a clone: Forget, which deletes it at its provider; one not yet heard says by when); then Clone a
+  voice and Delete everything about my voice, the Samples (a row each: its date and length, Hear, Save a copy,
+  Delete), the Microphone card as in the Voice view, then the providers' list. A voice is starred into My voice from a
+  provider's page or the Voice view's picker, which lists My voice above the provider's voices. **Clone a voice** is a
+  dialog of five numbered steps, one shown at a time with Back and Next: where (the providers that clone, each with
+  what a clone costs; one not set up greyed), whose voice and the consent checkbox, the sample (the passage in a quote
+  bar, the consent first in bold; Record with a level meter, or Choose a file), what leaves the computer (a name and
+  Reduce noise, then Clone), and Hear it (Forget it, Hear it, Keep).
 - **Local Agents, Model Providers, Voice Services** (Settings): each a list, then a page for one. The list is one sheet
   of rows, each with its mark, its name, what it runs on or why it cannot, a dot (green ready, `--bad` not signed in,
   too old or needing a model, hollow not installed or not set up) and a chevron; nothing in it is selected, a row only

@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { loadPlugins } from '../../desktop/src/main/plugins/registry';
-import { recordingReport, renderStages, voiceSetup } from '../worker';
+import { recordingReport, renderStages, takesReport, voiceSetup } from '../worker';
 
 // The worker reads its packed plugins (dist/resources/plugins/) when it loads, which a test has none of: the setup's
 // copy, read from source, again.
@@ -47,23 +47,27 @@ describe('voiceSetup', () => {
 });
 
 describe('recordingReport', () => {
-  const done = { lines: 2, seconds: 7.25, heard: 0.97, transcriber: 'minimax' as const, cached: false, changed: [], asides: [] };
+  const line = (id: string, seconds: number, kinds: ('end' | 'filler' | 'pause')[]) => ({ line: id, take: id, seconds, cuts: kinds.map((kind, i) => ({ at: i, seconds: 0.1, kind })) });
+  const done = { lines: [line('a', 3, ['end', 'filler', 'pause']), line('b', 4.25, ['end', 'filler'])], failed: [], heard: 0.97, transcriber: 'minimax' as const, cached: false, changed: [], asides: [] };
 
-  it('names who transcribed, and whether the kept transcript was used', () => {
+  it('names who transcribed, whether the kept transcript was used, and what the cleaning cut', () => {
     expect(recordingReport(done, 'take.m4a')).toEqual([
-      'Transcribed by MiniMax.',
-      'Cut 2 lines (7.3 s of speech) from take.m4a into voice/, 97% of the script heard as written.',
+      'Transcribed by MiniMax: 97% of the script heard as written.',
+      'Cut 2 lines (7.3 s of speech) from take.m4a into voice/, each kept whole as a take in .oms/takes/; cleaning cut 2 fillers and 1 long pause.',
       'Run oms check: each line now lasts as long as it was said.',
     ]);
     expect(recordingReport({ ...done, cached: true }, 'take.m4a')[0]).toBe('Used the transcript kept from an earlier import of this take (by MiniMax): nothing was paid.');
   });
 
-  it('lists every line read otherwise and every word said between lines', () => {
+  it('lists every line not cut, every line read otherwise and every word said between lines', () => {
     const report = recordingReport({
       ...done,
+      failed: [{ line: 'c', reason: 'Not heard in the recording.' }],
       changed: [{ id: 'race', changes: [{ written: '一瞬间', heard: '一眨眼' }, { written: '', heard: '嗯' }, { written: '了', heard: '' }] }],
       asides: [{ text: '嗯', at: 27.62 }],
     }, 'take.m4a');
+    expect(report).toContain('- c: Not heard in the recording.');
+    expect(takesReport({ ...done, missing: ['d', 'e'] }, 'clips')).toContain('No clip for d, e: they keep what they had.');
     expect(report).toContain('- race: "一瞬间" heard as "一眨眼"; added "嗯"; "了" not heard');
     expect(report).toContain('Said between the lines, and in no clip: "嗯" at 27.6 s.');
     expect(report.join('\n')).toMatch(/caption shows the written words[\s\S]*write the line as it was said and run this again/);

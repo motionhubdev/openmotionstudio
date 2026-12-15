@@ -134,6 +134,8 @@ describe('the manifests', () => {
     ['a credential header that is not one', { credential: { header: 'x key', env: 'K' } }, 'credential.header'],
     ['a note with no Chinese', { note: 'Something new' }, 'has no Chinese'],
     ['a voice that does not speak', { capabilities: ['voices'] }, 'speaks and lists'],
+    ['a voice that clones without saying what a clone costs', { capabilities: ['speak', 'voices', 'clone'], cloning: undefined }, 'says what a clone costs'],
+    ['a cost of cloning on a voice that does not clone', { capabilities: ['speak', 'voices'] }, 'says what a clone costs'],
     ['a setting that is neither a choice nor a pattern', { settings: { region: { label: 'Region' } } }, 'an enum or a pattern'],
     ['a setting named as the key', { settings: { key: { label: 'Region', pattern: 'x' } } }, "is not a setting's name"],
     ['a choice whose key page is not https', { settings: { region: { label: 'Region', enum: [{ value: 'china', label: 'Mainland China', link: 'http://platform.minimax.cn/console/keys' }] } } }, 'enum[0].link must be an https address'],

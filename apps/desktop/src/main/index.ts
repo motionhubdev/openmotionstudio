@@ -27,6 +27,7 @@ import { agentPlugin } from './plugins/registry';
 import { usePluginHost } from './voice';
 import { count, useStatistics } from './statistics';
 import { mcpServers } from './mcp';
+import { guardPermissions } from './permissions';
 
 // Chromium's graphics backend is selected before app readiness and applies to
 // every window: the UI and the film's preview (stills and exports are drawn in headless Chrome, ADR 0021).
@@ -135,9 +136,12 @@ function secure(contents: WebContents): void {
   keepFilmsInPlace(contents);
 }
 
+/** Where the interface is loaded from in development; in a packaged Studio, its files. */
+const devServer = (): string | undefined => (app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL) || undefined;
+
 async function loadUI(contents: WebContents): Promise<void> {
-  const devServer = process.env.ELECTRON_RENDERER_URL;
-  if (!app.isPackaged && devServer) await contents.loadURL(devServer);
+  const server = devServer();
+  if (server) await contents.loadURL(server);
   else await contents.loadFile(join(__dirname, '../renderer/index.html'));
 }
 
@@ -193,7 +197,7 @@ function broadcast(event: typeof EVENTS.preferences | typeof EVENTS.settings, fr
 }
 const SETTINGS_CHANNELS: string[] = [
   CHANNELS.saveProvider, CHANNELS.removeProvider, CHANNELS.activateProvider, CHANNELS.saveAgentSettings, CHANNELS.saveVoice, CHANNELS.removeVoice,
-  CHANNELS.installPlugin, CHANNELS.uninstallPlugin, CHANNELS.saveMcpServer, CHANNELS.removeMcpServer, CHANNELS.signInMcpServer,
+  CHANNELS.saveMyVoice, CHANNELS.removeMyVoice, CHANNELS.cloneVoice, CHANNELS.forgetClone, CHANNELS.forgetMyVoice, CHANNELS.installPlugin, CHANNELS.uninstallPlugin, CHANNELS.saveMcpServer, CHANNELS.removeMcpServer, CHANNELS.signInMcpServer,
 ];
 
 function showHome(): void {
@@ -270,6 +274,7 @@ async function editorFor(project: Project, brief: string | null = null): Promise
   editors.set(key, entry); surfaces.set(view.webContents.id, workspace);
   secure(view.webContents);
   servePreview(view.webContents.session, workspace.previewSource);
+  guardPermissions(view.webContents.session, devServer());
   entry.ready = (async () => {
     await workspace.open(project);
     await loadUI(view.webContents);
@@ -432,6 +437,7 @@ async function createMain(): Promise<void> {
   surfaces.set(mainWindow.webContents.id, homeWorkspace);
   secure(mainWindow.webContents);
   servePreview(mainWindow.webContents.session, homeWorkspace.exampleDir, homeWorkspace.exampleOutput);
+  guardPermissions(mainWindow.webContents.session, devServer());
   let explainingClose = false;
   mainWindow.on('close', (event) => {
     if (quitting) return;

@@ -97,7 +97,7 @@ describe("a project's usage log", () => {
   });
 
   it('adds the turns up, leaving out a line cut short', async () => {
-    expect(totals(await readUsage(dir))).toEqual({ turns: 0, seconds: 0, input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0, voicedCharacters: 0, voicedSeconds: 0 });
+    expect(totals(await readUsage(dir))).toEqual({ turns: 0, seconds: 0, input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0, voicedCharacters: 0, voicedSeconds: 0, transcribedSeconds: 0 });
     await recordUsage(dir, line({}));
     await appendFile(usageFile(dir), '{"at":"2026-11-14T06:0');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -113,5 +113,12 @@ describe("a project's usage log", () => {
     await recordUsage(dir, { at: '2026-11-14T07:00:00.000Z', voice: 'azure:zh-CN-XiaoxiaoNeural', lines: 3, characters: 42, speech: 9.5 });
     await recordUsage(dir, { at: '2026-11-14T07:05:00.000Z', voice: 'azure:zh-CN-XiaoxiaoNeural', lines: 1, characters: 8, speech: 1.25 });
     expect(totals(await readUsage(dir))).toMatchObject({ turns: 1, seconds: 72, voicedCharacters: 50, voicedSeconds: 10.75 });
+  });
+
+  it('keeps each transcription of a take apart, adding up its seconds', async () => {
+    await recordUsage(dir, line({}));
+    await recordUsage(dir, { at: '2026-11-14T07:00:00.000Z', transcriber: 'minimax', seconds: 3.5 });
+    await recordUsage(dir, { at: '2026-11-14T07:01:00.000Z', transcriber: 'openai', seconds: 61.25 });
+    expect(totals(await readUsage(dir))).toMatchObject({ turns: 1, seconds: 72, voicedCharacters: 0, transcribedSeconds: 64.75 });
   });
 });
