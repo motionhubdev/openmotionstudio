@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-15 — Agents read a GitHub repository whole
+
+- **What:** An agent can clone a GitHub repository to read, with the new `get_repository` tool: one commit deep, into `.oms/repos/github.com/<owner>/<name>/` in the project, where agents read and search it and nothing writes it, and a film cannot import it. The first clone of a repository is asked on a card with its size; a private one is read with the token given to GitHub in Settings → MCP servers.
+- **Why:** A film about a software project needs the project read as a whole, which a file at a time through GitHub's MCP server and a shell with no network or credentials could not do.
+- **Breaking:** None.
+- **Upgrade:** Nothing. To clone private repositories, give GitHub's MCP server a token with read access to them.
+- **Refs:** [ADR 0060](docs/adr/0060-the-studio-clones-a-repository-for-the-agent-to-read.md), `apps/desktop/src/main/repositories.ts`
+
 ## 2026-12-15 — A filled line is tagged AI; filling offers the clone that filled the film last
 
 - **What:** In the Voice view of a film in your own voice, a line said by your clone carries an AI tag beside Filled, and the head counts the lines filled by AI apart from those recorded (they were counted as recorded). Fill with your clone first offers the clone that last filled the film, before My voice's default.
