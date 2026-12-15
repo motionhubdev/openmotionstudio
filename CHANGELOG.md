@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-15 — GitHub's MCP server can change GitHub, asking first
+
+- **What:** The recommended GitHub MCP server connects to GitHub's full tools (`https://api.githubcopilot.com/mcp/`) instead of its read-only ones: an agent can open and comment on issues and pull requests, push files, create a branch or merge, and each tool that changes GitHub asks on the approval card by default; reading tools still run unasked. Its Settings steps say which token permissions allow which changes.
+- **Why:** An agent working on a project should be able to file what it finds and propose its changes on GitHub, with the person deciding each one.
+- **Breaking:** None.
+- **Upgrade:** Nothing for reading. A token with read access only still reads, and a change it is not allowed fails at GitHub; give the token write access to Contents, Issues or Pull requests for the repositories where the agent may change them, and set a tool to off in the server's form to keep it from agents.
+- **Refs:** [MCP servers](docs/tech/mcp-servers.md), `plugins/mcp/github/oms.json`
+
 ## 2026-12-15 — Agents read a GitHub repository whole
 
 - **What:** An agent can clone a GitHub repository to read, with the new `get_repository` tool: one commit deep, into `.oms/repos/github.com/<owner>/<name>/` in the project, where agents read and search it and nothing writes it, and a film cannot import it. The first clone of a repository is asked on a card with its size; a private one is read with the token given to GitHub in Settings → MCP servers.

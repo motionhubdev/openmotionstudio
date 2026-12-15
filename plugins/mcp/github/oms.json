@@ -2,34 +2,34 @@
   "manifest": 0,
   "kind": "mcp",
   "id": "github",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "GitHub",
   "icon": {
     "file": "icon.svg",
     "background": "#181717"
   },
-  "note": "Repositories, issues and pull requests to read, as data for a film; the agent clones a repository with it",
+  "note": "Repositories, issues and pull requests to read and change, each change asked first; clones a repository too",
   "order": 60,
   "category": "data",
-  "url": "https://api.githubcopilot.com/mcp/readonly",
+  "url": "https://api.githubcopilot.com/mcp/",
   "credential": {
     "header": "Authorization",
     "scheme": "Bearer"
   },
   "guide": {
     "steps": [
-      "Create a fine-grained personal access token with read access to the repositories you want in a film.",
-      "The Studio connects to GitHub's read-only tools, and clones a repository with the token when the agent asks and you say yes: an agent can read, never change, what you give it."
+      "Create a fine-grained personal access token for the repositories the agent works on: read access to read them, and write access to Contents, Issues or Pull requests only where you want it to change them.",
+      "Reading tools run unasked; every tool that changes GitHub (an issue, a pull request, a file, a merge) asks you first on a card, unless you choose otherwise for it below. The token also clones a repository when the agent asks and you say yes."
     ],
     "link": "https://github.com/settings/personal-access-tokens",
     "linkLabel": "Open GitHub's tokens"
   },
   "translations": {
     "zh": {
-      "Create a fine-grained personal access token with read access to the repositories you want in a film.": "创建一个细粒度的个人访问令牌，授予对影片所需仓库的读取权限。",
       "Open GitHub's tokens": "打开 GitHub 令牌页面",
-      "Repositories, issues and pull requests to read, as data for a film; the agent clones a repository with it": "读取仓库、Issue 和 Pull Request，作为影片的数据；Agent 也会用它克隆仓库",
-      "The Studio connects to GitHub's read-only tools, and clones a repository with the token when the agent asks and you say yes: an agent can read, never change, what you give it.": "OpenMotionStudio 只连接 GitHub 的只读工具；当 Agent 请求克隆仓库且你同意时，也会用这个令牌克隆：Agent 只能读取你授权的内容，不能修改。"
+      "Create a fine-grained personal access token for the repositories the agent works on: read access to read them, and write access to Contents, Issues or Pull requests only where you want it to change them.": "为 Agent 要处理的仓库创建一个细粒度的个人访问令牌：读取需要读权限；只在你希望它修改的地方授予 Contents、Issues 或 Pull requests 的写权限。",
+      "Reading tools run unasked; every tool that changes GitHub (an issue, a pull request, a file, a merge) asks you first on a card, unless you choose otherwise for it below. The token also clones a repository when the agent asks and you say yes.": "读取类工具直接运行；每个会修改 GitHub 的工具（Issue、Pull Request、文件、合并）都会先在卡片上询问你，除非你在下方为它另作选择。当 Agent 请求克隆仓库且你同意时，也会用这个令牌克隆。",
+      "Repositories, issues and pull requests to read and change, each change asked first; clones a repository too": "读取和修改仓库、Issue 与 Pull Request，每次修改前先询问；也用于克隆仓库"
     }
   }
 }
