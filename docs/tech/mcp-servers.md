@@ -93,8 +93,8 @@ Slices 1 to 5, in `main/mcp.ts`, `main/mcp-stdio.ts`, `main/mcp-oauth.ts`, `agen
 - **Jobs for an agent that stops waiting.** An agent plugin's `mcpTimeout` (Kimi Code's 60 s) is passed to the
   gateway: a call, its card included, still running 10 s before it is answered as a job, and the Studio's `wait` tool,
   offered on that agent's Studio path only, returns its result or says it is still running.
-- **Recommended servers** are `mcp` plugins (below): fal, Exa, Tavily, Firecrawl, Perplexity and GitHub's read-only
-  tools remote with a key; Replicate, Runway, LottieFiles, Canva and Notion remote with a sign-in in the browser; and
+- **Recommended servers** are `mcp` plugins (below): fal, Exa, Tavily, Firecrawl, Perplexity and GitHub (its
+  default tools, each that changes GitHub asked by its `readOnlyHint`) remote with a key; Replicate, Runway, LottieFiles, Canva and Notion remote with a sign-in in the browser; and
   MiniMax (Hailuo video and images, its key shared with the voice, its region a setting, its speech tools off) and
   Brave Search local, every one optional. Install on a card copies the plugin as any plugin is installed (ADR 0029) and opens its
   form: the vendor's steps, its key (sealed as `mcp:<id>:<header>`, sent with its scheme), the switch and the tools.
@@ -318,7 +318,7 @@ only.
 | Scripts, briefs, data for a film | Google Drive, Lark/Feishu, Airtable | http / stdio | sign-in | later |
 | Research for a film | Exa, Tavily, Firecrawl, Perplexity | http | key (Exa and Firecrawl answer without one, at a free rate) | 3, built |
 | Search | Brave | stdio `npx @brave/brave-search-mcp-server` (Brave runs no remote server) | key | 4, built |
-| Data shown in a film | GitHub (`/mcp/readonly`: its default tools, reading only; its token also clones a private repository for `get_repository`, ADR 0060) | http | personal access token | 3, built |
+| Data shown in a film, and the issues and pull requests of the project it is about | GitHub (`/mcp/`: its default tools, those that read allowed and those that change GitHub asked by their `readOnlyHint`; its token also clones a private repository for `get_repository`, ADR 0060) | http | personal access token | 3, built |
 | Data shown in a film | PostHog, Supabase, Stripe | http | key or sign-in | later, or custom |
 
 - **Speech stays a voice service.** MiniMax and ElevenLabs already speak a film's lines as voice plugins (ADR 0012),

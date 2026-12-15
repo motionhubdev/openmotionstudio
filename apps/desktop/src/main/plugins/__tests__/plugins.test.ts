@@ -54,7 +54,7 @@ describe('the manifests', () => {
       ['firecrawl', 'https://mcp.firecrawl.dev/v2/mcp', 'Authorization', 'Bearer'],
       ['perplexity', 'https://api.perplexity.ai/mcp', 'Authorization', 'Bearer'],
       ['notion', 'https://mcp.notion.com/mcp', undefined, undefined],
-      ['github', 'https://api.githubcopilot.com/mcp/readonly', 'Authorization', 'Bearer'],
+      ['github', 'https://api.githubcopilot.com/mcp/', 'Authorization', 'Bearer'],
       ['blender', 'mcp-for-blender@2.5.0', undefined, undefined],
       ['meshy', 'https://mcp.meshy.ai/mcp', undefined, undefined],
       ['tripo', 'https://msapi.tripo3d.ai/mcp', undefined, undefined],
