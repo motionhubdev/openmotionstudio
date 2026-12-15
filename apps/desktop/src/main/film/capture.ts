@@ -236,7 +236,7 @@ export const renderStages = (cores = availableParallelism(), free = freemem()): 
 
 /**
  * The voice services whose speech a film's narration holds, by name: a clip spoken by a provider's voice, or filled by
- * a clone; none when every line is the person's own recording (ADR 0054).
+ * a clone; none when every line is the person's own recording (ADR 0059).
  */
 export async function aiSpeechIn(dir: string, narration: SpokenLine[]): Promise<string[]> {
   const kinds = new Set<string>();
@@ -249,7 +249,7 @@ export async function aiSpeechIn(dir: string, narration: SpokenLine[]): Promise<
 }
 
 /**
- * The AI-content label an export holding synthesized speech carries in its metadata (ADR 0054): a comment naming the
+ * The AI-content label an export holding synthesized speech carries in its metadata (ADR 0059): a comment naming the
  * services, and the implicit label of China's GB 45438-2025 as one field named AIGC. Nothing for a film with none.
  */
 export function aiLabel(services: string[], id: string = randomUUID()): string[] {

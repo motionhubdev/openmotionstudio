@@ -1,4 +1,4 @@
-// A clone's samples and consent (ADR 0053): what reaches userData/my-voice/, what is refused before anything is kept,
+// A clone's samples and consent (ADR 0058): what reaches userData/my-voice/, what is refused before anything is kept,
 // and a clone refused without the Studio's own consent statement.
 
 import ffmpegStatic from 'ffmpeg-static';

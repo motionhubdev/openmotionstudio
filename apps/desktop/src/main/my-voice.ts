@@ -1,5 +1,5 @@
 // The samples a person's voice is cloned from, and the consent a clone is made after (docs/tech/your-own-voice.md,
-// "Cloning"; ADR 0053). A sample is recorded in Settings or chosen in a dialog, checked for length, level and clipping
+// "Cloning"; ADR 0058). A sample is recorded in Settings or chosen in a dialog, checked for length, level and clipping
 // before anything is kept, and kept as it came in userData/my-voice/<sha256>.<ext>, listed in samples.json, until the
 // person deletes it: never in a project. It leaves the computer only when a clone is made, converted to MP3 for the
 // provider the person chose.

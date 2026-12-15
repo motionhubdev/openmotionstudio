@@ -437,7 +437,7 @@ export interface SaveMediaInput {
   seconds?: number;
 }
 
-/** Where the whole files a part was cut from are kept: beside the project's state, out of its media/ and its templates. */
+/** Where the whole files a part was cut from are kept: beside the project's state, out of its media/ and its playbooks. */
 export const ORIGINALS = '.oms/originals';
 
 /** Each project's credits written one after another: parallel calls each read, add and write the whole file. */

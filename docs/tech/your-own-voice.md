@@ -12,18 +12,18 @@ calls and the agent's tools. What is built and why is [your own voice](../prd/yo
   in `voice/` with the film's voice, which `preview/core.tsx` plays as it plays any clip. A clone is an ordinary
   `provider:voiceId`.
 - **The renderer captures, the main process does everything else.** The main window may use the microphone, audio only
-  ([ADR 0052](../adr/0052-a-window-may-hear-the-microphone-and-nothing-else-new.md)); bytes reach the main process
+  ([ADR 0057](../adr/0057-a-window-may-hear-the-microphone-and-nothing-else-new.md)); bytes reach the main process
   through `StudioApi` methods, which write, clean, transcribe, cut and level.
 - **One cleaning path** (`cleanTake` in `recording.ts`) for a line's take, a whole take's and an imported recording's
   lines, and an imported clip: trim, shorten pauses, cut fillers, reduce noise, level to −16 LUFS; the raw file is never
   changed.
 - **Voice plugins have `clone` and `forget`** (MiniMax, ElevenLabs), called only from Settings after the consent
   statement, which the main process checks
-  ([ADR 0053](../adr/0053-a-voice-is-cloned-only-by-the-person-after-their-consent.md)).
+  ([ADR 0058](../adr/0058-a-voice-is-cloned-only-by-the-person-after-their-consent.md)).
 - **`settings.json` holds `myVoices`** in place of each provider's `voiceId`, and its preferences hold `microphone`;
   samples live in `userData/my-voice/`.
 - **An export with AI speech** carries a label in its metadata, written at its final mux
-  ([ADR 0054](../adr/0054-an-export-with-synthesized-speech-is-labelled-in-its-metadata.md)). No visible label is drawn.
+  ([ADR 0059](../adr/0059-an-export-with-synthesized-speech-is-labelled-in-its-metadata.md)). No visible label is drawn.
 
 ## Where it lives
 
@@ -142,7 +142,7 @@ The methods that change My voice are settings channels, so every open window hea
 
 ## Microphone
 
-- **Permission** (`main/permissions.ts`, ADR 0052): each window's session (Home's and every project editor's, each its
+- **Permission** (`main/permissions.ts`, ADR 0057): each window's session (Home's and every project editor's, each its
   own partition) gets request, check and device handlers through `mayUse`. Only the window's main frame at the
   interface's URL (`file:`, or the dev server in a dev build) is given anything: `media` when it asks for audio alone,
   and the clipboard write and full screen it already used. A frame inside it (a film's preview on `oms-preview:`), any

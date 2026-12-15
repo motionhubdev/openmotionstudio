@@ -23,7 +23,7 @@ export function HelpPage() {
       <section aria-labelledby="help-start">
         <h2 id="help-start">{t('Getting started')}</h2>
         <ol>
-          <li>{t('Start with a template or describe a new film on Home. Templates create independent copies in your default workspace, which you can change under Settings → General.')}</li>
+          <li>{t('Start with a playbook or describe a new film on Home. Playbooks create independent copies in your default workspace, which you can change under Settings → General.')}</li>
           <li>{t('In the editor, use the outline and timeline to find a scene. Select a layer or mark an area in the preview to show the assistant what to change.')}</li>
           <li>{t('Play the film and review any findings before exporting. Use History to restore an earlier version of source files changed by the assistant.')}</li>
         </ol>

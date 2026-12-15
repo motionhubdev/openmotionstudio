@@ -6,7 +6,7 @@ import { reason } from './reason';
 // The microphone, as a take is recorded from it (docs/tech/your-own-voice.md, "Microphone"): the devices, one opened as
 // it gives its sound (no noise suppression, gain or echo cancellation: the raw take is kept and cleaned later), its
 // level and clipping, and a take captured as Opus in WebM until it is stopped, cancelled, or the device goes. Only the
-// Studio's own page may open it (ADR 0052).
+// Studio's own page may open it (ADR 0057).
 
 /** A take stops by itself at this length, under what the Studio keeps of one line (MAX_TAKE in recording.ts). */
 export const LONGEST_TAKE = 290;

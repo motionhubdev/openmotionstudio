@@ -58,7 +58,7 @@ pnpm dev              # the desktop app with hot reload (electron-vite)
 pnpm typecheck        # the gate, in CI's order: typecheck → test → build
 pnpm test
 pnpm test:ui          # a build, then Home, Settings, the select and both languages driven in hidden Electron windows
-pnpm templates        # a build, then each built-in template's cover taken again (after changing one)
+pnpm playbooks        # a build, then each built-in playbook's cover taken again (after changing one)
 pnpm build            # the preview core into resources/preview/, then main, preload and renderer into out/
 pnpm package          # an installer for this platform into apps/desktop/dist/ (unsigned without signing secrets)
 ```
@@ -86,7 +86,7 @@ The shape is [`docs/tech/architecture.md`](docs/tech/architecture.md). What ever
   which serves nothing but the Studio's preview scripts, the film's build and the project's own files and lets it reach
   nothing beyond the scheme, and never gets the preload bridge
   ([ADR 0004](docs/adr/0004-a-films-code-runs-in-a-sandboxed-frame-on-its-own-scheme.md)). The renderer's network
-  exceptions are posters from motionhub.dev, and template posters from openmotion.studio.
+  exceptions are posters from motionhub.dev, and playbook posters from openmotion.studio.
 - **A web page the agent browses is a page of the web's, not the Studio's**: it opens only in the built-in browser, a
   view the main process owns in the `persist:oms-browser` partition with no preload, driven over its debugger; the
   agent changes a page only by declared edits, never by code of its own, and a new site, this computer's network and a

@@ -54,7 +54,7 @@ const api = {
   onPreferencesChanged: (callback: () => void) => { listeners.add(callback); return () => listeners.delete(callback); },
   savePreferences: async (input: any) => { if (input.onboardingComplete !== undefined) complete = input.onboardingComplete; if (input.language) language = input.language; if (input.checkUpdatesAutomatically !== undefined) automaticUpdates = input.checkUpdatesAutomatically; listeners.forEach(callback => callback()); return {theme:'light',language,onboardingComplete:complete,checkUpdatesAutomatically:automaticUpdates}; },
   projectLibrary: async () => library, validateWorkspace: async () => {},
-  newFromTemplate: async () => { created++; return null; },
+  newFromPlaybook: async () => { created++; return null; },
   libraryAction: async (path: string, action: string) => { if (action === 'remove') library = library.filter(project => project.path !== path); },
   currentProject: async () => editor ? {name: 'English project name', path: '/test', film: true, display: '/test'} : null,
   providers: async () => providers, workspace: async () => ({path: '/English/workspace'}),
@@ -66,7 +66,7 @@ const api = {
     { kind: 'skill', id: 'film', name: 'Film', note: null, version: '1.0.0', installed: true, required: true, setUp: false, translations: {} },
   ], systemStartup: async () => ({supported: false, enabled: false}),
   tasks: async () => [],
-  templates: async () => [{place:'builtin', folder:'data', id:'data', name:'A story in numbers', name_zh:'用数字讲故事', summary:'Turn a change into a clear visual.', summary_zh:'把变化讲成清楚的画面。', version:1, needs:[], seconds:7, origin:{from:'builtin', id:'data', version:1}, updated:'', history:[], leave:[], missing:[], tooNew:false}],
+  playbooks: async () => [{place:'builtin', folder:'data', id:'data', name:'A story in numbers', name_zh:'用数字讲故事', summary:'Turn a change into a clear visual.', summary_zh:'把变化讲成清楚的画面。', version:1, needs:[], seconds:7, origin:{from:'builtin', id:'data', version:1}, updated:'', history:[], leave:[], missing:[], tooNew:false}],
   lastBuild: async () => null, projectUsage: async () => null,
   conversation: async () => [], projectAssets: async () => [], projectMotions: async () => [], history: async () => [],
 };
@@ -93,7 +93,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   assert(document.documentElement.lang === 'zh-CN', 'Document language not applied');
   assert(text().includes('导入项目') && text().includes('做一个什么样的视频'), 'Home not localized');
   // With no projects Home is its title and composer alone.
-  assert(!document.querySelector('.home-recent, .home-templates'), 'Home shows more than the composer before any project');
+  assert(!document.querySelector('.home-recent, .home-playbooks'), 'Home shows more than the composer before any project');
   await nav('通用');
   assert(text().includes('开机自动启动') && text().includes('简体中文'), 'General settings not localized');
   const automatic = document.querySelector<HTMLInputElement>('input[role="switch"][aria-label="自动检查更新"]');
@@ -181,7 +181,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await action(() => root.render(<PreferencesProvider><App /></PreferencesProvider>));
   assert(firstRun()?.replace(/ /g, '') === '准备好，开始第一个视频。', 'First-run guide missing');
   await switchLanguage('en');
-  assert(firstRun() === 'Make room for your first film.' && text().includes('Explore templates first'), 'First-run guide not localized');
+  assert(firstRun() === 'Make room for your first film.' && text().includes('Explore playbooks first'), 'First-run guide not localized');
   await switchLanguage('zh-CN');
   await action(() => button('继续').click());
   assert(text().includes('视频保存在哪里'), 'Workspace step missing');
@@ -190,12 +190,12 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await action(() => Array.from(document.querySelectorAll<HTMLButtonElement>('.setup-options button')).find(node => node.textContent?.includes('模型服务'))!.click());
   await action(() => button('返回原页面').click());
   assert(text().includes('选择创作方式'), 'Settings return lost onboarding step');
-  await action(() => button('先体验模板').click());
-  assert(complete && text().includes('全部模板') === false, 'Onboarding completion not persisted');
-  await action(() => document.querySelector<HTMLButtonElement>('.home-template')!.click());
-  assert(text().includes('使用此模板') && created === 0, 'Template browsing created a project');
-  await action(() => button('使用此模板').click());
-  assert(created === 1, 'Template use did not create a project');
+  await action(() => button('先体验制作手册').click());
+  assert(complete && text().includes('全部制作手册') === false, 'Onboarding completion not persisted');
+  await action(() => document.querySelector<HTMLButtonElement>('.home-playbook')!.click());
+  assert(text().includes('使用此制作手册') && created === 0, 'Playbook browsing created a project');
+  await action(() => button('使用此制作手册').click());
+  assert(created === 1, 'Playbook use did not create a project');
   await action(() => root.render(<></>));
   complete = false;
   library = [{name:'English project name',path:'/test',display:'/test',film:true,lastOpened:1000,modified:1000,missing:true}];

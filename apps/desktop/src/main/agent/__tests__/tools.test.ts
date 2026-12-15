@@ -1,11 +1,11 @@
 import ffmpegStatic from 'ffmpeg-static';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STUDIO_TOOLS } from '../studio-mcp';
-import { TOOLS, type ToolContext, projectPath, runTool } from '../tools';
+import { TOOLS, type ToolContext, placeIn, projectPath, runTool, writablePath } from '../tools';
 import { addReferences } from '../../references';
 
 vi.mock('electron', () => ({}));
@@ -51,6 +51,42 @@ describe('projectPath', () => {
       expect(() => projectPath(dir, path, false)).not.toThrow();
     }
     expect(projectPath(dir, 'motions/house/tokens.json', true)).toBe(join(dir, 'motions', 'house', 'tokens.json'));
+  });
+
+  it('lets the agent write its working files in .oms/scratch/, and nowhere else in .oms/', () => {
+    expect(projectPath(dir, '.oms/scratch/sheet.jpg', true)).toBe(join(dir, '.oms', 'scratch', 'sheet.jpg'));
+    expect(projectPath(dir, '.oms/scratch/repo/src/a.ts', true)).toBe(join(dir, '.oms', 'scratch', 'repo', 'src', 'a.ts'));
+    for (const path of ['.oms/scratch', '.oms/scratch/', '.oms/scratch/../session.json', '.oms/history/x', '.oms/scratchy/x', '.OMS/scratch/x', '.oms/Scratch/x']) {
+      expect(() => projectPath(dir, path, true), path).toThrow();
+    }
+  });
+
+  it('never writes .oms/scratch/ through a link', async () => {
+    const target = await mkdtemp(join(tmpdir(), 'oms-tools-target-'));
+    try {
+      await mkdir(join(dir, '.oms'));
+      await symlink(target, join(dir, '.oms', 'scratch'));
+      await expect(writablePath(dir, '.oms/scratch/x.txt')).rejects.toThrow(/symbolic link/);
+    } finally {
+      await rm(target, { recursive: true, force: true });
+    }
+  });
+
+  it("places an outside agent's write through a link in the project as protected, which a command may have planted", async () => {
+    const target = await mkdtemp(join(tmpdir(), 'oms-tools-target-'));
+    try {
+      expect(placeIn(dir, '.oms/scratch/notes.md')).toBe('project');
+      expect(placeIn(dir, 'film.tsx')).toBe('project');
+      expect(placeIn(dir, '.oms/session.json')).toBe('protected');
+      expect(placeIn(dir, '../elsewhere.txt')).toBe('outside');
+      await mkdir(join(dir, '.oms'));
+      await symlink(target, join(dir, '.oms', 'scratch'));
+      await symlink(target, join(dir, 'parts'));
+      expect(placeIn(dir, '.oms/scratch/notes.md')).toBe('protected');
+      expect(placeIn(dir, 'parts/a.tsx')).toBe('protected');
+    } finally {
+      await rm(target, { recursive: true, force: true });
+    }
   });
 
   it('refuses them in any case, since macOS and Windows file systems ignore it', () => {

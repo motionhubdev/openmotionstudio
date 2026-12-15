@@ -11,6 +11,22 @@ import type { LibraryProject, Project, ProjectOrigin } from '../shared/api';
 import { hasFilm } from './film/film';
 
 export const STATE_DIR = '.oms';
+/** The agents' working files, in STATE_DIR: the one folder of the Studio's state an agent may write. */
+export const SCRATCH_DIR = 'scratch';
+/** Whether `inside`, a path relative to the project, is a file under STATE_DIR/SCRATCH_DIR (exactly so spelled). */
+export function inScratch(inside: string): boolean {
+  const parts = inside.split(/[\\/]/);
+  return parts[0] === STATE_DIR && parts[1] === SCRATCH_DIR && parts.length > 2 && !parts.includes('..');
+}
+/**
+ * Every name the Studio writes in STATE_DIR, made or not yet: what Claude Code's sandbox denies beside scratch, since it
+ * cannot deny `.oms/` and open scratch again. A new file or folder of the Studio's state is named here.
+ */
+export const STATE_ENTRIES = [
+  'agent.json', 'build', 'claude-skill.md', 'cover.jpg', 'history', 'jobs', 'media-report.json', 'native-session.json',
+  'originals', 'peaks', 'reels', 'references', 'references.json', 'playbook.json', 'thumbs', 'usage.jsonl',
+  'verified.json', 'verify',
+];
 
 /** Files a new folder may already hold and still count as empty. */
 const IGNORABLE = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini']);
@@ -277,22 +293,24 @@ export function forgetProject(file: string, path: string): Promise<void> {
 
 /**
  * Every project the person has opened, most recent first: a folder that is gone is kept, marked missing, so it can
- * be located again; a cover, and the template it was made from, are read from the project's own state.
+ * be located again; a cover, and the playbook it was made from, are read from the project's own state.
  */
-/** Where a project made from a template says which (templates.ts, ADR 0047). */
-export const originFile = (dir: string): string => join(dir, STATE_DIR, 'template.json');
+/** Where a project made from a playbook says which (playbooks.ts, ADR 0047). */
+export const originFile = (dir: string): string => join(dir, STATE_DIR, 'playbook.json');
 
-/**
- * The template a project was made from; null for a project made from none. A record of 0046's ({ template, version }) is
- * a template of the person's own, in the folder it names.
- */
-export async function projectTemplate(dir: string): Promise<ProjectOrigin | null> {
+/** The playbook a project was made from; null for a project made from none. */
+export async function projectPlaybook(dir: string): Promise<ProjectOrigin | null> {
   try {
     const raw = JSON.parse(await readFile(originFile(dir), 'utf8')) as Record<string, unknown>;
     const version = Number(raw.version) || 1;
-    if (typeof raw.template === 'string') return { from: 'mine', id: raw.template, version, folder: raw.template };
     if ((raw.from !== 'builtin' && raw.from !== 'catalog' && raw.from !== 'mine') || typeof raw.id !== 'string') return null;
-    return { from: raw.from, id: raw.id, version, ...(typeof raw.folder === 'string' ? { folder: raw.folder } : {}) };
+    return {
+      from: raw.from,
+      id: raw.id,
+      ...(typeof raw.name === 'string' && raw.name.trim() ? { name: raw.name } : {}),
+      version,
+      ...(typeof raw.folder === 'string' ? { folder: raw.folder } : {}),
+    };
   } catch {
     return null;
   }
@@ -308,7 +326,7 @@ export async function projectLibrary(file: string): Promise<LibraryProject[]> {
         (bytes) => `data:image/jpeg;base64,${bytes.toString('base64')}`,
         () => undefined,
       );
-      const origin = await projectTemplate(path);
+      const origin = await projectPlaybook(path);
       return { ...project, lastOpened, modified, missing: false, cover, ...(origin ? { origin } : {}) };
     }),
   );

@@ -1,6 +1,6 @@
 # The agent harness
 
-> **Status:** Current · **Updated:** 2026-12-08
+> **Status:** Current · **Updated:** 2026-12-12
 
 How every agent the Studio drives (its built-in agent and the person's own coding agents) runs behind one turn
 pipeline with the same habits, while each keeps what it does best.
@@ -17,6 +17,13 @@ pipeline with the same habits, while each keeps what it does best.
   ([ADR 0037](../adr/0037-the-built-in-agent-runs-commands-in-a-sandbox-and-asks-beyond-it.md)), Claude Code through
   its `Bash` asking on the Studio's card ([ADR 0038](../adr/0038-claude-code-asks-through-the-studio-and-has-a-shell.md)), Codex and ACP
   agents through their own sandboxes and the Studio's cards.
+- **Every agent writes its working files in `.oms/scratch/`**, the one folder of the Studio's state an agent writes:
+  `projectPath` lets it through for every agent's file writes and approvals, the built-in shell opens it again after
+  keeping `.oms/` (a later Seatbelt rule, a later bubblewrap bind), and Claude Code's sandbox, which cannot, keeps
+  `.oms/`'s other entries instead, those there and every name the Studio writes (`STATE_ENTRIES`, which a test holds
+  to the code). The Studio makes it, and never opens it where it or `.oms` is a symbolic link, since a bind follows a
+  link; an outside agent's write reached through any link in the project is refused (`placeIn`). History keeps no
+  checkpoint of it.
 - **Every agent honours the project's `AGENTS.md`**, and only the Studio's settings otherwise, as far as the agent
   allows ([ADR 0008](../adr/0008-the-persons-own-coding-agent.md)).
 - **An agent's native plan, compaction and session are used, not rebuilt**: each is translated into the panel's

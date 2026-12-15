@@ -1,6 +1,6 @@
 // My voice (docs/prd/your-own-voice.md): the voices the person keeps, at the top of Settings' Voice Services. Each with
 // its source as a tag, its note, Hear, Make default and Remove; a voice is starred into it from a provider's voices.
-// Below it, a voice cloned in five steps (ADR 0053), the samples clones are made from, and Delete everything.
+// Below it, a voice cloned in five steps (ADR 0058), the samples clones are made from, and Delete everything.
 
 import { Loader, Mic, Square, Star, Volume2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';

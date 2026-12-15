@@ -17,6 +17,13 @@ beforeEach(async () => {
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
+it("keeps an agent's working files in .oms/scratch/ out of every checkpoint", async () => {
+  const history = new ProjectHistory(dir, 'Scratch');
+  await history.write('.oms/scratch/notes.md', 'one');
+  await history.write('.oms/scratch/notes.md', 'two');
+  expect(await readFile(join(dir, '.oms', 'scratch', 'notes.md'), 'utf8')).toBe('two');
+  expect(await history.list()).toEqual([]);
+});
 it('restores multiple agent turns and can undo the restoration', async () => {
   await writeFile(join(dir, 'film.tsx'), 'original');
   const first = new ProjectHistory(dir, 'First');

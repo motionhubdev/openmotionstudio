@@ -97,28 +97,28 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await until(async()=>(await text(home)).includes('选择创作方式'),'save and return');
   const saved=JSON.parse(await fs.readFile(path.join(temp,'user-data/settings.json'),'utf8'));
   assert(saved.providers.some(p=>p.offering==='deepseek' && p.model==='deepseek-flash' && p.baseUrl==='https://api.deepseek.com' && !('images' in p))); pass('real provider save and return to onboarding step');
-  await button(home,'先体验模板');
+  await button(home,'先体验制作手册');
   assert.equal(await firstRun(home),null,'onboarding shown after it was finished');
-  // With no template of the person's yet, the library opens on the built-in ones.
-  await until(()=>has(home,'button.home-template'),'built-in templates listed');
-  await click(home,'button.home-template');
+  // With no playbook of the person's yet, the library opens on the built-in ones.
+  await until(()=>has(home,'button.home-playbook'),'built-in playbooks listed');
+  await click(home,'button.home-playbook');
   assert.equal((await fs.readdir(path.join(temp,'projects'))).length,0,'preview created project');
-  // Its example builds into the player, above what the template is and its action.
-  await until(()=>has(home,'.template-page .play:not(:disabled)'),'template example loads');
-  await shot(home,'template-small');
-  assert(await has(home,'.template-page-actions button:not(:disabled)'), 'template has no action to use it');
-  pass('template preview does not create project');
-  await button(home,'使用此模板');
+  // Its example builds into the player, above what the playbook is and its action.
+  await until(()=>has(home,'.playbook-page .play:not(:disabled)'),'playbook example loads');
+  await shot(home,'playbook-small');
+  assert(await has(home,'.playbook-page-actions button:not(:disabled)'), 'playbook has no action to use it');
+  pass('playbook preview does not create project');
+  await button(home,'使用此制作手册');
   const editor=await until(()=>webContents.getAllWebContents().find(w=>w.id!==home.id&&w.getURL()===home.getURL()),'editor');
   await until(()=>js(editor,'!!document.querySelector('+JSON.stringify('[aria-label="键盘快捷键"]')+')'),'editor loaded');
   const project=await js(editor,'window.studio.currentProject()'); assert(project?.path);
-  assert((await fs.readdir(project.path)).includes('film.tsx')); pass('template creates real independent project');
+  assert((await fs.readdir(project.path)).includes('film.tsx')); pass('playbook creates real independent project');
   // A recorded clip: the Studio's own stage photographs each frame of an export at the clip's own frame, on a frame's boundary too.
   const { execFileSync } = require('node:child_process');
   const ffmpeg = ${JSON.stringify(ffmpeg)};
   await fs.mkdir(path.join(project.path,'media'),{recursive:true});
   execFileSync(ffmpeg,['-v','error','-filter_complex','color=red:s=64x64:r=30:d=3,trim=end_frame=89[a];color=lime:s=64x64:r=30:d=2,trim=end_frame=31[b];[a][b]concat=n=2:v=1[v]','-map','[v]','-c:v','libx264','-pix_fmt','yuv420p',path.join(project.path,'media/clip.mp4')]);
-  const template=await fs.readFile(path.join(project.path,'film.tsx'),'utf8');
+  const playbook=await fs.readFile(path.join(project.path,'film.tsx'),'utf8');
   await fs.writeFile(path.join(project.path,'film.tsx'),${JSON.stringify(clipFilm)});
   await until(()=>js(editor,'document.body.innerText.includes("trimmed")'),'the clip film built');
   const exported=path.join(temp,'clip.mp4');
@@ -127,7 +127,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   const colour=frame=>{ const [r,g,b]=execFileSync(ffmpeg,['-v','error','-i',exported,'-vf','select=eq(n\\\\,'+frame+'),format=rgb24,crop=2:2:31:31,scale=1:1','-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-']);
     return r>180&&g<80?'red':g>180&&r<80?'green':Math.max(r,g,b)<40?'black':'rgb('+[r,g,b]+')'; };
   for (const [frame,expected] of [[88,'red'],[89,'green'],[119,'black'],[120,'red'],[133,'red'],[134,'green'],[299,'green']]) assert.equal(colour(frame),expected,'frame '+frame+' of the Studio export');
-  await fs.writeFile(path.join(project.path,'film.tsx'),template);
+  await fs.writeFile(path.join(project.path,'film.tsx'),playbook);
   pass('a recorded clip in the Studio export');
   await button(editor,'键盘快捷键'); await button(editor,'打开设置');
   assert((await text(editor)).includes('偏好设置应用于所有 OpenMotionStudio 窗口'));
@@ -272,8 +272,8 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   console.log('Artifacts: '+temp); app.exit(0);
 })().catch(error=>{console.error(error);console.error('Artifacts: '+temp);app.exit(1);});
 `);
-// My templates live in the person's home folder: the run keeps its own, so it never reads or writes theirs.
-const env = { ...process.env, OMS_TEMPLATES_DIR: join(temp, 'templates') };
+// My playbooks live in the person's home folder: the run keeps its own, so it never reads or writes theirs.
+const env = { ...process.env, OMS_PLAYBOOKS_DIR: join(temp, 'playbooks') };
 delete env.ELECTRON_RUN_AS_NODE;
 async function run(args = []) {
   return new Promise(resolve => {

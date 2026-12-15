@@ -505,7 +505,7 @@ export function silencesFrom(log: string, seconds: number): { start: number; end
 }
 
 // A take: the person's own voice recorded in the Studio, a line at a time, for a film whose voice is a recording
-// (`recording:<name>`). The renderer captures it (ADR 0052); everything after is here. The raw take is kept in
+// (`recording:<name>`). The renderer captures it (ADR 0057); everything after is here. The raw take is kept in
 // .oms/takes/ by its hash and never changed; the line's clip is cut from it by `cleanTake`: its ends trimmed, and as
 // .oms/voice.json asks, long pauses shortened, fillers cut and noise reduced, each cut kept with the clip so the person
 // can put it back. A clip is named by the take and how it was cleaned, so another take or another cleaning is another

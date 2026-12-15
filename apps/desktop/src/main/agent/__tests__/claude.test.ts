@@ -54,7 +54,7 @@ describe('a Claude Code session', () => {
     const dir = await mkdtemp(join(tmpdir(), 'oms-claude-'));
     try {
       const after = async () => {
-        const file = await writeClaudeSkill(dir, await skillWithProject(filmSkill(), dir));
+        const file = await writeClaudeSkill(dir, await skillWithProject(filmSkill(), dir, ''));
         const args = claudeArgs(file, 'http://127.0.0.1:5/mcp/x', { id: 'abc', resume: false }, DEFAULTS, ['exa']);
         return { args, file, prompt: await readFile(args[args.indexOf('--append-system-prompt-file') + 1]!, 'utf8') };
       };

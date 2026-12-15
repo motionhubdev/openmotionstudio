@@ -5,21 +5,24 @@
 
 import { recordingNotes } from '../recording';
 import type Anthropic from '@anthropic-ai/sdk';
+import { lstatSync } from 'node:fs';
 import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { BuildResult, MyVoice, Plan, PlanStep, Question, Verification, VoiceChoice, VoicedFilm, VoiceKind } from '../../shared/api';
 import { type FilmInfo, type SceneInfo, estimatedScenes, estimatedText } from '../../shared/preview';
 import type { FilmSound } from '../../shared/sound';
 import type { Stage } from '../film/capture';
 import type { VerifiedRecord } from '../film/verify';
 import { soundFile } from '../film/mix';
-import { STATE_DIR } from '../project';
+import { STATE_DIR, inScratch } from '../project';
 import type { RenderJobs } from '../blender-render';
 import { voicePlugins } from '../plugins/registry';
 import { describeFind, takenReport, type MediaFind, type MediaKind, type takeMedia } from '../media';
 import { MAX_STUDY_FRAMES, contactSheet, findReference, referenceFile, referenceList, studyTimes } from '../references';
 import { MAX_TIMEOUT, type ShellHost, runShell } from './shell';
+import type { Place } from './codex';
 import type { SaveMediaInput } from '../mcp';
+import type { StartedFrom } from '../playbooks';
 
 type Tool = Anthropic.Beta.BetaTool;
 type Block = Anthropic.Beta.BetaToolResultBlockParam['content'];
@@ -27,7 +30,7 @@ type Block = Anthropic.Beta.BetaToolResultBlockParam['content'];
 /** What the tools reach in the app: the project, its build, and the catalogue. */
 export interface ToolContext {
   dir: string;
-  write?(path: string, content: string, expected?: string): Promise<void>;
+  write?(path: string, content: string | Buffer, expected?: string): Promise<void>;
   /** Builds the film now and returns the result. */
   build(): Promise<BuildResult>;
   /** Opens build `version` of the film for photographing. */
@@ -67,10 +70,24 @@ export interface ToolContext {
   /** Shows the agent's plan, whole, to the person (`update_plan`): the built-in agent's turn alone gives it. */
   plan?(plan: Omit<Plan, 'revision'>): void;
   /**
-   * Carries the film back to the template the project was made from (templates.ts updateTemplate): its handbook's
-   * chapters and new lessons, and `files`, once the person approves the card; says what was done, or that they declined.
+   * The film's playbook's writers (ADR 0054), each through playbooks.ts changePlaybook: a rule for every film once the
+   * person says so on a card, a chapter's change once they approve it on a card, and a lesson, which asks nothing. Each
+   * says what was done, or what the person chose instead.
    */
-  updateTemplate?(note: string, files: string[]): Promise<string>;
+  addRule?(rule: string, because: string): Promise<string>;
+  proposeChange?(chapter: string, text: string, note: string): Promise<string>;
+  addLesson?(lesson: { title: string; text: string; rule?: string }): Promise<string>;
+  /**
+   * Shows the person a playbook drafted from this film (`draft_playbook`, playbooks.ts draftFor) on a card they open to
+   * change and save; refused, for the agent to put right, where the draft is not one the film can save.
+   */
+  draftPlaybook?(draft: Record<string, unknown>): Promise<string>;
+  /** Keeps the agent's check of the film against its playbook's Checklist for the export to show (playbooks.ts writeChecklist). */
+  checklist?(items: unknown): Promise<string>;
+  /** One file of the film's playbook, or of an earlier film made from it, read-only (playbooks.ts readPlaybookFile). */
+  readPlaybook?(input: { film?: unknown; path?: unknown }): Promise<string>;
+  /** Writes earlier film `film`'s files over the project's through `write` (playbooks.ts startFromFilm). */
+  startFromFilm?(film: unknown, write: (path: string, bytes: Buffer) => Promise<void>): Promise<StartedFrom>;
   /** Offers the person the message they would likely send next (`suggest_next`), in their composer, for this turn's end only. */
   suggest?(text: string): void;
   /** The project's browser for this turn (browser.ts); its tools are offered only with it. */
@@ -90,6 +107,9 @@ export interface ToolOutcome {
 const MAX_READ = 200_000;
 const MAX_LIST = 500;
 const SKIP = new Set(['node_modules', '.git', STATE_DIR]);
+
+/** The tools of a film made from a playbook, offered to the built-in agent only for one whose playbook is here. */
+export const PLAYBOOK_TOOLS = ['read_playbook', 'start_from_film', 'add_rule', 'propose_change', 'add_lesson', 'checklist'];
 
 export const TOOLS: Tool[] = [
   {
@@ -277,16 +297,119 @@ export const TOOLS: Tool[] = [
     input_schema: { type: 'object', properties: {} },
   },
   {
-    name: 'update_template',
+    name: 'read_playbook',
     description:
-      "Carries this film back to the template the project was made from, once the person approves: the new lessons at the end of HANDBOOK.md's `## Lessons` (add what the film taught there, one `### YYYY-MM-DD — what was learned` entry each, before you call this), its other chapters as this film has them, and the files you name, which replace the template's. Name only what every later film should start from (a part redrawn better, a shared component, a logo), never this film's own words or footage. Only a project made from a template has one to update; call it when the film is done and the person agrees.",
+      "Reads one text file of the playbook this film was made from, or of an earlier film made from it, read-only: the playbook's PLAYBOOK.md (its chapters; its lessons are the person's notes and are left out) or a file of its files/, or with film any file of that film, as its film.md or film.tsx. Without path, lists the files there are. Pictures, sounds and fonts answer with their kind and size. The playbook and the earlier films live outside the project: this is the only way to read them.",
     input_schema: {
       type: 'object',
       properties: {
-        note: { type: 'string', description: "What the episode changes in the template, in a line: the template's history keeps it." },
-        files: { type: 'array', items: { type: 'string' }, description: 'Project files to carry back, by their path in the project, as parts/intro.tsx.' },
+        path: { type: 'string', description: 'The file, as PLAYBOOK.md or files/parts/intro.tsx for the playbook, or film.tsx for an earlier film.' },
+        film: { type: 'integer', description: 'An earlier film by its number in the list you were given, 1 the newest; leave it out for the playbook.' },
       },
-      required: ['note'],
+    },
+  },
+  {
+    name: 'start_from_film',
+    description:
+      "Starts this film from an earlier film made from the same playbook, when the person would rather than from the playbook's files: writes that film's files over the project's (its film.md and its own footage aside), recorded in History as your other writes are, and deletes nothing. It names the motions that film used that the project lacks, for use_motion. Say what you did; the person can take it back from History.",
+    input_schema: {
+      type: 'object',
+      properties: { film: { type: 'integer', description: 'The earlier film by its number in the list you were given, 1 the newest.' } },
+      required: ['film'],
+    },
+  },
+  {
+    name: 'add_rule',
+    description:
+      "Puts a standing correction of the person's to them as a rule of the playbook: every later film made from it follows the House rules. Call it when the person corrects something that would hold for every film (a colour, a pace, a word to avoid), not for this film's content. They answer on a card, Every film or This film only: follow the rule in this film either way. A rule already there is changed or dropped by the person, on the playbook's page.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        rule: { type: 'string', description: 'The rule, one line, in the words of the playbook (its language), as an instruction: "Captions stay below the lower third."' },
+        because: { type: 'string', description: 'Why, in a few words, from what the person said.' },
+      },
+      required: ['rule'],
+    },
+  },
+  {
+    name: 'propose_change',
+    description:
+      "Proposes a new text for one chapter of the playbook (Brief, Inputs, Structure, Craft, Checklist or one of its own), which the person approves or keeps as it is on a card showing the lines taken out and put in. Not House rules (add_rule) or Lessons (add_lesson). Read the chapter with read_playbook first, change only what the person agreed to, and keep the rest of its text as it is.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        chapter: { type: 'string', description: 'The chapter, by its heading.' },
+        text: { type: 'string', description: 'The chapter\'s whole new text, without its ## heading.' },
+        note: { type: 'string', description: "What the change is for, in a line: the person reads it on the card and the playbook's history keeps it." },
+      },
+      required: ['chapter', 'text', 'note'],
+    },
+  },
+  {
+    name: 'add_lesson',
+    description:
+      "Keeps something this film taught you, that the person did not say (a font that renders badly, a cut that works), as a lesson under the playbook's Lessons: the person's note, which no agent reads until they make it a rule. Asks nothing. Not for a correction the person made (add_rule).",
+    input_schema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'The lesson in a few words.' },
+        text: { type: 'string', description: 'What happened and what it teaches, in a few sentences.' },
+        rule: { type: 'string', description: 'The rule it would become, one line, if the person agrees.' },
+      },
+      required: ['title', 'text'],
+    },
+  },
+  {
+    name: 'checklist',
+    description:
+      "Records your check of the film against its playbook's Checklist, item by item, for the person to see when they export: each item with your result beside it, which they tick themselves. When the film is done, check it as it is now (check, still, verify_film), then call this once with every item of the Checklist chapter, in its words. The export never waits on it.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              item: { type: 'string', description: 'The Checklist item, in its words.' },
+              ok: { type: 'boolean', description: 'Whether the film as it is now meets it.' },
+              note: { type: 'string', description: 'What you saw, in a few words: what is wrong, where it is not met.' },
+            },
+            required: ['item', 'ok'],
+          },
+        },
+      },
+      required: ['items'],
+    },
+  },
+  {
+    name: 'draft_playbook',
+    description:
+      "Drafts a playbook from this film, when the person asks to make it one (a playbook starts every later film of its kind: its files, and a PLAYBOOK.md every agent reads). Ask them first, in a few questions with ask_person, what each film brings of its own and what every film keeps. The draft goes to a card they open to change and save; nothing is saved until they do. Write the chapters for this kind of film, not this film: Brief, Inputs (what each film brings, and where in the project), Structure, Craft, Checklist, and House rules with the corrections they gave that hold for every film.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'The playbook\'s name, a few words, as "Weekly builders".' },
+        summary: { type: 'string', description: 'One sentence: the films it makes.' },
+        markdown: { type: 'string', description: 'Its PLAYBOOK.md: "# <name>", then "## Brief", "## Inputs", "## Structure", "## Craft", "## Checklist" and "## House rules", each in a few short paragraphs or bullets.' },
+        keep: { type: 'array', items: { type: 'string' }, description: 'The project\'s files every film starts from, by their path in it, as film.tsx or parts/intro.tsx; all of them where left out. Leave out what only this film uses.' },
+        leave: { type: 'array', items: { type: 'string' }, description: 'The project\'s folders each film fills with its own, as media/clips: left out of the playbook.' },
+        needs: {
+          type: 'array',
+          description: 'What its films are made with beyond the Studio: an MCP server you used for its media, a voice provider, an app. The Studio adds the voice and the apps it reads from the files.',
+          items: {
+            type: 'object',
+            properties: {
+              kind: { type: 'string', enum: ['voice', 'mcp', 'app'] },
+              provider: { type: 'string', description: 'The service, as minimax; for an MCP server, its name as the person installed it.' },
+              id: { type: 'string', description: 'A voice\'s or an app\'s own name, where it matters.' },
+              why: { type: 'string', description: 'What the films use it for, in a few words.' },
+            },
+            required: ['kind', 'why'],
+          },
+        },
+      },
+      required: ['name', 'summary', 'markdown'],
     },
   },
   {
@@ -305,7 +428,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'shell',
     description:
-      "Runs a command (sh on macOS and Linux, cmd on Windows) in the project, for what the other tools cannot do: ffmpeg (the Studio's own is first on PATH), Python, Blender, ImageMagick and the like. It runs in a sandbox: it reads the computer, writes only in the project (never .oms/, .git/ or motions/@*/) and its own temp folder ($TMPDIR), and cannot reach the network. Set beyond to \"network\" when it must reach the web, or \"everything\" when it must work outside the sandbox: the person is asked first, and may decline. Where the computer has no sandbox, the person is asked before every command. Keep commands short and non-interactive; write a longer script into the project and run that. Files it changes go into History.",
+      "Runs a command (sh on macOS and Linux, cmd on Windows) in the project, for what the other tools cannot do: ffmpeg (the Studio's own is first on PATH), Python, Blender, ImageMagick and the like. It runs in a sandbox: it reads the computer, writes only in the project (never .oms/, .git/ or motions/@*/, but .oms/scratch/ for working files) and its own temp folder ($TMPDIR), and cannot reach the network. Set beyond to \"network\" when it must reach the web, or \"everything\" when it must work outside the sandbox: the person is asked first, and may decline. Where the computer has no sandbox, the person is asked before every command. Keep commands short and non-interactive; write a longer script into the project and run that. Files it changes go into History.",
     input_schema: {
       type: 'object',
       properties: {
@@ -487,12 +610,36 @@ export function projectPath(dir: string, path: unknown, writing: boolean): strin
   if (writing) {
     // lower-cased: macOS and Windows file systems ignore case, so .GIT/hooks is .git/hooks there
     const parts = inside.toLowerCase().split(sep);
-    if (inside === '' || SKIP.has(parts[0]!)) throw new Error(`${path} is not the agent's to write.`);
+    if (inside === '' || (SKIP.has(parts[0]!) && !inScratch(inside))) throw new Error(`${path} is not the agent's to write.`);
     if (parts[0] === 'motions' && parts[1]?.startsWith('@')) {
       throw new Error(`${path} is a motion as published on motionhub, which a project never changes: copy what you need into parts/.`);
     }
   }
   return full;
+}
+
+/**
+ * Where a path an outside agent names is to the Studio: in the project's writable files, a protected part of it, or
+ * outside. One reached through a symbolic link in the project is protected: a command may have planted the link (into
+ * .oms/scratch/, say) to carry a write it is given out of the project.
+ */
+export function placeIn(dir: string, path: string): Place {
+  const full = resolve(dir, path);
+  const inside = relative(dir, full);
+  if (!inside || inside.startsWith('..') || isAbsolute(inside)) return 'outside';
+  try {
+    projectPath(dir, inside, true);
+  } catch {
+    return 'protected';
+  }
+  let at = dir;
+  for (const part of inside.split(sep)) {
+    at = join(at, part);
+    const found = lstatSync(at, { throwIfNoEntry: false });
+    if (!found) break;
+    if (found.isSymbolicLink()) return 'protected';
+  }
+  return 'project';
 }
 
 /** Refuse symlinks at every existing component, including the target itself. */
@@ -510,7 +657,7 @@ export async function writablePath(dir: string, path: string): Promise<string> {
   return file;
 }
 
-async function write(ctx: ToolContext, path: string, content: string, expected?: string): Promise<void> {
+async function write(ctx: ToolContext, path: string, content: string | Buffer, expected?: string): Promise<void> {
   const file = await writablePath(ctx.dir, path);
   if (ctx.write) return ctx.write(path, content, expected);
   if (expected !== undefined && (await readFile(file, 'utf8')) !== expected) throw new Error(`${path} changed before editing.`);
@@ -679,10 +826,44 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
           `${voiced.spoken ? `Spoke ${voiced.spoken} line${voiced.spoken === 1 ? '' : 's'} (${voiced.characters} characters, ${voiced.seconds.toFixed(1)} s)` : 'Spoke nothing new'}; kept ${voiced.kept}. The film is built again with them: check it.${misreadNote(voiced.misread)}`,
         );
       }
-      case 'update_template': {
-        if (!ctx.updateTemplate) return text('This project was not made from a template, or no turn is running to ask the person.', false);
-        const files = Array.isArray(input.files) ? input.files.map(String) : [];
-        return text(await ctx.updateTemplate(field(input, 'note'), files));
+      case 'read_playbook': {
+        if (!ctx.readPlaybook) return text('This film was made from no playbook.', false);
+        return text(await ctx.readPlaybook({ film: input.film, path: input.path }));
+      }
+      case 'start_from_film': {
+        if (!ctx.startFromFilm) return text('This film was made from no playbook.', false);
+        const started = await ctx.startFromFilm(input.film, (path, bytes) => write(ctx, path, bytes));
+        return text(
+          [
+            started.written.length ? `Wrote ${started.written.length} file${started.written.length === 1 ? '' : 's'} from film ${input.film}: ${started.written.join(', ')}.` : `The project already had every file of film ${input.film}.`,
+            started.same ? `${started.same} were the same already.` : '',
+            started.left.length ? `Left that film's own footage: ${started.left.join(', ')}.` : '',
+            started.motions.length ? `It used motions the project lacks: take ${started.motions.join(', ')} with use_motion.` : '',
+            'Nothing was deleted. Run check.',
+          ]
+            .filter(Boolean)
+            .join(' '),
+        );
+      }
+      case 'add_rule': {
+        if (!ctx.addRule) return text('This film was made from no playbook in My playbooks, or no turn is running to ask the person.', false);
+        return text(await ctx.addRule(field(input, 'rule'), typeof input.because === 'string' ? input.because : ''));
+      }
+      case 'propose_change': {
+        if (!ctx.proposeChange) return text('This film was made from no playbook in My playbooks, or no turn is running to ask the person.', false);
+        return text(await ctx.proposeChange(field(input, 'chapter'), field(input, 'text'), typeof input.note === 'string' ? input.note : ''));
+      }
+      case 'add_lesson': {
+        if (!ctx.addLesson) return text('This film was made from no playbook in My playbooks.', false);
+        return text(await ctx.addLesson({ title: field(input, 'title'), text: field(input, 'text'), ...(typeof input.rule === 'string' && input.rule.trim() ? { rule: input.rule } : {}) }));
+      }
+      case 'checklist': {
+        if (!ctx.checklist) return text('This film was made from no playbook in My playbooks.', false);
+        return text(await ctx.checklist(input.items));
+      }
+      case 'draft_playbook': {
+        if (!ctx.draftPlaybook) return text('No turn is running to show the person the draft.', false);
+        return text(await ctx.draftPlaybook(input));
       }
       case 'use_font': {
         const family = field(input, 'family');

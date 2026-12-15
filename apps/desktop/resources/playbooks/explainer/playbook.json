@@ -1,0 +1,18 @@
+{
+  "id": "explainer",
+  "name": "A narrated explainer",
+  "name_zh": "带旁白的讲解片",
+  "summary": "Four steps, a voice and captions lit word by word.",
+  "summary_zh": "四个步骤，一段旁白，字幕逐词点亮。",
+  "version": 1,
+  "minStudio": "0.3.0",
+  "needs": [
+    {
+      "kind": "voice",
+      "why": "Every film is narrated, and its captions light word by word with the voice."
+    }
+  ],
+  "seconds": 20,
+  "cover": "cover.jpg",
+  "leave": []
+}

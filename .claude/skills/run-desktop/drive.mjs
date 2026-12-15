@@ -104,8 +104,8 @@ fs.writeFileSync(
 if (folder) fs.writeFileSync(path.join(profile, 'projects.json'), JSON.stringify([{ path: folder, lastOpened: Date.now() }]));
 const args = [...(packagedExecutable ? [] : [appDir]), `--user-data-dir=${profile}`];
 if (process.platform === 'linux') args.push('--no-sandbox');
-// My templates live in the home folder, not the profile: the run keeps its own inside the profile.
-const env = { ...process.env, OMS_TEMPLATES_DIR: path.join(profile, 'templates') };
+// My playbooks live in the home folder, not the profile: the run keeps its own inside the profile.
+const env = { ...process.env, OMS_PLAYBOOKS_DIR: path.join(profile, 'playbooks') };
 let app = await electron.launch({ executablePath: bin, args, env, timeout: 60_000 });
 try {
   let home = await app.firstWindow();
@@ -138,9 +138,9 @@ try {
     await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); }, path.resolve(example));
     await home.evaluate(() => window.studio.openProject());
   } else {
-    const ids = await home.evaluate(() => window.studio.templates().then((all) => all.filter((e) => e.place === 'builtin').map((e) => e.id)));
-    if (!ids.includes(example)) throw new Error(`No built-in template "${example}": there are ${ids.join(', ')}, or give a project folder.`);
-    await home.evaluate((id) => window.studio.newFromTemplate({ from: 'builtin', id }), example);
+    const ids = await home.evaluate(() => window.studio.playbooks().then((all) => all.filter((e) => e.place === 'builtin').map((e) => e.id)));
+    if (!ids.includes(example)) throw new Error(`No built-in playbook "${example}": there are ${ids.join(', ')}, or give a project folder.`);
+    await home.evaluate((id) => window.studio.newFromPlaybook({ from: 'builtin', id }), example);
   }
   page = await editorPage();
   await page.waitForSelector('.stage-bar', { timeout: 30_000 });

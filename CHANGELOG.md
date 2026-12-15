@@ -41,7 +41,7 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 - **Why:** Labelling rules in China and the EU ask for a machine-readable mark on synthetic audio; it costs a viewer nothing.
 - **Breaking:** An export no longer carries metadata from the film's media, and an AI-voiced export now has these two fields.
 - **Upgrade:** Nothing.
-- **Refs:** [ADR 0054](docs/adr/0054-an-export-with-synthesized-speech-is-labelled-in-its-metadata.md), `apps/desktop/src/main/film/capture.ts`
+- **Refs:** [ADR 0059](docs/adr/0059-an-export-with-synthesized-speech-is-labelled-in-its-metadata.md), `apps/desktop/src/main/film/capture.ts`
 
 ## 2026-12-14 — Your clone fills the lines you did not record
 
@@ -57,7 +57,7 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 - **Why:** A person who narrates in their own voice can have the lines they did not record said in it, and only they can make a clone, after a consent the Studio keeps.
 - **Breaking:** None.
 - **Upgrade:** Nothing.
-- **Refs:** [ADR 0053](docs/adr/0053-a-voice-is-cloned-only-by-the-person-after-their-consent.md), [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/my-voice.ts`, `apps/desktop/src/renderer/src/my-voice.tsx`
+- **Refs:** [ADR 0058](docs/adr/0058-a-voice-is-cloned-only-by-the-person-after-their-consent.md), [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/my-voice.ts`, `apps/desktop/src/renderer/src/my-voice.tsx`
 
 ## 2026-12-14 — The MiniMax and ElevenLabs plugins can clone a voice, and MiniMax lists your clones
 
@@ -113,7 +113,63 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 - **Why:** An explainer narrated in its maker's own voice could only be imported as one take with `oms voice --recording`; and the windows' sessions had no permission handler, so Electron granted what a film's code asked for.
 - **Breaking:** None
 - **Upgrade:** Nothing
-- **Refs:** [ADR 0052](docs/adr/0052-a-window-may-hear-the-microphone-and-nothing-else-new.md), [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/permissions.ts`, `apps/desktop/src/main/recording.ts`
+- **Refs:** [ADR 0057](docs/adr/0057-a-window-may-hear-the-microphone-and-nothing-else-new.md), [your own voice](docs/tech/your-own-voice.md), `apps/desktop/src/main/permissions.ts`, `apps/desktop/src/main/recording.ts`
+
+## 2026-12-12 — A film file carries its playbook, and a playbook is found by its id
+
+- **What:** A film file made from a playbook now names it, and *Save the film file* asks whether to include the playbook itself when it is one of your own (your House rules and lessons only when you tick them; `oms pack --with-playbook [--rules] [--lessons]`). Importing such a film on another computer installs the playbook it carries after asking, asks before linking the film to a matching local series, and asks separately before updating its playbook. Opening separately shares no series summaries or earlier films with the film’s agent. A film whose playbook is not there yet opens on its own, asks again at its next opening if it carries one, and can be linked with your permission after the playbook arrives. The file count and size limits include the carried playbook and its reference, so saving refuses an oversized film before it travels. An unreadable playbook reference does not prevent the film itself from opening. Importing a `.omp` of your own keeps its id, and one whose id you have already asks to update yours (only to a newer version) or keep both (`oms playbook import --update` or `--keep-both`).
+- **Why:** A film and its playbook moved to another computer could not find each other: a film named a folder of the first computer's, and every imported playbook took a new id.
+- **Breaking:** An earlier Studio refuses a film file that names or carries a playbook. A film whose playbook is nowhere is no longer cut loose from it: it keeps its name and waits. `oms playbook import` of a playbook you already have refuses without `--update` or `--keep-both`.
+- **Upgrade:** Nothing.
+- **Refs:** [ADR 0056](docs/adr/0056-a-film-file-carries-its-playbook-by-id.md), [playbook files](docs/tech/playbook-files.md), [playbooks plan](docs/tech/playbooks.md)
+
+## 2026-12-12 — A playbook's tab in the editor, its versions and sharing without your lessons
+
+- **What:** A film made from a playbook opens it in a **Playbook** tab beside the conversation (the chip at the top, which shows a dot when the playbook changed): its House rules, each to edit or remove and a new one to add, what it needs, its lessons, the earlier films made from it and this film's notes. Before an export the agent checks the film against the playbook's Checklist, and the export dialog shows each item. A playbook's page plays the film the person sets as its example (else the newest whole film made from it), compares its chapters with any kept version, and goes back to one. **Share…** leaves out the person's House rules and lessons unless they tick them, never carries the versions, and refuses a playbook whose files lack their media unless the person fills them from the example's film. `oms playbook pack` takes `--rules`, `--lessons` and `--fill <film folder>`.
+- **Why:** The playbook was out of sight while a film was made, a playbook saved from a film played without its footage, and sharing one gave away the rules and lessons the person had gathered.
+- **Breaking:** A shared `.omp` no longer carries House rules and lessons by default, and one whose files miss media is refused where it used to be packed. The chip's menu is gone: its actions are in the tab.
+- **Upgrade:** Tick House rules and lessons in Share…, or pass `--rules --lessons` to `oms playbook pack`, to share them as before.
+- **Refs:** [ADR 0055](docs/adr/0055-a-playbooks-example-is-a-whole-film-made-from-it.md), [playbook files](docs/tech/playbook-files.md), [playbooks plan](docs/tech/playbooks.md)
+
+## 2026-12-12 — A film becomes a playbook with the agent
+
+- **What:** *Save as a playbook* asks the film's agent to draft one: it asks what each film brings and keeps, then puts a draft on a card (`draft_playbook`), whose panel shows its name, each chapter, what it needs (the voice and Blender read from the film, and any MCP server the agent names) and the files it keeps, to change and save. After a film of no playbook is exported the Studio offers this once; after a film of a playbook is exported, where its files differ from the playbook's, it offers *Start every film from this one's form*, which shows what changes first. `oms playbook save` takes `--markdown` and records the needs it reads.
+- **Why:** A playbook saved straight from a film got an empty scaffold for its method and every file the film had, this film's own pictures included.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [playbook files](docs/tech/playbook-files.md), [playbooks plan](docs/tech/playbooks.md)
+
+## 2026-12-12 — A playbook changes at the moment, a version a day
+
+- **What:** When the person corrects a film's agent in a way meant for every film, the agent asks on a card, **Every film** or **This film only**, and Every film writes the rule into the playbook's House rules at once, with **Undo** on the card. Another chapter's change is shown to the person line by line before it is written (`propose_change`), and what the agent learned that is not a rule yet is kept as a lesson for the person. A playbook keeps a version a day in `versions/` inside its folder (twenty kept), and one writer changes it at a time, so two windows or a window and `oms` can work on one playbook. `oms playbook rule` adds a rule from a terminal.
+- **Why:** A rule carried back at the end of a film reached no film made meanwhile, and was lost when it never got carried back.
+- **Breaking:** Carrying a film's files back to its playbook is gone: the agent's `update_playbook`, `oms playbook update` and **Carry back…** on the playbook's page. A playbook's `PLAYBOOK.previous.md` is no longer read: its page compares with the last kept version. `version` in `playbook.json` now counts the person's versions, a day each; the maker's is `origin.version`.
+- **Upgrade:** Nothing is deleted. To give a playbook a film's files, copy them into its `files/` folder in My playbooks until saving a film as a playbook takes them.
+- **Refs:** [ADR 0054](docs/adr/0054-a-playbook-changes-at-the-moment-a-version-a-day.md), [playbook files](docs/tech/playbook-files.md), [playbooks plan](docs/tech/playbooks.md)
+
+## 2026-12-12 — Every film reads its playbook where it lives
+
+- **What:** A film made from a playbook no longer holds a copy of its `PLAYBOOK.md`: its agent is given the playbook from My playbooks when its session starts, and the person's next message carries any chapter changed since. The agent can read the playbook's files and the earlier films made from it (`read_playbook`), and start a film from an earlier one's files (`start_from_film`, through History, deleting nothing). A new film's conversation opens with what the last film settled, what each film brings and what is missing here. Lessons are the person's notes and go to no agent; carrying a film back carries its files and cover, and the playbook's chapters are changed on its page.
+- **Why:** A copy in every project went stale while the film was made, and carrying it back wrote over what the person had changed on the playbook's page since.
+- **Breaking:** A project's `PLAYBOOK.md` is no longer read or carried back, so its chapters and lessons no longer reach the playbook. Until the next change to playbooks, an agent suggests a chapter's words rather than writing them.
+- **Upgrade:** Nothing is deleted. To keep what a project's `PLAYBOOK.md` holds that its playbook does not, copy it into the playbook's page.
+- **Refs:** [ADR 0053](docs/adr/0053-every-film-reads-its-playbook-where-it-lives.md), [playbook files](docs/tech/playbook-files.md), [playbooks plan](docs/tech/playbooks.md)
+
+## 2026-12-12 — Templates are now playbooks
+
+- **What:** What the Studio called a template is a playbook (制作手册), in the app, in `oms playbook` and on disk: `~/.oms/playbooks/` with `playbook.json` and `PLAYBOOK.md`, a project's `.oms/playbook.json`, a shared playbook is a `.omp`, and openmotion.studio's catalog is at `/playbooks/index.json`. A playbook the person saves or imports has an id of its own, not its name; what its films need is a list of a kind (a voice service, an MCP server or an app), what it is and why; and `PLAYBOOK.md` has an Inputs chapter for what each film brings of its own.
+- **Why:** A playbook is the method every film follows and what the films learned, which "template" did not say; an id of its own lets a playbook be renamed and found again by the films made from it.
+- **Breaking:** Templates in `~/.oms/templates/`, `.omt` files, a project's `.oms/template.json` and `HANDBOOK.md`, an earlier `SERIES.md` and `LESSONS.md`, and a series in `~/.oms/series/` are no longer read, and the template catalog on openmotion.studio is replaced. A need written as a word (`"voice"`, `"mcp:<name>"`) is dropped. No release shipped templates; only builds from `main` since 2026-12-10 wrote them.
+- **Upgrade:** Nothing is deleted. To keep a template made with such a build, move its folder from `~/.oms/templates/` to `~/.oms/playbooks/` and in it rename `template.json` to `playbook.json`, `HANDBOOK.md` to `PLAYBOOK.md`, and `HANDBOOK.maker.md` and `HANDBOOK.previous.md` to `PLAYBOOK.maker.md` and `PLAYBOOK.previous.md` (without the maker's text an update from its maker cannot tell which chapters you changed); write a need as `{ "kind": "voice", "why": "…" }`. In each project made from it, rename `.oms/template.json` to `.oms/playbook.json` and `HANDBOOK.md` to `PLAYBOOK.md`, or the project no longer names its playbook.
+- **Refs:** [ADR 0052](docs/adr/0052-templates-become-playbooks-each-with-an-id-of-its-own.md), [playbook files](docs/tech/playbook-files.md), [playbooks plan](docs/tech/playbooks.md)
+
+## 2026-12-12 — Every agent can keep its working files in .oms/scratch/
+
+- **What:** The built-in agent, Claude Code, Codex and ACP agents write a probe, a contact sheet, a one-off script or a repository cloned to read in `.oms/scratch/`, from their file tools and from sandboxed commands; the rest of `.oms/` stays the Studio's. The Studio makes the folder, and never opens it where it or `.oms` is a symbolic link.
+- **Why:** The film skill and the export check already sent scratch files there, but every agent was refused, so scripts landed in the project and were packed with the film.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [the agent harness](docs/tech/agent-harness.md), [playbooks plan](docs/tech/playbooks.md), `apps/desktop/src/main/agent/shell.ts`
 
 ## 2026-12-11 — The built-in agent drags, waits, browses as a phone and keeps pictures from a page
 

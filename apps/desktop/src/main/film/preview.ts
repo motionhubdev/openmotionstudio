@@ -74,7 +74,7 @@ function respond(body: string | Buffer, type: string, policy = filmPolicy(FILM_O
 
 /**
  * Serves the film in the folder `film()` names (none while no film is open), built into `output(dir)`, on `session`'s
- * oms-preview: scheme: an editor's project, or on Home a template's example (built where the template is never written).
+ * oms-preview: scheme: an editor's project, or on Home a playbook's example (built where the playbook is never written).
  */
 export function servePreview(session: Session, film: () => string | null, output: (dir: string) => string = buildDir): void {
   session.protocol.handle(SCHEME, async (request) => {

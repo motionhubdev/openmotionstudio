@@ -1,6 +1,6 @@
 # 49. A template's example is its own film
 
-> **Status:** Accepted · **Date:** 2026-12-11
+> **Status:** Superseded by [0055](0055-a-playbooks-example-is-a-whole-film-made-from-it.md) for its example · **Date:** 2026-12-11
 
 What a template ([0047](0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md)) shows a person before they
 use it, and which pictures every template carries.
