@@ -295,12 +295,14 @@ export function VoiceView({
   const [prompting, setPrompting] = useState<{ id: string; text: string }[] | null>(null);
   /** The clone chosen to fill lines (else My voice's default clone, or its first), and the lines it is filling. */
   const [fillClone, setFillClone] = useState<string | null>(null);
+  const [lastFill, setLastFill] = useState<string | null>(null);
   const [filling, setFilling] = useState<string[] | null>(null);
   const recordingFilm = recordingOf(film.voice) !== null;
   // A film in the person's own voice: each line's takes, read again whenever the film is built or a take changes.
   const readTakeList = useCallback(() => {
     if (!recordingFilm) return;
     window.studio.takes().then(setTakeList, (e: unknown) => setError(reason(e)));
+    window.studio.fillClone().then(setLastFill, (e: unknown) => setError(reason(e)));
   }, [recordingFilm]);
   useEffect(readTakeList, [readTakeList, film]);
   const take = useRecorder(preferences.microphone?.device, {
@@ -385,10 +387,13 @@ export function VoiceView({
     !recording || filter === 'all' || (filter === 'todo' ? toDo(stateOf(line)) : anIssue(stateOf(line)));
   shownIds.current = lines.filter(shown).map((line) => line.id);
   const toRecord = lines.filter((line) => toDo(stateOf(line)));
+  const filledCount = lines.filter((line) => stateOf(line) === 'filled').length;
   // A line with no usable take may be filled by a clone of the person's voice: one alone, or all at once.
   const fillable = (line: { id: string; text: string }) => { const state = stateOf(line); return toDo(state) || state === 'filled'; };
   const clones = mine.filter((m) => m.clone && !m.clone.gone && !(m.clone.expires && Date.parse(m.clone.expires) <= Date.now()));
-  const chosenClone = clones.find((m) => m.voice === fillClone)?.voice ?? (clones.find((m) => m.default) ?? clones[0])?.voice;
+  // The clone chosen here, else the one that last filled the film, else My voice's default clone, else the first.
+  const chosenClone = [fillClone, lastFill].map((voice) => clones.find((m) => m.voice === voice)).find(Boolean)?.voice
+    ?? (clones.find((m) => m.default) ?? clones[0])?.voice;
   const fillBlocked = busy || !!take.take || !!prompting || !!filling || !chosenClone;
   canFill.current = (id) => {
     const line = lines.find((l) => l.id === id);
@@ -553,7 +558,9 @@ export function VoiceView({
         {lines.length > 0 && recording && (
           <>
             <span className="note">
-              {tr("{0} lines · {1} recorded · {2} to record · {3}", { 0: lines.length, 1: lines.length - toRecord.length, 2: toRecord.length, 3: clock(spoken) })}
+              {filledCount
+                ? tr("{0} lines · {1} recorded · {2} filled by AI · {3} to record · {4}", { 0: lines.length, 1: lines.length - toRecord.length - filledCount, 2: filledCount, 3: toRecord.length, 4: clock(spoken) })
+                : tr("{0} lines · {1} recorded · {2} to record · {3}", { 0: lines.length, 1: lines.length - toRecord.length, 2: toRecord.length, 3: clock(spoken) })}
             </span>
             <span className="spacer" />
             <div className="segmented voice-filter" role="group" aria-label={tr("Show")}>
@@ -642,6 +649,11 @@ export function VoiceView({
                               : state ? (
                                 <>
                                   <span className={`voice-tag ${state}`}>{tr(STATE_LABEL[state])}</span>
+                                  {state === 'filled' && (
+                                    <span className="voice-tag ai" data-tip={tr("Said by your clone {0}: an export with it is labelled as holding AI speech", { 0: lineTakes!.filled! })}>
+                                      {tr("AI")}
+                                    </span>
+                                  )}
                                   {speech && state !== 'words-changed' ? ` ${speech.seconds.toFixed(1)} ${tr("s")}` : ''}
                                 </>
                               )

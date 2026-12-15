@@ -1844,6 +1844,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     };
     handle(CHANNELS.voiceFilm, () => voicing('all'));
     handle(CHANNELS.fillLines, (_event, lines: unknown, clone: unknown) => voicing(lines, clone));
+    handle(CHANNELS.fillClone, () => readFill(requireOpen().project.path));
     // A take of a line in the person's own voice: recorded, chosen, a cut put back, dropped, or every take cleaned
     // otherwise; each makes a line's clip, then the film is built again to time it.
     handle(CHANNELS.recordTake, (_event, line: unknown, audio: unknown, type: unknown) =>

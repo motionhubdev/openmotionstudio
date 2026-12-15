@@ -1,6 +1,6 @@
 # Your own voice (technical)
 
-> **Status:** Current · **Updated:** 2026-12-14
+> **Status:** Current · **Updated:** 2026-12-15
 
 How the Studio records, cleans, imports, clones and fills a narration in the person's own voice, keeps My voice, and
 labels AI speech in an export: what reaches the disk and where, the IPC surface, the audio pipeline, the plugins'
@@ -133,6 +133,7 @@ next waits rather than being refused), refuse to run beside another task, and re
 | `forgetClone(voice: string): Promise<MyVoice[]>` | the plugin's `forget` (skipped for a clone already gone), then the entry removed |
 | `forgetMyVoice(): Promise<{ failed: { voice: string; reason: string }[] }>` | every clone forgotten and every sample deleted; the clones that could not be forgotten stay listed, each answered with why |
 | `fillLines(lines: string[] \| 'all', clone?: string): Promise<VoicedFilm>` | the clone speaks the lines without a usable take; progress on `onVoiceProgress`, as voicing's |
+| `fillClone(): Promise<string \| null>` | the open film's `fill` from `.oms/voice.json`, the clone that last filled it |
 
 `sampleVoice`, `voiceChoices` and `voiceFilm` stay; on a recording film `voiceFilm` fills as `fillLines('all')` does.
 The methods that change My voice are settings channels, so every open window hears of the change. Caps: a line's take
@@ -262,7 +263,10 @@ stays on the computer.
   already spoken in that clone with those words is kept. `lines.json` is written after each line, so a failure keeps
   the lines filled before it.
 - The Voice view fills the lines to do all at once (Fill N lines) or one at a time (a line's Fill button, or F on the
-  line chosen), each through `fillLines` with the clone chosen in Fill with your clone.
+  line chosen), each through `fillLines` with the clone chosen in Fill with your clone: the one the person chose there,
+  else the film's `fill` (`fillClone`), else My voice's default clone, else its first. A filled line carries an AI tag
+  beside Filled, and the head counts the lines filled by AI apart from those recorded: in a recording film a fill is
+  the only AI speech a line can play, since a clip of other words or another voice is not played.
 - `fillOpenFilm` (`workspace.ts`) chooses the clone for Voice the film, the agent's `voice_lines` and `fillLines(lines,
   clone?)` on a recording film: the clone given, else the film's `fill`, else My voice's default clone or its only one,
   among the clones still at their provider; else an error saying to record the lines or clone a voice in Settings.

@@ -1,6 +1,6 @@
 # Your own voice
 
-> **Status:** Current · **Updated:** 2026-12-14
+> **Status:** Current · **Updated:** 2026-12-15
 
 What the Studio offers a person who wants an explainer narrated in their own voice: recorded line by line, cleaned,
 cloned once at their own provider to fill what they did not record, beside the AI voices they like; for whom, and why.
@@ -92,9 +92,10 @@ Only the person clones, from Settings; the agent cannot, and nor can `oms`.
 
 For a film whose voice is the person's recording, the view across the workspace (`voice-view.tsx`) shows:
 
-- **Head**: the number of lines, how many are recorded and how many are left, and the narration's length; filters All,
+- **Head**: the number of lines, how many are recorded, how many a clone filled (AI) and how many are left, and the
+  narration's length; filters All,
   To do (to record, words changed) and Issues (read otherwise, words changed).
-- **A line**: ▷ to play it in the film, its words, its state as a tag (Take, Filled, To record, Words changed, Read
+- **A line**: ▷ to play it in the film, its words, its state as a tag (Take, Filled with AI beside it, To record, Words changed, Read
   otherwise) and length, its takes (⋯), Record or Stop, Fill (the line said by the clone chosen in Fill with your
   clone, on a line with no usable take), and @ to ask the agent about it. Its words are the film's,
   changed through the agent.
@@ -107,7 +108,7 @@ For a film whose voice is the person's recording, the view across the workspace 
   take, Backspace drops it and goes back, Esc returns to the script. Whole take: one recording of the lines in turn,
   Space marking where each ends; the Studio cuts it by those marks into each line's take.
 - **The side**: the film's voice; Microphone; Record N lines (the lines to do); Fill with your clone (Fill N lines, for
-  the lines to do and those filled, with a choice of clone when there are several); Made elsewhere (Import a recording,
+  the lines to do and those filled, with a choice of clone when there are several, the one that last filled the film first); Made elsewhere (Import a recording,
   Import clips); Cleaning (Shorten long pauses, Remove fillers, Reduce noise, each cutting every take again from its
   raw file); Findings (lines read otherwise or reworded, each opening its line, and the fillers cut).
 - **Keys**: J and K move between lines, Enter opens one, R records the line chosen or stops its take, F fills it with

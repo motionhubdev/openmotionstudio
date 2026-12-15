@@ -1432,6 +1432,8 @@ export interface StudioApi {
    * fill or My voice's default clone), which becomes the film's fill; a line recorded is never filled over.
    */
   fillLines(lines: string[] | 'all', clone?: string): Promise<VoicedFilm>;
+  /** The clone that last filled the open film's lines (`.oms/voice.json`'s fill), offered first to fill again. */
+  fillClone(): Promise<string | null>;
   /** The samples clones are made from, newest first. */
   voiceSamples(): Promise<VoiceSample[]>;
   /** A sample recorded in Settings kept in userData/my-voice/, refused when too short, long, quiet or clipped. */
@@ -1609,6 +1611,7 @@ export const CHANNELS = {
   saveMyVoice: 'my-voice:save',
   removeMyVoice: 'my-voice:remove',
   fillLines: 'voice:fill-lines',
+  fillClone: 'voice:fill-clone',
   voiceSamples: 'my-voice:samples',
   recordSample: 'my-voice:record-sample',
   importSample: 'my-voice:import-sample',

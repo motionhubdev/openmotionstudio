@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-15 — A filled line is tagged AI; filling offers the clone that filled the film last
+
+- **What:** In the Voice view of a film in your own voice, a line said by your clone carries an AI tag beside Filled, and the head counts the lines filled by AI apart from those recorded (they were counted as recorded). Fill with your clone first offers the clone that last filled the film, before My voice's default.
+- **Why:** An export holding a fill is labelled as AI speech, so the lines that cause it should be plain to see; and filling again should keep the voice the film already speaks in.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [your own voice](docs/prd/your-own-voice.md), `apps/desktop/src/renderer/src/voice-view.tsx`
+
 ## 2026-12-14 — Fill one line with your clone
 
 - **What:** In the Voice view of a film in your own voice, each line with no usable take has a Fill button, and F fills the line chosen, with the clone chosen in Fill with your clone; Fill N lines still fills them all.

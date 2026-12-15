@@ -8848,6 +8848,10 @@ input.switch:disabled {
 .voice-tag.clone {
   color: var(--cobalt);
 }
+/* AI beside Filled: a line said by the clone, which labels the export. */
+.voice-tag + .voice-tag {
+  margin-left: 4px;
+}
 .voice-mine {
   max-height: none;
   padding-bottom: 6px;
