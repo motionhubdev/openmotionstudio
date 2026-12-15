@@ -871,6 +871,13 @@ export class ProviderStore {
    * is connected only while its plugin is installed, and not before its key is given (unless it works without one, or
    * shares a key the person gave another of the Studio's services).
    */
+  /** The token the person gave GitHub's recommended MCP server, opened for the Studio's own clone of a repository (ADR 0060). */
+  async githubToken(): Promise<string | undefined> {
+    const c = mcpPlugin('github')?.credential;
+    const sealed = c && (await this.keys())[`mcp:github:${credentialField(c)}`];
+    return sealed ? safeStorage.decryptString(Buffer.from(sealed, 'base64')) : undefined;
+  }
+
   async mcpConnections(only?: string): Promise<McpConnection[]> {
     const [settings, keys] = await Promise.all([this.settings(), this.keys()]);
     const opened = (name: string) => {

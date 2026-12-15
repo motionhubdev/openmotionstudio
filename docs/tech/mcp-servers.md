@@ -1,6 +1,6 @@
 # MCP servers
 
-> **Status:** Current · **Updated:** 2026-12-11
+> **Status:** Current · **Updated:** 2026-12-15
 
 How the person's MCP servers reach every agent: the built-in one and the coding agents the Studio drives. Covers the
 Studio as the one MCP client and a gateway, the recommended catalogue, custom servers, keys, permissions, and the
@@ -318,7 +318,7 @@ only.
 | Scripts, briefs, data for a film | Google Drive, Lark/Feishu, Airtable | http / stdio | sign-in | later |
 | Research for a film | Exa, Tavily, Firecrawl, Perplexity | http | key (Exa and Firecrawl answer without one, at a free rate) | 3, built |
 | Search | Brave | stdio `npx @brave/brave-search-mcp-server` (Brave runs no remote server) | key | 4, built |
-| Data shown in a film | GitHub (`/mcp/readonly`: its default tools, reading only) | http | personal access token | 3, built |
+| Data shown in a film | GitHub (`/mcp/readonly`: its default tools, reading only; its token also clones a private repository for `get_repository`, ADR 0060) | http | personal access token | 3, built |
 | Data shown in a film | PostHog, Supabase, Stripe | http | key or sign-in | later, or custom |
 
 - **Speech stays a voice service.** MiniMax and ElevenLabs already speak a film's lines as voice plugins (ADR 0012),

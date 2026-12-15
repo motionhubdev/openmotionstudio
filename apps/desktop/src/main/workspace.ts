@@ -90,6 +90,7 @@ import { count } from './statistics';
 import { randomUUID } from 'node:crypto';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { type Provider, ProviderStore, cloneGone, providers, vouched } from './providers';
+import { getRepository } from './repositories';
 import type Anthropic from '@anthropic-ai/sdk';
 import { packProject } from './oms-file';
 import { takeFont } from './font';
@@ -1412,6 +1413,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           }),
           // A link no server gave is fetched only once the person says yes, through the turn running when it comes.
           saveMedia: async (input) => saveLink({ dir, links: state.mcpLinks, ask: state.ask, emit: state.emit }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() }),
+          // A repository's first clone asked through the turn running when it comes (ADR 0060).
+          getRepository: async (repo, ref) => getRepository({ dir, ask: state.ask, emit: state.emit, token: () => providers().githubToken() }, repo, ref, { t: await studioTranslator() }),
           render: state.renders,
           // Asked through the turn running when it comes; with none running, a card's change is not made.
           ...playbookWriters(dir, () => state.ask, studioTranslator),
@@ -2438,6 +2441,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         tools.draftPlaybook = (draft) => showDraft(dir, draft, show);
         // Any file the film uses comes in through save_media: a link no server gave only once the person says yes.
         tools.saveMedia = async (input) => saveLink({ dir, links: state.mcpLinks, ask, emit: show }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() });
+        // A GitHub repository cloned for the agent to read, its first clone asked (ADR 0060).
+        tools.getRepository = async (repo, ref) =>
+          getRepository({ dir, ask, emit: show, signal: controller.signal, token: () => providers().githubToken() }, repo, ref, { t: await studioTranslator() });
         if (relayed?.offered.length) {
           const user: McpUser = { dir, allowed: state.mcpAllowed, links: state.mcpLinks, ask, emit: show };
           tools.relay = (name, input) => {
