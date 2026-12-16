@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-16 — An export whose GPU crashed fails instead of writing a frozen film
+
+- **What:** When the GPU process of a Chrome drawing an export crashes, the export stops and says so, rather than writing every frame after as the last one drawn. A clip is read from disk only in the part the drawing Chrome asks for, not whole for each part.
+- **Why:** A film playing a wall of some thirty clips at once crashed the GPU's video decoder on an Intel Arc: one export ended without an error, its film frozen from half a minute in.
+- **Breaking:** None.
+- **Upgrade:** Nothing. A film that plays many clips at once can still fail to export on such a machine; it now says why.
+- **Refs:** `apps/desktop/src/main/film/chrome.ts`, `apps/desktop/src/main/film/serve.ts`
+
 ## 2026-12-16 — A window reloaded mid-task takes up the export or the agent's turn still running
 
 - **What:** The Studio tells the window when an export ends, however it ended, and the progress button goes then. A conversation opened while the agent's turn still runs shows it running, with its open approval cards still to answer and Stop at hand.

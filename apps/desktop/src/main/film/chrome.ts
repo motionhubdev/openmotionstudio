@@ -11,7 +11,7 @@ import { mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises';
 import { homedir, release as osRelease, tmpdir } from 'node:os';
 import { basename, dirname, join, posix, resolve } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
-import { byteRange, filmFile, filmPolicy } from './serve';
+import { filmFile, filmPolicy } from './serve';
 import { inspectScript, seekScript, type Box, type FilmInfo, type Inspection } from '../../shared/preview';
 import type { PhotoStage } from './stage';
 
@@ -367,6 +367,8 @@ async function start(binary: string, profile: string, sandbox: boolean, driven: 
 }
 
 const FRAME_MS = 60_000;
+/** The line Chrome printed when its GPU process died (gpu_process_host.cc), in what it printed; null where it did not. */
+export const gpuCrash = (printed: string): string | null => /GPU process exited unexpectedly[^\r\n]*/.exec(printed)?.[0] ?? null;
 /** The longest gap between two of a timeout's ticks still counted: a longer one is the computer asleep, not Chrome slow. */
 const ASLEEP_MS = 5_000;
 
@@ -562,6 +564,17 @@ async function openIn(binary: string, dir: string, output: string, studio: strin
   }
   if (!sandbox) warnUnsandboxed();
   const { child, pipe } = started;
+  // Chrome starts its GPU process again when it crashes, and the page can then hand back the picture it drew last for
+  // every frame asked of it: an export that seemed to finish, its film frozen. Nothing it draws after a crash is taken.
+  let crashed = '';
+  let heard = '';
+  child.stderr!.on('data', (data: Buffer) => {
+    heard = (heard + data.toString()).slice(-400);
+    crashed ||= gpuCrash(heard) ?? '';
+  });
+  const trusted = () => {
+    if (crashed) throw new Error(`Chrome's GPU process crashed while it drew the film (${crashed}), so its frames since cannot be trusted. Try again; a film that plays many clips at once can crash it every time.`);
+  };
   // Closed even when it no longer answers (a stage stuck on a frame, an export cancelled): asked, then killed 5 s on.
   const close = async () => {
     if (child.exitCode !== null || child.signalCode !== null) return;
@@ -589,11 +602,11 @@ async function openIn(binary: string, dir: string, output: string, studio: strin
       void (async () => {
         const url = new URL(request.url);
         if (url.origin !== ORIGIN) return pipe.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }, sessionId);
-        const found = await filmFile(dir, output, studio, url.pathname);
+        const header = Object.entries(request.headers ?? {}).find(([name]) => name.toLowerCase() === 'range')?.[1];
+        const found = await filmFile(dir, output, studio, url.pathname, header);
         if (found && url.pathname.startsWith(PROJECT)) served.add(posix.normalize(decodeURIComponent(url.pathname.slice(PROJECT.length))));
         const body = Buffer.from(found?.body ?? 'Not found');
-        const header = Object.entries(request.headers ?? {}).find(([name]) => name.toLowerCase() === 'range')?.[1];
-        const range = found ? byteRange(header, body.length) : null;
+        const range = found?.part;
         return pipe.send('Fetch.fulfillRequest', {
           requestId,
           responseCode: range ? 206 : found ? 200 : 404,
@@ -603,9 +616,9 @@ async function openIn(binary: string, dir: string, output: string, studio: strin
             { name: 'cache-control', value: 'no-store' },
             { name: 'access-control-allow-origin', value: '*' },
             { name: 'access-control-expose-headers', value: 'content-range' },
-            ...(range ? [{ name: 'content-range', value: `bytes ${range[0]}-${range[1]}/${body.length}` }] : []),
+            ...(range ? [{ name: 'content-range', value: `bytes ${range.first}-${range.last}/${range.size}` }] : []),
           ],
-          body: (range ? body.subarray(range[0], range[1] + 1) : body).toString('base64'),
+          body: body.toString('base64'),
         }, sessionId);
       })().catch(() => pipe.send('Fetch.failRequest', { requestId, errorReason: 'Failed' }, sessionId).catch(() => {}));
     });
@@ -701,12 +714,15 @@ async function openIn(binary: string, dir: string, output: string, studio: strin
     // Driven, the frame comes back with the begin frame that draws it; otherwise DevTools' screenshot waits for a frame
     // drawn from the page as it is now.
     async function photograph(t: number): Promise<Buffer> {
-      if (driven) return (await timeout(beginFrame(true), `Photographing the frame at ${t.toFixed(2)} s`))!;
-      const shot = await timeout(
-        pipe.send<{ data: string }>('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true }, sessionId),
-        `Photographing the frame at ${t.toFixed(2)} s`,
-      );
-      return Buffer.from(shot.data, 'base64');
+      trusted();
+      const shot = driven
+        ? (await timeout(beginFrame(true), `Photographing the frame at ${t.toFixed(2)} s`))!
+        : Buffer.from((await timeout(
+          pipe.send<{ data: string }>('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true }, sessionId),
+          `Photographing the frame at ${t.toFixed(2)} s`,
+        )).data, 'base64');
+      trusted();
+      return shot;
     }
   } catch (error) {
     await close();

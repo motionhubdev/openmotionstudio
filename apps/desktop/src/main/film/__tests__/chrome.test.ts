@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chromeBuild, describePath, drawPath, drivable, headlessShellDigest, inCache, onGpu, Pipe, sandboxWanted, systemChromium, timeout, type Host } from '../chrome';
+import { chromeBuild, describePath, drawPath, drivable, gpuCrash, headlessShellDigest, inCache, onGpu, Pipe, sandboxWanted, systemChromium, timeout, type Host } from '../chrome';
 
 let scratch: string;
 beforeEach(async () => {
@@ -37,6 +37,17 @@ describe('onGpu', () => {
     expect(onGpu('0', 'ANGLE (Intel, Intel(R) Arc(TM) Graphics Direct3D11, D3D11)')).toBe(false);
     expect(onGpu('1', 'SwiftShader')).toBe(true);
     expect(onGpu('1', null)).toBe(true);
+  });
+});
+
+describe('gpuCrash', () => {
+  it('finds the line Chrome prints when its GPU process dies, even split across what it printed', () => {
+    // As an export on an Intel Arc printed it: the GPU process restarts after, and the page's frames since can be stale.
+    const line = 'GPU process exited unexpectedly: exit_code=-1073740940';
+    const printed = `[1216/034330.341:ERROR:content\\browser\\gpu\\gpu_process_host.cc:1042] ${line}\r\n[1216/034330.342:WARNING:content\\browser\\gpu\\gpu_process_host.cc:1501] The GPU process has crashed 1 time(s)\r\n`;
+    expect(gpuCrash(printed)).toBe(line);
+    expect(gpuCrash(printed.slice(0, 70))).toBeNull();
+    expect(gpuCrash('[1216/034334.445:INFO:CONSOLE:9] "Uncaught Error: a clip did not load in 30 s."')).toBeNull();
   });
 });
 

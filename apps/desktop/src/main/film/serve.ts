@@ -3,7 +3,7 @@
 // (preview.ts) and the oms command to its headless Chrome (apps/cli), so a film runs on the same files and the same
 // policy in both (ADR 0004).
 
-import { readFile, realpath } from 'node:fs/promises';
+import { open, readFile, realpath } from 'node:fs/promises';
 import { extname, join, normalize, relative, sep } from 'node:path';
 import { STATE_DIR } from '../project';
 
@@ -106,7 +106,13 @@ export async function safePreviewFile(root: string, urlPath: string, project = f
  * The file a film's page asks for at `pathname` (`/`, `/model`, `/studio/…`, `/build/…`, `/reels/…`, `/project/…`), from
  * the folder `dir`, its bundle in `output` and the Studio's preview scripts in `studio`; null when it is none of them.
  */
-export async function filmFile(dir: string, output: string, studio: string, pathname: string): Promise<{ body: string | Buffer; type: string } | null> {
+export async function filmFile(
+  dir: string,
+  output: string,
+  studio: string,
+  pathname: string,
+  range?: string,
+): Promise<{ body: string | Buffer; type: string; part?: { first: number; last: number; size: number } } | null> {
   if (pathname === '/' || pathname === '/index.html') return { body: PAGE, type: 'text/html' };
   if (pathname === '/model') return { body: MODEL_PAGE, type: 'text/html' };
   const roots = [
@@ -119,7 +125,20 @@ export async function filmFile(dir: string, output: string, studio: string, path
     for (const [prefix, root] of roots) {
       if (!pathname.startsWith(prefix)) continue;
       const file = await safePreviewFile(root, pathname.slice(prefix.length), prefix === '/project/');
-      if (file) return { body: await readFile(file), type: TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream' };
+      if (!file) continue;
+      const type = TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream';
+      if (range === undefined) return { body: await readFile(file), type };
+      // A clip is fetched in parts (footage.tsx download): only the part asked for is read, not the whole file each time.
+      const handle = await open(file);
+      try {
+        const size = (await handle.stat()).size;
+        const part = byteRange(range, size);
+        if (!part) return { body: await handle.readFile(), type };
+        const { buffer, bytesRead } = await handle.read(Buffer.alloc(part[1] - part[0] + 1), 0, part[1] - part[0] + 1, part[0]);
+        return { body: buffer.subarray(0, bytesRead), type, part: { first: part[0], last: part[0] + bytesRead - 1, size } };
+      } finally {
+        await handle.close();
+      }
     }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
