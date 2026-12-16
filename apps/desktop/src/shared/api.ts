@@ -1506,8 +1506,11 @@ export interface StudioApi {
   /** The models a service lists itself (`/models`), for one added by its address or on this machine; empty when it lists none. */
   serviceModels(input: ProviderInput): Promise<string[]>;
 
-  /** The open project's conversation with the agent. */
-  conversation(): Promise<ChatItem[]>;
+  /**
+   * The open project's conversation with the agent, and whether a turn of it runs now: a panel drawn again while one
+   * runs (a reload) takes it up there, its open cards still to answer, until the turn's end event.
+   */
+  conversation(): Promise<{ items: ChatItem[]; running: boolean }>;
   /** Sends a message, with the places marked on the picture, to the agent; resolves when its turn ends. */
   sendMessage(text: string, marks: Mark[], refs: Reference[], version: number): Promise<{ ok: boolean }>;
   /** Stops the agent's turn. */
@@ -1535,8 +1538,11 @@ export interface StudioApi {
    */
   /** Exports the MP4 with `preset`'s sound (shared/export-presets.ts), `original` unless given. */
   exportFilm(preset?: string): Promise<{ file: string; gpu: boolean; renderer: string } | null>;
-  /** Calls `listener` with the running export's progress (0 to 1); returns the unsubscribe. */
-  onExportProgress(listener: (done: number) => void): () => void;
+  /**
+   * Calls `listener` with the running export's progress (0 to 1), and with null once it ends, however it ended: a
+   * window drawn again while it ran (a reload) learns of its end there, not only from exportFilm's answer.
+   */
+  onExportProgress(listener: (done: number | null) => void): () => void;
 
   /** The voice providers set up (ADR 0012), without their keys. */
   voices(): Promise<VoiceView[]>;

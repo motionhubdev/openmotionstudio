@@ -248,7 +248,7 @@ it("keeps an outside agent's last plan of the turn and its dividers with the con
     { kind: 'assistant', text: 'On it.' },
     { kind: 'marker', marker: 'compacted', text: 'Earlier turns were summarised to make room.' },
   ]);
-  expect((await state.handlers.get(CHANNELS.conversation)!({} as never)) as unknown[]).toEqual(expect.arrayContaining(turn));
+  expect(((await state.handlers.get(CHANNELS.conversation)!({} as never)) as { items: unknown[] }).items).toEqual(expect.arrayContaining(turn));
 });
 
 it('runs Compress on an outside agent as a turn of its own: its divider kept, no message, finished once', async () => {

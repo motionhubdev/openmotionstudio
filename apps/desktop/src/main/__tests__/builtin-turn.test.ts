@@ -139,7 +139,7 @@ it('takes words mid-turn into the built-in agent’s next step, keeps them, and 
   expect(seen[1]!.at(-1)!.content).toEqual([expect.objectContaining({ type: 'tool_result', tool_use_id: 't1' }), { type: 'text', text: 'make it blue' }]);
   const kept = JSON.parse(await readFile(join(project, '.oms', 'native-session.json'), 'utf8')) as MessageParam[];
   expect(kept).toHaveLength(4);
-  const items = (await workspace.handlers.get(CHANNELS.conversation)!({} as never)) as { kind: string; text?: string }[];
+  const { items } = (await workspace.handlers.get(CHANNELS.conversation)!({} as never)) as { items: { kind: string; text?: string }[] };
   expect(items.filter((i) => i.kind === 'user').map((i) => i.text)).toEqual(['Make a film', 'make it blue']);
   // The panel's items, the steered words among them, are kept beside the agent, not rebuilt from the native session.
   expect(JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8')).items).toEqual(items);
@@ -183,7 +183,7 @@ it('runs Compress on the built-in agent: a summary in place of the older turns i
   const items = JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8')).items as ChatItem[];
   expect(items.slice(0, before.length)).toEqual(before);
   expect(items.slice(before.length)).toEqual([{ kind: 'marker', marker: 'compacted', text: 'The conversation was compacted to fit the model’s context.' }]);
-  expect(await workspace.handlers.get(CHANNELS.conversation)!({} as never)).toEqual(items);
+  expect(await workspace.handlers.get(CHANNELS.conversation)!({} as never)).toEqual({ items, running: false });
   await workspace.close();
 });
 
@@ -221,7 +221,7 @@ describe('one visible conversation for every agent', () => {
     return workspace;
   };
   const call = (workspace: ReturnType<typeof createWorkspace>, channel: string, ...args: unknown[]) => workspace.handlers.get(channel)!({} as never, ...args);
-  const shown = async (workspace: ReturnType<typeof createWorkspace>) => (await call(workspace, CHANNELS.conversation)) as ChatItem[];
+  const shown = async (workspace: ReturnType<typeof createWorkspace>) => ((await call(workspace, CHANNELS.conversation)) as { items: ChatItem[] }).items;
   const onDisk = async (file: string) => JSON.parse(await readFile(join(dir, '.oms', file), 'utf8'));
   const kinds = (items: ChatItem[]) => items.map((i) => (i.kind === 'marker' ? `marker:${i.text}` : i.kind === 'user' || i.kind === 'assistant' ? `${i.kind}:${i.text}` : i.kind));
 

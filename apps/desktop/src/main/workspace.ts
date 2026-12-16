@@ -314,6 +314,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   /** The file the last export wrote: the one path the renderer may ask to be shown, without naming it. */
   let exported: string | null = null;
   let working: AbortController | null = null;
+  /** The agent's turn (a message's, or Compress's) while one runs: `working` too, which other tasks also set. */
+  let talking: AbortController | null = null;
 
   const sessionFile = (dir: string): string => join(dir, STATE_DIR, NATIVE_SESSION);
 
@@ -558,7 +560,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           if (event.notice) task.activity = event.notice.text;
         }
       }
-      if (channel === EVENTS.exportProgress) { task.progress = value as number; task.activity = 'Rendering video'; }
+      if (channel === EVENTS.exportProgress && value !== null) { task.progress = value as number; task.activity = 'Rendering video'; }
       if (channel === EVENTS.voiceProgress) {
         const progress = value as { done: number; of: number };
         task.progress = progress.of ? progress.done / progress.of : 0;
@@ -2344,7 +2346,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
       return agents(false);
     });
-    handle(CHANNELS.conversation, async () => (open ? (await agentOf(open)).items : []));
+    handle(CHANNELS.conversation, async () => ({ items: open ? (await agentOf(open)).items : [], running: talking !== null }));
     handle(CHANNELS.resetConversation, async () => {
       const state = requireOpen();
       if (working || exporting) throw new Error('Finish the current task before resetting the agent.');
@@ -2373,7 +2375,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (!state.project.film) throw new Error('Start a film in this folder first.');
       if (working || exporting) throw new Error('Wait for the current task to finish.');
       const controller = new AbortController();
-      working = controller;
+      working = talking = controller;
       try {
         const agent = await agentOf(state);
         const history = new ProjectHistory(state.project.path, 'Compress');
@@ -2404,6 +2406,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         });
       } finally {
         if (working === controller) working = null;
+        if (talking === controller) talking = null;
       }
     });
     handle(CHANNELS.projectUsage, async () => totals(await readUsage(requireOpen().project.path)));
@@ -2431,7 +2434,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (!state.project.film) throw new Error('Start a film in this folder first.');
       if (working || exporting) throw new Error('Wait for the current task to finish.');
       const controller = new AbortController();
-      working = controller;
+      working = talking = controller;
       try {
         const agent = await agentOf(state);
         const provider = agent.kind === 'built-in' ? await providers().active() : null;
@@ -2558,6 +2561,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // A turn that failed before its end was recorded leaves no render job running either.
         await state.renders.end();
         if (working === controller) working = null;
+        if (talking === controller) talking = null;
       }
     });
 
@@ -2603,6 +2607,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       } finally {
         powerSaveBlocker.stop(awake);
         if (exporting === controller) exporting = null;
+        send(EVENTS.exportProgress, null);
       }
     });
 

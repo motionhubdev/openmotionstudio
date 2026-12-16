@@ -990,8 +990,11 @@ export function Assistant({
       if (event.type === 'marker' && event.marker === 'compacted') setContext(null);
     });
     window.studio.conversation().then(
-      (items) => {
-        if (live && events === 0) setItems(items);
+      ({ items, running }) => {
+        if (!live || events > 0) return;
+        setItems(items);
+        // A turn already running (this panel drawn again while it ran) is taken up here, until its end event.
+        if (running) setWorking(true);
       },
       (e) => {
         if (live) setItems((current) => [...current, { kind: 'notice', text: reason(e), error: true }]);
@@ -1082,7 +1085,7 @@ export function Assistant({
     } catch (e) {
       giveBack();
       try {
-        setItems(await window.studio.conversation());
+        setItems((await window.studio.conversation()).items);
       } catch {
         /* Keep the visible conversation when the disk is unavailable. */
       }
@@ -1208,7 +1211,7 @@ export function Assistant({
     setUndoing(true);
     try {
       const { text } = await window.studio.undoTurn(checkpoint);
-      setItems(await window.studio.conversation());
+      setItems((await window.studio.conversation()).items);
       // The message comes back to the composer, to change and send again.
       setDraft((current) => current || text);
       composer.current?.focus();
@@ -1256,7 +1259,7 @@ export function Assistant({
     try {
       await window.studio.resetConversation();
       // The main process keeps the items and adds the divider; the panel reads them back as they now stand.
-      setItems(await window.studio.conversation());
+      setItems((await window.studio.conversation()).items);
       setContext(null);
     } catch (e) {
       setItems((current) => [...current, { kind: 'notice', text: reason(e), error: true }]);

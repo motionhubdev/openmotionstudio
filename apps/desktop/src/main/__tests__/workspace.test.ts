@@ -234,12 +234,15 @@ it('hands a lost built-in session the film before the message, keeping the perso
   expect(content[0]!.text).toContain('# A film');
   expect(content[0]!.text).toContain("## The person's latest request before this message\n\nA film");
   expect(content.slice(1)).toEqual([{ type: 'text', text: 'Make it blue' }]);
+  // A panel drawn again mid-turn (a reload) learns the turn still runs, so its open cards stay to answer.
+  expect(((await call(state, CHANNELS.conversation)) as { running: boolean }).running).toBe(true);
   mocks.turns[0].done({ ok: true });
   await sent;
   const recovered = { type: 'marker', marker: 'recovered', text: 'The agent started a new session; it was given the film, the latest request and the plan.' };
   expect(markers()).toEqual([recovered]);
   // The panel keeps the divider and the person's words, never the handoff.
-  const items = (await call(state, CHANNELS.conversation)) as { kind: string; text?: string }[];
+  const { items, running } = (await call(state, CHANNELS.conversation)) as { items: { kind: string; text?: string }[]; running: boolean };
+  expect(running).toBe(false);
   expect(items.slice(2)).toEqual([{ kind: 'user', text: 'Make it blue', at: expect.any(Number), marks: [] }, { kind: 'marker', marker: 'recovered', text: recovered.text }]);
   expect(JSON.stringify(items)).not.toContain('<handoff>');
 });

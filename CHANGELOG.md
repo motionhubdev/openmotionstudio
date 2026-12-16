@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-16 — A window reloaded mid-task takes up the export or the agent's turn still running
+
+- **What:** The Studio tells the window when an export ends, however it ended, and the progress button goes then. A conversation opened while the agent's turn still runs shows it running, with its open approval cards still to answer and Stop at hand.
+- **Why:** A window reloaded during a task (or drawn again by `pnpm dev`) kept showing "Exporting 100%" after the video was written, or showed a waiting approval as "Not answered: the turn ended" while the turn waited on it, and refused every new message.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/workspace.ts`, `apps/desktop/src/renderer/src/assistant.tsx`
+
 ## 2026-12-16 — Pointing at a playing film with Pick or Region pauses it
 
 - **What:** With Pick or Region on, a click or a drag on the picture while the film plays pauses it first, so the mark is made on the frame that was pointed at. Turning either on already paused it.
