@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-15
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-16
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -321,7 +321,11 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   `VideoFrame` and checked by its own time: a clip's first picture once its frame differs from the one it opened on,
   later ones once it lies just before the seek's time, and a frame that never looks right after 250 ms (the clip's own
   first frame, or a long frame of a recording holding a still screen). A clip's moves
-  run one after another. Driven, oms draws frames, unphotographed, while the page says a clip is on its way to its frame
+  run one after another, on one decoder for the clip however many `<Video>`s show it: each copies the decoder's picture
+  into its own canvas, and those at the same time share one seek and one decode. A wall of tiles repeating a few clips
+  decoded some thirty at every frame of an export's seven Chromes, which crashed the GPU's video decoder on an Intel
+  Arc; a stage whose GPU process crashed refuses its frames since, which could come back as the last one drawn.
+  Driven, oms draws frames, unphotographed, while the page says a clip is on its way to its frame
   (`__oms.moving()`); a film without a clip draws none extra. While the preview plays, a clip plays beside the film's clock and is
   put back on it past 0.15 s of drift. A clip plays muted, from `startAt` seconds of its sequence, its source from
   `trimBefore` at `playbackRate`, and holds its last frame once it has ended, or with `loop` starts again from `trimBefore`. `apps/cli/scripts/test-installed.mjs`

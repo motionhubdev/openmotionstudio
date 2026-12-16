@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-16 — A clip shown many times at once is decoded once in an export
+
+- **What:** In a still and in each frame of an export, every `<Video>` showing the same clip shares one decoder: those at the same time share one seek and one decode, and each copies the frame into its own picture.
+- **Why:** A film with a wall of tiles repeating a few clips decoded some thirty clips at every frame in each of an export's Chromes, which crashed the GPU's video decoder or let a clip's seek run out of time: the film could not be exported.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/preview/footage.tsx`, [Architecture](docs/tech/architecture.md)
+
 ## 2026-12-16 — An export whose GPU crashed fails instead of writing a frozen film
 
 - **What:** When the GPU process of a Chrome drawing an export crashes, the export stops and says so, rather than writing every frame after as the last one drawn. A clip is read from disk only in the part the drawing Chrome asks for, not whole for each part.
