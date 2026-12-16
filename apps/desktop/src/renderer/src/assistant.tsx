@@ -6,7 +6,7 @@
 // stops it and goes in its place.
 
 import { SystemMessage, Translated, usePreferences } from './preferences';
-import { type CSSProperties, type FormEvent, type KeyboardEvent, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { type CSSProperties, type FormEvent, type KeyboardEvent, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowUp, AtSign, Ban, Check, ChevronDown, ShieldQuestion, ChevronLeft, ChevronRight, Clock, Settings2, Copy, FoldVertical, ListRestart, PanelLeftClose, Plus, RotateCcw, Square, X } from 'lucide-react';
 import {
   type AgentEvent,
@@ -823,8 +823,21 @@ export function Assistant({
   /** A message waiting for the turn to end; `steer` stopped the turn for it. */
   const [queued, setQueued] = useState<{ text: string; steer: boolean } | null>(null);
   const [undoing, setUndoing] = useState(false);
-  /** Whether the person asked to see the turns before the last few. */
+  /** Whether the person asked to see the turns before the last few, by the button or by scrolling to the top. */
   const [showEarlier, setShowEarlier] = useState(false);
+  /** The log's height from its foot when the earlier turns were asked for, so what was in view stays where it was. */
+  const fromFoot = useRef<number | null>(null);
+  const showEarlierTurns = () => {
+    const el = log.current;
+    if (el) fromFoot.current = el.scrollHeight - el.scrollTop;
+    setShowEarlier(true);
+  };
+  useLayoutEffect(() => {
+    const el = log.current;
+    if (!showEarlier || !el || fromFoot.current === null) return;
+    el.scrollTop = el.scrollHeight - fromFoot.current;
+    fromFoot.current = null;
+  }, [showEarlier]);
   /** The film when the last message went, which the turn's end keeps. */
   const filmAtSend = useRef<FilmInfo | null>(null);
   /** An asset is being dragged over the composer, which says it will take it. */
@@ -1307,6 +1320,8 @@ export function Assistant({
         onScroll={(event) => {
           const el = event.currentTarget;
           setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 64);
+          // Scrolled to the top, the earlier turns come in above, so scrolling goes on into them.
+          if (el.scrollTop < 8 && !showEarlier && earlier > 0) showEarlierTurns();
         }}
       >
         {items.length === 0 && (
@@ -1357,8 +1372,8 @@ export function Assistant({
           </div>
         )}
         {earlier > 0 && (
-          <button type="button" className="quiet earlier-turns" onClick={() => setShowEarlier(true)}>
-            {tr("Show")} {earlier} {tr("earlier")} {earlier === 1 ? 'turn' : 'turns'}
+          <button type="button" className="button earlier-turns" onClick={showEarlierTurns}>
+            {tr(earlier === 1 ? "Show {0} earlier turn" : "Show {0} earlier turns", { 0: earlier })}
           </button>
         )}
         {drawn.map((block, b) => {

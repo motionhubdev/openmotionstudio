@@ -21,7 +21,7 @@
 //   put:<from>=<to>  copy a local file into the open project at <to> (a new film.tsx is built), e.g. a sound into media/
 //   export:<file>    export the film as an MP4 to <file>, the save dialog answered by the step, and wait for it
 //   remotion:<dir>   export the film as a Remotion project into <dir> (empty or new), the folder dialog answered
-//   session:<file>   put a conversation (the built-in agent's messages, as .oms/session.json holds them) in
+//   session:<file>   put a conversation (the built-in agent's messages, as .oms/session.json holds them, or the panel's items) in
 //                    the open project, then close it and open it again from the launcher's recents, so it shows
 //   stills:<n>       the same with a made-up conversation: one turn that looked at <n> stills of the film
 // With no steps it takes ss:workspace and prints boxes.
@@ -244,6 +244,13 @@ try {
       const project = await page.getAttribute('.topbar .name', 'title');
       fs.mkdirSync(path.join(project, '.oms'), { recursive: true });
       fs.writeFileSync(path.join(project, '.oms', 'session.json'), JSON.stringify(messages));
+      // The panel draws the conversation's items (.oms/agent.json): a fixture of items is written there as it is,
+      // and the built-in agent's messages are turned into the person's and the agent's words.
+      const said = (content) => (typeof content === 'string' ? content : content.filter((b) => b.type === 'text').map((b) => b.text).join('\n'));
+      const items = messages[0]?.kind
+        ? messages
+        : messages.flatMap((m) => (said(m.content) ? [m.role === 'user' ? { kind: 'user', text: said(m.content), marks: [] } : { kind: 'assistant', text: said(m.content) }] : []));
+      fs.writeFileSync(path.join(project, '.oms', 'agent.json'), JSON.stringify({ kind: 'built-in', items }));
       await restartProject(project);
     } else console.log('unknown step:', step);
     await page.waitForTimeout(300);

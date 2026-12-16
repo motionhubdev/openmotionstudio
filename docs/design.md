@@ -320,7 +320,7 @@ window, a window hidden, minimised or closed; going to another application does 
   the turn runs and folds when it ends, unless the person opened or folded it. What the agent said after its last call is its answer, under the block. Stills sit under the work as one row of
   four small thumbnails; more than four show three and a count of the rest, which opens them all (and Fewer folds them
   again); clicking one seeks the stage to its moment and opens it large on a dimmed ground (Esc closes). The last three
-  turns are drawn whole; earlier ones wait behind "Show N earlier turns". A turn's end is its footer, unframed under a
+  turns are drawn whole; earlier ones wait behind a "Show N earlier turns" button and come in above when the log is scrolled to its top. A turn's end is its footer, unframed under a
   hairline: one line (a mark, a green tick for done, a `--bad` cross for failed, a muted square for stopped, the only
   colour; Done, Stopped or Failed; its tokens, the parts on hover; the files it changed; its last check's
   result; the film's new length) with Go back to before this (the last turn's) and Copy (its answer) as quiet buttons

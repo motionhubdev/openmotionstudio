@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-15 — Scrolling up a conversation goes on into its earlier turns
+
+- **What:** The assistant panel draws the last three turns whole and folds the rest; scrolled to its top, it now brings the earlier turns in above and keeps what was in view where it was, so scrolling goes on up to the first message. The fold is a button that reads as one, and says "Show 7 earlier turns" in each language.
+- **Why:** At the top of a long conversation the fold was a line of quiet text, so scrolling seemed to stop short of the earlier turns.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/assistant.tsx`, [The assistant panel](docs/tech/assistant-panel.md)
+
 ## 2026-12-15 — Play at a film's end plays it again from the start
 
 - **What:** With the film stopped at its last frame, Play (or K) starts it again from its first frame, instead of doing nothing.
