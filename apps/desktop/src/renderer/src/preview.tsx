@@ -189,8 +189,11 @@ export function usePlayer(build: BuildResult | null): Player {
     },
     tell,
     toggle: () => {
-      if (!playing) endSolo();
-      tell(playing ? { type: 'oms:pause' } : { type: 'oms:play' });
+      if (playing) return tell({ type: 'oms:pause' });
+      endSolo();
+      // A film stopped at its last frame plays again from its start.
+      if (film && t >= film.seconds - 1 / film.fps) tell({ type: 'oms:seek', t: 0 });
+      tell({ type: 'oms:play' });
     },
     seek,
     solo,

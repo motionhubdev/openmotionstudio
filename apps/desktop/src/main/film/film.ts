@@ -88,12 +88,13 @@ export async function skillWithProject(skill: string, dir: string, playbook: str
 }
 
 /**
- * What an agent replies to the person in: the language they use the Studio in, whatever language the project's files
- * (the playbook, AGENTS.md) are in, which otherwise lead it. The film's own words stay in the film's language.
+ * What an agent replies to the person in: the language of their latest message, and the language they use the Studio
+ * in when a message says nothing to tell it by; never the language of the project's files (the playbook, AGENTS.md),
+ * which otherwise lead it. The film's own words stay in the film's language.
  */
 export function replyLanguage(tag: 'en' | 'zh-CN'): string {
   const name = tag === 'zh-CN' ? 'Simplified Chinese (简体中文)' : 'English';
-  return `\n\n# Language\n\nThe person uses the Studio in ${name}. Write every reply, question, plan and suggestion to them in ${name}, even where the project's files are in another language. The film's own words (its captions, narration and on-screen text) stay in the language the film is in.\n`;
+  return `\n\n# Language\n\nWrite every reply, question, plan and suggestion to the person in the language of their latest message, even where the project's files or the film are in another language; a message that switches language switches your replies. Where their message has no words to tell it by (only a picture, a file, a pointer or a command), write in ${name}, the language they use the Studio in. The film's own words (its captions, narration and on-screen text) stay in the language the film is in.\n`;
 }
 
 /** The playbook a film was made from, as its agent's session is given it when it starts (ADR 0053). */

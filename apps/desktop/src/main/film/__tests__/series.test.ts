@@ -61,9 +61,10 @@ it('warns of a logo drawn from outside media/brand in a series that keeps its lo
   expect(await seriesIssues(dir)).toEqual([]);
 });
 
-it('tells the agent to reply in the Studio language, the film keeping its own', async () => {
+it('tells the agent to reply in the language of the person’s message, the Studio’s where it cannot tell, the film keeping its own', async () => {
   const { replyLanguage } = await import('../film');
-  expect(replyLanguage('zh-CN')).toContain('Simplified Chinese');
-  expect(replyLanguage('en')).toContain('in English, even where');
+  expect(replyLanguage('en')).toContain('in the language of their latest message');
+  expect(replyLanguage('zh-CN')).toContain('write in Simplified Chinese (简体中文), the language they use the Studio in');
+  expect(replyLanguage('en')).toContain('write in English, the language they use the Studio in');
   expect(replyLanguage('en')).toContain("film's own words");
 });

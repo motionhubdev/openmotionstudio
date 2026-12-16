@@ -3,6 +3,22 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-15 — Play at a film's end plays it again from the start
+
+- **What:** With the film stopped at its last frame, Play (or K) starts it again from its first frame, instead of doing nothing.
+- **Why:** A film that had played to its end could only be played again by first dragging back to its start.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/preview.tsx`
+
+## 2026-12-15 — Agents reply in the language you write to them in
+
+- **What:** Every agent replies in the language of your latest message, and switches when you do; only a message with no words to tell it by (a picture, a file, a pointer) is answered in the Studio's language. Until now every reply was asked for in the Studio's language, whatever you wrote in. A film's own words still stay in the film's language.
+- **Why:** With the Studio in English and messages written in Chinese, agents answered in one language or the other from turn to turn.
+- **Breaking:** None.
+- **Upgrade:** Nothing. To have replies in one language, write to the agent in it.
+- **Refs:** `apps/desktop/src/main/film/film.ts` (`replyLanguage`)
+
 ## 2026-12-15 — Tables in the agent's replies
 
 - **What:** A table an agent writes in its reply (or a motion's MOTION.md holds) is drawn as a table: its headings on a quiet ground, ruled rows, each column aligned as its row of dashes says, and code, bold, italic and links in its cells. A table wider than the panel scrolls sideways on its own.
