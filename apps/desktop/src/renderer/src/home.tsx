@@ -31,6 +31,9 @@ import {
   Layers,
   Paperclip,
   Plus,
+  GraduationCap,
+  Rocket,
+  ChartColumn,
   X,
 } from 'lucide-react';
 import { BRIEF_FILES, MAX_BRIEF, projectTitle } from '../../shared/api';
@@ -375,7 +378,37 @@ function TaskBadge({ task }: { task: ProjectTask }) {
 }
 
 /** Ways to begin a brief, each a start the person finishes in their own words. */
-const STARTERS = ['A 15-second launch teaser for ', 'A 30-second explainer on how ', 'Kinetic type for the line “'];
+/**
+ * The prompt's starts: a kind of film, by its mark and name, that fills the field with a sentence to make one's own.
+ * Each `[blank]` in it holds an example, so the sentence runs as it is: marked in the field and chosen in turn by Tab,
+ * it is the person's to write over, and one left as it was goes as its words without the brackets. The length, frame
+ * and language are the bar's, so no start names them.
+ */
+const STARTERS = [
+  {
+    icon: GraduationCap,
+    name: 'Knowledge explainer',
+    text: 'An explainer that makes [how black holes form] clear to [high-school students], in [three] steps, each with a simple diagram.',
+  },
+  {
+    icon: Rocket,
+    name: 'Product launch',
+    text: 'A launch film for [Lumen, a reading app]: [it turns any long article into a ten-minute read], showing its [three] key features and ending on [Download it free today].',
+  },
+  {
+    icon: ChartColumn,
+    name: 'Financial analysis',
+    text: 'A financial analysis of [SpaceX] for [2025]: revenue, profit and cash flow as animated charts, closing on [Starlink now drives its growth].',
+  },
+] as const;
+
+/** A blank in a start's sentence: words in square brackets, on one line. */
+const BLANK = /\[[^[\]\n]+\]/g;
+
+/** Where each of `blanks` stands in `text`, in order: only a start's own blanks, never the person's own brackets. */
+function blanksIn(text: string, blanks: readonly string[]): { from: number; to: number }[] {
+  return [...text.matchAll(BLANK)].filter((m) => blanks.includes(m[0])).map((m) => ({ from: m.index, to: m.index + m[0].length }));
+}
 
 /**
  * What a brief may say besides the person's words, each left out unless picked: the film's length, its frame and the
@@ -418,6 +451,21 @@ function Prompt({ field, available, agents, providers, disabled, onCreate, onEmp
   const [options, setOptions] = useState<Record<Option, string>>({ length: '', frame: '', language: '' });
   const [dragging, setDragging] = useState(false);
   const [problem, setProblem] = useState('');
+  // The blanks of the start the field was filled from, until the field is emptied or sent.
+  const [blanks, setBlanks] = useState<readonly string[]>([]);
+  const open = blanksIn(brief, blanks);
+  const backdrop = useRef<HTMLDivElement>(null);
+  /** Selects the blank after the caret (before it, going back), round to the first (the last) at the end. */
+  const toBlank = (back = false) => {
+    const element = field.current;
+    if (!element) return false;
+    const at = back ? element.selectionStart : element.selectionEnd;
+    const next = back ? ([...open].reverse().find((b) => b.to <= at) ?? open.at(-1)) : (open.find((b) => b.from >= at) ?? open[0]);
+    if (!next) return false;
+    element.focus();
+    element.setSelectionRange(next.from, next.to);
+    return true;
+  };
   // The agent the film goes to: the one picked here, else the one in use where it can run, else the first that can.
   const [picked, setPicked] = useState<AgentKind | null>(null);
   const service = providers?.providers.find((p) => p.id === providers.active);
@@ -441,7 +489,9 @@ function Prompt({ field, available, agents, providers, disabled, onCreate, onEmp
     const said = (Object.keys(OPTIONS) as Option[])
       .filter((key) => options[key])
       .map((key) => t(`${OPTIONS[key].label}: {0}`, { 0: NAMES.has(options[key]) ? options[key] : t(options[key]) }));
-    return said.length ? `${brief.trim()}\n\n${said.join(' · ')}` : brief.trim();
+    // A start's blank left as it was goes as its example's words.
+    const words = open.reduceRight((text, b) => text.slice(0, b.from) + text.slice(b.from + 1, b.to - 1) + text.slice(b.to), brief).trim();
+    return said.length ? `${words}\n\n${said.join(' · ')}` : words;
   };
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
@@ -450,6 +500,7 @@ function Prompt({ field, available, agents, providers, disabled, onCreate, onEmp
     void onCreate(message(), agent, files.map((file) => file.path)).then((created) => {
       if (!created) return;
       setBrief('');
+      setBlanks([]);
       setFiles([]);
     });
   };
@@ -495,6 +546,14 @@ function Prompt({ field, available, agents, providers, disabled, onCreate, onEmp
             ))}
           </div>
         )}
+        {/* The field over a copy of its words in which only the open blanks show, so each reads as a space to fill. */}
+        <div className="home-prompt-field">
+        {open.length > 0 && (
+          <div ref={backdrop} className="home-prompt-blanks" aria-hidden="true">
+            {open.map((b, i) => [brief.slice(i ? open[i - 1]!.to : 0, b.from), <mark key={b.from}>{brief.slice(b.from, b.to)}</mark>])}
+            {brief.slice(open.at(-1)!.to)}
+          </div>
+        )}
         <textarea
           ref={field}
           rows={3}
@@ -506,6 +565,10 @@ function Prompt({ field, available, agents, providers, disabled, onCreate, onEmp
           onChange={(event) => {
             setProblem('');
             setBrief(event.target.value);
+            if (!event.target.value) setBlanks([]);
+          }}
+          onScroll={(event) => {
+            if (backdrop.current) backdrop.current.scrollTop = event.currentTarget.scrollTop;
           }}
           onPaste={(event) => {
             const pasted = [...event.clipboardData.files];
@@ -516,8 +579,12 @@ function Prompt({ field, available, agents, providers, disabled, onCreate, onEmp
           }}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event);
+            // While blanks are open, Tab goes from one to the next instead of out of the field.
+            if (event.key === 'Tab' && !event.nativeEvent.isComposing && toBlank(event.shiftKey)) event.preventDefault();
           }}
         />
+        </div>
+        {open.length > 0 && <p className="home-prompt-hint">{t('Each [ ] is an example to keep or write over: Tab goes to the next.')}</p>}
         <div className="home-prompt-bar">
           <button
             type="button"
@@ -580,18 +647,26 @@ function Prompt({ field, available, agents, providers, disabled, onCreate, onEmp
         <div className="home-starters">
           {STARTERS.map((starter) => (
             <button
-              key={starter}
+              key={starter.name}
               type="button"
               className="chip"
+              data-tip={t(starter.text)}
               onClick={() => {
-                const text = t(starter);
+                const text = t(starter.text);
+                const own = [...text.matchAll(BLANK)].map((m) => m[0]);
                 setProblem('');
                 setBrief(text);
-                field.current?.focus();
-                requestAnimationFrame(() => field.current?.setSelectionRange(text.length, text.length));
+                setBlanks(own);
+                // The first blank chosen, ready to be typed over.
+                requestAnimationFrame(() => {
+                  const first = blanksIn(text, own)[0];
+                  field.current?.focus();
+                  if (first) field.current?.setSelectionRange(first.from, first.to);
+                });
               }}
             >
-              {t(starter).replace(/[\s“：:]+$/, '')}…
+              <starter.icon size={14} aria-hidden="true" />
+              {t(starter.name)}
             </button>
           ))}
         </div>

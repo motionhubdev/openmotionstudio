@@ -211,7 +211,11 @@ shortcuts) and the content.
   (each by its own name); on its right the editor's agent chip and menu (every coding agent and model service, each
   with its models, and a coding agent's effort), and the arrow that starts it; with no assistant connected, **Connect
   an assistant** in the chip's place and a line under the prompt saying the words will wait. Under the prompt, three
-  starts to finish (a launch teaser, an explainer, kinetic type) on the left, and on the right **Start with an empty
+  starts on the left, each a kind of film by its mark (a knowledge explainer, a product launch, a financial analysis),
+  each filling the field with a sentence whose `[blanks]` hold examples (a financial analysis of SpaceX for 2025), so
+  it runs untouched: tinted in the field, the first chosen, Tab and Shift+Tab going from one to the next, a line under
+  the field saying so, and a blank left as it was sent as its words without the brackets (brackets the person typed
+  are theirs and kept); on the right **Start with an empty
   film** (a project with its starter scene and nothing asked, Ctrl/⌘ N) and **Import project**: a film the person
   already has, as a project folder or an `.oms` an agent packed (ADR 0019). Enter sends it, Shift+Enter is a new line,
   `/` goes to it. It creates a project named from the words' first line, copies the files into its `media/`, and opens
