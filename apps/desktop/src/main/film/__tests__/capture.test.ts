@@ -218,12 +218,19 @@ describe('an export drawn by several stages', () => {
       const open = async () => ({ film: { ...small, narration }, png: async (t: number) => png(t), inspect: async () => ({ outside: [], unloaded: [] }), close: vi.fn() });
       await exportFrames(dir, 1, join(dir, `${name}.mp4`), () => {}, new AbortController().signal, open as never, ffmpeg, { output: dir });
     }
-    expect(tags(join(dir, 'recorded.mp4'))).not.toMatch(/AIGC|AI-synthesized/);
+    expect(tags(join(dir, 'recorded.mp4'))).not.toMatch(/AIGC|AI-synthesized|title=/);
     const filled = tags(join(dir, 'filled.mp4'));
     expect(filled).toMatch(/comment=Contains AI-synthesized speech \((MiniMax|minimax)\), made with OpenMotionStudio/);
     const aigc = JSON.parse(/AIGC=(.*)/.exec(filled)![1]!.replace(/\\(.)/g, '$1'));
     expect(aigc).toMatchObject({ Label: '1', ContentProducer: 'OpenMotionStudio', ContentPropagator: '' });
     expect(aigc.ProduceID).toMatch(/^[0-9a-f-]{36}$/);
+  }, 30_000);
+
+  it("tags the MP4 with the film's title, and an untitled film's with none", async () => {
+    const open = async () => ({ film: small, png: async (t: number) => png(t), inspect: async () => ({ outside: [], unloaded: [] }), close: vi.fn() });
+    await exportFrames(dir, 1, join(dir, 'titled.mp4'), () => {}, new AbortController().signal, open as never, ffmpeg, { output: dir, title: '晨光里的第一杯 = "1"' });
+    const tags = execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', join(dir, 'titled.mp4'), '-f', 'ffmetadata', '-'], { encoding: 'utf8' });
+    expect(tags).toContain('title=晨光里的第一杯 \\= "1"');
   }, 30_000);
 
   it('carries the lines as a subtitle track, but not in a film that draws them as captions; SubRip beside it either way', async () => {

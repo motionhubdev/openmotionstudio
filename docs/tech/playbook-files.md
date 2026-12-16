@@ -1,6 +1,6 @@
 # Playbook files
 
-> **Status:** Current · **Updated:** 2026-12-12
+> **Status:** Current · **Updated:** 2026-12-16
 
 How playbooks are built ([ADR 0047](../adr/0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md),
 [ADR 0048](../adr/0048-templates-travel-as-omt-from-openmotion-studios-catalog.md),
@@ -186,8 +186,9 @@ The tools (`agent/tools.ts`, offered to the built-in agent only for a film of a 
   a fence or a lesson's state is quoted, and no agent reads a lesson until the person promotes it.
 - `checklist { items: [{ item, ok, note? }] }`: the agent checks the film against the playbook's Checklist before an
   export; the export dialog shows each item, ticked where the agent found it met, and never waits on them.
-- `draft_playbook { name, summary, markdown, keep?, leave?, needs? }`: offered to every agent, with or without a
-  playbook; puts the draft on its card (above) and saves nothing. `oms playbook save <folder> --name … --markdown
+- `draft_playbook { name?, summary, markdown, keep?, leave?, needs? }`: offered to every agent, with or without a
+  playbook; puts the draft on its card (above) and saves nothing. Unnamed, the playbook takes the film's title
+  (`film.md`'s first heading), else its folder's name. `oms playbook save <folder> --name … --markdown
   <PLAYBOOK.md>` is its terminal form, with the needs `inferNeeds` reads.
 - These three are `playbookWriters` in `playbooks.ts`, the same for the built-in agent and the others. `oms playbook
   rule <folder> --rule … --because …` is `add_rule` for an agent in a terminal, which asks in its conversation.

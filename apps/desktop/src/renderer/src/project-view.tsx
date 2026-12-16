@@ -22,6 +22,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Pencil,
+  FolderPen,
   SquareArrowDownLeft,
   SquareArrowOutUpRight,
   X,
@@ -41,6 +42,7 @@ import {
   MAX_MARKS,
   isReferenceVideo,
   ofPicture,
+  projectTitle,
   referenceVideo,
   type Asset,
   type Mark,
@@ -167,16 +169,16 @@ function Shortcuts({ onClose, onSettings }: { onClose(): void; onSettings(): voi
 }
 
 /**
- * The project's title and its menu, about this project alone: rename it (a double-click on the title does too), copy
- * it as a new project, and move it between the main window and a window of its own; and where its folder is, which
- * opens it. Home and the other projects are reached from Home.
+ * The project's title and its menu, about this project alone: rename the film (a double-click on the title does too),
+ * rename its folder, copy it as a new project, and move it between the main window and a window of its own; and where
+ * its folder is, which opens it. Home and the other projects are reached from Home.
  */
 function ProjectMenu({ project, onError, onVersions, onReferences }: { project: Project; onError(error: unknown): void; onVersions(): void; onReferences(list: ReferenceList): void }) {
   const { t: tr } = usePreferences();
   const [tasks, setTasks] = useState<ProjectTask[]>([]);
   const [open, setOpen] = useState(false);
-  /** The name being typed while the title is being renamed. */
-  const [naming, setNaming] = useState<string | null>(null);
+  /** What is being renamed, the film's title or its folder, and the name typed so far. */
+  const [naming, setNaming] = useState<{ what: 'title' | 'folder'; text: string } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   /** How many reference videos the project holds, read as the menu opens. */
   const [references, setReferences] = useState(0);
@@ -203,31 +205,39 @@ function ProjectMenu({ project, onError, onVersions, onReferences }: { project: 
     setOpen(false);
     action().catch(onError);
   };
-  /** Ends renaming: a new name renames the folder (main process), the same or an empty one changes nothing. */
-  function rename(name: string) {
+  /**
+   * Ends renaming: a new title is written to film.md, an empty one leaves the film untitled; a new folder name renames
+   * the folder, an empty one changes nothing (main process). The same name changes nothing.
+   */
+  function rename() {
     if (naming === null) return;
     setNaming(null);
-    const next = name.trim();
-    if (next && next !== project.name) window.studio.libraryAction(project.path, 'rename', next).catch(onError);
+    const next = naming.text.trim();
+    if (naming.what === 'title') {
+      if (next !== (project.title ?? '')) window.studio.setTitle(next).catch(onError);
+    } else if (next && next !== project.name) window.studio.libraryAction(project.path, 'rename', next).catch(onError);
   }
+  const editTitle = () => { setOpen(false); setNaming({ what: 'title', text: project.title ?? '' }); };
 
   return (
     <div className="project-switcher" ref={ref}>
       {naming !== null ? (
         <input
           className="project-rename"
-          aria-label={tr("Project name")}
-          value={naming}
+          aria-label={naming.what === 'title' ? tr("Film title") : tr("Folder name")}
+          placeholder={naming.what === 'title' ? project.name : undefined}
+          maxLength={naming.what === 'title' ? 80 : undefined}
+          value={naming.text}
           autoFocus
           onFocus={(event) => event.currentTarget.select()}
           data-update-draft={true}
-          onChange={(event) => setNaming(event.target.value)}
+          onChange={(event) => setNaming({ ...naming, text: event.target.value })}
           onKeyDown={(event) => {
             event.stopPropagation();
-            if (event.key === 'Enter') rename(naming);
+            if (event.key === 'Enter') rename();
             if (event.key === 'Escape') setNaming(null);
           }}
-          onBlur={() => rename(naming)}
+          onBlur={rename}
         />
       ) : (
         <button
@@ -237,21 +247,22 @@ function ProjectMenu({ project, onError, onVersions, onReferences }: { project: 
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          onDoubleClick={() => {
-            setOpen(false);
-            setNaming(project.name);
-          }}
+          onDoubleClick={editTitle}
         >
-          <span className="name" title={project.path}>{project.name}</span>
+          <span className={project.title ? 'name' : 'name untitled'} title={project.path}>{projectTitle(project)}</span>
           <ChevronDown size={13} />
         </button>
       )}
       {open && (
         <div className="menu project-menu" role="menu">
           <span className="menu-label">{tr("This project")}</span>
-          <button type="button" role="menuitem" className="icon-item" onClick={() => { setOpen(false); setNaming(project.name); }}>
+          <button type="button" role="menuitem" className="icon-item" onClick={editTitle}>
             <Pencil size={15} aria-hidden="true" />
             {tr("Rename…")}
+          </button>
+          <button type="button" role="menuitem" className="icon-item" onClick={() => { setOpen(false); setNaming({ what: 'folder', text: project.name }); }}>
+            <FolderPen size={15} aria-hidden="true" />
+            {tr("Rename folder…")}
           </button>
           <button type="button" role="menuitem" className="icon-item" onClick={() => act(() => window.studio.libraryAction(project.path, 'duplicate'))}>
             <Copy size={15} aria-hidden="true" />
@@ -1185,6 +1196,8 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
               onDraft={(text) => {
                 draft.current = text;
               }}
+              title={project.title}
+              folder={project.name}
               onReference={reference}
               onImport={() => void importForMessage()}
               onPasteFiles={(files) => {

@@ -20,8 +20,10 @@ import {
   type ChatItem,
   type HarnessView,
   type Project,
+  projectTitle,
   type ProjectTask,
   type PlaybookEntry,
+  type TitleAnswer,
   type PlaybookNeed,
   type TurnUsage,
   type VoicedFilm,
@@ -77,12 +79,12 @@ import { catalogListing, downloadPlaybook, knownCatalog, playbookCatalog } from 
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
 import { currentVerification, isLive3d, verifyFilm } from './film/verify';
-import { FILM, type PlaybookForAgent, buildDir, buildFilmOnce, filmSkill, handoff, playbookNotice, playbookSection, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
+import { FILM, FILM_MD, type PlaybookForAgent, buildDir, buildFilmOnce, filmSkill, handoff, playbookNotice, playbookSection, titleNotice, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
 import { seriesInventory } from './film/series';
 import { INPUTS, chapterOf, chaptersSince } from './playbook-md';
 import { type ExportedSpeech, exportedSpeech, writeRemotionProject } from './film/remotion-export';
 import { motionDetail, motionReel, projectMotions, searchMotions, useMotion, removeMotion } from './motions';
-import { COVER, STATE_DIR, inLibrary, projectAt, projectLibrary, rememberProject } from './project';
+import { COVER, STATE_DIR, checkTitle, fileNameOf, inLibrary, projectAt, projectLibrary, proposedTitles, readTitle, rememberProject, titleIn, titled, withTitle } from './project';
 import { describeReferences, readReferences } from './agent/references';
 import { filmSpans } from '../shared/spans';
 import { type FileNote, ProjectHistory, changesBetween, inProject, noteFiles, putBack, recordAround } from './history';
@@ -210,7 +212,82 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     }
     return result;
   });
-  handle(CHANNELS.currentProject, () => open?.project ?? null);
+  handle(CHANNELS.currentProject, async () => {
+    // film.md may have been changed in another editor since: read again, unless an agent's turn is running, whose end
+    // reads it and says what changed (finishTurn).
+    if (open && !talking) await retitle(open, await readTitle(open.project.path).catch(() => open?.project.title));
+    return open?.project ?? null;
+  });
+  handle(CHANNELS.setTitle, async (_event, value: unknown) => {
+    const state = requireOpen();
+    const title = checkTitle(value);
+    if (title === state.project.title) return state.project;
+    await writeTitle(state, title);
+    state.titleNews.push(title === undefined ? 'The person removed the title themselves.' : `The person set the title to "${title}" themselves.`);
+    return state.project;
+  });
+  handle(CHANNELS.answerTitle, async (_event, id: unknown, answer: unknown) => {
+    const state = requireOpen();
+    const agent = await agentOf(state);
+    const card = agent.items.find((item) => item.kind === 'title-proposal' && item.id === id);
+    if (card?.kind !== 'title-proposal') throw new Error('That title card is no longer in the conversation.');
+    if (card.answer) throw new Error('That title card was answered already.');
+    let answered: TitleAnswer;
+    if (answer === 'keep') {
+      answered = 'kept';
+      state.titleNews.push(`The person kept ${state.project.title === undefined ? 'the film untitled' : `the title "${state.project.title}"`}, not ${card.titles.map((t) => `"${t}"`).join(', ')}: do not propose again unless the film changes direction or they ask.`);
+    } else {
+      const used = typeof answer === 'object' && answer !== null ? checkTitle((answer as { use?: unknown }).use) : undefined;
+      if (used === undefined) throw new Error('Choose a title to use.');
+      const was = state.project.title;
+      await writeTitle(state, used);
+      answered = { used, ...(was !== undefined ? { was } : {}) };
+      state.titleNews.push(card.titles.includes(used) ? `The person used the title "${used}" you proposed.` : `The person used the title "${used}", their own edit of what you proposed.`);
+    }
+    const event: AgentEvent = { type: 'title-answered', id: card.id, answer: answered };
+    agent.items = applyEvent(agent.items, event);
+    // A running turn saves the conversation when it ends; with none, it is saved now.
+    if (!talking) await saveAgent(state.project.path, agent);
+    if (open === state) send(EVENTS.agent, event);
+  });
+
+  /**
+   * Makes `title` the film's, film.md's first heading, as the person's change: recorded in History, so it can be taken
+   * back as any other (ProjectHistory refuses a link); then shown everywhere the Studio shows the film.
+   */
+  async function writeTitle(state: NonNullable<typeof open>, title: string | undefined): Promise<void> {
+    const dir = state.project.path;
+    const text = await readFile(join(dir, FILM_MD), 'utf8').catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return '';
+      throw error;
+    });
+    if (titleIn(text) !== title) await new ProjectHistory(dir, `${FILM_MD}: # ${title ?? ''}`.trim()).write(FILM_MD, withTitle(text, title));
+    await retitle(state, await readTitle(dir));
+  }
+
+  /**
+   * An agent's titles for the film on a card in the conversation (`propose_title`), through the turn running (`emit`);
+   * an open card it put before is replaced. Returns at once: the person's answer goes with their next message.
+   */
+  async function proposeTitle(state: NonNullable<typeof open>, raw: unknown, why: string, emit: ((event: AgentEvent) => void) | undefined): Promise<string> {
+    if (!emit) throw new Error('No turn is running to show the person a card.');
+    const titles = proposedTitles(raw, state.project.title);
+    for (const item of (await agentOf(state)).items)
+      if (item.kind === 'title-proposal' && !item.answer) emit({ type: 'title-answered', id: item.id, answer: 'replaced' });
+    emit({ type: 'title-proposal', id: randomUUID(), titles, ...(why.trim() ? { why: why.trim().slice(0, 200) } : {}) });
+    return `The person has ${titles.length === 1 ? 'the title' : 'the titles'} ${titles.map((t) => `"${t}"`).join(', ')} on a card; what they choose comes with their next message. Go on with the turn, and do not write the title into film.md yourself.`;
+  }
+
+  /** Makes `title` the open project's, as the Studio shows it: its window, its view and Home's tasks. */
+  async function retitle(state: NonNullable<typeof open>, title: string | undefined): Promise<void> {
+    if (state.project.title === title) return;
+    const { title: _, ...rest } = state.project;
+    state.project = title ? { ...rest, title } : rest;
+    if (open !== state) return;
+    host.setTitle(`${projectTitle(state.project)} — OpenMotionStudio`);
+    send(EVENTS.project, state.project);
+    changed();
+  }
   let claimed: string | null = null;
   let opening = false;
   const releaseProject = () => {
@@ -282,6 +359,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     mcpLinks: Set<string>;
     /** The project's Blender render jobs (blender-render.ts, ADR 0042): one at a time, within the turn that starts it. */
     renders: RenderJobs;
+    /** What the person did about the film's title since their last message (film.ts titleNotice), told with the next. */
+    titleNews: string[];
     /** The project's browser (browser.ts), made the first time it is shown or driven, and its edits with it. */
     browser?: Browser;
     /** The MP4 the film was last exported to while the project is open, for a handoff (film.ts). */
@@ -612,9 +691,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       await closeOpen(false);
       if (host.isDestroyed()) throw new Error('The window was closed.');
       await rememberProject(libraryFile(), project);
-      const state: NonNullable<typeof open> = { project, watcher: null, build: null, inputs: [], messages: null, allowed: new Set(), mcpLinks: new Set(), renders: new RenderJobs(project.path, { ffmpeg: ffmpegPath }) };
+      project = await titled(project);
+      const state: NonNullable<typeof open> = { project, watcher: null, build: null, inputs: [], messages: null, allowed: new Set(), mcpLinks: new Set(), renders: new RenderJobs(project.path, { ffmpeg: ffmpegPath }), titleNews: [] };
       open = state;
-      host.setTitle(`${project.name} — OpenMotionStudio`);
+      host.setTitle(`${projectTitle(project)} — OpenMotionStudio`);
       if (project.film) {
         const watcher = await watchFilm(project.path, (result, inputs) => {
           if (open !== state) return;
@@ -1063,6 +1143,17 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
     }
     if (checkpoint) state.lastTurn = { checkpoint, start: turn.start, ...(turn.native !== undefined ? { native: turn.native } : {}) };
+    // A title the agent wrote in film.md is said in the conversation, where the person can change it back.
+    try {
+      const was = state.project.title;
+      const title = await readTitle(dir);
+      if (title !== was) {
+        turn.emit({ type: 'title', ...(title !== undefined ? { title } : {}), ...(was !== undefined ? { was } : {}) });
+        await retitle(state, title);
+      }
+    } catch (error) {
+      logFailure('agent.turn-finish', error, { phase: 'title', projectPath: dir, agent: turn.agent });
+    }
 
     try {
       // Logged before the turn ends, so the panel reads it with the turn.
@@ -1437,6 +1528,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           // Asked through the turn running when it comes; with none running, a card's change is not made.
           ...playbookWriters(dir, () => state.ask, studioTranslator),
           draftPlaybook: (draft) => showDraft(dir, draft, state.emit),
+          proposeTitle: (titles, why) => proposeTitle(state, titles, why, state.emit),
         },
         app.getVersion(),
         // A relayed call asks the person through the turn running when it comes; with none running, it is not let run.
@@ -2468,6 +2560,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         }
         Object.assign(tools, playbookWriters(dir, () => ask, studioTranslator));
         tools.draftPlaybook = (draft) => showDraft(dir, draft, show);
+        tools.proposeTitle = (titles, why) => proposeTitle(state, titles, why, show);
         // Any file the film uses comes in through save_media: a link no server gave only once the person says yes.
         tools.saveMedia = async (input) => saveLink({ dir, links: state.mcpLinks, ask, emit: show }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() });
         // A GitHub repository cloned for the agent to read, its first clone asked (ADR 0060).
@@ -2512,6 +2605,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // What changed in the playbook since the agent's session read it: its chapters whole, so a rule holds now.
         const changed = await playbookTurnChanges(state);
         if (changed) content.push({ type: 'text', text: changed });
+        // What the person did about the film's title since their last message, with the title as it now is, for every
+        // agent: nothing when they did nothing, since the agent reads the title in film.md.
+        const news = state.titleNews.splice(0);
+        if (news.length) content.push({ type: 'text', text: titleNotice(state.project.title, news) });
         const said: ChatItem = { kind: 'user', text: text.trim(), at: Date.now(), marks: sentMarks(marks, content), ...(refs.length ? { refs, version: sentVersion } : {}) };
         if (!provider) return await outsideTurn(state, agent, history, { content, said }, controller.signal);
         const messages = await conversation(state);
@@ -2585,7 +2682,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
         const options = {
           title: (await studioTranslator())('Export the film'),
-          defaultPath: join(state.project.path, `${state.project.name}.mp4`),
+          defaultPath: join(state.project.path, `${fileNameOf(state.project)}.mp4`),
           filters: [{ name: 'MP4 video', extensions: ['mp4'] }],
         };
         const result = await askWhereToSave(window, options);
@@ -2594,7 +2691,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (open !== state || state.build?.version !== build.version)
           throw new Error('The film changed before export. Review the latest preview and export again.');
         // Several stages at once, each a window drawing every n-th frame, as `oms render` draws with several browsers.
-        await exportFrames(state.project.path, build.version, result.filePath, (done) => send(EVENTS.exportProgress, (exportShare = done)), controller.signal, openStage, ffmpegPath(), { stages: renderStages(), loudness: preset.loudness });
+        await exportFrames(state.project.path, build.version, result.filePath, (done) => send(EVENTS.exportProgress, (exportShare = done)), controller.signal, openStage, ffmpegPath(), { stages: renderStages(), loudness: preset.loudness, title: state.project.title });
         exported = state.exportedFilm = result.filePath;
         // Every stage drew on the one path found for this Chrome (ADR 0022), said with the export.
         const path = await drawPath(await studioChrome(join(app.getAppPath(), 'resources')));
@@ -2621,7 +2718,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
       const options = {
         title: tr('Save the film file'),
-        defaultPath: join(state.project.path, `${state.project.name}.oms`),
+        defaultPath: join(state.project.path, `${fileNameOf(state.project)}.oms`),
         filters: [{ name: tr('Film file'), extensions: ['oms'] }],
       };
       // A film of one of My playbooks may carry it (ADR 0056); the person's House rules and lessons only when they tick them.
@@ -2729,7 +2826,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     busy: () => tasks.size > 0 || !!working || !!exporting,
     /** The open project's build, and the share of a running export drawn (null while none runs): for a dev build's control. */
     state: () => ({ build: open?.build ? { ok: open.build.ok, version: open.build.version, errors: open.build.errors } : null, exporting: exporting ? exportShare : null }),
-    task: (): Omit<ProjectTask, 'separate'> | null => task ? { ...task, background: host.isDestroyed() || !host.isVisible() } : null,
+    // A task is shown with its project as it is now: its title may have changed since the task began.
+    task: (): Omit<ProjectTask, 'separate'> | null => task ? { ...task, ...(open?.project.path === task.project.path ? { project: open.project } : {}), background: host.isDestroyed() || !host.isVisible() } : null,
     async dispose() {
       await closeOpen(false);
       // A stopped turn still records its conversation, checkpoint and usage before the app exits.

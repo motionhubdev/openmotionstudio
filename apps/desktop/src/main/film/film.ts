@@ -178,6 +178,16 @@ export function playbookNotice(name: string, version: number, chapters: { headin
   );
 }
 
+/**
+ * What the person did about the film's title since their last message (`news`: their answers to title cards, the titles
+ * they set), and the title as it now is (film.md's first heading, docs/prd/film-titles.md), carried with their next
+ * message so no agent proposes against, or writes over, a title it has not read.
+ */
+export function titleNotice(title: string | undefined, news: string[]): string {
+  const now = title === undefined ? "The film has no title yet: film.md has no first `# ` heading." : `The film's title, film.md's first heading: "${title}".`;
+  return `<film-title>\n${[now, ...news].join('\n')}\n</film-title>`;
+}
+
 /** The film's brief, which the agent writes at the project's root before a new film (creator-workflow.md). */
 export const FILM_MD = 'film.md';
 /** What starts the handoff's text, so the agent reads it as the Studio's and not as the person's message. */

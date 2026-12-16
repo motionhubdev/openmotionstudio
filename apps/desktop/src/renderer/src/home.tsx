@@ -28,7 +28,7 @@ import {
   Puzzle,
   Layers,
 } from 'lucide-react';
-import { MAX_BRIEF } from '../../shared/api';
+import { MAX_BRIEF, projectTitle } from '../../shared/api';
 import type { AgentKind, Agents, LibraryProject, Project, ProjectTask, Providers, PlaybookEntry, WorkspaceSettings } from '../../shared/api';
 import { Logo, Wordmark } from './logo';
 import { ServiceMark } from './provider-logo';
@@ -288,14 +288,14 @@ function ProjectCard({ project, from, task, menuOpen, disabled, work, onOpen, on
     <article className="home-project">
       <button className="project-open" disabled={disabled || project.missing} onClick={onOpen}>
         <div className="project-art">
-          {project.cover ? <img src={project.cover} alt="" decoding="async" /> : <span>{project.name.slice(0, 2).toUpperCase()}</span>}
+          {project.cover ? <img src={project.cover} alt="" decoding="async" /> : <span>{[...projectTitle(project)].slice(0, 2).join('').toUpperCase()}</span>}
           {task && <TaskBadge task={task} />}
           {task?.status === 'running' && task.progress !== undefined && (
             <span className="task-progress" style={{ width: `${Math.round(task.progress * 100)}%` }} aria-hidden="true" />
           )}
         </div>
         <div className="project-caption">
-          <strong>{project.name}</strong>
+          <strong title={project.title ? project.name : undefined}>{projectTitle(project)}</strong>
           <small>{project.missing ? t('Project folder not found') : opened}</small>
           {from && <small className="project-from">{t('From {0}', { 0: from })}</small>}
         </div>
@@ -687,7 +687,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
         {showTasks &&
           active.map((task) => (
             <button key={task.project.path} onClick={() => void work(() => window.studio.openTask(task.project.path))}>
-              <strong>{task.project.name}</strong>
+              <strong>{projectTitle(task.project)}</strong>
               <SystemMessage text={task.activity} />
               <ArrowRight size={15} />
             </button>

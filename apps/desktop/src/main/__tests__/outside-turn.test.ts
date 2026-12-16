@@ -11,7 +11,9 @@ import { ProjectHistory } from '../history';
 // here, through the Studio's tools as the real one reaches them.
 const mocks = vi.hoisted(() => ({
   root: '',
-  tools: null as null | { useMotion(id: string): Promise<{ id: string; path: string }>; saveMedia?: unknown },
+  tools: null as null | { useMotion(id: string): Promise<{ id: string; path: string }>; saveMedia?: unknown; proposeTitle?(titles: unknown, why: string): Promise<string> },
+  /** What each turn was sent: the person's message as the agent reads it. */
+  sent: [] as unknown[],
   turn: async (_dir: string) => {},
   outcome: { ok: true } as { ok: boolean; notice?: { text: string; error: boolean } },
   /** Whether the agent takes a message mid-turn, and the messages it was steered with. */
@@ -59,7 +61,8 @@ vi.mock('../agent/codex', async (original) => ({
     async open() {
       return 'thread';
     }
-    async turn(_content: unknown, emit: (event: unknown) => void, _signal: unknown, ask: (asked: { title: string; detail: string }) => Promise<string>) {
+    async turn(content: unknown, emit: (event: unknown) => void, _signal: unknown, ask: (asked: { title: string; detail: string }) => Promise<string>) {
+      mocks.sent.push(content);
       mocks.events.forEach(emit);
       if (mocks.asking) mocks.answered.push(await ask(mocks.asking));
       await mocks.turn(this.place('.'));
@@ -114,6 +117,7 @@ afterEach(async () => {
   mocks.events = [];
   mocks.compact = true;
   mocks.compacted = 0;
+  mocks.sent = [];
   vi.restoreAllMocks();
 });
 
@@ -281,4 +285,72 @@ it('says an outside agent that cannot compact on request cannot, and asks it not
   expect(await state.handlers.get(CHANNELS.compactConversation)!({} as never)).toEqual({ ok: false });
   expect(mocks.compacted).toBe(0);
   expect(ends(window).at(-1)).toMatchObject({ notice: { text: 'Codex cannot compact its conversation on request.', error: true } });
+});
+
+it("says a title the agent wrote in film.md in the conversation, and the person's Change back writes the earlier one", async () => {
+  await writeFile(join(project, 'film.md'), '# Café opening\n\n- For: the shop\n');
+  const window = windowStub();
+  const state = createWorkspace(window as never, vi.fn());
+  workspaces.push(state);
+  expect((await state.open(projectAt(project))).title).toBe('Café opening');
+  mocks.turn = async () => {
+    await writeFile(join(project, 'film.md'), '# Morning light\n\n- For: the shop\n');
+  };
+  expect(await state.handlers.get(CHANNELS.sendMessage)!({} as never, 'Call it Morning light', [], [], 1)).toEqual({ ok: true });
+  const said = window.webContents.send.mock.calls.filter(([channel, event]) => channel === EVENTS.agent && (event as AgentEvent).type === 'title');
+  expect(said.map(([, event]) => event)).toEqual([{ type: 'title', title: 'Morning light', was: 'Café opening' }]);
+  // Said before the turn's end, and kept with the conversation.
+  const kept = JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8'));
+  expect(kept.items.at(-1)).toEqual({ kind: 'title', title: 'Morning light', was: 'Café opening' });
+  expect(window.setTitle).toHaveBeenLastCalledWith('Morning light — OpenMotionStudio');
+  expect(window.webContents.send).toHaveBeenCalledWith(EVENTS.project, expect.objectContaining({ title: 'Morning light' }));
+
+  const back = await state.handlers.get(CHANNELS.setTitle)!({} as never, 'Café opening');
+  expect(back).toMatchObject({ title: 'Café opening' });
+  expect(await readFile(join(project, 'film.md'), 'utf8')).toBe('# Café opening\n\n- For: the shop\n');
+  expect(window.setTitle).toHaveBeenLastCalledWith('Café opening — OpenMotionStudio');
+  // The person's own change is in History, as any other change of theirs to take back.
+  expect((await new ProjectHistory(project).list())[0]).toMatchObject({ label: 'film.md: # Café opening', files: ['film.md'] });
+  await expect(state.handlers.get(CHANNELS.setTitle)!({} as never, 'one\ntwo')).rejects.toThrow('A title is one line.');
+  await rm(join(project, 'film.md'));
+});
+
+it("puts an agent's titles on a card that waits for the person, and tells the agent their answer with the next message", async () => {
+  await writeFile(join(project, 'film.md'), '- For: the shop\n');
+  const window = windowStub();
+  const state = createWorkspace(window as never, vi.fn());
+  workspaces.push(state);
+  await state.open(projectAt(project));
+  const said: string[] = [];
+  mocks.turn = async () => {
+    said.push(await mocks.tools!.proposeTitle!(['Café opening'], ''));
+    // A second card replaces the first, still open; the film's title as it is, or a list too long, is refused.
+    said.push(await mocks.tools!.proposeTitle!(['Morning light', 'Morning light', 'The first cup'], 'From the opening shot.'));
+    await expect(mocks.tools!.proposeTitle!(['a', 'b', 'c', 'd'], '')).rejects.toThrow('one to three');
+  };
+  expect(await state.handlers.get(CHANNELS.sendMessage)!({} as never, 'Make it warm', [], [], 1)).toEqual({ ok: true });
+  expect(said[1]).toContain('"Morning light", "The first cup" on a card');
+  // A message says nothing of the title while the person did nothing about it: the agent reads it in film.md.
+  expect(JSON.stringify(mocks.sent[0])).not.toContain('film-title');
+  const events = window.webContents.send.mock.calls.filter(([channel, event]) => channel === EVENTS.agent && String((event as AgentEvent).type).startsWith('title-')).map(([, event]) => event as AgentEvent);
+  const [first, replaced, second] = events as [Extract<AgentEvent, { type: 'title-proposal' }>, AgentEvent, Extract<AgentEvent, { type: 'title-proposal' }>];
+  expect(replaced).toEqual({ type: 'title-answered', id: first.id, answer: 'replaced' });
+  expect(second).toMatchObject({ type: 'title-proposal', titles: ['Morning light', 'The first cup'], why: 'From the opening shot.' });
+
+  // Answered after the turn: film.md takes the title, the card is answered in the saved conversation.
+  await state.handlers.get(CHANNELS.answerTitle)!({} as never, second.id, { use: 'The first cup' });
+  expect(await readFile(join(project, 'film.md'), 'utf8')).toBe('# The first cup\n\n- For: the shop\n');
+  const kept = JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8'));
+  expect(kept.items.find((item: { id?: string }) => item.id === second.id)).toMatchObject({ kind: 'title-proposal', answer: { used: 'The first cup' } });
+  await expect(state.handlers.get(CHANNELS.answerTitle)!({} as never, second.id, 'keep')).rejects.toThrow('answered already');
+  await expect(state.handlers.get(CHANNELS.answerTitle)!({} as never, first.id, 'keep')).rejects.toThrow('answered already');
+
+  // The next message tells the agent the title and what the person chose, once.
+  expect(await state.handlers.get(CHANNELS.sendMessage)!({} as never, 'Next', [], [], 1)).toEqual({ ok: true });
+  const told = JSON.stringify(mocks.sent[1]);
+  expect(told).toContain('film.md\'s first heading: \\"The first cup\\"');
+  expect(told).toContain('The person used the title \\"The first cup\\" you proposed.');
+  expect(await state.handlers.get(CHANNELS.sendMessage)!({} as never, 'Again', [], [], 1)).toEqual({ ok: true });
+  expect(JSON.stringify(mocks.sent[2])).not.toContain('The person used');
+  await rm(join(project, 'film.md'));
 });

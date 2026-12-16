@@ -304,8 +304,10 @@ English error the Studio has no translation for is summarized, with its exact te
 The Chinese keeps one word for each thing: a project (a folder) is 项目, a film (`film.tsx`) is 视频, the workspace is
 工作空间, a playbook is 制作手册, a motion is 动效, and an agent stays Agent.
 
-The project's menu is about this project alone, each row led by its icon: Rename… (the folder, refused while a task
-runs; the editor comes back on the renamed folder where it was), Duplicate as a new project (a copy beside it without
+The project's menu is about this project alone, each row led by its icon, under the film's title (its folder's name,
+muted, while it has none): Rename… (the film's title, `film.md`'s first heading, also by a double-click on the title;
+emptied, the film is untitled), Rename folder… (refused while a task runs; the editor comes back on the renamed folder
+where it was), Duplicate as a new project (a copy beside it without
 the Studio's state, which opens), Versions… (the turns' checkpoints, in the project tools), and Open in its own window (also Ctrl/Cmd+Shift+N), which moves its existing view
 into a dedicated window, or Move back to the main window when it is in one. Below a rule, Show in folder over the folder's path, written out and wrapping. Home and
 the other projects are reached from the Home icon beside the title. Closing a dedicated window only detaches the view; reopening restores the same conversation, draft and

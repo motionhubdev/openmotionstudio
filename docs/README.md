@@ -6,6 +6,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 
 - [Positioning](prd/positioning.md) — what the Studio is, for whom, instead of what, and its non-goals.
 - [Playbooks](prd/playbooks.md) — plan: how a creator makes the same kind of film again and again, the first film becoming a playbook and every film after it.
+- [Film titles](prd/film-titles.md) — a film's title as `film.md`'s first heading, apart from its folder; how each new film's folder and title are named; the person naming it, and every agent proposing candidates on a card.
 - [Your own voice](prd/your-own-voice.md) — a narration recorded and cleaned in the Studio, a recording or clips imported, a voice cloned by the person at MiniMax or ElevenLabs filling what was not recorded, My voice, the Voice view for a film in the person's voice, and AI speech labelled in the export's metadata.
 
 ## Technical

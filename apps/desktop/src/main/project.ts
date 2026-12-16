@@ -3,12 +3,12 @@
 // project library in the app's userData. See docs/tech/architecture.md
 // ("Components").
 
-import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { randomUUID, randomInt } from 'node:crypto';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { LibraryProject, Project, ProjectOrigin } from '../shared/api';
-import { hasFilm } from './film/film';
+import { FILM_MD, hasFilm } from './film/film';
 
 export const STATE_DIR = '.oms';
 /** The agents' working files, in STATE_DIR: the one folder of the Studio's state an agent may write. */
@@ -108,6 +108,106 @@ export function folderName(name: unknown): string {
   if (!trimmed || trimmed === '.' || trimmed === '..' || /[/\\:*?"<>|\x00-\x1f]/.test(trimmed) || /[. ]$/.test(trimmed) || RESERVED.test(trimmed))
     throw new Error('A project name must be a single folder name.');
   return trimmed;
+}
+
+/** The most characters a film's title holds. */
+export const TITLE_MOST = 80;
+/** How much of film.md the Studio reads for its title: the title is its first line. */
+const TITLE_READ = 16 * 1024;
+/** A title line: `# ` and its text, any closing #s of an ATX heading aside. */
+const TITLE_LINE = /^#[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
+
+/**
+ * The film's title in film.md's text (docs/prd/film-titles.md): its first line that is not blank, when that line is a
+ * `# ` heading; its text trimmed and cut to TITLE_MOST characters. None when the file opens otherwise.
+ */
+export function titleIn(text: string): string | undefined {
+  for (const line of text.replace(/^﻿/, '').split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const title = TITLE_LINE.exec(line)?.[1]?.replace(/[\x00-\x1f\x7f]/g, '').trim();
+    return title ? [...title].slice(0, TITLE_MOST).join('').trim() : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * film.md's text with its title made `title`, the rest kept as it was: the first line replaced where it is the title's,
+ * else a `# ` line put on top; with none, the title's line taken out with the blank line after it.
+ */
+export function withTitle(text: string, title: string | undefined): string {
+  const bom = text.startsWith('﻿') ? '﻿' : '';
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.slice(bom.length).split(/\r?\n/);
+  const first = lines.findIndex((line) => line.trim() !== '');
+  const titled = first >= 0 && TITLE_LINE.test(lines[first]!);
+  if (title === undefined) {
+    if (!titled) return text;
+    lines.splice(first, first + 1 < lines.length && !lines[first + 1]!.trim() && first + 2 < lines.length ? 2 : 1);
+  } else if (titled) lines[first] = `# ${title}`;
+  else if (first < 0) return `${bom}# ${title}${eol}`;
+  else lines.unshift(`# ${title}`, '');
+  return bom + lines.join(eol);
+}
+
+/**
+ * A title as the person typed it, trimmed, or an error: one line of at most TITLE_MOST characters. An empty one is none,
+ * which leaves the film untitled.
+ */
+export function checkTitle(value: unknown): string | undefined {
+  if (typeof value !== 'string') throw new Error('A title is text.');
+  const title = value.trim();
+  if (!title) return undefined;
+  if (/[\x00-\x1f\x7f]/.test(title)) throw new Error('A title is one line.');
+  if ([...title].length > TITLE_MOST) throw new Error(`A title is at most ${TITLE_MOST} characters.`);
+  return title;
+}
+
+/**
+ * The titles an agent proposed (`propose_title`), checked as the person's are, without repeats or the film's title as
+ * it is (`current`), or an error that says what to send instead.
+ */
+export function proposedTitles(raw: unknown, current: string | undefined): string[] {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 3) throw new Error('Propose one to three titles, as a list.');
+  const titles: string[] = [];
+  for (const one of raw) {
+    const title = checkTitle(one);
+    if (title === undefined) throw new Error('A proposed title is empty.');
+    if (!titles.includes(title)) titles.push(title);
+  }
+  const fresh = titles.filter((title) => title !== current);
+  if (!fresh.length) throw new Error(`The film is titled "${current}" already.`);
+  return fresh;
+}
+
+/** The title of the film in `dir`, from its film.md; none without one, or when film.md is not a plain file. */
+export async function readTitle(dir: string): Promise<string | undefined> {
+  const file = join(dir, FILM_MD);
+  try {
+    if (!(await lstat(file)).isFile()) return undefined;
+    const handle = await open(file, 'r');
+    try {
+      const { bytesRead, buffer } = await handle.read(Buffer.alloc(TITLE_READ), 0, TITLE_READ, 0);
+      return titleIn(buffer.subarray(0, bytesRead).toString('utf8'));
+    } finally {
+      await handle.close();
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
+/** A project with its film's title, read from film.md; one that cannot be read is no title. */
+export async function titled(project: Project): Promise<Project> {
+  const { title: _, ...rest } = project;
+  const title = await readTitle(project.path).catch(() => undefined);
+  return title ? { ...rest, title } : rest;
+}
+
+/** A file name for what is made of the project (its export, its film file): its title as a file name can hold it, else its folder's name. */
+export function fileNameOf(project: Project): string {
+  const name = project.title?.replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '');
+  return name && !RESERVED.test(name) ? name : project.name;
 }
 
 /**
@@ -327,7 +427,8 @@ export async function projectLibrary(file: string): Promise<LibraryProject[]> {
         () => undefined,
       );
       const origin = await projectPlaybook(path);
-      return { ...project, lastOpened, modified, missing: false, cover, ...(origin ? { origin } : {}) };
+      const title = await readTitle(path).catch(() => undefined);
+      return { ...project, ...(title ? { title } : {}), lastOpened, modified, missing: false, cover, ...(origin ? { origin } : {}) };
     }),
   );
 }

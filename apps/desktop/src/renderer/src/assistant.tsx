@@ -55,7 +55,7 @@ import { type Pickable, ReferencePicker, matchPicks, mentionAt, pickables, usePr
 import { useAgentModels } from './settings';
 import { ServiceMark } from './provider-logo';
 import { ModelList, useServiceModels } from './model-service';
-import { Marker, PlanCard } from './plan';
+import { Marker, PlanCard, TitleCard, TitleMarker } from './plan';
 import { DraftCard } from './playbook-draft';
 
 /** How much of the agent's thinking the progress row holds: its newest characters, the rest let go. */
@@ -68,7 +68,7 @@ function apply(items: Row[], event: AgentEvent, before: FilmInfo | null): Row[] 
       ...applyEvent(items as ChatItem[], event),
       { kind: 'turn', before, checkpoint: event.checkpoint, files: event.files, outcome: outcomeOf(event.notice), usage: event.usage },
     ];
-  if (event.type === 'tool-result' || event.type === 'approval-done')
+  if (event.type === 'tool-result' || event.type === 'approval-done' || event.type === 'title-answered')
     return items.map((item) => (item.kind === 'turn' ? item : applyEvent([item], event)[0]!));
   // A later plan replaces the turn's earlier one where it stands.
   if (event.type === 'plan') return applyEvent(items as ChatItem[], event);
@@ -743,6 +743,10 @@ interface Props {
   draft: string;
   /** Hears the composer's words as they change, to give them back when the assistant is drawn again. */
   onDraft(text: string): void;
+  /** The film's title now (film.md's first heading), so a divider that changed it offers Change back while it holds. */
+  title?: string;
+  /** The project folder's name, which a title card shows as the film's name while it has no title. */
+  folder: string;
   onRemoveMark(index: number): void;
   onNoteMark(index: number, note: string): void;
   /** The mark whose row is in hand, or null. */
@@ -826,6 +830,8 @@ export function Assistant({
   onBriefTaken,
   draft: kept,
   onDraft,
+  title,
+  folder,
 }: Props) {
   const { t: tr, system } = usePreferences();
   const [items, setItems] = useState<Row[]>([]);
@@ -1423,6 +1429,10 @@ export function Assistant({
           const { item, index: i } = block;
           if (item.kind === 'plan') return i < turnFrom ? <PlanCard key={i} plan={item.plan} /> : null;
           if (item.kind === 'marker') return <Marker key={i} item={item} />;
+          if (item.kind === 'title-proposal')
+            return <TitleCard key={i} item={item} current={title} folder={folder} onError={(e) => setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }])} />;
+          if (item.kind === 'title')
+            return <TitleMarker key={i} item={item} current={title} onError={(e) => setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }])} />;
           if (item.kind === 'playbook-draft') return <DraftCard key={i} item={item} />;
           if (item.kind === 'turn') {
             // What this turn changed: the film when its message went against the film when the next one went, or now.

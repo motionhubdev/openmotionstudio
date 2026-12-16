@@ -11,7 +11,12 @@ export interface Project {
   display: string;
   /** Whether it holds a film (film.tsx); a folder that does not is offered one. */
   film: boolean;
+  /** The film's title, film.md's first heading (docs/prd/film-titles.md); none while the film has none. */
+  title?: string;
 }
+
+/** What the Studio calls a project: its film's title, else its folder's name. */
+export const projectTitle = (project: Project): string => project.title ?? project.name;
 
 /** The film's bundle, rebuilt whenever a file it imports changes. */
 export interface BuildResult {
@@ -702,7 +707,17 @@ export type ChatItem =
   /** A playbook the agent drafted from the film, for the person to read, change and save; `saved`, the name it got. */
   | { kind: 'playbook-draft'; view: PlaybookDraftView; saved?: string }
   /** A divider in the conversation, with what the person was told. */
-  | { kind: 'marker'; marker: MarkerKind; text: string };
+  | { kind: 'marker'; marker: MarkerKind; text: string }
+  /** The film's title changed while an agent worked (film.md's first heading): to `title`, from `was`; none is untitled. */
+  | { kind: 'title'; title?: string; was?: string }
+  /** Titles an agent proposed (`propose_title`), the recommended first, on a card; `answer`, once the person chose. */
+  | { kind: 'title-proposal'; id: string; titles: string[]; why?: string; answer?: TitleAnswer };
+
+/**
+ * What the person did with a title card: used a title (one proposed, or their own edit of it) in place of `was`, the
+ * title before (none for an untitled film), kept the film's title, or left it open until a later proposal replaced it.
+ */
+export type TitleAnswer = { used: string; was?: string } | 'kept' | 'replaced';
 
 /** One step of an agent's plan, and where it stands. */
 export interface PlanStep {
@@ -749,6 +764,9 @@ export type AgentEvent =
   | { type: 'context'; used: number; window?: number }
   /** A divider in the conversation, with what the person is told about it. */
   | { type: 'marker'; marker: MarkerKind; text: string }
+  | { type: 'title'; title?: string; was?: string }
+  | { type: 'title-proposal'; id: string; titles: string[]; why?: string }
+  | { type: 'title-answered'; id: string; answer: TitleAnswer }
   /**
    * `checkpoint` is the History entry of the files the turn wrote, if it wrote any, and `files` how many it changed;
    * `usage`, what the turn took; `unsaved`, what the Studio could not keep for the turn, which leaves its outcome alone.
@@ -829,6 +847,12 @@ export function applyEvent(items: ChatItem[], event: AgentEvent): ChatItem[] {
     }
     case 'marker':
       return [...items, { kind: 'marker', marker: event.marker, text: event.text }];
+    case 'title-proposal':
+      return [...items, { kind: 'title-proposal', id: event.id, titles: event.titles, ...(event.why ? { why: event.why } : {}) }];
+    case 'title-answered':
+      return items.map((item) => (item.kind === 'title-proposal' && item.id === event.id ? { ...item, answer: event.answer } : item));
+    case 'title':
+      return [...items, { kind: 'title', ...(event.title !== undefined ? { title: event.title } : {}), ...(event.was !== undefined ? { was: event.was } : {}) }];
     case 'playbook-draft':
       return [...items, { kind: 'playbook-draft', view: event.view }];
     case 'playbook-draft-saved':
@@ -1316,6 +1340,15 @@ export interface StudioApi {
   /** Opens this project's dedicated editor window. */
   newWindow(): Promise<void>;
   currentProject(): Promise<Project | null>;
+  /** Makes the open film's title `title` in its film.md, or leaves it untitled for an empty one; the project as it now is. */
+  setTitle(title: string): Promise<Project>;
+  /**
+   * Answers an agent's title card: use a title (one it proposed, or the person's edit of it), or keep the film's title.
+   * The agent is told with the person's next message.
+   */
+  answerTitle(id: string, answer: { use: string } | 'keep'): Promise<void>;
+  /** The open project changed what the Studio shows of it (its title). */
+  onProject(listener: (project: Project) => void): () => void;
   tasks(): Promise<ProjectTask[]>;
   onSettingsChanged(listener: (external: boolean) => void): () => void;
   onTasks(listener: (tasks: ProjectTask[]) => void): () => void;
@@ -1685,6 +1718,8 @@ export const CHANNELS = {
   workspace: 'workspace:get',
   chooseWorkspace: 'workspace:choose',
   currentProject: 'project:current',
+  setTitle: 'project:set-title',
+  answerTitle: 'agent:answer-title',
   tasks: 'tasks:list',
   openTask: 'tasks:open',
   newWindow: 'app:new-window',
@@ -1826,6 +1861,7 @@ export const EVENTS = {
   update: 'updates:changed',
   viewVisibility: 'view:visibility',
   tasks: 'tasks:changed',
+  project: 'project:changed',
   build: 'film:built',
   exportProgress: 'film:export-progress',
   voiceProgress: 'film:voice-progress',

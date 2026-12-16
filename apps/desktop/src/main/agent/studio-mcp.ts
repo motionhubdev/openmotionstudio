@@ -114,12 +114,12 @@ const stillRunning = (job: string, label: string): CallToolResult => ({
 export const KEEPALIVE_MS = 15_000;
 
 /** The tools an outside agent gets from the Studio: what only the Studio can do; files it reads and writes itself. */
-export const STUDIO_TOOLS = ['check', 'verify_film', 'still', 'study_reference', 'search_motions', 'use_motion', 'use_font', 'search_media', 'use_media', 'ask_person', 'suggest_next', 'list_voices', 'voice_lines', 'read_playbook', 'start_from_film', 'add_rule', 'propose_change', 'add_lesson', 'checklist', 'draft_playbook', 'save_media', 'get_repository'];
+export const STUDIO_TOOLS = ['check', 'verify_film', 'still', 'study_reference', 'search_motions', 'use_motion', 'use_font', 'search_media', 'use_media', 'ask_person', 'suggest_next', 'list_voices', 'voice_lines', 'read_playbook', 'start_from_film', 'add_rule', 'propose_change', 'add_lesson', 'checklist', 'draft_playbook', 'save_media', 'get_repository', 'propose_title'];
 /**
  * STUDIO_TOOLS a check that the Studio's server is connected does not wait for: those only a film made from a playbook
- * uses, draft_playbook, save_media and get_repository, which came later than the sessions recorded with the rest.
+ * uses, draft_playbook, save_media, get_repository and propose_title, which came later than the sessions recorded with the rest.
  */
-export const PROJECT_TOOLS = ['read_playbook', 'start_from_film', 'add_rule', 'propose_change', 'add_lesson', 'checklist', 'draft_playbook', 'save_media', 'get_repository'];
+export const PROJECT_TOOLS = ['read_playbook', 'start_from_film', 'add_rule', 'propose_change', 'add_lesson', 'checklist', 'draft_playbook', 'save_media', 'get_repository', 'propose_title'];
 
 /** The largest request the server reads. */
 const MAX_BODY = 1024 * 1024;

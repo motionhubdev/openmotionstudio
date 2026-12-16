@@ -191,6 +191,8 @@ export interface ExportOptions {
   loudness?: number | null;
   /** Frames a segment, SEGMENT_FRAMES unless a test asks for fewer. */
   segmentFrames?: number;
+  /** The film's title (film.md's first heading), its MP4's `title` tag; none for an untitled film. */
+  title?: string;
 }
 
 /** What a segment's pixels depend on: the build's files, the film's size, rate and length, and the encoder. */
@@ -266,7 +268,7 @@ export async function exportFrames(
   signal: AbortSignal,
   open: (version: number) => Promise<PhotoStage>,
   ffmpeg: string,
-  { output = buildDir(dir), stages = 1, resume, loudness = null, segmentFrames = SEGMENT_FRAMES }: ExportOptions = {},
+  { output = buildDir(dir), stages = 1, resume, loudness = null, segmentFrames = SEGMENT_FRAMES, title }: ExportOptions = {},
 ): Promise<void> {
   const stage = await open(version);
   const others: PhotoStage[] = [];
@@ -336,6 +338,7 @@ export async function exportFrames(
       // The picture's own metadata (a source's label among it) is not carried over: the label is written once, here.
       '-map_metadata',
       '-1',
+      ...(title ? ['-metadata', `title=${title}`] : []),
       ...label,
       '-movflags',
       label.length ? '+faststart+use_metadata_tags' : '+faststart',

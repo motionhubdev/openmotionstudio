@@ -11,6 +11,30 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 - **Upgrade:** Nothing. A film that plays many clips at once can still fail to export on such a machine; it now says why.
 - **Refs:** `apps/desktop/src/main/film/chrome.ts`, `apps/desktop/src/main/film/serve.ts`
 
+## 2026-12-16 — The title goes into the MP4, and a built-in playbook's film is dated
+
+- **What:** An exported MP4 carries the film's title as its `title` tag. A playbook's earlier films are listed by their titles, and a playbook an agent drafts from a film is named for its title unless the agent names it. A film made from a built-in playbook is now in a folder named for the playbook and the day (`Kinetic type 2026-12-16`), as an episode of one of My playbooks already was, rather than `Kinetic type 2`.
+- **Why:** The title is the film's name wherever the Studio names it; a dated folder tells two films from one playbook apart where the title does not yet.
+- **Breaking:** None: folders already made keep their names.
+- **Upgrade:** Nothing.
+- **Refs:** [Film titles](docs/prd/film-titles.md), `apps/desktop/src/main/film/capture.ts`, `apps/desktop/src/main/playbooks.ts`
+
+## 2026-12-16 — Every agent proposes the film's title on a card
+
+- **What:** The built-in agent, Claude Code, Codex and ACP agents have `propose_title`: one to three titles on a card in the conversation, to use as they are or edited, or to decline with Not now; the card waits without stopping the agent, and a title used from it can be changed back there. Each message tells the agent the film's title and what the person did about it. The film skill now has agents write the title themselves only when the person gives its words or asks them to choose.
+- **Why:** A film's name settles while it is made, and the agent often has the right one before the person thinks of it; the name is still the person's to choose.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [Film titles](docs/prd/film-titles.md), `apps/desktop/src/main/agent/tools.ts`, `apps/desktop/src/main/workspace.ts`, `apps/desktop/src/renderer/src/plan.tsx`, `plugins/skill/film/SKILL.md`
+
+## 2026-12-16 — A film has a title of its own, apart from its folder
+
+- **What:** The Studio shows each film by its title, the first `# ` heading of its `film.md`, on Home, in the window and in the project's menu, and names the export and the film file after it; a film without one goes by its folder's name. Rename… in the project's menu now changes the title (written into `film.md` and kept in History), and Rename folder… renames the folder as Rename… did. When an agent's turn changes the title, the conversation says so with Change back.
+- **Why:** A film's name settles in the conversation, while its folder is named once from the first brief; renaming a folder moves every path the agent and the preview hold.
+- **Breaking:** Rename… no longer renames the folder: use Rename folder…. A film whose agent wrote a `film.md` already shows the title it wrote there.
+- **Upgrade:** Nothing. To keep showing a film by its folder's name, empty its title with Rename….
+- **Refs:** [Film titles](docs/prd/film-titles.md), `apps/desktop/src/main/project.ts`, `apps/desktop/src/main/workspace.ts`, `apps/desktop/src/renderer/src/project-view.tsx`
+
 ## 2026-12-16 — A window reloaded mid-task takes up the export or the agent's turn still running
 
 - **What:** The Studio tells the window when an export ends, however it ended, and the progress button goes then. A conversation opened while the agent's turn still runs shows it running, with its open approval cards still to answer and Stop at hand.

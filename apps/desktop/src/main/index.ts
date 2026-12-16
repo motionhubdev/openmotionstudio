@@ -7,7 +7,7 @@ import { BaseWindow, BrowserWindow, Menu, Tray, app, dialog, ipcMain, nativeImag
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, realpath, open as openFile, rm } from 'node:fs/promises';
 import { basename, isAbsolute, join } from 'node:path';
-import { CHANNELS, EVENTS, MAX_BRIEF, referenceVideo, type AgentKind, type ChatItem, type Project, type ProjectTask, type Reference } from '../shared/api';
+import { CHANNELS, EVENTS, MAX_BRIEF, referenceVideo, type AgentKind, type ChatItem, type Project, type ProjectTask, projectTitle, type Reference } from '../shared/api';
 import { keepFilmsInPlace, registerPreviewScheme, SCHEME, servePreview } from './film/preview';
 import { allowSoftwareWebGL } from './film/stage';
 import { startFilm } from './film/film';
@@ -73,10 +73,13 @@ const libraryFile = () => join(app.getPath('userData'), 'projects.json');
 const icon = () => join(app.getAppPath(), 'resources', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 const workspaceSettings = () => providers().workspace(join(app.getPath('documents'), 'OpenMotionStudio'));
 
+/** An editor's project as its workspace has it now, with its film's title, else as it was opened. */
+const shown = (entry: Editor): Project => entry.workspace.project() ?? entry.project;
+
 function taskList(): ProjectTask[] {
   return [...editors.values()].map((entry) => ({
     ...(entry.workspace.task() ?? {
-      project: entry.project, kind: 'work' as const, status: 'idle' as const,
+      project: shown(entry), kind: 'work' as const, status: 'idle' as const,
       title: 'Ready to create', activity: 'Ready', startedAt: entry.openedAt, updatedAt: entry.openedAt,
     }),
     background: !entry.host || !entry.host.isVisible(),
@@ -112,7 +115,7 @@ async function showTasksInTray(tasks: ProjectTask[]): Promise<void> {
     : 'OpenMotionStudio');
   tray.setContextMenu(Menu.buildFromTemplate([
     ...waiting.map((task) => ({
-      label: tr('{0} needs you', { 0: task.project.name }),
+      label: tr('{0} needs you', { 0: projectTitle(task.project) }),
       click: () => void openKnown(task.project.path, false).catch((error) => logFailure('tray.open', error)),
     })),
     ...(waiting.length ? [{ type: 'separator' as const }] : []),
@@ -219,7 +222,7 @@ function openInMain(entry: Editor): void {
   activeEditor = entry;
   mainWindow.contentView.addChildView(entry.view);
   entry.view.setVisible(true); fit(entry); entry.workspace.moved();
-  mainWindow.setTitle(`${entry.project.name} — OpenMotionStudio`);
+  mainWindow.setTitle(`${projectTitle(shown(entry))} — OpenMotionStudio`);
   showMain(); entry.view.webContents.focus(); changed();
 }
 
@@ -230,7 +233,7 @@ function openSeparate(entry: Editor): void {
   }
   detach(entry);
   const window = new BaseWindow({ width: 1440, height: 900, minWidth: 960, minHeight: 600,
-    title: `${entry.project.name} — OpenMotionStudio`, icon: icon(), show: false });
+    title: `${projectTitle(shown(entry))} — OpenMotionStudio`, icon: icon(), show: false });
   entry.window = window; entry.host = window;
   window.contentView.addChildView(entry.view);
   entry.view.setVisible(true); fit(entry); entry.workspace.moved();
@@ -685,7 +688,7 @@ if (!primary) {
       const views: WebContents[] = [];
       try {
         const busy = [...editors.values()].find(entry => entry.workspace.busy());
-        if (busy) return busy.project.name;
+        if (busy) return projectTitle(shown(busy));
         if (pendingActions || homeWorkspace.busy()) {
           log('updates.restart-deferred', { reason: 'work', pendingActions });
           return 'OpenMotionStudio';
@@ -701,7 +704,7 @@ if (!primary) {
           }
         }
         const running = [...editors.values()].find(entry => entry.workspace.busy());
-        if (running) return running.project.name;
+        if (running) return projectTitle(shown(running));
         if (homeWorkspace.busy()) return 'OpenMotionStudio';
         const restart = await updates.prepareInstall();
         await shutdown(restart);

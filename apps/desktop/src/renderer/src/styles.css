@@ -519,6 +519,8 @@ button.status:hover {
   cursor: pointer;
 }
 .project-switcher-button:hover { background: var(--s2); }
+/* A film without a title goes by its folder's name, muted. */
+.project-switcher-button .untitled { color: var(--muted); }
 .project-menu { left: 0; right: auto; width: 340px; max-height: 70vh; overflow-y: auto; }
 
 /* The title being renamed, in place, as wide as the title was. */
@@ -4300,6 +4302,17 @@ kbd {
   flex: 0 1 auto;
   overflow-wrap: anywhere;
 }
+/* The film's title changed while an agent worked, and the way back, on the divider. */
+.marker.title button {
+  margin-left: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
 
 /* How full the model's context window is, in the assistant's head. */
 .context-meter {
@@ -5944,6 +5957,41 @@ kbd {
 }
 .approval-card.denied.folded > svg:first-child {
   color: var(--bad);
+}
+/* An agent's titles for the film: the candidates to pick from, in the type of a title, and the one being edited. */
+.title-card.folded { cursor: default; }
+.title-card.folded:hover { background: transparent; }
+.title-card.folded .approval-title { flex: none; }
+.title-card.folded small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title-card.denied.folded > svg:first-child { color: var(--muted); }
+.title-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.title-choices label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: var(--r-control);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text2);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.title-choices label.picked { color: var(--text); background: var(--s2); }
+.title-choices input { margin: 0; accent-color: var(--text); }
+.title-card .title-edit {
+  padding: 5px 8px;
+  border: 1px solid var(--text);
+  border-radius: var(--r-control);
+  background: var(--sheet);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
 }
 /* A rule a card wrote into a playbook, offered back beside it (ADR 0054). */
 .approval-folded {
