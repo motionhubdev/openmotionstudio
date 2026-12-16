@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-15 — The time and a copy under each of your messages, and screenshots pasted into the message box
+
+- **What:** Under each message the person sends, the conversation shows when it was sent and a copy icon. Ctrl+V in the message box takes files copied from the computer, and a screenshot on the clipboard, into the next message, as Import files does; a screenshot is kept in the project as `media/pasted-<date>-<time>.png`.
+- **Why:** A message's time and its words to reuse were out of reach, and a screenshot had to be saved to a file before it could be sent.
+- **Breaking:** None: a message an earlier release kept shows no time.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/assistant.tsx`, `apps/desktop/src/main/assets.ts`, [The assistant panel](docs/tech/assistant-panel.md)
+
 ## 2026-12-15 — Every agent's “for this session” means the same, and says what it allows
 
 - **What:** Every card that asks leave for an agent, the built-in one, Claude Code, Codex or an ACP agent, offers Allow once, what it allows for this session under its arrow, and Deny: all commands, changes outside the project, one tool, downloads from one site, one site in the browser, or cloning repositories. The Studio keeps the answer and asks no more until the project closes or its agent changes or is reset; the agent is told only yes or no. Downloads and clones, asked each time before, can now be allowed for the session.

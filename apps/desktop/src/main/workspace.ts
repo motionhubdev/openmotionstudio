@@ -1,7 +1,7 @@
 // A project-owned session: its editor view, agent, previews and tasks survive moving between native windows.
 
 import { studioLanguage, studioTranslator } from './providers';
-import { BrowserWindow, Notification, app, dialog, nativeImage, powerSaveBlocker, shell, type BaseWindow, type IpcMainInvokeEvent, type OpenDialogOptions, type WebContents } from 'electron';
+import { BrowserWindow, Notification, app, clipboard, dialog, nativeImage, powerSaveBlocker, shell, type BaseWindow, type IpcMainInvokeEvent, type OpenDialogOptions, type WebContents } from 'electron';
 import { copyFile, cp, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
@@ -68,7 +68,7 @@ import { type VoiceSetup, cloneId, cloneVoice, forgetClone, speak, voicesOf } fr
 import { checkCloneInput, cloneHeld, importSample, readSamples, recordSample, removeSample, removeSamples, sampleAudio, sampleFile, sampleForClone } from './my-voice';
 import { agentPlugin, agentPlugins, mcpPlugin, pluginMark, transcribers, voicePlugin, voicePlugins } from './plugins/registry';
 import { pluginInstalls } from './plugins/installs';
-import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
+import { ASSET_EXTENSIONS, importAssets, importPastedImage, projectAssets, renameAsset, trashAsset } from './assets';
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { confirmReminder } from './film/reminders';
@@ -164,7 +164,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   let needsInput = false;
   const taskChannels = new Set<string>([
     CHANNELS.sendMessage, CHANNELS.exportFilm, CHANNELS.exportRemotion, CHANNELS.voiceFilm, CHANNELS.fillLines,
-    CHANNELS.importAssets, CHANNELS.importDroppedAssets, CHANNELS.addReferences, CHANNELS.addDroppedReferences, CHANNELS.useMotion, CHANNELS.undoTurn, CHANNELS.restoreCheckpoint,
+    CHANNELS.importAssets, CHANNELS.importDroppedAssets, CHANNELS.pasteImage, CHANNELS.addReferences, CHANNELS.addDroppedReferences, CHANNELS.useMotion, CHANNELS.undoTurn, CHANNELS.restoreCheckpoint,
   ]);
   const handle = (channel: string, listener: Handler) => handlers.set(channel, (event, ...args) => {
     const tracked = taskChannels.has(channel) && !working && !exporting && tasks.size === 0 && open;
@@ -1628,6 +1628,16 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     });
 
 
+    handle(CHANNELS.pasteImage, async () => {
+      const state = requireOpen();
+      if (working || exporting) throw new Error('Finish the current task before importing files.');
+      // The system clipboard as the main process reads it: a picture is offered as a PNG on every platform.
+      const item = (await clipboard.read()).find((entry) => entry.types.includes('image/png'));
+      if (!item) throw new Error('The clipboard holds no picture to paste.');
+      const picture = await item.getType('image/png');
+      return importPastedImage(state.project.path, Buffer.from(await (picture as Blob).arrayBuffer()));
+    });
+
     handle(CHANNELS.startFilm, async () => {
       const { project } = requireOpen();
       await startFilm(project.path);
@@ -2404,7 +2414,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const agent = await agentOf(state);
       if (!working || !state.session?.caps.steer || !state.session.steer([{ type: 'text', text: text.trim() }])) return false;
       // Taken into the turn that runs: the turn's plan, its work and its Undo stay the turn's.
-      agent.items = [...agent.items, { kind: 'user', text: text.trim(), marks: [], steered: true }];
+      agent.items = [...agent.items, { kind: 'user', text: text.trim(), at: Date.now(), marks: [], steered: true }];
       return true;
     });
     handle(CHANNELS.sendMessage, async (_event, text: unknown, rawMarks: unknown, rawRefs: unknown, version: unknown) => {
@@ -2499,7 +2509,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // What changed in the playbook since the agent's session read it: its chapters whole, so a rule holds now.
         const changed = await playbookTurnChanges(state);
         if (changed) content.push({ type: 'text', text: changed });
-        const said: ChatItem = { kind: 'user', text: text.trim(), marks: sentMarks(marks, content), ...(refs.length ? { refs, version: sentVersion } : {}) };
+        const said: ChatItem = { kind: 'user', text: text.trim(), at: Date.now(), marks: sentMarks(marks, content), ...(refs.length ? { refs, version: sentVersion } : {}) };
         if (!provider) return await outsideTurn(state, agent, history, { content, said }, controller.signal);
         const messages = await conversation(state);
         const native = messages.length;

@@ -2,7 +2,7 @@ import { mkdtemp, readFile, mkdir, writeFile, rm, symlink } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { importAssets, projectAssets, renameAsset, trashAsset } from '../assets';
+import { importAssets, importPastedImage, projectAssets, renameAsset, trashAsset } from '../assets';
 vi.mock('electron', () => ({}));
 let root: string;
 beforeEach(async () => {
@@ -23,6 +23,17 @@ it('copies assets without overwriting existing names or changing originals', asy
   expect(assets.map((a) => a.path)).toEqual(['media/logo-2.svg', 'media/logo.svg']);
   expect(await readFile(join(dir, 'media/logo.svg'), 'utf8')).toBe('one');
   expect(await readFile(source, 'utf8')).toBe('two');
+});
+it('keeps a pasted picture in media/ by the time it was pasted, beside one of the same name, never over it', async () => {
+  const dir = join(root, 'project');
+  const at = new Date(2026, 11, 15, 9, 5, 7);
+  await importPastedImage(dir, Buffer.from('one'), at);
+  const assets = await importPastedImage(dir, Buffer.from('two'), at);
+  expect(assets.map((a) => [a.path, a.kind])).toEqual([
+    ['media/pasted-20261215-090507-2.png', 'image'],
+    ['media/pasted-20261215-090507.png', 'image'],
+  ]);
+  expect(await readFile(join(dir, 'media/pasted-20261215-090507.png'), 'utf8')).toBe('one');
 });
 it('does not follow a symlink out of the project', async () => {
   const dir = join(root, 'project');

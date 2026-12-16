@@ -677,8 +677,11 @@ export interface Notice {
 
 /** One entry of the conversation, as the assistant panel shows it. */
 export type ChatItem =
-  /** The person's message; `steered`, sent while a turn ran and taken into it, so it starts no turn of its own. */
-  | { kind: 'user'; text: string; marks: SentMark[]; refs?: Reference[]; version?: number; steered?: true }
+  /**
+   * The person's message; `steered`, sent while a turn ran and taken into it, so it starts no turn of its own; `at`,
+   * when it was sent (milliseconds since 1970), absent from one an earlier release kept.
+   */
+  | { kind: 'user'; text: string; marks: SentMark[]; refs?: Reference[]; version?: number; steered?: true; at?: number }
   | { kind: 'assistant'; text: string }
   | {
       kind: 'tool';
@@ -1396,6 +1399,11 @@ export interface StudioApi {
    * the page made has none), so the renderer never names a path.
    */
   importDroppedAssets(files: File[]): Promise<Asset[]>;
+  /**
+   * Imports what the person pasted: files copied from their computer as importDroppedAssets does, or, where the pasted
+   * files have no path (a screenshot), the picture the system clipboard holds, read by the main process as a PNG.
+   */
+  pasteAssets(files: File[]): Promise<Asset[]>;
   /** The open project's reference videos (ADR 0027). */
   references(): Promise<ReferenceList>;
   /** Picks videos to study and takes them into the project's references; resolves with the list as it now is. */
@@ -1712,6 +1720,7 @@ export const CHANNELS = {
   openProjectFile: 'files:open',
   showProjectFile: 'files:show',
   importDroppedAssets: 'assets:import-dropped',
+  pasteImage: 'assets:paste-image',
   renameAsset: 'assets:rename',
   trashAsset: 'assets:trash',
   reviewFilm: 'film:review',

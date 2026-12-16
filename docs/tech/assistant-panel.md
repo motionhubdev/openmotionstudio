@@ -60,6 +60,8 @@ work block is red only when its last call failed, since a turn that fixed what f
 - **The outcome card**: done, failed or stopped; time and account (slice 1); files changed (the checkpoint's count); the
   check's last result (from the turn's `check` calls); the film's length before and after; the changes as chips that
   select and seek (as today). Actions: Go back to before this (today's Undo this turn) and Copy (the agent's words).
+- **The person's message** shows under it when it was sent (`at` on its item, absent from one an earlier release kept)
+  and a copy icon.
 - **Earlier turns** fold to a "Show N earlier turns" button beyond the last three, and come in above once the log is
   scrolled to its top, what was in view kept where it was, so scrolling goes on into them.
 - **While it works**: the agent's plan as a card when it reported one (folded into the turn when it ends), what it is

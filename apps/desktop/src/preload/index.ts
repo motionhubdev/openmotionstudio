@@ -71,6 +71,10 @@ const api: StudioApi = {
       CHANNELS.importDroppedAssets,
       [...files].map((file) => webUtils.getPathForFile(file)).filter(Boolean),
     ),
+  pasteAssets: (files) => {
+    const paths = [...files].map((file) => webUtils.getPathForFile(file)).filter(Boolean);
+    return paths.length ? ipcRenderer.invoke(CHANNELS.importDroppedAssets, paths) : ipcRenderer.invoke(CHANNELS.pasteImage);
+  },
   references: () => ipcRenderer.invoke(CHANNELS.references),
   addReferences: () => ipcRenderer.invoke(CHANNELS.addReferences),
   addDroppedReferences: (files) =>

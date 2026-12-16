@@ -320,7 +320,8 @@ window, a window hidden, minimised or closed; going to another application does 
   the turn runs and folds when it ends, unless the person opened or folded it. What the agent said after its last call is its answer, under the block. Stills sit under the work as one row of
   four small thumbnails; more than four show three and a count of the rest, which opens them all (and Fewer folds them
   again); clicking one seeks the stage to its moment and opens it large on a dimmed ground (Esc closes). The last three
-  turns are drawn whole; earlier ones wait behind a "Show N earlier turns" button and come in above when the log is scrolled to its top. A turn's end is its footer, unframed under a
+  turns are drawn whole, and under each of the person's messages, at its right in 11 px `--muted`, the time it was sent
+  (with its date on another day) and a copy icon; earlier ones wait behind a "Show N earlier turns" button and come in above when the log is scrolled to its top. A turn's end is its footer, unframed under a
   hairline: one line (a mark, a green tick for done, a `--bad` cross for failed, a muted square for stopped, the only
   colour; Done, Stopped or Failed; its tokens, the parts on hover; the files it changed; its last check's
   result; the film's new length) with Go back to before this (the last turn's) and Copy (its answer) as quiet buttons
@@ -361,7 +362,8 @@ window, a window hidden, minimised or closed; going to another application does 
   were writing; when a turn ends with the agent's
   `suggest_next`, the empty composer shows it as its placeholder in `--muted` with a Tab key at its right, and Tab or →
   takes it in to be read and sent (Escape sets it aside; it is kept nowhere and goes with the next turn); + and @ at its start (+ opens, upward, Import files…, From the assets and From
-  the motion library, each with a line saying what it does), and at its end its agent as a quiet chip and Send (or
+  the motion library, each with a line saying what it does; files or a screenshot pasted with Ctrl+V join the message as
+  Import files… does, a screenshot kept as `media/pasted-<date>-<time>.png`), and at its end its agent as a quiet chip and Send (or
   Stop): what the message goes to sits beside the button that sends it. The assistant's head is hide, then the context
   meter (a 36 px bar, muted, `--accent` from four fifths full, and the tokens used over the model's window in mono; the
   exact count on hover), shown only where the agent says its window, kept until the next turn reports one or the

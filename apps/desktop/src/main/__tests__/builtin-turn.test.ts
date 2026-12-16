@@ -371,7 +371,7 @@ describe('one visible conversation for every agent', () => {
     expect(seen[2]!.at(-1)!.content).toEqual([expect.objectContaining({ type: 'tool_result', tool_use_id: 'p2' }), { type: 'text', text: 'make it blue' }]);
     const items = await shown(workspace);
     expect(kinds(items)).toEqual(['user:Make a film', 'plan', 'tool', 'user:make it blue', 'assistant:Blue it is.']);
-    expect(items[3]).toEqual({ kind: 'user', text: 'make it blue', marks: [], steered: true });
+    expect(items[3]).toEqual({ kind: 'user', text: 'make it blue', at: expect.any(Number), marks: [], steered: true });
     // One plan for the turn, its second snapshot, where the turn first reported one.
     expect(items[1]).toMatchObject({ kind: 'plan', plan: { steps: [{ text: 'Draw', status: 'done' }, { text: 'Blue', status: 'active' }] } });
     expect((await onDisk('agent.json')).items).toEqual(items);

@@ -240,7 +240,7 @@ it('hands a lost built-in session the film before the message, keeping the perso
   expect(markers()).toEqual([recovered]);
   // The panel keeps the divider and the person's words, never the handoff.
   const items = (await call(state, CHANNELS.conversation)) as { kind: string; text?: string }[];
-  expect(items.slice(2)).toEqual([{ kind: 'user', text: 'Make it blue', marks: [] }, { kind: 'marker', marker: 'recovered', text: recovered.text }]);
+  expect(items.slice(2)).toEqual([{ kind: 'user', text: 'Make it blue', at: expect.any(Number), marks: [] }, { kind: 'marker', marker: 'recovered', text: recovered.text }]);
   expect(JSON.stringify(items)).not.toContain('<handoff>');
 });
 

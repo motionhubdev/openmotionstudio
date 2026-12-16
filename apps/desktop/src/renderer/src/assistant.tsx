@@ -347,7 +347,7 @@ function Busy({ size = 13 }: { size?: number }) {
   );
 }
 
-function CopyButton({ text }: { text: string }) {
+function CopyButton({ text, tip, bare = false }: { text: string; tip?: string; bare?: boolean }) {
   const { t: tr } = usePreferences();
   const [said, setSaid] = useState<{ ok: boolean; why?: string } | null>(null);
   useEffect(() => {
@@ -359,7 +359,8 @@ function CopyButton({ text }: { text: string }) {
     <button
       type="button"
       className="quiet"
-      data-tip={said && !said.ok ? tr("Not copied: {0}", {0: said.why}) : tr("Copy the agent’s answer")}
+      data-tip={said && !said.ok ? tr("Not copied: {0}", {0: said.why}) : bare && said?.ok ? tr("Copied") : (tip ?? tr("Copy the agent’s answer"))}
+      aria-label={bare ? (tip ?? tr("Copy")) : undefined}
       onClick={() =>
         navigator.clipboard.writeText(text).then(
           () => setSaid({ ok: true }),
@@ -368,9 +369,16 @@ function CopyButton({ text }: { text: string }) {
       }
     >
       {said?.ok ? <Check size={12} /> : <Copy size={12} />}
-      {said ? (said.ok ? tr("Copied") : tr("Not copied")) : tr("Copy")}
+      {!bare && (said ? (said.ok ? tr("Copied") : tr("Not copied")) : tr("Copy"))}
     </button>
   );
+}
+
+/** When a message was sent: its time today, its date and time on another day. */
+function sentAt(at: number): string {
+  const day = new Date(at);
+  const time = day.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return day.toDateString() === new Date().toDateString() ? time : `${day.toLocaleDateString([], { month: 'numeric', day: 'numeric' })} ${time}`;
 }
 
 /** How many of the last turns the conversation draws whole. */
@@ -720,6 +728,8 @@ interface Props {
   onReference(ref: Reference): void;
   /** Imports images or fonts into the project and adds them to the next message. */
   onImport(): void;
+  /** Files pasted into the composer (copied from the computer, or a screenshot), to import as onImport does. */
+  onPasteFiles(files: File[]): void;
   /** Adds videos to study to the project's references and to the next message. */
   onAddReference(): void;
   /** Opens the project's assets or the motion library beside the stage. */
@@ -808,6 +818,7 @@ export function Assistant({
   onRemoveRef,
   onReference,
   onImport,
+  onPasteFiles,
   onAddReference,
   onOpenPanel,
   focusRequest,
@@ -1031,7 +1042,7 @@ export function Assistant({
       if (!steer) {
         try {
           if (await window.studio.steerAgent(text)) {
-            setItems((items) => [...items, { kind: 'user', text, marks: [], steered: true }]);
+            setItems((items) => [...items, { kind: 'user', text, at: Date.now(), marks: [], steered: true }]);
             return;
           }
         } catch (e) {
@@ -1058,7 +1069,7 @@ export function Assistant({
     setWorking(true);
     setSuggestion('');
     recall.current = null;
-    setItems((current) => [...current, { kind: 'user', text, marks: shown, refs: refsSent, version }]);
+    setItems((current) => [...current, { kind: 'user', text, at: Date.now(), marks: shown, refs: refsSent, version }]);
     // The composer is free for the next message while the turn runs; a message that fails comes back to it.
     setDraft((current) => (current.trim() === text ? '' : current));
     const giveBack = () => setDraft((current) => current || text);
@@ -1533,7 +1544,7 @@ export function Assistant({
               </div>
             );
           }
-          return (
+          const said = (
             <p key={i} className={`message ${item.kind}`}>
                 {item.kind === 'notice' ? <SystemMessage text={item.text} /> : item.text}
                 {item.kind === 'user' &&
@@ -1566,6 +1577,17 @@ export function Assistant({
                   </span>
                 )}
               </p>
+          );
+          if (item.kind !== 'user') return said;
+          // The person's message, with when it was sent and its copy under it.
+          return (
+            <div key={i} className="user-message">
+              {said}
+              <div className="message-foot">
+                {item.at !== undefined && <time dateTime={new Date(item.at).toISOString()}>{sentAt(item.at)}</time>}
+                <CopyButton text={item.text} tip={tr("Copy the message")} bare />
+              </div>
+            </div>
           );
         })}
         {working && (
@@ -1794,6 +1816,13 @@ export function Assistant({
           }}
           onBlur={() => setMention(null)}
           onKeyDown={onKey}
+          onPaste={(event) => {
+            // Words paste as words; files alone (copied from the computer, or a screenshot) go to the next message.
+            const files = [...event.clipboardData.files];
+            if (!files.length || event.clipboardData.getData('text/plain') || working) return;
+            event.preventDefault();
+            onPasteFiles(files);
+          }}
         />
         {offered && (
           <span className="composer-take" aria-hidden="true">

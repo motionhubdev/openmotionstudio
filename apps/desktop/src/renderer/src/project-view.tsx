@@ -42,6 +42,7 @@ import {
   isReferenceVideo,
   ofPicture,
   referenceVideo,
+  type Asset,
   type Mark,
   type Project,
   type ProjectTask,
@@ -941,15 +942,15 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     setFocusRequest((n) => n + 1);
   }
   /**
-   * Imports images, fonts or sounds into the project's assets (picked, or dropped on the window), and puts the new ones
-   * in the next message's tray.
+   * Imports images, fonts or sounds into the project's assets (picked, dropped on the window or pasted, by `take`), and
+   * puts the new ones in the next message's tray.
    */
-  async function importForMessage(dropped?: File[]) {
+  async function importForMessage(take: () => Promise<Asset[]> = () => window.studio.importAssets()) {
     if (busy || importing || checking || progress !== null) return;
     setImporting(true);
     try {
       const before = new Set((await window.studio.projectAssets()).map((a) => a.path));
-      const after = dropped ? await window.studio.importDroppedAssets(dropped) : await window.studio.importAssets();
+      const after = await take();
       const added = after.filter((a) => !before.has(a.path));
       if (!added.length) return;
       const room = 8 - refs.length;
@@ -1135,7 +1136,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
             const videos = files.filter((file) => isReferenceVideo(file.name));
             const others = files.filter((file) => !isReferenceVideo(file.name));
             void (async () => {
-              if (others.length) await importForMessage(others);
+              if (others.length) await importForMessage(() => window.studio.importDroppedAssets(others));
               if (videos.length) await addReferencesForMessage(videos);
             })();
           }}
@@ -1186,6 +1187,15 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
               }}
               onReference={reference}
               onImport={() => void importForMessage()}
+              onPasteFiles={(files) => {
+                // As a drop: a video is a reference to study, the rest assets; a screenshot comes from the clipboard.
+                const videos = files.filter((file) => isReferenceVideo(file.name));
+                const others = files.filter((file) => !isReferenceVideo(file.name));
+                void (async () => {
+                  if (others.length) await importForMessage(() => window.studio.pasteAssets(others));
+                  if (videos.length) await addReferencesForMessage(videos);
+                })();
+              }}
               onAddReference={() => void addReferencesForMessage()}
               onOpenPanel={(panel) => (panel === 'motions' ? setCentre({ kind: 'motions' }) : openSide(panel))}
               onRemoveRef={(i) => setRefs((items) => items.filter((_, n) => n !== i))}
