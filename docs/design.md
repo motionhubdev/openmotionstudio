@@ -91,7 +91,10 @@ A top bar over a grid of panels (`project-view.tsx`):
   status (building, built with the last check's issue count, or does not build), which opens Checks. On the right what
   to do with it: keyboard shortcuts (a question mark, the key that opens them, in a wide dialog with its groups side by side), the motion library (Motions, with how many the project holds), Voice (when the film has lines or a voice) and Export MP4, one vermilion split
   button whose chevron holds the other ways to export (a Remotion project), and which shows progress and cancels while
-  running. Its dialog offers Choose where to save at once, the check running beside it in one muted line; a film with
+  running. While an export runs, a dialog over the whole window, which nothing but Cancel closes, lists its steps (done
+  with a green tick and what it took, the running one on the ground with its frames, waiting ones faint), a vermilion
+  bar with the share done, the time left and the time spent; at its end it says the file and what drew it, or why it
+  stopped, with Show in folder and Close. Its dialog offers Choose where to save at once, the check running beside it in one muted line; a film with
   sound says its loudness in one folded line ("Sound loudness: As mixed") that opens onto the app's select. The bar has no Settings button: OpenMotionStudio's settings are the app's, not the film's, and open from
   Ctrl/⌘ , or from their row in the shortcuts dialog (on Home they are in its sidebar); a model and a voice are set up where they
   are used, from the assistant's model menu and the voice. Voice (`voice-view.tsx`) opens a view of its own across the

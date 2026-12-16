@@ -51,6 +51,7 @@ import {
   type Providers,
   type Reference,
   type ReferenceList,
+  type ExportProgress,
   type FilmReview,
   type SceneStills,
 } from '../../shared/api';
@@ -58,7 +59,7 @@ import { Assistant, type AssistantHandle } from './assistant';
 import { AssetsPanel, assetReference } from './assets-panel';
 import { CodeFiles, type CodeFocus, CodeView, ModelView } from './code-view';
 import { ReviewPanel } from './review-panel';
-import { ExportDialog } from './export-dialog';
+import { ExportDialog, ExportProgressDialog } from './export-dialog';
 import { PlaybookTab } from './playbook-tab';
 import { VoiceView } from './voice-view';
 import { BrowserView } from './browser-view';
@@ -646,7 +647,22 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     return stop;
   }, [project.path, project.film]);
 
-  useEffect(() => window.studio.onExportProgress(setProgress), []);
+  /** The running export as its dialog shows it, kept once it ended until the person closes it. */
+  const [exporting, setExporting] = useState<ExportProgress | null>(null);
+  /** What to say once the export's dialog closes: the playbook offer an export earns. */
+  const afterExport = useRef<ToastMessage | null>(null);
+  /** Whether this export said anything of itself: once the file was chosen, its dialog says how it ended. */
+  const exportingRef = useRef(false);
+  useEffect(
+    () =>
+      window.studio.onExportProgress((report) => {
+        if (report) exportingRef.current = true;
+        setProgress(report && !report.ended ? report.done : null);
+        // Null ends it: a dialog that says how it ended stays until closed; a cancelled one goes.
+        setExporting((was) => report ?? (was?.ended ? was : null));
+      }),
+    [],
+  );
 
   /** The scenes' frames for the timeline, of the build they were made from; asked for once a build has settled. */
   const [stills, setStills] = useState<{ version: number; scenes: SceneStills } | null>(null);
@@ -773,19 +789,25 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   async function exportFilm(preset: string) {
     setToast(null);
     setProgress(0);
+    exportingRef.current = false;
     try {
       const exported = await window.studio.exportFilm(preset);
+      // Its dialog says where it went; the offer it earns waits for the dialog to close.
       if (exported) {
-        const words = { 0: exported.file.split(/[/\\]/).pop(), 1: exported.renderer };
-        setToast({
-          text: exported.gpu ? translate("Exported {0}, drawn on the GPU ({1})", false, words) : translate("Exported {0}, drawn on the CPU ({1})", false, words),
-          error: false,
-          file: exported.file,
-          ...(await exportOffer()),
-        });
+        const offer = await exportOffer();
+        if (offer.offer) {
+          const words = { 0: exported.file.split(/[/\\]/).pop(), 1: exported.renderer };
+          afterExport.current = {
+            text: exported.gpu ? translate("Exported {0}, drawn on the GPU ({1})", false, words) : translate("Exported {0}, drawn on the CPU ({1})", false, words),
+            error: false,
+            file: exported.file,
+            ...offer,
+          };
+        }
       }
     } catch (e) {
-      setToast({ text: reason(e), error: true });
+      // A failure once the file was chosen is said in the export's dialog.
+      if (!exportingRef.current) setToast({ text: reason(e), error: true });
     } finally {
       setProgress(null);
     }
@@ -1578,6 +1600,18 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
           onExport={(preset) => {
             setExportOpen(false);
             void exportFilm(preset);
+          }}
+        />
+      )}
+      {exporting && (
+        <ExportProgressDialog
+          progress={exporting}
+          onCancel={() => void window.studio.cancelExport()}
+          onShow={() => void window.studio.showExported()}
+          onClose={() => {
+            setExporting(null);
+            if (afterExport.current) setToast(afterExport.current);
+            afterExport.current = null;
           }}
         />
       )}

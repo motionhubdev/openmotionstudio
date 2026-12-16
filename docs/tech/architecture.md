@@ -385,9 +385,16 @@ to save is offered at once, and only a check of this build that found an error h
 the person's check runs stops that check and checks the film itself (`exportTo`) while the save dialog is open, writing
 nothing until it passes; one of a build their check already passed is not checked again.
 
+Once the file is chosen, the export is told to the window step by step (`onExportProgress`, `ExportProgress` in
+`shared/api.ts`): the check while it still runs, the clips' copies, opening the Chromes, drawing the frames (drawn of
+all, a second, how many Chromes, the time left reckoned by the rate so far), joining the segments and the sound, each
+with what it took, the segments drawn again after a GPU crash, and at its end the file or why it failed. The window
+shows it in a dialog over everything (`ExportProgressDialog`), which only cancels while it runs; the same is logged in
+`main.log` (`film.exported`, `film.export-failed`) for a person who asks why an export was slow.
+
 The agent exports too, when the person asks it to: `export_film` (one of the Studio's tools, for the built-in agent and
 every outside one) runs the same export as the dialog (`exportTo` in `workspace.ts`: the review first, its progress to
-the editor's bar), without a dialog: into the project folder under the title's file name, never over a file there
+the editor's bar and its progress dialog), without the save dialog: into the project folder under the title's file name, never over a file there
 (the next free name). One call waits about 50 s (`AGENT_EXPORT_WAIT_MS`, under an agent's tool limit) and says how far it
 is; the agent calls again until it says where the MP4 is. The export lives within the agent's turn, which stops it at
 its end, as a render job does, and is refused while the person's own export runs.

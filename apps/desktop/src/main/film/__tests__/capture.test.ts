@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { deflateSync } from 'node:zlib';
 import ffmpegStatic from 'ffmpeg-static';
-import { COVER_SIDE, SCENE_STILLS, type Stage, exportFrames, jpegSize, sceneStills, seekCopies, stillsDir } from '../capture';
+import { COVER_SIDE, SCENE_STILLS, type ExportReport, type Stage, exportFrames, jpegSize, sceneStills, seekCopies, stillsDir } from '../capture';
 import { buildDir } from '../film';
 import type { FilmInfo } from '../../../shared/preview';
 
@@ -313,6 +313,24 @@ describe('an export drawn by several stages', () => {
     expect((await readdir(dir)).filter((name) => name.startsWith('failed'))).toEqual([]);
   }, 30_000);
 
+  it('tells each step in order with what it took, the frames drawn and the time left', async () => {
+    const drawn = stages();
+    const reports: ExportReport[] = [];
+    await exportFrames(dir, 1, join(dir, 'told.mp4'), (_, report) => reports.push(report), new AbortController().signal, drawn.open, ffmpeg, { output: buildDir(dir), stages: 2, segmentFrames: 20 });
+    const steps = reports.map((report) => report.step).filter((step, i, all) => step !== all[i - 1]);
+    expect(steps).toEqual(['clips', 'open', 'draw', 'join', 'sound']);
+    const last = reports.at(-1)!;
+    expect(last.done).toBe(1);
+    expect(Object.keys(last.took)).toEqual(['clips', 'open', 'draw', 'join', 'sound']);
+    expect(Object.values(last.took).every((seconds) => seconds! >= 0)).toBe(true);
+    expect(last.frames).toMatchObject({ drawn: small.seconds * small.fps, of: small.seconds * small.fps, stages: 2 });
+    expect(last.left).toBeUndefined();
+    // While it draws, the time left is reckoned by its rate, and comes down to nothing.
+    const reckoned = reports.filter((report) => report.step === 'draw' && report.left !== undefined).map((report) => report.left!);
+    expect(reckoned.length).toBeGreaterThan(0);
+    expect(reports.map((report) => report.done)).toEqual(reports.map((report) => report.done).sort((a, b) => a - b));
+  }, 60_000);
+
   it('draws a segment again in a new stage when a stage\'s GPU crashed, and gives up on one that keeps crashing', async () => {
     /** Stages the first `crashing` of which crash at frame 12: their frame refused, and they say so. */
     const crashy = (crashing: number) => {
@@ -342,13 +360,15 @@ describe('an export drawn by several stages', () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {});
     const once = crashy(1);
     const shares: number[] = [];
-    await exportFrames(dir, 1, join(dir, 'redrawn.mp4'), (share) => shares.push(share), new AbortController().signal, once.open, ffmpeg, { output: buildDir(dir), stages: 2, segmentFrames: 20 });
+    let redrawn = 0;
+    await exportFrames(dir, 1, join(dir, 'redrawn.mp4'), (share, report) => (shares.push(share), (redrawn = report.redrawn)), new AbortController().signal, once.open, ffmpeg, { output: buildDir(dir), stages: 2, segmentFrames: 20 });
     expect(frames(join(dir, 'redrawn.mp4'))).toHaveLength(small.seconds * small.fps);
     // Two stages, the crashed one replaced by a third; each closed once.
     expect(once.opened).toHaveLength(3);
     expect(once.opened.every((stage) => stage.close.mock.calls.length === 1)).toBe(true);
     expect(shares).toEqual([...shares].sort((a, b) => a - b));
     expect(said.mock.calls.some(([text]) => /drawn again in a new Chrome/.test(String(text)))).toBe(true);
+    expect(redrawn).toBe(1);
 
     const always = crashy(Infinity);
     await expect(

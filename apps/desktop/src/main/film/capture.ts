@@ -12,7 +12,7 @@ import { mkdir, readFile, readdir, rename, rm, stat, utimes, writeFile } from 'n
 import { join } from 'node:path';
 import type { PhotoStage, Stage } from './stage';
 export type { Stage } from './stage';
-import type { SceneStills } from '../../shared/api';
+import type { ExportProgress, ExportStep, SceneStills } from '../../shared/api';
 import { COVER, STATE_DIR } from '../project';
 import { buildDir } from './film';
 import { seekDir } from './serve';
@@ -198,6 +198,9 @@ export interface ExportOptions {
   seeks?: string;
 }
 
+/** What an export tells of itself as it goes; the check before it is the Studio's (workspace.ts exportTo). */
+export type ExportReport = Omit<ExportProgress, 'seconds' | 'ended'>;
+
 /** What a segment's pixels depend on: the build's files, the film's size, rate and length, and the encoder. */
 async function segmentsName(output: string, version: number, film: { width: number; height: number; fps: number }, frames: number): Promise<string> {
   const hash = createHash('sha256').update(JSON.stringify([VIDEO, film.width, film.height, film.fps, frames]));
@@ -331,22 +334,39 @@ export async function exportFrames(
   dir: string,
   version: number,
   file: string,
-  onProgress: (done: number) => void,
+  onProgress: (done: number, report: ExportReport) => void,
   signal: AbortSignal,
   open: (version: number) => Promise<PhotoStage>,
   ffmpeg: string,
   { output = buildDir(dir), stages = 1, resume, loudness = null, segmentFrames = SEGMENT_FRAMES, title, seeks }: ExportOptions = {},
 ): Promise<void> {
+  // What each step took, and how the drawing goes, told with the share done (shared/api.ts ExportProgress).
+  const report: ExportReport = { done: 0, step: 'clips', took: {}, redrawn: 0 };
+  let since = performance.now();
+  const tell = () => onProgress(report.done, { ...report, took: { ...report.took }, ...(report.frames ? { frames: { ...report.frames } } : {}) });
+  const step = (next: ExportStep) => {
+    const now = performance.now();
+    report.took[report.step] = Math.round((now - since) / 100) / 10;
+    report.step = next;
+    since = now;
+    tell();
+  };
+  tell();
   // The clips' copies to seek in, first: a stage fetches a clip once, as it first shows it. They take the first tenth of
   // the progress, where there are any to make.
   let made = 0;
   await seekCopies(output, version, ffmpeg, signal, (share) => {
     made = 0.1;
-    onProgress(made * share);
+    report.done = made * share;
+    tell();
   }, seeks);
+  step('open');
   // Never back: a segment drawn again holds the share where it was.
   let shown = 0;
-  const progress = (share: number) => onProgress(made + (1 - made) * (shown = Math.max(shown, share)));
+  const progress = (share: number) => {
+    report.done = made + (1 - made) * (shown = Math.max(shown, share));
+    tell();
+  };
   let stage = await open(version);
   const others: PhotoStage[] = [];
   // Every stage that drew, replaced ones too, each closed at the end.
@@ -364,6 +384,16 @@ export async function exportFrames(
     const segment = ([s, e]: [number, number]) => join(work, `${String(s).padStart(7, '0')}-${String(e).padStart(7, '0')}.mp4`);
     const kept = new Set(await readdir(work));
     let done = 0;
+    // The rate is of the frames drawn in this export, those of segments kept from an earlier one left out.
+    let drawStart = 0;
+    let drawnHere = 0;
+    const drew = (drawn: number) => {
+      const seconds = (performance.now() - drawStart) / 1000;
+      const perSecond = seconds > 0 ? drawnHere / seconds : 0;
+      report.frames = { drawn, of: frames, perSecond: Math.round(perSecond * 10) / 10, stages: Math.min(stages, frames) };
+      if (perSecond > 0 && drawnHere >= 2 * stages) report.left = Math.round((frames - drawn) / perSecond);
+      progress(drawn / frames);
+    };
     for (const [s, e] of plan) {
       if (signal.aborted) throw new Error('The export was cancelled.');
       const name = segment([s, e]);
@@ -376,10 +406,18 @@ export async function exportFrames(
           const refused = opening.find((one) => one.status === 'rejected');
           if (refused) throw refused.reason;
         }
+        if (report.step === 'open') {
+          step('draw');
+          drawStart = performance.now();
+        }
         for (let crashes = 0; ; crashes++) {
           const drawing = [stage, ...others].slice(0, Math.max(1, Math.min(stages, e - s)));
+          const before = drawnHere;
           try {
-            await drawSegment(drawing, film, s, e, `${name}.partial.mp4`, ffmpeg, signal, (n) => progress((done + n) / frames));
+            await drawSegment(drawing, film, s, e, `${name}.partial.mp4`, ffmpeg, signal, (n) => {
+              drawnHere = before + n;
+              drew(done + n);
+            });
             break;
           } catch (error) {
             // A GPU process that crashed is the machine's, not the film's (a graphics driver's, under many clips at once,
@@ -389,6 +427,9 @@ export async function exportFrames(
             if (crashes === SEGMENT_CRASHES)
               throw new Error(`Chrome's GPU process crashed ${crashes + 1} times while it drew the frames from ${(s / film.fps).toFixed(1)} s, so the export stopped. ${GPU_HINT}`);
             console.error(`oms: Chrome's GPU process crashed drawing the frames from ${(s / film.fps).toFixed(1)} s; they are drawn again in a new Chrome.`);
+            drawnHere = before;
+            report.redrawn++;
+            tell();
             for (const one of crashed) {
               opened.splice(opened.indexOf(one), 1);
               await Promise.resolve(one.close()).catch(() => {});
@@ -404,6 +445,10 @@ export async function exportFrames(
       done += e - s;
       progress(done / frames);
     }
+    // Every segment kept from an earlier export: none was drawn.
+    if (report.step === 'open') step('draw');
+    delete report.left;
+    step('join');
     // The segments as they are, one after another; one segment is the picture itself.
     let picture = segment(plan[0]!);
     if (plan.length > 1) {
@@ -412,6 +457,7 @@ export async function exportFrames(
       picture = join(work, 'picture.mp4');
       await run(ffmpeg, ['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', picture]);
     }
+    step('sound');
     const seconds = frames / film.fps;
     const sounds = await soundInputs(dir, ffmpeg, [...film.sounds, ...film.narration.map(spokenSound)], output);
     const mix = await mixSounds(sounds, seconds, ffmpeg, work, film.narration);
@@ -446,6 +492,8 @@ export async function exportFrames(
     await rename(partial, file);
     if (subtitles) await rename(partialSubtitles, subtitlesFile(file));
     whole = true;
+    report.done = 1;
+    step('sound');
   } finally {
     await Promise.allSettled(opened.map((photographer) => photographer.close()));
     await rm(partial, { force: true });

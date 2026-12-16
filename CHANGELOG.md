@@ -3,6 +3,20 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-16 — An export shows each of its steps, and the time left, in a dialog of its own
+
+- **What:** Once the file is chosen, an export, the person's or the agent's, opens a dialog over the whole window
+  that only Cancel closes while it runs: its steps (the check, the clips, starting the renderers, drawing the frames,
+  joining, the sound) each with what it took, the frames drawn, their rate and how many Chromes draw them, the time
+  left reckoned from that rate, and any segment drawn again after a GPU crash. At its end it says the file and what drew
+  it, or why it stopped, with Show in folder. `main.log` keeps each export's steps and times.
+- **Why:** An export of a film with clips takes minutes; a percentage on the bar said neither what it was doing nor how
+  long it would take, and the window could be changed under it.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/export-dialog.tsx`, `apps/desktop/src/main/film/capture.ts`,
+  [Architecture](docs/tech/architecture.md), [Design](docs/design.md)
+
 ## 2026-12-16 — Save a film as a playbook in one click, and only one its films can build from
 
 - **What:** Save as a playbook sends its request to the agent at once. The drafted playbook's card shows its name to change, one line of what it holds and **Save the playbook**; **Read it first…** opens the draft with each chapter folded and drawn as text, editable on demand, and Save held at its foot. The draft keeps the media its kept code imports, and saving builds the playbook's files as a new film first: one whose films would not build is refused, naming what it imports and does not keep, and nothing is written. A saved draft's card now says it was saved; it used to stay as it was until the project was opened again.

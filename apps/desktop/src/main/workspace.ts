@@ -18,6 +18,7 @@ import {
   type ApprovalAnswer,
   type BuildResult,
   type ChatItem,
+  type ExportProgress,
   type HarnessView,
   type Project,
   projectTitle,
@@ -300,12 +301,22 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     // a Studio whose window is hidden (App Nap on macOS): an export is meant to end with the person away.
     const awake = powerSaveBlocker.start('prevent-app-suspension');
     const started = Date.now();
+    // What the export dialog shows (shared/api.ts ExportProgress), from the moment the file is chosen.
+    let chosen = 0;
+    let latest: ExportProgress = { done: 0, step: 'check', took: {}, seconds: 0, redrawn: 0 };
+    const tell = (progress: Omit<ExportProgress, 'seconds'>) => {
+      latest = { ...progress, seconds: chosen ? Math.round((Date.now() - chosen) / 100) / 10 : 0 };
+      exportShare = latest.done;
+      send(EVENTS.exportProgress, latest);
+    };
+    let checkTook: number | undefined;
     try {
       // The check runs while the person chooses where to save, unless their last check already passed this build.
       const checked =
         state.reviewedClean === build.version
           ? Promise.resolve()
           : reviewBuild(build, openStage, controller.signal, { bundle: join(buildDir(state.project.path), `film-${build.version}.js`), dir: state.project.path }).then((review) => {
+              checkTook = Math.round((Date.now() - started) / 100) / 10;
               const errors = review.issues.filter((issue) => issue.severity === 'error');
               if (errors.length) throw new Error(`Before exporting: ${errors.map((issue) => issue.text).join('\n')}`);
             });
@@ -324,20 +335,31 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         await checked.catch(() => {});
         return null;
       }
+      chosen = Date.now();
+      // A check still running is the export's first step; one that already passed is a step it took.
+      if (state.reviewedClean !== build.version && checkTook === undefined) tell({ done: 0, step: 'check', took: {}, redrawn: 0 });
       await checked;
       controller.signal.throwIfAborted();
       if (open !== state || state.build?.version !== build.version)
         throw new Error('The film changed before export. Review the latest preview and export again.');
+      const before = checkTook === undefined ? {} : { check: checkTook };
       // Several stages at once, each a window drawing every n-th frame, as `oms render` draws with several browsers.
-      await exportFrames(state.project.path, build.version, file, (done) => send(EVENTS.exportProgress, (exportShare = done)), controller.signal, openStage, ffmpegPath(), { stages: renderStages(), loudness: preset.loudness, title: state.project.title });
+      await exportFrames(state.project.path, build.version, file, (_, report) => tell({ ...report, took: { ...before, ...report.took } }), controller.signal, openStage, ffmpegPath(), { stages: renderStages(), loudness: preset.loudness, title: state.project.title });
       exported = state.exportedFilm = file;
       // Every stage drew on the one path found for this Chrome (ADR 0022), said with the export.
       const path = await drawPath(await studioChrome(join(app.getAppPath(), 'resources')));
-      log('film.exported', { projectPath: state.project.path, gpu: path.gpu, renderer: path.renderer });
+      // What each step took, for a person who asks why an export was slow (Settings → Diagnostics).
+      log('film.exported', { projectPath: state.project.path, gpu: path.gpu, renderer: path.renderer, seconds: latest.seconds, took: latest.took, frames: latest.frames, redrawn: latest.redrawn });
       count({ event: 'export_finished', seconds: (Date.now() - started) / 1000 });
+      tell({ ...latest, ended: { file, gpu: path.gpu, renderer: path.renderer } });
       return { file, gpu: path.gpu, renderer: path.renderer };
     } catch (error) {
       count({ event: controller.signal.aborted ? 'export_cancelled' : 'export_failed' });
+      // A cancelled export closes its dialog; a failed one says why in it, with what it had done.
+      if (chosen && !controller.signal.aborted) {
+        log('film.export-failed', { projectPath: state.project.path, step: latest.step, seconds: latest.seconds, took: latest.took, frames: latest.frames, redrawn: latest.redrawn });
+        tell({ ...latest, ended: { error: error instanceof Error ? error.message : String(error) } });
+      }
       throw error;
     } finally {
       powerSaveBlocker.stop(awake);
@@ -742,7 +764,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           if (event.notice) task.activity = event.notice.text;
         }
       }
-      if (channel === EVENTS.exportProgress && value !== null) { task.progress = value as number; task.activity = 'Rendering video'; }
+      if (channel === EVENTS.exportProgress && value !== null) { task.progress = (value as ExportProgress).done; task.activity = 'Rendering video'; }
       if (channel === EVENTS.voiceProgress) {
         const progress = value as { done: number; of: number };
         task.progress = progress.of ? progress.done / progress.of : 0;

@@ -953,6 +953,33 @@ export interface FilmIssue {
   time?: number;
   scene?: string;
 }
+/**
+ * The steps of an export, in order: the check (only where the person's own check had not passed this build), the
+ * clips' copies to seek in (film/capture.ts seekCopies), opening the headless Chromes that draw, drawing the frames,
+ * joining the segments, and mixing the sound into the MP4.
+ */
+export const EXPORT_STEPS = ['check', 'clips', 'open', 'draw', 'join', 'sound'] as const;
+export type ExportStep = (typeof EXPORT_STEPS)[number];
+
+/** How a running export is getting on (onExportProgress). */
+export interface ExportProgress {
+  /** The share done, 0 to 1. */
+  done: number;
+  step: ExportStep;
+  /** Seconds each step finished took. */
+  took: Partial<Record<ExportStep, number>>;
+  /** Seconds since the export started drawing on the file chosen. */
+  seconds: number;
+  /** The frames, once the drawing starts: drawn of all, drawn a second so far, by how many Chromes at once. */
+  frames?: { drawn: number; of: number; perSecond: number; stages: number };
+  /** Seconds left, while the drawing gives a rate to reckon them by. */
+  left?: number;
+  /** Segments drawn again after a Chrome's GPU process crashed. */
+  redrawn: number;
+  /** How it ended: the file written, or why it failed. */
+  ended?: { file: string; gpu: boolean; renderer: string } | { error: string };
+}
+
 export interface FilmReview {
   version: number;
   issues: FilmIssue[];
@@ -1580,10 +1607,11 @@ export interface StudioApi {
   /** Exports the MP4 with `preset`'s sound (shared/export-presets.ts), `original` unless given. */
   exportFilm(preset?: string): Promise<{ file: string; gpu: boolean; renderer: string } | null>;
   /**
-   * Calls `listener` with the running export's progress (0 to 1), and with null once it ends, however it ended: a
+   * Calls `listener` with the running export's progress (its step, what each step took, the frames drawn and the time
+   * left), once more with how it ended unless it was cancelled, and with null once it is over, however it ended: a
    * window drawn again while it ran (a reload) learns of its end there, not only from exportFilm's answer.
    */
-  onExportProgress(listener: (done: number | null) => void): () => void;
+  onExportProgress(listener: (progress: ExportProgress | null) => void): () => void;
 
   /** The voice providers set up (ADR 0012), without their keys. */
   voices(): Promise<VoiceView[]>;

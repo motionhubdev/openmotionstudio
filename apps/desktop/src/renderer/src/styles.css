@@ -4429,6 +4429,64 @@ kbd {
   flex: none;
   margin-top: 2px;
 }
+/* The running export's dialog (export-dialog.tsx ExportProgressDialog): its bar, then its steps. */
+.export-progress {
+  margin: 8px 0 18px;
+}
+.export-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--s2);
+  overflow: hidden;
+}
+.export-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s;
+}
+.export-progress p {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.export-steps {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.export-steps li {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--r-panel);
+  color: var(--muted);
+  font-size: 13px;
+}
+.export-steps li.running {
+  background: var(--bg);
+  color: var(--text);
+}
+.export-steps li.done svg {
+  color: var(--good);
+}
+.export-steps li.failed {
+  color: var(--bad);
+}
+.export-steps li.waiting svg {
+  opacity: 0.5;
+}
+.export-steps .mono {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
 
 .section-heading {
   display: flex;
