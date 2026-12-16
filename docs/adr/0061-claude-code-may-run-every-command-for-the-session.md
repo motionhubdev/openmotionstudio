@@ -1,6 +1,6 @@
 # 61. Claude Code may run every command for the session
 
-> **Status:** Accepted · **Date:** 2026-12-15
+> **Status:** Superseded by [0062](0062-every-agent-asks-leave-the-same-way.md)
 
 Whether the person can let Claude Code run its commands beyond the sandbox without a card for each, and how far that
 reaches. Amends [ADR 0038](0038-claude-code-asks-through-the-studio-and-has-a-shell.md), which allowed a command once

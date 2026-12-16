@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import type { AgentEvent, Approval, ApprovalAnswer } from '../shared/api';
+import { CLONE, CLONE_LABEL, forSession } from './approvals';
 import { sizeOf } from './mcp';
 import { STATE_DIR } from './project';
 
@@ -201,7 +202,7 @@ export async function getRepository(
           t('Kept in {0}/', { 0: folder }),
         ].join('\n'),
         reason: t('Only the agent reads it, to understand the project; a film cannot use its files.'),
-        choices: ['once', 'deny'],
+        ...forSession(CLONE, CLONE_LABEL),
       });
       if (answer === 'deny') return 'The person declined: nothing was cloned. Ask how else to learn what you need, if anything.';
     }

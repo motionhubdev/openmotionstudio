@@ -861,8 +861,14 @@ export interface Approval {
   /** The command, the paths or the permissions, as the agent gave them. */
   detail: string;
   reason?: string;
-  /** The answers offered, where not all three: an agent that keeps no answer for the session is offered once and deny. */
+  /** The answers offered, where not all three: a card asked again each time is offered once and deny. */
   choices?: ApprovalAnswer[];
+  /**
+   * What "for this session" allows, kept by the Studio (ADR 0062): answered so, no card of the same scope is put again
+   * until the project closes or its agent changes or is reset. `commands`, `outside-edits`, `tool:<name>`,
+   * `mcp:<server>/<tool>`, `download:<site>`, `browse:<site>` or `clone`. A card without one keeps no answer.
+   */
+  scope?: string;
   /** What an answer's button says, where not its usual words: a Blender scene's card offers a new scene as `session`. */
   labels?: Partial<Record<ApprovalAnswer, string>>;
   /** A rule written into a playbook's House rules once answered `once`, which the card offers to take back (undoRule). */

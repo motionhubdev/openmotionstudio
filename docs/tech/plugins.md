@@ -1,6 +1,6 @@
 # Plugins
 
-> **Status:** Current · **Updated:** 2026-12-14
+> **Status:** Current · **Updated:** 2026-12-15
 
 How the Studio's voices, coding agents and skill run as its own plugins, and why its model protocols do not
 ([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)): the design, each kind, what the
@@ -315,7 +315,6 @@ A coding agent the person installed and signed in to themselves (ADR 0008, ADR 0
   "minVersion": "1.15.0",              // as `<program> --version` says it
   "install": "https://moonshotai.github.io/kimi-cli/",
   "signIn": "kimi login",              // the command the person runs in a terminal
-  "sessionApprovals": true,            // its "allow always" lasts only for the session
   "mcpTimeout": 60,                    // seconds it waits for an MCP call; the Studio answers a longer one as a job
   "translations": { "zh": { "Moonshot AI's coding agent": "月之暗面的编程智能体" } }
 }

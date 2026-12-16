@@ -20,7 +20,6 @@
   "minVersion": "1.15.0",
   "install": "https://moonshotai.github.io/kimi-cli/",
   "signIn": "kimi login",
-  "sessionApprovals": true,
   "mcpTimeout": 60,
   "translations": {
     "zh": {

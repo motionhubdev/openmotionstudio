@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { attributeRefusal, cleanCss, editRule, parseTarget, targetText } from '../browser-edits';
 import { freeName, takeName } from '../browser-take';
-import { addressOf, deviceOf, guarded, pointOf, siteOf, stepsOf } from '../browser';
+import { siteOf } from '../approvals';
+import { addressOf, deviceOf, guarded, pointOf, stepsOf } from '../browser';
 import { nearby } from '../mcp';
 
 vi.mock('electron', () => ({}));

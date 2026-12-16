@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Approval, ApprovalAnswer } from '../../shared/api';
+import { keeping } from '../approvals';
 
 vi.mock('electron', () => ({ app: { getVersion: () => '0.0.0' }, safeStorage: {} }));
 
@@ -70,33 +71,37 @@ describe('a tool’s result', () => {
 });
 
 describe('asking the person', () => {
-  it('asks every call, unless the person allowed that tool for the session', async () => {
+  it('asks every call, on a card that offers that one tool for the session, which the asker keeps', async () => {
     const asked: Omit<Approval, 'id'>[] = [];
     let reply: ApprovalAnswer = 'once';
-    const ask = async (a: Omit<Approval, 'id'>) => (asked.push(a), reply);
-    const allowed = new Set<string>();
+    const ask = keeping(new Set(), async (a: Omit<Approval, 'id'>) => (asked.push(a), reply));
     const search = tool('exa', 'search');
-    expect(await mayUse(ask, allowed, 'Codex', search, { q: 'cats' })).toBe(true);
-    expect(asked[0]).toEqual({ title: 'Codex asks to use EXA', detail: 'search\n{\n "q": "cats"\n}' });
+    expect(await mayUse(ask, 'Codex', search, { q: 'cats' })).toBe(true);
+    expect(asked[0]).toEqual({
+      title: 'Codex asks to use EXA',
+      detail: 'search\n{\n "q": "cats"\n}',
+      scope: 'mcp:exa/search',
+      labels: { session: 'Allow this tool for this session' },
+    });
     reply = 'deny';
-    expect(await mayUse(ask, allowed, undefined, search, {})).toBe(false);
+    expect(await mayUse(ask, undefined, search, {})).toBe(false);
     expect(asked[1]!.title).toBe('The agent asks to use EXA');
     reply = 'session';
-    expect(await mayUse(ask, allowed, 'Codex', search, {})).toBe(true);
-    expect(await mayUse(ask, allowed, 'Codex', search, {})).toBe(true);
-    expect(await mayUse(ask, allowed, 'Codex', tool('exa', 'fetch'), {})).toBe(true);
+    expect(await mayUse(ask, 'Codex', search, {})).toBe(true);
+    expect(await mayUse(ask, 'Codex', search, {})).toBe(true);
+    expect(await mayUse(ask, 'Codex', tool('exa', 'fetch'), {})).toBe(true);
     expect(asked).toHaveLength(4);
   });
 
   it('lets nothing run with no turn to ask through', async () => {
-    expect(await mayUse(undefined, new Set(), 'Codex', tool('exa', 'search'), {})).toBe(false);
+    expect(await mayUse(undefined, 'Codex', tool('exa', 'search'), {})).toBe(false);
   });
 
   it('says on the card that a tool which spends the person’s credit may charge them', async () => {
     const asked: Omit<Approval, 'id'>[] = [];
     const ask = async (a: Omit<Approval, 'id'>) => (asked.push(a), 'once' as const);
-    await mayUse(ask, new Set(), 'Codex', { ...tool('fal', 'run_model'), serverName: 'fal', costs: true }, {});
-    await mayUse(ask, new Set(), 'Codex', tool('exa', 'search'), {});
+    await mayUse(ask, 'Codex', { ...tool('fal', 'run_model'), serverName: 'fal', costs: true }, {});
+    await mayUse(ask, 'Codex', tool('exa', 'search'), {});
     expect(asked.map((a) => a.reason)).toEqual(['fal may charge your account for this call.', undefined]);
   });
 });
@@ -107,7 +112,7 @@ describe('a tool’s choice', () => {
     expect(defaultChoice({ name: 'a', inputSchema: { type: 'object' }, annotations: { readOnlyHint: false } })).toBe('ask');
     expect(defaultChoice({ name: 'a', inputSchema: { type: 'object' } })).toBe('ask');
     const ask = vi.fn(async () => 'deny' as const);
-    expect(await mayUse(ask, new Set(), 'Codex', { ...tool('exa', 'search'), choice: 'allow' }, {})).toBe(true);
+    expect(await mayUse(ask, 'Codex', { ...tool('exa', 'search'), choice: 'allow' }, {})).toBe(true);
     expect(ask).not.toHaveBeenCalled();
   });
 });
@@ -118,7 +123,7 @@ describe('a call, as every agent makes it', () => {
   afterEach(() => rm(dir, { recursive: true, force: true }));
   const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').toString('base64');
   const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(16)]);
-  const user = (over: Partial<McpUser> = {}): McpUser => ({ dir, allowed: new Set(), links: new Set(), ask: async () => 'once', ...over });
+  const user = (over: Partial<McpUser> = {}): McpUser => ({ dir, links: new Set(), ask: async () => 'once', ...over });
 
   it('is not made when the person denies it, and shows its progress while it runs', async () => {
     const call = vi.fn(async (_s: string, _t: string, _a: object, _signal: AbortSignal, progress?: (p: { progress: number; total?: number; message?: string }) => void) => {
@@ -208,7 +213,11 @@ describe('a call, as every agent makes it', () => {
     await expect(saveLink({ dir, links }, { url, name: 'work', source: 'https://x.com/a/status/1' }, { get })).rejects.toThrow('No turn is running');
     const deny = vi.fn(async (_asked: Omit<Approval, 'id'>) => 'deny' as const);
     expect((await saveLink({ dir, links, ask: deny }, { url, name: 'work', source: 'https://x.com/a/status/1', author: '@a' }, { get }))[0]).toContain('declined');
-    expect(deny.mock.calls[0]![0]).toMatchObject({ title: 'Download “work” from video.example?', choices: ['once', 'deny'] });
+    expect(deny.mock.calls[0]![0]).toMatchObject({
+      title: 'Download “work” from video.example?',
+      scope: 'download:video.example',
+      labels: { session: 'Allow downloads from this site for this session' },
+    });
     expect(deny.mock.calls[0]![0].detail).toContain('Size: 3.0 MB');
     expect(deny.mock.calls[0]![0].detail).toContain('From: https://x.com/a/status/1');
     expect(get.mock.calls.filter(([, init]) => init?.method !== 'HEAD')).toHaveLength(0);

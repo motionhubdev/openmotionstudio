@@ -8,7 +8,6 @@
 // may send, publish, buy or delete is asked first; a password, a card's number or a one-time code is never typed or read.
 
 import { WebContentsView, nativeImage, type BaseWindow, type Event, type WebContents } from 'electron';
-import { isIP } from 'node:net';
 import type { ToolOutcome } from './agent/tools';
 import type { Approval, ApprovalAnswer, BrowseCommand, BrowserState } from '../shared/api';
 import { WORLD, describeEdit, editRule, pageScript, parseTarget, targetText, type EditRule, type ElementInfo, type Target } from './browser-edits';
@@ -16,6 +15,7 @@ import { LONGEST_TAKE, Recorder, STEP_WAIT, TAKES, TAKE_FPS, takeFiles, takeName
 import { log } from './log';
 import { NOT_STATED, howToUse } from './media';
 import { credit, intoMedia, mediaTypeOf, nearby, sizeOf } from './mcp';
+import { BROWSE_LABEL, browseScope, forSession, siteOf } from './approvals';
 
 /** The browser's partition: one for every project, so a sign-in made in it holds in each. */
 export const PARTITION = 'persist:oms-browser';
@@ -25,8 +25,8 @@ export interface BrowseTurn {
   dir: string;
   ask(asked: Omit<Approval, 'id'>): Promise<ApprovalAnswer>;
   signal: AbortSignal;
-  /** The sites (and local hosts never) the person allowed for the project's session. */
-  allowed: Set<string>;
+  /** What the person allowed for the project's session (ADR 0062): a site as browseScope, a local host never. */
+  allowed: ReadonlySet<string>;
   /** Records the files `run` writes into the project's History. */
   record(run: () => Promise<void>): Promise<unknown>;
 }
@@ -36,18 +36,6 @@ export interface Rect {
   y: number;
   width: number;
   height: number;
-}
-
-/** Second-level labels under a country's domain that are not a site of their own (co.uk, com.cn). */
-const SHARED = new Set(['co', 'com', 'net', 'org', 'gov', 'edu', 'ac', 'or', 'ne', 'go', 'gob', 'nic', 'mil']);
-
-/** The site a host belongs to, as the person is asked about it: its registered domain, or the address itself. */
-export function siteOf(host: string): string {
-  const bare = host.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.$/, '');
-  if (isIP(bare) || !bare.includes('.')) return bare;
-  const labels = bare.split('.');
-  const [second = '', top = ''] = labels.slice(-2);
-  return labels.slice(top.length === 2 && SHARED.has(second) ? -3 : -2).join('.');
 }
 
 /** An address as the person or the agent writes it, as a link: http or https only, https when it names none. */
@@ -703,7 +691,7 @@ export class Browser {
     if (!this.turn) return true;
     if (nearby(url.hostname)) return this.once === url.hostname;
     const site = siteOf(url.hostname);
-    return this.turn.allowed.has(site) || this.once === site;
+    return this.turn.allowed.has(browseScope(site)) || this.once === site;
   }
 
   private guard(event: Event, url: string): void {
@@ -728,11 +716,12 @@ export class Browser {
           title: `The agent asks to browse ${site}`,
           detail: url.href,
           reason: 'The browser keeps your sign-ins: where you are signed in to this site, the agent reads and acts as you. A click that may send, publish, buy or delete is asked again.',
+          ...forSession(browseScope(site), BROWSE_LABEL),
         };
     const answer = await (recorder ? recorder.pause(() => turn.ask(asked)) : turn.ask(asked));
     if (answer === 'deny') throw new Error(`The person declined to let you browse ${site}.`);
-    if (answer === 'session' && !local) turn.allowed.add(site);
-    else this.once = site;
+    // Allowed for the session, the turn's asker keeps it; once, it holds until the agent goes to another site.
+    if (answer !== 'session') this.once = site;
     log('browser.site-allowed', { host: url.hostname, answer });
   }
 

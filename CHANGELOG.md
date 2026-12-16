@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-15 — Every agent's “for this session” means the same, and says what it allows
+
+- **What:** Every card that asks leave for an agent, the built-in one, Claude Code, Codex or an ACP agent, offers Allow once, what it allows for this session under its arrow, and Deny: all commands, changes outside the project, one tool, downloads from one site, one site in the browser, or cloning repositories. The Studio keeps the answer and asks no more until the project closes or its agent changes or is reset; the agent is told only yes or no. Downloads and clones, asked each time before, can now be allowed for the session.
+- **Why:** The same words meant different things on each card: Codex kept “for this session” for one exact command, so every other command asked again under a card already allowed for the session.
+- **Breaking:** The built-in agent no longer allows the network for one program for the session; its card allows every command. A plugin's `sessionApprovals` is no longer read.
+- **Upgrade:** Nothing.
+- **Refs:** [ADR 0062](docs/adr/0062-every-agent-asks-leave-the-same-way.md), `apps/desktop/src/main/approvals.ts`
+
 ## 2026-12-15 — Scrolling up a conversation goes on into its earlier turns
 
 - **What:** The assistant panel draws the last three turns whole and folds the rest; scrolled to its top, it now brings the earlier turns in above and keeps what was in view where it was, so scrolling goes on up to the first message. The fold is a button that reads as one, and says "Show 7 earlier turns" in each language.

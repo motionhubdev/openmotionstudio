@@ -18,6 +18,7 @@ import { type AgentCaps, AgentProblem, COMPACTED, type Launch, type Opening, typ
 import { moment, question, summary } from './loop';
 import { type Params, Refused, RpcChild, RpcError } from './rpc';
 import { RELAY_TOOLS, STUDIO_TOOLS } from './studio-mcp';
+import { COMMANDS, COMMANDS_LABEL, TOOL_LABEL, forSession, toolScope } from '../approvals';
 import { writablePath } from './tools';
 
 /** The name the Studio's MCP server has in an ACP session. */
@@ -246,7 +247,7 @@ export function kindOf(call: ToolCall): string | undefined {
  */
 export function permissionFor(
   params: Params,
-  plugin: Pick<AgentManifest, 'name' | 'sessionApprovals'>,
+  plugin: Pick<AgentManifest, 'name'>,
   place: (path: string) => Place,
   relayed: RelayedTool[] = [],
 ): { answer: unknown } | { ask: Omit<Approval, 'id'>; answer(choice: ApprovalAnswer | 'cancelled'): unknown } {
@@ -271,7 +272,8 @@ export function permissionFor(
     return { answer: where.every((w) => w === 'project') ? allow() : refuse() };
   }
   if ((kind === 'read' || kind === 'search') && paths.length && where.every((w) => w !== 'outside')) return { answer: allow() };
-  const forSession = plugin.sessionApprovals === true && options.some((o) => o.kind === 'allow_always');
+  // For the session is kept by the Studio (ADR 0062): the agent is answered once, never always.
+  const scope = kind === 'execute' ? forSession(COMMANDS, COMMANDS_LABEL) : forSession(toolScope(kind === 'fetch' ? 'fetch' : call.title?.split(':')[0]?.trim() || kind || 'tool'), TOOL_LABEL);
   const title =
     kind === 'execute' ? `${plugin.name} asks to run a command` : kind === 'fetch' ? `${plugin.name} asks to reach the web` : `${plugin.name} asks to use a tool`;
   const input = call.rawInput === undefined ? '' : JSON.stringify(call.rawInput, null, 1).slice(0, 600);
@@ -279,16 +281,9 @@ export function permissionFor(
     ask: {
       title,
       detail: [call.title, ...paths].filter(Boolean).join('\n') || input || 'a tool',
-      ...(forSession ? {} : { choices: ['once', 'deny'] as ApprovalAnswer[] }),
+      ...scope,
     },
-    answer: (choice) =>
-      choice === 'cancelled'
-        ? { outcome: { outcome: 'cancelled' } }
-        : choice === 'deny'
-          ? refuse()
-          : choice === 'session' && forSession
-            ? pick('allow_always')
-            : allow(),
+    answer: (choice) => (choice === 'cancelled' ? { outcome: { outcome: 'cancelled' } } : choice === 'deny' ? refuse() : allow()),
   };
 }
 

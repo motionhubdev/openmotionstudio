@@ -17,6 +17,7 @@ import { isAbsolute, join, normalize } from 'node:path';
 import type { AgentEvent, Approval, ApprovalAnswer, McpChoice, McpToolView } from '../shared/api';
 import type { ToolOutcome } from './agent/tools';
 import { app } from 'electron';
+import { DOWNLOAD_LABEL, TOOL_LABEL, downloadScope, forSession, mcpScope, siteOf } from './approvals';
 import { log, logFailure } from './log';
 import { SignInNeeded, signedIn } from './mcp-oauth';
 import { RUNTIME_PAGES, findRuntime, stdioTransport } from './mcp-stdio';
@@ -286,27 +287,24 @@ export function mcpOutcome(result: CallToolResult): ToolOutcome {
 type Asker = (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>;
 
 /**
- * Whether the person lets a tool of theirs run: at once when they chose allow for it, else asked on a card every time,
- * unless they allowed that tool for the session. What a server says of its own tool never decides it.
+ * Whether the person lets a tool of theirs run: at once when they chose allow for it, else asked on a card, which
+ * offers that tool for the session (ADR 0062). What a server says of its own tool never decides it.
  */
 export async function mayUse(
   ask: Asker | undefined,
-  allowed: Set<string>,
   /** The coding agent's name; none for the built-in agent. */
   agent: string | undefined,
   t: McpTool,
   args: unknown,
 ): Promise<boolean> {
   if (t.choice === 'allow') return true;
-  const key = `${t.server}/${t.tool.name}`;
-  if (allowed.has(key)) return true;
   if (!ask) return false;
   const answer = await ask({
     title: agent ? `${agent} asks to use ${t.serverName}` : `The agent asks to use ${t.serverName}`,
     detail: `${t.tool.name}\n${JSON.stringify(args ?? {}, null, 1).slice(0, 600)}`,
     ...(t.costs ? { reason: `${t.serverName} may charge your account for this call.` } : {}),
+    ...forSession(mcpScope(t.server, t.tool.name), TOOL_LABEL),
   });
-  if (answer === 'session') allowed.add(key);
   return answer !== 'deny';
 }
 
@@ -315,8 +313,6 @@ export interface McpUser {
   dir: string;
   /** The coding agent's name; none for the built-in agent. */
   agent?: string;
-  /** The tools the person allowed for the session (`server/tool`). */
-  allowed: Set<string>;
   /** The links servers answered with, which save_media may fetch, and the paths of pictures the agent's own image generation saved (Codex's), which it may keep. */
   links: Set<string>;
   /** How the running turn puts a card to the person; with none running, a tool that asks is not let run. */
@@ -339,7 +335,7 @@ export async function useMcpTool(
   signal: AbortSignal,
   onProgress?: (progress: McpProgress) => void,
 ): Promise<CallToolResult> {
-  if (!(await mayUse(user.ask, user.allowed, user.agent, t, args))) return { content: [{ type: 'text', text: DENIED }], isError: true };
+  if (!(await mayUse(user.ask, user.agent, t, args))) return { content: [{ type: 'text', text: DENIED }], isError: true };
   const label = `${t.serverName}: ${t.tool.name}`;
   user.emit?.({ type: 'progress', label });
   try {
@@ -517,7 +513,7 @@ export async function saveLink(
         ...(part ? [t('Keeps {0}–{1} s in media/; the whole file in {2}/', { 0: from, 1: from + Number(input.seconds), 2: ORIGINALS })] : []),
       ].join('\n'),
       reason: input.title ?? t('A file for the film, from {0}', { 0: source }),
-      choices: ['once', 'deny'],
+      ...forSession(downloadScope(siteOf(address.hostname)), DOWNLOAD_LABEL),
     });
     if (answer === 'deny') return ['The person declined: nothing was fetched. Ask what to use instead, if anything.'];
   }

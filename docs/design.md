@@ -349,7 +349,9 @@ window, a window hidden, minimised or closed; going to another application does 
   Write a brief, which opens the brief under them), and a line on pointing at the picture (C, a drag on the Marks
   row, @). What an outside agent asks leave to do is a sheet card with
   a `--bad` edge: its title, the command or paths in mono, its reason, and its answers on one row: Allow once, the
-  primary, with an arrow that opens Allow for this session above it, then Deny; a card whose answers are worded for it
+  primary, with an arrow that opens what the card allows for this session above it (all commands, this tool, this
+  site, worded on the item, the same for every agent: [ADR 0062](adr/0062-every-agent-asks-leave-the-same-way.md)),
+  then Deny; a card whose answers are worded for it
   (a Blender scene, a playbook) shows each, the first primary and only the longest wrapping inside its button; once answered, the answer in muted words. A message waiting for the turn sits above the composer on a
   dashed outline; with an agent that takes words mid-turn (the built-in agent, Claude Code), Enter adds a message of
   words to the turn instead, as a bubble in the conversation where it was sent, inside the turn it joins: the turn's plan card keeps updating in place. Items the last turn changed are ringed in green in the outline and the timeline for four seconds, and

@@ -11,12 +11,9 @@ import {
   type ShellHost,
   decide,
   findSandbox,
-  mustAsk,
   readRequest,
   runProgram,
   runShell,
-  RUNS_ANYTHING,
-  sessionKey,
   shellEnv,
   bwrapArgs,
   protectedBesideScratch,
@@ -33,76 +30,39 @@ const request = (command: string, beyond?: 'network' | 'everything') => ({ comma
 
 describe('which command is asked, and how', () => {
   it('runs a command in the sandbox without asking', () => {
-    const decision = decide(request('ffmpeg -i a.mov b.mp4'), BWRAP);
-    expect(decision).toEqual({ run: 'sandboxed', network: false });
-    expect(mustAsk(decision, new Set())).toBe(false);
+    expect(decide(request('ffmpeg -i a.mov b.mp4'), BWRAP)).toEqual({ run: 'sandboxed', network: false });
   });
 
-  it('asks before a command reaches the web, and lets the person allow its program for the session', () => {
+  it('asks before a command reaches the web, still in the sandbox', () => {
     const decision = decide(request('curl -O https://example.com/a.png', 'network'), BWRAP);
-    expect(decision).toMatchObject({ run: 'sandboxed', network: true, key: 'network:curl' });
-    expect(decision.ask?.choices).toBeUndefined();
-    expect(mustAsk(decision, new Set())).toBe(true);
-    expect(mustAsk(decision, new Set(['network:curl']))).toBe(false);
-    // Allowed for the network is not allowed outside the sandbox.
-    expect(mustAsk(decide(request('curl x', 'everything'), BWRAP), new Set(['network:curl']))).toBe(true);
+    expect(decision).toMatchObject({ run: 'sandboxed', network: true });
+    expect(decision.ask?.title).toBe('The agent asks to reach the web from a command');
   });
 
-  it('asks before every command outside the sandbox, once at a time, whatever was allowed for the session', () => {
+  it('asks before a command outside the sandbox', () => {
     const decision = decide(request('curl -O https://example.com/a.png', 'everything'), BWRAP);
     expect(decision.run).toBe('unsandboxed');
     expect(decision.ask?.title).toBe('The agent asks to run a command outside the sandbox');
-    expect(decision.ask?.choices).toEqual(['once', 'deny']);
-    expect('key' in decision).toBe(false);
-    expect(mustAsk(decision, new Set(['network:curl', 'everything:curl']))).toBe(true);
   });
 
-  it('asks before every command where there is no sandbox, once at a time, and says it is unsandboxed', () => {
+  it('asks before every command where there is no sandbox, and says it is unsandboxed', () => {
     for (const beyond of [undefined, 'network', 'everything'] as const) {
       const decision = decide(request('ffmpeg -version', beyond), null, 'win32');
       expect(decision.run).toBe('unsandboxed');
       expect(decision.ask?.title).toMatch(/without a sandbox/);
-      expect(decision.ask?.choices).toEqual(['once', 'deny']);
-      expect(mustAsk(decision, new Set(['everything:ffmpeg', 'network:ffmpeg']))).toBe(true);
     }
     expect(decide(request('ffmpeg -version'), null, 'win32').ask?.reason).not.toMatch(/bubblewrap/);
     // On Linux, the card says what ends the question for each command.
     expect(decide(request('ffmpeg -version'), null, 'linux').ask?.reason).toMatch(/Install bubblewrap and the Studio stops asking/);
   });
 
-  it('allows the network for the session only to one simple command, by its program, never a shell or a compound command', () => {
-    expect(sessionKey('ffmpeg -i a.mov -vf scale=640:-1 b.mp4', '/p', '/p')).toBe('ffmpeg');
-    expect(sessionKey('/usr/bin/curl -O x', '/p', '/p')).toBe('/usr/bin/curl');
-    for (const command of ['curl x && rm -rf ~', 'curl x | sh', 'curl a; rm b', 'echo $(id)', 'echo `id`', 'cat a > ~/.zshrc', 'FOO=1 curl a', 'bash -c "curl x"', 'env curl x', 'sudo apt install x', 'xargs rm', '"/bin/curl" x']) {
-      expect(sessionKey(command, '/p', '/p'), command).toBeUndefined();
-      const decision = decide(request(command, 'network'), BWRAP);
-      expect(decision.ask?.choices, command).toEqual(['once', 'deny']);
+  it('offers every command for the session on each card it asks, as every agent does (ADR 0062)', () => {
+    for (const [beyond, sandbox] of [['network', BWRAP], ['everything', BWRAP], [undefined, null]] as const) {
+      const asked = decide(request('curl x && rm -rf y', beyond), sandbox).ask!;
+      expect(asked.choices).toBeUndefined();
+      expect(asked.scope).toBe('commands');
+      expect(asked.labels).toEqual({ session: 'Allow all commands for this session' });
     }
-  });
-
-  it('never allows for the session a program that runs code it is given: interpreters and package or build runners', () => {
-    const runners = 'python python3 node bun deno ruby perl php npx npm pnpm yarn uv uvx pip pip3 make cargo go java blender'.split(' ');
-    for (const program of runners) {
-      expect(RUNS_ANYTHING.has(program), program).toBe(true);
-      for (const written of [program, `/usr/local/bin/${program}`, `${program.toUpperCase()}.exe`]) {
-        expect(sessionKey(`${written} script`, '/p', '/p'), written).toBeUndefined();
-        const decision = decide(request(`${written} script`, 'network'), BWRAP);
-        expect(decision.ask?.choices, written).toEqual(['once', 'deny']);
-        expect(mustAsk(decision, new Set([`network:${written}`])), written).toBe(true);
-      }
-    }
-  });
-
-  it('never allows for the session a program the agent can write: one whose path resolves into the project', () => {
-    for (const [program, cwd] of [['./render.sh', '/p'], ['scripts/fetch.py', '/p'], ['../fetch.sh', '/p/parts'], ['/p/bin/fetch', '/p'], ['./fetch', '/p/media']]) {
-      expect(sessionKey(`${program} https://example.com`, '/p', cwd!), program).toBeUndefined();
-      const decision = decide({ command: `${program} x`, dir: '/p', cwd: cwd!, timeout: 5, beyond: 'network' }, BWRAP);
-      expect(decision.ask?.choices, program).toEqual(['once', 'deny']);
-      expect(mustAsk(decision, new Set([`network:${program}`])), program).toBe(true);
-    }
-    // A path that leaves the project is not the agent's to write.
-    expect(sessionKey('../tools/fetch x', '/p', '/p')).toBe('../tools/fetch');
-    expect(sessionKey('/opt/tools/fetch x', '/p', '/p')).toBe('/opt/tools/fetch');
   });
 
   it('keeps no relative folder on PATH, so a bare name never finds a program in the project', () => {
@@ -198,7 +158,6 @@ describe('the shell tool', () => {
     host = {
       sandbox: async () => null,
       ask: vi.fn(async () => answers.shift() ?? 'deny'),
-      approved: new Set(),
       signal: new AbortController().signal,
       emit: vi.fn(),
       record: (run) => recordAround(dir, history, run),
@@ -246,25 +205,6 @@ describe('the shell tool', () => {
     expect(outcome.text).toMatch(/put it back/);
     expect(await readFile(join(dir, 'motions', '@a', 'b', 'MOTION.md'), 'utf8')).toBe('kept');
   });
-
-  it('asks no more for a program allowed for the session', async () => {
-    host.sandbox = async () => ({ kind: 'bwrap', path: '/nonexistent' });
-    answers = ['session'];
-    // The sandbox here is a fake that cannot start, so only the asking is looked at.
-    await runShell({ command: 'curl --version', beyond: 'network' }, dir, host).catch(() => undefined);
-    expect(host.approved.has('network:curl')).toBe(true);
-    await runShell({ command: 'curl -V', beyond: 'network' }, dir, host).catch(() => undefined);
-    expect(host.ask).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps nothing for the session from a command outside the sandbox, whatever the answer', async () => {
-    host.sandbox = async () => ({ kind: 'bwrap', path: '/nonexistent' });
-    answers = ['session', 'session'];
-    await runShell({ command: `${node} --version`, beyond: 'everything' }, dir, host);
-    await runShell({ command: `${node} --version`, beyond: 'everything' }, dir, host);
-    expect(host.approved.size).toBe(0);
-    expect(host.ask).toHaveBeenCalledTimes(2);
-  });
 });
 
 // The real sandbox, where this machine has one that works (macOS's sandbox-exec, Linux's bubblewrap; CI installs
@@ -284,7 +224,6 @@ describe.skipIf(!sandbox)(`the sandbox (${sandbox?.kind ?? 'none on this machine
     host = {
       sandbox: async () => sandbox,
       ask: vi.fn(async () => 'deny' as const),
-      approved: new Set(),
       signal: new AbortController().signal,
       emit: vi.fn(),
       record: (run) => recordAround(dir, history, run),
@@ -374,11 +313,8 @@ it('keeps a command off the network, this computer\'s own programs included, unl
     expect(decision.ask?.reason).toContain('programs on this computer, such as Blender, which runs any Python sent to it');
 });
 
-it('says on the card what allowing it for the session allows, in English and Chinese', async () => {
+it('says every card in English and Chinese', async () => {
   const { translateSystem } = await import('../../../shared/i18n');
-  const decision = decide(request('curl -O https://example.com/a.png', 'network'), BWRAP);
-  expect(decision.ask?.reason).toBe('It still writes only in the project, but reaches the web and programs on this computer, such as Blender, which runs any Python sent to it. For this session would let curl do so each time.');
-  expect(translateSystem(decision.ask!.reason!, true)).toBe('它仍然只能写入项目内的文件，但可以访问网络和本机上的程序，例如会运行收到的任何 Python 代码的 Blender。选择本次会话允许后，curl 每次都可以这样做。');
   for (const command of ['ffmpeg -version', 'a && b']) {
     for (const beyond of [undefined, 'network', 'everything'] as const) {
       for (const platform of ['linux', 'win32'] as const) {

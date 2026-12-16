@@ -21,7 +21,7 @@
 {"codex":{"method":"item/completed","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"commandExecution","id":"call_2","command":"rm -rf ~/.cache/fonts","cwd":"/project","processId":null,"status":"declined","commandActions":[],"aggregatedOutput":null,"exitCode":null,"durationMs":null}}}}
 {"codex":{"method":"item/started","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"fileChange","id":"call_3","changes":[{"path":"/shared/brand.css","kind":{"type":"update","move_path":null},"diff":"+.title { font-weight: 800 }\n"}],"status":"inProgress"}}}}
 {"codex":{"id":2,"method":"item/fileChange/requestApproval","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"call_3","reason":"Shared brand styles","grantRoot":"/shared"}}}
-{"studio":{"id":2,"result":{"decision":"acceptForSession"}}}
+{"studio":{"id":2,"result":{"decision":"accept"}}}
 {"codex":{"method":"item/completed","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"fileChange","id":"call_3","changes":[{"path":"/shared/brand.css","kind":{"type":"update","move_path":null},"diff":"+.title { font-weight: 800 }\n"}],"status":"completed"}}}}
 {"codex":{"method":"item/started","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"fileChange","id":"call_4","changes":[{"path":"/project/motions/@hub/look/tokens.json","kind":{"type":"update","move_path":null},"diff":"-\"accent\": \"#f40\"\n+\"accent\": \"#0af\"\n"}],"status":"inProgress"}}}}
 {"codex":{"id":3,"method":"item/fileChange/requestApproval","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"call_4","reason":"Change the motion's accent"}}}

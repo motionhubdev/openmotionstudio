@@ -81,8 +81,8 @@ Slices 1 to 5, in `main/mcp.ts`, `main/mcp-stdio.ts`, `main/mcp-oauth.ts`, `agen
 - **Each tool's choice**, allow, ask or off, is set in the server's edit form, which lists its tools when it opens, and
   kept in `settings.json` as `mcp.<id>.tools` (only the choices that differ from the default; a new URL starts them
   again). A read-only tool (`readOnlyHint`) is allowed by default and every other one asks; an off tool is listed to
-  no agent. An asked call shows the card: the agent, the server, the tool and its arguments; "for this session" lasts
-  until the project's agent changes. A denied call is answered as a failed result the agent is told not to retry.
+  no agent. An asked call shows the card: the agent, the server, the tool and its arguments; "for this session" allows
+  that tool, kept by the Studio until the project closes or its agent changes or is reset (ADR 0062). A denied call is answered as a failed result the agent is told not to retry.
 - **One call path for every agent**, `useMcpTool`: the choice, the card, the call, and the panel's line "Waiting for
   <server>: <tool>" with the server's progress while it runs.
 - **Media lands in the project.** A picture, sound or embedded file in a result is written to

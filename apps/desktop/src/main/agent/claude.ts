@@ -23,6 +23,7 @@ import { moment, question, summary } from './loop';
 import { NO_TOKENS, type Spent, addSpent, claudeResult, messageTokens } from '../usage';
 import { PERMISSION_PATH } from './studio-mcp';
 import { STATE_DIR } from '../project';
+import { COMMANDS, COMMANDS_LABEL, OUTSIDE_EDITS, OUTSIDE_EDITS_LABEL, TOOL_LABEL, forSession, toolScope } from '../approvals';
 
 /** How long one Studio tool call may take, for Claude Code (MCP_TOOL_TIMEOUT). */
 const TOOL_MS = 30 * 60_000;
@@ -550,9 +551,6 @@ export interface ClaudeAsked {
 /** What the permission prompt tool answers Claude Code, as the text of its result. */
 export type ClaudeVerdict = { behavior: 'allow'; updatedInput: Record<string, unknown> } | { behavior: 'deny'; message: string };
 
-/** What the session's allowed commands hold once the person allowed Claude Code every command for the session. */
-export const CLAUDE_EVERY_COMMAND = 'claude:every-command';
-
 export const CLAUDE_DENIED = 'The person did not allow this. Do not try it again unless they ask for it.';
 
 /** Tools that change one file, and where each names it. */
@@ -562,15 +560,14 @@ const CLAUDE_EDITS: Record<string, string> = { Edit: 'file_path', Write: 'file_p
  * What the Studio answers when Claude Code asks leave for a tool call (ADR 0038): at once, or by asking the person on a
  * card and answering by what they choose. An edit is let through in the project's writable files and refused without a
  * card in a protected part of it; one outside the project is asked. A command reaches the Studio only when it would
- * run outside Claude Code's sandbox (or on Windows, which has none): it is asked once, denied, or every command allowed
- * for the session, after which `commandsAllowed` lets each through without a card. The Studio's own tools and the
- * relayed ones are let through: the Studio asks about a relayed call itself as it runs (ADR 0032).
+ * run outside Claude Code's sandbox (or on Windows, which has none). Each card offers its scope for the session, which
+ * the Studio's asker keeps (ADR 0062). The Studio's own tools and the relayed ones are let through: the Studio asks
+ * about a relayed call itself as it runs (ADR 0032).
  */
 export function claudeApproval(
   asked: ClaudeAsked,
   place: (path: string) => Place,
   relayed: string[] = [],
-  commandsAllowed = false,
 ): { answer: ClaudeVerdict } | { ask: Omit<Approval, 'id'>; answer(choice: ApprovalAnswer): ClaudeVerdict } {
   const name = typeof asked.tool_name === 'string' ? asked.tool_name : '';
   const input = (asked.input && typeof asked.input === 'object' ? asked.input : {}) as Record<string, unknown>;
@@ -584,10 +581,9 @@ export function claudeApproval(
     const where = path ? place(path) : 'outside';
     if (where === 'project') return { answer: allow };
     if (where === 'protected') return { answer: deny(`${path} is kept by the Studio (.oms/ but .oms/scratch/, .git/, node_modules/ or a motion from motionhub) or reached through a symbolic link, and may not be changed.`) };
-    return { ask: { title: 'Claude Code asks to change a file outside the project', detail: path || JSON.stringify(input).slice(0, 600), choices: ['once', 'deny'] }, answer: once };
+    return { ask: { title: 'Claude Code asks to change a file outside the project', detail: path || JSON.stringify(input).slice(0, 600), ...forSession(OUTSIDE_EDITS, OUTSIDE_EDITS_LABEL) }, answer: once };
   }
   if (name === 'Bash') {
-    if (commandsAllowed) return { answer: allow };
     const command = typeof input.command === 'string' ? input.command : '';
     const description = typeof input.description === 'string' && input.description ? `\n# ${input.description}` : '';
     return {
@@ -595,11 +591,10 @@ export function claudeApproval(
         title: input.dangerouslyDisableSandbox === true ? 'Claude Code asks to run a command outside its sandbox' : 'Claude Code asks to run a command',
         detail: `${command || 'a command'}${description}`,
         reason: 'Outside the sandbox it could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.',
-        choices: ['once', 'session', 'deny'],
-        labels: { session: 'Allow all for this session' },
+        ...forSession(COMMANDS, COMMANDS_LABEL),
       },
       answer: once,
     };
   }
-  return { ask: { title: `Claude Code asks to use ${name || 'a tool'}`, detail: JSON.stringify(input, null, 1).slice(0, 600), choices: ['once', 'deny'] }, answer: once };
+  return { ask: { title: `Claude Code asks to use ${name || 'a tool'}`, detail: JSON.stringify(input, null, 1).slice(0, 600), ...forSession(toolScope(name || 'a tool'), TOOL_LABEL) }, answer: once };
 }

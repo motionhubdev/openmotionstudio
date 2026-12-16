@@ -44,7 +44,8 @@ import { RENDER_TOOLS, RenderJobs, STATUS_WAIT_MS, renderApproval, takeBlenderEx
 import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
 import { AgentProblem, type AgentSession, type Found, type OutsideSession, type TurnOutcome, claudeSignedIn, findAgent, recovered, withHandoff } from './agent/harness';
-import { CLAUDE_EVERY_COMMAND, ClaudeAdapter, claudeApproval } from './agent/claude';
+import { ClaudeAdapter, claudeApproval } from './agent/claude';
+import { keeping } from './approvals';
 import { AcpAdapter, agentFiles, listAcpModels } from './agent/acp';
 import type { AgentManifest } from '../../../../plugins/sdk/plugin';
 import { BuiltInAdapter, NATIVE_SESSION } from './agent/builtin';
@@ -272,21 +273,17 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     emit?: (event: AgentEvent) => void;
     /** How the running outside turn drives the browser, while one runs: its card, its stop and the sites allowed. */
     browse?: BrowseTurn;
-    /** The MCP tools the person allowed for this session (`server/tool`), asked no more until the agent changes. */
-    mcpAllowed: Set<string>;
     /**
-     * The commands the person allowed beyond the sandbox for this session: the built-in agent's by agent/shell.ts's key
-     * (`network:ffmpeg`), and Claude Code's every command as CLAUDE_EVERY_COMMAND.
+     * What the person allowed for this session, by the scope of its card (Approval.scope, ADR 0062): asked no more
+     * until the project closes or its agent changes or is reset.
      */
-    shellAllowed: Set<string>;
+    allowed: Set<string>;
     /** The links the person's MCP servers answered with while the project is open, which save_media may fetch. */
     mcpLinks: Set<string>;
     /** The project's Blender render jobs (blender-render.ts, ADR 0042): one at a time, within the turn that starts it. */
     renders: RenderJobs;
     /** The project's browser (browser.ts), made the first time it is shown or driven, and its edits with it. */
     browser?: Browser;
-    /** The sites the person let the agent browse for the session. */
-    browseAllowed: Set<string>;
     /** The MP4 the film was last exported to while the project is open, for a handoff (film.ts). */
     exportedFilm?: string;
     /**
@@ -613,7 +610,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       await closeOpen(false);
       if (host.isDestroyed()) throw new Error('The window was closed.');
       await rememberProject(libraryFile(), project);
-      const state: NonNullable<typeof open> = { project, watcher: null, build: null, inputs: [], messages: null, mcpAllowed: new Set(), shellAllowed: new Set(), browseAllowed: new Set(), mcpLinks: new Set(), renders: new RenderJobs(project.path, { ffmpeg: ffmpegPath }) };
+      const state: NonNullable<typeof open> = { project, watcher: null, build: null, inputs: [], messages: null, allowed: new Set(), mcpLinks: new Set(), renders: new RenderJobs(project.path, { ffmpeg: ffmpegPath }) };
       open = state;
       host.setTitle(`${project.name} — OpenMotionStudio`);
       if (project.film) {
@@ -881,7 +878,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
 
   /** What a project's outside agent brings to a call to one of the person's MCP servers, as the session stands now. */
   function mcpUser(state: NonNullable<typeof open>, dir: string, agent: string): McpUser {
-    return { dir, agent, allowed: state.mcpAllowed, links: state.mcpLinks, ask: state.ask, emit: state.emit };
+    return { dir, agent, links: state.mcpLinks, ask: state.ask, emit: state.emit };
   }
 
   /** What an agent is waiting for the person to answer, by approval id. */
@@ -947,8 +944,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     return { entries: listed, ...(error ? { error } : {}) };
   }
 
-  function asker(emit: (event: AgentEvent) => void, signal: AbortSignal) {
-    return (asked: Omit<Approval, 'id'>) =>
+  /** How a turn puts a card to the person, through what they allowed for the session (ADR 0062). */
+  function asker(emit: (event: AgentEvent) => void, signal: AbortSignal, allowed: Set<string>) {
+    return keeping(allowed, (asked: Omit<Approval, 'id'>) =>
       new Promise<ApprovalAnswer>((done) => {
         const id = randomUUID();
         const answer = (choice: ApprovalAnswer) => {
@@ -963,7 +961,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         signal.addEventListener('abort', deny);
         emit({ type: 'approval', approval: { id, ...asked } });
         if (signal.aborted) deny();
-      });
+      }),
+    );
   }
 
   /** Adds a turn's account to the project's usage log. */
@@ -1353,7 +1352,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           done: held.done,
         };
       },
-      approve: renderApproval(code.choice, state.mcpAllowed, ask),
+      approve: renderApproval(code.choice, ask),
       emit,
       wait,
     });
@@ -1406,7 +1405,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     let noted: { before: FileNote; published: FileNote } | undefined;
     const name = agentPlugin(agent.kind)?.name ?? agent.kind;
     // What the agent asks leave to do is a card in the panel; its answer comes back through answerApproval.
-    const ask = asker(emit, signal);
+    const ask = asker(emit, signal, state.allowed);
     try {
       // The person's MCP servers turned on, relayed beside the Studio's own server (ADR 0032).
       const relayedTools = await mcpServers().tools();
@@ -1453,13 +1452,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // Claude Code asks leave here (ADR 0038): answered at once, or on a card through the turn running when it comes.
         async (asked) => {
           const servers = String(asked.tool_name ?? '').startsWith('mcp__') ? [...new Set((await mcpServers().tools()).map((t) => t.server))] : [];
-          const decided = claudeApproval(asked, (path) => placeIn(dir, path), servers, state.shellAllowed.has(CLAUDE_EVERY_COMMAND));
+          const decided = claudeApproval(asked, (path) => placeIn(dir, path), servers);
           if (!('ask' in decided)) return decided.answer;
           if (!state.ask) return { behavior: 'deny', message: 'No turn is running, so the person cannot be asked.' };
-          const choice = await state.ask(decided.ask);
-          // Only a command's card offers the session: every command after it runs without one until the agent changes.
-          if (choice === 'session') state.shellAllowed.add(CLAUDE_EVERY_COMMAND);
-          return decided.answer(choice);
+          return decided.answer(await state.ask(decided.ask));
         },
       );
       // Render jobs while MCP for Blender's code tool is on, before the session opens and lists the Studio's tools.
@@ -1492,7 +1488,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       state.ask = ask;
       state.emit = emit;
       // What the browser writes (a take, a picture) is among the turn's changes, noted against `before` at its end.
-      state.browse = { dir, ask, signal, allowed: state.browseAllowed, record: (run) => run() };
+      state.browse = { dir, ask, signal, allowed: state.allowed, record: (run) => run() };
       try {
         if (message) {
           outcome = await session.turn(message.content, emit, signal, ask);
@@ -2333,8 +2329,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         delete state.session;
         delete state.studioMcp;
         delete state.playbook;
-        state.mcpAllowed.clear();
-        state.shellAllowed.clear();
+        state.allowed.clear();
         await saveAgent(state.project.path, state.agent);
       }
       return agents(false);
@@ -2357,8 +2352,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       state.session?.close();
       delete state.session;
       delete state.playbook;
-      state.mcpAllowed.clear();
-      state.shellAllowed.clear();
+      state.allowed.clear();
       await saveAgent(state.project.path, state.agent);
     });
     handle(CHANNELS.stopAgent, () => working?.abort());
@@ -2439,12 +2433,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           agent.items = applyEvent(agent.items, event);
           if (open === state) send(EVENTS.agent, event);
         };
-        const ask = asker(show, controller.signal);
+        const ask = asker(show, controller.signal, state.allowed);
         // Commands in the OS sandbox, and what goes beyond it asked first (ADR 0037).
         tools.shell = {
           sandbox: () => findSandbox(),
           ask,
-          approved: state.shellAllowed,
           signal: controller.signal,
           emit: show,
           record: (run) => recordAround(dir, history, run),
@@ -2457,7 +2450,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (provider && beginRenders(state, listed, ask, show, controller.signal, STATUS_WAIT_MS)) tools.render = state.renders;
         // The project's browser, made only when the agent first drives it (ADR 0051).
         if (host.editor) {
-          const turn: BrowseTurn = { dir, ask, signal: controller.signal, allowed: state.browseAllowed, record: (run) => recordAround(dir, history, run) };
+          const turn: BrowseTurn = { dir, ask, signal: controller.signal, allowed: state.allowed, record: (run) => recordAround(dir, history, run) };
           tools.browser = { run: (name, input) => browserOf(state).run(turn, name, input) };
         }
         Object.assign(tools, playbookWriters(dir, () => ask, studioTranslator));
@@ -2468,7 +2461,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         tools.getRepository = async (repo, ref) =>
           getRepository({ dir, ask, emit: show, signal: controller.signal, token: () => providers().githubToken() }, repo, ref, { t: await studioTranslator() });
         if (relayed?.offered.length) {
-          const user: McpUser = { dir, allowed: state.mcpAllowed, links: state.mcpLinks, ask, emit: show };
+          const user: McpUser = { dir, links: state.mcpLinks, ask, emit: show };
           tools.relay = (name, input) => {
             const tool = relayed.named.get(name);
             if (!tool) return undefined;

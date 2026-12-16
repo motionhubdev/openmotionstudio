@@ -463,8 +463,9 @@ conversation and the tools, tool calls are executed in `main`, their results app
   [ADR 0037](../adr/0037-the-built-in-agent-runs-commands-in-a-sandbox-and-asks-beyond-it.md)) runs a command in the
   project in the OS sandbox (Seatbelt on macOS, bubblewrap on Linux): writing only the project and its own temp
   folder, no network, the person's secrets and userData hidden, a declared environment with no key; `beyond` network or
-  everything asks first on the approval card (only the network, by program, can be allowed for the session; outside
-  the sandbox, once at a time), and with no sandbox (Windows, Linux without bubblewrap) every command asks. Its output streams as
+  everything asks first on the approval card, which can allow every command for the session, as every agent's does
+  ([ADR 0062](../adr/0062-every-agent-asks-leave-the-same-way.md)), and with no sandbox (Windows, Linux without
+  bubblewrap) every command asks. Its output streams as
   progress and reaches the model capped; what it changed joins the turn's History entry.
 - **Permissions**: the agent reads anything in the project and writes anything but `.oms/`, `motions/@*/`,
   `node_modules/` and `.git/`, without asking; nothing else it has reaches outside the project but the person's MCP

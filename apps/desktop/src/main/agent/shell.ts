@@ -6,9 +6,10 @@
 import { spawn } from 'node:child_process';
 import { access, constants, lstat, mkdir, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { basename, isAbsolute, join, relative, resolve, win32 } from 'node:path';
+import { join, relative, resolve, win32 } from 'node:path';
 import type { AgentEvent, Approval, ApprovalAnswer } from '../../shared/api';
 import { SCRATCH_DIR, STATE_DIR, STATE_ENTRIES } from '../project';
+import { COMMANDS, COMMANDS_LABEL, forSession } from '../approvals';
 
 /** The sandbox this machine offers: Seatbelt on macOS, bubblewrap on Linux; none on Windows. */
 export type Sandbox = { kind: 'seatbelt' | 'bwrap'; path: string } | null;
@@ -27,12 +28,10 @@ export interface ShellRequest {
   beyond?: Beyond;
 }
 
-/** What the Studio gives the shell: the person to ask, what they allowed this session, and History. */
+/** What the Studio gives the shell: the person to ask (who keeps what they allowed for the session), and History. */
 export interface ShellHost {
   sandbox(): Promise<Sandbox>;
   ask(asked: Omit<Approval, 'id'>): Promise<ApprovalAnswer>;
-  /** Answers given "for this session", by sessionKey; kept by the Studio for the project's session. */
-  approved: Set<string>;
   signal: AbortSignal;
   emit(event: AgentEvent): void;
   /** Runs `run` and records the project files it changed in this turn's History entry; returns notes for the agent. */
@@ -48,20 +47,6 @@ export const MAX_TIMEOUT = 600;
 /** The output the agent reads: its start and its end, the middle cut. */
 export const OUTPUT_HEAD = 8_000;
 export const OUTPUT_TAIL = 16_000;
-
-/**
- * Programs that run code or commands they are given: shells and wrappers, interpreters, and package or build runners.
- * Allowing one for the session would allow whatever it is handed next, so it is only ever allowed once.
- */
-export const RUNS_ANYTHING = new Set(
-  [
-    'sh bash zsh dash fish ksh csh tcsh pwsh powershell cmd env sudo doas su xargs nohup exec eval command builtin time nice timeout watch ssh osascript open',
-    'python python3 node bun deno ruby perl php java blender',
-    'npx npm pnpm yarn uv uvx pip pip3 make cargo go',
-  ]
-    .join(' ')
-    .split(' '),
-);
 
 /** The person's secrets under their home folder, never readable from a sandboxed command. */
 export const SECRETS = [
@@ -153,48 +138,35 @@ export function readRequest(input: Record<string, unknown>, dir: string): ShellR
   return { command: command.trim(), dir, cwd, timeout, ...(beyond ? { beyond } : {}) };
 }
 
-/**
- * What "for this session" allows a command by: its program as written, for one simple command only. A compound
- * command, a redirection, a substitution, a variable set before it, a program that runs code or commands it is given,
- * or a program the agent can write (a path that resolves into the project, from `cwd`) has none, so it is only ever
- * allowed once.
- */
-export function sessionKey(command: string, dir: string, cwd: string): string | undefined {
-  if (/[;&|`<>\n\r$(){}\\*?]/.test(command)) return undefined;
-  const program = command.trim().split(/\s+/)[0]!;
-  if (!program || /["'=]/.test(program)) return undefined;
-  if (RUNS_ANYTHING.has(basename(program).toLowerCase().replace(/\.(exe|cmd|bat)$/, ''))) return undefined;
-  if (program.includes('/')) {
-    const inside = relative(dir, resolve(cwd, program));
-    if (!inside || !(inside.startsWith('..') || isAbsolute(inside))) return undefined;
-  }
-  return program;
-}
-
-/** How a command runs, and what is put to the person first, if anything: `key` is what "for this session" allows. */
+/** How a command runs, and what is put to the person first, if anything. */
 export type Decision =
-  | { run: 'sandboxed'; network: boolean; ask?: Omit<Approval, 'id'>; key?: string }
+  | { run: 'sandboxed'; network: boolean; ask?: Omit<Approval, 'id'> }
   | { run: 'unsandboxed'; network: true; ask: Omit<Approval, 'id'> };
 
 /**
- * Whether a command runs in the sandbox as it is, or is asked first, and how. Only the network, still inside the
- * sandbox, can be allowed for the session, by program; a command outside the sandbox is allowed once at a time.
+ * A command's card: allowed once, every command for the session, or denied, as every agent's command beyond a sandbox
+ * is asked (ADR 0062).
  */
+const commandCard = (title: string, command: string, reason: string): Omit<Approval, 'id'> => ({
+  title,
+  detail: command,
+  reason,
+  ...forSession(COMMANDS, COMMANDS_LABEL),
+});
+
+/** Whether a command runs in the sandbox as it is, or is asked first, and how. */
 export function decide(request: ShellRequest, sandbox: Sandbox, platform: NodeJS.Platform = process.platform): Decision {
-  const once: ApprovalAnswer[] = ['once', 'deny'];
   if (!sandbox) {
     return {
       run: 'unsandboxed',
       network: true,
-      ask: {
-        title: 'The agent asks to run a command without a sandbox',
-        detail: request.command,
-        reason:
-          platform === 'linux'
-            ? 'This computer has no sandbox the Studio can use, so the command could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it. Install bubblewrap and the Studio stops asking before each command.'
-            : 'This computer has no sandbox the Studio can use, so the command could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.',
-        choices: once,
-      },
+      ask: commandCard(
+        'The agent asks to run a command without a sandbox',
+        request.command,
+        platform === 'linux'
+          ? 'This computer has no sandbox the Studio can use, so the command could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it. Install bubblewrap and the Studio stops asking before each command.'
+          : 'This computer has no sandbox the Studio can use, so the command could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.',
+      ),
     };
   }
   if (!request.beyond) return { run: 'sandboxed', network: false };
@@ -202,34 +174,22 @@ export function decide(request: ShellRequest, sandbox: Sandbox, platform: NodeJS
     return {
       run: 'unsandboxed',
       network: true,
-      ask: {
-        title: 'The agent asks to run a command outside the sandbox',
-        detail: request.command,
-        reason: 'It could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.',
-        choices: once,
-      },
+      ask: commandCard(
+        'The agent asks to run a command outside the sandbox',
+        request.command,
+        'It could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.',
+      ),
     };
   }
-  // The card says what "for this session" would allow: this program, with any arguments.
-  const program = sessionKey(request.command, request.dir, request.cwd);
   return {
     run: 'sandboxed',
     network: true,
-    ask: {
-      title: 'The agent asks to reach the web from a command',
-      detail: request.command,
-      ...(program
-        ? { reason: `It still writes only in the project, but reaches the web and programs on this computer, such as Blender, which runs any Python sent to it. For this session would let ${program} do so each time.` }
-        : { reason: 'It still writes only in the project, but reaches the web and programs on this computer, such as Blender, which runs any Python sent to it.', choices: once }),
-    },
-    ...(program ? { key: `network:${program}` } : {}),
+    ask: commandCard(
+      'The agent asks to reach the web from a command',
+      request.command,
+      'It still writes only in the project, but reaches the web and programs on this computer, such as Blender, which runs any Python sent to it.',
+    ),
   };
-}
-
-/** Whether `decision` must still be put to the person, given what they allowed for the session. */
-export function mustAsk(decision: Decision, approved: ReadonlySet<string>): boolean {
-  if (!decision.ask) return false;
-  return decision.run === 'unsandboxed' || !(decision.key && approved.has(decision.key));
 }
 
 const exists = async (path: string, mode = constants.F_OK): Promise<boolean> => access(path, mode).then(() => true, () => false);
@@ -465,11 +425,7 @@ export async function runShell(input: Record<string, unknown>, dir: string, host
   const request = readRequest(input, dir);
   const sandbox = await host.sandbox();
   const decision = decide(request, sandbox);
-  if (mustAsk(decision, host.approved)) {
-    const answer = await host.ask(decision.ask!);
-    if (answer === 'deny') return said('The person declined this command. Do not run it again; find another way or ask them.', false);
-    if (answer === 'session' && decision.run === 'sandboxed' && decision.key) host.approved.add(decision.key);
-  }
+  if (decision.ask && (await host.ask(decision.ask)) === 'deny') return said('The person declined this command. Do not run it again; find another way or ask them.', false);
   const sandboxed = decision.run === 'sandboxed';
   const temp = await mkdtemp(join(tmpdir(), 'oms-shell-'));
   const label = `shell: ${request.command.split(/\s+/)[0]!.slice(0, 40)}`;
