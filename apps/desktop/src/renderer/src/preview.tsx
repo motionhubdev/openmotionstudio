@@ -593,6 +593,8 @@ export function Stage({
   function down(event: PointerEvent) {
     const p = point(event);
     if (!p || full) return;
+    // A pick or a region marks the frame on screen: a film played on with the tool on stops where it is pointed at.
+    if (tool && player.playing) player.tell({ type: 'oms:pause' });
     if (tool === 'pick') {
       setNote('');
       void pickAt(t, p.x, p.y, 0);

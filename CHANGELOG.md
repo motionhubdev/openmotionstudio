@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-16 — Pointing at a playing film with Pick or Region pauses it
+
+- **What:** With Pick or Region on, a click or a drag on the picture while the film plays pauses it first, so the mark is made on the frame that was pointed at. Turning either on already paused it.
+- **Why:** Played on with a tool on, the film kept moving under a pick or a region being drawn.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/preview.tsx`
+
 ## 2026-12-15 — The time and a copy under each of your messages, and screenshots pasted into the message box
 
 - **What:** Under each message the person sends, the conversation shows when it was sent and a copy icon. Ctrl+V in the message box takes files copied from the computer, and a screenshot on the clipboard, into the next message, as Import files does; a screenshot is kept in the project as `media/pasted-<date>-<time>.png`.

@@ -2223,6 +2223,15 @@ button.status:hover {
   color: var(--muted);
 }
 
+/* The copy is an icon alone: its hover ground the same width all round it. */
+.message-foot button.quiet {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+
 .message-foot time {
   font-variant-numeric: tabular-nums;
   padding-right: 4px;

@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-12-15
+> **Status:** Current · **Updated:** 2026-12-16
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -161,6 +161,8 @@ A top bar over a grid of panels (`project-view.tsx`):
   (`--bad` for an error, muted for a warning), and the moment under the pointer is an ink label on it
   with its scene. Ctrl and the wheel zoom about the pointer (1× to 32×); a playhead out of view is a chip at the edge
   it went past.
+- Pick and Region mark the frame on screen: turning one on pauses the film, and so does pointing at the picture with
+  one on while the film plays.
 - A mark being made is a dashed cobalt box with its number, and beside it a floating sheet that asks what should change
   there: below the mark, else above, right or left, kept inside the stage, and where no side has room, wherever it
   covers least of the mark. For a picked element the sheet also holds its properties — its words when it holds nothing
