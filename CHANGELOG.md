@@ -3,6 +3,22 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-15 — Claude Code, Codex and ACP agents drive the Studio's browser
+
+- **What:** The built-in browser's tools (`browse_open`, `browse_snapshot`, `browse_act`, `browse_edit`, `browse_shot`, `browse_take`, `browse_tab`, `browse_record`) reach Claude Code, Codex and ACP agents through the Studio's tools, as they reached the built-in agent: in a project open in a window, a site the person has not allowed asked on the same card, and a page they signed in to in the Studio's browser read as they see it.
+- **Why:** A person who signed in to a site in the Studio's browser found that their own coding agent could not use it, and starting a new session did not help.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [The built-in browser](docs/tech/built-in-browser.md), [ADR 0051](docs/adr/0051-the-agent-browses-in-a-view-of-the-studios-own.md), `apps/desktop/src/main/agent/studio-mcp.ts`
+
+## 2026-12-15 — ↑ in the message box goes to the start before the last message
+
+- **What:** In the assistant's message box, ↑ on the first line first moves to the start of the text, and only from there brings back the message sent before; ↓ on the last line first moves to the end, and only from there comes forward. A message brought back by ↑ puts the caret at its start, so pressing ↑ again keeps going back.
+- **Why:** ↑ replaced a message being written with an old one when the person only meant to move to its start.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/assistant.tsx`, [Design](docs/design.md)
+
 ## 2026-12-15 — Claude Code's commands can be allowed for the whole session
 
 - **What:** When Claude Code asks to run a command outside its sandbox (on Windows, every command it does not judge read-only), the card offers "Allow all for this session" under the arrow beside Allow once. Once chosen, its commands run without a card until the project closes or the agent changes or is reset; an edit outside the project and other tools are still asked. On every agent's approval card the answers keep to one row with allowing as the main button instead of Deny: Allow once is the button's face, and allowing for the session is under its arrow.

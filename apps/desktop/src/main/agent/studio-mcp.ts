@@ -19,7 +19,7 @@ import { randomUUID } from 'node:crypto';
 import { type IncomingMessage, type ServerResponse, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { CallToolResult } from '@modelcontextprotocol/client';
-import { TOOLS, type ToolContext, type ToolOutcome, runTool } from './tools';
+import { BROWSE_TOOLS, TOOLS, type ToolContext, type ToolOutcome, runTool } from './tools';
 import { RENDER_TOOLS } from '../blender-render';
 import type { McpProgress, McpTool } from '../mcp';
 
@@ -76,8 +76,11 @@ export async function permissionAnswer(message: Rpc, permission: Permission): Pr
 /** How long before the agent's limit a call still running is handed over as a job. */
 export const HANDOVER_MS = 10_000;
 
-/** The Studio's own tools offered beside STUDIO_TOOLS once the person's servers are relayed: `wait` only to an agent with a limit, the render tools only with MCP for Blender. */
-export const RELAY_TOOLS = ['wait', ...RENDER_TOOLS];
+/**
+ * The Studio's own tools offered beside STUDIO_TOOLS once the person's servers are relayed: `wait` only to an agent with
+ * a limit, the render tools only with MCP for Blender, the browser's only in a project open in a window.
+ */
+export const RELAY_TOOLS = ['wait', ...RENDER_TOOLS, ...BROWSE_TOOLS];
 
 const WAIT_TOOL = {
   name: 'wait',
@@ -297,13 +300,17 @@ export async function startStudioMcp(tools: ToolContext, version: string, relay?
   const running = new Map<string, AbortController>();
   const jobs = new Map<string, Job>();
   // With the person's servers relayed, the Studio's own path also keeps their links, and waits on a job for an agent with a limit.
-  // The render job tools only while the turn has MCP for Blender's code tool on (blender-render.ts).
+  // The render job tools only while the turn has MCP for Blender's code tool on (blender-render.ts); the browser's
+  // while the session has one (ADR 0051).
   const more: MoreTools | undefined = relay && {
     get tools() {
-      return [...TOOLS.filter((tool) => RENDER_TOOLS.includes(tool.name) && tools.render?.offered()), ...(relay.limit ? [WAIT_TOOL] : [])];
+      return [
+        ...TOOLS.filter((tool) => (RENDER_TOOLS.includes(tool.name) && tools.render?.offered()) || (BROWSE_TOOLS.includes(tool.name) && tools.browser)),
+        ...(relay.limit ? [WAIT_TOOL] : []),
+      ];
     },
     call: (name, args) => {
-      if (RENDER_TOOLS.includes(name) && tools.render) return runTool(name, args, tools).then(mcpContent);
+      if ((RENDER_TOOLS.includes(name) && tools.render) || (BROWSE_TOOLS.includes(name) && tools.browser)) return runTool(name, args, tools).then(mcpContent);
       if (name !== 'wait' || !relay.limit) return undefined;
       return (async (): Promise<CallToolResult> => {
         const id = String(args.job ?? '');

@@ -20,9 +20,6 @@ import { credit, intoMedia, mediaTypeOf, nearby, sizeOf } from './mcp';
 /** The browser's partition: one for every project, so a sign-in made in it holds in each. */
 export const PARTITION = 'persist:oms-browser';
 
-/** The tools that drive it, offered to the built-in agent while a project is open in a window. */
-export const BROWSE_TOOLS = ['browse_open', 'browse_snapshot', 'browse_act', 'browse_edit', 'browse_shot', 'browse_take', 'browse_tab', 'browse_record'];
-
 /** What a tool call drives the browser with: the turn's card, its stop, and what the person allowed this session. */
 export interface BrowseTurn {
   dir: string;

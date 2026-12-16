@@ -39,7 +39,7 @@ import { HANDOVER_MS, type StudioMcp, startStudioMcp } from './agent/studio-mcp'
 import type { CallToolResult } from '@modelcontextprotocol/client';
 import { BLENDER, CODE_TOOL, blenderBinding } from './blender';
 import { type McpTool, type McpUser, mcpOutcome, mcpServers, modelTools, remember, saveLink, useMcpTool } from './mcp';
-import { BROWSE_TOOLS, Browser, type BrowseTurn } from './browser';
+import { Browser, type BrowseTurn } from './browser';
 import { RENDER_TOOLS, RenderJobs, STATUS_WAIT_MS, renderApproval, takeBlenderExample } from './blender-render';
 import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
@@ -52,7 +52,7 @@ import { contextWindow } from './models/catalogue';
 import { markedMessage, readMarks, sentMarks } from './agent/marks';
 import { type MessageParam, caller, failure } from './agent/model';
 import { seesPicture, serviceModels, testProvider } from './agent/test-connection';
-import { PLAYBOOK_TOOLS, TOOLS, type ToolContext, placeIn } from './agent/tools';
+import { BROWSE_TOOLS, PLAYBOOK_TOOLS, TOOLS, type ToolContext, placeIn } from './agent/tools';
 import { findSandbox } from './agent/shell';
 import type { BuildContext } from 'esbuild';
 import { coverJpeg, exportFrames, keepCover, renderStages, sceneStills, type Stage } from './film/capture';
@@ -270,6 +270,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     ask?: (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>;
     /** The running outside turn's panel, while one runs: a relayed MCP call shows its progress there. */
     emit?: (event: AgentEvent) => void;
+    /** How the running outside turn drives the browser, while one runs: its card, its stop and the sites allowed. */
+    browse?: BrowseTurn;
     /** The MCP tools the person allowed for this session (`server/tool`), asked no more until the agent changes. */
     mcpAllowed: Set<string>;
     /**
@@ -1418,6 +1420,18 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           saveMedia: async (input) => saveLink({ dir, links: state.mcpLinks, ask: state.ask, emit: state.emit }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() }),
           // A repository's first clone asked through the turn running when it comes (ADR 0060).
           getRepository: async (repo, ref) => getRepository({ dir, ask: state.ask, emit: state.emit, token: () => providers().githubToken() }, repo, ref, { t: await studioTranslator() }),
+          // The project's browser, in its window only, driven through the turn running when a call comes (ADR 0051).
+          ...(host.editor
+            ? {
+                browser: {
+                  run: async (tool, input) => {
+                    if (state.browse) return browserOf(state).run(state.browse, tool, input);
+                    const said = 'No turn is running, so the browser cannot be driven.';
+                    return { ok: false, content: said, text: said };
+                  },
+                },
+              }
+            : {}),
           render: state.renders,
           // Asked through the turn running when it comes; with none running, a card's change is not made.
           ...playbookWriters(dir, () => state.ask, studioTranslator),
@@ -1477,6 +1491,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       noted = { before, published: (state.published = await noteFiles(dir, true)) };
       state.ask = ask;
       state.emit = emit;
+      // What the browser writes (a take, a picture) is among the turn's changes, noted against `before` at its end.
+      state.browse = { dir, ask, signal, allowed: state.browseAllowed, record: (run) => run() };
       try {
         if (message) {
           outcome = await session.turn(message.content, emit, signal, ask);
@@ -1493,6 +1509,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         delete state.published;
         delete state.ask;
         delete state.emit;
+        delete state.browse;
       }
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);

@@ -354,8 +354,9 @@ window, a window hidden, minimised or closed; going to another application does 
   dashed outline; with an agent that takes words mid-turn (the built-in agent, Claude Code), Enter adds a message of
   words to the turn instead, as a bubble in the conversation where it was sent, inside the turn it joins: the turn's plan card keeps updating in place. Items the last turn changed are ringed in green in the outline and the timeline for four seconds, and
   the stage says the agent is working in a dark pill over its top left. The composer grows with its text up to 180px; Enter
-  sends, Shift+Enter breaks the line, ↑ on its first line goes back through the messages of the conversation the
-  person sent and ↓ on its last comes forward to what they were writing; when a turn ends with the agent's
+  sends, Shift+Enter breaks the line, ↑ on its first line goes to the text's start and from there back through the
+  messages of the conversation the person sent, and ↓ on its last goes to its end and from there forward to what they
+  were writing; when a turn ends with the agent's
   `suggest_next`, the empty composer shows it as its placeholder in `--muted` with a Tab key at its right, and Tab or →
   takes it in to be read and sent (Escape sets it aside; it is kept nowhere and goes with the next turn); + and @ at its start (+ opens, upward, Import files…, From the assets and From
   the motion library, each with a line saying what it does), and at its end its agent as a quiet chip and Send (or

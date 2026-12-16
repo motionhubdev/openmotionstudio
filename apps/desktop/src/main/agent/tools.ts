@@ -28,6 +28,9 @@ type Tool = Anthropic.Beta.BetaTool;
 type Block = Anthropic.Beta.BetaToolResultBlockParam['content'];
 
 /** What the tools reach in the app: the project, its build, and the catalogue. */
+/** The tools that drive the built-in browser (browser.ts), offered to every agent while a project is open in a window. */
+export const BROWSE_TOOLS = ['browse_open', 'browse_snapshot', 'browse_act', 'browse_edit', 'browse_shot', 'browse_take', 'browse_tab', 'browse_record'];
+
 export interface ToolContext {
   dir: string;
   write?(path: string, content: string | Buffer, expected?: string): Promise<void>;

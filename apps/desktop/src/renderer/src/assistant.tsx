@@ -1136,27 +1136,42 @@ export function Assistant({
       setSuggestion('');
       return;
     }
-    // ↑ on the first line goes back through what the person sent, ↓ on the last comes forward, and past the newest
-    // gives back what they had been writing.
+    // ↑ on the first line goes to the start of the text, and from there back through what the person sent; ↓ on the
+    // last goes to its end, and from there forward, past the newest to what they had been writing. A message brought
+    // back puts the caret where the next press in that direction goes on.
     const field = event.currentTarget;
     if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.shiftKey && field.selectionStart === field.selectionEnd) {
       const sent = sentMessages(items);
-      if (event.key === 'ArrowUp' && !field.value.slice(0, field.selectionStart).includes('\n')) {
+      const caret = field.selectionStart;
+      const show = (text: string, at: 'start' | 'end') => {
+        setDraft(text);
+        requestAnimationFrame(() => field.setSelectionRange(at === 'start' ? 0 : text.length, at === 'start' ? 0 : text.length));
+      };
+      if (event.key === 'ArrowUp' && !field.value.slice(0, caret).includes('\n')) {
+        if (caret > 0) {
+          event.preventDefault();
+          field.setSelectionRange(0, 0);
+          return;
+        }
         const at = Math.min(recall.current?.at ?? sent.length, sent.length) - 1;
         if (at < 0) return;
         event.preventDefault();
         recall.current = { at, draft: recall.current?.draft ?? draft };
-        setDraft(sent[at]!);
+        show(sent[at]!, 'start');
         return;
       }
-      if (event.key === 'ArrowDown' && recall.current && !field.value.slice(field.selectionEnd).includes('\n')) {
+      if (event.key === 'ArrowDown' && recall.current && !field.value.slice(caret).includes('\n')) {
         event.preventDefault();
+        if (caret < field.value.length) {
+          field.setSelectionRange(field.value.length, field.value.length);
+          return;
+        }
         const at = recall.current.at + 1;
         if (at < sent.length) {
           recall.current = { ...recall.current, at };
-          setDraft(sent[at]!);
+          show(sent[at]!, 'end');
         } else {
-          setDraft(recall.current.draft);
+          show(recall.current.draft, 'end');
           recall.current = null;
         }
         return;

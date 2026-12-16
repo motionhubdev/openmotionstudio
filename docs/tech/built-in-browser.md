@@ -1,6 +1,6 @@
 # The built-in browser
 
-> **Status:** Plan — slices 1, 4 and 5 built · **Updated:** 2026-12-12
+> **Status:** Plan — slices 1, 4 and 5 built, slice 3's relay built · **Updated:** 2026-12-15
 
 How the agent browses the web inside the Studio to gather material and record a web product for a film: a view of the
 Studio's own, driven over Electron's debugger, that the person watches and can take over, and takes recorded as clips
@@ -259,10 +259,13 @@ The approval card is the one already in the assistant (`Approval`, once, for the
 - **`main/browser-take.ts`**: the frame encoder to ffmpeg, the take's free name, and the events file.
 - **`main/browser-edits.ts`**: the rules, the cleaning of `html` and `css`, and the one script that applies them in
   the page's isolated world; the script is a fixed file of the Studio's, its rules handed to it as JSON.
-- **Tools**: in `agent/tools.ts`, behind `ToolContext.browser`, which the workspace gives the built-in agent only in a
-  project open in a window; a take, and a picture `browse_take` keeps, is checkpointed as the agent's write
-  (`recordAround`), `browse_take` writing through `mcp.ts`'s `intoMedia` and `credit`. Slice 3: their names join `STUDIO_TOOLS` in `studio-mcp.ts`, so outside agents reach the
-  same view and the same cards.
+- **Tools**: in `agent/tools.ts` (`BROWSE_TOOLS`), behind `ToolContext.browser`, which the workspace gives every agent
+  only in a project open in a window. For the built-in agent a take, and a picture `browse_take` keeps, is
+  checkpointed as the agent's write (`recordAround`), `browse_take` writing through `mcp.ts`'s `intoMedia` and
+  `credit`. Outside agents get the same tools from `studio-mcp.ts` beside the relayed servers (`RELAY_TOOLS`), listed
+  only while the session has a browser; each call runs through the outside turn running when it comes (`state.browse`:
+  its card, its stop, the sites allowed), is refused with none running, and what it writes is among the turn's changes
+  noted at its end.
 - **IPC** (`StudioApi`, validated in the main process; the renderer never names a URL the view loads without the
   person typing it): `browserState()`, `showBrowser(rect | null)` (the pane's box in the window, or none), `browse(command)`
   (`{ go }` with what the person typed, `back`, `forward`, `reload`, `new`, `{ tab }` to show one, `{ close }`, `stop` for a
@@ -289,8 +292,8 @@ The approval card is the one already in the assistant (`Approval`, once, for the
    checked; the ring over clicks and the head's list of edits (it shows their count) move to slice 3.
 2. **Long takes**: ranges on the Studio's scheme, the capped range in headless Chrome, the core playing a clip from its
    address, five minutes a take; the second ADR below.
-3. **Every agent and the person**: the tools relayed to Claude Code, Codex and ACP agents with the same cards; Take
-   over and Give back; the tainted turn; `browse_edit`'s `image` and `html`, and the head's list of
+3. **Every agent and the person**: built, the tools relayed to Claude Code, Codex and ACP agents with the same cards;
+   to come, Take over and Give back; the tainted turn; `browse_edit`'s `image` and `html`, and the head's list of
    edits; Clear browser data.
 4. **Built: tabs**: the tab strip, `browse_open`'s `new_tab`, `browse_tab`, a take that follows a new tab and the
    `{ tab }` step.
