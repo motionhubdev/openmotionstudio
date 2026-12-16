@@ -3,6 +3,20 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-16 — An export draws again what a crashed GPU process left untrusted
+
+- **What:** When Chrome's GPU process crashes during an export, the Studio and `oms render` close that Chrome, open a
+  new one and draw the segment it was on again from its start (at most 3000 frames), up to three times; only then does
+  the export fail, saying so. The progress holds where it was while the segment is drawn again. The check drawn
+  before an export does the same for the frame it was on, and a seek that failed for the crash now says it was the
+  GPU, not a clip that did not reach its frame.
+- **Why:** On some graphics drivers (an Intel Arc on Windows here) a film showing many clips at once crashed the GPU
+  process in about one export in three; each such export failed and had to be started again by hand.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/film/capture.ts` (`exportFrames`), `apps/desktop/src/main/film/review.ts`,
+  `docs/tech/architecture.md`
+
 ## 2026-12-16 — An export draws its clips from copies it can seek in quickly
 
 - **What:** Before an export draws, the Studio makes a copy of each video clip in the film with a key frame every 12

@@ -313,6 +313,52 @@ describe('an export drawn by several stages', () => {
     expect((await readdir(dir)).filter((name) => name.startsWith('failed'))).toEqual([]);
   }, 30_000);
 
+  it('draws a segment again in a new stage when a stage\'s GPU crashed, and gives up on one that keeps crashing', async () => {
+    /** Stages the first `crashing` of which crash at frame 12: their frame refused, and they say so. */
+    const crashy = (crashing: number) => {
+      const opened: { close: ReturnType<typeof vi.fn>; crashed: () => boolean }[] = [];
+      const drawn: number[] = [];
+      const open = vi.fn(async () => {
+        let crashed = false;
+        const doomed = opened.length < crashing;
+        const stage = {
+          film: small,
+          png: async (t: number) => {
+            const frame = Math.round(t * small.fps);
+            if (doomed && frame >= 12) crashed = true;
+            if (crashed) throw new Error("Chrome's GPU process crashed");
+            drawn.push(frame);
+            return png(t);
+          },
+          inspect: async () => ({ outside: [], unloaded: [] }),
+          crashed: () => crashed,
+          close: vi.fn(),
+        };
+        opened.push(stage);
+        return stage;
+      });
+      return { open, opened, drawn };
+    };
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const once = crashy(1);
+    const shares: number[] = [];
+    await exportFrames(dir, 1, join(dir, 'redrawn.mp4'), (share) => shares.push(share), new AbortController().signal, once.open, ffmpeg, { output: buildDir(dir), stages: 2, segmentFrames: 20 });
+    expect(frames(join(dir, 'redrawn.mp4'))).toHaveLength(small.seconds * small.fps);
+    // Two stages, the crashed one replaced by a third; each closed once.
+    expect(once.opened).toHaveLength(3);
+    expect(once.opened.every((stage) => stage.close.mock.calls.length === 1)).toBe(true);
+    expect(shares).toEqual([...shares].sort((a, b) => a - b));
+    expect(said.mock.calls.some(([text]) => /drawn again in a new Chrome/.test(String(text)))).toBe(true);
+
+    const always = crashy(Infinity);
+    await expect(
+      exportFrames(dir, 1, join(dir, 'crashing.mp4'), () => {}, new AbortController().signal, always.open, ffmpeg, { output: buildDir(dir), stages: 2, segmentFrames: 20 }),
+    ).rejects.toThrow(/crashed 4 times while it drew the frames from 0\.0 s/);
+    expect(always.opened.every((stage) => stage.close.mock.calls.length === 1)).toBe(true);
+    expect((await readdir(dir)).filter((name) => name.startsWith('crashing'))).toEqual([]);
+    said.mockRestore();
+  }, 60_000);
+
   it('joins its segments as they are, and resumes from the ones a stopped export finished', async () => {
     const resume = join(dir, 'resume');
     const file = join(dir, 'resumed.mp4');

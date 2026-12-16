@@ -327,7 +327,9 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   run one after another, on one decoder for the clip however many `<Video>`s show it: each copies the decoder's picture
   into its own canvas, and those at the same time share one seek and one decode. A wall of tiles repeating a few clips
   decoded some thirty at every frame of an export's seven Chromes, which crashed the GPU's video decoder on an Intel
-  Arc; a stage whose GPU process crashed refuses its frames since, which could come back as the last one drawn. A
+  Arc; a stage whose GPU process crashed refuses its frames since, which could come back as the last one drawn, and an
+  export draws that segment again from its start in a new stage (the review the frame it was on), up to three times
+  before it gives up. A
   seek decodes from the key frame before it, which a clip as recorded has every few seconds, so an export's stages
   decode each video clip from a copy with a key frame every 12 frames, made once into `.oms/build/seek/` before the
   export draws ([ADR 0063](../adr/0063-an-export-seeks-in-copies-of-its-clips.md)).

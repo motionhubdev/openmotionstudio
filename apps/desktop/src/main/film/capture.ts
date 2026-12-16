@@ -222,6 +222,11 @@ const run = (ffmpeg: string, args: string[], signal?: AbortSignal) =>
 
 /** The clips a copy to seek in is made of: a build's videos with no alpha (an H.264 copy would drop it). */
 const SEEKABLE = /\.(mp4|m4v|mov)$/i;
+/** Times a segment is drawn again after a stage's GPU process crashed, before the export gives up. */
+const SEGMENT_CRASHES = 3;
+/** What a person can do about a GPU that keeps crashing. */
+const GPU_HINT = 'Export again, or close other programs using the graphics card; a film that shows many clips at once crashes some graphics drivers often.';
+
 /** Frames between two key frames in a copy to seek in: a frame is decoded from the key frame before it at each seek. */
 const SEEK_KEY = 12;
 
@@ -339,9 +344,13 @@ export async function exportFrames(
     made = 0.1;
     onProgress(made * share);
   }, seeks);
-  const progress = (share: number) => onProgress(made + (1 - made) * share);
-  const stage = await open(version);
+  // Never back: a segment drawn again holds the share where it was.
+  let shown = 0;
+  const progress = (share: number) => onProgress(made + (1 - made) * (shown = Math.max(shown, share)));
+  let stage = await open(version);
   const others: PhotoStage[] = [];
+  // Every stage that drew, replaced ones too, each closed at the end.
+  const opened: PhotoStage[] = [stage];
   const partial = `${file}.partial.mp4`;
   const partialSubtitles = `${file}.partial.srt`;
   const { film } = stage;
@@ -363,13 +372,33 @@ export async function exportFrames(
         const wanted = Math.min(stages, e - s) - 1 - others.length;
         if (wanted > 0) {
           const opening = await Promise.allSettled(Array.from({ length: wanted }, () => open(version)));
-          for (const opened of opening) if (opened.status === 'fulfilled') others.push(opened.value);
-          const refused = opening.find((opened) => opened.status === 'rejected');
+          for (const one of opening) if (one.status === 'fulfilled') others.push(one.value), opened.push(one.value);
+          const refused = opening.find((one) => one.status === 'rejected');
           if (refused) throw refused.reason;
         }
-        await drawSegment([stage, ...others].slice(0, Math.max(1, Math.min(stages, e - s))), film, s, e, `${name}.partial.mp4`, ffmpeg, signal, (n) =>
-          progress((done + n) / frames),
-        );
+        for (let crashes = 0; ; crashes++) {
+          const drawing = [stage, ...others].slice(0, Math.max(1, Math.min(stages, e - s)));
+          try {
+            await drawSegment(drawing, film, s, e, `${name}.partial.mp4`, ffmpeg, signal, (n) => progress((done + n) / frames));
+            break;
+          } catch (error) {
+            // A GPU process that crashed is the machine's, not the film's (a graphics driver's, under many clips at once,
+            // now and then): the segment is drawn again from its start, the crashed stages replaced by new ones.
+            const crashed = drawing.filter((one) => one.crashed?.());
+            if (!crashed.length || signal.aborted) throw error;
+            if (crashes === SEGMENT_CRASHES)
+              throw new Error(`Chrome's GPU process crashed ${crashes + 1} times while it drew the frames from ${(s / film.fps).toFixed(1)} s, so the export stopped. ${GPU_HINT}`);
+            console.error(`oms: Chrome's GPU process crashed drawing the frames from ${(s / film.fps).toFixed(1)} s; they are drawn again in a new Chrome.`);
+            for (const one of crashed) {
+              opened.splice(opened.indexOf(one), 1);
+              await Promise.resolve(one.close()).catch(() => {});
+              const fresh = await open(version);
+              opened.push(fresh);
+              if (one === stage) stage = fresh;
+              else others[others.indexOf(one)] = fresh;
+            }
+          }
+        }
         await rename(`${name}.partial.mp4`, name);
       }
       done += e - s;
@@ -418,7 +447,7 @@ export async function exportFrames(
     if (subtitles) await rename(partialSubtitles, subtitlesFile(file));
     whole = true;
   } finally {
-    await Promise.allSettled([stage, ...others].map((photographer) => photographer.close()));
+    await Promise.allSettled(opened.map((photographer) => photographer.close()));
     await rm(partial, { force: true });
     await rm(partialSubtitles, { force: true });
     // Kept to resume only while the video is not whole; the mix and the joined picture are made again each time.

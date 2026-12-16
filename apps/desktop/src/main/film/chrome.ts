@@ -574,7 +574,7 @@ async function openIn(binary: string, dir: string, output: string, studio: strin
     crashed ||= gpuCrash(heard) ?? '';
   });
   const trusted = () => {
-    if (crashed) throw new Error(`Chrome's GPU process crashed while it drew the film (${crashed}), so its frames since cannot be trusted. Try again; a film that plays many clips at once can crash it every time.`);
+    if (crashed) throw new Error(`Chrome's GPU process crashed while it drew the film (${crashed}), so its frames since cannot be trusted.`);
   };
   // Closed even when it no longer answers (a stage stuck on a frame, an export cancelled): asked, then killed 5 s on.
   const close = async () => {
@@ -699,10 +699,18 @@ async function openIn(binary: string, dir: string, output: string, studio: strin
     return {
       film,
       served,
+      crashed: () => crashed !== '',
       inspect: () => timeout(evaluate<Inspection>(inspectScript), 'Inspecting the frame'),
       async png(t: number, box?: Box) {
-        const error = await timeout(seekTo(t), `The frame at ${t.toFixed(2)} s`);
-        if (error) throw new FilmError(error);
+        // A seek that fails after the GPU process crashed failed for the crash (its video decoder went with it): said so.
+        const error = await timeout(seekTo(t), `The frame at ${t.toFixed(2)} s`).catch((failed: unknown) => {
+          trusted();
+          throw failed;
+        });
+        if (error) {
+          trusted();
+          throw new FilmError(error);
+        }
         if (box) await evaluate(`window.__omsMark?.(${JSON.stringify(box)})`);
         try {
           return await photograph(t);
