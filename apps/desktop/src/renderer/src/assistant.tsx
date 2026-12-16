@@ -10,6 +10,7 @@ import { type CSSProperties, type FormEvent, type KeyboardEvent, type Ref, useEf
 import { AlertTriangle, ArrowUp, AtSign, Ban, Check, ChevronDown, ShieldQuestion, ChevronLeft, ChevronRight, Clock, Settings2, Copy, FoldVertical, ListRestart, PanelLeftClose, Plus, RotateCcw, Square, X } from 'lucide-react';
 import {
   type AgentEvent,
+  type ApprovalAnswer,
   type AgentKind,
   type AgentModel,
   type AgentSettings,
@@ -207,6 +208,30 @@ function ApprovalCard({ item, working, onError }: { item: Extract<ChatItem, { ki
   const labels = approval.labels ?? {};
   const answered = answer ? (labels[answer] ? tr(labels[answer]) : { once: tr("Allowed this once"), session: tr("Allowed for this session"), deny: tr("Denied") }[answer]) : null;
   const pending = !answered && working;
+  const choices = approval.choices ?? (['once', 'session', 'deny'] as const);
+  const label = (choice: ApprovalAnswer) => (labels[choice] ? tr(labels[choice]) : choice === 'once' ? tr("Allow once") : choice === 'session' ? tr("Allow for this session") : tr("Deny"));
+  // Allowing once and for the session are one button, once its face and the session under its arrow; a card whose
+  // answers are worded for it (a Blender scene, a playbook) shows each, the first leading, only the longest wrapping.
+  const split = choices.includes('once') && choices.includes('session') && !labels.once;
+  const longest = choices.map(label).reduce((a, b) => (b.length > a.length ? b : a), '');
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    if (!more) return;
+    const close = (event: PointerEvent) => {
+      if (!(event.target instanceof Element && event.target.closest('.split-button'))) setMore(false);
+    };
+    const escape = (event: globalThis.KeyboardEvent) => event.key === 'Escape' && setMore(false);
+    addEventListener('pointerdown', close);
+    addEventListener('keydown', escape);
+    return () => {
+      removeEventListener('pointerdown', close);
+      removeEventListener('keydown', escape);
+    };
+  }, [more]);
+  const choose = (choice: ApprovalAnswer) => {
+    setMore(false);
+    window.studio.answerApproval(approval.id, choice).catch((e) => onError(reason(e)));
+  };
   const [open, setOpen] = useState(false);
   const [whole, setWhole] = useState(false);
   /** A rule the card wrote into a playbook, taken back from here: whether it was, or was gone already. */
@@ -273,16 +298,36 @@ function ApprovalCard({ item, working, onError }: { item: Extract<ChatItem, { ki
         </>
       ) : (
         <div className="ask-options">
-          {(approval.choices ?? (['once', 'session', 'deny'] as const)).map((choice) => (
-            <button
-              key={choice}
-              type="button"
-              className={`button${choice === 'deny' ? ' primary' : ''}`}
-              onClick={() => window.studio.answerApproval(approval.id, choice).catch((e) => onError(reason(e)))}
-            >
-              {labels[choice] ? tr(labels[choice]) : choice === 'once' ? tr("Allow once") : choice === 'session' ? tr("Allow for this session") : tr("Deny")}
-            </button>
-          ))}
+          {split ? (
+            <>
+              <span className="split-button">
+                <button type="button" className="button primary" onClick={() => choose('once')}>
+                  {label('once')}
+                </button>
+                <button type="button" className="button primary" aria-label={tr("More ways to allow")} aria-haspopup="menu" aria-expanded={more} onClick={() => setMore(!more)}>
+                  <ChevronDown size={14} />
+                </button>
+                {more && (
+                  <span className="menu" role="menu">
+                    <button type="button" role="menuitem" onClick={() => choose('session')}>
+                      {label('session')}
+                    </button>
+                  </span>
+                )}
+              </span>
+              {choices.includes('deny') && (
+                <button type="button" className="button" onClick={() => choose('deny')}>
+                  {label('deny')}
+                </button>
+              )}
+            </>
+          ) : (
+            choices.map((choice, i) => (
+              <button key={choice} type="button" className={`button${i === 0 ? ' primary' : ''}${label(choice) === longest ? ' wraps' : ''}`} onClick={() => choose(choice)}>
+                {label(choice)}
+              </button>
+            ))
+          )}
         </div>
       )}
     </div>

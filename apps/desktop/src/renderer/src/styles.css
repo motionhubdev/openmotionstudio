@@ -5792,6 +5792,49 @@ kbd {
   -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
   mask-image: linear-gradient(to bottom, #000 70%, transparent);
 }
+/* The answers always share one row: the longest wraps inside its button, the others keep their words on one line. */
+.approval-card .ask-options {
+  flex-wrap: nowrap;
+}
+.approval-card .ask-options .button {
+  flex: 1 0 auto;
+}
+.approval-card .ask-options .button.wraps {
+  flex-shrink: 1;
+  min-width: 0;
+  height: auto;
+  min-height: 32px;
+  padding: 5px 10px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.3;
+}
+/* Allow once with an arrow beside it that opens Allow for the session, above the button: the card sits at the panel's foot. */
+.approval-card .split-button {
+  position: relative;
+  display: flex;
+  flex: 1 0 auto;
+}
+.approval-card .split-button > .button:first-child {
+  flex: 1 0 auto;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.approval-card .split-button > .button + .button {
+  flex: none;
+  padding: 0 8px;
+  border-left-color: var(--line);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.approval-card .split-button .menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: auto;
+  min-width: 100%;
+  white-space: nowrap;
+}
 .approval-card .approval-more {
   align-self: flex-start;
   font-size: 11px;

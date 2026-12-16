@@ -44,7 +44,7 @@ import { RENDER_TOOLS, RenderJobs, STATUS_WAIT_MS, renderApproval, takeBlenderEx
 import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
 import { AgentProblem, type AgentSession, type Found, type OutsideSession, type TurnOutcome, claudeSignedIn, findAgent, recovered, withHandoff } from './agent/harness';
-import { ClaudeAdapter, claudeApproval } from './agent/claude';
+import { CLAUDE_EVERY_COMMAND, ClaudeAdapter, claudeApproval } from './agent/claude';
 import { AcpAdapter, agentFiles, listAcpModels } from './agent/acp';
 import type { AgentManifest } from '../../../../plugins/sdk/plugin';
 import { BuiltInAdapter, NATIVE_SESSION } from './agent/builtin';
@@ -272,7 +272,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     emit?: (event: AgentEvent) => void;
     /** The MCP tools the person allowed for this session (`server/tool`), asked no more until the agent changes. */
     mcpAllowed: Set<string>;
-    /** The commands the person allowed beyond the sandbox for this session (`network:ffmpeg`), by agent/shell.ts's key. */
+    /**
+     * The commands the person allowed beyond the sandbox for this session: the built-in agent's by agent/shell.ts's key
+     * (`network:ffmpeg`), and Claude Code's every command as CLAUDE_EVERY_COMMAND.
+     */
     shellAllowed: Set<string>;
     /** The links the person's MCP servers answered with while the project is open, which save_media may fetch. */
     mcpLinks: Set<string>;
@@ -1436,10 +1439,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // Claude Code asks leave here (ADR 0038): answered at once, or on a card through the turn running when it comes.
         async (asked) => {
           const servers = String(asked.tool_name ?? '').startsWith('mcp__') ? [...new Set((await mcpServers().tools()).map((t) => t.server))] : [];
-          const decided = claudeApproval(asked, (path) => placeIn(dir, path), servers);
+          const decided = claudeApproval(asked, (path) => placeIn(dir, path), servers, state.shellAllowed.has(CLAUDE_EVERY_COMMAND));
           if (!('ask' in decided)) return decided.answer;
           if (!state.ask) return { behavior: 'deny', message: 'No turn is running, so the person cannot be asked.' };
-          return decided.answer(await state.ask(decided.ask));
+          const choice = await state.ask(decided.ask);
+          // Only a command's card offers the session: every command after it runs without one until the agent changes.
+          if (choice === 'session') state.shellAllowed.add(CLAUDE_EVERY_COMMAND);
+          return decided.answer(choice);
         },
       );
       // Render jobs while MCP for Blender's code tool is on, before the session opens and lists the Studio's tools.

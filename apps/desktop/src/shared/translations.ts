@@ -260,6 +260,8 @@ export const zh: Record<string, string> = {
   "Not answered: the turn ended": "未回答：本轮已结束",
   "Allow once": "仅允许本次",
   "Allow for this session": "本次会话始终允许",
+  "Allow all for this session": "本次会话全部允许",
+  "More ways to allow": "更多允许方式",
   "Deny": "拒绝",
   "Change the cap": "调整预算上限",
   "Open Models": "打开模型设置",

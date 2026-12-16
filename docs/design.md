@@ -348,8 +348,9 @@ window, a window hidden, minimised or closed; going to another application does 
   columns (Explain an idea, Introduce something, Start from a look, each putting the start of a message in the box;
   Write a brief, which opens the brief under them), and a line on pointing at the picture (C, a drag on the Marks
   row, @). What an outside agent asks leave to do is a sheet card with
-  a `--bad` edge: its title, the command or paths in mono, its reason, and Allow once, Allow for this session and Deny,
-  Deny primary; once answered, the answer in muted words. A message waiting for the turn sits above the composer on a
+  a `--bad` edge: its title, the command or paths in mono, its reason, and its answers on one row: Allow once, the
+  primary, with an arrow that opens Allow for this session above it, then Deny; a card whose answers are worded for it
+  (a Blender scene, a playbook) shows each, the first primary and only the longest wrapping inside its button; once answered, the answer in muted words. A message waiting for the turn sits above the composer on a
   dashed outline; with an agent that takes words mid-turn (the built-in agent, Claude Code), Enter adds a message of
   words to the turn instead, as a bubble in the conversation where it was sent, inside the turn it joins: the turn's plan card keeps updating in place. Items the last turn changed are ringed in green in the outline and the timeline for four seconds, and
   the stage says the agent is working in a dark pill over its top left. The composer grows with its text up to 180px; Enter

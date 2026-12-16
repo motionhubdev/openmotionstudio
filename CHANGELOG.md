@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-15 — Claude Code's commands can be allowed for the whole session
+
+- **What:** When Claude Code asks to run a command outside its sandbox (on Windows, every command it does not judge read-only), the card offers "Allow all for this session" under the arrow beside Allow once. Once chosen, its commands run without a card until the project closes or the agent changes or is reset; an edit outside the project and other tools are still asked. On every agent's approval card the answers keep to one row with allowing as the main button instead of Deny: Allow once is the button's face, and allowing for the session is under its arrow.
+- **Why:** A task that runs many commands stopped at a card for each, most of all on Windows, where Claude Code has no sandbox.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [ADR 0061](docs/adr/0061-claude-code-may-run-every-command-for-the-session.md), `apps/desktop/src/main/agent/claude.ts`
+
 ## 2026-12-15 — GitHub's MCP server can change GitHub, asking first
 
 - **What:** The recommended GitHub MCP server connects to GitHub's full tools (`https://api.githubcopilot.com/mcp/`) instead of its read-only ones: an agent can open and comment on issues and pull requests, push files, create a branch or merge, and each tool that changes GitHub asks on the approval card by default; reading tools still run unasked. Its Settings steps say which token permissions allow which changes.

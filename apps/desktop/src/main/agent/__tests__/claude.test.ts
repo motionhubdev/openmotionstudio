@@ -261,18 +261,32 @@ describe('what Claude Code asks leave for (ADR 0038)', () => {
     expect(decided.answer('deny')).toEqual({ behavior: 'deny', message: CLAUDE_DENIED });
   });
 
-  it('asks before a command, once or deny only: one reaching the Studio runs outside a sandbox', () => {
+  it('asks before a command, once, every command for the session, or deny: one reaching the Studio runs outside a sandbox', () => {
     for (const input of [{ command: 'npm run build', description: 'Build it', dangerouslyDisableSandbox: true }, { command: 'rm tmp.txt' }]) {
       const decided = claudeApproval({ tool_name: 'Bash', input }, place);
       if (!('ask' in decided)) throw new Error('Not asked.');
-      expect(decided.ask.choices).toEqual(['once', 'deny']);
+      expect(decided.ask.choices).toEqual(['once', 'session', 'deny']);
       expect(decided.answer('once')).toEqual({ behavior: 'allow', updatedInput: input });
+      expect(decided.answer('session')).toEqual({ behavior: 'allow', updatedInput: input });
       expect(decided.answer('deny')).toEqual({ behavior: 'deny', message: CLAUDE_DENIED });
     }
     const outside = claudeApproval({ tool_name: 'Bash', input: { command: 'npm run build', description: 'Build it', dangerouslyDisableSandbox: true } }, place);
-    expect('ask' in outside && outside.ask).toEqual({ title: 'Claude Code asks to run a command outside its sandbox', detail: 'npm run build\n# Build it', reason: 'Outside the sandbox it could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.', choices: ['once', 'deny'] });
-    // Allowed once, the next command is asked again.
+    expect('ask' in outside && outside.ask).toEqual({
+      title: 'Claude Code asks to run a command outside its sandbox',
+      detail: 'npm run build\n# Build it',
+      reason: 'Outside the sandbox it could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.',
+      choices: ['once', 'session', 'deny'],
+      labels: { session: 'Allow all for this session' },
+    });
+    // Allowed once, the next command is asked again; with every command allowed for the session, none is.
     expect('ask' in claudeApproval({ tool_name: 'Bash', input: { command: 'npm run build' } }, place)).toBe(true);
+    const input = { command: 'rm -rf build', dangerouslyDisableSandbox: true };
+    expect(claudeApproval({ tool_name: 'Bash', input }, place, [], true)).toEqual({ answer: { behavior: 'allow', updatedInput: input } });
+  });
+
+  it('keeps asking about an edit outside the project and another tool once every command is allowed', () => {
+    expect('ask' in claudeApproval({ tool_name: 'Write', input: { file_path: '/home/me/notes.md', content: 'x' } }, place, [], true)).toBe(true);
+    expect('ask' in claudeApproval({ tool_name: 'WebFetch', input: { url: 'https://x' } }, place, [], true)).toBe(true);
   });
 
   it('lets the Studio’s tools and a relayed server’s through: the Studio asks about a relayed call itself', () => {
@@ -431,7 +445,7 @@ describe('Claude Code, replayed from its transcripts', () => {
     }
   });
 
-  it('plays an approval allowed once and one denied, each on a card offering once or deny', async () => {
+  it('plays an approval allowed once and one denied, each on its card', async () => {
     const played = await replay('claude-approvals', ['once', 'deny']);
     try {
       const outcome = await played.session.turn(run('Save the notes to my home folder, then build.'), played.emit, new AbortController().signal);
@@ -442,7 +456,14 @@ describe('Claude Code, replayed from its transcripts', () => {
         { type: 'approval-done', id: 'card-1', answer: 'once' },
         {
           type: 'approval',
-          approval: { id: 'card-2', title: 'Claude Code asks to run a command outside its sandbox', detail: 'npm run build\n# Build the project', reason: 'Outside the sandbox it could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.', choices: ['once', 'deny'] },
+          approval: {
+            id: 'card-2',
+            title: 'Claude Code asks to run a command outside its sandbox',
+            detail: 'npm run build\n# Build the project',
+            reason: 'Outside the sandbox it could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.',
+            choices: ['once', 'session', 'deny'],
+            labels: { session: 'Allow all for this session' },
+          },
         },
         { type: 'approval-done', id: 'card-2', answer: 'deny' },
       ]);
