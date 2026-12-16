@@ -103,6 +103,13 @@ export async function safePreviewFile(root: string, urlPath: string, project = f
 }
 
 /**
+ * Where the Studio keeps the copies of a film's clips an export seeks in, inside the build that names them:
+ * `.oms/build/seek` (ADR 0063; oms keeps them in its cache instead). A copy has its clip's build name, which holds a
+ * hash of its bytes. A build's files are listed as files, so the folder is not one of them.
+ */
+export const seekDir = (output: string): string => join(output, 'seek');
+
+/**
  * The file a film's page asks for at `pathname` (`/`, `/model`, `/studio/…`, `/build/…`, `/reels/…`, `/project/…`), from
  * the folder `dir`, its bundle in `output` and the Studio's preview scripts in `studio`; null when it is none of them.
  */
@@ -111,21 +118,27 @@ export async function filmFile(
   output: string,
   studio: string,
   pathname: string,
-  range?: string,
+  { range, seeks }: { range?: string; seeks?: string } = {},
 ): Promise<{ body: string | Buffer; type: string; part?: { first: number; last: number; size: number } } | null> {
   if (pathname === '/' || pathname === '/index.html') return { body: PAGE, type: 'text/html' };
   if (pathname === '/model') return { body: MODEL_PAGE, type: 'text/html' };
   const roots = [
+    // A headless stage draws a clip from its copy to seek in, where an export made one.
+    ...(seeks ? ([['/build/', seeks]] as const) : []),
     ['/studio/', studio],
     ['/build/', output],
     ['/reels/', join(dir, STATE_DIR, 'reels')],
     ['/project/', dir],
   ] as const;
-  try {
-    for (const [prefix, root] of roots) {
-      if (!pathname.startsWith(prefix)) continue;
-      const file = await safePreviewFile(root, pathname.slice(prefix.length), prefix === '/project/');
-      if (!file) continue;
+  for (const [prefix, root] of roots) {
+    if (!pathname.startsWith(prefix)) continue;
+    // A file that is not there (a clip with no copy to seek in) is looked for under the next root.
+    const file = await safePreviewFile(root, pathname.slice(prefix.length), prefix === '/project/').catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
+    });
+    if (!file) continue;
+    try {
       const type = TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream';
       if (range === undefined) return { body: await readFile(file), type };
       // A clip is fetched in parts (footage.tsx download): only the part asked for is read, not the whole file each time.
@@ -139,9 +152,9 @@ export async function filmFile(
       } finally {
         await handle.close();
       }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
   return null;
 }

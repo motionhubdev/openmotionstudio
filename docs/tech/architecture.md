@@ -327,7 +327,10 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   run one after another, on one decoder for the clip however many `<Video>`s show it: each copies the decoder's picture
   into its own canvas, and those at the same time share one seek and one decode. A wall of tiles repeating a few clips
   decoded some thirty at every frame of an export's seven Chromes, which crashed the GPU's video decoder on an Intel
-  Arc; a stage whose GPU process crashed refuses its frames since, which could come back as the last one drawn.
+  Arc; a stage whose GPU process crashed refuses its frames since, which could come back as the last one drawn. A
+  seek decodes from the key frame before it, which a clip as recorded has every few seconds, so an export's stages
+  decode each video clip from a copy with a key frame every 12 frames, made once into `.oms/build/seek/` before the
+  export draws ([ADR 0063](../adr/0063-an-export-seeks-in-copies-of-its-clips.md)).
   Driven, oms draws frames, unphotographed, while the page says a clip is on its way to its frame
   (`__oms.moving()`); a film without a clip draws none extra. While the preview plays, a clip plays beside the film's clock and is
   put back on it past 0.15 s of drift. A clip plays muted, from `startAt` seconds of its sequence, its source from

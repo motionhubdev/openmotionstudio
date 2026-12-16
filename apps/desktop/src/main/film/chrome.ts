@@ -11,7 +11,7 @@ import { mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises';
 import { homedir, release as osRelease, tmpdir } from 'node:os';
 import { basename, dirname, join, posix, resolve } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
-import { filmFile, filmPolicy } from './serve';
+import { filmFile, filmPolicy, seekDir } from './serve';
 import { inspectScript, seekScript, type Box, type FilmInfo, type Inspection } from '../../shared/preview';
 import type { PhotoStage } from './stage';
 
@@ -410,21 +410,22 @@ class FilmError extends Error {}
 
 /**
  * Opens the film in `dir`, built into `output`, with the Studio's preview scripts from `studio`, in Chrome at `binary`
- * with its profile in `profile`. Rejects with the page's own error when it fails.
+ * with its profile in `profile`, drawing its clips from their copies to seek in in `seeks` where there are any
+ * (capture.ts seekCopies). Rejects with the page's own error when it fails.
  *
  * Where it can, the page is driven: its compositor draws one frame when asked (HeadlessExperimental.beginFrame) and
  * gives it back with that frame, so a frame is never waited for, nor ever an earlier one. A Chrome that cannot be
  * driven so is opened again for screenshots, and oms says so once.
  */
-export async function openChromeStage(binary: string, dir: string, output: string, studio: string, profile: string, version = 1): Promise<ChromeStage> {
-  if (!drivable(binary) || undriven) return openIn(binary, dir, output, studio, profile, false, version);
+export async function openChromeStage(binary: string, dir: string, output: string, studio: string, profile: string, version = 1, seeks = seekDir(output)): Promise<ChromeStage> {
+  if (!drivable(binary) || undriven) return openIn(binary, dir, output, studio, profile, false, version, seeks);
   try {
-    return await openIn(binary, dir, output, studio, profile, true, version);
+    return await openIn(binary, dir, output, studio, profile, true, version, seeks);
   } catch (driving) {
     // The film failed, not the driving: screenshots would draw the same failure.
     if (driving instanceof FilmError) throw driving;
     // Opened for screenshots instead; when that fails too, the film's own error is the one to give.
-    const stage = await openIn(binary, dir, output, studio, `${profile}-screenshots`, false, version);
+    const stage = await openIn(binary, dir, output, studio, `${profile}-screenshots`, false, version, seeks);
     undriven = true;
     console.error(`oms: Chrome could not draw frames on demand here (${String(driving).split('\n')[0]}); it takes screenshots instead.`);
     return stage;
@@ -550,7 +551,7 @@ export async function openChrome(binary: string, profile: string): Promise<{ pip
   };
 }
 
-async function openIn(binary: string, dir: string, output: string, studio: string, profile: string, driven: boolean, version: number): Promise<ChromeStage> {
+async function openIn(binary: string, dir: string, output: string, studio: string, profile: string, driven: boolean, version: number, seeks: string): Promise<ChromeStage> {
   const path = await drawPath(binary);
   let sandbox = sandboxWanted();
   let started: { child: ChildProcess; pipe: Pipe };
@@ -603,7 +604,7 @@ async function openIn(binary: string, dir: string, output: string, studio: strin
         const url = new URL(request.url);
         if (url.origin !== ORIGIN) return pipe.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }, sessionId);
         const header = Object.entries(request.headers ?? {}).find(([name]) => name.toLowerCase() === 'range')?.[1];
-        const found = await filmFile(dir, output, studio, url.pathname, header);
+        const found = await filmFile(dir, output, studio, url.pathname, { range: header, seeks });
         if (found && url.pathname.startsWith(PROJECT)) served.add(posix.normalize(decodeURIComponent(url.pathname.slice(PROJECT.length))));
         const body = Buffer.from(found?.body ?? 'Not found');
         const range = found?.part;

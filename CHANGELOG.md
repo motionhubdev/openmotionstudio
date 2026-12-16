@@ -3,6 +3,20 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-16 — An export draws its clips from copies it can seek in quickly
+
+- **What:** Before an export draws, the Studio makes a copy of each video clip in the film with a key frame every 12
+  frames, kept in `.oms/build/seek/` and made once per clip; the export's Chromes decode the clips from those copies.
+  The first export of a film with clips spends its first tenth of progress making them. `oms render` makes them too,
+  into `~/.cache/oms/seek/`, where one unused for a week is removed.
+- **Why:** A clip as recorded has a key frame every few seconds, and an export seeks to each of its frames, decoding
+  from the key frame before it: a five-minute film with nine clips took 26 minutes, and now about 6½ (10 the first
+  time, its copies made).
+- **Breaking:** None.
+- **Upgrade:** Nothing. The copies take about as much room as the clips themselves; deleting `.oms/build/seek/` (or
+  oms's `~/.cache/oms/seek/`) frees it, and the next export makes them again.
+- **Refs:** [ADR 0063](docs/adr/0063-an-export-seeks-in-copies-of-its-clips.md)
+
 ## 2026-12-16 — The agent exports the MP4, and a turn's work and changes read at a glance
 
 - **What:** Every agent can export the film when the person asks: `export_film` writes the MP4 into the project folder under the film's title, never over a file there, with its progress in the editor's bar, and stops if the turn ends. A turn's changes are one line ("Changed 3 scenes · 5 layers · 12 lines") that opens onto their pills; each finished step in a turn's work is marked by what its tool does instead of a tick and says it in words (every Studio tool, and the built-in browser's steps in Chinese too), the turn's line counting a step it has no words for instead of naming its tool, and an agent's empty text between two calls no longer leaves a gap. The references and marks waiting for the next message are one line each, a mark's note taking the rest of the line.
