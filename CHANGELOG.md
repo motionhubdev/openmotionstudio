@@ -3,6 +3,22 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-16 — Save a film as a playbook in one click, and only one its films can build from
+
+- **What:** Save as a playbook sends its request to the agent at once. The drafted playbook's card shows its name to change, one line of what it holds and **Save the playbook**; **Read it first…** opens the draft with each chapter folded and drawn as text, editable on demand, and Save held at its foot. The draft keeps the media its kept code imports, and saving builds the playbook's files as a new film first: one whose films would not build is refused, naming what it imports and does not keep, and nothing is written. A saved draft's card now says it was saved; it used to stay as it was until the project was opened again.
+- **Why:** Saving meant scrolling through every chapter as a raw field to reach Save, after sending a message the menu only typed; and a playbook could leave out pictures its code imports, so every film started from it failed to build.
+- **Breaking:** None. A playbook saved before that leaves out media its code imports still starts films that do not build: save the film as a playbook again, under another name, and remove the old one from My playbooks.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/playbooks.ts`, `apps/desktop/src/renderer/src/playbook-draft.tsx`, [Playbook files](docs/tech/playbook-files.md)
+
+## 2026-12-16 — Export without waiting on its check, the sound's loudness folded away
+
+- **What:** Export MP4's dialog offers Choose where to save at once: the check runs beside it, an export started meanwhile checks the film while the save dialog is open, and one of a build already checked clean is not checked again; only a check that found an error holds it back. The sound's loudness (As mixed, web, speech, broadcast) is one folded line opening onto the app's own select instead of a native one.
+- **Why:** The person waited on a check before they could even choose where to save, and then the export checked the film again; the loudness presets, which most never change, stood in front of everyone.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/export-dialog.tsx`, `apps/desktop/src/main/workspace.ts`, [Architecture](docs/tech/architecture.md), [Design](docs/design.md)
+
 ## 2026-12-16 — An export draws again what a crashed GPU process left untrusted
 
 - **What:** When Chrome's GPU process crashes during an export, the Studio and `oms render` close that Chrome, open a

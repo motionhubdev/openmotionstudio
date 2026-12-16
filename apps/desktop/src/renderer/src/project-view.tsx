@@ -842,13 +842,13 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     return series && (await window.studio.formChanges().catch(() => null)) ? { offer: 'form' } : {};
   }
 
-  /** Asks the agent to draft a playbook from this film: the message is in the composer, for the person to send. */
+  /** Asks the agent to draft a playbook from this film, at once, or in the composer while it cannot take a message. */
   function makePlaybook() {
     localStorage.setItem(offeredKey, '1');
     setMenu(false);
     setToast(null);
     setLayout({ assistant: true });
-    assistant.current?.prefill(tr('Make this film a playbook.'));
+    assistant.current?.ask(tr('Make this film a playbook.'));
   }
 
   /** Makes this film's files its playbook's, once the person, shown what changes, says yes. */

@@ -4385,16 +4385,37 @@ kbd {
   font-size: 11px;
 }
 .export-preset {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: 0 0 8px;
   color: var(--muted);
   font-size: 12px;
 }
-.export-preset select {
-  font: inherit;
+.export-preset summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  list-style: none;
+}
+.export-preset summary::-webkit-details-marker {
+  display: none;
+}
+.export-preset summary:hover {
   color: var(--text);
+}
+.export-preset summary svg {
+  transition: transform 0.15s;
+}
+.export-preset[open] summary svg {
+  transform: rotate(90deg);
+}
+.export-preset > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.export-preset .studio-select {
+  min-width: 240px;
 }
 .export-check {
   display: flex;
@@ -5424,6 +5445,107 @@ kbd {
 .ask-card small {
   font-size: 11px;
   color: var(--muted);
+}
+
+/* A drafted playbook's card (playbook-draft.tsx): its name a field drawn only on hover and focus, Save beside Read it. */
+.playbook-draft-name {
+  margin: 0 -6px;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-button);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+.playbook-draft-name:hover {
+  border-color: var(--line);
+}
+.playbook-draft-name:focus {
+  border-color: var(--text);
+  background: var(--sheet);
+  outline: none;
+}
+.playbook-draft-card .error {
+  font-size: 12px;
+  color: var(--bad);
+  white-space: pre-wrap;
+}
+
+/* Its panel: each chapter one folded line (its name and first words) that opens onto it as the page shows it. */
+.playbook-draft-chapters {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+.playbook-draft-chapter {
+  border-bottom: 1px solid var(--line);
+}
+.playbook-draft-chapter > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 9px 2px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 13px;
+}
+.playbook-draft-chapter > summary::-webkit-details-marker {
+  display: none;
+}
+.playbook-draft-chapter > summary svg {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.playbook-draft-chapter[open] > summary svg {
+  transform: rotate(90deg);
+}
+.playbook-draft-chapter > summary strong {
+  flex: none;
+  font-weight: 600;
+}
+.playbook-draft-chapter > summary .hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.playbook-draft-chapter[open] > summary .hint {
+  visibility: hidden;
+}
+.playbook-draft-text {
+  padding: 0 2px 4px 20px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text2);
+}
+.playbook-draft-chapter textarea {
+  width: calc(100% - 20px);
+  margin-left: 20px;
+  font-weight: 400;
+}
+.playbook-draft-chapter > .button {
+  margin: 4px 0 10px 18px;
+}
+/* Save stays in reach at the panel's foot however long the draft. */
+.playbook-draft-actions {
+  position: sticky;
+  bottom: -22px;
+  flex-wrap: wrap;
+  margin: 16px -22px -22px;
+  padding: 12px 22px 22px;
+  border-top: 1px solid var(--line);
+  background: var(--sheet);
+}
+.playbook-draft-actions .error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12px;
+  white-space: pre-wrap;
 }
 
 /* A message waiting for the agent's turn to end. */

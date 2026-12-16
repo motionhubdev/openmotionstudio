@@ -65,14 +65,15 @@ import { DraftCard } from './playbook-draft';
 /** How much of the agent's thinking the progress row holds: its newest characters, the rest let go. */
 const THOUGHT_KEPT = 1200;
 
-function apply(items: Row[], event: AgentEvent, before: FilmInfo | null): Row[] {
+export function apply(items: Row[], event: AgentEvent, before: FilmInfo | null): Row[] {
   // The turn rows stay where they are; the transcript's own items take the event as everywhere else.
   if (event.type === 'end')
     return [
       ...applyEvent(items as ChatItem[], event),
       { kind: 'turn', before, checkpoint: event.checkpoint, files: event.files, outcome: outcomeOf(event.notice), usage: event.usage },
     ];
-  if (event.type === 'tool-result' || event.type === 'approval-done' || event.type === 'title-answered')
+  // An event about a row already drawn changes that row: a call's result, an answer, a draft saved.
+  if (event.type === 'tool-result' || event.type === 'approval-done' || event.type === 'title-answered' || event.type === 'playbook-draft-saved')
     return items.map((item) => (item.kind === 'turn' ? item : applyEvent([item], event)[0]!));
   // A later plan replaces the turn's earlier one where it stands.
   if (event.type === 'plan') return applyEvent(items as ChatItem[], event);
@@ -840,6 +841,8 @@ export interface AssistantHandle {
   submit(): void;
   /** Puts words of the workspace's own in the composer, in place of what is there, for the person to read and send. */
   prefill(text: string): void;
+  /** Sends words of the workspace's own now if the agent can take them, else puts them in the composer to send later. */
+  ask(text: string): void;
 }
 
 /** The composer grows with its text to about eight lines. */
@@ -1175,16 +1178,18 @@ export function Assistant({
   }
 
   // Workspace actions use the same conversation, progress and error handling as a message from the composer.
+  const prefill = (text: string) => {
+    setDraft(text);
+    requestAnimationFrame(() => {
+      composer.current?.focus();
+      composer.current?.setSelectionRange(text.length, text.length);
+    });
+  };
   useImperativeHandle(ref, () => ({
     send: (text: string) => void sendText(text, [], []),
     submit: () => void send(),
-    prefill: (text: string) => {
-      setDraft(text);
-      requestAnimationFrame(() => {
-        composer.current?.focus();
-        composer.current?.setSelectionRange(text.length, text.length);
-      });
-    },
+    prefill,
+    ask: (text: string) => (working || !ready || disabled ? prefill(text) : void sendText(text, [], [])),
   }));
 
   const offered = suggestion && !draft && !working && !disabled ? suggestion : '';

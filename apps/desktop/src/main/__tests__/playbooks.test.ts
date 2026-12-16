@@ -706,6 +706,18 @@ describe('a film becomes a playbook', () => {
     await expect(draftFor(episode, { ...draft, keep: ['voice/l1.mp3'] })).rejects.toThrow('not a file the playbook can keep');
   });
 
+  it('keeps the media the kept code imports, and saves nothing a film started from it could not build', async () => {
+    await mkdir(join(episode, 'media', 'stills'), { recursive: true });
+    await writeFile(join(episode, 'media', 'stills', 'city.png'), JPEG);
+    await writeFile(join(episode, 'film.tsx'), "import city from './media/stills/city.png';\nexport default () => city;\n");
+    const draft = { name: 'City', markdown: '# City\n\n## Brief\n\nA city a week.\n', keep: [] };
+    expect((await draftFor(episode, draft)).draft.keep).toEqual(['film.tsx', 'media/stills/city.png']);
+    // Left out by the person, the picture the film imports is not there for the next film, which would not build.
+    await expect(savePlaybook(episode, { ...draft, keep: ['film.tsx'] }, library)).rejects.toThrow('would not build, so it was not saved: it imports media/stills/city.png, which the playbook does not keep: tick it among the files it keeps.');
+    expect(existsSync(join(library, 'city'))).toBe(false);
+    expect((await savePlaybook(episode, { ...draft, keep: ['film.tsx', 'media/stills/city.png'] }, library)).playbook.folder).toBe('city');
+  });
+
   it('saves only the files kept, refuses one outside the project, and changes no file of the film', async () => {
     const before = await snapshot(episode);
     for (const keep of [['../outside.tsx'], ['/etc/passwd'], ['.oms/agent.json'], ['media/clip.mp4'], ['nothing.tsx']]) {

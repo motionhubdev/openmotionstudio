@@ -1,12 +1,14 @@
-// A playbook the agent drafted from the film (`draft_playbook`): a card in the conversation, and the panel it opens,
-// where the person reads and changes the draft in plain words (its name, what it says each film settles and keeps,
-// what it needs, the files it keeps) and saves it. Nothing is saved until they do (savePlaybookDraft).
+// A playbook the agent drafted from the film (`draft_playbook`): a card in the conversation that saves it in one click
+// under the name it shows, and the panel it opens to read it first (each chapter folded, as the page shows it, and
+// editable on demand, what it needs, the files it keeps). Nothing is saved until they save (savePlaybookDraft), which
+// builds its files as a new film first and refuses a playbook whose films would not build.
 
-import { BookOpen, Check, X } from 'lucide-react';
+import { BookOpen, Check, ChevronRight, Pencil, X } from 'lucide-react';
 import { useState } from 'react';
 import type { ChatItem, PlaybookDraft, PlaybookDraftView, PlaybookNeed } from '../../shared/api';
 import { Dialog } from './dialog';
-import { usePreferences } from './preferences';
+import { Markdown } from './markdown';
+import { SystemMessage, usePreferences } from './preferences';
 
 type DraftItem = Extract<ChatItem, { kind: 'playbook-draft' }>;
 
@@ -39,43 +41,129 @@ export function markdownOf(name: string, intro: string, chapters: Chapter[]): st
 const needName = (need: PlaybookNeed) => [need.provider, need.id].filter(Boolean).join(' · ') || need.kind;
 const sizeOf = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
-/** The draft's card in the conversation: what it is, and the button that opens it, or the name it was saved as. */
+/** The chapters' fixed English headings (ADR 0050), shown translated; another keeps its own words. */
+const CHAPTERS = new Set(['Brief', 'Inputs', 'Structure', 'Craft', 'Checklist', 'House rules', 'Lessons']);
+
+/** The bullets of a chapter: its rules, its checks. */
+const bullets = (text: string) => text.split('\n').filter((line) => /^\s*[-*]\s+\S/.test(line)).length;
+
+/** A save's refusal as the main process said it, without Electron's wrapper. */
+const refusal = (failed: unknown) => (failed instanceof Error ? failed.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(failed));
+
+/**
+ * The draft in one line of plain words: its rules, its checks, what it needs and how many of the film's files it
+ * keeps; what each chapter says waits in the panel.
+ */
+function factsOf(view: PlaybookDraftView, tr: ReturnType<typeof usePreferences>['t']): string {
+  const { chapters } = chaptersOf(view.draft.markdown);
+  const count = (heading: string) => bullets(chapters.find((chapter) => chapter.heading === heading)?.text ?? '');
+  const rules = count('House rules');
+  const checks = count('Checklist');
+  return [
+    rules ? tr(rules === 1 ? '{0} rule' : '{0} rules', { 0: rules }) : '',
+    checks ? tr(checks === 1 ? '{0} check' : '{0} checks', { 0: checks }) : '',
+    view.draft.needs.length ? tr('needs {0}', { 0: view.draft.needs.map(needName).join(', ') }) : '',
+    tr('keeps {0} of {1} files', { 0: view.draft.keep.length, 1: view.files.length }),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** The draft's card in the conversation: its name to change, what it holds in a line, and Save; or the name it was saved as. */
 export function DraftCard({ item }: { item: DraftItem }) {
   const { t: tr } = usePreferences();
+  const { view } = item;
   const [open, setOpen] = useState(false);
+  const [name, setName] = useState(view.draft.name);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
   /** The media its code names that the saved playbook does not keep, which each new film brings. */
   const [unmet, setUnmet] = useState<string[]>([]);
-  const { draft } = item.view;
+  // Saved as the agent drafted it, under the name the card shows: the panel is for reading it first, not a step.
+  const save = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      const { intro, chapters } = chaptersOf(view.draft.markdown);
+      const { unmet } = await window.studio.savePlaybookDraft(view.id, { ...view.draft, name: name.trim(), markdown: markdownOf(name.trim(), intro, chapters) }, false);
+      setUnmet(unmet);
+    } catch (failed) {
+      setError(refusal(failed));
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
     <div className="ask-card playbook-draft-card" role="group" aria-label={tr('A playbook drafted from this film')}>
       <span className="eyebrow">{tr('A playbook drafted from this film')}</span>
-      <p>
-        <strong>{draft.name}</strong>
-        {draft.summary && ` · ${draft.summary}`}
-      </p>
       {item.saved ? (
-        <small>
-          <Check size={12} /> {tr('Saved as the playbook “{0}”.', { 0: item.saved })}
-          {unmet.length > 0 && ` ${tr('Its code names {0} media files it leaves to each film: a new film replaces them first.', { 0: unmet.length })}`}
-        </small>
+        <>
+          <p>
+            <strong>{item.saved}</strong>
+          </p>
+          <small>
+            <Check size={12} /> {tr('Saved as the playbook “{0}”.', { 0: item.saved })}
+            {unmet.length > 0 && ` ${tr('Its code names {0} media files it leaves to each film: a new film replaces them first.', { 0: unmet.length })}`}
+          </small>
+        </>
       ) : (
-        <div className="ask-options">
-          <button type="button" className="button primary" onClick={() => setOpen(true)}>
-            <BookOpen size={14} />
-            {tr('Review and save…')}
-          </button>
-        </div>
+        <>
+          <input className="playbook-draft-name" aria-label={tr('Name')} value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
+          {view.draft.summary && <p>{view.draft.summary}</p>}
+          <small>{factsOf(view, tr)}</small>
+          {error && (
+            <p className="error" role="alert">
+              <SystemMessage text={error} error />
+            </p>
+          )}
+          <div className="ask-options">
+            <button type="button" className="button primary" disabled={saving || !name.trim()} onClick={() => void save()}>
+              <BookOpen size={14} />
+              {saving ? tr('Saving…') : tr('Save the playbook')}
+            </button>
+            <button type="button" className="button quiet" disabled={saving} onClick={() => setOpen(true)}>
+              {tr('Read it first…')}
+            </button>
+          </div>
+          <small>{tr('To change it, tell the agent. You can change its rules later on its page.')}</small>
+        </>
       )}
-      {open && !item.saved && <DraftPanel view={item.view} onClose={() => setOpen(false)} onSaved={setUnmet} />}
+      {open && !item.saved && <DraftPanel view={view} name={name} onClose={() => setOpen(false)} onSaved={setUnmet} />}
     </div>
   );
 }
 
-/** The draft, to read, change and save. */
-export function DraftPanel({ view, onClose, onSaved }: { view: PlaybookDraftView; onClose(): void; onSaved(unmet: string[]): void }) {
+/** One chapter of the draft: its words as the page shows them, folded; Edit turns them into a field. */
+function ChapterView({ chapter, onChange }: { chapter: Chapter; onChange(text: string): void }) {
+  const { t: tr } = usePreferences();
+  const [editing, setEditing] = useState(false);
+  return (
+    <details className="playbook-draft-chapter">
+      <summary>
+        <ChevronRight size={12} />
+        <strong>{CHAPTERS.has(chapter.heading) ? tr(chapter.heading) : chapter.heading}</strong>
+        <span className="hint">{chapter.text.split('\n').find((line) => line.trim())?.replace(/^\s*[-*\d.]+\s*(\[[ xX]\]\s*)?/, '')}</span>
+      </summary>
+      {editing ? (
+        <textarea rows={Math.min(14, Math.max(4, chapter.text.split('\n').length + 1))} value={chapter.text} autoFocus onChange={(event) => onChange(event.target.value)} />
+      ) : (
+        <div className="playbook-draft-text">
+          <Markdown source={chapter.text} />
+        </div>
+      )}
+      <button type="button" className="button quiet" onClick={() => setEditing(!editing)}>
+        {editing ? <Check size={12} /> : <Pencil size={12} />}
+        {editing ? tr('Done') : tr('Edit')}
+      </button>
+    </details>
+  );
+}
+
+/** The draft, to read through, change where needed and save; Save stays in reach at the foot. */
+export function DraftPanel({ view, name: named, onClose, onSaved }: { view: PlaybookDraftView; name: string; onClose(): void; onSaved(unmet: string[]): void }) {
   const { t: tr } = usePreferences();
   const parsed = chaptersOf(view.draft.markdown);
-  const [name, setName] = useState(view.draft.name);
+  const [name, setName] = useState(named);
   const [summary, setSummary] = useState(view.draft.summary);
   const [chapters, setChapters] = useState(parsed.chapters);
   const [needs, setNeeds] = useState(() => new Set(view.draft.needs.map((_, i) => i)));
@@ -104,7 +192,7 @@ export function DraftPanel({ view, onClose, onSaved }: { view: PlaybookDraftView
       onSaved(unmet);
       onClose();
     } catch (failed) {
-      setError(failed instanceof Error ? failed.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(failed));
+      setError(refusal(failed));
     } finally {
       setSaving(false);
     }
@@ -118,6 +206,7 @@ export function DraftPanel({ view, onClose, onSaved }: { view: PlaybookDraftView
           <X size={16} />
         </button>
       </div>
+      <p className="hint">{tr('What the agent wrote for the next films. To change it, tell the agent, or edit a chapter here.')}</p>
       <div className="fields playbook-draft">
         <label>
           {tr('Name')}
@@ -127,16 +216,11 @@ export function DraftPanel({ view, onClose, onSaved }: { view: PlaybookDraftView
           {tr('The films it makes')}
           <input value={summary} maxLength={300} onChange={(event) => setSummary(event.target.value)} />
         </label>
-        {chapters.map((chapter, i) => (
-          <label key={i} className="wide">
-            {chapter.heading}
-            <textarea
-              rows={Math.min(12, Math.max(3, chapter.text.split('\n').length + 1))}
-              value={chapter.text}
-              onChange={(event) => setChapters(chapters.map((had, j) => (j === i ? { ...had, text: event.target.value } : had)))}
-            />
-          </label>
-        ))}
+        <div className="wide playbook-draft-chapters">
+          {chapters.map((chapter, i) => (
+            <ChapterView key={i} chapter={chapter} onChange={(text) => setChapters(chapters.map((had, j) => (j === i ? { ...had, text } : had)))} />
+          ))}
+        </div>
         {view.draft.needs.length > 0 && (
           <fieldset className="wide">
             <legend>{tr('Its films need')}</legend>
@@ -169,13 +253,13 @@ export function DraftPanel({ view, onClose, onSaved }: { view: PlaybookDraftView
             <span>{tr('Keep this film with {0}', { 0: view.from })}</span>
           </label>
         )}
+      </div>
+      <div className="dialog-actions playbook-draft-actions">
         {error && (
-          <p className="error wide" role="alert">
-            {error}
+          <p className="error" role="alert">
+            <SystemMessage text={error} error />
           </p>
         )}
-      </div>
-      <div className="dialog-actions">
         <button type="button" className="button" onClick={onClose}>
           {tr('Cancel')}
         </button>

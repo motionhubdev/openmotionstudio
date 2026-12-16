@@ -11,9 +11,9 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { cp, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { homedir, hostname } from 'node:os';
+import { homedir, hostname, tmpdir } from 'node:os';
 import { basename, dirname, join, normalize, posix, relative, resolve, sep } from 'node:path';
-import { FILM, FILM_MD } from './film/film';
+import { FILM, FILM_MD, buildFilmOnce } from './film/film';
 import { NOTE_MAX_BYTES } from './history';
 import { CHECKLIST, HOUSE_RULES, LESSONS, PLAYBOOK_MD, chapterOf, editRule, PLAYBOOK_MD_BYTES, addLesson, houseRules, parsePlaybookMd, withLessonsOf, withoutRules, addRule, changedChapters, checkChapterName, lineChanges, ruleBullet, chapterBody, chapterTextProblem, decideLesson, removeRule, playbookMdIn, playbookMdPage, makerUpdated, withoutLessons, writeChapter, writePlaybookMd } from './playbook-md';
 import { mediaImports, missingMedia } from './film/series';
@@ -769,7 +769,11 @@ export async function draftFor(dir: string, raw: Record<string, unknown>): Promi
   if (Buffer.byteLength(markdown) > PLAYBOOK_MD_BYTES) throw new Error(`markdown is at most ${PLAYBOOK_MD_BYTES / 1024} KB: say each chapter shorter.`);
   const leave = await leftFolders(dir, raw.leave);
   const { files, left } = await playbookFiles(dir, leave);
-  const keep = keptFiles(files, raw.keep);
+  const kept = keptFiles(files, raw.keep);
+  // The media the kept code imports are kept too, unless too large to: a film started from the playbook builds with
+  // them from its first moment, and replaces them with its own as its Inputs say. The person may still leave one out.
+  const imported = (await mediaImports(dir)).filter(({ from, path }) => kept.includes(from) && files.includes(path)).map(({ path }) => path);
+  const keep = [...new Set([...kept, ...imported])];
   await checkImports(dir, files, keep);
   const needs = playbookNeeds(raw.needs);
   for (const need of await inferNeeds(dir)) if (!needs.some((had) => sameNeed(had, need))) needs.push(need);
@@ -818,6 +822,7 @@ export async function savePlaybook(dir: string, as: SaveAs, library = playbookLi
       await mkdir(dirname(join(partial, 'files', file)), { recursive: true });
       await cp(join(dir, file), join(partial, 'files', file));
     }
+    await builds(join(partial, 'files'), unmet);
     await writePlaybookMd(partial, playbookMd);
     // Its cover is the still the Studio keeps of the project's film.
     await cp(join(dir, STATE_DIR, COVER), join(partial, COVER));
@@ -844,6 +849,22 @@ export async function savePlaybook(dir: string, as: SaveAs, library = playbookLi
     return { playbook, left: found.left, unmet };
   } finally {
     await rm(partial, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Refuses a playbook whose files do not build as the film a new project starts from them: what it imports that it does
+ * not keep (`missing`), or any other error the bundler gives, said before anything is written.
+ */
+async function builds(files: string, missing: string[]): Promise<void> {
+  const output = join(tmpdir(), `oms-playbook-check-${process.pid}-${randomUUID()}`);
+  try {
+    const result = await buildFilmOnce(files, output);
+    if (result.ok) return;
+    if (missing.length) throw new Error(`A film started from this playbook would not build, so it was not saved: it imports ${missing.join(', ')}, which the playbook does not keep: tick it among the files it keeps.`);
+    throw new Error(`A film started from this playbook would not build, so it was not saved:\n${result.errors.slice(0, 3).join('\n')}`);
+  } finally {
+    await rm(output, { recursive: true, force: true });
   }
 }
 

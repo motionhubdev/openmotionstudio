@@ -1,9 +1,10 @@
 import { SystemMessage, Translated, usePreferences } from './preferences';
-import { Check, Download, RefreshCw, X } from 'lucide-react';
+import { Check, ChevronRight, Download, RefreshCw, X } from 'lucide-react';
 import type { ChecklistItem, FilmReview } from '../../shared/api';
 import { EXPORT_PRESETS } from '../../shared/export-presets';
 import { useEffect, useState } from 'react';
 import { Dialog } from './dialog';
+import { Select } from './select';
 /** Where the dialog keeps the preset last exported with. */
 const PRESET_KEY = 'oms.exportPreset';
 
@@ -44,7 +45,10 @@ export function ExportDialog({
       (e: unknown) => console.error('Reading the playbook’s checklist failed:', e),
     );
   }, []);
-  const blocked = !review || stale || review.issues.some((i) => i.severity === 'error');
+  // Only a check of this build that found an error holds the export back: while one runs, or after the film changed,
+  // the export checks the film itself as the person chooses where to save it (workspace.ts, exportTo).
+  const blocked = !!review && !stale && review.issues.some((i) => i.severity === 'error');
+  const chosen = EXPORT_PRESETS.find((p) => p.id === preset) ?? EXPORT_PRESETS[0]!;
   // What the MP4's sound track holds: the export mixes the voiced lines with the <Sound>s (film/capture.ts).
   const sounds = review?.film?.sounds.length ?? 0;
   const narrated = !!review?.film?.narration.length;
@@ -85,23 +89,25 @@ export function ExportDialog({
             </p>
           )}
           {review?.film && (sounds > 0 || narrated) && (
-            <label className="export-preset">
-              {tr("Made for")}{' '}
-              <select
-                value={preset}
-                onChange={(event) => {
-                  setPreset(event.target.value);
-                  localStorage.setItem(PRESET_KEY, event.target.value);
-                }}
-              >
-                {EXPORT_PRESETS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {tr(p.name)}
-                    {p.loudness === null ? '' : ` · ${p.loudness} LUFS`}
-                  </option>
-                ))}
-              </select>
-            </label>
+            // The sound's loudness for where the film plays: most keep it as mixed, so it waits folded.
+            <details className="export-preset">
+              <summary>
+                <ChevronRight size={12} />
+                {tr("Sound loudness: {0}", {0: tr(chosen.name)})}
+              </summary>
+              <div>
+                <span>{tr("Made for")}</span>
+                <Select
+                  aria-label={tr("Made for")}
+                  value={preset}
+                  options={EXPORT_PRESETS.map((p) => ({ value: p.id, label: p.loudness === null ? tr(p.name) : `${tr(p.name)} · ${p.loudness} LUFS` }))}
+                  onValueChange={(value) => {
+                    setPreset(value);
+                    localStorage.setItem(PRESET_KEY, value);
+                  }}
+                />
+              </div>
+            </details>
           )}
           {review?.film && (
             <span className="mono">
@@ -120,7 +126,7 @@ export function ExportDialog({
           <SystemMessage text={error} error />
         </p>
       ) : stale ? (
-        <p className="note">{tr("The film changed. Check the latest version before exporting.")}</p>
+        <p className="note">{tr("The film changed since its check: the export checks it again.")}</p>
       ) : (
         review && (
           <div className="export-check">
@@ -166,20 +172,17 @@ export function ExportDialog({
         <button className="button" onClick={onClose}>
           {tr("Keep creating")}
         </button>
-        {checking ? (
-          <button className="button" disabled>
-            {tr("Checking…")}
-          </button>
-        ) : error || stale || !review ? (
+        {error && !checking ? (
           <button className="button" onClick={onCheck}>
             <Translated text="Check again" />
           </button>
         ) : blocked ? (
-          <button className="button primary" disabled={checking} onClick={onIssues}>
+          <button className="button primary" onClick={onIssues}>
             {tr("Review issues")}
           </button>
         ) : (
-          <button className="button accent" onClick={() => onExport(sounds > 0 || narrated ? preset : 'original')}>
+          // A film with no sound ignores the preset (capture.ts): the one kept is passed whatever the check has read.
+          <button className="button accent" onClick={() => onExport(preset)}>
             <Download size={14} />
             {tr("Choose where to save")}
           </button>

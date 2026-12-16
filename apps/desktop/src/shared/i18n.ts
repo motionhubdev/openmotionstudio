@@ -14,6 +14,8 @@ export function translate(text: string, chinese: boolean, values?: MessageValues
 const systemTemplates = [
   'Codex asks for {0}', 'Exported {0}', 'Exported a Remotion project to {0}',
   'Imported {0} files; a message carries up to eight references, so {1} wait in Assets.',
+  'A film started from this playbook would not build, so it was not saved: it imports {0}, which the playbook does not keep: tick it among the files it keeps.',
+  'A film started from this playbook would not build, so it was not saved:\n{0}',
   'Opening {0}', 'Pressing {0}', 'Keeping {0} from the page', 'Switching to the tab {0}', 'Recording the take {0}',
   'Studying {0}', 'Searching for footage of "{0}"', 'Taking {0} into the project', 'Taking the font {0}',
   'Listing {0}', 'Downloading {0}', 'Cutting {0}–{1} s', 'Looking at {0} s', 'Searching motionhub for "{0}"', 'Taking {0}', 'Reading outside the project: {0}', 'Reading {0}', 'Writing {0}', 'Editing {0}', 'Running {0}', 'Searching for {0}',

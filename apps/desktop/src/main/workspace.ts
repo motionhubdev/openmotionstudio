@@ -301,11 +301,30 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     const awake = powerSaveBlocker.start('prevent-app-suspension');
     const started = Date.now();
     try {
-      const review = await reviewBuild(build, openStage, controller.signal, { bundle: join(buildDir(state.project.path), `film-${build.version}.js`), dir: state.project.path });
-      const errors = review.issues.filter((issue) => issue.severity === 'error');
-      if (errors.length) throw new Error(`Before exporting: ${errors.map((issue) => issue.text).join('\n')}`);
-      const file = await where();
-      if (!file) return null;
+      // The check runs while the person chooses where to save, unless their last check already passed this build.
+      const checked =
+        state.reviewedClean === build.version
+          ? Promise.resolve()
+          : reviewBuild(build, openStage, controller.signal, { bundle: join(buildDir(state.project.path), `film-${build.version}.js`), dir: state.project.path }).then((review) => {
+              const errors = review.issues.filter((issue) => issue.severity === 'error');
+              if (errors.length) throw new Error(`Before exporting: ${errors.map((issue) => issue.text).join('\n')}`);
+            });
+      // Settled here too, so a check that fails while the save dialog is open is not left unhandled; awaited below.
+      checked.catch(() => {});
+      let file: string | null;
+      try {
+        file = await where();
+      } catch (error) {
+        controller.abort();
+        await checked.catch(() => {});
+        throw error;
+      }
+      if (!file) {
+        controller.abort();
+        await checked.catch(() => {});
+        return null;
+      }
+      await checked;
       controller.signal.throwIfAborted();
       if (open !== state || state.build?.version !== build.version)
         throw new Error('The film changed before export. Review the latest preview and export again.');
@@ -443,6 +462,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     browser?: Browser;
     /** The MP4 the film was last exported to while the project is open, for a handoff (film.ts). */
     exportedFilm?: string;
+    /** The build version the person's last check found with no error: an export of it need not check it again. */
+    reviewedClean?: number;
     /** The export the agent started with export_film: within its turn, which stops it at its end. */
     agentExport?: { controller: AbortController; done: Promise<{ file: string; gpu: boolean } | Error | null> };
     /**
@@ -473,6 +494,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   /** The file the last export wrote: the one path the renderer may ask to be shown, without naming it. */
   let exported: string | null = null;
   let working: AbortController | null = null;
+  /** The person's check of the film while it runs (`working` too): an export started meanwhile stops it, checking itself. */
+  let reviewing: AbortController | null = null;
   /** The agent's turn (a message's, or Compress's) while one runs: `working` too, which other tasks also set. */
   let talking: AbortController | null = null;
 
@@ -1829,13 +1852,15 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const state = requireOpen();
       if (working || exporting) throw new Error('Wait for the current task to finish before checking.');
       const controller = new AbortController();
-      working = controller;
+      working = reviewing = controller;
       try {
         const result = await reviewBuild(state.build, openStage, controller.signal, { bundle: join(buildDir(state.project.path), `film-${state.build?.version ?? 0}.js`), dir: state.project.path, ffmpeg: ffmpegPath() });
         if (open !== state || state.build?.version !== result.version) throw new Error('The film changed during the check. Check it again.');
+        if (!result.issues.some((issue) => issue.severity === 'error')) state.reviewedClean = result.version;
         return result;
       } finally {
         if (working === controller) working = null;
+        if (reviewing === controller) reviewing = null;
       }
     });
 
@@ -2753,7 +2778,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.exportFilm, async (event, presetId: unknown) => {
       const state = requireOpen();
       const preset = exportPreset(typeof presetId === 'string' ? presetId : 'original');
-      if (exporting || working) throw new Error('Wait for the current task to finish before exporting.');
+      // The person's own check gives way: the export checks the film itself while they choose where to save it.
+      if (exporting || (working && working !== reviewing)) throw new Error('Wait for the current task to finish before exporting.');
+      reviewing?.abort();
       return exportTo(state, preset, new AbortController(), async () => {
         const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
         const options = {

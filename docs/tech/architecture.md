@@ -378,7 +378,12 @@ An MP4 with sound is made for a place (`shared/export-presets.ts`): **As mixed**
 **Web and social video** (-14 LUFS), **Speech and podcasts** (-16) and **Broadcast** (EBU R128, -23) make its integrated
 loudness that, its true peak under -1 dBTP. ffmpeg's `loudnorm` measures the mix first, then applies one gain to the
 whole film where the peak allows (`mix.ts`, `loudnessFinish`); the picture is the same in each. The dialog keeps the
-preset last chosen; `oms render --preset web` is the same.
+preset last chosen, folded under the sound's line (most keep it as mixed); `oms render --preset web` is the same.
+
+Every export is checked first (`review.ts`), the dialog's check shown as it runs, but it waits on no check: Choose where
+to save is offered at once, and only a check of this build that found an error holds it back. An export started while
+the person's check runs stops that check and checks the film itself (`exportTo`) while the save dialog is open, writing
+nothing until it passes; one of a build their check already passed is not checked again.
 
 The agent exports too, when the person asks it to: `export_film` (one of the Studio's tools, for the built-in agent and
 every outside one) runs the same export as the dialog (`exportTo` in `workspace.ts`: the review first, its progress to
