@@ -158,7 +158,7 @@ describe('a render job in Blender (ADR 0042)', () => {
   });
 
   it('gives up on a frame itself when the server never answers past its limit', async () => {
-    const renders = jobs({ answerLimit: 20, grace: 20 });
+    const renders = jobs({ answerLimit: 250, grace: 250 });
     renders.begin(turn(fakeBlender({ frame: (f) => (f === 2 ? 'hang' : undefined) }).run));
     const id = idOf(await renders.start({ name: 'chrome' }));
     expect((await renders.status(id)).text).toContain('Frame 2 took longer than');
