@@ -266,9 +266,8 @@ function openingFrame(video: HTMLVideoElement): number | null {
   return at;
 }
 
-/** Puts `video` on `url` (made of `src`, the film's own, which a check reads it by) and waits until it has a frame. */
-async function open(video: HTMLVideoElement, url: string, src: string): Promise<void> {
-  video.dataset.src = src;
+/** Puts `video` on `url` and waits until it has a frame. */
+async function open(video: HTMLVideoElement, url: string): Promise<void> {
   if (video.dataset.url !== url) {
     video.dataset.url = url;
     video.src = url;
@@ -302,37 +301,65 @@ const after = (video: HTMLVideoElement, move: () => Promise<void>): Promise<void
 };
 
 /**
+ * One decoder for each clip a still shows, however many <Video>s show it: a wall of tiles playing the same few clips
+ * decoded each tile's copy at every frame (some thirty at once), which crashed a GPU's video decoder. Its frame is
+ * painted once into `picture`, `at` the time it shows, and copied into each <Video>'s own canvas.
+ */
+const decoders = new Map<string, { video: HTMLVideoElement; picture: HTMLCanvasElement; at: number | null }>();
+function decoderOf(src: string) {
+  let decoder = decoders.get(src);
+  if (!decoder) {
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.style.display = 'none';
+    document.body.append(video);
+    decoder = { video, picture: document.createElement('canvas'), at: null };
+    decoders.set(src, decoder);
+  }
+  return decoder;
+}
+
+/**
  * A picture of the clip at `t`: the clip's frame of that time, painted into a canvas. A <video> is drawn by the
  * compositor from the frame it was last handed, which a screenshot can catch a frame late (Chrome drawing on demand,
  * not driven, shows the frame before a seek about one time in four); a canvas is painted with the page, so the frame
- * photographed is the one decoded.
+ * photographed is the one decoded. <Video>s showing the same clip at the same time share its seek and its decode; at
+ * different times they take turns, each copying its own frame before the next moves the clip.
  */
 function StillFootage({ src, t, props, style }: { src: string; t: number; props: Timing; style: CSSProperties }) {
-  const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const { startAt, trimBefore, playbackRate, loop } = props;
   // After each commit, before the still that asked for it is drawn.
   useLayoutEffect(() => {
-    const clip = video.current;
-    const picture = canvas.current;
-    if (!clip || !picture) return;
+    const own = canvas.current;
+    if (!own) return;
+    const decoder = decoderOf(src);
+    const { video: clip, picture } = decoder;
     const job = after(clip, async () => {
-      await open(clip, await playable(src), src);
+      await open(clip, await playable(src));
       const time = footageTime(t, { startAt, trimBefore, playbackRate, loop }, clip.duration);
       if (time === null) return;
-      const opening = openingFrame(clip);
-      await seek(clip, time);
-      await paint(clip, picture, seekTarget(clip, time), opening);
+      const target = seekTarget(clip, time);
+      if (decoder.at !== target) {
+        decoder.at = null;
+        const opening = openingFrame(clip);
+        await seek(clip, time);
+        await paint(clip, picture, target, opening);
+        decoder.at = target;
+      }
+      if (own.width !== picture.width || own.height !== picture.height) {
+        own.width = picture.width;
+        own.height = picture.height;
+      }
+      own.getContext('2d')?.drawImage(picture, 0, 0);
     });
     waitFor(job);
     job.catch((error: unknown) => fail(src, error));
   }, [src, t, startAt, trimBefore, playbackRate, loop]);
-  return (
-    <>
-      <video ref={video} muted playsInline preload="auto" style={{ display: 'none' }} />
-      <canvas ref={canvas} style={style} />
-    </>
-  );
+  // The clip's own name on its canvas, as a check reads it (shared/preview.ts inspectScript).
+  return <canvas ref={canvas} data-clip={src} style={style} />;
 }
 
 /**
@@ -351,7 +378,7 @@ function PlayingFootage({ src, t, props, playing, style }: { src: string; t: num
     const move = ++newest.current;
     const job = after(video, async () => {
       if (move !== newest.current) return;
-      await open(video, await playable(src), src);
+      await open(video, await playable(src));
       if (move !== newest.current) return;
       const time = footageTime(t, { startAt, trimBefore, playbackRate, loop }, video.duration);
       // A rate slower than a browser plays (Chrome refuses below 1/16) holds the clip on its frame instead.

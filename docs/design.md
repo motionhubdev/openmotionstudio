@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-12-15
+> **Status:** Current · **Updated:** 2026-12-16
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -91,7 +91,11 @@ A top bar over a grid of panels (`project-view.tsx`):
   status (building, built with the last check's issue count, or does not build), which opens Checks. On the right what
   to do with it: keyboard shortcuts (a question mark, the key that opens them, in a wide dialog with its groups side by side), the motion library (Motions, with how many the project holds), Voice (when the film has lines or a voice) and Export MP4, one vermilion split
   button whose chevron holds the other ways to export (a Remotion project), and which shows progress and cancels while
-  running. The bar has no Settings button: OpenMotionStudio's settings are the app's, not the film's, and open from
+  running. While an export runs, a dialog over the whole window, which nothing but Cancel closes, lists its steps (done
+  with a green tick and what it took, the running one on the ground with its frames, waiting ones faint), a vermilion
+  bar with the share done, the time left and the time spent; at its end it says the file and what drew it, or why it
+  stopped, with Show in folder and Close. Its dialog offers Choose where to save at once, the check running beside it in one muted line; a film with
+  sound says its loudness in one folded line ("Sound loudness: As mixed") that opens onto the app's select. The bar has no Settings button: OpenMotionStudio's settings are the app's, not the film's, and open from
   Ctrl/⌘ , or from their row in the shortcuts dialog (on Home they are in its sidebar); a model and a voice are set up where they
   are used, from the assistant's model menu and the voice. Voice (`voice-view.tsx`) opens a view of its own across the
   workspace beside the assistant, as the motion library does, in place of the stage, the timeline and the project
@@ -161,6 +165,8 @@ A top bar over a grid of panels (`project-view.tsx`):
   (`--bad` for an error, muted for a warning), and the moment under the pointer is an ink label on it
   with its scene. Ctrl and the wheel zoom about the pointer (1× to 32×); a playhead out of view is a chip at the edge
   it went past.
+- Pick and Region mark the frame on screen: turning one on pauses the film, and so does pointing at the picture with
+  one on while the film plays.
 - A mark being made is a dashed cobalt box with its number, and beside it a floating sheet that asks what should change
   there: below the mark, else above, right or left, kept inside the stage, and where no side has room, wherever it
   covers least of the mark. For a picked element the sheet also holds its properties — its words when it holds nothing
@@ -202,20 +208,29 @@ shortcuts) and the content.
   person was doing (a setup step, Connect an assistant, Ctrl/⌘ ,), it has a back arrow to it, and the page beneath
   keeps its state. Leaving with unsaved edits, by Home's sidebar or header, asks first, as Settings' own sidebar
   does in the editor, where Settings is still a page of its own over the project.
-- **Home** asks what the person wants to make next, over a prompt: a field for the film in their own words, three
-  starts to finish (a launch teaser, an explainer, kinetic type) and **Start creating**; the prompt's foot holds, on its
-  left, the note that no assistant is connected while none is, else the mark of each assistant ready to take a film
-  in the agent menu's order (each coding agent that is ready by its own mark, then each model service that is,
-  named by its model on hover, the built-in agent on it), one of them picked (the one in use unless the person clicks
-  another; a service picked becomes the one in use), and on its right **Import project**: a film the person
-  already has, as a project folder or an `.oms` an agent packed (ADR 0019). Enter sends it, Shift+Enter
-  is a new line, `/` goes to it. It creates a project named from the words' first line and opens it, and the words
-  are the picked assistant's first message, the project's agent from then on, sent as soon as the agent and the film are ready; with no assistant connected,
-  the prompt says so and the words wait in the composer. The field keeps them until the project exists. Below it, while
-  tasks run in the background, a line counts those that need the person and those running and opens to a row per task.
+- **Home** asks what the person wants to make next, over a prompt shaped as the editor's composer: the files that go
+  with the words as chips above them (picked with **+**, dropped or pasted: images, fonts and sounds, up to eight), the
+  field for the film in their own words, and a bar under it. On the bar's left, **+** and three pills that each read
+  *any* until picked: the length (15 s to 2 min), the frame (16:9, 9:16, 1:1) and the language of the film's words
+  (each by its own name); on its right the editor's agent chip and menu (every coding agent and model service, each
+  with its models, and a coding agent's effort), and the arrow that starts it; with no assistant connected, **Connect
+  an assistant** in the chip's place and a line under the prompt saying the words will wait. Under the prompt, three
+  starts on the left, each a kind of film by its mark (a knowledge explainer, a product launch, a financial analysis),
+  each filling the field with a sentence whose `[blanks]` hold examples (a financial analysis of SpaceX for 2025), so
+  it runs untouched: tinted in the field, the first chosen, Tab and Shift+Tab going from one to the next, a line under
+  the field saying so, and a blank left as it was sent as its words without the brackets (brackets the person typed
+  are theirs and kept); on the right **Start with an empty
+  film** (a project with its starter scene and nothing asked, Ctrl/⌘ N) and **Import project**: a film the person
+  already has, as a project folder or an `.oms` an agent packed (ADR 0019). Enter sends it, Shift+Enter is a new line,
+  `/` goes to it. It creates a project named from the words' first line, copies the files into its `media/`, and opens
+  it; the words, with a line for each pill picked (`时长：30 秒 · 画幅：9:16 竖屏`, in the Studio's language), are the
+  chosen agent's first message and the project's agent from then on, sent with the files as soon as the agent and the
+  film are ready; with no assistant connected they wait in the composer, the files in its tray. The field keeps them
+  until the project exists.
   Home is one screen, with nothing to scroll from about 1280 × 800 up. With no projects it is the title and the
   composer alone, a little above the middle. With projects, Continue creating closes it: one row of the projects
-  opened last, four where the width holds them and fewer as it narrows (never a second row), with All projects at
+  open in an editor first (one that needs the person, then one at work, then one only open, each with its state on its
+  card, and every one open shown even past four), then those opened last, four where the width holds them and fewer as it narrows (never a second row), with All projects at
   its right; the height left over goes above the title, which keeps its distance from the composer. Playbooks are on
   their own page. A card's menu opens where it fits: above its button near the bottom of the page, rightward near its
   left edge.
@@ -225,8 +240,9 @@ shortcuts) and the content.
   on one segmented switch. Grouped, each playbook is a heading over its own grid (films from none last); the heading
   opens the playbook's page. The grid loses a column at a time as the window narrows. A card is the project's cover (a still of its film from `.oms/cover.jpg`, drawn whole
   on the stage's dark, so a portrait or square film is not cropped; else its initials), its name, when it was last opened and, for one made from a playbook, From that playbook. A task over it is a badge: a ring filling with its progress (turning
-  while it has none) and Working, or a pulsing cobalt dot and Needs you; a running task with progress also draws a
-  line along the cover's foot. Home's task line takes the same cobalt dot while anything needs the person. Its ⋯ menu opens it in an editor
+  while it has none) and Working, or a pulsing cobalt dot and Needs you, and its caption says what the task is doing in
+  place of when it was opened; a project open in an editor with nothing at work has a still green dot and Editing. A
+  running task with progress also draws a line along the cover's foot. Its ⋯ menu opens it in an editor
   window, shows its folder, or removes it from the list, saying that the files stay. A project whose folder is gone
   stays in the list, marked, with Locate project folder.
 - **The playbook library** (制作手册 in Chinese) has its tools at the right of its title as My projects does: a search
@@ -302,8 +318,10 @@ English error the Studio has no translation for is summarized, with its exact te
 The Chinese keeps one word for each thing: a project (a folder) is 项目, a film (`film.tsx`) is 视频, the workspace is
 工作空间, a playbook is 制作手册, a motion is 动效, and an agent stays Agent.
 
-The project's menu is about this project alone, each row led by its icon: Rename… (the folder, refused while a task
-runs; the editor comes back on the renamed folder where it was), Duplicate as a new project (a copy beside it without
+The project's menu is about this project alone, each row led by its icon, under the film's title (its folder's name,
+muted, while it has none): Rename… (the film's title, `film.md`'s first heading, also by a double-click on the title;
+emptied, the film is untitled), Rename folder… (refused while a task runs; the editor comes back on the renamed folder
+where it was), Duplicate as a new project (a copy beside it without
 the Studio's state, which opens), Versions… (the turns' checkpoints, in the project tools), and Open in its own window (also Ctrl/Cmd+Shift+N), which moves its existing view
 into a dedicated window, or Move back to the main window when it is in one. Below a rule, Show in folder over the folder's path, written out and wrapping. Home and
 the other projects are reached from the Home icon beside the title. Closing a dedicated window only detaches the view; reopening restores the same conversation, draft and
@@ -316,16 +334,21 @@ window, a window hidden, minimised or closed; going to another application does 
   drawn as React elements, never as HTML). A turn's work is one framed block: one muted line at 11 px ("How it got
   there · read 2 files · edited 1 file · checked twice · 1 failed", or "Now: …" with a spinner while it runs), red only
   when its last call failed, and its steps under it, below a hairline and aligned with the line's mark and words: each
-  tool call (files named in the project) and, as Markdown at 12 px, what the agent said between them. It is open while
+  tool call (files named in the project), marked once done by what its tool does (a file read or written, a search, a
+  command, the web, a still, a voice, a check, a plan, an export; a spanner for any other) in `--muted`, a spinner while
+  it runs and a `--bad` cross when it failed, and, as Markdown at 12 px, what the agent said between them (nothing for
+  an empty text between two calls). It is open while
   the turn runs and folds when it ends, unless the person opened or folded it. What the agent said after its last call is its answer, under the block. Stills sit under the work as one row of
   four small thumbnails; more than four show three and a count of the rest, which opens them all (and Fewer folds them
   again); clicking one seeks the stage to its moment and opens it large on a dimmed ground (Esc closes). The last three
-  turns are drawn whole; earlier ones wait behind "Show N earlier turns". A turn's end is its footer, unframed under a
+  turns are drawn whole, and under each of the person's messages, at its right in 11 px `--muted`, the time it was sent
+  (with its date on another day) and a copy icon; earlier ones wait behind a "Show N earlier turns" button and come in above when the log is scrolled to its top. A turn's end is its footer, unframed under a
   hairline: one line (a mark, a green tick for done, a `--bad` cross for failed, a muted square for stopped, the only
   colour; Done, Stopped or Failed; its tokens, the parts on hover; the files it changed; its last check's
   result; the film's new length) with Go back to before this (the last turn's) and Copy (its answer) as quiet buttons
-  at its right, and what changed under it as small pills (a removed one struck through); for turns run while the
-  project is open. While a turn runs, the conversation ends unframed in the agent's plan when it reported one (a sheet
+  at its right, and what changed under it folded into one muted line ("Changed 3 scenes · 5 layers · 12 lines", a
+  chevron before it) that opens onto small pills, each selecting what it names (a removed one struck through; past
+  thirty, a count of the rest); for turns run while the project is open. While a turn runs, the conversation ends unframed in the agent's plan when it reported one (a sheet
   card: "The plan", how many steps are done in mono, the goal, and each step with its mark: a green tick done, a
   cobalt ring under way and in ink at 500, a hollow ring to do, `--bad` with a warning blocked, a dash and struck
   through skipped), a later plan replacing it whole; then one line of what the agent is doing, the busy mark before
@@ -348,16 +371,21 @@ window, a window hidden, minimised or closed; going to another application does 
   columns (Explain an idea, Introduce something, Start from a look, each putting the start of a message in the box;
   Write a brief, which opens the brief under them), and a line on pointing at the picture (C, a drag on the Marks
   row, @). What an outside agent asks leave to do is a sheet card with
-  a `--bad` edge: its title, the command or paths in mono, its reason, and Allow once, Allow for this session and Deny,
-  Deny primary; once answered, the answer in muted words. A message waiting for the turn sits above the composer on a
+  a `--bad` edge: its title, the command or paths in mono, its reason, and its answers on one row: Allow once, the
+  primary, with an arrow that opens what the card allows for this session above it (all commands, this tool, this
+  site, worded on the item, the same for every agent: [ADR 0062](adr/0062-every-agent-asks-leave-the-same-way.md)),
+  then Deny; a card whose answers are worded for it
+  (a Blender scene, a playbook) shows each, the first primary and only the longest wrapping inside its button; once answered, the answer in muted words. A message waiting for the turn sits above the composer on a
   dashed outline; with an agent that takes words mid-turn (the built-in agent, Claude Code), Enter adds a message of
   words to the turn instead, as a bubble in the conversation where it was sent, inside the turn it joins: the turn's plan card keeps updating in place. Items the last turn changed are ringed in green in the outline and the timeline for four seconds, and
   the stage says the agent is working in a dark pill over its top left. The composer grows with its text up to 180px; Enter
-  sends, Shift+Enter breaks the line, ↑ on its first line goes back through the messages of the conversation the
-  person sent and ↓ on its last comes forward to what they were writing; when a turn ends with the agent's
+  sends, Shift+Enter breaks the line, ↑ on its first line goes to the text's start and from there back through the
+  messages of the conversation the person sent, and ↓ on its last goes to its end and from there forward to what they
+  were writing; when a turn ends with the agent's
   `suggest_next`, the empty composer shows it as its placeholder in `--muted` with a Tab key at its right, and Tab or →
   takes it in to be read and sent (Escape sets it aside; it is kept nowhere and goes with the next turn); + and @ at its start (+ opens, upward, Import files…, From the assets and From
-  the motion library, each with a line saying what it does), and at its end its agent as a quiet chip and Send (or
+  the motion library, each with a line saying what it does; files or a screenshot pasted with Ctrl+V join the message as
+  Import files… does, a screenshot kept as `media/pasted-<date>-<time>.png`), and at its end its agent as a quiet chip and Send (or
   Stop): what the message goes to sits beside the button that sends it. The assistant's head is hide, then the context
   meter (a 36 px bar, muted, `--accent` from four fifths full, and the tokens used over the model's window in mono; the
   exact count on hover), shown only where the agent says its window, kept until the next turn reports one or the
@@ -464,7 +492,10 @@ window, a window hidden, minimised or closed; going to another application does 
 The tabs select one panel, keeping the picture large as capabilities grow. A selected layer has a cobalt
 dashed declared-bounds box, distinct from solid picture marks. References are small paper cards with a cobalt edge,
 a type label and a time where applicable; clicking locates without sending. The selection's card is dashed and labelled
-Selected. Marks wait as the same cards, each with its number, what and when, and a field for its note; references
+Selected. In the tray over the composer each reference and each mark is one line with no frame: a reference its kind,
+its name cut short and its time; a mark its number, its time over what it is in small muted type, and the field for
+its note taking the rest of the line (drawn while empty, borderless once written until hovered or focused); a line's
+remove shows with its hover or focus. References
 and marks share one tray over the composer, headed "With the next message" and their count, and Send then reads
 "Send 3". The composer's foot has + (import images or fonts into the project, each joining the tray) and @ (the
 picker; typing @ at a word's start opens it too): a sheet over the composer, its picks in groups (Scenes, Layers,

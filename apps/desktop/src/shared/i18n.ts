@@ -14,6 +14,10 @@ export function translate(text: string, chinese: boolean, values?: MessageValues
 const systemTemplates = [
   'Codex asks for {0}', 'Exported {0}', 'Exported a Remotion project to {0}',
   'Imported {0} files; a message carries up to eight references, so {1} wait in Assets.',
+  'A film started from this playbook would not build, so it was not saved: it imports {0}, which the playbook does not keep: tick it among the files it keeps.',
+  'A film started from this playbook would not build, so it was not saved:\n{0}',
+  'Opening {0}', 'Pressing {0}', 'Keeping {0} from the page', 'Switching to the tab {0}', 'Recording the take {0}',
+  'Studying {0}', 'Searching for footage of "{0}"', 'Taking {0} into the project', 'Taking the font {0}',
   'Listing {0}', 'Downloading {0}', 'Cutting {0}–{1} s', 'Looking at {0} s', 'Searching motionhub for "{0}"', 'Taking {0}', 'Reading outside the project: {0}', 'Reading {0}', 'Writing {0}', 'Editing {0}', 'Running {0}', 'Searching for {0}',
   'Voicing {0} of {1} lines', 'Rendering {0} of {1} frames in Blender', 'Layer “{0}” extends beyond the frame. This may be intentional.',
   '{0} needs its key.', '{0} is not set up: add it in Models, under Voices.',
@@ -40,7 +44,6 @@ const systemTemplates = [
   '{0} is not signed in. Run `{1}` in a terminal, then send again.',
   '{0} ended the turn without a word. If its sign-in has lapsed, run `{1}` in a terminal, then send again.',
   '{0} asks to run a command', '{0} asks to reach the web', '{0} asks to use a tool',
-  'It still writes only in the project, but reaches the web and programs on this computer, such as Blender, which runs any Python sent to it. For this session would let {0} do so each time.',
   '{0} asks to use {1}', 'The agent asks to use {0}', '{0} may charge your account for this call.', 'Give {0} its key.', '{0} takes no key.', 'Not a key for {0}.', 'Not a header name: {0}', 'The Studio sets {0} itself.', '{0} is given twice.',
   'Not a value for {0}.', 'Give {0} a value.', 'Give {0} its value again for the new address.', 'The MCP server {0} is turned off in Settings.', 'Waiting for {0}', 'An MCP server keeps choices for up to {0} tools.', 'Not a choice for {0}.',
   'Not a variable name: {0}', 'Give {0} its value again for the new arguments.', '{0} did not start: {1}',

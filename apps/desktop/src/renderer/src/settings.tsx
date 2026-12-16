@@ -272,14 +272,11 @@ const effortsOf = (models: AgentModel[], model: string) =>
  * (`freeModel`) its model is typed, with the aliases offered.
  */
 function ModelEffort({
-  name,
   models,
   value,
   onChange,
   freeModel = false,
 }: {
-  /** The agent's name, as its default is called. */
-  name: string;
   models: AgentModel[];
   value: { model: string; effort: string };
   onChange(change: { model?: string; effort?: string }): void;
@@ -291,8 +288,7 @@ function ModelEffort({
     <>
       <label>
         {tr("Model")}
-        <Select aria-label={tr("Model")} editable={freeModel} className={freeModel ? 'mono' : ''} value={value.model} placeholder={tr("{0}'s default", {0: name})} onValueChange={model => onChange({ model })} options={[
-          { value: '', label: t('Default') },
+        <Select aria-label={tr("Model")} editable={freeModel} className={freeModel ? 'mono' : ''} value={value.model} placeholder={tr("Choose a model")} onValueChange={model => onChange({ model })} options={[
           ...models.map(model => ({ value: model.id, label: model.name })),
           ...(value.model && !models.some(model => model.id === value.model) ? [{ value: value.model, label: value.model }] : []),
         ]} />
@@ -330,7 +326,7 @@ function AgentSettingsFields({
   const claude = harness.protocol === 'claude-stream';
   return (
     <div className="fields">
-      <ModelEffort name={harness.name} models={models ?? []} value={value} freeModel={claude} onChange={(change) => onChange({ ...value, ...change })} />
+      <ModelEffort models={models ?? []} value={value} freeModel={claude} onChange={(change) => onChange({ ...value, ...change })} />
       {claude && (
         <>
           <label>

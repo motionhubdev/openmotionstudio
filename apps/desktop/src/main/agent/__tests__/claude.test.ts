@@ -253,26 +253,38 @@ describe('what Claude Code asks leave for (ADR 0038)', () => {
     }
   });
 
-  it('puts an edit outside the project on a card, once or deny', () => {
+  it('puts an edit outside the project on a card, once, every such edit for the session, or deny', () => {
     const decided = claudeApproval({ tool_name: 'Write', input: { file_path: '/home/me/notes.md', content: 'x' } }, place);
     if (!('ask' in decided)) throw new Error('Not asked.');
-    expect(decided.ask).toEqual({ title: 'Claude Code asks to change a file outside the project', detail: '/home/me/notes.md', choices: ['once', 'deny'] });
+    expect(decided.ask).toEqual({ title: 'Claude Code asks to change a file outside the project', detail: '/home/me/notes.md', scope: 'outside-edits', labels: { session: 'Allow changes outside the project for this session' } });
     expect(decided.answer('once')).toEqual({ behavior: 'allow', updatedInput: { file_path: '/home/me/notes.md', content: 'x' } });
     expect(decided.answer('deny')).toEqual({ behavior: 'deny', message: CLAUDE_DENIED });
   });
 
-  it('asks before a command, once or deny only: one reaching the Studio runs outside a sandbox', () => {
+  it('asks before a command, once, every command for the session, or deny: one reaching the Studio runs outside a sandbox', () => {
     for (const input of [{ command: 'npm run build', description: 'Build it', dangerouslyDisableSandbox: true }, { command: 'rm tmp.txt' }]) {
       const decided = claudeApproval({ tool_name: 'Bash', input }, place);
       if (!('ask' in decided)) throw new Error('Not asked.');
-      expect(decided.ask.choices).toEqual(['once', 'deny']);
+      expect(decided.ask).toMatchObject({ scope: 'commands', labels: { session: 'Allow all commands for this session' } });
       expect(decided.answer('once')).toEqual({ behavior: 'allow', updatedInput: input });
+      expect(decided.answer('session')).toEqual({ behavior: 'allow', updatedInput: input });
       expect(decided.answer('deny')).toEqual({ behavior: 'deny', message: CLAUDE_DENIED });
     }
     const outside = claudeApproval({ tool_name: 'Bash', input: { command: 'npm run build', description: 'Build it', dangerouslyDisableSandbox: true } }, place);
-    expect('ask' in outside && outside.ask).toEqual({ title: 'Claude Code asks to run a command outside its sandbox', detail: 'npm run build\n# Build it', reason: 'Outside the sandbox it could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.', choices: ['once', 'deny'] });
-    // Allowed once, the next command is asked again.
-    expect('ask' in claudeApproval({ tool_name: 'Bash', input: { command: 'npm run build' } }, place)).toBe(true);
+    expect('ask' in outside && outside.ask).toEqual({
+      title: 'Claude Code asks to run a command outside its sandbox',
+      detail: 'npm run build\n# Build it',
+      reason: 'Outside the sandbox it could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.',
+      scope: 'commands',
+      labels: { session: 'Allow all commands for this session' },
+    });
+  });
+
+  it('offers each other card’s scope for the session: changes outside the project, or that one tool', () => {
+    const write = claudeApproval({ tool_name: 'Write', input: { file_path: '/home/me/notes.md', content: 'x' } }, place);
+    expect('ask' in write && write.ask).toMatchObject({ scope: 'outside-edits', labels: { session: 'Allow changes outside the project for this session' } });
+    const fetch = claudeApproval({ tool_name: 'WebFetch', input: { url: 'https://x' } }, place);
+    expect('ask' in fetch && fetch.ask).toMatchObject({ scope: 'tool:WebFetch', labels: { session: 'Allow this tool for this session' } });
   });
 
   it('lets the Studio’s tools and a relayed server’s through: the Studio asks about a relayed call itself', () => {
@@ -431,18 +443,25 @@ describe('Claude Code, replayed from its transcripts', () => {
     }
   });
 
-  it('plays an approval allowed once and one denied, each on a card offering once or deny', async () => {
+  it('plays an approval allowed once and one denied, each on its card', async () => {
     const played = await replay('claude-approvals', ['once', 'deny']);
     try {
       const outcome = await played.session.turn(run('Save the notes to my home folder, then build.'), played.emit, new AbortController().signal);
       expect(outcome).toMatchObject({ ok: true, notice: undefined, spent: { calls: 3 } });
       const cards = played.events.filter((e) => e.type === 'approval' || e.type === 'approval-done');
       expect(cards).toEqual([
-        { type: 'approval', approval: { id: 'card-1', title: 'Claude Code asks to change a file outside the project', detail: '/home/me/notes.md', choices: ['once', 'deny'] } },
+        { type: 'approval', approval: { id: 'card-1', title: 'Claude Code asks to change a file outside the project', detail: '/home/me/notes.md', scope: 'outside-edits', labels: { session: 'Allow changes outside the project for this session' } } },
         { type: 'approval-done', id: 'card-1', answer: 'once' },
         {
           type: 'approval',
-          approval: { id: 'card-2', title: 'Claude Code asks to run a command outside its sandbox', detail: 'npm run build\n# Build the project', reason: 'Outside the sandbox it could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.', choices: ['once', 'deny'] },
+          approval: {
+            id: 'card-2',
+            title: 'Claude Code asks to run a command outside its sandbox',
+            detail: 'npm run build\n# Build the project',
+            reason: 'Outside the sandbox it could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.',
+            scope: 'commands',
+            labels: { session: 'Allow all commands for this session' },
+          },
         },
         { type: 'approval-done', id: 'card-2', answer: 'deny' },
       ]);

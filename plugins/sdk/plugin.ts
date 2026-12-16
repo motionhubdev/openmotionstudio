@@ -134,8 +134,6 @@ export interface AgentManifest {
   install: string;
   /** The command the person runs in a terminal to sign in. */
   signIn: string;
-  /** ACP: an "allow always" the agent offers lasts only for the session, so the Studio offers "for this session". */
-  sessionApprovals?: boolean;
   /**
    * ACP: the agent does not read the project's AGENTS.md itself, so the Studio gives it after the skill when its session
    * opens. Codex, Kimi Code and Antigravity CLI read it; the Studio gives it to Claude Code and the built-in agent.

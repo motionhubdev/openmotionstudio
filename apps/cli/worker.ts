@@ -71,7 +71,7 @@ async function opener(dir: string, scratch: string) {
   let opened = 0;
   // A page's error, said where in the project's sources it was thrown.
   const where = async (error: unknown) => new Error(await located(error instanceof Error ? error.message : String(error), join(output, `film-${build.version}.js`), dir));
-  const open = async () => openChromeStage(await findChrome(), dir, output, studio, join(scratch, `profile-${opened++}`)).catch(async (error) => Promise.reject(await where(error)));
+  const open = async () => openChromeStage(await findChrome(), dir, output, studio, join(scratch, `profile-${opened++}`), 1, SEEKS).catch(async (error) => Promise.reject(await where(error)));
   return { build, output, open, where };
 }
 
@@ -117,7 +117,12 @@ export async function check(dir: string, scratch: string): Promise<FilmReview> {
 
 /** Where a render keeps its finished segments until its video is whole, so the same render started again resumes. */
 const RENDERS = join(homedir(), '.cache', 'oms', 'renders');
-/** Segments of a render not touched for this long are a render nobody came back to, and are removed. */
+/**
+ * The copies of every film's clips a render seeks in (capture.ts seekCopies, ADR 0063), each named by a hash of its
+ * clip's bytes, so a render made again, or another film using the clip, copies it no more.
+ */
+const SEEKS = join(homedir(), '.cache', 'oms', 'seek');
+/** Segments of a render, and copies of clips, not touched for this long are a render nobody came back to, and are removed. */
 const KEPT_MS = 7 * 24 * 3600_000;
 
 /**
@@ -139,7 +144,10 @@ export async function render(dir: string, scratch: string, file: string, onProgr
       const at = join(RENDERS, chrome, kept);
       if (Date.now() - (await stat(at)).mtimeMs > KEPT_MS) await rm(at, { recursive: true, force: true });
     }
-  await exportFrames(dir, build.version, file, onProgress, signal, open, ffmpeg, { output, stages: renderStages(), resume, loudness: preset.loudness });
+  // Another oms may be removing the same copy.
+  for (const copy of await readdir(SEEKS).catch(() => [] as string[]))
+    if (Date.now() - ((await stat(join(SEEKS, copy)).catch(() => null))?.mtimeMs ?? Date.now()) > KEPT_MS) await rm(join(SEEKS, copy), { force: true });
+  await exportFrames(dir, build.version, file, onProgress, signal, open, ffmpeg, { output, stages: renderStages(), resume, loudness: preset.loudness, seeks: SEEKS });
   return { drawnOn: describePath(path) };
 }
 

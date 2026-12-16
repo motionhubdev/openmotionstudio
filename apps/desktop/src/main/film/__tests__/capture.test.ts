@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { deflateSync } from 'node:zlib';
 import ffmpegStatic from 'ffmpeg-static';
-import { COVER_SIDE, SCENE_STILLS, type Stage, exportFrames, jpegSize, sceneStills, stillsDir } from '../capture';
+import { COVER_SIDE, SCENE_STILLS, type ExportReport, type Stage, exportFrames, jpegSize, sceneStills, seekCopies, stillsDir } from '../capture';
 import { buildDir } from '../film';
 import type { FilmInfo } from '../../../shared/preview';
 
@@ -139,6 +139,59 @@ describe('the scenes photographed for the timeline', () => {
   });
 });
 
+describe('the copies of a build\'s clips an export seeks in', () => {
+  const ffmpeg = ffmpegStatic as unknown as string;
+  /** Each frame's time and whether it is a key frame, as ffmpeg's showinfo says. */
+  const shown = (file: string) => {
+    const said = spawnSync(ffmpeg, ['-hide_banner', '-i', file, '-vf', 'showinfo', '-f', 'null', '-'], { encoding: 'utf8' }).stderr;
+    return [...said.matchAll(/pts_time:([\d.]+).*?iskey:(\d)/g)].map(([, at, key]) => ({ at: Number(at), key: key === '1' }));
+  };
+
+  it('makes one for each clip the build names, with a key frame every 12 frames and every frame at its time', async () => {
+    const output = buildDir(dir);
+    // 3 s at 25 fps with one key frame, as a camera might record it.
+    execFileSync(ffmpeg, ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=64x48:rate=25:duration=3', '-c:v', 'libx264', '-g', '250', '-pix_fmt', 'yuv420p', join(output, 'clip-AB12.mp4')]);
+    await writeFile(join(output, 'unused-CD34.mp4'), 'a clip no build names');
+    await writeFile(join(output, 'film-3.js'), 'const clip = "./clip-AB12.mp4";');
+    await mkdir(join(output, 'seek'));
+    await writeFile(join(output, 'seek', 'gone-EF56.mp4'), 'a copy of a clip no longer in the film');
+    const shares: number[] = [];
+    await seekCopies(output, 3, ffmpeg, new AbortController().signal, (share) => shares.push(share));
+    expect(await readdir(join(output, 'seek'))).toEqual(['clip-AB12.mp4']);
+    expect(shares.at(-1)).toBe(1);
+    const recorded = shown(join(output, 'clip-AB12.mp4'));
+    const copy = shown(join(output, 'seek', 'clip-AB12.mp4'));
+    expect(copy.map(({ at }) => at)).toEqual(recorded.map(({ at }) => at));
+    expect(copy.flatMap(({ key }, i) => (key ? [i] : []))).toEqual([0, 12, 24, 36, 48, 60, 72]);
+
+    // Made once: a second export finds it.
+    const made = (await stat(join(output, 'seek', 'clip-AB12.mp4'))).mtimeMs;
+    await seekCopies(output, 3, ffmpeg, new AbortController().signal);
+    expect((await stat(join(output, 'seek', 'clip-AB12.mp4'))).mtimeMs).toBe(made);
+
+    // A folder every film shares, oms's cache, keeps other films' copies, and finds this film's.
+    const shared = join(dir, 'cache');
+    await mkdir(shared);
+    await writeFile(join(shared, 'another-film-GH78.mp4'), "another film's copy");
+    await writeFile(join(shared, 'clip-AB12.mp4'), 'copied by an earlier render');
+    await seekCopies(output, 3, ffmpeg, new AbortController().signal, () => {}, shared);
+    expect((await readdir(shared)).sort()).toEqual(['another-film-GH78.mp4', 'clip-AB12.mp4']);
+    expect(await readFile(join(shared, 'clip-AB12.mp4'), 'utf8')).toBe('copied by an earlier render');
+  }, 60_000);
+
+  it('leaves a clip it cannot copy, or whose alpha a copy would drop, to be drawn as it is', async () => {
+    const output = buildDir(dir);
+    await writeFile(join(output, 'broken-AB12.mp4'), 'not a video');
+    execFileSync(ffmpeg, ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=32x24:rate=10:duration=1,format=rgba', '-c:v', 'png', join(output, 'alpha-CD34.mov')]);
+    await writeFile(join(output, 'film-3.js'), '"./broken-AB12.mp4" "./alpha-CD34.mov"');
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await seekCopies(output, 3, ffmpeg, new AbortController().signal);
+    expect(await readdir(join(output, 'seek'))).toEqual([]);
+    expect(said.mock.calls[0]?.[0]).toMatch(/broken-AB12\.mp4 is drawn as it was recorded/);
+    said.mockRestore();
+  }, 30_000);
+});
+
 describe('an export drawn by several stages', () => {
   const small = { ...film, width: 32, height: 16, fps: 10, seconds: 3, sounds: [], narration: [], lines: [], scenes: [{ id: 'all', start: 0, duration: 3, layers: [], lines: [] }] } as unknown as FilmInfo;
   const ffmpeg = ffmpegStatic as unknown as string;
@@ -195,9 +248,9 @@ describe('an export drawn by several stages', () => {
 
   it('writes the same video however many stages draw it, and closes every one', async () => {
     const one = stages();
-    await exportFrames(dir, 1, join(dir, 'one.mp4'), () => {}, new AbortController().signal, one.open, ffmpeg, { output: dir, stages: 1 });
+    await exportFrames(dir, 1, join(dir, 'one.mp4'), () => {}, new AbortController().signal, one.open, ffmpeg, { output: buildDir(dir), stages: 1 });
     const three = stages();
-    await exportFrames(dir, 1, join(dir, 'three.mp4'), () => {}, new AbortController().signal, three.open, ffmpeg, { output: dir, stages: 3 });
+    await exportFrames(dir, 1, join(dir, 'three.mp4'), () => {}, new AbortController().signal, three.open, ffmpeg, { output: buildDir(dir), stages: 3 });
     expect(three.open).toHaveBeenCalledTimes(3);
     expect(three.opened.every((stage) => stage.close.mock.calls.length === 1)).toBe(true);
     expect(frames(join(dir, 'three.mp4'))).toEqual(frames(join(dir, 'one.mp4')));
@@ -216,14 +269,21 @@ describe('an export drawn by several stages', () => {
       ['filled', [{ line: 'a', src: 'voice/a.mp3', at: 0, until: 1 }, { line: 'b', src: 'voice/b.mp3', at: 1, until: 2 }]],
     ] as const) {
       const open = async () => ({ film: { ...small, narration }, png: async (t: number) => png(t), inspect: async () => ({ outside: [], unloaded: [] }), close: vi.fn() });
-      await exportFrames(dir, 1, join(dir, `${name}.mp4`), () => {}, new AbortController().signal, open as never, ffmpeg, { output: dir });
+      await exportFrames(dir, 1, join(dir, `${name}.mp4`), () => {}, new AbortController().signal, open as never, ffmpeg, { output: buildDir(dir) });
     }
-    expect(tags(join(dir, 'recorded.mp4'))).not.toMatch(/AIGC|AI-synthesized/);
+    expect(tags(join(dir, 'recorded.mp4'))).not.toMatch(/AIGC|AI-synthesized|title=/);
     const filled = tags(join(dir, 'filled.mp4'));
     expect(filled).toMatch(/comment=Contains AI-synthesized speech \((MiniMax|minimax)\), made with OpenMotionStudio/);
     const aigc = JSON.parse(/AIGC=(.*)/.exec(filled)![1]!.replace(/\\(.)/g, '$1'));
     expect(aigc).toMatchObject({ Label: '1', ContentProducer: 'OpenMotionStudio', ContentPropagator: '' });
     expect(aigc.ProduceID).toMatch(/^[0-9a-f-]{36}$/);
+  }, 30_000);
+
+  it("tags the MP4 with the film's title, and an untitled film's with none", async () => {
+    const open = async () => ({ film: small, png: async (t: number) => png(t), inspect: async () => ({ outside: [], unloaded: [] }), close: vi.fn() });
+    await exportFrames(dir, 1, join(dir, 'titled.mp4'), () => {}, new AbortController().signal, open as never, ffmpeg, { output: buildDir(dir), title: '晨光里的第一杯 = "1"' });
+    const tags = execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', join(dir, 'titled.mp4'), '-f', 'ffmetadata', '-'], { encoding: 'utf8' });
+    expect(tags).toContain('title=晨光里的第一杯 \\= "1"');
   }, 30_000);
 
   it('carries the lines as a subtitle track, but not in a film that draws them as captions; SubRip beside it either way', async () => {
@@ -238,7 +298,7 @@ describe('an export drawn by several stages', () => {
     };
     for (const [name, captions] of [['soft', false], ['drawn', true]] as const) {
       const open = async () => ({ film: { ...said, captions }, png: async (t: number) => png(t), inspect: async () => ({ outside: [], unloaded: [] }), close: vi.fn() });
-      await exportFrames(dir, 1, join(dir, `${name}.mp4`), () => {}, new AbortController().signal, open, ffmpeg, { output: dir });
+      await exportFrames(dir, 1, join(dir, `${name}.mp4`), () => {}, new AbortController().signal, open, ffmpeg, { output: buildDir(dir) });
       expect(await readFile(join(dir, `${name}.srt`), 'utf8')).toContain('Hello.');
     }
     expect(streams(join(dir, 'soft.mp4'))).toMatch(/Subtitle: mov_text/);
@@ -248,10 +308,76 @@ describe('an export drawn by several stages', () => {
   it('stops every stage at the first failure, and leaves no video', async () => {
     const failing = stages(7);
     const file = join(dir, 'failed.mp4');
-    await expect(exportFrames(dir, 1, file, () => {}, new AbortController().signal, failing.open, ffmpeg, { output: dir, stages: 3 })).rejects.toThrow('No frame 7');
+    await expect(exportFrames(dir, 1, file, () => {}, new AbortController().signal, failing.open, ffmpeg, { output: buildDir(dir), stages: 3 })).rejects.toThrow('No frame 7');
     expect(failing.opened.every((stage) => stage.close.mock.calls.length === 1)).toBe(true);
     expect((await readdir(dir)).filter((name) => name.startsWith('failed'))).toEqual([]);
   }, 30_000);
+
+  it('tells each step in order with what it took, the frames drawn and the time left', async () => {
+    const drawn = stages();
+    const reports: ExportReport[] = [];
+    await exportFrames(dir, 1, join(dir, 'told.mp4'), (_, report) => reports.push(report), new AbortController().signal, drawn.open, ffmpeg, { output: buildDir(dir), stages: 2, segmentFrames: 20 });
+    const steps = reports.map((report) => report.step).filter((step, i, all) => step !== all[i - 1]);
+    expect(steps).toEqual(['clips', 'open', 'draw', 'join', 'sound']);
+    const last = reports.at(-1)!;
+    expect(last.done).toBe(1);
+    expect(Object.keys(last.took)).toEqual(['clips', 'open', 'draw', 'join', 'sound']);
+    expect(Object.values(last.took).every((seconds) => seconds! >= 0)).toBe(true);
+    expect(last.frames).toMatchObject({ drawn: small.seconds * small.fps, of: small.seconds * small.fps, stages: 2 });
+    expect(last.left).toBeUndefined();
+    // While it draws, the time left is reckoned by its rate, and comes down to nothing.
+    const reckoned = reports.filter((report) => report.step === 'draw' && report.left !== undefined).map((report) => report.left!);
+    expect(reckoned.length).toBeGreaterThan(0);
+    expect(reports.map((report) => report.done)).toEqual(reports.map((report) => report.done).sort((a, b) => a - b));
+  }, 60_000);
+
+  it('draws a segment again in a new stage when a stage\'s GPU crashed, and gives up on one that keeps crashing', async () => {
+    /** Stages the first `crashing` of which crash at frame 12: their frame refused, and they say so. */
+    const crashy = (crashing: number) => {
+      const opened: { close: ReturnType<typeof vi.fn>; crashed: () => boolean }[] = [];
+      const drawn: number[] = [];
+      const open = vi.fn(async () => {
+        let crashed = false;
+        const doomed = opened.length < crashing;
+        const stage = {
+          film: small,
+          png: async (t: number) => {
+            const frame = Math.round(t * small.fps);
+            if (doomed && frame >= 12) crashed = true;
+            if (crashed) throw new Error("Chrome's GPU process crashed");
+            drawn.push(frame);
+            return png(t);
+          },
+          inspect: async () => ({ outside: [], unloaded: [] }),
+          crashed: () => crashed,
+          close: vi.fn(),
+        };
+        opened.push(stage);
+        return stage;
+      });
+      return { open, opened, drawn };
+    };
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const once = crashy(1);
+    const shares: number[] = [];
+    let redrawn = 0;
+    await exportFrames(dir, 1, join(dir, 'redrawn.mp4'), (share, report) => (shares.push(share), (redrawn = report.redrawn)), new AbortController().signal, once.open, ffmpeg, { output: buildDir(dir), stages: 2, segmentFrames: 20 });
+    expect(frames(join(dir, 'redrawn.mp4'))).toHaveLength(small.seconds * small.fps);
+    // Two stages, the crashed one replaced by a third; each closed once.
+    expect(once.opened).toHaveLength(3);
+    expect(once.opened.every((stage) => stage.close.mock.calls.length === 1)).toBe(true);
+    expect(shares).toEqual([...shares].sort((a, b) => a - b));
+    expect(said.mock.calls.some(([text]) => /drawn again in a new Chrome/.test(String(text)))).toBe(true);
+    expect(redrawn).toBe(1);
+
+    const always = crashy(Infinity);
+    await expect(
+      exportFrames(dir, 1, join(dir, 'crashing.mp4'), () => {}, new AbortController().signal, always.open, ffmpeg, { output: buildDir(dir), stages: 2, segmentFrames: 20 }),
+    ).rejects.toThrow(/crashed 4 times while it drew the frames from 0\.0 s/);
+    expect(always.opened.every((stage) => stage.close.mock.calls.length === 1)).toBe(true);
+    expect((await readdir(dir)).filter((name) => name.startsWith('crashing'))).toEqual([]);
+    said.mockRestore();
+  }, 60_000);
 
   it('joins its segments as they are, and resumes from the ones a stopped export finished', async () => {
     const resume = join(dir, 'resume');
@@ -282,7 +408,7 @@ describe('an export drawn by several stages', () => {
 
   it('makes the same length of video in segments as in one', async () => {
     const many = stages();
-    await exportFrames(dir, 1, join(dir, 'many.mp4'), () => {}, new AbortController().signal, many.open, ffmpeg, { output: dir, stages: 3, segmentFrames: 7 });
+    await exportFrames(dir, 1, join(dir, 'many.mp4'), () => {}, new AbortController().signal, many.open, ffmpeg, { output: buildDir(dir), stages: 3, segmentFrames: 7 });
     expect(frames(join(dir, 'many.mp4'))).toHaveLength(small.seconds * small.fps);
     const probe = (() => { try { return execFileSync(ffmpeg, ['-hide_banner', '-i', join(dir, 'many.mp4')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); } catch (error) { return String((error as { stderr: string }).stderr); } })();
     expect(probe).toMatch(/Duration: 00:00:03\.0/);
@@ -293,7 +419,7 @@ describe('an export drawn by several stages', () => {
     const cancel = new AbortController();
     const drawn = stages();
     const file = join(dir, 'cancelled.mp4');
-    const done = exportFrames(dir, 1, file, (share) => share > 0.3 && cancel.abort(), cancel.signal, drawn.open, ffmpeg, { output: dir, stages: 2 });
+    const done = exportFrames(dir, 1, file, (share) => share > 0.3 && cancel.abort(), cancel.signal, drawn.open, ffmpeg, { output: buildDir(dir), stages: 2 });
     await expect(done).rejects.toThrow('cancelled');
     expect(drawn.opened.every((stage) => stage.close.mock.calls.length === 1)).toBe(true);
     expect((await readdir(dir)).filter((name) => name.startsWith('cancelled'))).toEqual([]);
@@ -311,7 +437,7 @@ describe('an export drawn by several stages', () => {
     });
     const file = join(dir, 'stuck.mp4');
     let shown = 0;
-    const done = exportFrames(dir, 1, file, (share) => (shown = share), cancel.signal, open, ffmpeg, { output: dir, stages: 2 });
+    const done = exportFrames(dir, 1, file, (share) => (shown = share), cancel.signal, open, ffmpeg, { output: buildDir(dir), stages: 2 });
     while (shown < 19 / (small.seconds * small.fps)) await new Promise((wait) => setTimeout(wait, 20));
     await new Promise((wait) => setTimeout(wait, 100));
     cancel.abort();

@@ -273,7 +273,7 @@ export const inspectScript = `(() => {
       unloaded.set(id + '|' + bare(family), { layer: id, family, chars });
     }
   }
-  // Pictures and clips as drawn: an <img>, or the canvas a clip's frame is painted into beside its hidden <video>.
+  // Pictures and clips as drawn: an <img>, or the canvas a clip's frame is painted into, named by the clip.
   const media = [];
   for (const element of document.querySelectorAll('img, canvas')) {
     const box = element.getBoundingClientRect();
@@ -283,10 +283,9 @@ export const inspectScript = `(() => {
     if (element.tagName === 'IMG') {
       src = element.currentSrc || element.src; w = element.naturalWidth; h = element.naturalHeight;
     } else {
-      // The clip's own <video>, just before its canvas: a parent may hold several clips.
-      const video = element.previousElementSibling;
-      if (!video || video.tagName !== 'VIDEO' || !video.dataset.url) continue;
-      src = video.dataset.src || video.dataset.url; w = video.videoWidth; h = video.videoHeight;
+      // Painted at the clip's own size.
+      if (!element.dataset.clip) continue;
+      src = element.dataset.clip; w = element.width; h = element.height;
     }
     if (!src || !w || !h || src.startsWith('data:') || /\\.svg(\\?|$)/i.test(src)) continue;
     // A picture blurred on purpose (a backdrop) is meant to be soft.

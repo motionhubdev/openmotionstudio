@@ -96,7 +96,7 @@ describe('getting a repository', () => {
       const user = { dir, ask: async (a: Omit<Approval, 'id'>) => (asked.push(a), 'once' as const), token: async () => TOKEN };
       const said = await getRepository(user, 'https://github.com/acme/site', undefined, { get: api.get, clone });
       expect(asked).toHaveLength(1);
-      expect(asked[0]).toMatchObject({ title: 'Clone Acme/Site from GitHub?', choices: ['once', 'deny'] });
+      expect(asked[0]).toMatchObject({ title: 'Clone Acme/Site from GitHub?', scope: 'clone', labels: { session: 'Allow cloning repositories for this session' } });
       expect(asked[0]!.detail).toContain('Size on GitHub, with its history: 12 KB');
       expect(asked[0]!.detail).toContain('Private: read with your GitHub token');
       expect(asked[0]!.detail).toContain('Kept in .oms/repos/github.com/acme/site/');

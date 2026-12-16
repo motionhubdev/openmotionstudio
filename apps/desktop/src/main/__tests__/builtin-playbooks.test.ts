@@ -63,6 +63,8 @@ it('copies a built-in playbook into My playbooks once, and each click into a fre
   await writeFile(join(first.path, 'film.tsx'), 'mine');
   const second = await playbookInWorkspace(dir, { from: 'builtin', id: 'kinetic' }, library);
   expect(second.path).not.toBe(first.path);
+  // Named for the playbook and the day, as a film of one of My playbooks is; the second of a day numbered.
+  expect(first.name).toBe(`Kinetic type ${new Date().toISOString().slice(0, 10)}`);
   expect(second.name).toBe(`${first.name} 2`);
   expect(await readFile(join(first.path, 'film.tsx'), 'utf8')).toBe('mine');
   const files = join(builtinFolder('kinetic'), 'files');

@@ -11,7 +11,12 @@ export interface Project {
   display: string;
   /** Whether it holds a film (film.tsx); a folder that does not is offered one. */
   film: boolean;
+  /** The film's title, film.md's first heading (docs/prd/film-titles.md); none while the film has none. */
+  title?: string;
 }
+
+/** What the Studio calls a project: its film's title, else its folder's name. */
+export const projectTitle = (project: Project): string => project.title ?? project.name;
 
 /** The film's bundle, rebuilt whenever a file it imports changes. */
 export interface BuildResult {
@@ -579,6 +584,8 @@ export interface MarkChange {
   to: string;
 }
 
+/** The most files that go with a brief from Home (createProject): as many references as a message carries. */
+export const BRIEF_FILES = 8;
 /** The longest brief a project is created with (createProject): a description, not a document. */
 export const MAX_BRIEF = 4000;
 
@@ -677,8 +684,11 @@ export interface Notice {
 
 /** One entry of the conversation, as the assistant panel shows it. */
 export type ChatItem =
-  /** The person's message; `steered`, sent while a turn ran and taken into it, so it starts no turn of its own. */
-  | { kind: 'user'; text: string; marks: SentMark[]; refs?: Reference[]; version?: number; steered?: true }
+  /**
+   * The person's message; `steered`, sent while a turn ran and taken into it, so it starts no turn of its own; `at`,
+   * when it was sent (milliseconds since 1970), absent from one an earlier release kept.
+   */
+  | { kind: 'user'; text: string; marks: SentMark[]; refs?: Reference[]; version?: number; steered?: true; at?: number }
   | { kind: 'assistant'; text: string }
   | {
       kind: 'tool';
@@ -699,7 +709,17 @@ export type ChatItem =
   /** A playbook the agent drafted from the film, for the person to read, change and save; `saved`, the name it got. */
   | { kind: 'playbook-draft'; view: PlaybookDraftView; saved?: string }
   /** A divider in the conversation, with what the person was told. */
-  | { kind: 'marker'; marker: MarkerKind; text: string };
+  | { kind: 'marker'; marker: MarkerKind; text: string }
+  /** The film's title changed while an agent worked (film.md's first heading): to `title`, from `was`; none is untitled. */
+  | { kind: 'title'; title?: string; was?: string }
+  /** Titles an agent proposed (`propose_title`), the recommended first, on a card; `answer`, once the person chose. */
+  | { kind: 'title-proposal'; id: string; titles: string[]; why?: string; answer?: TitleAnswer };
+
+/**
+ * What the person did with a title card: used a title (one proposed, or their own edit of it) in place of `was`, the
+ * title before (none for an untitled film), kept the film's title, or left it open until a later proposal replaced it.
+ */
+export type TitleAnswer = { used: string; was?: string } | 'kept' | 'replaced';
 
 /** One step of an agent's plan, and where it stands. */
 export interface PlanStep {
@@ -746,6 +766,9 @@ export type AgentEvent =
   | { type: 'context'; used: number; window?: number }
   /** A divider in the conversation, with what the person is told about it. */
   | { type: 'marker'; marker: MarkerKind; text: string }
+  | { type: 'title'; title?: string; was?: string }
+  | { type: 'title-proposal'; id: string; titles: string[]; why?: string }
+  | { type: 'title-answered'; id: string; answer: TitleAnswer }
   /**
    * `checkpoint` is the History entry of the files the turn wrote, if it wrote any, and `files` how many it changed;
    * `usage`, what the turn took; `unsaved`, what the Studio could not keep for the turn, which leaves its outcome alone.
@@ -826,6 +849,12 @@ export function applyEvent(items: ChatItem[], event: AgentEvent): ChatItem[] {
     }
     case 'marker':
       return [...items, { kind: 'marker', marker: event.marker, text: event.text }];
+    case 'title-proposal':
+      return [...items, { kind: 'title-proposal', id: event.id, titles: event.titles, ...(event.why ? { why: event.why } : {}) }];
+    case 'title-answered':
+      return items.map((item) => (item.kind === 'title-proposal' && item.id === event.id ? { ...item, answer: event.answer } : item));
+    case 'title':
+      return [...items, { kind: 'title', ...(event.title !== undefined ? { title: event.title } : {}), ...(event.was !== undefined ? { was: event.was } : {}) }];
     case 'playbook-draft':
       return [...items, { kind: 'playbook-draft', view: event.view }];
     case 'playbook-draft-saved':
@@ -861,8 +890,14 @@ export interface Approval {
   /** The command, the paths or the permissions, as the agent gave them. */
   detail: string;
   reason?: string;
-  /** The answers offered, where not all three: an agent that keeps no answer for the session is offered once and deny. */
+  /** The answers offered, where not all three: a card asked again each time is offered once and deny. */
   choices?: ApprovalAnswer[];
+  /**
+   * What "for this session" allows, kept by the Studio (ADR 0062): answered so, no card of the same scope is put again
+   * until the project closes or its agent changes or is reset. `commands`, `outside-edits`, `tool:<name>`,
+   * `mcp:<server>/<tool>`, `download:<site>`, `browse:<site>` or `clone`. A card without one keeps no answer.
+   */
+  scope?: string;
   /** What an answer's button says, where not its usual words: a Blender scene's card offers a new scene as `session`. */
   labels?: Partial<Record<ApprovalAnswer, string>>;
   /** A rule written into a playbook's House rules once answered `once`, which the card offers to take back (undoRule). */
@@ -918,6 +953,33 @@ export interface FilmIssue {
   time?: number;
   scene?: string;
 }
+/**
+ * The steps of an export, in order: the check (only where the person's own check had not passed this build), the
+ * clips' copies to seek in (film/capture.ts seekCopies), opening the headless Chromes that draw, drawing the frames,
+ * joining the segments, and mixing the sound into the MP4.
+ */
+export const EXPORT_STEPS = ['check', 'clips', 'open', 'draw', 'join', 'sound'] as const;
+export type ExportStep = (typeof EXPORT_STEPS)[number];
+
+/** How a running export is getting on (onExportProgress). */
+export interface ExportProgress {
+  /** The share done, 0 to 1. */
+  done: number;
+  step: ExportStep;
+  /** Seconds each step finished took. */
+  took: Partial<Record<ExportStep, number>>;
+  /** Seconds since the export started drawing on the file chosen. */
+  seconds: number;
+  /** The frames, once the drawing starts: drawn of all, drawn a second so far, by how many Chromes at once. */
+  frames?: { drawn: number; of: number; perSecond: number; stages: number };
+  /** Seconds left, while the drawing gives a rate to reckon them by. */
+  left?: number;
+  /** Segments drawn again after a Chrome's GPU process crashed. */
+  redrawn: number;
+  /** How it ended: the file written, or why it failed. */
+  ended?: { file: string; gpu: boolean; renderer: string } | { error: string };
+}
+
 export interface FilmReview {
   version: number;
   issues: FilmIssue[];
@@ -1307,6 +1369,15 @@ export interface StudioApi {
   /** Opens this project's dedicated editor window. */
   newWindow(): Promise<void>;
   currentProject(): Promise<Project | null>;
+  /** Makes the open film's title `title` in its film.md, or leaves it untitled for an empty one; the project as it now is. */
+  setTitle(title: string): Promise<Project>;
+  /**
+   * Answers an agent's title card: use a title (one it proposed, or the person's edit of it), or keep the film's title.
+   * The agent is told with the person's next message.
+   */
+  answerTitle(id: string, answer: { use: string } | 'keep'): Promise<void>;
+  /** The open project changed what the Studio shows of it (its title). */
+  onProject(listener: (project: Project) => void): () => void;
   tasks(): Promise<ProjectTask[]>;
   onSettingsChanged(listener: (external: boolean) => void): () => void;
   onTasks(listener: (tasks: ProjectTask[]) => void): () => void;
@@ -1390,6 +1461,11 @@ export interface StudioApi {
    * the page made has none), so the renderer never names a path.
    */
   importDroppedAssets(files: File[]): Promise<Asset[]>;
+  /**
+   * Imports what the person pasted: files copied from their computer as importDroppedAssets does, or, where the pasted
+   * files have no path (a screenshot), the picture the system clipboard holds, read by the main process as a PNG.
+   */
+  pasteAssets(files: File[]): Promise<Asset[]>;
   /** The open project's reference videos (ADR 0027). */
   references(): Promise<ReferenceList>;
   /** Picks videos to study and takes them into the project's references; resolves with the list as it now is. */
@@ -1428,11 +1504,17 @@ export interface StudioApi {
   /**
    * Creates a fresh film folder in the configured workspace and opens it. With a brief (what the person wants to make,
    * in their words), the folder is named from it and the brief waits for the new editor (`takeBrief`); with an agent
-   * (the one picked under Home's prompt), the project talks to it from its first message.
+   * (the one picked under Home's prompt), the project talks to it from its first message. `files` (absolute paths the
+   * person chose with chooseFiles or dropped, at most BRIEF_FILES) are imported into the new project as its media and
+   * go with the brief.
    */
-  createProject(brief?: string, agent?: AgentKind): Promise<Project | null>;
-  /** The brief this editor's project was created with, once: a second call answers null. */
-  takeBrief(): Promise<string | null>;
+  createProject(brief?: string, agent?: AgentKind, files?: string[]): Promise<Project | null>;
+  /** The brief this editor's project was created with, and the files imported with it, once: a second call answers null. */
+  takeBrief(): Promise<{ text: string; assets: Asset[] } | null>;
+  /** Asks for images, fonts and sounds to go with a brief on Home: their paths and names, none when the person cancels. */
+  chooseFiles(): Promise<{ path: string; name: string }[]>;
+  /** The paths on this computer of files dropped or pasted into a page, for those that have one (a screenshot has none). */
+  pathsOf(files: File[]): string[];
   /** Opens a folder from the library; any other path is refused. */
   openRecent(path: string): Promise<Project | null>;
   /** Starts a film in the open project, which holds none yet. */
@@ -1492,8 +1574,11 @@ export interface StudioApi {
   /** The models a service lists itself (`/models`), for one added by its address or on this machine; empty when it lists none. */
   serviceModels(input: ProviderInput): Promise<string[]>;
 
-  /** The open project's conversation with the agent. */
-  conversation(): Promise<ChatItem[]>;
+  /**
+   * The open project's conversation with the agent, and whether a turn of it runs now: a panel drawn again while one
+   * runs (a reload) takes it up there, its open cards still to answer, until the turn's end event.
+   */
+  conversation(): Promise<{ items: ChatItem[]; running: boolean }>;
   /** Sends a message, with the places marked on the picture, to the agent; resolves when its turn ends. */
   sendMessage(text: string, marks: Mark[], refs: Reference[], version: number): Promise<{ ok: boolean }>;
   /** Stops the agent's turn. */
@@ -1521,8 +1606,12 @@ export interface StudioApi {
    */
   /** Exports the MP4 with `preset`'s sound (shared/export-presets.ts), `original` unless given. */
   exportFilm(preset?: string): Promise<{ file: string; gpu: boolean; renderer: string } | null>;
-  /** Calls `listener` with the running export's progress (0 to 1); returns the unsubscribe. */
-  onExportProgress(listener: (done: number) => void): () => void;
+  /**
+   * Calls `listener` with the running export's progress (its step, what each step took, the frames drawn and the time
+   * left), once more with how it ended unless it was cancelled, and with null once it is over, however it ended: a
+   * window drawn again while it ran (a reload) learns of its end there, not only from exportFilm's answer.
+   */
+  onExportProgress(listener: (progress: ExportProgress | null) => void): () => void;
 
   /** The voice providers set up (ADR 0012), without their keys. */
   voices(): Promise<VoiceView[]>;
@@ -1665,6 +1754,8 @@ export const CHANNELS = {
   workspace: 'workspace:get',
   chooseWorkspace: 'workspace:choose',
   currentProject: 'project:current',
+  setTitle: 'project:set-title',
+  answerTitle: 'agent:answer-title',
   tasks: 'tasks:list',
   openTask: 'tasks:open',
   newWindow: 'app:new-window',
@@ -1706,6 +1797,7 @@ export const CHANNELS = {
   openProjectFile: 'files:open',
   showProjectFile: 'files:show',
   importDroppedAssets: 'assets:import-dropped',
+  pasteImage: 'assets:paste-image',
   renameAsset: 'assets:rename',
   trashAsset: 'assets:trash',
   reviewFilm: 'film:review',
@@ -1715,6 +1807,7 @@ export const CHANNELS = {
   undoTurn: 'agent:undo-turn',
   openProject: 'project:open',
   createProject: 'project:create',
+  chooseFiles: 'project:choose-files',
   takeBrief: 'project:take-brief',
   openRecent: 'project:open-recent',
   startFilm: 'project:start-film',
@@ -1805,6 +1898,7 @@ export const EVENTS = {
   update: 'updates:changed',
   viewVisibility: 'view:visibility',
   tasks: 'tasks:changed',
+  project: 'project:changed',
   build: 'film:built',
   exportProgress: 'film:export-progress',
   voiceProgress: 'film:voice-progress',

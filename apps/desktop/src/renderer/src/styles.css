@@ -39,6 +39,7 @@
   --lift-shadow: 0 10px 28px rgb(42 38 34 / 0.12);
   /* The edge inside a plugin's mark: none in light; in dark, so a black mark keeps its shape. */
   --mark-ring: transparent;
+  --blank: rgb(43 89 195 / 0.13);
 
   --font-ui: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
@@ -79,6 +80,7 @@
     --float-shadow: 0 30px 80px rgb(0 0 0 / 0.5);
     --lift-shadow: 0 10px 28px rgb(0 0 0 / 0.35);
     --mark-ring: rgb(255 255 255 / 0.18);
+    --blank: rgb(143 168 255 / 0.2);
     color-scheme: dark;
 }
 
@@ -519,6 +521,8 @@ button.status:hover {
   cursor: pointer;
 }
 .project-switcher-button:hover { background: var(--s2); }
+/* A film without a title goes by its folder's name, muted. */
+.project-switcher-button .untitled { color: var(--muted); }
 .project-menu { left: 0; right: auto; width: 340px; max-height: 70vh; overflow-y: auto; }
 
 /* The title being renamed, in place, as wide as the title was. */
@@ -2201,6 +2205,42 @@ button.status:hover {
   color: var(--text);
 }
 
+.user-message {
+  align-self: flex-end;
+  max-width: 85%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.user-message > .message.user {
+  max-width: 100%;
+}
+
+/* Under the person's message: when it was sent, and its copy. */
+.message-foot {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* The copy is an icon alone: its hover ground the same width all round it. */
+.message-foot button.quiet {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+
+.message-foot time {
+  font-variant-numeric: tabular-nums;
+  padding-right: 4px;
+}
+
 .message.notice {
   color: var(--muted);
   font-size: 12px;
@@ -2658,6 +2698,12 @@ button.status:hover {
   color: var(--good);
 }
 
+/* A finished step marked by what its tool does, in the quiet ink: the line's words carry it, the mark says the kind. */
+.tool .tool-mark {
+  flex: none;
+  color: var(--muted);
+}
+
 .working {
   display: flex;
   align-items: center;
@@ -2897,6 +2943,42 @@ button.status:hover {
 
 .markdown a {
   color: var(--text);
+}
+
+/* A table in a reply: ruled rows, its headings on the quiet ground, scrolling sideways when wider than the panel. */
+.markdown .markdown-table {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-button);
+}
+
+.markdown table {
+  border-collapse: collapse;
+  min-width: 100%;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.markdown th,
+.markdown td {
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: normal;
+  min-width: 64px;
+  max-width: 240px;
+}
+
+.markdown th {
+  background: var(--s2);
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.markdown td {
+  border-top: 1px solid var(--line);
 }
 
 .message.assistant {
@@ -3781,36 +3863,45 @@ kbd {
   padding: 10px 10px 0;
   border-top: 1px solid var(--line);
 }
+/* A reference one line, as a mark is: what it is, its name cut short (the whole on hover), when, and its remove. */
 .reference-cards > li {
   display: flex;
   align-items: center;
-  padding: 4px 6px;
-  border-radius: var(--r-button);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-left: 2px solid var(--cobalt);
+  min-height: 32px;
+  padding: 2px 2px 2px 4px;
+  border-radius: var(--r-control);
+}
+.reference-cards > li:hover,
+.reference-cards > li:focus-within {
+  background: var(--s2);
 }
 .reference-locate {
   display: flex;
   flex: 1;
   min-width: 0;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
+  align-items: baseline;
+  gap: 6px;
   background: none;
   border: none;
-  padding: 4px;
+  padding: 2px;
   text-align: left;
 }
+.reference-locate .eyebrow {
+  flex: none;
+}
 .reference-locate strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   font-size: 12px;
   font-weight: 500;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .reference-locate small {
+  flex: none;
   font-size: 10px;
   color: var(--muted);
-  overflow-wrap: anywhere;
 }
 .sent-ref {
   display: block;
@@ -4228,6 +4319,17 @@ kbd {
   flex: 0 1 auto;
   overflow-wrap: anywhere;
 }
+/* The film's title changed while an agent worked, and the way back, on the divider. */
+.marker.title button {
+  margin-left: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
 
 /* How full the model's context window is, in the assistant's head. */
 .context-meter {
@@ -4283,16 +4385,37 @@ kbd {
   font-size: 11px;
 }
 .export-preset {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: 0 0 8px;
   color: var(--muted);
   font-size: 12px;
 }
-.export-preset select {
-  font: inherit;
+.export-preset summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  list-style: none;
+}
+.export-preset summary::-webkit-details-marker {
+  display: none;
+}
+.export-preset summary:hover {
   color: var(--text);
+}
+.export-preset summary svg {
+  transition: transform 0.15s;
+}
+.export-preset[open] summary svg {
+  transform: rotate(90deg);
+}
+.export-preset > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.export-preset .studio-select {
+  min-width: 240px;
 }
 .export-check {
   display: flex;
@@ -4305,6 +4428,64 @@ kbd {
 .export-check svg {
   flex: none;
   margin-top: 2px;
+}
+/* The running export's dialog (export-dialog.tsx ExportProgressDialog): its bar, then its steps. */
+.export-progress {
+  margin: 8px 0 18px;
+}
+.export-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--s2);
+  overflow: hidden;
+}
+.export-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s;
+}
+.export-progress p {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.export-steps {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.export-steps li {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--r-panel);
+  color: var(--muted);
+  font-size: 13px;
+}
+.export-steps li.running {
+  background: var(--bg);
+  color: var(--text);
+}
+.export-steps li.done svg {
+  color: var(--good);
+}
+.export-steps li.failed {
+  color: var(--bad);
+}
+.export-steps li.waiting svg {
+  opacity: 0.5;
+}
+.export-steps .mono {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 .section-heading {
@@ -4882,16 +5063,21 @@ kbd {
   border-top: 1px solid var(--line);
 }
 
+/* A mark one line: its number, when and what (the label narrow, the whole on hover), then what should change there
+   taking the rest of the line, and its remove shown with the row's hover or focus. */
 .mark-tray li {
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 6px;
-  padding: 4px 4px 4px 6px;
-  border-radius: var(--r-button);
-  border: 1px solid var(--line);
-  border-left: 2px solid var(--cobalt);
-  background: var(--bg);
+  gap: 4px;
+  min-height: 32px;
+  padding: 2px 2px 2px 4px;
+  border-radius: var(--r-control);
+}
+
+.mark-tray li:hover,
+.mark-tray li:focus-within {
+  background: var(--s2);
 }
 
 .mark-locate {
@@ -4899,6 +5085,7 @@ kbd {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  max-width: 156px;
   padding: 2px;
   border: 0;
   background: none;
@@ -4909,30 +5096,58 @@ kbd {
   display: flex;
   flex-direction: column;
   min-width: 0;
-}
-
-.mark-what strong {
-  font-size: 12px;
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.2;
 }
 
 .mark-what small {
-  font-size: 10px;
+  color: var(--text);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.mark-what strong {
+  overflow: hidden;
   color: var(--muted);
+  font-size: 10px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mark-tray input {
   min-width: 0;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--r-control);
-  background: var(--sheet);
+  background: transparent;
   color: var(--text);
   font: 12px var(--font-ui);
+}
+
+.mark-tray input:hover {
+  border-color: var(--line);
+}
+
+.mark-tray input:focus {
+  border-color: var(--text);
+  background: var(--sheet);
+  outline: none;
+}
+
+/* An empty note asks for one: the field drawn until something is written. */
+.mark-tray input:placeholder-shown {
+  border-color: var(--line);
+  background: var(--sheet);
+}
+
+.mark-tray .mark-remove {
+  opacity: 0;
+}
+
+.mark-tray li:hover .mark-remove,
+.mark-tray li:focus-within .mark-remove {
+  opacity: 1;
 }
 
 .reference-cards > li.selection {
@@ -5198,6 +5413,42 @@ kbd {
 
 /* As wide as its card, never its chips' text: the card lays its rows out at their own width, which a chip's one
    unbroken line would otherwise set, past the panel's edge. A chip too long for it ends in an ellipsis. */
+/* A turn's changes: one quiet line, its chevron turning as it opens onto the chips. */
+.turn-changes-box {
+  align-self: stretch;
+  min-width: 0;
+}
+
+.turn-changes-box > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.turn-changes-box > summary::-webkit-details-marker {
+  display: none;
+}
+
+.turn-changes-box > summary:hover {
+  color: var(--text);
+}
+
+.turn-changes-box > summary svg {
+  transition: transform 0.15s;
+}
+
+.turn-changes-box[open] > summary svg {
+  transform: rotate(90deg);
+}
+
+.turn-changes-box[open] > .turn-changes {
+  margin-top: 6px;
+}
+
 .turn-changes {
   align-self: stretch;
   min-width: 0;
@@ -5252,6 +5503,107 @@ kbd {
 .ask-card small {
   font-size: 11px;
   color: var(--muted);
+}
+
+/* A drafted playbook's card (playbook-draft.tsx): its name a field drawn only on hover and focus, Save beside Read it. */
+.playbook-draft-name {
+  margin: 0 -6px;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-button);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+.playbook-draft-name:hover {
+  border-color: var(--line);
+}
+.playbook-draft-name:focus {
+  border-color: var(--text);
+  background: var(--sheet);
+  outline: none;
+}
+.playbook-draft-card .error {
+  font-size: 12px;
+  color: var(--bad);
+  white-space: pre-wrap;
+}
+
+/* Its panel: each chapter one folded line (its name and first words) that opens onto it as the page shows it. */
+.playbook-draft-chapters {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+.playbook-draft-chapter {
+  border-bottom: 1px solid var(--line);
+}
+.playbook-draft-chapter > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 9px 2px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 13px;
+}
+.playbook-draft-chapter > summary::-webkit-details-marker {
+  display: none;
+}
+.playbook-draft-chapter > summary svg {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.playbook-draft-chapter[open] > summary svg {
+  transform: rotate(90deg);
+}
+.playbook-draft-chapter > summary strong {
+  flex: none;
+  font-weight: 600;
+}
+.playbook-draft-chapter > summary .hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.playbook-draft-chapter[open] > summary .hint {
+  visibility: hidden;
+}
+.playbook-draft-text {
+  padding: 0 2px 4px 20px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text2);
+}
+.playbook-draft-chapter textarea {
+  width: calc(100% - 20px);
+  margin-left: 20px;
+  font-weight: 400;
+}
+.playbook-draft-chapter > .button {
+  margin: 4px 0 10px 18px;
+}
+/* Save stays in reach at the panel's foot however long the draft. */
+.playbook-draft-actions {
+  position: sticky;
+  bottom: -22px;
+  flex-wrap: wrap;
+  margin: 16px -22px -22px;
+  padding: 12px 22px 22px;
+  border-top: 1px solid var(--line);
+  background: var(--sheet);
+}
+.playbook-draft-actions .error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12px;
+  white-space: pre-wrap;
 }
 
 /* A message waiting for the agent's turn to end. */
@@ -5504,11 +5856,67 @@ kbd {
   right: auto;
   left: 0;
   width: 340px;
+  /* Placed by AgentChip where it fits, its height capped to the window: the rest scrolls inside it. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-/* The first level: each coding agent and model service a row, the one in use checked, each opening its details. */
+.agent-menu > * {
+  flex-shrink: 0;
+}
+
+/* The second level scrolls in one place, its models: its head and a coding agent's effort stay in view. */
+.agent-menu.details {
+  overflow-y: hidden;
+}
+
+.agent-menu.details > .model-list {
+  flex: 0 1 auto;
+  min-height: 72px;
+}
+
+.agent-menu.details .model-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 320px;
+}
+
+/* The first level: each coding agent and model service one compact line, led by its mark, its name, then its model in
+   the muted ink, cut short where the menu is narrow (the whole of it on hover); the one in use checked. */
+.agent-menu .agent-entry {
+  min-height: 32px;
+  padding: 5px 8px;
+}
+
+.agent-menu .agent-entry .provider-logo {
+  width: 20px;
+  height: 20px;
+}
+
 .agent-menu .agent-entry .agent-row-text {
   flex: 1;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.agent-menu .agent-entry .agent-row-text strong {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.agent-menu .agent-entry .agent-row-text span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
 }
 
 /* The one in use: a green check, in both levels. */
@@ -5535,12 +5943,12 @@ kbd {
 .agent-menu .agent-entry {
   flex-direction: row;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 /* Each kind of entry under its own small name; a fine rule between the coding agents and the model services. */
 .agent-menu .agent-menu-group {
-  padding: 8px 10px 2px;
+  padding: 6px 8px 2px;
   color: var(--muted);
   font-size: 11px;
 }
@@ -5633,46 +6041,44 @@ kbd {
   font-size: 11px;
 }
 
-/* A coding agent's effort beneath its models: its name, then every effort side by side on one track, the one taken
-   raised on it. */
+/* A coding agent's effort beneath its models: its name, then every effort a pill, wrapping onto a second line where
+   the agent has many; the one taken inked. */
 .agent-menu-effort {
   display: flex;
   flex-direction: column;
   margin-top: 4px;
-  padding-bottom: 4px;
+  padding-bottom: 6px;
   border-top: 1px solid var(--line);
 }
 
 .effort-choice {
   display: flex;
-  gap: 2px;
-  margin: 0 4px;
-  padding: 2px;
-  border-radius: var(--r-control);
-  background: var(--s2);
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 6px;
 }
 
 .effort-choice button {
-  flex: 1;
-  min-width: 0;
-  padding: 5px 2px;
-  border: none;
-  border-radius: calc(var(--r-control) - 2px);
+  flex: none;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
   background: none;
   color: var(--text2);
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 1.4;
   white-space: nowrap;
 }
 
 .effort-choice button:hover {
+  border-color: var(--muted);
   color: var(--text);
 }
 
 .effort-choice button[aria-checked='true'] {
-  background: var(--sheet);
-  color: var(--text);
-  font-weight: 600;
-  box-shadow: 0 0 0 1px var(--line);
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
 }
 
 .model-list {
@@ -5695,10 +6101,14 @@ kbd {
 /* A model: a check where it is the one in use, its name and context, and its price, pay-as-you-go only, on the right. */
 .agent-menu .model-rows [role='menuitemradio'] {
   display: flex;
+  flex: none;
   flex-direction: row;
   align-items: center;
   gap: 6px;
-  padding: 7px 8px;
+  min-height: 30px;
+  padding: 5px 8px;
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 .agent-menu .model-rows .model-check {
@@ -5792,6 +6202,49 @@ kbd {
   -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
   mask-image: linear-gradient(to bottom, #000 70%, transparent);
 }
+/* The answers always share one row: the longest wraps inside its button, the others keep their words on one line. */
+.approval-card .ask-options {
+  flex-wrap: nowrap;
+}
+.approval-card .ask-options .button {
+  flex: 1 0 auto;
+}
+.approval-card .ask-options .button.wraps {
+  flex-shrink: 1;
+  min-width: 0;
+  height: auto;
+  min-height: 32px;
+  padding: 5px 10px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.3;
+}
+/* Allow once with an arrow beside it that opens Allow for the session, above the button: the card sits at the panel's foot. */
+.approval-card .split-button {
+  position: relative;
+  display: flex;
+  flex: 1 0 auto;
+}
+.approval-card .split-button > .button:first-child {
+  flex: 1 0 auto;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.approval-card .split-button > .button + .button {
+  flex: none;
+  padding: 0 8px;
+  border-left-color: var(--line);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.approval-card .split-button .menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: auto;
+  min-width: 100%;
+  white-space: nowrap;
+}
 .approval-card .approval-more {
   align-self: flex-start;
   font-size: 11px;
@@ -5829,6 +6282,41 @@ kbd {
 }
 .approval-card.denied.folded > svg:first-child {
   color: var(--bad);
+}
+/* An agent's titles for the film: the candidates to pick from, in the type of a title, and the one being edited. */
+.title-card.folded { cursor: default; }
+.title-card.folded:hover { background: transparent; }
+.title-card.folded .approval-title { flex: none; }
+.title-card.folded small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title-card.denied.folded > svg:first-child { color: var(--muted); }
+.title-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.title-choices label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: var(--r-control);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text2);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.title-choices label.picked { color: var(--text); background: var(--s2); }
+.title-choices input { margin: 0; accent-color: var(--text); }
+.title-card .title-edit {
+  padding: 5px 8px;
+  border: 1px solid var(--text);
+  border-radius: var(--r-control);
+  background: var(--sheet);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
 }
 /* A rule a card wrote into a playbook, offered back beside it (ADR 0054). */
 .approval-folded {
@@ -6284,8 +6772,6 @@ kbd {
   color: var(--text);
 }
 .composer .agent-menu {
-  top: auto;
-  bottom: calc(100% + 6px);
   left: -1px;
   right: -1px;
   min-width: 0;
@@ -7994,24 +8480,6 @@ input.switch:disabled {
   border-color: var(--muted);
 }
 
-.task-summary {
-  border: 1px solid var(--line);
-  border-radius: var(--r-panel);
-  padding: 8px;
-  background: var(--sheet);
-}
-
-.task-summary > button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 10px;
-  background: none;
-  border: 0;
-  text-align: left;
-}
-
 .onboarding {
   max-width: 780px;
   width: 100%;
@@ -8347,6 +8815,44 @@ input.switch:disabled {
   border-color: var(--text);
 }
 
+/* The field and, under it, a copy of its words with only a start's open blanks shown: each a tinted space to fill. */
+.home-prompt-field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.home-prompt-blanks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding: 18px 20px 8px;
+  color: transparent;
+  font-size: 16px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+}
+
+.home-prompt-blanks mark {
+  border-radius: 4px;
+  background: var(--blank);
+  box-shadow: 0 0 0 2px var(--blank);
+  color: transparent;
+}
+
+.home-prompt-field textarea {
+  position: relative;
+}
+
+.home-prompt-hint {
+  margin: 0;
+  padding: 0 20px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .home-prompt textarea {
   min-height: 84px;
   max-height: 240px;
@@ -8361,11 +8867,121 @@ input.switch:disabled {
   line-height: 1.5;
 }
 
-.home-prompt-foot {
+/* The prompt's bar: on the left what goes with the words (files, the length, frame and language, each a pill that
+   reads its choice once made), on the right the agent it goes to and the arrow that starts it. */
+.home-prompt.dragging {
+  border-color: var(--text);
+  border-style: dashed;
+}
+
+.home-prompt-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px 12px 16px;
+  gap: 6px;
+  padding: 6px 10px 10px 12px;
+}
+
+.home-prompt-gap {
+  flex: 1;
+}
+
+.home-option .select-trigger {
+  min-height: 28px;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.home-option.set .select-trigger {
+  border-color: var(--text2);
+  color: var(--text);
+}
+
+.home-prompt-bar .agent-chip {
+  border-color: transparent;
+  color: var(--text2);
+}
+
+.home-prompt-bar .agent-chip:hover:not(:disabled),
+.home-prompt-bar .agent-chip[aria-expanded='true'] {
+  color: var(--text);
+}
+
+.home-prompt-bar .agent-menu {
+  left: auto;
+  right: 0;
+}
+
+.home-prompt .send-button {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-button);
+  background: var(--text);
+  color: var(--bg);
+  cursor: pointer;
+}
+
+.home-prompt .send-button:disabled {
+  background: var(--s2);
+  color: var(--muted);
+  cursor: default;
+}
+
+/* The files that go with the words, above them: a chip each, taken off by its cross. */
+.home-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 14px 16px 0;
+}
+
+.home-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 220px;
+  padding: 3px 4px 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  color: var(--text2);
+  font-size: 12px;
+}
+
+.home-file > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-file button {
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.home-file button:hover {
+  background: var(--s2);
+  color: var(--text);
+}
+
+/* Under the prompt: starts to finish on the left; an empty film and an import, the other ways in, on the right. */
+.home-prompt-after {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
 }
 
 .home-starters {
@@ -8377,10 +8993,13 @@ input.switch:disabled {
 }
 
 .home-starters .chip {
-  padding: 5px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px 5px 10px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: var(--bg);
+  background: transparent;
   color: var(--text2);
   font-size: 12px;
 }
@@ -8390,59 +9009,16 @@ input.switch:disabled {
   color: var(--text);
 }
 
-.home-prompt-note {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0;
-  padding: 8px 12px 8px 16px;
-  border-top: 1px solid var(--line);
-}
-
-/* The assistants ready to take a film, at the prompt's foot on the left: the one picked takes the new film's brief. */
-.home-assistants {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.home-assistant {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--r-control);
-  background: transparent;
-  color: var(--text);
-  opacity: 0.55;
-  cursor: pointer;
-}
-
-.home-assistant:hover {
-  background: var(--s2);
-  opacity: 1;
-}
-
-.home-assistant.chosen {
-  border-color: var(--line);
-  background: var(--s2);
-  opacity: 1;
-}
-
-.home-assistant .provider-logo {
-  width: 22px;
-  height: 22px;
-}
-
-/* A film the person already has, at the prompt's foot on the right: a project folder or a film file. */
+.home-start-empty,
 .home-import {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
-  flex-shrink: 0;
+  flex: none;
+}
+
+.home-prompt-problem {
+  margin: 8px 4px 0;
 }
 
 /* Home's latest films: one row, as many as its width holds, so Home fits in one screen. */
@@ -8537,7 +9113,8 @@ input.switch:disabled {
 }
 
 @media (max-width: 700px) {
-  .home-prompt-foot {
+  .home-prompt-bar,
+  .home-prompt-after {
     flex-wrap: wrap;
   }
 }
@@ -8615,6 +9192,19 @@ input.switch:disabled {
 .task-badge.waiting {
   border-color: var(--cobalt);
   color: var(--cobalt);
+}
+
+/* Only open in an editor: a quiet green dot, nothing at work. */
+.task-badge.open .task-dot {
+  background: var(--good);
+  animation: none;
+}
+
+/* An open project's caption, what its task is doing, on one line. */
+.project-caption .project-activity {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .task-ring {

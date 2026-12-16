@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '../../shared/api';
 import { type HeldBlender, type JobRecord, type RenderOptions, type RenderTurn, RenderJobs, heavyFrame, publish, renderApproval, stepAnswer, stepCode, wholePng } from '../blender-render';
+import { keeping } from '../approvals';
 import { BlenderBinding, CODE_TOOL } from '../blender';
 import type { McpTool } from '../mcp';
 import { SCENE, TIMEOUT_ANSWER, argsOf, boundBlender, fakeBlender, png } from './fixtures/mcp-for-blender';
@@ -254,7 +255,7 @@ describe('a render job in Blender (ADR 0042)', () => {
     const ask = vi.fn(async () => 'once' as const);
     const blender = fakeBlender({ scene: { width: 1920, height: 1080, engine: 'CYCLES', cycles: { samples: 512, device: 'CPU', timeLimit: 0 } } });
     const renders = jobs();
-    renders.begin(turn(blender.run, { approve: renderApproval('ask', new Set(), ask) }));
+    renders.begin(turn(blender.run, { approve: renderApproval('ask', ask) }));
     const said = await renders.start({ name: 'chrome' });
     expect(ask).toHaveBeenCalledWith(expect.objectContaining({ detail: expect.stringContaining('at 1920×1080, CYCLES, 512 samples\n'), reason: heavy }));
     // The agent hears it too, and the scene is rendered as the person approved it: the samples are not lowered.
@@ -279,18 +280,19 @@ describe('a render job in Blender (ADR 0042)', () => {
     const ask = vi.fn(async () => 'deny' as const);
     const blender = fakeBlender();
     const renders = jobs();
-    renders.begin(turn(blender.run, { approve: renderApproval('ask', new Set(), ask) }));
+    renders.begin(turn(blender.run, { approve: renderApproval('ask', ask) }));
     await expect(renders.start({ name: 'chrome' })).rejects.toThrow('The person did not allow this render');
     expect(ask).toHaveBeenCalledWith(expect.objectContaining({ title: 'The agent asks to render in Blender', detail: expect.stringContaining('Frames 1 to 6 (6) at 64×36, BLENDER_EEVEE_NEXT\nInto media/chrome.mp4') }));
     expect(blender.frames).toEqual([]);
-    const allowed = new Set<string>();
+    // The card offers renders for the session, which the turn's asker keeps (ADR 0062).
     const session = vi.fn(async () => 'session' as const);
-    const approve = renderApproval('ask', allowed, session);
+    const approve = renderApproval('ask', keeping(new Set(), session));
     expect(await approve({ title: '', detail: '' })).toBe(true);
     expect(await approve({ title: '', detail: '' })).toBe(true);
     expect(session).toHaveBeenCalledTimes(1);
-    expect(await renderApproval('allow', new Set(), undefined)({ title: '', detail: '' })).toBe(true);
-    expect(await renderApproval('ask', new Set(), undefined)({ title: '', detail: '' })).toBe(false);
+    expect(session).toHaveBeenCalledWith(expect.objectContaining({ scope: 'mcp:blender/render', labels: { session: 'Allow this tool for this session' } }));
+    expect(await renderApproval('allow', undefined)({ title: '', detail: '' })).toBe(true);
+    expect(await renderApproval('ask', undefined)({ title: '', detail: '' })).toBe(false);
   });
 
   it('encodes the frames with the Studio’s ffmpeg into an MP4', async () => {
@@ -335,7 +337,7 @@ describe('a render job holds Blender for its project (blender.ts, ADR 0042)', ()
           done: held.done,
         };
       },
-      approve: renderApproval('ask', new Set(), card),
+      approve: renderApproval('ask', card),
     });
     return { t, asked };
   }

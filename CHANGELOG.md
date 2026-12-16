@@ -3,6 +3,216 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-16 — An export shows each of its steps, and the time left, in a dialog of its own
+
+- **What:** Once the file is chosen, an export, the person's or the agent's, opens a dialog over the whole window
+  that only Cancel closes while it runs: its steps (the check, the clips, starting the renderers, drawing the frames,
+  joining, the sound) each with what it took, the frames drawn, their rate and how many Chromes draw them, the time
+  left reckoned from that rate, and any segment drawn again after a GPU crash. At its end it says the file and what drew
+  it, or why it stopped, with Show in folder. `main.log` keeps each export's steps and times.
+- **Why:** An export of a film with clips takes minutes; a percentage on the bar said neither what it was doing nor how
+  long it would take, and the window could be changed under it.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/export-dialog.tsx`, `apps/desktop/src/main/film/capture.ts`,
+  [Architecture](docs/tech/architecture.md), [Design](docs/design.md)
+
+## 2026-12-16 — Save a film as a playbook in one click, and only one its films can build from
+
+- **What:** Save as a playbook sends its request to the agent at once. The drafted playbook's card shows its name to change, one line of what it holds and **Save the playbook**; **Read it first…** opens the draft with each chapter folded and drawn as text, editable on demand, and Save held at its foot. The draft keeps the media its kept code imports, and saving builds the playbook's files as a new film first: one whose films would not build is refused, naming what it imports and does not keep, and nothing is written. A saved draft's card now says it was saved; it used to stay as it was until the project was opened again.
+- **Why:** Saving meant scrolling through every chapter as a raw field to reach Save, after sending a message the menu only typed; and a playbook could leave out pictures its code imports, so every film started from it failed to build.
+- **Breaking:** None. A playbook saved before that leaves out media its code imports still starts films that do not build: save the film as a playbook again, under another name, and remove the old one from My playbooks.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/playbooks.ts`, `apps/desktop/src/renderer/src/playbook-draft.tsx`, [Playbook files](docs/tech/playbook-files.md)
+
+## 2026-12-16 — Export without waiting on its check, the sound's loudness folded away
+
+- **What:** Export MP4's dialog offers Choose where to save at once: the check runs beside it, an export started meanwhile checks the film while the save dialog is open, and one of a build already checked clean is not checked again; only a check that found an error holds it back. The sound's loudness (As mixed, web, speech, broadcast) is one folded line opening onto the app's own select instead of a native one.
+- **Why:** The person waited on a check before they could even choose where to save, and then the export checked the film again; the loudness presets, which most never change, stood in front of everyone.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/export-dialog.tsx`, `apps/desktop/src/main/workspace.ts`, [Architecture](docs/tech/architecture.md), [Design](docs/design.md)
+
+## 2026-12-16 — An export draws again what a crashed GPU process left untrusted
+
+- **What:** When Chrome's GPU process crashes during an export, the Studio and `oms render` close that Chrome, open a
+  new one and draw the segment it was on again from its start (at most 3000 frames), up to three times; only then does
+  the export fail, saying so. The progress holds where it was while the segment is drawn again. The check drawn
+  before an export does the same for the frame it was on, and a seek that failed for the crash now says it was the
+  GPU, not a clip that did not reach its frame.
+- **Why:** On some graphics drivers (an Intel Arc on Windows here) a film showing many clips at once crashed the GPU
+  process in about one export in three; each such export failed and had to be started again by hand.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/film/capture.ts` (`exportFrames`), `apps/desktop/src/main/film/review.ts`,
+  `docs/tech/architecture.md`
+
+## 2026-12-16 — An export draws its clips from copies it can seek in quickly
+
+- **What:** Before an export draws, the Studio makes a copy of each video clip in the film with a key frame every 12
+  frames, kept in `.oms/build/seek/` and made once per clip; the export's Chromes decode the clips from those copies.
+  The first export of a film with clips spends its first tenth of progress making them. `oms render` makes them too,
+  into `~/.cache/oms/seek/`, where one unused for a week is removed.
+- **Why:** A clip as recorded has a key frame every few seconds, and an export seeks to each of its frames, decoding
+  from the key frame before it: a five-minute film with nine clips took 26 minutes, and now about 6½ (10 the first
+  time, its copies made).
+- **Breaking:** None.
+- **Upgrade:** Nothing. The copies take about as much room as the clips themselves; deleting `.oms/build/seek/` (or
+  oms's `~/.cache/oms/seek/`) frees it, and the next export makes them again.
+- **Refs:** [ADR 0063](docs/adr/0063-an-export-seeks-in-copies-of-its-clips.md)
+
+## 2026-12-16 — The agent exports the MP4, and a turn's work and changes read at a glance
+
+- **What:** Every agent can export the film when the person asks: `export_film` writes the MP4 into the project folder under the film's title, never over a file there, with its progress in the editor's bar, and stops if the turn ends. A turn's changes are one line ("Changed 3 scenes · 5 layers · 12 lines") that opens onto their pills; each finished step in a turn's work is marked by what its tool does instead of a tick and says it in words (every Studio tool, and the built-in browser's steps in Chinese too), the turn's line counting a step it has no words for instead of naming its tool, and an agent's empty text between two calls no longer leaves a gap. The references and marks waiting for the next message are one line each, a mark's note taking the rest of the line.
+- **Why:** The person had to export by hand after asking the agent to; the list of changes after a long turn was longer than anyone reads; a column of ticks said nothing about what each step did.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/workspace.ts`, `apps/desktop/src/main/agent/tools.ts`, `apps/desktop/src/renderer/src/assistant.tsx`, [Architecture](docs/tech/architecture.md), [Design](docs/design.md)
+
+## 2026-12-16 — Home shows each open film's state on its card
+
+- **What:** Home's line counting the tasks that need the person and those running, which opened to a row per task, is gone. Continue creating puts the films open in an editor first (one that needs the person, then one at work, then one only open) and shows every open one even past its four; each card carries its state: Needs you, Working with its progress, or Editing, and its caption says what the task is doing.
+- **Why:** The line said how many tasks there were but not which film each was, and had to be opened to find out; the card is where the person looks for the film anyway.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/home.tsx`, [Design](docs/design.md)
+
+## 2026-12-16 — Home's prompt takes files, a length, frame and language, and any agent's model
+
+- **What:** Home's prompt is laid out as the editor's composer. Files (images, fonts and sounds, up to eight) go with the words and are copied into the new film's `media/`; the film's length, frame and language can each be picked and go as a line of the first message; the agent chip and menu are the editor's, so a coding agent's model and effort, or a model service's model, are chosen on Home. A coding agent's model is chosen by name: its menu and Models no longer offer the agent's own default, and an agent with none chosen asks for one on its menu line. Its three starts are a knowledge explainer, a product launch and a financial analysis, each by its mark, filling the field with a sentence whose `[blanks]` hold examples, marked and gone through with Tab: one left as it was goes as its example, so a start runs untouched. **Start with an empty film** makes a film with its starter scene and asks nothing. The first message now goes by itself once the film is ready, also in a development build, where it used to wait in the composer.
+- **Why:** A film starts from more than a sentence, and the person should not have to set it up again in the editor, or send the same words twice.
+- **Breaking:** None.
+- **Upgrade:** Nothing. An agent left on its own default keeps running on it until a model is chosen.
+- **Refs:** `apps/desktop/src/renderer/src/home.tsx`, `apps/desktop/src/main/index.ts`, [Design](docs/design.md)
+
+## 2026-12-16 — A clip shown many times at once is decoded once in an export
+
+- **What:** In a still and in each frame of an export, every `<Video>` showing the same clip shares one decoder: those at the same time share one seek and one decode, and each copies the frame into its own picture.
+- **Why:** A film with a wall of tiles repeating a few clips decoded some thirty clips at every frame in each of an export's Chromes, which crashed the GPU's video decoder or let a clip's seek run out of time: the film could not be exported.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/preview/footage.tsx`, [Architecture](docs/tech/architecture.md)
+
+## 2026-12-16 — An export whose GPU crashed fails instead of writing a frozen film
+
+- **What:** When the GPU process of a Chrome drawing an export crashes, the export stops and says so, rather than writing every frame after as the last one drawn. A clip is read from disk only in the part the drawing Chrome asks for, not whole for each part.
+- **Why:** A film playing a wall of some thirty clips at once crashed the GPU's video decoder on an Intel Arc: one export ended without an error, its film frozen from half a minute in.
+- **Breaking:** None.
+- **Upgrade:** Nothing. A film that plays many clips at once can still fail to export on such a machine; it now says why.
+- **Refs:** `apps/desktop/src/main/film/chrome.ts`, `apps/desktop/src/main/film/serve.ts`
+
+## 2026-12-16 — The title goes into the MP4, and a built-in playbook's film is dated
+
+- **What:** An exported MP4 carries the film's title as its `title` tag. A playbook's earlier films are listed by their titles, and a playbook an agent drafts from a film is named for its title unless the agent names it. A film made from a built-in playbook is now in a folder named for the playbook and the day (`Kinetic type 2026-12-16`), as an episode of one of My playbooks already was, rather than `Kinetic type 2`.
+- **Why:** The title is the film's name wherever the Studio names it; a dated folder tells two films from one playbook apart where the title does not yet.
+- **Breaking:** None: folders already made keep their names.
+- **Upgrade:** Nothing.
+- **Refs:** [Film titles](docs/prd/film-titles.md), `apps/desktop/src/main/film/capture.ts`, `apps/desktop/src/main/playbooks.ts`
+
+## 2026-12-16 — Every agent proposes the film's title on a card
+
+- **What:** The built-in agent, Claude Code, Codex and ACP agents have `propose_title`: one to three titles on a card in the conversation, to use as they are or edited, or to decline with Not now; the card waits without stopping the agent, and a title used from it can be changed back there. Each message tells the agent the film's title and what the person did about it. The film skill now has agents write the title themselves only when the person gives its words or asks them to choose.
+- **Why:** A film's name settles while it is made, and the agent often has the right one before the person thinks of it; the name is still the person's to choose.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [Film titles](docs/prd/film-titles.md), `apps/desktop/src/main/agent/tools.ts`, `apps/desktop/src/main/workspace.ts`, `apps/desktop/src/renderer/src/plan.tsx`, `plugins/skill/film/SKILL.md`
+
+## 2026-12-16 — A film has a title of its own, apart from its folder
+
+- **What:** The Studio shows each film by its title, the first `# ` heading of its `film.md`, on Home, in the window and in the project's menu, and names the export and the film file after it; a film without one goes by its folder's name. Rename… in the project's menu now changes the title (written into `film.md` and kept in History), and Rename folder… renames the folder as Rename… did. When an agent's turn changes the title, the conversation says so with Change back.
+- **Why:** A film's name settles in the conversation, while its folder is named once from the first brief; renaming a folder moves every path the agent and the preview hold.
+- **Breaking:** Rename… no longer renames the folder: use Rename folder…. A film whose agent wrote a `film.md` already shows the title it wrote there.
+- **Upgrade:** Nothing. To keep showing a film by its folder's name, empty its title with Rename….
+- **Refs:** [Film titles](docs/prd/film-titles.md), `apps/desktop/src/main/project.ts`, `apps/desktop/src/main/workspace.ts`, `apps/desktop/src/renderer/src/project-view.tsx`
+
+## 2026-12-16 — A window reloaded mid-task takes up the export or the agent's turn still running
+
+- **What:** The Studio tells the window when an export ends, however it ended, and the progress button goes then. A conversation opened while the agent's turn still runs shows it running, with its open approval cards still to answer and Stop at hand.
+- **Why:** A window reloaded during a task (or drawn again by `pnpm dev`) kept showing "Exporting 100%" after the video was written, or showed a waiting approval as "Not answered: the turn ended" while the turn waited on it, and refused every new message.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/workspace.ts`, `apps/desktop/src/renderer/src/assistant.tsx`
+
+## 2026-12-16 — Pointing at a playing film with Pick or Region pauses it
+
+- **What:** With Pick or Region on, a click or a drag on the picture while the film plays pauses it first, so the mark is made on the frame that was pointed at. Turning either on already paused it.
+- **Why:** Played on with a tool on, the film kept moving under a pick or a region being drawn.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/preview.tsx`
+
+## 2026-12-15 — The time and a copy under each of your messages, and screenshots pasted into the message box
+
+- **What:** Under each message the person sends, the conversation shows when it was sent and a copy icon. Ctrl+V in the message box takes files copied from the computer, and a screenshot on the clipboard, into the next message, as Import files does; a screenshot is kept in the project as `media/pasted-<date>-<time>.png`.
+- **Why:** A message's time and its words to reuse were out of reach, and a screenshot had to be saved to a file before it could be sent.
+- **Breaking:** None: a message an earlier release kept shows no time.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/assistant.tsx`, `apps/desktop/src/main/assets.ts`, [The assistant panel](docs/tech/assistant-panel.md)
+
+## 2026-12-15 — Every agent's “for this session” means the same, and says what it allows
+
+- **What:** Every card that asks leave for an agent, the built-in one, Claude Code, Codex or an ACP agent, offers Allow once, what it allows for this session under its arrow, and Deny: all commands, changes outside the project, one tool, downloads from one site, one site in the browser, or cloning repositories. The Studio keeps the answer and asks no more until the project closes or its agent changes or is reset; the agent is told only yes or no. Downloads and clones, asked each time before, can now be allowed for the session.
+- **Why:** The same words meant different things on each card: Codex kept “for this session” for one exact command, so every other command asked again under a card already allowed for the session.
+- **Breaking:** The built-in agent no longer allows the network for one program for the session; its card allows every command. A plugin's `sessionApprovals` is no longer read.
+- **Upgrade:** Nothing.
+- **Refs:** [ADR 0062](docs/adr/0062-every-agent-asks-leave-the-same-way.md), `apps/desktop/src/main/approvals.ts`
+
+## 2026-12-15 — Scrolling up a conversation goes on into its earlier turns
+
+- **What:** The assistant panel draws the last three turns whole and folds the rest; scrolled to its top, it now brings the earlier turns in above and keeps what was in view where it was, so scrolling goes on up to the first message. The fold is a button that reads as one, and says "Show 7 earlier turns" in each language.
+- **Why:** At the top of a long conversation the fold was a line of quiet text, so scrolling seemed to stop short of the earlier turns.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/assistant.tsx`, [The assistant panel](docs/tech/assistant-panel.md)
+
+## 2026-12-15 — Play at a film's end plays it again from the start
+
+- **What:** With the film stopped at its last frame, Play (or K) starts it again from its first frame, instead of doing nothing.
+- **Why:** A film that had played to its end could only be played again by first dragging back to its start.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/preview.tsx`
+
+## 2026-12-15 — Agents reply in the language you write to them in
+
+- **What:** Every agent replies in the language of your latest message, and switches when you do; only a message with no words to tell it by (a picture, a file, a pointer) is answered in the Studio's language. Until now every reply was asked for in the Studio's language, whatever you wrote in. A film's own words still stay in the film's language.
+- **Why:** With the Studio in English and messages written in Chinese, agents answered in one language or the other from turn to turn.
+- **Breaking:** None.
+- **Upgrade:** Nothing. To have replies in one language, write to the agent in it.
+- **Refs:** `apps/desktop/src/main/film/film.ts` (`replyLanguage`)
+
+## 2026-12-15 — Tables in the agent's replies
+
+- **What:** A table an agent writes in its reply (or a motion's MOTION.md holds) is drawn as a table: its headings on a quiet ground, ruled rows, each column aligned as its row of dashes says, and code, bold, italic and links in its cells. A table wider than the panel scrolls sideways on its own.
+- **Why:** A table showed as its source, every row run together on one line.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/markdown.tsx`
+
+## 2026-12-15 — Claude Code, Codex and ACP agents drive the Studio's browser
+
+- **What:** The built-in browser's tools (`browse_open`, `browse_snapshot`, `browse_act`, `browse_edit`, `browse_shot`, `browse_take`, `browse_tab`, `browse_record`) reach Claude Code, Codex and ACP agents through the Studio's tools, as they reached the built-in agent: in a project open in a window, a site the person has not allowed asked on the same card, and a page they signed in to in the Studio's browser read as they see it.
+- **Why:** A person who signed in to a site in the Studio's browser found that their own coding agent could not use it, and starting a new session did not help.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [The built-in browser](docs/tech/built-in-browser.md), [ADR 0051](docs/adr/0051-the-agent-browses-in-a-view-of-the-studios-own.md), `apps/desktop/src/main/agent/studio-mcp.ts`
+
+## 2026-12-15 — ↑ in the message box goes to the start before the last message
+
+- **What:** In the assistant's message box, ↑ on the first line first moves to the start of the text, and only from there brings back the message sent before; ↓ on the last line first moves to the end, and only from there comes forward. A message brought back by ↑ puts the caret at its start, so pressing ↑ again keeps going back.
+- **Why:** ↑ replaced a message being written with an old one when the person only meant to move to its start.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/assistant.tsx`, [Design](docs/design.md)
+
+## 2026-12-15 — Claude Code's commands can be allowed for the whole session
+
+- **What:** When Claude Code asks to run a command outside its sandbox (on Windows, every command it does not judge read-only), the card offers "Allow all for this session" under the arrow beside Allow once. Once chosen, its commands run without a card until the project closes or the agent changes or is reset; an edit outside the project and other tools are still asked. On every agent's approval card the answers keep to one row with allowing as the main button instead of Deny: Allow once is the button's face, and allowing for the session is under its arrow.
+- **Why:** A task that runs many commands stopped at a card for each, most of all on Windows, where Claude Code has no sandbox.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [ADR 0061](docs/adr/0061-claude-code-may-run-every-command-for-the-session.md), `apps/desktop/src/main/agent/claude.ts`
+
 ## 2026-12-15 — GitHub's MCP server can change GitHub, asking first
 
 - **What:** The recommended GitHub MCP server connects to GitHub's full tools (`https://api.githubcopilot.com/mcp/`) instead of its read-only ones: an agent can open and comment on issues and pull requests, push files, create a branch or merge, and each tool that changes GitHub asks on the approval card by default; reading tools still run unasked. Its Settings steps say which token permissions allow which changes.

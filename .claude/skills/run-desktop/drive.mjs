@@ -10,6 +10,7 @@
 //   click:<css>      click the first element matching the selector, through the DOM
 //   tap:<css>        click it with the mouse, as a person would: what needs a gesture (full screen) needs this
 //   hover:<css>      move the mouse over it (and leave it there for the next steps)
+//   drag:<css>@<a>-<b>  drag the mouse across it, from a to b as shares of its width (0.2-0.4), at its middle height
 //   wait:<ms>        wait
 //   eval:<js>        evaluate an expression in the window and print its value as JSON
 //   theme:<scheme>   dark, light or system: the colour scheme the window draws in
@@ -21,7 +22,7 @@
 //   put:<from>=<to>  copy a local file into the open project at <to> (a new film.tsx is built), e.g. a sound into media/
 //   export:<file>    export the film as an MP4 to <file>, the save dialog answered by the step, and wait for it
 //   remotion:<dir>   export the film as a Remotion project into <dir> (empty or new), the folder dialog answered
-//   session:<file>   put a conversation (the built-in agent's messages, as .oms/session.json holds them) in
+//   session:<file>   put a conversation (the built-in agent's messages, as .oms/session.json holds them, or the panel's items) in
 //                    the open project, then close it and open it again from the launcher's recents, so it shows
 //   stills:<n>       the same with a made-up conversation: one turn that looked at <n> stills of the film
 // With no steps it takes ss:workspace and prints boxes.
@@ -111,8 +112,9 @@ try {
   let home = await app.firstWindow();
   let page;
   const editorPage = async () => {
+    // The newest editor: one a step made (a film created from Home) comes after the one the run opened.
     for (let i = 0; i < 300; i++) {
-      for (const candidate of app.windows()) {
+      for (const candidate of [...app.windows()].reverse()) {
         if (candidate !== home && !candidate.isClosed() && await candidate.locator('.stage-bar').count().catch(() => 0)) return candidate;
       }
       await new Promise((done) => setTimeout(done, 100));
@@ -171,6 +173,18 @@ try {
       await page.click(arg, { timeout: 10_000 });
       await page.mouse.move(0, 0);
     } else if (verb === 'hover') await page.hover(arg, { timeout: 10_000 });
+    else if (verb === 'drag') {
+      // A person's drag across an element, as the timeline's marks lane takes one: pressed, moved in steps, let go.
+      const [css, span] = arg.split('@');
+      const [a, b] = span.split('-').map(Number);
+      const box = await page.locator(css).first().boundingBox();
+      if (!box) throw new Error(`not found: ${css}`);
+      const y = box.y + box.height / 2;
+      await page.mouse.move(box.x + box.width * a, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * b, y, { steps: 8 });
+      await page.mouse.up();
+    }
     else if (verb === 'wait') await page.waitForTimeout(Number(arg) || 500);
     else if (verb === 'eval') console.log(JSON.stringify(await page.evaluate(arg)));
     else if (verb === 'theme') {
@@ -244,6 +258,13 @@ try {
       const project = await page.getAttribute('.topbar .name', 'title');
       fs.mkdirSync(path.join(project, '.oms'), { recursive: true });
       fs.writeFileSync(path.join(project, '.oms', 'session.json'), JSON.stringify(messages));
+      // The panel draws the conversation's items (.oms/agent.json): a fixture of items is written there as it is,
+      // and the built-in agent's messages are turned into the person's and the agent's words.
+      const said = (content) => (typeof content === 'string' ? content : content.filter((b) => b.type === 'text').map((b) => b.text).join('\n'));
+      const items = messages[0]?.kind
+        ? messages
+        : messages.flatMap((m) => (said(m.content) ? [m.role === 'user' ? { kind: 'user', text: said(m.content), marks: [] } : { kind: 'assistant', text: said(m.content) }] : []));
+      fs.writeFileSync(path.join(project, '.oms', 'agent.json'), JSON.stringify({ kind: 'built-in', items }));
       await restartProject(project);
     } else console.log('unknown step:', step);
     await page.waitForTimeout(300);

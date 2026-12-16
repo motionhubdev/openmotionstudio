@@ -25,6 +25,7 @@ Read the bundled [film format](film-format.md) first, then the [example film](ex
    - Tempo: the music's beats a minute, when the person gives music and its tempo
    - Avoid: what this film must not do, beyond its motion's Avoid list
    ```
+   Its first line is the film's title, which the Studio shows the film by. The title is the person's: write it only in the words they gave, or when they tell you to choose one; otherwise, once the film has found its direction, suggest two or three in your reply and write the one they pick. While it has none, leave the `# ` line out; when you rewrite `film.md`, keep its first line as it is.
    Change it when the direction changes, not for a small change.
 3. **Facts, then script.** Gather what the film says; never invent a figure. Write the lines for 75 to 90 percent of the length asked, one idea a line ([craft](references/craft.md), "Script").
 4. **Board each scene before drawing it.** Its lines; its base picture as layers with boxes in px; for each line, what changes and when; what the scene carries over from the one before. A line is not a scene: a sentence made a title card over moving decoration is a slide, not a film. Think of at least two ideas that differ in kind and take the one a newcomer would understand.

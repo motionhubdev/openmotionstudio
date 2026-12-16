@@ -23,6 +23,12 @@ import {
   projectAt,
   projectLibrary,
   rememberProject,
+  checkTitle,
+  fileNameOf,
+  proposedTitles,
+  readTitle,
+  titleIn,
+  withTitle,
 } from '../project';
 
 let root: string;
@@ -148,6 +154,68 @@ describe('filmName', () => {
   });
 });
 
+describe("a film's title in film.md", () => {
+  it('is the first line that is not blank, when it is a # heading', () => {
+    expect(titleIn('# Morning light\n- For: a café\n')).toBe('Morning light');
+    expect(titleIn('\uFEFF\r\n\n#   晨光里的第一杯  #\r\n')).toBe('晨光里的第一杯');
+    expect(titleIn('- For: a café\n# Later heading\n')).toBeUndefined();
+    expect(titleIn('## A section\n')).toBeUndefined();
+    expect(titleIn('#\n')).toBeUndefined();
+    expect(titleIn('')).toBeUndefined();
+    expect([...titleIn(`# ${'长'.repeat(100)}`)!]).toHaveLength(80);
+  });
+
+  it('is written in place of that line, or on top, keeping the rest of the file byte for byte', () => {
+    expect(withTitle('# Old\r\n- For: a café\r\n', 'New')).toBe('# New\r\n- For: a café\r\n');
+    expect(withTitle('- For: a café\n', 'New')).toBe('# New\n\n- For: a café\n');
+    expect(withTitle('', 'New')).toBe('# New\n');
+    expect(withTitle('\uFEFF# Old\n', '新')).toBe('\uFEFF# 新\n');
+    expect(titleIn(withTitle('notes\n', 'Morning light'))).toBe('Morning light');
+  });
+
+  it('is taken out with the blank line after it, and an untitled file is left as it is', () => {
+    expect(withTitle('# Old\n\n- For: a café\n', undefined)).toBe('- For: a café\n');
+    expect(withTitle('# Old\n', undefined)).toBe('');
+    expect(withTitle('- For: a café\n', undefined)).toBe('- For: a café\n');
+  });
+
+  it('is one line of at most 80 characters, and an empty one is none', () => {
+    expect(checkTitle('  Morning light ')).toBe('Morning light');
+    expect(checkTitle('   ')).toBeUndefined();
+    expect(() => checkTitle('one\ntwo')).toThrow('one line');
+    expect(() => checkTitle('x'.repeat(81))).toThrow('at most 80');
+    expect(checkTitle('长'.repeat(80))).toBe('长'.repeat(80));
+    expect(() => checkTitle(3)).toThrow();
+  });
+
+  it("an agent proposes as one to three titles, checked as the person's, without repeats or the title the film has", () => {
+    expect(proposedTitles([' Morning light ', 'Morning light', 'The first cup'], undefined)).toEqual(['Morning light', 'The first cup']);
+    expect(proposedTitles(['Old', 'New'], 'Old')).toEqual(['New']);
+    expect(() => proposedTitles(['Old'], 'Old')).toThrow('titled "Old" already');
+    expect(() => proposedTitles('Morning light', undefined)).toThrow('one to three');
+    expect(() => proposedTitles([], undefined)).toThrow('one to three');
+    expect(() => proposedTitles(['a', 'b', 'c', 'd'], undefined)).toThrow('one to three');
+    expect(() => proposedTitles([''], undefined)).toThrow('empty');
+    expect(() => proposedTitles(['one\ntwo'], undefined)).toThrow('one line');
+  });
+
+  it('is read from the project, and a film.md that is missing or not a file gives none', async () => {
+    expect(await readTitle(root)).toBeUndefined();
+    await writeFile(join(root, 'film.md'), '# Morning light\n');
+    expect(await readTitle(root)).toBe('Morning light');
+    const other = join(root, 'other');
+    await mkdir(join(other, 'film.md'), { recursive: true });
+    expect(await readTitle(other)).toBeUndefined();
+  });
+
+  it('names what is made of the project, as a file name can hold it, else by its folder', () => {
+    const project = { name: 'film-abc123', path: root, display: root, film: true };
+    expect(fileNameOf({ ...project, title: 'Launch: v2.4 / "beta"...' })).toBe('Launch v2.4 beta');
+    expect(fileNameOf({ ...project, title: 'con' })).toBe('film-abc123');
+    expect(fileNameOf(project)).toBe('film-abc123');
+  });
+});
+
 describe('folderName', () => {
   it('keeps a name every system can hold, trimmed', () => {
     expect(folderName('  Launch teaser  ')).toBe('Launch teaser');
@@ -246,6 +314,17 @@ describe('the project library', () => {
     const listed = await projectLibrary(file());
     expect(listed.find((p) => p.name === 'made')?.origin).toEqual({ from: 'builtin', id: 'kinetic', version: 1, folder: 'kinetic' });
     expect(listed.find((p) => p.name === 'plain')).not.toHaveProperty('origin');
+  });
+
+  it("shows each film by its title, film.md's first heading, and one without by its folder alone", async () => {
+    const titled = await folder('titled');
+    const plain = await folder('plain');
+    await writeFile(join(titled.path, 'film.md'), '# Morning light\n- For: a café\n');
+    await rememberProject(file(), titled);
+    await rememberProject(file(), plain);
+    const listed = await projectLibrary(file());
+    expect(listed.find((p) => p.name === 'titled')?.title).toBe('Morning light');
+    expect(listed.find((p) => p.name === 'plain')).not.toHaveProperty('title');
   });
 
   it('is empty when nothing was stored or the file is corrupt', async () => {

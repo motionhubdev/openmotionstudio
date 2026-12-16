@@ -5,10 +5,12 @@
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
+  ArrowUp,
   Check,
   CircleHelp,
   Clapperboard,
   FileInput,
+  FilePlus2,
   Folder,
   FolderOpen,
   Home as HomeIcon,
@@ -27,11 +29,18 @@ import {
   Plug,
   Puzzle,
   Layers,
+  Paperclip,
+  Plus,
+  GraduationCap,
+  Rocket,
+  ChartColumn,
+  X,
 } from 'lucide-react';
-import { MAX_BRIEF } from '../../shared/api';
+import { BRIEF_FILES, MAX_BRIEF, projectTitle } from '../../shared/api';
+import { AgentChip } from './assistant';
+import { fromView } from './model-service';
 import type { AgentKind, Agents, LibraryProject, Project, ProjectTask, Providers, PlaybookEntry, WorkspaceSettings } from '../../shared/api';
 import { Logo, Wordmark } from './logo';
-import { ServiceMark } from './provider-logo';
 import { InstalledVersion } from './updates';
 import { HelpPage } from './help';
 import { SETTINGS_SECTIONS, Settings, type SettingsSection, type SettingsTarget, sectionOf } from './settings';
@@ -288,15 +297,18 @@ function ProjectCard({ project, from, task, menuOpen, disabled, work, onOpen, on
     <article className="home-project">
       <button className="project-open" disabled={disabled || project.missing} onClick={onOpen}>
         <div className="project-art">
-          {project.cover ? <img src={project.cover} alt="" decoding="async" /> : <span>{project.name.slice(0, 2).toUpperCase()}</span>}
+          {project.cover ? <img src={project.cover} alt="" decoding="async" /> : <span>{[...projectTitle(project)].slice(0, 2).join('').toUpperCase()}</span>}
           {task && <TaskBadge task={task} />}
           {task?.status === 'running' && task.progress !== undefined && (
             <span className="task-progress" style={{ width: `${Math.round(task.progress * 100)}%` }} aria-hidden="true" />
           )}
         </div>
         <div className="project-caption">
-          <strong>{project.name}</strong>
-          <small>{project.missing ? t('Project folder not found') : opened}</small>
+          <strong title={project.title ? project.name : undefined}>{projectTitle(project)}</strong>
+          {/* An open project's caption says what its task is doing, a closed one's when it was last opened. */}
+          <small className={task && task.status !== 'idle' ? 'project-activity' : undefined}>
+            {project.missing ? t('Project folder not found') : task && task.status !== 'idle' ? <SystemMessage text={task.activity} /> : opened}
+          </small>
           {from && <small className="project-from">{t('From {0}', { 0: from })}</small>}
         </div>
       </button>
@@ -345,13 +357,20 @@ function ProjectCard({ project, from, task, menuOpen, disabled, work, onOpen, on
 }
 
 /**
- * Where a project's task stands, over its cover: a ring filling with its progress (turning while it has none) while
- * it runs, a dot when it needs the person.
+ * Where an open project stands, over its cover: a ring filling with its progress (turning while it has none) while
+ * its task runs, a dot when it needs the person, a quiet dot while it is only open in an editor.
  */
 function TaskBadge({ task }: { task: ProjectTask }) {
   const { t } = usePreferences();
   const waiting = task.status === 'waiting';
   const progress = task.progress;
+  if (task.status !== 'running' && !waiting)
+    return (
+      <span className="badge task-badge open">
+        <span className="task-dot" aria-hidden="true" />
+        {t('Editing')}
+      </span>
+    );
   return (
     <span className={`badge task-badge ${task.status}`}>
       {waiting ? (
@@ -369,108 +388,308 @@ function TaskBadge({ task }: { task: ProjectTask }) {
 }
 
 /** Ways to begin a brief, each a start the person finishes in their own words. */
-const STARTERS = ['A 15-second launch teaser for ', 'A 30-second explainer on how ', 'Kinetic type for the line “'];
+/**
+ * The prompt's starts: a kind of film, by its mark and name, that fills the field with a sentence to make one's own.
+ * Each `[blank]` in it holds an example, so the sentence runs as it is: marked in the field and chosen in turn by Tab,
+ * it is the person's to write over, and one left as it was goes as its words without the brackets. The length, frame
+ * and language are the bar's, so no start names them.
+ */
+const STARTERS = [
+  {
+    icon: GraduationCap,
+    name: 'Knowledge explainer',
+    text: 'An explainer that makes [how black holes form] clear to [high-school students], in [three] steps, each with a simple diagram.',
+  },
+  {
+    icon: Rocket,
+    name: 'Product launch',
+    text: 'A launch film for [Lumen, a reading app]: [it turns any long article into a ten-minute read], showing its [three] key features and ending on [Download it free today].',
+  },
+  {
+    icon: ChartColumn,
+    name: 'Financial analysis',
+    text: 'A financial analysis of [SpaceX] for [2025]: revenue, profit and cash flow as animated charts, closing on [Starlink now drives its growth].',
+  },
+] as const;
+
+/** A blank in a start's sentence: words in square brackets, on one line. */
+const BLANK = /\[[^[\]\n]+\]/g;
+
+/** Where each of `blanks` stands in `text`, in order: only a start's own blanks, never the person's own brackets. */
+function blanksIn(text: string, blanks: readonly string[]): { from: number; to: number }[] {
+  return [...text.matchAll(BLANK)].filter((m) => blanks.includes(m[0])).map((m) => ({ from: m.index, to: m.index + m[0].length }));
+}
 
 /**
- * What the person wants to make, in their words: a new project named from it, opened, with the words as the first
- * message to the assistant picked at the foot (the first ready one unless another is). Without an assistant they wait
- * in the project's composer.
+ * What a brief may say besides the person's words, each left out unless picked: the film's length, its frame and the
+ * language of its words. A picked one goes as a line after the words, in the language the Studio is in.
  */
-/** One that can take a film from Home: a coding agent, or the built-in agent on one model service (`provider`). */
-type Assistant = { id: string; agent: AgentKind; provider?: string; name: string; mark: ReactNode };
+const OPTIONS = {
+  length: { label: 'Length', any: 'Any length', choices: ['15 seconds', '30 seconds', '1 minute', '2 minutes'] },
+  frame: { label: 'Frame', any: 'Any frame', choices: ['16:9 landscape', '9:16 vertical', '1:1 square'] },
+  // Each language by its own name, never translated.
+  language: { label: 'Language', any: 'Any language', choices: ['中文', 'English', '日本語', '한국어', 'Español', 'Français', 'Deutsch'] },
+} as const;
+type Option = keyof typeof OPTIONS;
+const NAMES = new Set<string>(OPTIONS.language.choices);
 
-function Prompt({ field, available, assistants, inUse, disabled, onCreate, onImport, onSetUp }: {
+/**
+ * What the person wants to make, in their words: a new project named from it, opened, with the words (and the files
+ * and options that go with them) as the first message to the agent chosen at the foot, sent once the film is ready.
+ * Without an agent they wait in the project's composer. An empty film skips the words.
+ */
+function Prompt({ field, available, agents, providers, disabled, onCreate, onEmpty, onImport, onSettings, onAgents, onProviders }: {
   field: RefObject<HTMLTextAreaElement | null>;
+  /** Whether any agent can take a film. */
   available: boolean;
-  /** The assistants ready to take a film, each its name and its mark: picked from at the foot's left once any is. */
-  assistants: Assistant[];
-  /** The entry in use (a coding agent's kind or a provider's id), chosen until another is picked. */
-  inUse: string | undefined;
+  agents: Agents | null;
+  providers: Providers | null;
   disabled: boolean;
-  /** Creates the project, talking to `assistant`; the words stay in the field until it has. */
-  onCreate(brief: string, assistant: Assistant | undefined): Promise<boolean>;
+  /** Creates the project, talking to `agent`; the words and files stay in the field until it has. */
+  onCreate(brief: string, agent: AgentKind | undefined, files: string[]): Promise<boolean>;
+  /** A new film with its starter scene and nothing asked yet. */
+  onEmpty(): void;
   /** A film the person already has: a project folder, or a film file an agent packed (.oms). */
   onImport(): void;
-  onSetUp(): void;
+  onSettings(target?: SettingsTarget): void;
+  onAgents(agents: Agents): void;
+  onProviders(providers: Providers): void;
 }) {
   const { t } = usePreferences();
   const [brief, setBrief] = useState('');
-  const [picked, setPicked] = useState<string | null>(null);
-  const chosenOne = assistants.find((assistant) => assistant.id === (picked ?? inUse)) ?? assistants[0];
-  const chosen = chosenOne?.id;
+  const [files, setFiles] = useState<{ path: string; name: string }[]>([]);
+  const [options, setOptions] = useState<Record<Option, string>>({ length: '', frame: '', language: '' });
+  const [dragging, setDragging] = useState(false);
+  const [problem, setProblem] = useState('');
+  // The blanks of the start the field was filled from, until the field is emptied or sent.
+  const [blanks, setBlanks] = useState<readonly string[]>([]);
+  const open = blanksIn(brief, blanks);
+  const backdrop = useRef<HTMLDivElement>(null);
+  /** Selects the blank after the caret (before it, going back), round to the first (the last) at the end. */
+  const toBlank = (back = false) => {
+    const element = field.current;
+    if (!element) return false;
+    const at = back ? element.selectionStart : element.selectionEnd;
+    const next = back ? ([...open].reverse().find((b) => b.to <= at) ?? open.at(-1)) : (open.find((b) => b.from >= at) ?? open[0]);
+    if (!next) return false;
+    element.focus();
+    element.setSelectionRange(next.from, next.to);
+    return true;
+  };
+  // The agent the film goes to: the one picked here, else the one in use where it can run, else the first that can.
+  const [picked, setPicked] = useState<AgentKind | null>(null);
+  const service = providers?.providers.find((p) => p.id === providers.active);
+  const runs = (kind: AgentKind) => (kind === 'built-in' ? !!service?.ready : agents?.harnesses.find((h) => h.kind === kind)?.state === 'ready');
+  const agent = picked ?? (agents && runs(agents.current) ? agents.current : service?.ready ? 'built-in' : agents?.harnesses.find((h) => h.state === 'ready')?.kind);
+  // A problem stands until the person does something next here: writes, picks, or tries again.
+  const fail = (e: unknown) => setProblem(reason(e));
+  const add = (more: { path: string; name: string }[]) => {
+    setProblem('');
+    setFiles((had) => {
+      const all = [...had, ...more.filter((file) => !had.some((h) => h.path === file.path))];
+      if (all.length > BRIEF_FILES) setProblem(t('A film starts with up to {0} files; add more in the project.', { 0: BRIEF_FILES }));
+      return all.slice(0, BRIEF_FILES);
+    });
+  };
+  const dropped = (list: FileList | File[]) => {
+    const paths = window.studio.pathsOf([...list]);
+    add(paths.map((path) => ({ path, name: path.split(/[\\/]/).pop() ?? path })));
+  };
+  const message = () => {
+    const said = (Object.keys(OPTIONS) as Option[])
+      .filter((key) => options[key])
+      .map((key) => t(`${OPTIONS[key].label}: {0}`, { 0: NAMES.has(options[key]) ? options[key] : t(options[key]) }));
+    // A start's blank left as it was goes as its example's words.
+    const words = open.reduceRight((text, b) => text.slice(0, b.from) + text.slice(b.from + 1, b.to - 1) + text.slice(b.to), brief).trim();
+    return said.length ? `${words}\n\n${said.join(' · ')}` : words;
+  };
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if (brief.trim() && !disabled) void onCreate(brief.trim(), chosenOne).then((created) => created && setBrief(''));
+    if (!brief.trim() || disabled) return;
+    setProblem('');
+    void onCreate(message(), agent, files.map((file) => file.path)).then((created) => {
+      if (!created) return;
+      setBrief('');
+      setBlanks([]);
+      setFiles([]);
+    });
   };
+  async function pickModel(id: string, model: string) {
+    const chosen = providers?.providers.find((p) => p.id === id);
+    if (!chosen) return;
+    setProblem('');
+    try {
+      if (chosen.model !== model) onProviders(await window.studio.saveProvider({ ...fromView(chosen), model }));
+      if (providers?.active !== id) onProviders(await window.studio.activateProvider(id));
+      setPicked('built-in');
+    } catch (e) {
+      fail(e);
+    }
+  }
   return (
-    <form className="home-prompt" onSubmit={submit}>
-      <textarea
-        ref={field}
-        rows={3}
-        maxLength={MAX_BRIEF}
-        value={brief}
-        data-update-draft={!!brief}
-        aria-label={t('Describe the film you want to make')}
-        placeholder={t('Describe the film you want to make…')}
-        onChange={(event) => setBrief(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event);
+    <div className="home-composer">
+      <form
+        className={`home-prompt${dragging ? ' dragging' : ''}`}
+        onSubmit={submit}
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          setDragging(true);
         }}
-      />
-      <div className="home-prompt-foot">
+        onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setDragging(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragging(false);
+          if (event.dataTransfer.files.length) dropped(event.dataTransfer.files);
+        }}
+      >
+        {files.length > 0 && (
+          <div className="home-files" aria-label={t('Files for the film')}>
+            {files.map((file) => (
+              <span key={file.path} className="home-file" title={file.path}>
+                <Paperclip size={12} aria-hidden="true" />
+                <span>{file.name}</span>
+                <button type="button" aria-label={t('Remove {0}', { 0: file.name })} onClick={() => setFiles((had) => had.filter((f) => f.path !== file.path))}>
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+        {/* The field over a copy of its words in which only the open blanks show, so each reads as a space to fill. */}
+        <div className="home-prompt-field">
+        {open.length > 0 && (
+          <div ref={backdrop} className="home-prompt-blanks" aria-hidden="true">
+            {open.map((b, i) => [brief.slice(i ? open[i - 1]!.to : 0, b.from), <mark key={b.from}>{brief.slice(b.from, b.to)}</mark>])}
+            {brief.slice(open.at(-1)!.to)}
+          </div>
+        )}
+        <textarea
+          ref={field}
+          rows={3}
+          maxLength={MAX_BRIEF}
+          value={brief}
+          data-update-draft={!!brief}
+          aria-label={t('Describe the film you want to make')}
+          placeholder={t('Describe the film you want to make…')}
+          onChange={(event) => {
+            setProblem('');
+            setBrief(event.target.value);
+            if (!event.target.value) setBlanks([]);
+          }}
+          onScroll={(event) => {
+            if (backdrop.current) backdrop.current.scrollTop = event.currentTarget.scrollTop;
+          }}
+          onPaste={(event) => {
+            const pasted = [...event.clipboardData.files];
+            if (pasted.length && window.studio.pathsOf(pasted).length) {
+              event.preventDefault();
+              dropped(pasted);
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event);
+            // While blanks are open, Tab goes from one to the next instead of out of the field.
+            if (event.key === 'Tab' && !event.nativeEvent.isComposing && toBlank(event.shiftKey)) event.preventDefault();
+          }}
+        />
+        </div>
+        {open.length > 0 && <p className="home-prompt-hint">{t('Each [ ] is an example to keep or write over: Tab goes to the next.')}</p>}
+        <div className="home-prompt-bar">
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t('Add files')}
+            data-tip={t('Images, fonts and sounds for the film')}
+            disabled={disabled || files.length >= BRIEF_FILES}
+            onClick={() => window.studio.chooseFiles().then(add, fail)}
+          >
+            <Plus size={16} />
+          </button>
+          {(Object.keys(OPTIONS) as Option[]).map((key) => (
+            <Select
+              key={key}
+              className={`home-option${options[key] ? ' set' : ''}`}
+              aria-label={t(OPTIONS[key].label)}
+              value={options[key]}
+              disabled={disabled}
+              options={[{ value: '', label: t(OPTIONS[key].any) }, ...OPTIONS[key].choices.map((choice) => ({ value: choice, label: NAMES.has(choice) ? choice : t(choice) }))]}
+              onValueChange={(value) => {
+                setProblem('');
+                setOptions((was) => ({ ...was, [key]: value }));
+              }}
+            />
+          ))}
+          <span className="home-prompt-gap" />
+          {available ? (
+            <AgentChip
+              active={service}
+              providers={providers?.providers ?? []}
+              catalogue={providers?.catalogue ?? []}
+              agents={agents && agent ? { ...agents, current: agent } : agents}
+              disabled={disabled}
+              openRequest={0}
+              onPickModel={(id, model) => void pickModel(id, model)}
+              onUseAgent={(kind) => {
+                setProblem('');
+                setPicked(kind);
+              }}
+              onRefreshAgents={() => window.studio.agents().then(onAgents, fail)}
+              onAgentSettings={(kind, settings) => {
+                setProblem('');
+                return window.studio.saveAgentSettings(kind, settings).then(onAgents, fail);
+              }}
+              onSettings={(target) => onSettings(target ?? { models: true })}
+            />
+          ) : (
+            <button type="button" className="quiet" onClick={() => onSettings({ models: true })}>
+              {t('Connect an assistant')}
+            </button>
+          )}
+          <button className="send-button" type="submit" aria-label={t('Start creating')} data-tip={t('Start creating')} disabled={disabled || !brief.trim()}>
+            <ArrowUp size={16} />
+          </button>
+        </div>
+      </form>
+      {problem && <p className="note home-prompt-problem"><SystemMessage text={problem} error /></p>}
+      {!available && <p className="note home-prompt-problem">{t('No assistant is connected yet: your description will wait in the new project.')}</p>}
+      <div className="home-prompt-after">
         <div className="home-starters">
           {STARTERS.map((starter) => (
             <button
-              key={starter}
+              key={starter.name}
               type="button"
               className="chip"
+              data-tip={t(starter.text)}
               onClick={() => {
-                const text = t(starter);
+                const text = t(starter.text);
+                const own = [...text.matchAll(BLANK)].map((m) => m[0]);
+                setProblem('');
                 setBrief(text);
-                field.current?.focus();
-                requestAnimationFrame(() => field.current?.setSelectionRange(text.length, text.length));
+                setBlanks(own);
+                // The first blank chosen, ready to be typed over.
+                requestAnimationFrame(() => {
+                  const first = blanksIn(text, own)[0];
+                  field.current?.focus();
+                  if (first) field.current?.setSelectionRange(first.from, first.to);
+                });
               }}
             >
-              {t(starter).replace(/[\s“：:]+$/, '')}…
+              <starter.icon size={14} aria-hidden="true" />
+              {t(starter.name)}
             </button>
           ))}
         </div>
-        <button className="button primary" type="submit" disabled={disabled || !brief.trim()}>
-          {t('Start creating')}
-          <ArrowRight size={15} />
+        <button type="button" className="quiet home-start-empty" disabled={disabled} onClick={onEmpty} data-tip={t('A film with a starter scene, to make with the agent in the project')}>
+          <FilePlus2 size={14} />
+          {t('Start with an empty film')}
         </button>
-      </div>
-      <div className="note home-prompt-note">
-        {available ? (
-          <span className="home-assistants" aria-label={t('Connected assistants')}>
-            {assistants.map((assistant) => (
-              <button
-                key={assistant.id}
-                type="button"
-                className={`home-assistant${assistant.id === chosen ? ' chosen' : ''}`}
-                aria-label={assistant.name}
-                aria-pressed={assistant.id === chosen}
-                data-tip={assistant.name}
-                onClick={() => setPicked(assistant.id)}
-              >
-                {assistant.mark}
-              </button>
-            ))}
-          </span>
-        ) : (
-          <span>
-            {t('No assistant is connected yet: your description will wait in the new project.')}{' '}
-            <button type="button" className="quiet" onClick={onSetUp}>
-              {t('Connect an assistant')}
-            </button>
-          </span>
-        )}
         <button type="button" className="quiet home-import" disabled={disabled} onClick={onImport} data-tip={t('A project folder, or a film file (.oms)')}>
           <FileInput size={14} />
           {t('Import project')}
         </button>
       </div>
-    </form>
+    </div>
   );
 }
 
@@ -530,7 +749,6 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   const [catalog, setCatalog] = useState<{ entries: PlaybookEntry[]; error?: string } | null>(null);
   const builtin = entries.filter((playbook) => playbook.place === 'builtin');
   const mine = entries.filter((playbook) => playbook.place === 'mine');
-  const [showTasks, setShowTasks] = useState(false);
   /** The playbook library's tab: the person's playbooks, or those to discover; theirs first once they have some. */
   const [libraryTab, setLibraryTab] = useState<'mine' | 'discover' | null>(null);
   /** The folder of the one of My playbooks shown on its own page. */
@@ -594,16 +812,13 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
 
   const firstRun = ready && library !== null && !preferences.onboardingComplete && library.length === 0;
   const available = !!providers?.providers.some((p) => p.ready) || !!agents?.harnesses.some((a) => a.state === 'ready');
-  // As the agent menu lists them: each coding agent of the person's that is ready, then each model service that is, the
-  // built-in agent on it. The one in use is the first chosen.
-  const assistants: Assistant[] = [
-    ...(agents?.harnesses.filter((h) => h.state === 'ready').map((h) => ({ id: h.kind, agent: h.kind, name: h.name, mark: <ServiceMark mark={h.mark} name={h.name} /> })) ?? []),
-    ...(providers?.providers.filter((p) => p.ready).map((p) => ({ id: p.id, agent: 'built-in' as const, provider: p.id, name: `${p.model} · ${p.name}`, mark: <ServiceMark mark={p.mark} name={p.name} /> })) ?? []),
-  ];
-  const inUse = agents?.current && agents.current !== 'built-in' ? agents.current : (providers?.active ?? undefined);
-  const active = tasks
-    .filter((task) => task.status === 'waiting' || task.status === 'running')
-    .sort((a, b) => Number(b.status === 'waiting') - Number(a.status === 'waiting'));
+  /** The task of a project open in an editor: what it is doing, or only that it is open. */
+  const taskOf = (path: string) => tasks.find((task) => task.project.path === path);
+  /** How soon a project comes in Continue creating: one that needs the person, then one at work, then one open. */
+  const urgency = (path: string) => {
+    const status = taskOf(path)?.status;
+    return status === 'waiting' ? 0 : status === 'running' ? 1 : status ? 2 : 3;
+  };
   const disabled = pending || busy;
 
   async function work(action: () => Promise<unknown>) {
@@ -663,7 +878,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
       key={project.path}
       project={project}
       from={originName(project)}
-      task={active.find((task) => task.project.path === project.path)}
+      task={taskOf(project.path)}
       menuOpen={menu === project.path}
       disabled={disabled}
       work={work}
@@ -671,30 +886,6 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
       onMenu={(open) => setMenu(open ? project.path : null)}
     />
   );
-
-  function tasksSummary() {
-    return (
-      <section className="task-summary">
-        <button onClick={() => setShowTasks(!showTasks)}>
-          <span className={`state-dot ${active.some((task) => task.status === 'waiting') ? 'waiting' : 'ready'}`} />
-          {t('{0} need attention · {1} running', {
-            0: active.filter((task) => task.status === 'waiting').length,
-            1: active.filter((task) => task.status === 'running').length,
-          })}
-          <span className="spacer" />
-          {t(showTasks ? 'Fewer' : 'View tasks')}
-        </button>
-        {showTasks &&
-          active.map((task) => (
-            <button key={task.project.path} onClick={() => void work(() => window.studio.openTask(task.project.path))}>
-              <strong>{task.project.name}</strong>
-              <SystemMessage text={task.activity} />
-              <ArrowRight size={15} />
-            </button>
-          ))}
-      </section>
-    );
-  }
 
   async function importPlaybook() {
     try {
@@ -952,21 +1143,17 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
             <Prompt
               field={prompt}
               available={available}
-              assistants={assistants}
+              agents={agents}
+              providers={providers}
               disabled={disabled}
-              inUse={inUse}
-              // The built-in agent on another service makes that service the one in use first, as the agent menu does.
-              onCreate={(brief, assistant) =>
-                onAction(async () => {
-                  if (assistant?.provider && assistant.provider !== providers?.active) onProviders(await window.studio.activateProvider(assistant.provider));
-                  return window.studio.createProject(brief, assistant?.agent);
-                })
-              }
+              onCreate={(brief, agent, files) => onAction(() => window.studio.createProject(brief, agent, files))}
+              onEmpty={() => void onAction(() => window.studio.createProject())}
               onImport={() => void onAction(window.studio.openProject)}
-              onSetUp={() => onSettings({ models: true })}
+              onSettings={onSettings}
+              onAgents={setAgents}
+              onProviders={onProviders}
             />
           </section>
-          {active.length > 0 && tasksSummary()}
           {/* With films, one row of the latest, as many as the width holds: Home fits in one screen. */}
           {library.length > 0 && (
             <section className="home-recent">
@@ -976,7 +1163,13 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
                   {t('All projects')} →
                 </button>
               </div>
-              <div className="home-projects recent">{recent.slice(0, 4).map((project) => card(project))}</div>
+              {/* Open projects first, each with its state, and every one open shown even past the row's four. */}
+              <div className="home-projects recent">
+                {[...recent]
+                  .sort((a, b) => urgency(a.path) - urgency(b.path))
+                  .slice(0, Math.max(4, recent.filter((p) => urgency(p.path) < 3).length))
+                  .map((project) => card(project))}
+              </div>
             </section>
           )}
         </div>

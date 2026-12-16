@@ -65,6 +65,9 @@ function differs(a: Buffer, b: Buffer): boolean {
   return one.means.some((mean, i) => Math.abs(mean - two.means[i]!) > STEADY);
 }
 
+/** Times the review opens a new stage after one's GPU process crashed, before it says the frame failed. */
+const REVIEW_CRASHES = 3;
+
 /**
  * Checks a fixed bundle. Sampling catches rendering failures, not every possible visual defect. With `bundle`, the
  * build's script, and `dir`, the project's folder, a page's error says where in the project's sources it was thrown.
@@ -158,7 +161,9 @@ export async function reviewBuild(
     const again = [...new Set([middles[0], middles[Math.floor((middles.length - 1) / 2)], middles.at(-1)])].filter((time) => time !== undefined);
     const first = new Map<number, Buffer>();
     let drawn = true;
-    for (const time of times) {
+    let crashes = 0;
+    for (let i = 0; i < times.length; i++) {
+      const time = times[i]!;
       signal?.throwIfAborted();
       try {
         const png = await stage.png(time);
@@ -207,6 +212,13 @@ export async function reviewBuild(
         }
       } catch (error) {
         if (signal?.aborted) throw error;
+        // A GPU process that crashed is the machine's, not the film's: the frame is drawn again in a new stage.
+        if (stage.crashed?.() && crashes++ < REVIEW_CRASHES) {
+          await stage.close();
+          stage = await open(build.version);
+          i--;
+          continue;
+        }
         review.issues.push({
           id: 'drawing',
           kind: 'runtime',

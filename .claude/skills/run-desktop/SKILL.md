@@ -57,12 +57,13 @@ the developer build cannot expose an executable path incorrectly left inside `ap
 | `click:<css>` | click the first match, through the DOM |
 | `tap:<css>` | click it with the mouse, as a person: what needs a gesture (full screen) needs this |
 | `hover:<css>` | move the mouse over it, and leave it there for the next steps |
+| `drag:<css>@<a>-<b>` | drag the mouse across it from `a` to `b`, shares of its width (`0.2-0.4`), at its middle height: a stretch on the timeline's `.marks-lane` |
 | `wait:<ms>` | wait |
 | `size:<w>x<h>` | resize the window (it opens at 1600×960) |
 | `eval:<js>` | evaluate an expression in the window, print it as JSON |
 | `theme:<scheme>` | `dark`, `light` or `system`: the colour scheme the window draws in |
 | `boxes` | print the panels' boxes (assistant, stage, picture, stage bar, frame, side, timeline) as JSON |
-| `session:<file>` | put a conversation (built-in agent messages, as `.oms/session.json` holds them) in the project and reopen it |
+| `session:<file>` | put a conversation (built-in agent messages, as `.oms/session.json` holds them, or the panel's items, as `.oms/agent.json` holds them) in the project and reopen it |
 | `stills:<n>` | the same with a made-up turn that looked at `n` stills of the film, for the assistant panel |
 | `agent:<kind>` | make the project talk to `built-in`, `claude` or `codex` (its `agent.json`) and open it again |
 | `send:<text>` | send a message and wait for the turn to end: **a real turn**, on the person's own sign-in or key, which spends their tokens; keep it to a one-word reply unless more is needed |

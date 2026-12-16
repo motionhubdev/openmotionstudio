@@ -14,6 +14,7 @@ import { copyFile, link, lstat, mkdir, readFile, readdir, rename, rm, unlink, wr
 import { dirname, join } from 'node:path';
 import type { CallToolResult } from '@modelcontextprotocol/client';
 import { type AgentEvent, type Approval, type ApprovalAnswer, MANAGED_DIR } from '../shared/api';
+import { TOOL_LABEL, forSession, mcpScope } from './approvals';
 import { BLENDER } from './blender';
 import { howToUse } from './media';
 import { pluginBytes } from './plugins/registry';
@@ -97,8 +98,6 @@ const LOG = 'log.txt';
 const FRAMES = 'frames';
 const OUT = 'out.mp4';
 const PROGRESS_LABEL = 'MCP for Blender: render';
-/** The key a person's "for this session" answer to a render card is kept under, beside the MCP tools' (mcp.ts). */
-export const RENDER_KEY = `${BLENDER}/render`;
 
 export type JobState = 'rendering' | 'encoding' | 'done' | 'failed' | 'cancelled' | 'interrupted';
 const RUNNING: readonly JobState[] = ['rendering', 'encoding'];
@@ -193,14 +192,12 @@ export interface RenderTurn {
   wait: number;
 }
 
-/** The approval of a render under the person's choice for execute_blender_code: at once, or on a card, kept for the session when they say so. */
-export function renderApproval(choice: 'allow' | 'ask', allowed: Set<string>, ask: Asker | undefined): RenderTurn['approve'] {
+/** The approval of a render under the person's choice for execute_blender_code: at once, or on a card that offers renders for the session (ADR 0062). */
+export function renderApproval(choice: 'allow' | 'ask', ask: Asker | undefined): RenderTurn['approve'] {
   return async (asked) => {
-    if (choice === 'allow' || allowed.has(RENDER_KEY)) return true;
+    if (choice === 'allow') return true;
     if (!ask) return false;
-    const answer = await ask(asked);
-    if (answer === 'session') allowed.add(RENDER_KEY);
-    return answer !== 'deny';
+    return (await ask({ ...asked, ...forSession(mcpScope(BLENDER, 'render'), TOOL_LABEL) })) !== 'deny';
   };
 }
 

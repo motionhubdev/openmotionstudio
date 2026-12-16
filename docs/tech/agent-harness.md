@@ -1,6 +1,6 @@
 # The agent harness
 
-> **Status:** Current · **Updated:** 2026-12-12
+> **Status:** Current · **Updated:** 2026-12-15
 
 How every agent the Studio drives (its built-in agent and the person's own coding agents) runs behind one turn
 pipeline with the same habits, while each keeps what it does best.
@@ -139,7 +139,7 @@ pending by its id until answered, stopped or reset.
 | --- | --- |
 | Embed an agent framework (pi, the AI SDK, the OpenAI Agents SDK, Mastra…)? | No, not now. See [When to revisit the built-in loop](#when-to-revisit-the-built-in-loop) |
 | Does the built-in agent get a shell? | Yes: sandboxed, and anything beyond the sandbox asks (ADR 0037) |
-| Does Claude Code get `Bash`? | Yes, asking through the Studio's card (ADR 0038) |
+| Does Claude Code get `Bash`? | Yes, asking through the Studio's card (ADR 0038), every command allowable for the session (ADR 0062) |
 | Does an agent read the project's `AGENTS.md`? | Yes, the project root's only, after the film skill, whose rules hold over it (ADR 0026) |
 | The person's global agent configuration? | Off, as ADR 0008 decided. Turned off where the agent allows it; where it does not, documented as a known difference. Never by moving the agent's home, which would move the person's sign-in |
 | Compatibility with files from earlier releases | None (CLAUDE.md's stage rule): old files are left in place, unread |
@@ -151,8 +151,6 @@ pending by its id until answered, stopped or reset.
   `tool_result`, the `result`'s subtype, whether its usage and cost are the turn's), its `/compact` under
   `--disable-slash-commands`, and Codex's `thread/compact/start`.
 - **Compress for Claude Code**, once a capture shows `/compact` reaches Claude Code and not the model.
-- **One rule for "for this session"**: a command beyond the sandbox is asked once or denied for the built-in agent and
-  Claude Code, while Codex's card and an ACP agent whose plugin sets `sessionApprovals` still offer it for the session.
 - **An ACP agent's `compact` command** is learned from its session, so Compress appears for it only once the panel reads
   the agents again after a session opened.
 - **A durable timeline file** beside the panel's items, until a slice needs what the items cannot hold.

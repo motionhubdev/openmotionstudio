@@ -35,6 +35,34 @@ it('reports the failing moment and always releases the renderer', async () => {
   expect(result.issues).toMatchObject([{ kind: 'runtime', time: 0, text: 'Missing picture' }]);
   expect(s.close).toHaveBeenCalledOnce();
 });
+it('draws a frame again in a new renderer after one\'s GPU crashed, and reports a GPU that keeps crashing', async () => {
+  /** A renderer whose GPU crashes at 1.5 s: that frame refused, and it says so. */
+  const crashing = () => {
+    const s = stage();
+    let crashed = false;
+    vi.mocked(s.png).mockImplementation(async (t: number) => {
+      if (t >= 1.5) crashed = true;
+      if (crashed) throw new Error("Chrome's GPU process crashed");
+      return Buffer.from('');
+    });
+    return Object.assign(s, { crashed: () => crashed });
+  };
+  const opened = [crashing(), stage()];
+  const open = vi.fn(async () => opened.shift()!);
+  const first = opened[0]!;
+  const second = opened[1]!;
+  const result = await reviewBuild({ ok: true, version: 1, errors: [] }, open);
+  expect(result.issues).toEqual([]);
+  expect(result.checkedFrames).toBe(6);
+  expect(second.png).toHaveBeenCalledWith(1.5);
+  expect(first.close).toHaveBeenCalledOnce();
+  expect(second.close).toHaveBeenCalledOnce();
+
+  const always = vi.fn(async () => crashing());
+  const failed = await reviewBuild({ ok: true, version: 1, errors: [] }, always);
+  expect(always).toHaveBeenCalledTimes(4);
+  expect(failed.issues).toMatchObject([{ kind: 'runtime', time: 1.5, text: "Chrome's GPU process crashed" }]);
+});
 it('does not try to draw a failed bundle', async () => {
   const open = vi.fn();
   const r = await reviewBuild({ ok: false, version: 2, errors: ['Syntax error'] }, open);

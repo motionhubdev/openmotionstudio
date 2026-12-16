@@ -65,19 +65,19 @@ describe('what an ACP agent is answered when it asks leave', () => {
     expect(permissionFor(named, antigravity(), place)).toEqual({ answer: { outcome: { outcome: 'selected', optionId: 'no' } } });
   });
 
-  it('puts a command to the person, offering “for this session” only where the agent keeps it for the session alone', () => {
+  it('puts a command to the person, offering every command for the session, which the Studio keeps (ADR 0062)', () => {
     const shell = { options, toolCall: { title: 'echo hi', kind: 'execute', rawInput: { command: 'echo hi' } } };
-    const asked = permissionFor(shell, kimi(), place);
-    if (!('ask' in asked)) throw new Error('not asked');
-    expect(asked.ask).toEqual({ title: 'Kimi Code asks to run a command', detail: 'echo hi' });
-    expect(asked.answer('session')).toEqual({ outcome: { outcome: 'selected', optionId: 'always' } });
-    expect(asked.answer('deny')).toEqual({ outcome: { outcome: 'selected', optionId: 'no' } });
-    expect(asked.answer('cancelled')).toEqual({ outcome: { outcome: 'cancelled' } });
-    const once = permissionFor(shell, antigravity(), place);
-    if (!('ask' in once)) throw new Error('not asked');
-    expect(once.ask.choices).toEqual(['once', 'deny']);
-    // An answer that would outlive the session is never given.
-    expect(once.answer('session')).toEqual({ outcome: { outcome: 'selected', optionId: 'yes' } });
+    for (const plugin of [kimi(), antigravity()]) {
+      const asked = permissionFor(shell, plugin, place);
+      if (!('ask' in asked)) throw new Error('not asked');
+      expect(asked.ask).toEqual({ title: `${plugin.name} asks to run a command`, detail: 'echo hi', scope: 'commands', labels: { session: 'Allow all commands for this session' } });
+      // The agent is answered once, never always: an answer of its own could outlive the session.
+      expect(asked.answer('session')).toEqual({ outcome: { outcome: 'selected', optionId: 'yes' } });
+      expect(asked.answer('deny')).toEqual({ outcome: { outcome: 'selected', optionId: 'no' } });
+      expect(asked.answer('cancelled')).toEqual({ outcome: { outcome: 'cancelled' } });
+    }
+    const fetch = permissionFor({ options, toolCall: { title: 'Fetch: x.com', kind: 'fetch' } }, kimi(), place);
+    expect('ask' in fetch && fetch.ask).toMatchObject({ scope: 'tool:fetch', labels: { session: 'Allow this tool for this session' } });
     // Kimi Code leaves out a call's kind: its title says it is a command.
     const kimiShell = permissionFor({ options, toolCall: { title: 'Shell: echo hi > shell.txt' } }, kimi(), place);
     expect('ask' in kimiShell && kimiShell.ask.title).toBe('Kimi Code asks to run a command');
@@ -205,7 +205,7 @@ describe('an ACP agent driven over its stdio', () => {
 
   it('asks the person before a command, and says a silent turn failed', async () => {
     const allowed = await turn('shell', 'once');
-    expect(allowed.asked).toEqual([{ title: 'Kimi Code asks to run a command', detail: 'echo hi' }]);
+    expect(allowed.asked).toEqual([{ title: 'Kimi Code asks to run a command', detail: 'echo hi', scope: 'commands', labels: { session: 'Allow all commands for this session' } }]);
     expect(allowed.words).toBe('shell yes');
     expect((await turn('shell', 'deny')).words).toBe('shell no');
     const silent = await turn('silent');
@@ -408,7 +408,7 @@ describe('an ACP agent through recorded transcripts', () => {
     expect(sent).toMatchObject(expected);
   });
 
-  const command = { title: 'Kimi Code asks to run a command', detail: 'Shell: ls motions' };
+  const command = { title: 'Kimi Code asks to run a command', detail: 'Shell: ls motions', scope: 'commands', labels: { session: 'Allow all commands for this session' } };
   const commandEvents = [
     { type: 'tool', id: 'call_3', name: 'run_command', summary: 'Running Shell: ls motions', at: undefined },
     { type: 'tool-result', id: 'call_3', ok: true, text: '@acme' },
@@ -425,19 +425,10 @@ describe('an ACP agent through recorded transcripts', () => {
     expect(sent[1]).toMatchObject({ result: { outcome: { outcome: 'selected', optionId: 'approve' } } });
   });
 
-  it('plays a command allowed for the session: the agent’s allow_always option, where the plugin offers it', async () => {
-    await start();
-    const { asked, events, sent, expected } = await replay('approval-session', 'session');
-    expect(asked).toEqual([command]);
-    expect(events).toEqual(commandEvents);
-    expect(sent).toMatchObject(expected);
-    expect(sent[1]).toMatchObject({ result: { outcome: { outcome: 'selected', optionId: 'approve_for_session' } } });
-  });
-
-  it('answers “for this session” as once where the plugin does not keep it for the session alone', async () => {
+  it('answers “for this session” to the agent as once: the Studio keeps it for the session itself', async () => {
     await start(antigravity());
     const { asked, sent, expected } = await replay('approval-once', 'session');
-    expect(asked).toEqual([{ title: 'Antigravity CLI asks to run a command', detail: 'Shell: ls motions', choices: ['once', 'deny'] }]);
+    expect(asked).toEqual([{ ...command, title: 'Antigravity CLI asks to run a command' }]);
     expect(sent).toMatchObject(expected);
   });
 
@@ -445,7 +436,7 @@ describe('an ACP agent through recorded transcripts', () => {
     await start();
     const { result, events, asked, sent, expected } = await replay('approval-denied', 'deny');
     // One card: the protected write asked leave too, and was refused without one.
-    expect(asked).toEqual([{ title: 'Kimi Code asks to run a command', detail: 'Shell: ls motions' }]);
+    expect(asked).toEqual([command]);
     expect(events).toEqual([
       { type: 'tool', id: 'call_4', name: 'run_command', summary: 'Running Shell: ls motions', at: undefined },
       { type: 'tool-result', id: 'call_4', ok: false, text: 'Rejected by the user.' },

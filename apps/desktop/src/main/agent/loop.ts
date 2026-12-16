@@ -207,6 +207,52 @@ export function summary(name: string, input: unknown): string {
       return i.action === 'switch' ? `Switching to the tab ${typeof i.tab === 'string' ? i.tab : ''}`.trim() : i.action === 'close' ? 'Closing a tab' : 'Listing the tabs';
     case 'browse_record':
       return `Recording the take ${typeof i.name === 'string' ? i.name : ''}`.trim();
+    case 'study_reference':
+      return `Studying ${typeof i.name === 'string' ? i.name : 'a reference'}`;
+    case 'search_media':
+      return `Searching for footage of "${typeof i.words === 'string' ? i.words : ''}"`;
+    case 'use_media':
+      return `Taking ${typeof i.name === 'string' ? i.name : 'footage'} into the project`;
+    case 'save_media':
+      return 'Saving media into the project';
+    case 'use_font':
+      return `Taking the font ${typeof i.family === 'string' ? i.family : ''}`.trim();
+    case 'list_voices':
+      return 'Listing the voices';
+    case 'voice_lines':
+      return 'Voicing the lines';
+    case 'get_repository':
+      return 'Reading a repository';
+    case 'propose_title':
+      return 'Proposing a title';
+    case 'export_film':
+      return 'Exporting the MP4';
+    case 'suggest_next':
+      return 'Suggesting what to do next';
+    case 'update_plan':
+      return 'Updating the plan';
+    case 'read_playbook':
+      return 'Reading the playbook';
+    case 'start_from_film':
+      return 'Starting from a film';
+    case 'add_rule':
+      return 'Adding a rule';
+    case 'propose_change':
+      return 'Proposing a change to the playbook';
+    case 'add_lesson':
+      return 'Adding a lesson';
+    case 'checklist':
+      return 'Going through the checklist';
+    case 'draft_playbook':
+      return 'Drafting a playbook';
+    case 'blender_example':
+      return 'Reading a Blender example';
+    case 'render_start':
+      return 'Starting a render';
+    case 'render_status':
+      return 'Waiting on the render';
+    case 'render_cancel':
+      return 'Stopping the render';
     default:
       // A tool of one of the person's MCP servers: the server's id, then the tool's name (mcp.ts).
       return name.includes('__') ? name.replace('__', ': ') : name;

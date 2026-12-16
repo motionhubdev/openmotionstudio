@@ -28,6 +28,9 @@ type Tool = Anthropic.Beta.BetaTool;
 type Block = Anthropic.Beta.BetaToolResultBlockParam['content'];
 
 /** What the tools reach in the app: the project, its build, and the catalogue. */
+/** The tools that drive the built-in browser (browser.ts), offered to every agent while a project is open in a window. */
+export const BROWSE_TOOLS = ['browse_open', 'browse_snapshot', 'browse_act', 'browse_edit', 'browse_shot', 'browse_take', 'browse_tab', 'browse_record'];
+
 export interface ToolContext {
   dir: string;
   write?(path: string, content: string | Buffer, expected?: string): Promise<void>;
@@ -90,6 +93,16 @@ export interface ToolContext {
   readPlaybook?(input: { film?: unknown; path?: unknown }): Promise<string>;
   /** Writes earlier film `film`'s files over the project's through `write` (playbooks.ts startFromFilm). */
   startFromFilm?(film: unknown, write: (path: string, bytes: Buffer) => Promise<void>): Promise<StartedFrom>;
+  /**
+   * Puts one to three titles for the film to the person on a card (`propose_title`, docs/prd/film-titles.md) and returns
+   * at once: what they chose reaches the agent with their next message. Refused where no title is one the film can take.
+   */
+  proposeTitle?(titles: unknown, why: string): Promise<string>;
+  /**
+   * Exports the film as an MP4 into the project folder (`export_film`), as Export MP4 does, or waits on the export it
+   * started: what it wrote, or how far it is after about a minute.
+   */
+  exportFilm?(preset: unknown): Promise<string>;
   /** Offers the person the message they would likely send next (`suggest_next`), in their composer, for this turn's end only. */
   suggest?(text: string): void;
   /** The project's browser for this turn (browser.ts); its tools are offered only with it. */
@@ -261,6 +274,34 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    name: 'propose_title',
+    description:
+      "Puts one to three titles for the film to the person on a card, the one you recommend first, and returns at once: the card waits for them while you go on, and what they chose comes with their next message. The film's title is the first `# ` heading of film.md; a message tells you when the person changed it or answered your card. Propose when the film has found its direction and has no title (not in your first reply to a brief), when its direction changed and the title no longer fits, or when the person asks for a title (then two or three that differ in kind: a name, a line, a question). At most one card a turn, and not again after the person kept their title unless the film changed direction or they ask. When the person gives the exact title themselves, or tells you to choose and set one, write it as film.md's first heading instead of proposing. In the film's language, short, a name and not a sentence; in the form a House rule of its playbook gives.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        titles: { type: 'array', items: { type: 'string' }, description: 'One to three titles, the recommended first, one line each.' },
+        why: { type: 'string', description: 'What they draw on, in a line the person reads on the card.' },
+      },
+      required: ['titles'],
+    },
+  },
+  {
+    name: 'export_film',
+    description:
+      "Exports the film as an MP4 into the project folder, named after its title (a file there is never replaced: it takes the next free name), as the person's Export MP4 does, with its progress shown to them. Only when the person asks for the MP4 or to export, never on your own, and once the film checks clean: it reviews the film first and refuses one with errors. It waits up to about a minute; while the export is still drawing it says how far it is, and you call it again to keep waiting. It stops if your turn ends first, so call it until it says where the MP4 is, then tell the person.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        preset: {
+          type: 'string',
+          enum: ['original', 'web', 'speech', 'broadcast'],
+          description: "The sound's loudness: original keeps the mix as it is (the default); web for YouTube and social video (-14 LUFS), speech for podcasts (-16), broadcast for EBU R128 (-23).",
+        },
+      },
+    },
+  },
+  {
     name: 'suggest_next',
     description:
       "Offers the person the message they would most likely send you next, written as they would write it, in their language: the Studio shows it in their message box and one key sends it there. Call it once, just before your closing reply, from what you discussed and how the turn went (a failed check suggests fixing it). Not after ask_person.",
@@ -404,7 +445,7 @@ export const TOOLS: Tool[] = [
     input_schema: {
       type: 'object',
       properties: {
-        name: { type: 'string', description: 'The playbook\'s name, a few words, as "Weekly builders".' },
+        name: { type: 'string', description: 'The playbook\'s name, a few words, as "Weekly builders"; left out, the film\'s title, else its folder\'s name.' },
         summary: { type: 'string', description: 'One sentence: the films it makes.' },
         markdown: { type: 'string', description: 'Its PLAYBOOK.md: "# <name>", then "## Brief", "## Inputs", "## Structure", "## Craft", "## Checklist" and "## House rules", each in a few short paragraphs or bullets.' },
         keep: { type: 'array', items: { type: 'string' }, description: 'The project\'s files every film starts from, by their path in it, as film.tsx or parts/intro.tsx; all of them where left out. Leave out what only this film uses.' },
@@ -424,7 +465,7 @@ export const TOOLS: Tool[] = [
           },
         },
       },
-      required: ['name', 'summary', 'markdown'],
+      required: ['summary', 'markdown'],
     },
   },
   {
@@ -864,6 +905,13 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
             .join(' '),
         );
       }
+      case 'propose_title': {
+        if (!ctx.proposeTitle) return text('Titles cannot be proposed here: write the one the person chose as the first heading of film.md.', false);
+        return text(await ctx.proposeTitle(input.titles, typeof input.why === 'string' ? input.why : ''));
+      }
+      case 'export_film':
+        if (!ctx.exportFilm) return text('Exporting is not offered here: ask the person to export from Export MP4.', false);
+        return text(await ctx.exportFilm(input.preset));
       case 'add_rule': {
         if (!ctx.addRule) return text('This film was made from no playbook in My playbooks, or no turn is running to ask the person.', false);
         return text(await ctx.addRule(field(input, 'rule'), typeof input.because === 'string' ? input.because : ''));

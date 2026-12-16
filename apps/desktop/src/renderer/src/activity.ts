@@ -95,7 +95,10 @@ export function blocks(items: Row[]): Block[] {
       } else if (item.kind === 'tool') {
         if (item.ask) out.push({ kind: 'ask', tool: { ...item, ask: item.ask }, index });
         else take(item, item);
-      } else if (item.kind === 'assistant' && index < last) take({ kind: 'said', text: item.text, index });
+      } else if (item.kind === 'assistant' && index < last) {
+        // Nothing said between two calls (an agent's empty text between its batches) is no step of its own.
+        if (item.text.trim()) take({ kind: 'said', text: item.text, index });
+      }
       else out.push({ kind: 'item', item, index });
     }
   };
@@ -114,15 +117,25 @@ export function blocks(items: Row[]): Block[] {
 const pathOf = (tool: Tool) => /^(?:Writing|Editing|Reading) (.+?)(?: and \d+ more)?$/.exec(tool.summary)?.[1];
 
 
+/** The tools a turn's line has words for; any other is one of its other steps. */
+const SAID = new Set(['write_file', 'edit_file', 'read_file', 'list_files', 'check', 'verify_film', 'still', 'shell', 'search_motions', 'use_motion', 'web_search', 'export_film', 'search_media', 'voice_lines', 'browse_open', 'browse_snapshot', 'browse_act', 'browse_shot']);
+
 /** A turn's work in a few words: `read 2 files · edited 3 files · checked twice · looked at 6 frames · 1 failed`. */
 export function turnLine(tools: Tool[], tr: Translator = english): string {
   const edited = new Set<string>();
   let read = 0;
   const counts = new Map<string, number>();
+  // A step the line has no words for is counted, never named: a tool's name is the agent's, not the person's.
+  let other = 0;
   for (const tool of tools) {
-    if (tool.name === 'write_file' || tool.name === 'edit_file') edited.add(pathOf(tool) ?? tool.id);
+    if (tool.name === 'update_plan' || tool.name === 'suggest_next' || tool.name === 'propose_title') continue;
+    if (!SAID.has(tool.name)) other++;
+    else if (tool.name === 'write_file' || tool.name === 'edit_file') edited.add(pathOf(tool) ?? tool.id);
     else if (tool.name === 'read_file' || tool.name === 'list_files') read++;
-    else counts.set(tool.name, (counts.get(tool.name) ?? 0) + 1);
+    else {
+      const key = tool.name.startsWith('browse_') ? 'browse' : tool.name;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
   }
   const parts = [
     read ? tr(read === 1 ? 'read {0} file' : 'read {0} files', {0: read}) : '',
@@ -142,8 +155,15 @@ export function turnLine(tools: Tool[], tr: Translator = english): string {
                 ? tr(n === 1 ? 'took {0} motion' : 'took {0} motions', {0: n})
                 : name === 'web_search'
                   ? tr('searched the web')
-                  : name,
+                  : name === 'export_film'
+                    ? tr('exported the film')
+                    : name === 'search_media'
+                      ? tr('searched for footage')
+                      : name === 'voice_lines'
+                        ? tr('voiced the lines')
+                        : tr('browsed the web'),
     ),
+    other ? tr(other === 1 ? '{0} other step' : '{0} other steps', {0: other}) : '',
   ].filter(Boolean);
   const failed = tools.filter((t) => t.result && !t.result.ok).length;
   return [...parts, failed ? tr('{0} failed', {0: failed}) : ''].filter(Boolean).join(' · ');
@@ -245,15 +265,13 @@ export function filmChanges(before: FilmInfo, after: FilmInfo): FilmChange[] {
   return changes;
 }
 
-/** A change summed up by kind: `+1 scene · ~2 layers · −1 line`. */
+/** A turn's changes summed up by kind, whether added, changed or removed: `2 scenes · 3 layers · 1 line`. */
 export function changeLine(changes: FilmChange[], tr: Translator = english): string {
-  const sign = { added: '+', changed: '~', removed: '−' } as const;
   const parts: string[] = [];
-  for (const change of ['added', 'changed', 'removed'] as const)
-    for (const kind of ['scene', 'layer', 'line'] as const) {
-      const n = changes.filter((c) => c.change === change && c.ref.kind === kind).length;
-      if (n) parts.push(`${sign[change]}${n} ${tr(n > 1 ? `${kind}s` : kind)}`);
-    }
+  for (const kind of ['scene', 'layer', 'line'] as const) {
+    const n = changes.filter((c) => c.ref.kind === kind).length;
+    if (n) parts.push(`${n} ${tr(n > 1 ? `${kind}s` : kind)}`);
+  }
   return parts.join(' · ');
 }
 

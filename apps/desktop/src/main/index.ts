@@ -7,11 +7,12 @@ import { BaseWindow, BrowserWindow, Menu, Tray, app, dialog, ipcMain, nativeImag
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, realpath, open as openFile, rm } from 'node:fs/promises';
 import { basename, isAbsolute, join } from 'node:path';
-import { CHANNELS, EVENTS, MAX_BRIEF, referenceVideo, type AgentKind, type ChatItem, type Project, type ProjectTask, type Reference } from '../shared/api';
+import { BRIEF_FILES, CHANNELS, EVENTS, MAX_BRIEF, referenceVideo, type AgentKind, type Asset, type ChatItem, type Project, type ProjectTask, projectTitle, type Reference } from '../shared/api';
 import { keepFilmsInPlace, registerPreviewScheme, SCHEME, servePreview } from './film/preview';
 import { allowSoftwareWebGL } from './film/stage';
 import { startFilm } from './film/film';
 import { type CarriedAsk, settlePlaybook, playbookInWorkspace, playbookSource } from './playbooks';
+import { ASSET_EXTENSIONS, checkAssetFiles, importAssets, projectAssets } from './assets';
 import { OMS_EXTENSION, filmFileQueue, filmFilesIn, takeProject } from './oms-file';
 import { createInWorkspace, duplicateProject, filmName, forgetProject, inLibrary, openProject, projectAt, projectLibrary, projectPlaybook, rememberProject, renameProject } from './project';
 import { askCatalogue } from './models/catalogue';
@@ -55,8 +56,8 @@ interface Editor {
   window: BaseWindow | null;
   ready: Promise<void>;
   openedAt: number;
-  /** What the person asked for when they created the project from Home, until its editor takes it. */
-  brief: string | null;
+  /** What the person asked for when they created the project from Home, and the files that went with it, until its editor takes it. */
+  brief: { text: string; assets: Asset[] } | null;
 }
 const surfaces = new Map<number, Workspace>();
 const editors = new Map<string, Editor>();
@@ -73,10 +74,13 @@ const libraryFile = () => join(app.getPath('userData'), 'projects.json');
 const icon = () => join(app.getAppPath(), 'resources', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 const workspaceSettings = () => providers().workspace(join(app.getPath('documents'), 'OpenMotionStudio'));
 
+/** An editor's project as its workspace has it now, with its film's title, else as it was opened. */
+const shown = (entry: Editor): Project => entry.workspace.project() ?? entry.project;
+
 function taskList(): ProjectTask[] {
   return [...editors.values()].map((entry) => ({
     ...(entry.workspace.task() ?? {
-      project: entry.project, kind: 'work' as const, status: 'idle' as const,
+      project: shown(entry), kind: 'work' as const, status: 'idle' as const,
       title: 'Ready to create', activity: 'Ready', startedAt: entry.openedAt, updatedAt: entry.openedAt,
     }),
     background: !entry.host || !entry.host.isVisible(),
@@ -112,7 +116,7 @@ async function showTasksInTray(tasks: ProjectTask[]): Promise<void> {
     : 'OpenMotionStudio');
   tray.setContextMenu(Menu.buildFromTemplate([
     ...waiting.map((task) => ({
-      label: tr('{0} needs you', { 0: task.project.name }),
+      label: tr('{0} needs you', { 0: projectTitle(task.project) }),
       click: () => void openKnown(task.project.path, false).catch((error) => logFailure('tray.open', error)),
     })),
     ...(waiting.length ? [{ type: 'separator' as const }] : []),
@@ -219,7 +223,7 @@ function openInMain(entry: Editor): void {
   activeEditor = entry;
   mainWindow.contentView.addChildView(entry.view);
   entry.view.setVisible(true); fit(entry); entry.workspace.moved();
-  mainWindow.setTitle(`${entry.project.name} — OpenMotionStudio`);
+  mainWindow.setTitle(`${projectTitle(shown(entry))} — OpenMotionStudio`);
   showMain(); entry.view.webContents.focus(); changed();
 }
 
@@ -230,7 +234,7 @@ function openSeparate(entry: Editor): void {
   }
   detach(entry);
   const window = new BaseWindow({ width: 1440, height: 900, minWidth: 960, minHeight: 600,
-    title: `${entry.project.name} — OpenMotionStudio`, icon: icon(), show: false });
+    title: `${projectTitle(shown(entry))} — OpenMotionStudio`, icon: icon(), show: false });
   entry.window = window; entry.host = window;
   window.contentView.addChildView(entry.view);
   entry.view.setVisible(true); fit(entry); entry.workspace.moved();
@@ -245,7 +249,7 @@ function openSeparate(entry: Editor): void {
   window.show(); window.focus(); entry.view.webContents.focus(); changed();
 }
 
-async function editorFor(project: Project, brief: string | null = null): Promise<Editor> {
+async function editorFor(project: Project, brief: Editor['brief'] = null): Promise<Editor> {
   const resolved = await realpath(project.path);
   const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
   const existing = editors.get(key);
@@ -685,7 +689,7 @@ if (!primary) {
       const views: WebContents[] = [];
       try {
         const busy = [...editors.values()].find(entry => entry.workspace.busy());
-        if (busy) return busy.project.name;
+        if (busy) return projectTitle(shown(busy));
         if (pendingActions || homeWorkspace.busy()) {
           log('updates.restart-deferred', { reason: 'work', pendingActions });
           return 'OpenMotionStudio';
@@ -701,7 +705,7 @@ if (!primary) {
           }
         }
         const running = [...editors.values()].find(entry => entry.workspace.busy());
-        if (running) return running.project.name;
+        if (running) return projectTitle(shown(running));
         if (homeWorkspace.busy()) return 'OpenMotionStudio';
         const restart = await updates.prepareInstall();
         await shutdown(restart);
@@ -797,6 +801,16 @@ if (!primary) {
           broadcast(EVENTS.settings, event.sender.id);
           return next;
         }
+        if (channel === CHANNELS.chooseFiles) {
+          const t = await studioTranslator();
+          const host = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;
+          const result = await dialog.showOpenDialog(host, {
+            title: t('Bring images, fonts and sounds into your film'),
+            properties: ['openFile', 'multiSelections'],
+            filters: [{ name: 'Images, fonts and sounds', extensions: ASSET_EXTENSIONS }],
+          });
+          return result.canceled ? [] : result.filePaths.slice(0, BRIEF_FILES).map((path) => ({ path, name: basename(path) }));
+        }
         if (channel === CHANNELS.takeBrief) {
           const brief = entry?.brief ?? null;
           if (entry) entry.brief = null;
@@ -811,18 +825,28 @@ if (!primary) {
         }
         if ([CHANNELS.openProject, CHANNELS.createProject, CHANNELS.openRecent, CHANNELS.newFromPlaybook].includes(channel as never)) {
           let project: Project;
-          let brief: string | null = null;
+          let brief: { text: string; assets: Asset[] } | null = null;
           if (channel === CHANNELS.openRecent) { await openKnown(args[0], false); count({ event: 'project_opened', how: 'recent' }); return null; }
           if (channel === CHANNELS.newFromPlaybook) project = await playbookInWorkspace((await workspaceSettings()).path, playbookSource(args[0]));
           else if (channel === CHANNELS.createProject) {
             if (args[0] !== undefined) {
               if (typeof args[0] !== 'string' || !args[0].trim() || args[0].length > MAX_BRIEF) throw new Error('Describe the film in a few words.');
-              brief = args[0].trim();
+              brief = { text: args[0].trim(), assets: [] };
             }
             const agent = args[1] as AgentKind | undefined;
             if (agent !== undefined && agent !== 'built-in' && !agentPlugin(agent)) throw new Error('Choose an agent.');
-            project = await createInWorkspace((await workspaceSettings()).path, brief ? filmName(brief) : undefined);
+            const files = args[2] ?? [];
+            if (!Array.isArray(files) || files.length > BRIEF_FILES || !files.every((p) => typeof p === 'string' && isAbsolute(p)))
+              throw new Error(`Add up to ${BRIEF_FILES} files from your computer.`);
+            if (files.length && !brief) throw new Error('Describe the film in a few words.');
+            // Checked before the project is made, so a file it cannot take leaves no empty project behind.
+            await checkAssetFiles(files);
+            project = await createInWorkspace((await workspaceSettings()).path, brief ? filmName(brief.text) : undefined);
             await startFilm(project.path);
+            if (brief && files.length) {
+              const before = new Set((await projectAssets(project.path)).map((asset) => asset.path));
+              brief.assets = (await importAssets(project.path, files)).filter((asset) => !before.has(asset.path));
+            }
             // The agent picked under Home's prompt is the project's from its first message, the brief's.
             if (agent) await saveAgent(project.path, { kind: agent, items: [] });
             project = projectAt(project.path);

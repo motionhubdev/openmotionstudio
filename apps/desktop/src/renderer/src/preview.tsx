@@ -189,8 +189,11 @@ export function usePlayer(build: BuildResult | null): Player {
     },
     tell,
     toggle: () => {
-      if (!playing) endSolo();
-      tell(playing ? { type: 'oms:pause' } : { type: 'oms:play' });
+      if (playing) return tell({ type: 'oms:pause' });
+      endSolo();
+      // A film stopped at its last frame plays again from its start.
+      if (film && t >= film.seconds - 1 / film.fps) tell({ type: 'oms:seek', t: 0 });
+      tell({ type: 'oms:play' });
     },
     seek,
     solo,
@@ -590,6 +593,8 @@ export function Stage({
   function down(event: PointerEvent) {
     const p = point(event);
     if (!p || full) return;
+    // A pick or a region marks the frame on screen: a film played on with the tool on stops where it is pointed at.
+    if (tool && player.playing) player.tell({ type: 'oms:pause' });
     if (tool === 'pick') {
       setNote('');
       void pickAt(t, p.x, p.y, 0);

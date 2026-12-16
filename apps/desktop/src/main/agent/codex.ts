@@ -16,6 +16,7 @@ import { NO_TOKENS, type Spent, addSpent, codexTokens } from '../usage';
 import { type Launch, type Opening, type OutsideSession, COMPACTED, agentEnv, planStatus, recovered, relayedServers, withHandoff } from './harness';
 import { type Params, Refused, RpcChild } from './rpc';
 import { PROJECT_TOOLS, STUDIO_TOOLS } from './studio-mcp';
+import { COMMANDS, COMMANDS_LABEL, OUTSIDE_EDITS, OUTSIDE_EDITS_LABEL, TOOL_LABEL, forSession, toolScope } from '../approvals';
 
 /** The name the Studio's MCP server has in a Codex session. */
 export const STUDIO_SERVER = 'open_motion_studio';
@@ -378,7 +379,8 @@ export function approvalFor(
   place: (path: string) => Place,
   relayed: string[] = [],
 ): { answer: unknown } | { ask: Omit<Approval, 'id'>; answer(choice: ApprovalAnswer): unknown } {
-  const decision = (choice: ApprovalAnswer) => ({ decision: choice === 'once' ? 'accept' : choice === 'session' ? 'acceptForSession' : 'decline' });
+  // For the session is kept by the Studio (ADR 0062), so Codex is told only yes or no.
+  const decision = (choice: ApprovalAnswer) => ({ decision: choice === 'deny' ? 'decline' : 'accept' });
   const reason = typeof params.reason === 'string' && params.reason ? params.reason : undefined;
   switch (method) {
     case 'mcpServer/elicitation/request': {
@@ -389,7 +391,7 @@ export function approvalFor(
     }
     case 'item/commandExecution/requestApproval':
       return {
-        ask: { title: 'Codex asks to run a command', detail: String(params.command ?? 'a command'), ...(reason ? { reason } : {}) },
+        ask: { title: 'Codex asks to run a command', detail: String(params.command ?? 'a command'), ...(reason ? { reason } : {}), ...forSession(COMMANDS, COMMANDS_LABEL) },
         answer: decision,
       };
     case 'item/fileChange/requestApproval': {
@@ -397,7 +399,7 @@ export function approvalFor(
       if (where.includes('protected')) return { answer: { decision: 'decline' } };
       if (where.length && where.every((w) => w === 'project')) return { answer: { decision: 'accept' } };
       return {
-        ask: { title: 'Codex asks to change files outside the project', detail: paths.join('\n') || String(params.grantRoot ?? 'files'), ...(reason ? { reason } : {}) },
+        ask: { title: 'Codex asks to change files outside the project', detail: paths.join('\n') || String(params.grantRoot ?? 'files'), ...(reason ? { reason } : {}), ...forSession(OUTSIDE_EDITS, OUTSIDE_EDITS_LABEL) },
         answer: decision,
       };
     }
@@ -406,9 +408,14 @@ export function approvalFor(
       const granted = Object.fromEntries(Object.entries(wanted).filter(([, value]) => value !== null && value !== undefined));
       const what = Object.keys(granted).map((k) => (k === 'network' ? 'the network' : 'more of the file system'));
       return {
-        ask: { title: `Codex asks for ${what.join(' and ') || 'more permissions'}`, detail: JSON.stringify(granted, null, 1).slice(0, 600), ...(reason ? { reason } : {}) },
-        answer: (choice: ApprovalAnswer) =>
-          choice === 'deny' ? { permissions: {}, scope: 'turn' } : { permissions: granted, scope: choice === 'session' ? 'session' : 'turn' },
+        // Granted for the turn: a later turn's request is answered by the Studio's asker while the session allows it.
+        ask: {
+          title: `Codex asks for ${what.join(' and ') || 'more permissions'}`,
+          detail: JSON.stringify(granted, null, 1).slice(0, 600),
+          ...(reason ? { reason } : {}),
+          ...forSession(toolScope(`permissions:${Object.keys(granted).sort().join('+')}`), TOOL_LABEL),
+        },
+        answer: (choice: ApprovalAnswer) => (choice === 'deny' ? { permissions: {}, scope: 'turn' } : { permissions: granted, scope: 'turn' }),
       };
     }
     default:

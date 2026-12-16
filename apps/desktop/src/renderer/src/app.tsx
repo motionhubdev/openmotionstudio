@@ -32,7 +32,12 @@ function WorkspaceApp() {
     window.studio.currentProject().then(setProject, (e) => setError(reason(e)));
     const stop = window.studio.onTasks(setTasks);
     window.studio.tasks().then(setTasks, (e) => setError(reason(e)));
-    return stop;
+    // The open project's title, film.md's first heading, as the Studio or an agent changed it, or as another editor did
+    // while the window was away: asking for the project reads it again.
+    const stopProject = window.studio.onProject(setProject);
+    const reread = () => window.studio.currentProject().then((now) => now && setProject(now), (e) => setError(reason(e)));
+    window.addEventListener('focus', reread);
+    return () => { stop(); stopProject(); window.removeEventListener('focus', reread); };
   }, []);
 
   useEffect(() => {

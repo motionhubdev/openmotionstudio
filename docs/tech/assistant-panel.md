@@ -1,6 +1,6 @@
 # The assistant panel
 
-> **Status:** Current · **Updated:** 2026-12-08
+> **Status:** Current · **Updated:** 2026-12-15
 
 How the assistant panel was rebuilt around turns, in five slices, each its own pull request driven in the app: what each turn did, what it cost and how long it took, a composer that gathers what the next message carries, and the settings of the person's own coding agent. How it looks now is in `design.md`, how it works in `architecture.md`.
 
@@ -60,7 +60,10 @@ work block is red only when its last call failed, since a turn that fixed what f
 - **The outcome card**: done, failed or stopped; time and account (slice 1); files changed (the checkpoint's count); the
   check's last result (from the turn's `check` calls); the film's length before and after; the changes as chips that
   select and seek (as today). Actions: Go back to before this (today's Undo this turn) and Copy (the agent's words).
-- **Earlier turns** fold to "Show N earlier turns" beyond the last three.
+- **The person's message** shows under it when it was sent (`at` on its item, absent from one an earlier release kept)
+  and a copy icon.
+- **Earlier turns** fold to a "Show N earlier turns" button beyond the last three, and come in above once the log is
+  scrolled to its top, what was in view kept where it was, so scrolling goes on into them.
 - **While it works**: the agent's plan as a card when it reported one (folded into the turn when it ends), what it is
   doing now (writing, the call under way, the plan's step, else thinking) and the clock; Send becomes Stop. The fixed
   row of phases this slice built was replaced by these in phase 3 of [the agent harness](agent-harness.md).

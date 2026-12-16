@@ -22,6 +22,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Pencil,
+  FolderPen,
   SquareArrowDownLeft,
   SquareArrowOutUpRight,
   X,
@@ -41,13 +42,16 @@ import {
   MAX_MARKS,
   isReferenceVideo,
   ofPicture,
+  projectTitle,
   referenceVideo,
+  type Asset,
   type Mark,
   type Project,
   type ProjectTask,
   type Providers,
   type Reference,
   type ReferenceList,
+  type ExportProgress,
   type FilmReview,
   type SceneStills,
 } from '../../shared/api';
@@ -55,7 +59,7 @@ import { Assistant, type AssistantHandle } from './assistant';
 import { AssetsPanel, assetReference } from './assets-panel';
 import { CodeFiles, type CodeFocus, CodeView, ModelView } from './code-view';
 import { ReviewPanel } from './review-panel';
-import { ExportDialog } from './export-dialog';
+import { ExportDialog, ExportProgressDialog } from './export-dialog';
 import { PlaybookTab } from './playbook-tab';
 import { VoiceView } from './voice-view';
 import { BrowserView } from './browser-view';
@@ -166,16 +170,16 @@ function Shortcuts({ onClose, onSettings }: { onClose(): void; onSettings(): voi
 }
 
 /**
- * The project's title and its menu, about this project alone: rename it (a double-click on the title does too), copy
- * it as a new project, and move it between the main window and a window of its own; and where its folder is, which
- * opens it. Home and the other projects are reached from Home.
+ * The project's title and its menu, about this project alone: rename the film (a double-click on the title does too),
+ * rename its folder, copy it as a new project, and move it between the main window and a window of its own; and where
+ * its folder is, which opens it. Home and the other projects are reached from Home.
  */
 function ProjectMenu({ project, onError, onVersions, onReferences }: { project: Project; onError(error: unknown): void; onVersions(): void; onReferences(list: ReferenceList): void }) {
   const { t: tr } = usePreferences();
   const [tasks, setTasks] = useState<ProjectTask[]>([]);
   const [open, setOpen] = useState(false);
-  /** The name being typed while the title is being renamed. */
-  const [naming, setNaming] = useState<string | null>(null);
+  /** What is being renamed, the film's title or its folder, and the name typed so far. */
+  const [naming, setNaming] = useState<{ what: 'title' | 'folder'; text: string } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   /** How many reference videos the project holds, read as the menu opens. */
   const [references, setReferences] = useState(0);
@@ -202,31 +206,39 @@ function ProjectMenu({ project, onError, onVersions, onReferences }: { project: 
     setOpen(false);
     action().catch(onError);
   };
-  /** Ends renaming: a new name renames the folder (main process), the same or an empty one changes nothing. */
-  function rename(name: string) {
+  /**
+   * Ends renaming: a new title is written to film.md, an empty one leaves the film untitled; a new folder name renames
+   * the folder, an empty one changes nothing (main process). The same name changes nothing.
+   */
+  function rename() {
     if (naming === null) return;
     setNaming(null);
-    const next = name.trim();
-    if (next && next !== project.name) window.studio.libraryAction(project.path, 'rename', next).catch(onError);
+    const next = naming.text.trim();
+    if (naming.what === 'title') {
+      if (next !== (project.title ?? '')) window.studio.setTitle(next).catch(onError);
+    } else if (next && next !== project.name) window.studio.libraryAction(project.path, 'rename', next).catch(onError);
   }
+  const editTitle = () => { setOpen(false); setNaming({ what: 'title', text: project.title ?? '' }); };
 
   return (
     <div className="project-switcher" ref={ref}>
       {naming !== null ? (
         <input
           className="project-rename"
-          aria-label={tr("Project name")}
-          value={naming}
+          aria-label={naming.what === 'title' ? tr("Film title") : tr("Folder name")}
+          placeholder={naming.what === 'title' ? project.name : undefined}
+          maxLength={naming.what === 'title' ? 80 : undefined}
+          value={naming.text}
           autoFocus
           onFocus={(event) => event.currentTarget.select()}
           data-update-draft={true}
-          onChange={(event) => setNaming(event.target.value)}
+          onChange={(event) => setNaming({ ...naming, text: event.target.value })}
           onKeyDown={(event) => {
             event.stopPropagation();
-            if (event.key === 'Enter') rename(naming);
+            if (event.key === 'Enter') rename();
             if (event.key === 'Escape') setNaming(null);
           }}
-          onBlur={() => rename(naming)}
+          onBlur={rename}
         />
       ) : (
         <button
@@ -236,21 +248,22 @@ function ProjectMenu({ project, onError, onVersions, onReferences }: { project: 
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          onDoubleClick={() => {
-            setOpen(false);
-            setNaming(project.name);
-          }}
+          onDoubleClick={editTitle}
         >
-          <span className="name" title={project.path}>{project.name}</span>
+          <span className={project.title ? 'name' : 'name untitled'} title={project.path}>{projectTitle(project)}</span>
           <ChevronDown size={13} />
         </button>
       )}
       {open && (
         <div className="menu project-menu" role="menu">
           <span className="menu-label">{tr("This project")}</span>
-          <button type="button" role="menuitem" className="icon-item" onClick={() => { setOpen(false); setNaming(project.name); }}>
+          <button type="button" role="menuitem" className="icon-item" onClick={editTitle}>
             <Pencil size={15} aria-hidden="true" />
             {tr("Rename…")}
+          </button>
+          <button type="button" role="menuitem" className="icon-item" onClick={() => { setOpen(false); setNaming({ what: 'folder', text: project.name }); }}>
+            <FolderPen size={15} aria-hidden="true" />
+            {tr("Rename folder…")}
           </button>
           <button type="button" role="menuitem" className="icon-item" onClick={() => act(() => window.studio.libraryAction(project.path, 'duplicate'))}>
             <Copy size={15} aria-hidden="true" />
@@ -465,8 +478,21 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   const [focusRequest, setFocusRequest] = useState(0);
   /** What the person asked for on Home when they created this project, until the assistant sends it. */
   const [brief, setBrief] = useState<string | null>(null);
+  /** The files that came with the brief, kept in the tray through the film's first builds until the brief goes. */
+  const briefRefs = useRef<Reference[]>([]);
   useEffect(() => {
-    window.studio.takeBrief().then(setBrief, (e) => setToast({ text: reason(e), error: true }));
+    // Taken once: a second read (an effect run twice, as React's StrictMode does) answers null, which must not
+    // overwrite the brief the first read took before it is sent.
+    window.studio.takeBrief().then(
+      (taken) => {
+        if (!taken) return;
+        setBrief(taken.text);
+        // The files that came with it wait in the message's tray, and go with it.
+        briefRefs.current = taken.assets.map(assetReference);
+        if (briefRefs.current.length) setRefs(briefRefs.current);
+      },
+      (e) => setToast({ text: reason(e), error: true }),
+    );
   }, []);
   const [busy, setBusy] = useState(false);
   // The playbook's version moves when a turn carries files back to it: read again at each turn's end.
@@ -621,7 +647,22 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     return stop;
   }, [project.path, project.film]);
 
-  useEffect(() => window.studio.onExportProgress(setProgress), []);
+  /** The running export as its dialog shows it, kept once it ended until the person closes it. */
+  const [exporting, setExporting] = useState<ExportProgress | null>(null);
+  /** What to say once the export's dialog closes: the playbook offer an export earns. */
+  const afterExport = useRef<ToastMessage | null>(null);
+  /** Whether this export said anything of itself: once the file was chosen, its dialog says how it ended. */
+  const exportingRef = useRef(false);
+  useEffect(
+    () =>
+      window.studio.onExportProgress((report) => {
+        if (report) exportingRef.current = true;
+        setProgress(report && !report.ended ? report.done : null);
+        // Null ends it: a dialog that says how it ended stays until closed; a cancelled one goes.
+        setExporting((was) => report ?? (was?.ended ? was : null));
+      }),
+    [],
+  );
 
   /** The scenes' frames for the timeline, of the build they were made from; asked for once a build has settled. */
   const [stills, setStills] = useState<{ version: number; scenes: SceneStills } | null>(null);
@@ -748,19 +789,25 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   async function exportFilm(preset: string) {
     setToast(null);
     setProgress(0);
+    exportingRef.current = false;
     try {
       const exported = await window.studio.exportFilm(preset);
+      // Its dialog says where it went; the offer it earns waits for the dialog to close.
       if (exported) {
-        const words = { 0: exported.file.split(/[/\\]/).pop(), 1: exported.renderer };
-        setToast({
-          text: exported.gpu ? translate("Exported {0}, drawn on the GPU ({1})", false, words) : translate("Exported {0}, drawn on the CPU ({1})", false, words),
-          error: false,
-          file: exported.file,
-          ...(await exportOffer()),
-        });
+        const offer = await exportOffer();
+        if (offer.offer) {
+          const words = { 0: exported.file.split(/[/\\]/).pop(), 1: exported.renderer };
+          afterExport.current = {
+            text: exported.gpu ? translate("Exported {0}, drawn on the GPU ({1})", false, words) : translate("Exported {0}, drawn on the CPU ({1})", false, words),
+            error: false,
+            file: exported.file,
+            ...offer,
+          };
+        }
       }
     } catch (e) {
-      setToast({ text: reason(e), error: true });
+      // A failure once the file was chosen is said in the export's dialog.
+      if (!exportingRef.current) setToast({ text: reason(e), error: true });
     } finally {
       setProgress(null);
     }
@@ -817,13 +864,13 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     return series && (await window.studio.formChanges().catch(() => null)) ? { offer: 'form' } : {};
   }
 
-  /** Asks the agent to draft a playbook from this film: the message is in the composer, for the person to send. */
+  /** Asks the agent to draft a playbook from this film, at once, or in the composer while it cannot take a message. */
   function makePlaybook() {
     localStorage.setItem(offeredKey, '1');
     setMenu(false);
     setToast(null);
     setLayout({ assistant: true });
-    assistant.current?.prefill(tr('Make this film a playbook.'));
+    assistant.current?.ask(tr('Make this film a playbook.'));
   }
 
   /** Makes this film's files its playbook's, once the person, shown what changes, says yes. */
@@ -904,10 +951,12 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   );
 
   useEffect(() => {
-    if (!busy && (marks.length || refs.length))
+    const kept = briefRefs.current;
+    if (!busy && (marks.length || refs.length > kept.length))
       setToast({ text: "The preview changed. Select references again for this version.", error: false });
     setMarks([]);
-    setRefs([]);
+    // Files are not of a version: the brief's stay until it goes.
+    setRefs(kept);
     setSelected(null);
     setSelection(null);
   }, [build?.version]);
@@ -941,15 +990,15 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     setFocusRequest((n) => n + 1);
   }
   /**
-   * Imports images, fonts or sounds into the project's assets (picked, or dropped on the window), and puts the new ones
-   * in the next message's tray.
+   * Imports images, fonts or sounds into the project's assets (picked, dropped on the window or pasted, by `take`), and
+   * puts the new ones in the next message's tray.
    */
-  async function importForMessage(dropped?: File[]) {
+  async function importForMessage(take: () => Promise<Asset[]> = () => window.studio.importAssets()) {
     if (busy || importing || checking || progress !== null) return;
     setImporting(true);
     try {
       const before = new Set((await window.studio.projectAssets()).map((a) => a.path));
-      const after = dropped ? await window.studio.importDroppedAssets(dropped) : await window.studio.importAssets();
+      const after = await take();
       const added = after.filter((a) => !before.has(a.path));
       if (!added.length) return;
       const room = 8 - refs.length;
@@ -1135,7 +1184,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
             const videos = files.filter((file) => isReferenceVideo(file.name));
             const others = files.filter((file) => !isReferenceVideo(file.name));
             void (async () => {
-              if (others.length) await importForMessage(others);
+              if (others.length) await importForMessage(() => window.studio.importDroppedAssets(others));
               if (videos.length) await addReferencesForMessage(videos);
             })();
           }}
@@ -1179,16 +1228,34 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
               version={build?.version ?? 0}
               focusRequest={focusRequest}
               brief={brief}
-              onBriefTaken={() => setBrief(null)}
+              onBriefTaken={() => {
+                setBrief(null);
+                briefRefs.current = [];
+              }}
               draft={draft.current}
               onDraft={(text) => {
                 draft.current = text;
               }}
+              title={project.title}
+              folder={project.name}
               onReference={reference}
               onImport={() => void importForMessage()}
+              onPasteFiles={(files) => {
+                // As a drop: a video is a reference to study, the rest assets; a screenshot comes from the clipboard.
+                const videos = files.filter((file) => isReferenceVideo(file.name));
+                const others = files.filter((file) => !isReferenceVideo(file.name));
+                void (async () => {
+                  if (others.length) await importForMessage(() => window.studio.pasteAssets(others));
+                  if (videos.length) await addReferencesForMessage(videos);
+                })();
+              }}
               onAddReference={() => void addReferencesForMessage()}
               onOpenPanel={(panel) => (panel === 'motions' ? setCentre({ kind: 'motions' }) : openSide(panel))}
-              onRemoveRef={(i) => setRefs((items) => items.filter((_, n) => n !== i))}
+              onRemoveRef={(i) => {
+                const gone = refs[i];
+                briefRefs.current = briefRefs.current.filter((ref) => ref !== gone);
+                setRefs((items) => items.filter((_, n) => n !== i));
+              }}
               onSettings={onSettings}
               marks={marks}
               onRemoveMark={(i) => {
@@ -1533,6 +1600,18 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
           onExport={(preset) => {
             setExportOpen(false);
             void exportFilm(preset);
+          }}
+        />
+      )}
+      {exporting && (
+        <ExportProgressDialog
+          progress={exporting}
+          onCancel={() => void window.studio.cancelExport()}
+          onShow={() => void window.studio.showExported()}
+          onClose={() => {
+            setExporting(null);
+            if (afterExport.current) setToast(afterExport.current);
+            afterExport.current = null;
           }}
         />
       )}

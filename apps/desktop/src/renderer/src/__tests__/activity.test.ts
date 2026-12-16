@@ -145,6 +145,18 @@ describe('the conversation as blocks', () => {
     expect(turnLine(run)).toBe('read 1 file · edited 2 files · checked twice · looked at 2 frames · 1 failed');
   });
 
+  it('never names a tool in a turn’s line: one it has no words for is one of its other steps', () => {
+    const run = [
+      tool('1', 'browse_open', 'Opening example.com', true),
+      tool('2', 'browse_act', 'Clicking in the page', true),
+      tool('3', 'update_plan', 'Updating the plan', true),
+      tool('4', 'list_voices', 'Listing the voices', true),
+      tool('5', 'mcp__figma__get_file', 'figma: get_file', true),
+      tool('6', 'export_film', 'Exporting the MP4', true),
+    ] as Extract<ChatItem, { kind: 'tool' }>[];
+    expect(turnLine(run)).toBe('browsed the web · exported the film · 2 other steps');
+  });
+
   it('counts the same tool failing in a row since the person last spoke', () => {
     const items: ChatItem[] = [
       tool('0', 'check', 'Checking the film', false),
@@ -206,7 +218,7 @@ describe('what a turn changed', () => {
         'removed scene:outro::',
       ].sort(),
     );
-    expect(changeLine(changes)).toBe('+1 scene · +1 layer · ~1 scene · ~1 layer · ~1 line · −1 scene');
+    expect(changeLine(changes)).toBe('3 scenes · 2 layers · 1 line');
     expect(filmChanges(before, before)).toEqual([]);
   });
 });

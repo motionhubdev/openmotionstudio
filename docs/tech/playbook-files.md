@@ -1,6 +1,6 @@
 # Playbook files
 
-> **Status:** Current · **Updated:** 2026-12-12
+> **Status:** Current · **Updated:** 2026-12-16
 
 How playbooks are built ([ADR 0047](../adr/0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md),
 [ADR 0048](../adr/0048-templates-travel-as-omt-from-openmotion-studios-catalog.md),
@@ -129,17 +129,24 @@ playbook is not here; `name` is the playbook's when the project was made from it
   needs, checked against the film (a path to keep must be one of the project's files, outside dot-folders, renders,
   builds and the folders left; `film.tsx` is always kept; `PLAYBOOK.md` at most 64 KB), with the needs `inferNeeds`
   reads from the film added (each voice provider its code names, but a recording, and no voice's own id; Blender for a
-  `.blend`; an MCP server leaves nothing that names it, so the agent names it). The card's panel
-  (`playbook-draft.tsx`) shows the name, summary, each chapter, needs and files to change; **Save the playbook**
-  (`savePlaybookDraft(id, draft, stay)`) checks it all again in `savePlaybook`, marks the card saved and keeps the
-  conversation. *Save as a playbook* (the export menu, and the chip's menu for a maker's playbook) and the offer after
-  a film of no playbook's first export put *Make this film a playbook.* in the composer for the person to send.
+  `.blend`; an MCP server leaves nothing that names it, so the agent names it), and the media the kept code imports
+  kept too, unless too large to (a film started from it builds with them, and replaces them as its Inputs say). The
+  card (`playbook-draft.tsx`) is the draft's name, as a field, its summary and one line of what it holds (its rules,
+  checks, needs and files kept), with **Save the playbook**, which saves it as drafted under that name, and **Read it
+  first…**, a panel of the name, summary, each chapter folded to its first words and drawn as Markdown, Edit turning
+  one into a field, needs and files, its Save held at its foot. Either saves through `savePlaybookDraft(id, draft,
+  stay)`, which checks it all again in `savePlaybook`, marks the card saved and keeps the conversation. *Save as a
+  playbook* (the export menu, and the chip's menu for a maker's playbook) and the offer after a film of no playbook's
+  first export send *Make this film a playbook.* at once, or put it in the composer while the agent cannot take it.
 - `savePlaybook(dir, { name, summary, markdown, needs, keep, leave }, library, stay)` writes the playbook under a hidden
   name and renames it into place, so a refusal leaves nothing; gives it a new UUID; changes no file of the film's but
   `.oms/playbook.json`, which then names the new playbook, unless `stay` keeps a film of another playbook with it. A
   name is one line of at most 80 characters, a summary at most 300. A kept file whose code imports a project file left
   out is refused (every film would fail to build); the files the person left out, but pictures, clips and sounds, are
-  added to `leave`, so a later form does not bring them back. It is refused while the agent's turn runs.
+  added to `leave`, so a later form does not bring them back. Before the playbook is renamed into place, its files
+  are built once as the film a new project starts from (`buildFilmOnce`, into a temporary folder): one that does not
+  build is refused and nothing is written, naming the media it imports and does not keep, else the bundler's errors.
+  It is refused while the agent's turn runs.
 - `takeForm(dir)` (*Start every film from this one's form*, offered after an export where `formChanges(dir)` finds the
   film's files differ from its playbook's `files/`): the film's kept files become `files/`, but pictures, clips and
   sounds new to the playbook, which are the film's own and stay with it (fonts are form). The person is shown what is
@@ -186,8 +193,9 @@ The tools (`agent/tools.ts`, offered to the built-in agent only for a film of a 
   a fence or a lesson's state is quoted, and no agent reads a lesson until the person promotes it.
 - `checklist { items: [{ item, ok, note? }] }`: the agent checks the film against the playbook's Checklist before an
   export; the export dialog shows each item, ticked where the agent found it met, and never waits on them.
-- `draft_playbook { name, summary, markdown, keep?, leave?, needs? }`: offered to every agent, with or without a
-  playbook; puts the draft on its card (above) and saves nothing. `oms playbook save <folder> --name … --markdown
+- `draft_playbook { name?, summary, markdown, keep?, leave?, needs? }`: offered to every agent, with or without a
+  playbook; puts the draft on its card (above) and saves nothing. Unnamed, the playbook takes the film's title
+  (`film.md`'s first heading), else its folder's name. `oms playbook save <folder> --name … --markdown
   <PLAYBOOK.md>` is its terminal form, with the needs `inferNeeds` reads.
 - These three are `playbookWriters` in `playbooks.ts`, the same for the built-in agent and the others. `oms playbook
   rule <folder> --rule … --because …` is `add_rule` for an agent in a terminal, which asks in its conversation.

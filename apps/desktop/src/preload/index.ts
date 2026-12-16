@@ -30,6 +30,9 @@ const api: StudioApi = {
   workspace: () => ipcRenderer.invoke(CHANNELS.workspace),
   chooseWorkspace: () => ipcRenderer.invoke(CHANNELS.chooseWorkspace),
   currentProject: () => ipcRenderer.invoke(CHANNELS.currentProject),
+  setTitle: (title) => ipcRenderer.invoke(CHANNELS.setTitle, title),
+  answerTitle: (id, answer) => ipcRenderer.invoke(CHANNELS.answerTitle, id, answer),
+  onProject: (listener) => subscribe(EVENTS.project, listener),
   tasks: () => ipcRenderer.invoke(CHANNELS.tasks),
   onTasks: (listener) => subscribe(EVENTS.tasks, listener),
   onViewVisibility: (listener) => subscribe(EVENTS.viewVisibility, listener),
@@ -71,6 +74,10 @@ const api: StudioApi = {
       CHANNELS.importDroppedAssets,
       [...files].map((file) => webUtils.getPathForFile(file)).filter(Boolean),
     ),
+  pasteAssets: (files) => {
+    const paths = [...files].map((file) => webUtils.getPathForFile(file)).filter(Boolean);
+    return paths.length ? ipcRenderer.invoke(CHANNELS.importDroppedAssets, paths) : ipcRenderer.invoke(CHANNELS.pasteImage);
+  },
   references: () => ipcRenderer.invoke(CHANNELS.references),
   addReferences: () => ipcRenderer.invoke(CHANNELS.addReferences),
   addDroppedReferences: (files) =>
@@ -95,7 +102,9 @@ const api: StudioApi = {
   signInAgent: (kind) => ipcRenderer.invoke(CHANNELS.signInAgent, kind),
   undoTurn: (checkpoint) => ipcRenderer.invoke(CHANNELS.undoTurn, checkpoint),
   openProject: () => ipcRenderer.invoke(CHANNELS.openProject),
-  createProject: (brief, agent) => ipcRenderer.invoke(CHANNELS.createProject, brief, agent),
+  createProject: (brief, agent, files) => ipcRenderer.invoke(CHANNELS.createProject, brief, agent, files),
+  chooseFiles: () => ipcRenderer.invoke(CHANNELS.chooseFiles),
+  pathsOf: (files) => [...files].map((file) => webUtils.getPathForFile(file)).filter(Boolean),
   takeBrief: () => ipcRenderer.invoke(CHANNELS.takeBrief),
   openRecent: (path) => ipcRenderer.invoke(CHANNELS.openRecent, path),
   startFilm: () => ipcRenderer.invoke(CHANNELS.startFilm),

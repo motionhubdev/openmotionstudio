@@ -1,6 +1,6 @@
 import ffmpegStatic from 'ffmpeg-static';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ToolContext } from '../tools';
+import { BROWSE_TOOLS, type ToolContext } from '../tools';
 import { HANDOVER_MS, KEEPALIVE_MS, STUDIO_TOOLS, type StudioMcp, answer, mcpContent, startStudioMcp } from '../studio-mcp';
 import { claudeApproval } from '../claude';
 import type { ApprovalAnswer } from '../../../shared/api';
@@ -109,6 +109,20 @@ describe('the person’s MCP servers, relayed (ADR 0032)', () => {
     const said = (await (await rpc(server.url, { id: 2, method: 'tools/call', params: { name: 'render_status', arguments: { job: '1234abcd' } } })).json()) as { result: object };
     expect(said.result).toEqual({ content: [{ type: 'text', text: 'Job 1234abcd: rendering, 3 of 6 frames.' }], isError: false });
     expect(render.status).toHaveBeenCalledWith('1234abcd');
+  });
+
+  it('offers the browser’s tools beside the relayed servers only with a browser, and runs a call through it', async () => {
+    server = await startStudioMcp(tools, '1.0.0', { tools: async () => [search], call: vi.fn() });
+    expect((await listed(server.url)).filter((name) => name.startsWith('browse_'))).toEqual([]);
+    const refused = (await (await rpc(server.url, { id: 2, method: 'tools/call', params: { name: 'browse_open', arguments: { url: 'https://x.com' } } })).json()) as { error?: object };
+    expect(refused.error).toBeDefined();
+    server.close();
+    const run = vi.fn(async () => ({ ok: true, content: 'Opened https://x.com.', text: 'Opened https://x.com.' }));
+    server = await startStudioMcp({ ...tools, browser: { run } }, '1.0.0', { tools: async () => [search], call: vi.fn() });
+    expect(await listed(server.url)).toEqual(expect.arrayContaining(BROWSE_TOOLS));
+    const said = (await (await rpc(server.url, { id: 3, method: 'tools/call', params: { name: 'browse_open', arguments: { url: 'https://x.com' } } })).json()) as { result: object };
+    expect(said.result).toEqual({ content: [{ type: 'text', text: 'Opened https://x.com.' }], isError: false });
+    expect(run).toHaveBeenCalledWith('browse_open', { url: 'https://x.com' });
   });
 
   it('runs a call, passing its progress on as events', async () => {

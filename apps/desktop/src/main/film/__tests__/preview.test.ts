@@ -107,3 +107,39 @@ describe('byteRange', () => {
     expect(byteRange('bytes=-100', 1000)).toBeNull();
   });
 });
+
+it("draws an export's clip from its copy to seek in, and the rest from the build", async () => {
+  const root = await mkdtemp(join(tmpdir(), 'oms-preview-'));
+  try {
+    const build = join(root, '.oms', 'build');
+    await mkdir(join(build, 'seek'), { recursive: true });
+    await writeFile(join(build, 'clip-AB12.mp4'), 'recorded');
+    await writeFile(join(build, 'seek', 'clip-AB12.mp4'), 'seekable');
+    await writeFile(join(build, 'other-CD34.mp4'), 'no copy');
+    const serve = (name: string, seek: boolean) =>
+      filmFile(root, build, join(root, 'studio'), `/build/${name}`, seek ? { seeks: join(build, 'seek') } : {}).then((found) => found?.body.toString());
+    expect(await serve('clip-AB12.mp4', true)).toBe('seekable');
+    expect(await serve('other-CD34.mp4', true)).toBe('no copy');
+    // The preview plays the clip as it was recorded.
+    expect(await serve('clip-AB12.mp4', false)).toBe('recorded');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('reads only the part of a clip a request asks for', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'oms-preview-'));
+  try {
+    const build = join(root, '.oms', 'build');
+    await mkdir(build, { recursive: true });
+    await writeFile(join(build, 'clip-AB12.mp4'), '0123456789');
+    const serve = (range?: string) => filmFile(root, build, join(root, 'studio'), '/build/clip-AB12.mp4', { range });
+    expect(await serve('bytes=2-5')).toEqual({ body: Buffer.from('2345'), type: 'video/mp4', part: { first: 2, last: 5, size: 10 } });
+    expect((await serve('bytes=7-'))?.part).toEqual({ first: 7, last: 9, size: 10 });
+    // A range it cannot answer, and no range, are answered whole.
+    expect(await serve('bytes=20-')).toEqual({ body: Buffer.from('0123456789'), type: 'video/mp4' });
+    expect(await serve()).toEqual({ body: Buffer.from('0123456789'), type: 'video/mp4' });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

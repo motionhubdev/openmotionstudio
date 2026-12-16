@@ -24,6 +24,8 @@ export interface Stage {
   inspect(): Promise<Inspection>;
   /** The project's own files the film fetched as it ran, relative to it (chrome.ts). */
   served: ReadonlySet<string>;
+  /** Whether its GPU process crashed, after which its frames are refused (chrome.ts): an export draws them on another. */
+  crashed?(): boolean;
   close(): void;
 }
 
@@ -31,7 +33,7 @@ export interface Stage {
  * What a review or an export needs of a stage: the film, its frames as PNGs, and closing it: a headless Chrome's
  * (chrome.ts), in the Studio and in oms alike.
  */
-export type PhotoStage = Pick<Stage, 'film' | 'png' | 'inspect'> & { close(): void | Promise<void> };
+export type PhotoStage = Pick<Stage, 'film' | 'png' | 'inspect' | 'crashed'> & { close(): void | Promise<void> };
 
 /** The Studio's stage: Chrome's (ADR 0021), its frames also decoded, a marked box outlined. */
 export function studioStage(stage: ChromeStage): Stage {
@@ -41,6 +43,7 @@ export function studioStage(stage: ChromeStage): Stage {
     frame: async (t, box) => nativeImage.createFromBuffer(await stage.png(t, box)),
     inspect: () => stage.inspect(),
     served: stage.served,
+    crashed: () => stage.crashed?.() ?? false,
     close: () => void stage.close(),
   };
 }

@@ -1,6 +1,6 @@
 # The creator's workflow
 
-> **Status:** Current · **Updated:** 2026-12-08
+> **Status:** Current · **Updated:** 2026-12-16
 
 How a creator explores a film, points at a change, checks the result and returns to earlier source.
 
@@ -32,8 +32,10 @@ length and aspect ratio; it never sends a message or edits the film by itself.
 Before it writes a new film, or takes one in a new direction, the agent writes `film.md` at the project's root: the
 film's intent in a few lines (who it is for, a benchmark and what to take from it, three ways to tell it and the one
 taken, the takeaway, the hook, the signature moment, the look, the tempo when the person gives music, what to avoid).
-The film skill gives the file its meaning, as it gives `shots.md` a remake's; the Studio does not read it. It is the
-person's to read and change, the agent reads it again on every turn, and it travels in a `.oms` with the film. A
+The film skill gives the file its meaning, as it gives `shots.md` a remake's. The Studio reads its first heading as the
+film's title ([Film titles](../prd/film-titles.md)), shown on Home, in the window and in the project's menu and given
+to the export's and film file's names; renaming the film writes that line alone, recorded in History, and a title an
+agent wrote is said on a divider at the end of its turn with Change back. It is the person's to read and change, the agent reads it again on every turn, and it travels in a `.oms` with the film. A
 person's own `film.md` would be read as one.
 
 The Outline lists global layers, scenes, their layers and script lines. Picking one pauses and locates the preview;
@@ -120,8 +122,8 @@ web; its commands run in its own sandbox, and what needs leave beyond it is a ca
 update it, and signs in through Codex itself, in the person's browser. Codex runs on its own sign-in and plan, in its workspace sandbox, and its work shows in the same panel:
 its words, its commands and file changes folded into lines, the turn's changes and its undo. Its turns are
 checkpointed from the files that changed, since it writes them itself. What it asks to do beyond its sandbox, a
-command, files outside the project, the network, is a card in the panel with Allow once, Allow for this session and
-Deny; an edit inside the project needs no card, one into a motion from motionhub is refused, and anything it changes
+command, files outside the project, the network, is a card in the panel with Allow once, all commands (or changes
+outside the project, or that permission) for this session, kept by the Studio, and Deny; an edit inside the project needs no card, one into a motion from motionhub is refused, and anything it changes
 in one anyway is put back after the turn and said. It gets the Studio's own tools, checking the film, a still of it (shown in
 the panel as the built-in agent's are), the motion catalogue and a question card, and none of the person's other
 Codex servers, apps or plugins. Each agent keeps its own conversation: switching starts the new one afresh.

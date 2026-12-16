@@ -47,4 +47,36 @@ describe('the Markdown an agent writes', () => {
   it('joins a paragraph’s lines with a space, and breaks it only where a line ends in two spaces or a backslash', () => {
     expect(blocks('One\ntwo  \nthree\\\nfour')).toEqual([{ kind: 'paragraph', text: 'One two\nthree\nfour' }]);
   });
+
+  it('draws a table under the paragraph it follows: headings, alignments and rows, a pipe in code or escaped kept in its cell', () => {
+    const reply = [
+      'For example:',
+      '| City | Narrative motif | Opening |',
+      '|---|:---:|--:|',
+      '| 北京 | A pigeon | Taking flight at dawn |',
+      '| 重庆 | `a | b` | A \\| B | dropped |',
+      '| 成都 |',
+      '',
+      'This gives the series a shared identity.',
+    ].join('\n');
+    expect(blocks(reply)).toEqual([
+      { kind: 'paragraph', text: 'For example:' },
+      {
+        kind: 'table',
+        align: [undefined, 'center', 'right'],
+        head: ['City', 'Narrative motif', 'Opening'],
+        rows: [
+          ['北京', 'A pigeon', 'Taking flight at dawn'],
+          ['重庆', '`a | b`', 'A | B'],
+          ['成都', '', ''],
+        ],
+      },
+      { kind: 'paragraph', text: 'This gives the series a shared identity.' },
+    ]);
+  });
+
+  it('leaves lines with a pipe as text when no row of dashes with as many cells follows the first', () => {
+    expect(blocks('a | b\nc | d')).toEqual([{ kind: 'paragraph', text: 'a | b c | d' }]);
+    expect(blocks('a | b\n|---|---|---|')).toEqual([{ kind: 'paragraph', text: 'a | b |---|---|---|' }]);
+  });
 });

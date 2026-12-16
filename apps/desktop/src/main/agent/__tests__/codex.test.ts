@@ -220,21 +220,23 @@ describe('what Codex asks leave to do', () => {
     expect(approvalFor('item/fileChange/requestApproval', {}, ['film.tsx', 'parts/a.tsx'], place)).toEqual({ answer: { decision: 'accept' } });
     expect(approvalFor('item/fileChange/requestApproval', {}, ['film.tsx', 'motions/@hub/look/tokens.json'], place)).toEqual({ answer: { decision: 'decline' } });
     const elsewhere = approvalFor('item/fileChange/requestApproval', { reason: 'Shared styles' }, ['../shared/a.css'], place);
-    expect(elsewhere).toMatchObject({ ask: { title: 'Codex asks to change files outside the project', detail: '../shared/a.css', reason: 'Shared styles' } });
+    expect(elsewhere).toMatchObject({ ask: { title: 'Codex asks to change files outside the project', detail: '../shared/a.css', reason: 'Shared styles', scope: 'outside-edits', labels: { session: 'Allow changes outside the project for this session' } } });
     if (!('ask' in elsewhere)) throw new Error('should ask');
+    // For the session is kept by the Studio (ADR 0062): Codex is only ever told yes for this one.
     expect([elsewhere.answer('once'), elsewhere.answer('session'), elsewhere.answer('deny')]).toEqual([
       { decision: 'accept' },
-      { decision: 'acceptForSession' },
+      { decision: 'accept' },
       { decision: 'decline' },
     ]);
   });
 
   it('asks before a command, and grants permissions only as asked', () => {
-    expect(approvalFor('item/commandExecution/requestApproval', { command: 'npm install' }, [], place)).toMatchObject({ ask: { title: 'Codex asks to run a command', detail: 'npm install' } });
+    expect(approvalFor('item/commandExecution/requestApproval', { command: 'npm install' }, [], place)).toMatchObject({ ask: { title: 'Codex asks to run a command', detail: 'npm install', scope: 'commands', labels: { session: 'Allow all commands for this session' } } });
     const network = approvalFor('item/permissions/requestApproval', { permissions: { network: { enabled: true }, fileSystem: null } }, [], place);
     if (!('ask' in network)) throw new Error('should ask');
     expect(network.ask.title).toBe('Codex asks for the network');
-    expect(network.answer('session')).toEqual({ permissions: { network: { enabled: true } }, scope: 'session' });
+    expect(network.ask).toMatchObject({ scope: 'tool:permissions:network', labels: { session: 'Allow this tool for this session' } });
+    expect(network.answer('session')).toEqual({ permissions: { network: { enabled: true } }, scope: 'turn' });
     expect(network.answer('deny')).toEqual({ permissions: {}, scope: 'turn' });
     expect(() => approvalFor('attestation/generate', {}, [], place)).toThrow();
   });
@@ -495,9 +497,9 @@ describe('Codex turns replayed from recorded protocol lines', () => {
       const { events, cards, emit, ask } = panel(['once', 'deny', 'session']);
       const outcome = await codexTurn(server, 'thr_1', codexInput([{ type: 'text', text: 'Add GSAP and the brand styles' }]), { model: 'gpt-6.1-sol' }, emit, new AbortController().signal, ask, place);
       expect(cards).toEqual([
-        { title: 'Codex asks to run a command', detail: 'npm install gsap', reason: 'Install gsap from the npm registry' },
-        { title: 'Codex asks to run a command', detail: 'rm -rf ~/.cache/fonts' },
-        { title: 'Codex asks to change files outside the project', detail: '/shared/brand.css', reason: 'Shared brand styles' },
+        { title: 'Codex asks to run a command', detail: 'npm install gsap', reason: 'Install gsap from the npm registry', scope: 'commands', labels: { session: 'Allow all commands for this session' } },
+        { title: 'Codex asks to run a command', detail: 'rm -rf ~/.cache/fonts', scope: 'commands', labels: { session: 'Allow all commands for this session' } },
+        { title: 'Codex asks to change files outside the project', detail: '/shared/brand.css', reason: 'Shared brand styles', scope: 'outside-edits', labels: { session: 'Allow changes outside the project for this session' } },
       ]);
       expect(events).toEqual([
         { type: 'tool', id: 'call_1', name: 'shell', summary: 'Running npm install gsap', command: 'npm install gsap' },
@@ -518,7 +520,7 @@ describe('Codex turns replayed from recorded protocol lines', () => {
       expect(sent.filter((m) => m.result)).toEqual([
         { id: 0, result: { decision: 'accept' } },
         { id: 1, result: { decision: 'decline' } },
-        { id: 2, result: { decision: 'acceptForSession' } },
+        { id: 2, result: { decision: 'accept' } },
         { id: 3, result: { decision: 'decline' } },
       ]);
     } finally {

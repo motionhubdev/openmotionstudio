@@ -6,10 +6,15 @@
 // stops it and goes in its place.
 
 import { SystemMessage, Translated, usePreferences } from './preferences';
-import { type CSSProperties, type FormEvent, type KeyboardEvent, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { AlertTriangle, ArrowUp, AtSign, Ban, Check, ChevronDown, ShieldQuestion, ChevronLeft, ChevronRight, Clock, Settings2, Copy, FoldVertical, ListRestart, PanelLeftClose, Plus, RotateCcw, Square, X } from 'lucide-react';
+import { type CSSProperties, type FormEvent, type KeyboardEvent, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle, ArrowUp, AtSign, AudioLines, Ban, BookOpen, Check, ChevronDown, ShieldQuestion, ChevronLeft, ChevronRight, Clapperboard, Clock,
+  Download, FilePen, FileText, Globe, Image, ListChecks, MessageCircleQuestion, Search, Settings2, ShieldCheck, Sparkles, SquareTerminal, Copy,
+  FoldVertical, ListRestart, PanelLeftClose, Plus, RotateCcw, Square, Type, Wrench, X, type LucideIcon,
+} from 'lucide-react';
 import {
   type AgentEvent,
+  type ApprovalAnswer,
   type AgentKind,
   type AgentModel,
   type AgentSettings,
@@ -54,20 +59,21 @@ import { type Pickable, ReferencePicker, matchPicks, mentionAt, pickables, usePr
 import { useAgentModels } from './settings';
 import { ServiceMark } from './provider-logo';
 import { ModelList, useServiceModels } from './model-service';
-import { Marker, PlanCard } from './plan';
+import { Marker, PlanCard, TitleCard, TitleMarker } from './plan';
 import { DraftCard } from './playbook-draft';
 
 /** How much of the agent's thinking the progress row holds: its newest characters, the rest let go. */
 const THOUGHT_KEPT = 1200;
 
-function apply(items: Row[], event: AgentEvent, before: FilmInfo | null): Row[] {
+export function apply(items: Row[], event: AgentEvent, before: FilmInfo | null): Row[] {
   // The turn rows stay where they are; the transcript's own items take the event as everywhere else.
   if (event.type === 'end')
     return [
       ...applyEvent(items as ChatItem[], event),
       { kind: 'turn', before, checkpoint: event.checkpoint, files: event.files, outcome: outcomeOf(event.notice), usage: event.usage },
     ];
-  if (event.type === 'tool-result' || event.type === 'approval-done')
+  // An event about a row already drawn changes that row: a call's result, an answer, a draft saved.
+  if (event.type === 'tool-result' || event.type === 'approval-done' || event.type === 'title-answered' || event.type === 'playbook-draft-saved')
     return items.map((item) => (item.kind === 'turn' ? item : applyEvent([item], event)[0]!));
   // A later plan replaces the turn's earlier one where it stands.
   if (event.type === 'plan') return applyEvent(items as ChatItem[], event);
@@ -87,6 +93,29 @@ const markLabel = (mark: Mark) => (mark.end !== undefined ? 'A stretch' : mark.e
 const same = (a: Reference, b: Reference) => JSON.stringify(a) === JSON.stringify(b);
 
 type Tool = Extract<Row, { kind: 'tool' }>;
+
+/**
+ * A tool call's mark, by what the tool does, for the built-in agent's tools and a coding agent's alike (an MCP
+ * tool by its own name, past `mcp__<server>__`): the first kind its name matches.
+ */
+const TOOL_MARKS: [RegExp, LucideIcon][] = [
+  [/ask|question/i, MessageCircleQuestion],
+  [/title/i, Type],
+  [/plan|todo|checklist/i, ListChecks],
+  [/check|verify|review/i, ShieldCheck],
+  [/still|shot|screenshot|frame|look|image/i, Image],
+  [/voice|speak|audio|sound|tts/i, AudioLines],
+  [/browse|web|fetch|url|navigate/i, Globe],
+  [/render|export|film/i, Clapperboard],
+  [/playbook|lesson|rule|reference/i, BookOpen],
+  [/save|download|take|use_/i, Download],
+  [/motion/i, Sparkles],
+  [/search|grep|glob|find|list|ls\b/i, Search],
+  [/write|edit|patch|change|create|apply|multi/i, FilePen],
+  [/read|view|cat|open|get/i, FileText],
+  [/shell|bash|command|exec|run|terminal/i, SquareTerminal],
+];
+const toolMark = (name: string): LucideIcon => TOOL_MARKS.find(([kind]) => kind.test(name.replace(/^mcp__[^_]+(?:_[^_]+)*?__/, '')))?.[1] ?? Wrench;
 
 /** How many stills a run of tool calls shows in its row before the rest fold behind a count. */
 const STILLS_SHOWN = 4;
@@ -149,7 +178,13 @@ function Work({ steps, tools, live, onStill }: { steps: Step[]; tools: Tool[]; l
               <li key={step.id} className={step.result && !step.result.ok ? 'failed' : undefined}>
                 <details>
                   <summary>
-                    {!step.result ? <Busy size={12} /> : step.result.ok ? <Check size={12} className="ok" /> : <X size={12} />}
+                    {(() => {
+                      // Running, the busy mark; failed, a cross; done, what the tool is, in the quiet ink.
+                      if (!step.result) return <Busy size={12} />;
+                      if (!step.result.ok) return <X size={12} />;
+                      const Mark = toolMark(step.name);
+                      return <Mark size={12} className="tool-mark" aria-hidden="true" />;
+                    })()}
                     <span><SystemMessage text={step.summary} /></span>
                   </summary>
                   {step.command && <pre>{step.command}</pre>}
@@ -207,6 +242,30 @@ function ApprovalCard({ item, working, onError }: { item: Extract<ChatItem, { ki
   const labels = approval.labels ?? {};
   const answered = answer ? (labels[answer] ? tr(labels[answer]) : { once: tr("Allowed this once"), session: tr("Allowed for this session"), deny: tr("Denied") }[answer]) : null;
   const pending = !answered && working;
+  const choices = approval.choices ?? (['once', 'session', 'deny'] as const);
+  const label = (choice: ApprovalAnswer) => (labels[choice] ? tr(labels[choice]) : choice === 'once' ? tr("Allow once") : choice === 'session' ? tr("Allow for this session") : tr("Deny"));
+  // Allowing once and for the session are one button, once its face and the session under its arrow; a card whose
+  // answers are worded for it (a Blender scene, a playbook) shows each, the first leading, only the longest wrapping.
+  const split = choices.includes('once') && choices.includes('session') && !labels.once;
+  const longest = choices.map(label).reduce((a, b) => (b.length > a.length ? b : a), '');
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    if (!more) return;
+    const close = (event: PointerEvent) => {
+      if (!(event.target instanceof Element && event.target.closest('.split-button'))) setMore(false);
+    };
+    const escape = (event: globalThis.KeyboardEvent) => event.key === 'Escape' && setMore(false);
+    addEventListener('pointerdown', close);
+    addEventListener('keydown', escape);
+    return () => {
+      removeEventListener('pointerdown', close);
+      removeEventListener('keydown', escape);
+    };
+  }, [more]);
+  const choose = (choice: ApprovalAnswer) => {
+    setMore(false);
+    window.studio.answerApproval(approval.id, choice).catch((e) => onError(reason(e)));
+  };
   const [open, setOpen] = useState(false);
   const [whole, setWhole] = useState(false);
   /** A rule the card wrote into a playbook, taken back from here: whether it was, or was gone already. */
@@ -273,16 +332,36 @@ function ApprovalCard({ item, working, onError }: { item: Extract<ChatItem, { ki
         </>
       ) : (
         <div className="ask-options">
-          {(approval.choices ?? (['once', 'session', 'deny'] as const)).map((choice) => (
-            <button
-              key={choice}
-              type="button"
-              className={`button${choice === 'deny' ? ' primary' : ''}`}
-              onClick={() => window.studio.answerApproval(approval.id, choice).catch((e) => onError(reason(e)))}
-            >
-              {labels[choice] ? tr(labels[choice]) : choice === 'once' ? tr("Allow once") : choice === 'session' ? tr("Allow for this session") : tr("Deny")}
-            </button>
-          ))}
+          {split ? (
+            <>
+              <span className="split-button">
+                <button type="button" className="button primary" onClick={() => choose('once')}>
+                  {label('once')}
+                </button>
+                <button type="button" className="button primary" aria-label={tr("More ways to allow")} aria-haspopup="menu" aria-expanded={more} onClick={() => setMore(!more)}>
+                  <ChevronDown size={14} />
+                </button>
+                {more && (
+                  <span className="menu" role="menu">
+                    <button type="button" role="menuitem" onClick={() => choose('session')}>
+                      {label('session')}
+                    </button>
+                  </span>
+                )}
+              </span>
+              {choices.includes('deny') && (
+                <button type="button" className="button" onClick={() => choose('deny')}>
+                  {label('deny')}
+                </button>
+              )}
+            </>
+          ) : (
+            choices.map((choice, i) => (
+              <button key={choice} type="button" className={`button${i === 0 ? ' primary' : ''}${label(choice) === longest ? ' wraps' : ''}`} onClick={() => choose(choice)}>
+                {label(choice)}
+              </button>
+            ))
+          )}
         </div>
       )}
     </div>
@@ -302,7 +381,7 @@ function Busy({ size = 13 }: { size?: number }) {
   );
 }
 
-function CopyButton({ text }: { text: string }) {
+function CopyButton({ text, tip, bare = false }: { text: string; tip?: string; bare?: boolean }) {
   const { t: tr } = usePreferences();
   const [said, setSaid] = useState<{ ok: boolean; why?: string } | null>(null);
   useEffect(() => {
@@ -314,7 +393,8 @@ function CopyButton({ text }: { text: string }) {
     <button
       type="button"
       className="quiet"
-      data-tip={said && !said.ok ? tr("Not copied: {0}", {0: said.why}) : tr("Copy the agent’s answer")}
+      data-tip={said && !said.ok ? tr("Not copied: {0}", {0: said.why}) : bare && said?.ok ? tr("Copied") : (tip ?? tr("Copy the agent’s answer"))}
+      aria-label={bare ? (tip ?? tr("Copy")) : undefined}
       onClick={() =>
         navigator.clipboard.writeText(text).then(
           () => setSaid({ ok: true }),
@@ -323,9 +403,16 @@ function CopyButton({ text }: { text: string }) {
       }
     >
       {said?.ok ? <Check size={12} /> : <Copy size={12} />}
-      {said ? (said.ok ? tr("Copied") : tr("Not copied")) : tr("Copy")}
+      {!bare && (said ? (said.ok ? tr("Copied") : tr("Not copied")) : tr("Copy"))}
     </button>
   );
+}
+
+/** When a message was sent: its time today, its date and time on another day. */
+function sentAt(at: number): string {
+  const day = new Date(at);
+  const time = day.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return day.toDateString() === new Date().toDateString() ? time : `${day.toLocaleDateString([], { month: 'numeric', day: 'numeric' })} ${time}`;
 }
 
 /** How many of the last turns the conversation draws whole. */
@@ -348,7 +435,7 @@ type MenuDetail = { agent: string } | { service: string } | null;
  * side by side; opening one shows its details: its models as a list, and for a coding agent its effort. Picking a model
  * makes that agent, or that service and the built-in agent, the project's (ADR 0030, ADR 0031).
  */
-function AgentChip({
+export function AgentChip({
   active,
   providers,
   catalogue,
@@ -364,6 +451,7 @@ function AgentChip({
   const { t: tr, system } = usePreferences();
   const [picking, setPicking] = useState(false);
   const [detail, setDetail] = useState<MenuDetail>(null);
+  const menu = useRef<HTMLSpanElement>(null);
   const open = (next: boolean) => {
     setPicking(next);
     setDetail(null);
@@ -443,6 +531,25 @@ function AgentChip({
     return p.model;
   };
 
+  // The menu opens below what it hangs from where it fits there, else above where more room is, and never past the
+  // window: what does not fit scrolls inside it. Placed again as its level changes, before it is drawn, and again
+  // as a list it waits for (an agent's or a service's models) comes.
+  useLayoutEffect(() => {
+    const element = menu.current;
+    const anchor = element?.offsetParent;
+    if (!element || !anchor) return;
+    const gap = 6;
+    const margin = 8;
+    element.style.maxHeight = 'none';
+    const box = anchor.getBoundingClientRect();
+    const below = window.innerHeight - box.bottom - gap - margin;
+    const above = box.top - gap - margin;
+    const up = element.offsetHeight > below && above > below;
+    element.style.top = up ? 'auto' : `calc(100% + ${gap}px)`;
+    element.style.bottom = up ? `calc(100% + ${gap}px)` : 'auto';
+    element.style.maxHeight = `${Math.max(120, up ? above : below)}px`;
+  }, [picking, detail, agents, providers, agentModels, serviceModels]);
+
   /** A service as its way in names it: its billing (the plan's name, or pay as you go), else nothing. */
   const serviceKind = (p: ProviderView) => {
     for (const maker of catalogue) {
@@ -461,7 +568,7 @@ function AgentChip({
     const body = (
       <>
         <ServiceMark mark={e.mark} name={e.name} />
-        <span className="agent-row-text">
+        <span className="agent-row-text" title={`${e.name} · ${e.line}`}>
           <strong>{e.name}</strong>
           <span className={e.warning ? 'entry-warning' : ''}>{e.line}</span>
         </span>
@@ -519,7 +626,7 @@ function AgentChip({
         <ChevronDown size={12} />
       </button>
       {picking && (
-        <span className={`menu agent-menu${detail ? ' details' : ''}`} role="menu">
+        <span ref={menu} className={`menu agent-menu${detail ? ' details' : ''}`} role="menu">
           {!detail ? (
             <>
               {/* The first level: coding agents and model services alike. One that can run opens its details; one that
@@ -533,10 +640,14 @@ function AgentChip({
                   name: h.name,
                   usable: h.state === 'ready',
                   checked: current === h.kind,
+                  // A coding agent runs on a model the person chose by name: until they have, its line asks for one.
                   line:
                     h.state === 'ready'
-                      ? [agentModelName(h.kind, choice?.model ?? '') || tr("Default model"), choice?.effort ? tr(choice.effort) : ''].filter(Boolean).join(' · ')
+                      ? choice?.model
+                        ? [agentModelName(h.kind, choice.model), choice.effort ? tr(choice.effort) : ''].filter(Boolean).join(' · ')
+                        : tr("Choose a model")
                       : tr(ENTRY_STATES[h.state]),
+                  warning: h.state === 'ready' && !choice?.model,
                   onOpen: () => setDetail({ agent: h.kind }),
                   onSetUp: () => onSettings({ agent: h.kind }),
                 });
@@ -589,8 +700,8 @@ function AgentChip({
               {harness && settings ? (
                 <>
                   <ModelList
-                    models={agentModels ? [{ id: '', name: tr("{0}'s default", { 0: harness.name }) }, ...agentModels.map((m) => ({ id: m.id, name: m.name }))] : null}
-                    current={current === harness.kind ? settings.model : null}
+                    models={agentModels?.map((m) => ({ id: m.id, name: m.name })) ?? null}
+                    current={current === harness.kind ? settings.model || null : null}
                     onPick={(model) => {
                       open(false);
                       if (model !== settings.model) onAgentSettings(harness.kind, { ...settings, model });
@@ -599,7 +710,7 @@ function AgentChip({
                   />
                   {agentModelsError && <span className="note"><SystemMessage text={agentModelsError} error /></span>}
                   {(() => {
-                    // The efforts the chosen model takes; for the agent's own default, any its models take.
+                    // The efforts the chosen model takes; before one is chosen, any its models take.
                     const efforts = agentModels?.find((m) => m.id === settings.model)?.efforts ?? [...new Set((agentModels ?? []).flatMap((m) => m.efforts))];
                     return efforts.length > 0 && (
                       // Every effort at once, in a row, from the agent's default up: one click takes it.
@@ -675,6 +786,8 @@ interface Props {
   onReference(ref: Reference): void;
   /** Imports images or fonts into the project and adds them to the next message. */
   onImport(): void;
+  /** Files pasted into the composer (copied from the computer, or a screenshot), to import as onImport does. */
+  onPasteFiles(files: File[]): void;
   /** Adds videos to study to the project's references and to the next message. */
   onAddReference(): void;
   /** Opens the project's assets or the motion library beside the stage. */
@@ -688,6 +801,10 @@ interface Props {
   draft: string;
   /** Hears the composer's words as they change, to give them back when the assistant is drawn again. */
   onDraft(text: string): void;
+  /** The film's title now (film.md's first heading), so a divider that changed it offers Change back while it holds. */
+  title?: string;
+  /** The project folder's name, which a title card shows as the film's name while it has no title. */
+  folder: string;
   onRemoveMark(index: number): void;
   onNoteMark(index: number, note: string): void;
   /** The mark whose row is in hand, or null. */
@@ -724,6 +841,8 @@ export interface AssistantHandle {
   submit(): void;
   /** Puts words of the workspace's own in the composer, in place of what is there, for the person to read and send. */
   prefill(text: string): void;
+  /** Sends words of the workspace's own now if the agent can take them, else puts them in the composer to send later. */
+  ask(text: string): void;
 }
 
 /** The composer grows with its text to about eight lines. */
@@ -763,6 +882,7 @@ export function Assistant({
   onRemoveRef,
   onReference,
   onImport,
+  onPasteFiles,
   onAddReference,
   onOpenPanel,
   focusRequest,
@@ -770,6 +890,8 @@ export function Assistant({
   onBriefTaken,
   draft: kept,
   onDraft,
+  title,
+  folder,
 }: Props) {
   const { t: tr, system } = usePreferences();
   const [items, setItems] = useState<Row[]>([]);
@@ -778,8 +900,21 @@ export function Assistant({
   /** A message waiting for the turn to end; `steer` stopped the turn for it. */
   const [queued, setQueued] = useState<{ text: string; steer: boolean } | null>(null);
   const [undoing, setUndoing] = useState(false);
-  /** Whether the person asked to see the turns before the last few. */
+  /** Whether the person asked to see the turns before the last few, by the button or by scrolling to the top. */
   const [showEarlier, setShowEarlier] = useState(false);
+  /** The log's height from its foot when the earlier turns were asked for, so what was in view stays where it was. */
+  const fromFoot = useRef<number | null>(null);
+  const showEarlierTurns = () => {
+    const el = log.current;
+    if (el) fromFoot.current = el.scrollHeight - el.scrollTop;
+    setShowEarlier(true);
+  };
+  useLayoutEffect(() => {
+    const el = log.current;
+    if (!showEarlier || !el || fromFoot.current === null) return;
+    el.scrollTop = el.scrollHeight - fromFoot.current;
+    fromFoot.current = null;
+  }, [showEarlier]);
   /** The film when the last message went, which the turn's end keeps. */
   const filmAtSend = useRef<FilmInfo | null>(null);
   /** An asset is being dragged over the composer, which says it will take it. */
@@ -921,8 +1056,11 @@ export function Assistant({
       if (event.type === 'marker' && event.marker === 'compacted') setContext(null);
     });
     window.studio.conversation().then(
-      (items) => {
-        if (live && events === 0) setItems(items);
+      ({ items, running }) => {
+        if (!live || events > 0) return;
+        setItems(items);
+        // A turn already running (this panel drawn again while it ran) is taken up here, until its end event.
+        if (running) setWorking(true);
       },
       (e) => {
         if (live) setItems((current) => [...current, { kind: 'notice', text: reason(e), error: true }]);
@@ -951,8 +1089,8 @@ export function Assistant({
     if (brief) setDraft((current) => current || brief);
   }, [brief]);
   useEffect(() => {
-    if (brief && ready && !disabled && !working && version > 0) void sendText(brief, [], []);
-  }, [brief, ready, disabled, working, version]);
+    if (brief && ready && !disabled && !working && version > 0) void sendText(brief, [], refs);
+  }, [brief, ready, disabled, working, version, refs]);
 
   // A message that waited for the turn goes as soon as the turn ends.
   useEffect(() => {
@@ -973,7 +1111,7 @@ export function Assistant({
       if (!steer) {
         try {
           if (await window.studio.steerAgent(text)) {
-            setItems((items) => [...items, { kind: 'user', text, marks: [], steered: true }]);
+            setItems((items) => [...items, { kind: 'user', text, at: Date.now(), marks: [], steered: true }]);
             return;
           }
         } catch (e) {
@@ -1000,7 +1138,7 @@ export function Assistant({
     setWorking(true);
     setSuggestion('');
     recall.current = null;
-    setItems((current) => [...current, { kind: 'user', text, marks: shown, refs: refsSent, version }]);
+    setItems((current) => [...current, { kind: 'user', text, at: Date.now(), marks: shown, refs: refsSent, version }]);
     // The composer is free for the next message while the turn runs; a message that fails comes back to it.
     setDraft((current) => (current.trim() === text ? '' : current));
     const giveBack = () => setDraft((current) => current || text);
@@ -1013,7 +1151,7 @@ export function Assistant({
     } catch (e) {
       giveBack();
       try {
-        setItems(await window.studio.conversation());
+        setItems((await window.studio.conversation()).items);
       } catch {
         /* Keep the visible conversation when the disk is unavailable. */
       }
@@ -1040,16 +1178,18 @@ export function Assistant({
   }
 
   // Workspace actions use the same conversation, progress and error handling as a message from the composer.
+  const prefill = (text: string) => {
+    setDraft(text);
+    requestAnimationFrame(() => {
+      composer.current?.focus();
+      composer.current?.setSelectionRange(text.length, text.length);
+    });
+  };
   useImperativeHandle(ref, () => ({
     send: (text: string) => void sendText(text, [], []),
     submit: () => void send(),
-    prefill: (text: string) => {
-      setDraft(text);
-      requestAnimationFrame(() => {
-        composer.current?.focus();
-        composer.current?.setSelectionRange(text.length, text.length);
-      });
-    },
+    prefill,
+    ask: (text: string) => (working || !ready || disabled ? prefill(text) : void sendText(text, [], [])),
   }));
 
   const offered = suggestion && !draft && !working && !disabled ? suggestion : '';
@@ -1091,27 +1231,42 @@ export function Assistant({
       setSuggestion('');
       return;
     }
-    // ↑ on the first line goes back through what the person sent, ↓ on the last comes forward, and past the newest
-    // gives back what they had been writing.
+    // ↑ on the first line goes to the start of the text, and from there back through what the person sent; ↓ on the
+    // last goes to its end, and from there forward, past the newest to what they had been writing. A message brought
+    // back puts the caret where the next press in that direction goes on.
     const field = event.currentTarget;
     if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.shiftKey && field.selectionStart === field.selectionEnd) {
       const sent = sentMessages(items);
-      if (event.key === 'ArrowUp' && !field.value.slice(0, field.selectionStart).includes('\n')) {
+      const caret = field.selectionStart;
+      const show = (text: string, at: 'start' | 'end') => {
+        setDraft(text);
+        requestAnimationFrame(() => field.setSelectionRange(at === 'start' ? 0 : text.length, at === 'start' ? 0 : text.length));
+      };
+      if (event.key === 'ArrowUp' && !field.value.slice(0, caret).includes('\n')) {
+        if (caret > 0) {
+          event.preventDefault();
+          field.setSelectionRange(0, 0);
+          return;
+        }
         const at = Math.min(recall.current?.at ?? sent.length, sent.length) - 1;
         if (at < 0) return;
         event.preventDefault();
         recall.current = { at, draft: recall.current?.draft ?? draft };
-        setDraft(sent[at]!);
+        show(sent[at]!, 'start');
         return;
       }
-      if (event.key === 'ArrowDown' && recall.current && !field.value.slice(field.selectionEnd).includes('\n')) {
+      if (event.key === 'ArrowDown' && recall.current && !field.value.slice(caret).includes('\n')) {
         event.preventDefault();
+        if (caret < field.value.length) {
+          field.setSelectionRange(field.value.length, field.value.length);
+          return;
+        }
         const at = recall.current.at + 1;
         if (at < sent.length) {
           recall.current = { ...recall.current, at };
-          setDraft(sent[at]!);
+          show(sent[at]!, 'end');
         } else {
-          setDraft(recall.current.draft);
+          show(recall.current.draft, 'end');
           recall.current = null;
         }
         return;
@@ -1124,7 +1279,7 @@ export function Assistant({
     setUndoing(true);
     try {
       const { text } = await window.studio.undoTurn(checkpoint);
-      setItems(await window.studio.conversation());
+      setItems((await window.studio.conversation()).items);
       // The message comes back to the composer, to change and send again.
       setDraft((current) => current || text);
       composer.current?.focus();
@@ -1172,7 +1327,7 @@ export function Assistant({
     try {
       await window.studio.resetConversation();
       // The main process keeps the items and adds the divider; the panel reads them back as they now stand.
-      setItems(await window.studio.conversation());
+      setItems((await window.studio.conversation()).items);
       setContext(null);
     } catch (e) {
       setItems((current) => [...current, { kind: 'notice', text: reason(e), error: true }]);
@@ -1247,6 +1402,8 @@ export function Assistant({
         onScroll={(event) => {
           const el = event.currentTarget;
           setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 64);
+          // Scrolled to the top, the earlier turns come in above, so scrolling goes on into them.
+          if (el.scrollTop < 8 && !showEarlier && earlier > 0) showEarlierTurns();
         }}
       >
         {items.length === 0 && (
@@ -1297,8 +1454,8 @@ export function Assistant({
           </div>
         )}
         {earlier > 0 && (
-          <button type="button" className="quiet earlier-turns" onClick={() => setShowEarlier(true)}>
-            {tr("Show")} {earlier} {tr("earlier")} {earlier === 1 ? 'turn' : 'turns'}
+          <button type="button" className="button earlier-turns" onClick={showEarlierTurns}>
+            {tr(earlier === 1 ? "Show {0} earlier turn" : "Show {0} earlier turns", { 0: earlier })}
           </button>
         )}
         {drawn.map((block, b) => {
@@ -1334,6 +1491,10 @@ export function Assistant({
           const { item, index: i } = block;
           if (item.kind === 'plan') return i < turnFrom ? <PlanCard key={i} plan={item.plan} /> : null;
           if (item.kind === 'marker') return <Marker key={i} item={item} />;
+          if (item.kind === 'title-proposal')
+            return <TitleCard key={i} item={item} current={title} folder={folder} onError={(e) => setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }])} />;
+          if (item.kind === 'title')
+            return <TitleMarker key={i} item={item} current={title} onError={(e) => setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }])} />;
           if (item.kind === 'playbook-draft') return <DraftCard key={i} item={item} />;
           if (item.kind === 'turn') {
             // What this turn changed: the film when its message went against the film when the next one went, or now.
@@ -1388,11 +1549,15 @@ export function Assistant({
                   </div>
                 )}
                 </div>
+                {/* What the turn changed, as one line to open: each change a chip that selects it, under it. */}
                 {changes.length > 0 && (
-                  <>
-                    <span className="eyebrow">{changeLine(changes, tr)}</span>
+                  <details className="turn-changes-box">
+                    <summary>
+                      <ChevronRight size={12} aria-hidden="true" />
+                      {tr("Changed {0}", { 0: changeLine(changes, tr) })}
+                    </summary>
                     <div className="turn-changes">
-                      {changes.slice(0, 12).map((change, n) => (
+                      {changes.slice(0, 30).map((change, n) => (
                         <button
                           key={n}
                           type="button"
@@ -1404,8 +1569,9 @@ export function Assistant({
                           {tr(change.ref.kind)} · {change.ref.label}
                         </button>
                       ))}
+                      {changes.length > 30 && <span className="note">{tr("and {0} more", { 0: changes.length - 30 })}</span>}
                     </div>
-                  </>
+                  </details>
                 )}
               </div>
             );
@@ -1458,7 +1624,7 @@ export function Assistant({
               </div>
             );
           }
-          return (
+          const said = (
             <p key={i} className={`message ${item.kind}`}>
                 {item.kind === 'notice' ? <SystemMessage text={item.text} /> : item.text}
                 {item.kind === 'user' &&
@@ -1491,6 +1657,17 @@ export function Assistant({
                   </span>
                 )}
               </p>
+          );
+          if (item.kind !== 'user') return said;
+          // The person's message, with when it was sent and its copy under it.
+          return (
+            <div key={i} className="user-message">
+              {said}
+              <div className="message-foot">
+                {item.at !== undefined && <time dateTime={new Date(item.at).toISOString()}>{sentAt(item.at)}</time>}
+                <CopyButton text={item.text} tip={tr("Copy the message")} bare />
+              </div>
+            </div>
           );
         })}
         {working && (
@@ -1545,7 +1722,7 @@ export function Assistant({
                 type="button"
                 className="reference-locate"
                 onClick={() => ref.time !== undefined && onSeek(ref.time)}
-                title={ref.detail ?? ref.path}
+                title={ref.detail ?? ref.path ?? ref.label}
               >
                 <span className="eyebrow">
                   {ref === selectionRef ? tr("Selected · ") : ''}
@@ -1580,11 +1757,11 @@ export function Assistant({
               <button type="button" className="mark-locate" title={tr("Go to {0}", {0: when(mark)})} onClick={() => onSeek(mark.t)}>
                 <span className="number">{i + 1}</span>
                 <span className="mark-what">
-                  <strong>{mark.element ? markLabel(mark) : tr(markLabel(mark))}</strong>
-                  <small className="mono">
-                    {when(mark)}
+                  <small className="mono">{when(mark)}</small>
+                  <strong>
+                    {mark.element ? markLabel(mark) : tr(markLabel(mark))}
                     {mark.changes?.length ? ` · ${tr("{0} changes", {0: mark.changes.length})}` : ''}
-                  </small>
+                  </strong>
                 </span>
               </button>
               <input
@@ -1606,7 +1783,7 @@ export function Assistant({
               />
               <button
                 type="button"
-                className="quiet"
+                className="quiet mark-remove"
                 disabled={working}
                 aria-label={tr("Remove mark {0}", {0: i + 1})}
                 onClick={() => onRemoveMark(i)}
@@ -1719,6 +1896,13 @@ export function Assistant({
           }}
           onBlur={() => setMention(null)}
           onKeyDown={onKey}
+          onPaste={(event) => {
+            // Words paste as words; files alone (copied from the computer, or a screenshot) go to the next message.
+            const files = [...event.clipboardData.files];
+            if (!files.length || event.clipboardData.getData('text/plain') || working) return;
+            event.preventDefault();
+            onPasteFiles(files);
+          }}
         />
         {offered && (
           <span className="composer-take" aria-hidden="true">

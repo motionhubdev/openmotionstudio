@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { hostname } from 'node:os';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -126,12 +126,12 @@ describe("a later film's agent", () => {
     expect(await filmPlaybook(episode, library)).toEqual({ origin: expect.objectContaining({ name: 'Weekly' }) });
   });
 
-  it('lists the earlier films of a playbook, the newest first, each with what its film.md settled', async () => {
+  it('lists the earlier films of a playbook, the newest first, each by its title or folder and with what its film.md settled', async () => {
     const old = join(root, 'Weekly 0');
     await mkdir(old);
     await writeFile(join(old, 'film.md'), '# Week zero\n\n- Calm, blue.\n');
     const films = await earlierFilms([listed(old, 'weekly', 1), listed(episode, 'weekly', 3), listed(join(root, 'Other'), 'other', 5)], 'weekly', join(root, 'Weekly 2'));
-    expect(films.map((f) => [f.n, f.name])).toEqual([[1, 'Weekly 1'], [2, 'Weekly 0']]);
+    expect(films.map((f) => [f.n, f.name])).toEqual([[1, 'Weekly 1'], [2, 'Week zero']]);
     expect(films[0]!.settled).toBe("this episode's brief");
     expect(films[1]!.settled).toBe('Week zero / Calm, blue.');
     // The film asking is not among its own earlier films.
@@ -693,10 +693,29 @@ describe('a film becomes a playbook', () => {
     expect(view.files.map((file) => file.path)).toEqual(['film.tsx', 'media/logo.svg', 'parts/intro.tsx']);
     expect(view.tooLarge).toEqual(['media/clip.mp4']);
     expect(view.from).toBeUndefined();
+    // Unnamed, the playbook takes the film's title, else its folder's name.
+    const { name: _, ...unnamed } = draft;
+    expect((await draftFor(episode, unnamed)).draft.name).toBe(basename(episode));
+    const brief = await readFile(join(episode, 'film.md'), 'utf8');
+    await writeFile(join(episode, 'film.md'), `# Builders of the week\n\n${brief}`);
+    expect((await draftFor(episode, { ...draft, name: ' ' })).draft.name).toBe('Builders of the week');
+    await writeFile(join(episode, 'film.md'), brief);
     await expect(draftFor(episode, { ...draft, markdown: ' ' })).rejects.toThrow('markdown is');
     await expect(draftFor(episode, { ...draft, markdown: 'x'.repeat(65 * 1024) })).rejects.toThrow('at most 64 KB');
     await expect(draftFor(episode, { ...draft, name: 'a\nb'.repeat(50) })).rejects.toThrow('at most 80');
     await expect(draftFor(episode, { ...draft, keep: ['voice/l1.mp3'] })).rejects.toThrow('not a file the playbook can keep');
+  });
+
+  it('keeps the media the kept code imports, and saves nothing a film started from it could not build', async () => {
+    await mkdir(join(episode, 'media', 'stills'), { recursive: true });
+    await writeFile(join(episode, 'media', 'stills', 'city.png'), JPEG);
+    await writeFile(join(episode, 'film.tsx'), "import city from './media/stills/city.png';\nexport default () => city;\n");
+    const draft = { name: 'City', markdown: '# City\n\n## Brief\n\nA city a week.\n', keep: [] };
+    expect((await draftFor(episode, draft)).draft.keep).toEqual(['film.tsx', 'media/stills/city.png']);
+    // Left out by the person, the picture the film imports is not there for the next film, which would not build.
+    await expect(savePlaybook(episode, { ...draft, keep: ['film.tsx'] }, library)).rejects.toThrow('would not build, so it was not saved: it imports media/stills/city.png, which the playbook does not keep: tick it among the files it keeps.');
+    expect(existsSync(join(library, 'city'))).toBe(false);
+    expect((await savePlaybook(episode, { ...draft, keep: ['film.tsx', 'media/stills/city.png'] }, library)).playbook.folder).toBe('city');
   });
 
   it('saves only the files kept, refuses one outside the project, and changes no file of the film', async () => {

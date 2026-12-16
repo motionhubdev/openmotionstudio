@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-15
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-16
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -141,8 +141,8 @@ One main BrowserWindow hosts Home and switches between retained project WebConte
 to its own BaseWindow with Open in editor window or Ctrl/Cmd+Shift+N, preserving the same renderer and pending turn.
 Closing a dedicated window or returning Home detaches the view; the project session continues. Closing the main
 window hides it to the tray. Another app launch restores it, then quits saying so on its stderr (which a `pnpm dev` terminal
-shows: the Studio running may be an older build). Home lists project tasks and real progress, with Open
-here and Open in editor window. The first close of the main window explains this once (`backgroundNoticeSeen`). Each task change also rebuilds the
+shows: the Studio running may be an older build). Home shows each open project's task on its card (Continue
+creating puts open projects first), with real progress; a card's menu opens it in an editor window. The first close of the main window explains this once (`backgroundNoticeSeen`). Each task change also rebuilds the
 tray (`showTasksInTray`): its tooltip, a menu item per project waiting on the person, and the badge count where the
 system has one (`app.setBadgeCount`; the tray's title on a Mac). A surface stops everything it plays (the film, a playbook's example, a sample, a sound) when it is detached, covered, hidden, minimised or left for another Studio window (`view:visibility` false, then `silence()` in `preview.tsx`), and when Settings or another view takes its page; switching to another application leaves it playing. Task events and approvals remain live.
 
@@ -173,6 +173,9 @@ A project made from Home's prompt is created with the person's brief: the main p
 `MAX_BRIEF` characters), names the folder from its first line (`filmName`: no character a folder cannot hold, at
 most 40 characters, no Windows device name) and keeps it on the new editor until that editor's renderer takes it,
 once (`takeBrief`). The brief is never written to disk by the Studio; it reaches the project as the first message.
+The files that go with it (paths the person picked in the main process's dialog, `chooseFiles`, or dropped, at most
+`BRIEF_FILES`) are checked as assets before the project is made (`checkAssetFiles`), so a file it cannot take leaves no
+empty project, then copied into its `media/`; the editor takes them with the brief and sends them as its references.
 
 The project library is `projects.json` in userData: `[{path, lastOpened}]`, most recently opened first, every
 project ever opened until the person removes it. It is the only list of paths the renderer may name itself
@@ -321,7 +324,16 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   `VideoFrame` and checked by its own time: a clip's first picture once its frame differs from the one it opened on,
   later ones once it lies just before the seek's time, and a frame that never looks right after 250 ms (the clip's own
   first frame, or a long frame of a recording holding a still screen). A clip's moves
-  run one after another. Driven, oms draws frames, unphotographed, while the page says a clip is on its way to its frame
+  run one after another, on one decoder for the clip however many `<Video>`s show it: each copies the decoder's picture
+  into its own canvas, and those at the same time share one seek and one decode. A wall of tiles repeating a few clips
+  decoded some thirty at every frame of an export's seven Chromes, which crashed the GPU's video decoder on an Intel
+  Arc; a stage whose GPU process crashed refuses its frames since, which could come back as the last one drawn, and an
+  export draws that segment again from its start in a new stage (the review the frame it was on), up to three times
+  before it gives up. A
+  seek decodes from the key frame before it, which a clip as recorded has every few seconds, so an export's stages
+  decode each video clip from a copy with a key frame every 12 frames, made once into `.oms/build/seek/` before the
+  export draws ([ADR 0063](../adr/0063-an-export-seeks-in-copies-of-its-clips.md)).
+  Driven, oms draws frames, unphotographed, while the page says a clip is on its way to its frame
   (`__oms.moving()`); a film without a clip draws none extra. While the preview plays, a clip plays beside the film's clock and is
   put back on it past 0.15 s of drift. A clip plays muted, from `startAt` seconds of its sequence, its source from
   `trimBefore` at `playbackRate`, and holds its last frame once it has ended, or with `loop` starts again from `trimBefore`. `apps/cli/scripts/test-installed.mjs`
@@ -366,7 +378,26 @@ An MP4 with sound is made for a place (`shared/export-presets.ts`): **As mixed**
 **Web and social video** (-14 LUFS), **Speech and podcasts** (-16) and **Broadcast** (EBU R128, -23) make its integrated
 loudness that, its true peak under -1 dBTP. ffmpeg's `loudnorm` measures the mix first, then applies one gain to the
 whole film where the peak allows (`mix.ts`, `loudnessFinish`); the picture is the same in each. The dialog keeps the
-preset last chosen; `oms render --preset web` is the same.
+preset last chosen, folded under the sound's line (most keep it as mixed); `oms render --preset web` is the same.
+
+Every export is checked first (`review.ts`), the dialog's check shown as it runs, but it waits on no check: Choose where
+to save is offered at once, and only a check of this build that found an error holds it back. An export started while
+the person's check runs stops that check and checks the film itself (`exportTo`) while the save dialog is open, writing
+nothing until it passes; one of a build their check already passed is not checked again.
+
+Once the file is chosen, the export is told to the window step by step (`onExportProgress`, `ExportProgress` in
+`shared/api.ts`): the check while it still runs, the clips' copies, opening the Chromes, drawing the frames (drawn of
+all, a second, how many Chromes, the time left reckoned by the rate so far), joining the segments and the sound, each
+with what it took, the segments drawn again after a GPU crash, and at its end the file or why it failed. The window
+shows it in a dialog over everything (`ExportProgressDialog`), which only cancels while it runs; the same is logged in
+`main.log` (`film.exported`, `film.export-failed`) for a person who asks why an export was slow.
+
+The agent exports too, when the person asks it to: `export_film` (one of the Studio's tools, for the built-in agent and
+every outside one) runs the same export as the dialog (`exportTo` in `workspace.ts`: the review first, its progress to
+the editor's bar and its progress dialog), without the save dialog: into the project folder under the title's file name, never over a file there
+(the next free name). One call waits about 50 s (`AGENT_EXPORT_WAIT_MS`, under an agent's tool limit) and says how far it
+is; the agent calls again until it says where the MP4 is. The export lives within the agent's turn, which stops it at
+its end, as a render job does, and is refused while the person's own export runs.
 
 A film made one after another starts from a **playbook** ([playbook files](playbook-files.md), ADR 0047, 0048, 0050 and 0053): built in,
 or one of **My playbooks** in `~/.oms/playbooks/` (a copy of a built-in one, one downloaded from openmotion.studio's
@@ -463,8 +494,9 @@ conversation and the tools, tool calls are executed in `main`, their results app
   [ADR 0037](../adr/0037-the-built-in-agent-runs-commands-in-a-sandbox-and-asks-beyond-it.md)) runs a command in the
   project in the OS sandbox (Seatbelt on macOS, bubblewrap on Linux): writing only the project and its own temp
   folder, no network, the person's secrets and userData hidden, a declared environment with no key; `beyond` network or
-  everything asks first on the approval card (only the network, by program, can be allowed for the session; outside
-  the sandbox, once at a time), and with no sandbox (Windows, Linux without bubblewrap) every command asks. Its output streams as
+  everything asks first on the approval card, which can allow every command for the session, as every agent's does
+  ([ADR 0062](../adr/0062-every-agent-asks-leave-the-same-way.md)), and with no sandbox (Windows, Linux without
+  bubblewrap) every command asks. Its output streams as
   progress and reaches the model capped; what it changed joins the turn's History entry.
 - **Permissions**: the agent reads anything in the project and writes anything but `.oms/`, `motions/@*/`,
   `node_modules/` and `.git/`, without asking; nothing else it has reaches outside the project but the person's MCP
@@ -591,6 +623,7 @@ src/main/agent/
                      it), its version against the plugin's, Claude Code's sign-in, and the folders an agent's own
                      settings trust
   studio-mcp.ts      the MCP server one session reaches: check, still, search_motions, use_motion, ask_person, suggest_next,
+                     export_film,
                      over streamable HTTP on 127.0.0.1 at a random port behind a secret path, refusing any request
                      with an Origin, gone when the session ends; and at /<id> beside it each of the person's MCP
                      servers, relayed from main/mcp.ts as the person chose for each tool, answered as an event
@@ -788,7 +821,9 @@ Each step is a vertical slice that runs end to end before the next begins.
       its sandbox (ADR 0038), is pinned by tests against the flags and a stand-in for the tool's calls; *not yet* driven
       on a signed-in Claude Code.
       *How each runs* is the person's, in `settings.json` (`agents`, beside the providers) and shown in Models and the
-      assistant's agent menu, an empty value leaving the choice to the agent: Claude Code's model (an alias or a full
+      assistant's agent menu. A model is chosen by name: neither lists an agent's own default as a choice, and an agent
+      with none chosen asks for one on its menu line; until it is chosen (and for effort, which keeps a Default) an
+      empty value leaves the choice to the agent. Claude Code's model (an alias or a full
       name), effort, fallback model and cap per turn, start flags (`--model`, `--effort`, `--fallback-model`,
       `--max-budget-usd`), so saving them ends its process and the next message resumes the session on them; a turn
       stopped at its cap says so. Codex's model (from its `model/list`, asked once a run) and effort go on every

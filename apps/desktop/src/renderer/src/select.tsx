@@ -1,6 +1,6 @@
 // The app's one select: a combobox that is a pick list, or an input with suggestions when `editable`, its options in a
-// popup portalled to the body so no scrolling panel clips it. It keeps the ARIA combobox pattern and the keys of a
-// native select, and its keys never reach the film's shortcuts.
+// popup portalled to the body (or the modal dialog it is in) so no scrolling panel clips it. It keeps the ARIA combobox
+// pattern and the keys of a native select, and its keys never reach the film's shortcuts.
 
 import { Check, ChevronDown } from 'lucide-react';
 import { createPortal } from 'react-dom';
@@ -190,7 +190,8 @@ export function Select({ value, options, onValueChange, disabled, editable, plac
               <div className="select-empty">{t('No matching options')}</div>
             )}
           </div>,
-          document.body,
+          // In a modal dialog, which the browser draws above everything in the body, the popup goes into the dialog.
+          control.current?.closest('dialog') ?? document.body,
         )}
     </span>
   );

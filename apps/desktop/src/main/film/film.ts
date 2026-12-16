@@ -88,12 +88,13 @@ export async function skillWithProject(skill: string, dir: string, playbook: str
 }
 
 /**
- * What an agent replies to the person in: the language they use the Studio in, whatever language the project's files
- * (the playbook, AGENTS.md) are in, which otherwise lead it. The film's own words stay in the film's language.
+ * What an agent replies to the person in: the language of their latest message, and the language they use the Studio
+ * in when a message says nothing to tell it by; never the language of the project's files (the playbook, AGENTS.md),
+ * which otherwise lead it. The film's own words stay in the film's language.
  */
 export function replyLanguage(tag: 'en' | 'zh-CN'): string {
   const name = tag === 'zh-CN' ? 'Simplified Chinese (简体中文)' : 'English';
-  return `\n\n# Language\n\nThe person uses the Studio in ${name}. Write every reply, question, plan and suggestion to them in ${name}, even where the project's files are in another language. The film's own words (its captions, narration and on-screen text) stay in the language the film is in.\n`;
+  return `\n\n# Language\n\nWrite every reply, question, plan and suggestion to the person in the language of their latest message, even where the project's files or the film are in another language; a message that switches language switches your replies. Where their message has no words to tell it by (only a picture, a file, a pointer or a command), write in ${name}, the language they use the Studio in. The film's own words (its captions, narration and on-screen text) stay in the language the film is in.\n`;
 }
 
 /** The playbook a film was made from, as its agent's session is given it when it starts (ADR 0053). */
@@ -175,6 +176,16 @@ export function playbookNotice(name: string, version: number, chapters: { headin
     (filesChanged ? `\n\nIts files changed too: read_playbook shows them.` : '') +
     `\n</playbook-changes>`
   );
+}
+
+/**
+ * What the person did about the film's title since their last message (`news`: their answers to title cards, the titles
+ * they set), and the title as it now is (film.md's first heading, docs/prd/film-titles.md), carried with their next
+ * message so no agent proposes against, or writes over, a title it has not read.
+ */
+export function titleNotice(title: string | undefined, news: string[]): string {
+  const now = title === undefined ? "The film has no title yet: film.md has no first `# ` heading." : `The film's title, film.md's first heading: "${title}".`;
+  return `<film-title>\n${[now, ...news].join('\n')}\n</film-title>`;
 }
 
 /** The film's brief, which the agent writes at the project's root before a new film (creator-workflow.md). */

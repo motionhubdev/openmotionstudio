@@ -23,6 +23,7 @@ import { moment, question, summary } from './loop';
 import { NO_TOKENS, type Spent, addSpent, claudeResult, messageTokens } from '../usage';
 import { PERMISSION_PATH } from './studio-mcp';
 import { STATE_DIR } from '../project';
+import { COMMANDS, COMMANDS_LABEL, OUTSIDE_EDITS, OUTSIDE_EDITS_LABEL, TOOL_LABEL, forSession, toolScope } from '../approvals';
 
 /** How long one Studio tool call may take, for Claude Code (MCP_TOOL_TIMEOUT). */
 const TOOL_MS = 30 * 60_000;
@@ -559,9 +560,9 @@ const CLAUDE_EDITS: Record<string, string> = { Edit: 'file_path', Write: 'file_p
  * What the Studio answers when Claude Code asks leave for a tool call (ADR 0038): at once, or by asking the person on a
  * card and answering by what they choose. An edit is let through in the project's writable files and refused without a
  * card in a protected part of it; one outside the project is asked. A command reaches the Studio only when it would
- * run outside Claude Code's sandbox (or on Windows, which has none), so it is asked once or denied, never allowed for
- * the session. The Studio's own tools and the relayed ones are let through: the Studio asks about a relayed call
- * itself as it runs (ADR 0032).
+ * run outside Claude Code's sandbox (or on Windows, which has none). Each card offers its scope for the session, which
+ * the Studio's asker keeps (ADR 0062). The Studio's own tools and the relayed ones are let through: the Studio asks
+ * about a relayed call itself as it runs (ADR 0032).
  */
 export function claudeApproval(
   asked: ClaudeAsked,
@@ -580,7 +581,7 @@ export function claudeApproval(
     const where = path ? place(path) : 'outside';
     if (where === 'project') return { answer: allow };
     if (where === 'protected') return { answer: deny(`${path} is kept by the Studio (.oms/ but .oms/scratch/, .git/, node_modules/ or a motion from motionhub) or reached through a symbolic link, and may not be changed.`) };
-    return { ask: { title: 'Claude Code asks to change a file outside the project', detail: path || JSON.stringify(input).slice(0, 600), choices: ['once', 'deny'] }, answer: once };
+    return { ask: { title: 'Claude Code asks to change a file outside the project', detail: path || JSON.stringify(input).slice(0, 600), ...forSession(OUTSIDE_EDITS, OUTSIDE_EDITS_LABEL) }, answer: once };
   }
   if (name === 'Bash') {
     const command = typeof input.command === 'string' ? input.command : '';
@@ -590,10 +591,10 @@ export function claudeApproval(
         title: input.dangerouslyDisableSandbox === true ? 'Claude Code asks to run a command outside its sandbox' : 'Claude Code asks to run a command',
         detail: `${command || 'a command'}${description}`,
         reason: 'Outside the sandbox it could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.',
-        choices: ['once', 'deny'],
+        ...forSession(COMMANDS, COMMANDS_LABEL),
       },
       answer: once,
     };
   }
-  return { ask: { title: `Claude Code asks to use ${name || 'a tool'}`, detail: JSON.stringify(input, null, 1).slice(0, 600), choices: ['once', 'deny'] }, answer: once };
+  return { ask: { title: `Claude Code asks to use ${name || 'a tool'}`, detail: JSON.stringify(input, null, 1).slice(0, 600), ...forSession(toolScope(name || 'a tool'), TOOL_LABEL) }, answer: once };
 }

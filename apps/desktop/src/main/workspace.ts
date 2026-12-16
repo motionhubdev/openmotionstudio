@@ -1,10 +1,10 @@
 // A project-owned session: its editor view, agent, previews and tasks survive moving between native windows.
 
 import { studioLanguage, studioTranslator } from './providers';
-import { BrowserWindow, Notification, app, dialog, nativeImage, powerSaveBlocker, shell, type BaseWindow, type IpcMainInvokeEvent, type OpenDialogOptions, type WebContents } from 'electron';
+import { BrowserWindow, Notification, app, clipboard, dialog, nativeImage, powerSaveBlocker, shell, type BaseWindow, type IpcMainInvokeEvent, type OpenDialogOptions, type WebContents } from 'electron';
 import { copyFile, cp, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, sep } from 'node:path';
+import { basename, dirname, join, sep } from 'node:path';
 import { log, logFailure } from './log';
 import {
   CHANNELS,
@@ -18,10 +18,13 @@ import {
   type ApprovalAnswer,
   type BuildResult,
   type ChatItem,
+  type ExportProgress,
   type HarnessView,
   type Project,
+  projectTitle,
   type ProjectTask,
   type PlaybookEntry,
+  type TitleAnswer,
   type PlaybookNeed,
   type TurnUsage,
   type VoicedFilm,
@@ -39,12 +42,14 @@ import { HANDOVER_MS, type StudioMcp, startStudioMcp } from './agent/studio-mcp'
 import type { CallToolResult } from '@modelcontextprotocol/client';
 import { BLENDER, CODE_TOOL, blenderBinding } from './blender';
 import { type McpTool, type McpUser, mcpOutcome, mcpServers, modelTools, remember, saveLink, useMcpTool } from './mcp';
-import { BROWSE_TOOLS, Browser, type BrowseTurn } from './browser';
+import { Browser, type BrowseTurn } from './browser';
+import { freeName } from './browser-take';
 import { RENDER_TOOLS, RenderJobs, STATUS_WAIT_MS, renderApproval, takeBlenderExample } from './blender-render';
 import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
 import { AgentProblem, type AgentSession, type Found, type OutsideSession, type TurnOutcome, claudeSignedIn, findAgent, recovered, withHandoff } from './agent/harness';
 import { ClaudeAdapter, claudeApproval } from './agent/claude';
+import { keeping } from './approvals';
 import { AcpAdapter, agentFiles, listAcpModels } from './agent/acp';
 import type { AgentManifest } from '../../../../plugins/sdk/plugin';
 import { BuiltInAdapter, NATIVE_SESSION } from './agent/builtin';
@@ -52,7 +57,7 @@ import { contextWindow } from './models/catalogue';
 import { markedMessage, readMarks, sentMarks } from './agent/marks';
 import { type MessageParam, caller, failure } from './agent/model';
 import { seesPicture, serviceModels, testProvider } from './agent/test-connection';
-import { PLAYBOOK_TOOLS, TOOLS, type ToolContext, placeIn } from './agent/tools';
+import { BROWSE_TOOLS, PLAYBOOK_TOOLS, TOOLS, type ToolContext, placeIn } from './agent/tools';
 import { findSandbox } from './agent/shell';
 import type { BuildContext } from 'esbuild';
 import { coverJpeg, exportFrames, keepCover, renderStages, sceneStills, type Stage } from './film/capture';
@@ -67,7 +72,7 @@ import { type VoiceSetup, cloneId, cloneVoice, forgetClone, speak, voicesOf } fr
 import { checkCloneInput, cloneHeld, importSample, readSamples, recordSample, removeSample, removeSamples, sampleAudio, sampleFile, sampleForClone } from './my-voice';
 import { agentPlugin, agentPlugins, mcpPlugin, pluginMark, transcribers, voicePlugin, voicePlugins } from './plugins/registry';
 import { pluginInstalls } from './plugins/installs';
-import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
+import { ASSET_EXTENSIONS, importAssets, importPastedImage, projectAssets, renameAsset, trashAsset } from './assets';
 import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { confirmReminder } from './film/reminders';
@@ -76,12 +81,12 @@ import { catalogListing, downloadPlaybook, knownCatalog, playbookCatalog } from 
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
 import { currentVerification, isLive3d, verifyFilm } from './film/verify';
-import { FILM, type PlaybookForAgent, buildDir, buildFilmOnce, filmSkill, handoff, playbookNotice, playbookSection, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
+import { FILM, FILM_MD, type PlaybookForAgent, buildDir, buildFilmOnce, filmSkill, handoff, playbookNotice, playbookSection, titleNotice, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
 import { seriesInventory } from './film/series';
 import { INPUTS, chapterOf, chaptersSince } from './playbook-md';
 import { type ExportedSpeech, exportedSpeech, writeRemotionProject } from './film/remotion-export';
 import { motionDetail, motionReel, projectMotions, searchMotions, useMotion, removeMotion } from './motions';
-import { COVER, STATE_DIR, inLibrary, projectAt, projectLibrary, rememberProject } from './project';
+import { COVER, STATE_DIR, checkTitle, fileNameOf, inLibrary, projectAt, projectLibrary, proposedTitles, readTitle, rememberProject, titleIn, titled, withTitle } from './project';
 import { describeReferences, readReferences } from './agent/references';
 import { filmSpans } from '../shared/spans';
 import { type FileNote, ProjectHistory, changesBetween, inProject, noteFiles, putBack, recordAround } from './history';
@@ -113,6 +118,9 @@ export type WorkspaceHost = Pick<BrowserWindow, 'webContents' | 'isDestroyed' | 
   editor?(): BaseWindow | null;
 };
 const projectOwners = new Map<string, WorkspaceHost>();
+
+/** How long one export_film call waits on the agent's export before saying how far it is: under an agent's tool limit. */
+const AGENT_EXPORT_WAIT_MS = 50_000;
 
 type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown;
 
@@ -163,7 +171,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   let needsInput = false;
   const taskChannels = new Set<string>([
     CHANNELS.sendMessage, CHANNELS.exportFilm, CHANNELS.exportRemotion, CHANNELS.voiceFilm, CHANNELS.fillLines,
-    CHANNELS.importAssets, CHANNELS.importDroppedAssets, CHANNELS.addReferences, CHANNELS.addDroppedReferences, CHANNELS.useMotion, CHANNELS.undoTurn, CHANNELS.restoreCheckpoint,
+    CHANNELS.importAssets, CHANNELS.importDroppedAssets, CHANNELS.pasteImage, CHANNELS.addReferences, CHANNELS.addDroppedReferences, CHANNELS.useMotion, CHANNELS.undoTurn, CHANNELS.restoreCheckpoint,
   ]);
   const handle = (channel: string, listener: Handler) => handlers.set(channel, (event, ...args) => {
     const tracked = taskChannels.has(channel) && !working && !exporting && tasks.size === 0 && open;
@@ -209,7 +217,196 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     }
     return result;
   });
-  handle(CHANNELS.currentProject, () => open?.project ?? null);
+  handle(CHANNELS.currentProject, async () => {
+    // film.md may have been changed in another editor since: read again, unless an agent's turn is running, whose end
+    // reads it and says what changed (finishTurn).
+    if (open && !talking) await retitle(open, await readTitle(open.project.path).catch(() => open?.project.title));
+    return open?.project ?? null;
+  });
+  handle(CHANNELS.setTitle, async (_event, value: unknown) => {
+    const state = requireOpen();
+    const title = checkTitle(value);
+    if (title === state.project.title) return state.project;
+    await writeTitle(state, title);
+    state.titleNews.push(title === undefined ? 'The person removed the title themselves.' : `The person set the title to "${title}" themselves.`);
+    return state.project;
+  });
+  handle(CHANNELS.answerTitle, async (_event, id: unknown, answer: unknown) => {
+    const state = requireOpen();
+    const agent = await agentOf(state);
+    const card = agent.items.find((item) => item.kind === 'title-proposal' && item.id === id);
+    if (card?.kind !== 'title-proposal') throw new Error('That title card is no longer in the conversation.');
+    if (card.answer) throw new Error('That title card was answered already.');
+    let answered: TitleAnswer;
+    if (answer === 'keep') {
+      answered = 'kept';
+      state.titleNews.push(`The person kept ${state.project.title === undefined ? 'the film untitled' : `the title "${state.project.title}"`}, not ${card.titles.map((t) => `"${t}"`).join(', ')}: do not propose again unless the film changes direction or they ask.`);
+    } else {
+      const used = typeof answer === 'object' && answer !== null ? checkTitle((answer as { use?: unknown }).use) : undefined;
+      if (used === undefined) throw new Error('Choose a title to use.');
+      const was = state.project.title;
+      await writeTitle(state, used);
+      answered = { used, ...(was !== undefined ? { was } : {}) };
+      state.titleNews.push(card.titles.includes(used) ? `The person used the title "${used}" you proposed.` : `The person used the title "${used}", their own edit of what you proposed.`);
+    }
+    const event: AgentEvent = { type: 'title-answered', id: card.id, answer: answered };
+    agent.items = applyEvent(agent.items, event);
+    // A running turn saves the conversation when it ends; with none, it is saved now.
+    if (!talking) await saveAgent(state.project.path, agent);
+    if (open === state) send(EVENTS.agent, event);
+  });
+
+  /**
+   * Makes `title` the film's, film.md's first heading, as the person's change: recorded in History, so it can be taken
+   * back as any other (ProjectHistory refuses a link); then shown everywhere the Studio shows the film.
+   */
+  async function writeTitle(state: NonNullable<typeof open>, title: string | undefined): Promise<void> {
+    const dir = state.project.path;
+    const text = await readFile(join(dir, FILM_MD), 'utf8').catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return '';
+      throw error;
+    });
+    if (titleIn(text) !== title) await new ProjectHistory(dir, `${FILM_MD}: # ${title ?? ''}`.trim()).write(FILM_MD, withTitle(text, title));
+    await retitle(state, await readTitle(dir));
+  }
+
+  /**
+   * An agent's titles for the film on a card in the conversation (`propose_title`), through the turn running (`emit`);
+   * an open card it put before is replaced. Returns at once: the person's answer goes with their next message.
+   */
+  async function proposeTitle(state: NonNullable<typeof open>, raw: unknown, why: string, emit: ((event: AgentEvent) => void) | undefined): Promise<string> {
+    if (!emit) throw new Error('No turn is running to show the person a card.');
+    const titles = proposedTitles(raw, state.project.title);
+    for (const item of (await agentOf(state)).items)
+      if (item.kind === 'title-proposal' && !item.answer) emit({ type: 'title-answered', id: item.id, answer: 'replaced' });
+    emit({ type: 'title-proposal', id: randomUUID(), titles, ...(why.trim() ? { why: why.trim().slice(0, 200) } : {}) });
+    return `The person has ${titles.length === 1 ? 'the title' : 'the titles'} ${titles.map((t) => `"${t}"`).join(', ')} on a card; what they choose comes with their next message. Go on with the turn, and do not write the title into film.md yourself.`;
+  }
+
+  /**
+   * Exports the open film as an MP4 with `preset`'s sound, the one export running: the film reviewed first, then
+   * written where `where` says once it is (null: nowhere, and nothing is written), its progress sent as it draws.
+   */
+  async function exportTo(
+    state: NonNullable<typeof open>,
+    preset: ReturnType<typeof exportPreset>,
+    controller: AbortController,
+    where: () => Promise<string | null>,
+  ): Promise<{ file: string; gpu: boolean; renderer: string } | null> {
+    const build = state.build;
+    if (!state.project.film || !build?.ok) throw new Error('The film does not build: fix its errors before exporting.');
+    exporting = controller;
+    exportShare = 0;
+    // Held while the export runs, so the computer does not sleep under it and the system does not throttle or suspend
+    // a Studio whose window is hidden (App Nap on macOS): an export is meant to end with the person away.
+    const awake = powerSaveBlocker.start('prevent-app-suspension');
+    const started = Date.now();
+    // What the export dialog shows (shared/api.ts ExportProgress), from the moment the file is chosen.
+    let chosen = 0;
+    let latest: ExportProgress = { done: 0, step: 'check', took: {}, seconds: 0, redrawn: 0 };
+    const tell = (progress: Omit<ExportProgress, 'seconds'>) => {
+      latest = { ...progress, seconds: chosen ? Math.round((Date.now() - chosen) / 100) / 10 : 0 };
+      exportShare = latest.done;
+      send(EVENTS.exportProgress, latest);
+    };
+    let checkTook: number | undefined;
+    try {
+      // The check runs while the person chooses where to save, unless their last check already passed this build.
+      const checked =
+        state.reviewedClean === build.version
+          ? Promise.resolve()
+          : reviewBuild(build, openStage, controller.signal, { bundle: join(buildDir(state.project.path), `film-${build.version}.js`), dir: state.project.path }).then((review) => {
+              checkTook = Math.round((Date.now() - started) / 100) / 10;
+              const errors = review.issues.filter((issue) => issue.severity === 'error');
+              if (errors.length) throw new Error(`Before exporting: ${errors.map((issue) => issue.text).join('\n')}`);
+            });
+      // Settled here too, so a check that fails while the save dialog is open is not left unhandled; awaited below.
+      checked.catch(() => {});
+      let file: string | null;
+      try {
+        file = await where();
+      } catch (error) {
+        controller.abort();
+        await checked.catch(() => {});
+        throw error;
+      }
+      if (!file) {
+        controller.abort();
+        await checked.catch(() => {});
+        return null;
+      }
+      chosen = Date.now();
+      // A check still running is the export's first step; one that already passed is a step it took.
+      if (state.reviewedClean !== build.version && checkTook === undefined) tell({ done: 0, step: 'check', took: {}, redrawn: 0 });
+      await checked;
+      controller.signal.throwIfAborted();
+      if (open !== state || state.build?.version !== build.version)
+        throw new Error('The film changed before export. Review the latest preview and export again.');
+      const before = checkTook === undefined ? {} : { check: checkTook };
+      // Several stages at once, each a window drawing every n-th frame, as `oms render` draws with several browsers.
+      await exportFrames(state.project.path, build.version, file, (_, report) => tell({ ...report, took: { ...before, ...report.took } }), controller.signal, openStage, ffmpegPath(), { stages: renderStages(), loudness: preset.loudness, title: state.project.title });
+      exported = state.exportedFilm = file;
+      // Every stage drew on the one path found for this Chrome (ADR 0022), said with the export.
+      const path = await drawPath(await studioChrome(join(app.getAppPath(), 'resources')));
+      // What each step took, for a person who asks why an export was slow (Settings → Diagnostics).
+      log('film.exported', { projectPath: state.project.path, gpu: path.gpu, renderer: path.renderer, seconds: latest.seconds, took: latest.took, frames: latest.frames, redrawn: latest.redrawn });
+      count({ event: 'export_finished', seconds: (Date.now() - started) / 1000 });
+      tell({ ...latest, ended: { file, gpu: path.gpu, renderer: path.renderer } });
+      return { file, gpu: path.gpu, renderer: path.renderer };
+    } catch (error) {
+      count({ event: controller.signal.aborted ? 'export_cancelled' : 'export_failed' });
+      // A cancelled export closes its dialog; a failed one says why in it, with what it had done.
+      if (chosen && !controller.signal.aborted) {
+        log('film.export-failed', { projectPath: state.project.path, step: latest.step, seconds: latest.seconds, took: latest.took, frames: latest.frames, redrawn: latest.redrawn });
+        tell({ ...latest, ended: { error: error instanceof Error ? error.message : String(error) } });
+      }
+      throw error;
+    } finally {
+      powerSaveBlocker.stop(awake);
+      if (exporting === controller) exporting = null;
+      send(EVENTS.exportProgress, null);
+    }
+  }
+
+  /**
+   * export_film: starts the agent's export of the open film into its folder, under its title's file name and never over
+   * a file there, or waits on the one it started, for about a minute; says what it wrote, or how far it is.
+   */
+  async function exportForAgent(state: NonNullable<typeof open>, raw: unknown): Promise<string> {
+    if (!state.agentExport) {
+      if (!talking) throw new Error('No turn is running to export in.');
+      if (exporting) throw new Error('An export is running already: the person started one. Wait for it, and do not export again.');
+      const preset = exportPreset(raw === undefined || raw === null || raw === '' ? 'original' : String(raw));
+      const controller = new AbortController();
+      const dir = state.project.path;
+      state.agentExport = {
+        controller,
+        done: exportTo(state, preset, controller, async () => join(dir, `${await freeName(dir, fileNameOf(state.project))}.mp4`)).catch((error: unknown) =>
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      };
+    }
+    const running = state.agentExport;
+    let timer: NodeJS.Timeout | undefined;
+    const result = await Promise.race([running.done, new Promise<'running'>((done) => (timer = setTimeout(() => done('running'), AGENT_EXPORT_WAIT_MS)))]);
+    clearTimeout(timer);
+    if (result === 'running') return `Exporting: ${Math.round(exportShare * 100)}% of the frames drawn. Call export_film again to keep waiting; the export stops if your turn ends first.`;
+    if (state.agentExport === running) delete state.agentExport;
+    if (result instanceof Error) throw result;
+    if (!result) throw new Error('The export wrote nothing.');
+    return `Exported the film to ${basename(result.file)} in the project folder (${result.file}), drawn on the ${result.gpu ? 'GPU' : 'CPU'}. Tell the person where it is.`;
+  }
+
+  /** Makes `title` the open project's, as the Studio shows it: its window, its view and Home's tasks. */
+  async function retitle(state: NonNullable<typeof open>, title: string | undefined): Promise<void> {
+    if (state.project.title === title) return;
+    const { title: _, ...rest } = state.project;
+    state.project = title ? { ...rest, title } : rest;
+    if (open !== state) return;
+    host.setTitle(`${projectTitle(state.project)} — OpenMotionStudio`);
+    send(EVENTS.project, state.project);
+    changed();
+  }
   let claimed: string | null = null;
   let opening = false;
   const releaseProject = () => {
@@ -270,20 +467,27 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     ask?: (asked: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>;
     /** The running outside turn's panel, while one runs: a relayed MCP call shows its progress there. */
     emit?: (event: AgentEvent) => void;
-    /** The MCP tools the person allowed for this session (`server/tool`), asked no more until the agent changes. */
-    mcpAllowed: Set<string>;
-    /** The commands the person allowed beyond the sandbox for this session (`network:ffmpeg`), by agent/shell.ts's key. */
-    shellAllowed: Set<string>;
+    /** How the running outside turn drives the browser, while one runs: its card, its stop and the sites allowed. */
+    browse?: BrowseTurn;
+    /**
+     * What the person allowed for this session, by the scope of its card (Approval.scope, ADR 0062): asked no more
+     * until the project closes or its agent changes or is reset.
+     */
+    allowed: Set<string>;
     /** The links the person's MCP servers answered with while the project is open, which save_media may fetch. */
     mcpLinks: Set<string>;
     /** The project's Blender render jobs (blender-render.ts, ADR 0042): one at a time, within the turn that starts it. */
     renders: RenderJobs;
+    /** What the person did about the film's title since their last message (film.ts titleNotice), told with the next. */
+    titleNews: string[];
     /** The project's browser (browser.ts), made the first time it is shown or driven, and its edits with it. */
     browser?: Browser;
-    /** The sites the person let the agent browse for the session. */
-    browseAllowed: Set<string>;
     /** The MP4 the film was last exported to while the project is open, for a handoff (film.ts). */
     exportedFilm?: string;
+    /** The build version the person's last check found with no error: an export of it need not check it again. */
+    reviewedClean?: number;
+    /** The export the agent started with export_film: within its turn, which stops it at its end. */
+    agentExport?: { controller: AbortController; done: Promise<{ file: string; gpu: boolean } | Error | null> };
     /**
      * The film's playbook as the agent's session was given it when it started (film.ts playbookSection), kept for the
      * session so no agent restarts when the playbook changes, and the playbook as the agent last read it, which each
@@ -312,6 +516,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   /** The file the last export wrote: the one path the renderer may ask to be shown, without naming it. */
   let exported: string | null = null;
   let working: AbortController | null = null;
+  /** The person's check of the film while it runs (`working` too): an export started meanwhile stops it, checking itself. */
+  let reviewing: AbortController | null = null;
+  /** The agent's turn (a message's, or Compress's) while one runs: `working` too, which other tasks also set. */
+  let talking: AbortController | null = null;
 
   const sessionFile = (dir: string): string => join(dir, STATE_DIR, NATIVE_SESSION);
 
@@ -556,7 +764,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           if (event.notice) task.activity = event.notice.text;
         }
       }
-      if (channel === EVENTS.exportProgress) { task.progress = value as number; task.activity = 'Rendering video'; }
+      if (channel === EVENTS.exportProgress && value !== null) { task.progress = (value as ExportProgress).done; task.activity = 'Rendering video'; }
       if (channel === EVENTS.voiceProgress) {
         const progress = value as { done: number; of: number };
         task.progress = progress.of ? progress.done / progress.of : 0;
@@ -608,9 +816,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       await closeOpen(false);
       if (host.isDestroyed()) throw new Error('The window was closed.');
       await rememberProject(libraryFile(), project);
-      const state: NonNullable<typeof open> = { project, watcher: null, build: null, inputs: [], messages: null, mcpAllowed: new Set(), shellAllowed: new Set(), browseAllowed: new Set(), mcpLinks: new Set(), renders: new RenderJobs(project.path, { ffmpeg: ffmpegPath }) };
+      project = await titled(project);
+      const state: NonNullable<typeof open> = { project, watcher: null, build: null, inputs: [], messages: null, allowed: new Set(), mcpLinks: new Set(), renders: new RenderJobs(project.path, { ffmpeg: ffmpegPath }), titleNews: [] };
       open = state;
-      host.setTitle(`${project.name} — OpenMotionStudio`);
+      host.setTitle(`${projectTitle(project)} — OpenMotionStudio`);
       if (project.film) {
         const watcher = await watchFilm(project.path, (result, inputs) => {
           if (open !== state) return;
@@ -876,7 +1085,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
 
   /** What a project's outside agent brings to a call to one of the person's MCP servers, as the session stands now. */
   function mcpUser(state: NonNullable<typeof open>, dir: string, agent: string): McpUser {
-    return { dir, agent, allowed: state.mcpAllowed, links: state.mcpLinks, ask: state.ask, emit: state.emit };
+    return { dir, agent, links: state.mcpLinks, ask: state.ask, emit: state.emit };
   }
 
   /** What an agent is waiting for the person to answer, by approval id. */
@@ -942,8 +1151,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     return { entries: listed, ...(error ? { error } : {}) };
   }
 
-  function asker(emit: (event: AgentEvent) => void, signal: AbortSignal) {
-    return (asked: Omit<Approval, 'id'>) =>
+  /** How a turn puts a card to the person, through what they allowed for the session (ADR 0062). */
+  function asker(emit: (event: AgentEvent) => void, signal: AbortSignal, allowed: Set<string>) {
+    return keeping(allowed, (asked: Omit<Approval, 'id'>) =>
       new Promise<ApprovalAnswer>((done) => {
         const id = randomUUID();
         const answer = (choice: ApprovalAnswer) => {
@@ -958,7 +1168,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         signal.addEventListener('abort', deny);
         emit({ type: 'approval', approval: { id, ...asked } });
         if (signal.aborted) deny();
-      });
+      }),
+    );
   }
 
   /** Adds a turn's account to the project's usage log. */
@@ -1009,8 +1220,14 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       emit(event: AgentEvent): void;
     },
   ): Promise<{ ok: boolean }> {
-    // A render job lives no longer than its turn: settled before what the turn wrote is recorded (ADR 0042).
+    // A render job lives no longer than its turn: settled before what the turn wrote is recorded (ADR 0042); so does
+    // the export the agent started.
     await state.renders.end();
+    if (state.agentExport) {
+      state.agentExport.controller.abort();
+      await state.agentExport.done;
+      delete state.agentExport;
+    }
     // The playbook's changes this turn's message carried are told once the turn ran; a failed one tells them again.
     if (state.playbook?.telling) {
       if (turn.outcome.ok) state.playbook.told = state.playbook.telling;
@@ -1057,6 +1274,17 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
     }
     if (checkpoint) state.lastTurn = { checkpoint, start: turn.start, ...(turn.native !== undefined ? { native: turn.native } : {}) };
+    // A title the agent wrote in film.md is said in the conversation, where the person can change it back.
+    try {
+      const was = state.project.title;
+      const title = await readTitle(dir);
+      if (title !== was) {
+        turn.emit({ type: 'title', ...(title !== undefined ? { title } : {}), ...(was !== undefined ? { was } : {}) });
+        await retitle(state, title);
+      }
+    } catch (error) {
+      logFailure('agent.turn-finish', error, { phase: 'title', projectPath: dir, agent: turn.agent });
+    }
 
     try {
       // Logged before the turn ends, so the panel reads it with the turn.
@@ -1348,7 +1576,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           done: held.done,
         };
       },
-      approve: renderApproval(code.choice, state.mcpAllowed, ask),
+      approve: renderApproval(code.choice, ask),
       emit,
       wait,
     });
@@ -1401,7 +1629,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     let noted: { before: FileNote; published: FileNote } | undefined;
     const name = agentPlugin(agent.kind)?.name ?? agent.kind;
     // What the agent asks leave to do is a card in the panel; its answer comes back through answerApproval.
-    const ask = asker(emit, signal);
+    const ask = asker(emit, signal, state.allowed);
     try {
       // The person's MCP servers turned on, relayed beside the Studio's own server (ADR 0032).
       const relayedTools = await mcpServers().tools();
@@ -1415,10 +1643,24 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           saveMedia: async (input) => saveLink({ dir, links: state.mcpLinks, ask: state.ask, emit: state.emit }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() }),
           // A repository's first clone asked through the turn running when it comes (ADR 0060).
           getRepository: async (repo, ref) => getRepository({ dir, ask: state.ask, emit: state.emit, token: () => providers().githubToken() }, repo, ref, { t: await studioTranslator() }),
+          // The project's browser, in its window only, driven through the turn running when a call comes (ADR 0051).
+          ...(host.editor
+            ? {
+                browser: {
+                  run: async (tool, input) => {
+                    if (state.browse) return browserOf(state).run(state.browse, tool, input);
+                    const said = 'No turn is running, so the browser cannot be driven.';
+                    return { ok: false, content: said, text: said };
+                  },
+                },
+              }
+            : {}),
           render: state.renders,
           // Asked through the turn running when it comes; with none running, a card's change is not made.
           ...playbookWriters(dir, () => state.ask, studioTranslator),
           draftPlaybook: (draft) => showDraft(dir, draft, state.emit),
+          proposeTitle: (titles, why) => proposeTitle(state, titles, why, state.emit),
+          exportFilm: (preset) => exportForAgent(state, preset),
         },
         app.getVersion(),
         // A relayed call asks the person through the turn running when it comes; with none running, it is not let run.
@@ -1471,6 +1713,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       noted = { before, published: (state.published = await noteFiles(dir, true)) };
       state.ask = ask;
       state.emit = emit;
+      // What the browser writes (a take, a picture) is among the turn's changes, noted against `before` at its end.
+      state.browse = { dir, ask, signal, allowed: state.allowed, record: (run) => run() };
       try {
         if (message) {
           outcome = await session.turn(message.content, emit, signal, ask);
@@ -1487,6 +1731,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         delete state.published;
         delete state.ask;
         delete state.emit;
+        delete state.browse;
       }
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);
@@ -1609,6 +1854,16 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     });
 
 
+    handle(CHANNELS.pasteImage, async () => {
+      const state = requireOpen();
+      if (working || exporting) throw new Error('Finish the current task before importing files.');
+      // The system clipboard as the main process reads it: a picture is offered as a PNG on every platform.
+      const item = (await clipboard.read()).find((entry) => entry.types.includes('image/png'));
+      if (!item) throw new Error('The clipboard holds no picture to paste.');
+      const picture = await item.getType('image/png');
+      return importPastedImage(state.project.path, Buffer.from(await (picture as Blob).arrayBuffer()));
+    });
+
     handle(CHANNELS.startFilm, async () => {
       const { project } = requireOpen();
       await startFilm(project.path);
@@ -1619,13 +1874,15 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const state = requireOpen();
       if (working || exporting) throw new Error('Wait for the current task to finish before checking.');
       const controller = new AbortController();
-      working = controller;
+      working = reviewing = controller;
       try {
         const result = await reviewBuild(state.build, openStage, controller.signal, { bundle: join(buildDir(state.project.path), `film-${state.build?.version ?? 0}.js`), dir: state.project.path, ffmpeg: ffmpegPath() });
         if (open !== state || state.build?.version !== result.version) throw new Error('The film changed during the check. Check it again.');
+        if (!result.issues.some((issue) => issue.severity === 'error')) state.reviewedClean = result.version;
         return result;
       } finally {
         if (working === controller) working = null;
+        if (reviewing === controller) reviewing = null;
       }
     });
 
@@ -2310,13 +2567,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         delete state.session;
         delete state.studioMcp;
         delete state.playbook;
-        state.mcpAllowed.clear();
-        state.shellAllowed.clear();
+        state.allowed.clear();
         await saveAgent(state.project.path, state.agent);
       }
       return agents(false);
     });
-    handle(CHANNELS.conversation, async () => (open ? (await agentOf(open)).items : []));
+    handle(CHANNELS.conversation, async () => ({ items: open ? (await agentOf(open)).items : [], running: talking !== null }));
     handle(CHANNELS.resetConversation, async () => {
       const state = requireOpen();
       if (working || exporting) throw new Error('Finish the current task before resetting the agent.');
@@ -2334,8 +2590,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       state.session?.close();
       delete state.session;
       delete state.playbook;
-      state.mcpAllowed.clear();
-      state.shellAllowed.clear();
+      state.allowed.clear();
       await saveAgent(state.project.path, state.agent);
     });
     handle(CHANNELS.stopAgent, () => working?.abort());
@@ -2346,7 +2601,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (!state.project.film) throw new Error('Start a film in this folder first.');
       if (working || exporting) throw new Error('Wait for the current task to finish.');
       const controller = new AbortController();
-      working = controller;
+      working = talking = controller;
       try {
         const agent = await agentOf(state);
         const history = new ProjectHistory(state.project.path, 'Compress');
@@ -2377,6 +2632,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         });
       } finally {
         if (working === controller) working = null;
+        if (talking === controller) talking = null;
       }
     });
     handle(CHANNELS.projectUsage, async () => totals(await readUsage(requireOpen().project.path)));
@@ -2387,7 +2643,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const agent = await agentOf(state);
       if (!working || !state.session?.caps.steer || !state.session.steer([{ type: 'text', text: text.trim() }])) return false;
       // Taken into the turn that runs: the turn's plan, its work and its Undo stay the turn's.
-      agent.items = [...agent.items, { kind: 'user', text: text.trim(), marks: [], steered: true }];
+      agent.items = [...agent.items, { kind: 'user', text: text.trim(), at: Date.now(), marks: [], steered: true }];
       return true;
     });
     handle(CHANNELS.sendMessage, async (_event, text: unknown, rawMarks: unknown, rawRefs: unknown, version: unknown) => {
@@ -2404,7 +2660,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (!state.project.film) throw new Error('Start a film in this folder first.');
       if (working || exporting) throw new Error('Wait for the current task to finish.');
       const controller = new AbortController();
-      working = controller;
+      working = talking = controller;
       try {
         const agent = await agentOf(state);
         const provider = agent.kind === 'built-in' ? await providers().active() : null;
@@ -2416,12 +2672,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           agent.items = applyEvent(agent.items, event);
           if (open === state) send(EVENTS.agent, event);
         };
-        const ask = asker(show, controller.signal);
+        const ask = asker(show, controller.signal, state.allowed);
         // Commands in the OS sandbox, and what goes beyond it asked first (ADR 0037).
         tools.shell = {
           sandbox: () => findSandbox(),
           ask,
-          approved: state.shellAllowed,
           signal: controller.signal,
           emit: show,
           record: (run) => recordAround(dir, history, run),
@@ -2434,18 +2689,20 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (provider && beginRenders(state, listed, ask, show, controller.signal, STATUS_WAIT_MS)) tools.render = state.renders;
         // The project's browser, made only when the agent first drives it (ADR 0051).
         if (host.editor) {
-          const turn: BrowseTurn = { dir, ask, signal: controller.signal, allowed: state.browseAllowed, record: (run) => recordAround(dir, history, run) };
+          const turn: BrowseTurn = { dir, ask, signal: controller.signal, allowed: state.allowed, record: (run) => recordAround(dir, history, run) };
           tools.browser = { run: (name, input) => browserOf(state).run(turn, name, input) };
         }
         Object.assign(tools, playbookWriters(dir, () => ask, studioTranslator));
         tools.draftPlaybook = (draft) => showDraft(dir, draft, show);
+        tools.proposeTitle = (titles, why) => proposeTitle(state, titles, why, show);
+        tools.exportFilm = (preset) => exportForAgent(state, preset);
         // Any file the film uses comes in through save_media: a link no server gave only once the person says yes.
         tools.saveMedia = async (input) => saveLink({ dir, links: state.mcpLinks, ask, emit: show }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() });
         // A GitHub repository cloned for the agent to read, its first clone asked (ADR 0060).
         tools.getRepository = async (repo, ref) =>
           getRepository({ dir, ask, emit: show, signal: controller.signal, token: () => providers().githubToken() }, repo, ref, { t: await studioTranslator() });
         if (relayed?.offered.length) {
-          const user: McpUser = { dir, allowed: state.mcpAllowed, links: state.mcpLinks, ask, emit: show };
+          const user: McpUser = { dir, links: state.mcpLinks, ask, emit: show };
           tools.relay = (name, input) => {
             const tool = relayed.named.get(name);
             if (!tool) return undefined;
@@ -2483,7 +2740,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // What changed in the playbook since the agent's session read it: its chapters whole, so a rule holds now.
         const changed = await playbookTurnChanges(state);
         if (changed) content.push({ type: 'text', text: changed });
-        const said: ChatItem = { kind: 'user', text: text.trim(), marks: sentMarks(marks, content), ...(refs.length ? { refs, version: sentVersion } : {}) };
+        // What the person did about the film's title since their last message, with the title as it now is, for every
+        // agent: nothing when they did nothing, since the agent reads the title in film.md.
+        const news = state.titleNews.splice(0);
+        if (news.length) content.push({ type: 'text', text: titleNotice(state.project.title, news) });
+        const said: ChatItem = { kind: 'user', text: text.trim(), at: Date.now(), marks: sentMarks(marks, content), ...(refs.length ? { refs, version: sentVersion } : {}) };
         if (!provider) return await outsideTurn(state, agent, history, { content, said }, controller.signal);
         const messages = await conversation(state);
         const native = messages.length;
@@ -2532,52 +2793,26 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // A turn that failed before its end was recorded leaves no render job running either.
         await state.renders.end();
         if (working === controller) working = null;
+        if (talking === controller) talking = null;
       }
     });
 
     handle(CHANNELS.exportFilm, async (event, presetId: unknown) => {
       const state = requireOpen();
       const preset = exportPreset(typeof presetId === 'string' ? presetId : 'original');
-      if (exporting || working) throw new Error('Wait for the current task to finish before exporting.');
-      const build = state.build;
-      if (!state.project.film || !build?.ok) throw new Error('The film does not build: fix its errors before exporting.');
-      const controller = new AbortController();
-      exporting = controller;
-      exportShare = 0;
-      // Held while the export runs, so the computer does not sleep under it and the system does not throttle or suspend
-      // a Studio whose window is hidden (App Nap on macOS): an export is meant to end with the person away.
-      const awake = powerSaveBlocker.start('prevent-app-suspension');
-      const started = Date.now();
-      try {
-        const review = await reviewBuild(build, openStage, controller.signal, { bundle: join(buildDir(state.project.path), `film-${build.version}.js`), dir: state.project.path });
-        const errors = review.issues.filter((issue) => issue.severity === 'error');
-        if (errors.length) throw new Error(`Before exporting: ${errors.map((issue) => issue.text).join('\n')}`);
+      // The person's own check gives way: the export checks the film itself while they choose where to save it.
+      if (exporting || (working && working !== reviewing)) throw new Error('Wait for the current task to finish before exporting.');
+      reviewing?.abort();
+      return exportTo(state, preset, new AbortController(), async () => {
         const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
         const options = {
           title: (await studioTranslator())('Export the film'),
-          defaultPath: join(state.project.path, `${state.project.name}.mp4`),
+          defaultPath: join(state.project.path, `${fileNameOf(state.project)}.mp4`),
           filters: [{ name: 'MP4 video', extensions: ['mp4'] }],
         };
         const result = await askWhereToSave(window, options);
-        if (result.canceled || !result.filePath) return null;
-        controller.signal.throwIfAborted();
-        if (open !== state || state.build?.version !== build.version)
-          throw new Error('The film changed before export. Review the latest preview and export again.');
-        // Several stages at once, each a window drawing every n-th frame, as `oms render` draws with several browsers.
-        await exportFrames(state.project.path, build.version, result.filePath, (done) => send(EVENTS.exportProgress, (exportShare = done)), controller.signal, openStage, ffmpegPath(), { stages: renderStages(), loudness: preset.loudness });
-        exported = state.exportedFilm = result.filePath;
-        // Every stage drew on the one path found for this Chrome (ADR 0022), said with the export.
-        const path = await drawPath(await studioChrome(join(app.getAppPath(), 'resources')));
-        log('film.exported', { projectPath: state.project.path, gpu: path.gpu, renderer: path.renderer });
-        count({ event: 'export_finished', seconds: (Date.now() - started) / 1000 });
-        return { file: result.filePath, gpu: path.gpu, renderer: path.renderer };
-      } catch (error) {
-        count({ event: controller.signal.aborted ? 'export_cancelled' : 'export_failed' });
-        throw error;
-      } finally {
-        powerSaveBlocker.stop(awake);
-        if (exporting === controller) exporting = null;
-      }
+        return result.canceled || !result.filePath ? null : result.filePath;
+      });
     });
 
     handle(CHANNELS.cancelExport, () => exporting?.abort());
@@ -2590,7 +2825,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
       const options = {
         title: tr('Save the film file'),
-        defaultPath: join(state.project.path, `${state.project.name}.oms`),
+        defaultPath: join(state.project.path, `${fileNameOf(state.project)}.oms`),
         filters: [{ name: tr('Film file'), extensions: ['oms'] }],
       };
       // A film of one of My playbooks may carry it (ADR 0056); the person's House rules and lessons only when they tick them.
@@ -2698,7 +2933,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     busy: () => tasks.size > 0 || !!working || !!exporting,
     /** The open project's build, and the share of a running export drawn (null while none runs): for a dev build's control. */
     state: () => ({ build: open?.build ? { ok: open.build.ok, version: open.build.version, errors: open.build.errors } : null, exporting: exporting ? exportShare : null }),
-    task: (): Omit<ProjectTask, 'separate'> | null => task ? { ...task, background: host.isDestroyed() || !host.isVisible() } : null,
+    // A task is shown with its project as it is now: its title may have changed since the task began.
+    task: (): Omit<ProjectTask, 'separate'> | null => task ? { ...task, ...(open?.project.path === task.project.path ? { project: open.project } : {}), background: host.isDestroyed() || !host.isVisible() } : null,
     async dispose() {
       await closeOpen(false);
       // A stopped turn still records its conversation, checkpoint and usage before the app exits.

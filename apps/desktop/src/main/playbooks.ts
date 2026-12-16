@@ -11,14 +11,14 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { cp, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { homedir, hostname } from 'node:os';
+import { homedir, hostname, tmpdir } from 'node:os';
 import { basename, dirname, join, normalize, posix, relative, resolve, sep } from 'node:path';
-import { FILM, FILM_MD } from './film/film';
+import { FILM, FILM_MD, buildFilmOnce } from './film/film';
 import { NOTE_MAX_BYTES } from './history';
 import { CHECKLIST, HOUSE_RULES, LESSONS, PLAYBOOK_MD, chapterOf, editRule, PLAYBOOK_MD_BYTES, addLesson, houseRules, parsePlaybookMd, withLessonsOf, withoutRules, addRule, changedChapters, checkChapterName, lineChanges, ruleBullet, chapterBody, chapterTextProblem, decideLesson, removeRule, playbookMdIn, playbookMdPage, makerUpdated, withoutLessons, writeChapter, writePlaybookMd } from './playbook-md';
 import { mediaImports, missingMedia } from './film/series';
 import { CARRIED_PLAYBOOK, type PackedKind, packedFiles, tarOf, unpackedFiles } from './oms-file';
-import { COVER, STATE_DIR, createInWorkspace, originFile, projectAt, projectPlaybook, requireEmpty } from './project';
+import { COVER, STATE_DIR, createInWorkspace, originFile, projectAt, projectPlaybook, readTitle, requireEmpty } from './project';
 import type { ToolContext } from './agent/tools';
 import type { MessageValues } from '../shared/i18n';
 import type { Approval, ApprovalAnswer, FormChanges, LessonDecision, LibraryProject, Project, ProjectOrigin, Playbook, PlaybookDraftView, PlaybookFrom, PlaybookNeed, PlaybookOrigin, PlaybookSource, PlaybookStatus, PlaybookTexts, ShareChoice, ChecklistItem } from '../shared/api';
@@ -760,14 +760,20 @@ export async function inferNeeds(dir: string): Promise<PlaybookNeed[]> {
  * sizes, and those too large to. Refused, for the agent to put right, where any part is not one the film can save.
  */
 export async function draftFor(dir: string, raw: Record<string, unknown>): Promise<PlaybookDraftView> {
-  const name = playbookName(raw.name);
+  // Unnamed, a playbook is named for the film it is made of: its title, else its folder.
+  const named = typeof raw.name === 'string' && raw.name.trim() ? raw.name : ((await readTitle(dir).catch(() => undefined)) ?? basename(dir));
+  const name = playbookName(named);
   const summary = typeof raw.summary === 'string' ? raw.summary.replace(/\s+/g, ' ').trim().slice(0, SUMMARY_MOST) : '';
   const markdown = typeof raw.markdown === 'string' ? raw.markdown : '';
   if (!markdown.trim()) throw new Error('markdown is the playbook\'s PLAYBOOK.md, its chapters written for this kind of film.');
   if (Buffer.byteLength(markdown) > PLAYBOOK_MD_BYTES) throw new Error(`markdown is at most ${PLAYBOOK_MD_BYTES / 1024} KB: say each chapter shorter.`);
   const leave = await leftFolders(dir, raw.leave);
   const { files, left } = await playbookFiles(dir, leave);
-  const keep = keptFiles(files, raw.keep);
+  const kept = keptFiles(files, raw.keep);
+  // The media the kept code imports are kept too, unless too large to: a film started from the playbook builds with
+  // them from its first moment, and replaces them with its own as its Inputs say. The person may still leave one out.
+  const imported = (await mediaImports(dir)).filter(({ from, path }) => kept.includes(from) && files.includes(path)).map(({ path }) => path);
+  const keep = [...new Set([...kept, ...imported])];
   await checkImports(dir, files, keep);
   const needs = playbookNeeds(raw.needs);
   for (const need of await inferNeeds(dir)) if (!needs.some((had) => sameNeed(had, need))) needs.push(need);
@@ -816,6 +822,7 @@ export async function savePlaybook(dir: string, as: SaveAs, library = playbookLi
       await mkdir(dirname(join(partial, 'files', file)), { recursive: true });
       await cp(join(dir, file), join(partial, 'files', file));
     }
+    await builds(join(partial, 'files'), unmet);
     await writePlaybookMd(partial, playbookMd);
     // Its cover is the still the Studio keeps of the project's film.
     await cp(join(dir, STATE_DIR, COVER), join(partial, COVER));
@@ -842,6 +849,22 @@ export async function savePlaybook(dir: string, as: SaveAs, library = playbookLi
     return { playbook, left: found.left, unmet };
   } finally {
     await rm(partial, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Refuses a playbook whose files do not build as the film a new project starts from them: what it imports that it does
+ * not keep (`missing`), or any other error the bundler gives, said before anything is written.
+ */
+async function builds(files: string, missing: string[]): Promise<void> {
+  const output = join(tmpdir(), `oms-playbook-check-${process.pid}-${randomUUID()}`);
+  try {
+    const result = await buildFilmOnce(files, output);
+    if (result.ok) return;
+    if (missing.length) throw new Error(`A film started from this playbook would not build, so it was not saved: it imports ${missing.join(', ')}, which the playbook does not keep: tick it among the files it keeps.`);
+    throw new Error(`A film started from this playbook would not build, so it was not saved:\n${result.errors.slice(0, 3).join('\n')}`);
+  } finally {
+    await rm(output, { recursive: true, force: true });
   }
 }
 
@@ -1237,6 +1260,7 @@ export async function filmPlaybook(dir: string, library = playbookLibrary()): Pr
 /** A film made from a playbook, as a later film's agent is told of it: numbered from the newest, 1. */
 export interface EarlierFilm {
   n: number;
+  /** Its title (film.md's first heading), else its folder's name. */
   name: string;
   /** When its film last changed, as YYYY-MM-DD. */
   date: string;
@@ -1265,7 +1289,7 @@ async function settledIn(dir: string): Promise<string> {
 export async function earlierFilms(projects: LibraryProject[], folder: string, except: string): Promise<EarlierFilm[]> {
   const when = (p: LibraryProject) => p.modified || p.lastOpened;
   const made = projects.filter((p) => !p.missing && p.origin?.folder === folder && resolve(p.path) !== resolve(except)).sort((a, b) => when(b) - when(a));
-  return Promise.all(made.map(async (p, i) => ({ n: i + 1, name: p.name, date: new Date(when(p)).toISOString().slice(0, 10), settled: await settledIn(p.path), dir: p.path })));
+  return Promise.all(made.map(async (p, i) => ({ n: i + 1, name: (await readTitle(p.path).catch(() => undefined)) ?? p.name, date: new Date(when(p)).toISOString().slice(0, 10), settled: await settledIn(p.path), dir: p.path })));
 }
 
 /** Most bytes read_playbook gives of one text file. */
@@ -1420,12 +1444,12 @@ export async function startFromFilm(
 }
 
 /**
- * A new project from a playbook in the Studio's workspace: named for a built-in playbook, or for the playbook and the
- * day for one in My playbooks (an episode).
+ * A new project from a playbook in the Studio's workspace, built-in or of My playbooks: its folder named for the
+ * playbook and the day, its title left to the film (docs/prd/film-titles.md).
  */
 export async function playbookInWorkspace(workspace: string, source: PlaybookSource, library = playbookLibrary()): Promise<Project> {
   const { playbook } = await playbookAt(source, library);
-  const name = 'from' in source ? playbook.name : `${playbook.name} ${today()}`;
+  const name = `${playbook.name} ${today()}`;
   const project = await createInWorkspace(workspace, name.replace(/[\\/:*?"<>|]/g, ' '));
   await newFromPlaybook(source, project.path, library, true);
   return projectAt(project.path);
