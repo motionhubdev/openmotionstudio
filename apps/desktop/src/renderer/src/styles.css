@@ -2899,6 +2899,42 @@ button.status:hover {
   color: var(--text);
 }
 
+/* A table in a reply: ruled rows, its headings on the quiet ground, scrolling sideways when wider than the panel. */
+.markdown .markdown-table {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-button);
+}
+
+.markdown table {
+  border-collapse: collapse;
+  min-width: 100%;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.markdown th,
+.markdown td {
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: normal;
+  min-width: 64px;
+  max-width: 240px;
+}
+
+.markdown th {
+  background: var(--s2);
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.markdown td {
+  border-top: 1px solid var(--line);
+}
+
 .message.assistant {
   white-space: normal;
 }

@@ -1,6 +1,6 @@
 // The little Markdown the agent writes and a motion's MOTION.md is written in, drawn as React
 // elements (never as HTML, so nothing in the text can run): headings, paragraphs, lists, code
-// blocks, quotes, rules, hard line breaks, and inline code, bold, italic and links. Anything else stays text.
+// blocks, quotes, rules, tables, hard line breaks, and inline code, bold, italic and links. Anything else stays text.
 
 import { Fragment, type ReactNode } from 'react';
 
@@ -40,7 +40,47 @@ type Block =
   | { kind: 'list'; ordered: boolean; start: number; items: string[] }
   | { kind: 'code'; text: string }
   | { kind: 'quote'; text: string }
-  | { kind: 'rule' };
+  | { kind: 'rule' }
+  | { kind: 'table'; align: Align[]; head: string[]; rows: string[][] };
+
+type Align = 'left' | 'center' | 'right' | undefined;
+
+/** A table row's cells: split at each `|` that is neither escaped nor inside inline code, its outer pipes dropped. */
+function cells(line: string): string[] {
+  const row = line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '');
+  const out: string[] = [];
+  let cell = '';
+  let code = false;
+  for (let i = 0; i < row.length; i++) {
+    const c = row[i]!;
+    if (c === '\\' && row[i + 1] === '|') {
+      cell += '|';
+      i++;
+    } else if (c === '`') {
+      code = !code;
+      cell += c;
+    } else if (c === '|' && !code) {
+      out.push(cell.trim());
+      cell = '';
+    } else cell += c;
+  }
+  out.push(cell.trim());
+  return out;
+}
+
+const DELIMITER = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+/** The table starting at line `i`, if one does: a row of headings over a row of dashes with as many cells. */
+function tableAt(lines: string[], i: number): { align: Align[]; head: string[] } | undefined {
+  const line = lines[i];
+  const under = lines[i + 1];
+  if (line === undefined || under === undefined || !line.includes('|') || !under.includes('|') || !DELIMITER.test(under)) return undefined;
+  const head = cells(line);
+  const marks = cells(under);
+  if (marks.length !== head.length) return undefined;
+  const align = marks.map((mark): Align => (mark.startsWith(':') && mark.endsWith(':') ? 'center' : mark.endsWith(':') ? 'right' : mark.startsWith(':') ? 'left' : undefined));
+  return { align, head };
+}
 
 const ITEM = /^\s*([-*+]|\d+[.)])\s+/;
 /** Whether a line starts an item of a list of this kind (ordered or not). */
@@ -62,6 +102,16 @@ export function blocks(source: string): Block[] {
     const line = lines[i]!;
     if (!line.trim()) {
       i++;
+    } else if (tableAt(lines, i)) {
+      const { align, head } = tableAt(lines, i)!;
+      i += 2;
+      const rows: string[][] = [];
+      // A row has as many cells as the headings: fewer are filled empty, more are dropped.
+      while (i < lines.length && lines[i]!.trim() && lines[i]!.includes('|')) {
+        const row = cells(lines[i++]!);
+        rows.push(head.map((_, j) => row[j] ?? ''));
+      }
+      out.push({ kind: 'table', align, head, rows });
     } else if (line.startsWith('```')) {
       const code: string[] = [];
       i++;
@@ -97,7 +147,7 @@ export function blocks(source: string): Block[] {
       out.push({ kind: 'quote', text: quote.join(' ') });
     } else {
       let paragraph = lines[i++]!.trimStart();
-      while (i < lines.length && lines[i]!.trim() && !/^(```|#{1,6}\s|>|\s*([-*+]|\d+[.)])\s+)/.test(lines[i]!)) paragraph = joined(paragraph, lines[i++]!);
+      while (i < lines.length && lines[i]!.trim() && !/^(```|#{1,6}\s|>|\s*([-*+]|\d+[.)])\s+)/.test(lines[i]!) && !tableAt(lines, i)) paragraph = joined(paragraph, lines[i++]!);
       out.push({ kind: 'paragraph', text: paragraph.trimEnd() });
     }
   }
@@ -135,6 +185,34 @@ export function Markdown({ source }: { source: string }) {
             return <blockquote key={i}>{inline(block.text)}</blockquote>;
           case 'rule':
             return <hr key={i} />;
+          case 'table':
+            // Wider than the panel, a table scrolls on its own rather than widening the reply.
+            return (
+              <div key={i} className="markdown-table">
+                <table>
+                  <thead>
+                    <tr>
+                      {block.head.map((cell, j) => (
+                        <th key={j} style={block.align[j] ? { textAlign: block.align[j] } : undefined}>
+                          {inline(cell)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {block.rows.map((row, r) => (
+                      <tr key={r}>
+                        {row.map((cell, j) => (
+                          <td key={j} style={block.align[j] ? { textAlign: block.align[j] } : undefined}>
+                            {inline(cell)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
           default:
             return <Fragment key={i} />;
         }

@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-15 — Tables in the agent's replies
+
+- **What:** A table an agent writes in its reply (or a motion's MOTION.md holds) is drawn as a table: its headings on a quiet ground, ruled rows, each column aligned as its row of dashes says, and code, bold, italic and links in its cells. A table wider than the panel scrolls sideways on its own.
+- **Why:** A table showed as its source, every row run together on one line.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/markdown.tsx`
+
 ## 2026-12-15 — Claude Code, Codex and ACP agents drive the Studio's browser
 
 - **What:** The built-in browser's tools (`browse_open`, `browse_snapshot`, `browse_act`, `browse_edit`, `browse_shot`, `browse_take`, `browse_tab`, `browse_record`) reach Claude Code, Codex and ACP agents through the Studio's tools, as they reached the built-in agent: in a project open in a window, a site the person has not allowed asked on the same card, and a page they signed in to in the Studio's browser read as they see it.
