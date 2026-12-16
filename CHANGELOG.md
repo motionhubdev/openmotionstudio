@@ -3,6 +3,22 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-16 — The agent exports the MP4, and a turn's work and changes read at a glance
+
+- **What:** Every agent can export the film when the person asks: `export_film` writes the MP4 into the project folder under the film's title, never over a file there, with its progress in the editor's bar, and stops if the turn ends. A turn's changes are one line ("Changed 3 scenes · 5 layers · 12 lines") that opens onto their pills; each finished step in a turn's work is marked by what its tool does instead of a tick and says it in words (every Studio tool, and the built-in browser's steps in Chinese too), the turn's line counting a step it has no words for instead of naming its tool, and an agent's empty text between two calls no longer leaves a gap. The references and marks waiting for the next message are one line each, a mark's note taking the rest of the line.
+- **Why:** The person had to export by hand after asking the agent to; the list of changes after a long turn was longer than anyone reads; a column of ticks said nothing about what each step did.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/workspace.ts`, `apps/desktop/src/main/agent/tools.ts`, `apps/desktop/src/renderer/src/assistant.tsx`, [Architecture](docs/tech/architecture.md), [Design](docs/design.md)
+
+## 2026-12-16 — Home shows each open film's state on its card
+
+- **What:** Home's line counting the tasks that need the person and those running, which opened to a row per task, is gone. Continue creating puts the films open in an editor first (one that needs the person, then one at work, then one only open) and shows every open one even past its four; each card carries its state: Needs you, Working with its progress, or Editing, and its caption says what the task is doing.
+- **Why:** The line said how many tasks there were but not which film each was, and had to be opened to find out; the card is where the person looks for the film anyway.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/home.tsx`, [Design](docs/design.md)
+
 ## 2026-12-16 — Home's prompt takes files, a length, frame and language, and any agent's model
 
 - **What:** Home's prompt is laid out as the editor's composer. Files (images, fonts and sounds, up to eight) go with the words and are copied into the new film's `media/`; the film's length, frame and language can each be picked and go as a line of the first message; the agent chip and menu are the editor's, so a coding agent's model and effort, or a model service's model, are chosen on Home. A coding agent's model is chosen by name: its menu and Models no longer offer the agent's own default, and an agent with none chosen asks for one on its menu line. Its three starts are a knowledge explainer, a product launch and a financial analysis, each by its mark, filling the field with a sentence whose `[blanks]` hold examples, marked and gone through with Tab: one left as it was goes as its example, so a start runs untouched. **Start with an empty film** makes a film with its starter scene and asks nothing. The first message now goes by itself once the film is ready, also in a development build, where it used to wait in the composer.

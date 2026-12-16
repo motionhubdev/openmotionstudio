@@ -222,11 +222,11 @@ shortcuts) and the content.
   it; the words, with a line for each pill picked (`时长：30 秒 · 画幅：9:16 竖屏`, in the Studio's language), are the
   chosen agent's first message and the project's agent from then on, sent with the files as soon as the agent and the
   film are ready; with no assistant connected they wait in the composer, the files in its tray. The field keeps them
-  until the project exists. Below it, while
-  tasks run in the background, a line counts those that need the person and those running and opens to a row per task.
+  until the project exists.
   Home is one screen, with nothing to scroll from about 1280 × 800 up. With no projects it is the title and the
   composer alone, a little above the middle. With projects, Continue creating closes it: one row of the projects
-  opened last, four where the width holds them and fewer as it narrows (never a second row), with All projects at
+  open in an editor first (one that needs the person, then one at work, then one only open, each with its state on its
+  card, and every one open shown even past four), then those opened last, four where the width holds them and fewer as it narrows (never a second row), with All projects at
   its right; the height left over goes above the title, which keeps its distance from the composer. Playbooks are on
   their own page. A card's menu opens where it fits: above its button near the bottom of the page, rightward near its
   left edge.
@@ -236,8 +236,9 @@ shortcuts) and the content.
   on one segmented switch. Grouped, each playbook is a heading over its own grid (films from none last); the heading
   opens the playbook's page. The grid loses a column at a time as the window narrows. A card is the project's cover (a still of its film from `.oms/cover.jpg`, drawn whole
   on the stage's dark, so a portrait or square film is not cropped; else its initials), its name, when it was last opened and, for one made from a playbook, From that playbook. A task over it is a badge: a ring filling with its progress (turning
-  while it has none) and Working, or a pulsing cobalt dot and Needs you; a running task with progress also draws a
-  line along the cover's foot. Home's task line takes the same cobalt dot while anything needs the person. Its ⋯ menu opens it in an editor
+  while it has none) and Working, or a pulsing cobalt dot and Needs you, and its caption says what the task is doing in
+  place of when it was opened; a project open in an editor with nothing at work has a still green dot and Editing. A
+  running task with progress also draws a line along the cover's foot. Its ⋯ menu opens it in an editor
   window, shows its folder, or removes it from the list, saying that the files stay. A project whose folder is gone
   stays in the list, marked, with Locate project folder.
 - **The playbook library** (制作手册 in Chinese) has its tools at the right of its title as My projects does: a search
@@ -329,7 +330,10 @@ window, a window hidden, minimised or closed; going to another application does 
   drawn as React elements, never as HTML). A turn's work is one framed block: one muted line at 11 px ("How it got
   there · read 2 files · edited 1 file · checked twice · 1 failed", or "Now: …" with a spinner while it runs), red only
   when its last call failed, and its steps under it, below a hairline and aligned with the line's mark and words: each
-  tool call (files named in the project) and, as Markdown at 12 px, what the agent said between them. It is open while
+  tool call (files named in the project), marked once done by what its tool does (a file read or written, a search, a
+  command, the web, a still, a voice, a check, a plan, an export; a spanner for any other) in `--muted`, a spinner while
+  it runs and a `--bad` cross when it failed, and, as Markdown at 12 px, what the agent said between them (nothing for
+  an empty text between two calls). It is open while
   the turn runs and folds when it ends, unless the person opened or folded it. What the agent said after its last call is its answer, under the block. Stills sit under the work as one row of
   four small thumbnails; more than four show three and a count of the rest, which opens them all (and Fewer folds them
   again); clicking one seeks the stage to its moment and opens it large on a dimmed ground (Esc closes). The last three
@@ -338,8 +342,9 @@ window, a window hidden, minimised or closed; going to another application does 
   hairline: one line (a mark, a green tick for done, a `--bad` cross for failed, a muted square for stopped, the only
   colour; Done, Stopped or Failed; its tokens, the parts on hover; the files it changed; its last check's
   result; the film's new length) with Go back to before this (the last turn's) and Copy (its answer) as quiet buttons
-  at its right, and what changed under it as small pills (a removed one struck through); for turns run while the
-  project is open. While a turn runs, the conversation ends unframed in the agent's plan when it reported one (a sheet
+  at its right, and what changed under it folded into one muted line ("Changed 3 scenes · 5 layers · 12 lines", a
+  chevron before it) that opens onto small pills, each selecting what it names (a removed one struck through; past
+  thirty, a count of the rest); for turns run while the project is open. While a turn runs, the conversation ends unframed in the agent's plan when it reported one (a sheet
   card: "The plan", how many steps are done in mono, the goal, and each step with its mark: a green tick done, a
   cobalt ring under way and in ink at 500, a hollow ring to do, `--bad` with a warning blocked, a dash and struck
   through skipped), a later plan replacing it whole; then one line of what the agent is doing, the busy mark before
@@ -483,7 +488,10 @@ window, a window hidden, minimised or closed; going to another application does 
 The tabs select one panel, keeping the picture large as capabilities grow. A selected layer has a cobalt
 dashed declared-bounds box, distinct from solid picture marks. References are small paper cards with a cobalt edge,
 a type label and a time where applicable; clicking locates without sending. The selection's card is dashed and labelled
-Selected. Marks wait as the same cards, each with its number, what and when, and a field for its note; references
+Selected. In the tray over the composer each reference and each mark is one line with no frame: a reference its kind,
+its name cut short and its time; a mark its number, its time over what it is in small muted type, and the field for
+its note taking the rest of the line (drawn while empty, borderless once written until hovered or focused); a line's
+remove shows with its hover or focus. References
 and marks share one tray over the composer, headed "With the next message" and their count, and Send then reads
 "Send 3". The composer's foot has + (import images or fonts into the project, each joining the tray) and @ (the
 picker; typing @ at a word's start opens it too): a sheet over the composer, its picks in groups (Scenes, Layers,

@@ -2698,6 +2698,12 @@ button.status:hover {
   color: var(--good);
 }
 
+/* A finished step marked by what its tool does, in the quiet ink: the line's words carry it, the mark says the kind. */
+.tool .tool-mark {
+  flex: none;
+  color: var(--muted);
+}
+
 .working {
   display: flex;
   align-items: center;
@@ -3857,36 +3863,45 @@ kbd {
   padding: 10px 10px 0;
   border-top: 1px solid var(--line);
 }
+/* A reference one line, as a mark is: what it is, its name cut short (the whole on hover), when, and its remove. */
 .reference-cards > li {
   display: flex;
   align-items: center;
-  padding: 4px 6px;
-  border-radius: var(--r-button);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-left: 2px solid var(--cobalt);
+  min-height: 32px;
+  padding: 2px 2px 2px 4px;
+  border-radius: var(--r-control);
+}
+.reference-cards > li:hover,
+.reference-cards > li:focus-within {
+  background: var(--s2);
 }
 .reference-locate {
   display: flex;
   flex: 1;
   min-width: 0;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
+  align-items: baseline;
+  gap: 6px;
   background: none;
   border: none;
-  padding: 4px;
+  padding: 2px;
   text-align: left;
 }
+.reference-locate .eyebrow {
+  flex: none;
+}
 .reference-locate strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   font-size: 12px;
   font-weight: 500;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .reference-locate small {
+  flex: none;
   font-size: 10px;
   color: var(--muted);
-  overflow-wrap: anywhere;
 }
 .sent-ref {
   display: block;
@@ -4969,16 +4984,21 @@ kbd {
   border-top: 1px solid var(--line);
 }
 
+/* A mark one line: its number, when and what (the label narrow, the whole on hover), then what should change there
+   taking the rest of the line, and its remove shown with the row's hover or focus. */
 .mark-tray li {
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 6px;
-  padding: 4px 4px 4px 6px;
-  border-radius: var(--r-button);
-  border: 1px solid var(--line);
-  border-left: 2px solid var(--cobalt);
-  background: var(--bg);
+  gap: 4px;
+  min-height: 32px;
+  padding: 2px 2px 2px 4px;
+  border-radius: var(--r-control);
+}
+
+.mark-tray li:hover,
+.mark-tray li:focus-within {
+  background: var(--s2);
 }
 
 .mark-locate {
@@ -4986,6 +5006,7 @@ kbd {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  max-width: 156px;
   padding: 2px;
   border: 0;
   background: none;
@@ -4996,30 +5017,58 @@ kbd {
   display: flex;
   flex-direction: column;
   min-width: 0;
-}
-
-.mark-what strong {
-  font-size: 12px;
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.2;
 }
 
 .mark-what small {
-  font-size: 10px;
+  color: var(--text);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.mark-what strong {
+  overflow: hidden;
   color: var(--muted);
+  font-size: 10px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mark-tray input {
   min-width: 0;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--r-control);
-  background: var(--sheet);
+  background: transparent;
   color: var(--text);
   font: 12px var(--font-ui);
+}
+
+.mark-tray input:hover {
+  border-color: var(--line);
+}
+
+.mark-tray input:focus {
+  border-color: var(--text);
+  background: var(--sheet);
+  outline: none;
+}
+
+/* An empty note asks for one: the field drawn until something is written. */
+.mark-tray input:placeholder-shown {
+  border-color: var(--line);
+  background: var(--sheet);
+}
+
+.mark-tray .mark-remove {
+  opacity: 0;
+}
+
+.mark-tray li:hover .mark-remove,
+.mark-tray li:focus-within .mark-remove {
+  opacity: 1;
 }
 
 .reference-cards > li.selection {
@@ -5285,6 +5334,42 @@ kbd {
 
 /* As wide as its card, never its chips' text: the card lays its rows out at their own width, which a chip's one
    unbroken line would otherwise set, past the panel's edge. A chip too long for it ends in an ellipsis. */
+/* A turn's changes: one quiet line, its chevron turning as it opens onto the chips. */
+.turn-changes-box {
+  align-self: stretch;
+  min-width: 0;
+}
+
+.turn-changes-box > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.turn-changes-box > summary::-webkit-details-marker {
+  display: none;
+}
+
+.turn-changes-box > summary:hover {
+  color: var(--text);
+}
+
+.turn-changes-box > summary svg {
+  transition: transform 0.15s;
+}
+
+.turn-changes-box[open] > summary svg {
+  transform: rotate(90deg);
+}
+
+.turn-changes-box[open] > .turn-changes {
+  margin-top: 6px;
+}
+
 .turn-changes {
   align-self: stretch;
   min-width: 0;
@@ -8215,24 +8300,6 @@ input.switch:disabled {
   border-color: var(--muted);
 }
 
-.task-summary {
-  border: 1px solid var(--line);
-  border-radius: var(--r-panel);
-  padding: 8px;
-  background: var(--sheet);
-}
-
-.task-summary > button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 10px;
-  background: none;
-  border: 0;
-  text-align: left;
-}
-
 .onboarding {
   max-width: 780px;
   width: 100%;
@@ -8945,6 +9012,19 @@ input.switch:disabled {
 .task-badge.waiting {
   border-color: var(--cobalt);
   color: var(--cobalt);
+}
+
+/* Only open in an editor: a quiet green dot, nothing at work. */
+.task-badge.open .task-dot {
+  background: var(--good);
+  animation: none;
+}
+
+/* An open project's caption, what its task is doing, on one line. */
+.project-caption .project-activity {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .task-ring {

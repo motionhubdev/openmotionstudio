@@ -141,8 +141,8 @@ One main BrowserWindow hosts Home and switches between retained project WebConte
 to its own BaseWindow with Open in editor window or Ctrl/Cmd+Shift+N, preserving the same renderer and pending turn.
 Closing a dedicated window or returning Home detaches the view; the project session continues. Closing the main
 window hides it to the tray. Another app launch restores it, then quits saying so on its stderr (which a `pnpm dev` terminal
-shows: the Studio running may be an older build). Home lists project tasks and real progress, with Open
-here and Open in editor window. The first close of the main window explains this once (`backgroundNoticeSeen`). Each task change also rebuilds the
+shows: the Studio running may be an older build). Home shows each open project's task on its card (Continue
+creating puts open projects first), with real progress; a card's menu opens it in an editor window. The first close of the main window explains this once (`backgroundNoticeSeen`). Each task change also rebuilds the
 tray (`showTasksInTray`): its tooltip, a menu item per project waiting on the person, and the badge count where the
 system has one (`app.setBadgeCount`; the tray's title on a Mac). A surface stops everything it plays (the film, a playbook's example, a sample, a sound) when it is detached, covered, hidden, minimised or left for another Studio window (`view:visibility` false, then `silence()` in `preview.tsx`), and when Settings or another view takes its page; switching to another application leaves it playing. Task events and approvals remain live.
 
@@ -375,6 +375,13 @@ loudness that, its true peak under -1 dBTP. ffmpeg's `loudnorm` measures the mix
 whole film where the peak allows (`mix.ts`, `loudnessFinish`); the picture is the same in each. The dialog keeps the
 preset last chosen; `oms render --preset web` is the same.
 
+The agent exports too, when the person asks it to: `export_film` (one of the Studio's tools, for the built-in agent and
+every outside one) runs the same export as the dialog (`exportTo` in `workspace.ts`: the review first, its progress to
+the editor's bar), without a dialog: into the project folder under the title's file name, never over a file there
+(the next free name). One call waits about 50 s (`AGENT_EXPORT_WAIT_MS`, under an agent's tool limit) and says how far it
+is; the agent calls again until it says where the MP4 is. The export lives within the agent's turn, which stops it at
+its end, as a render job does, and is refused while the person's own export runs.
+
 A film made one after another starts from a **playbook** ([playbook files](playbook-files.md), ADR 0047, 0048, 0050 and 0053): built in,
 or one of **My playbooks** in `~/.oms/playbooks/` (a copy of a built-in one, one downloaded from openmotion.studio's
 catalog, one imported from a `.omp`, or one the person saved). A playbook holds its files and its `PLAYBOOK.md`:
@@ -599,6 +606,7 @@ src/main/agent/
                      it), its version against the plugin's, Claude Code's sign-in, and the folders an agent's own
                      settings trust
   studio-mcp.ts      the MCP server one session reaches: check, still, search_motions, use_motion, ask_person, suggest_next,
+                     export_film,
                      over streamable HTTP on 127.0.0.1 at a random port behind a secret path, refusing any request
                      with an Origin, gone when the session ends; and at /<id> beside it each of the person's MCP
                      servers, relayed from main/mcp.ts as the person chose for each tool, answered as an event

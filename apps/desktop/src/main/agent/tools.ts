@@ -98,6 +98,11 @@ export interface ToolContext {
    * at once: what they chose reaches the agent with their next message. Refused where no title is one the film can take.
    */
   proposeTitle?(titles: unknown, why: string): Promise<string>;
+  /**
+   * Exports the film as an MP4 into the project folder (`export_film`), as Export MP4 does, or waits on the export it
+   * started: what it wrote, or how far it is after about a minute.
+   */
+  exportFilm?(preset: unknown): Promise<string>;
   /** Offers the person the message they would likely send next (`suggest_next`), in their composer, for this turn's end only. */
   suggest?(text: string): void;
   /** The project's browser for this turn (browser.ts); its tools are offered only with it. */
@@ -279,6 +284,21 @@ export const TOOLS: Tool[] = [
         why: { type: 'string', description: 'What they draw on, in a line the person reads on the card.' },
       },
       required: ['titles'],
+    },
+  },
+  {
+    name: 'export_film',
+    description:
+      "Exports the film as an MP4 into the project folder, named after its title (a file there is never replaced: it takes the next free name), as the person's Export MP4 does, with its progress shown to them. Only when the person asks for the MP4 or to export, never on your own, and once the film checks clean: it reviews the film first and refuses one with errors. It waits up to about a minute; while the export is still drawing it says how far it is, and you call it again to keep waiting. It stops if your turn ends first, so call it until it says where the MP4 is, then tell the person.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        preset: {
+          type: 'string',
+          enum: ['original', 'web', 'speech', 'broadcast'],
+          description: "The sound's loudness: original keeps the mix as it is (the default); web for YouTube and social video (-14 LUFS), speech for podcasts (-16), broadcast for EBU R128 (-23).",
+        },
+      },
     },
   },
   {
@@ -889,6 +909,9 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
         if (!ctx.proposeTitle) return text('Titles cannot be proposed here: write the one the person chose as the first heading of film.md.', false);
         return text(await ctx.proposeTitle(input.titles, typeof input.why === 'string' ? input.why : ''));
       }
+      case 'export_film':
+        if (!ctx.exportFilm) return text('Exporting is not offered here: ask the person to export from Export MP4.', false);
+        return text(await ctx.exportFilm(input.preset));
       case 'add_rule': {
         if (!ctx.addRule) return text('This film was made from no playbook in My playbooks, or no turn is running to ask the person.', false);
         return text(await ctx.addRule(field(input, 'rule'), typeof input.because === 'string' ? input.because : ''));

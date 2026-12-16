@@ -305,7 +305,10 @@ function ProjectCard({ project, from, task, menuOpen, disabled, work, onOpen, on
         </div>
         <div className="project-caption">
           <strong title={project.title ? project.name : undefined}>{projectTitle(project)}</strong>
-          <small>{project.missing ? t('Project folder not found') : opened}</small>
+          {/* An open project's caption says what its task is doing, a closed one's when it was last opened. */}
+          <small className={task && task.status !== 'idle' ? 'project-activity' : undefined}>
+            {project.missing ? t('Project folder not found') : task && task.status !== 'idle' ? <SystemMessage text={task.activity} /> : opened}
+          </small>
           {from && <small className="project-from">{t('From {0}', { 0: from })}</small>}
         </div>
       </button>
@@ -354,13 +357,20 @@ function ProjectCard({ project, from, task, menuOpen, disabled, work, onOpen, on
 }
 
 /**
- * Where a project's task stands, over its cover: a ring filling with its progress (turning while it has none) while
- * it runs, a dot when it needs the person.
+ * Where an open project stands, over its cover: a ring filling with its progress (turning while it has none) while
+ * its task runs, a dot when it needs the person, a quiet dot while it is only open in an editor.
  */
 function TaskBadge({ task }: { task: ProjectTask }) {
   const { t } = usePreferences();
   const waiting = task.status === 'waiting';
   const progress = task.progress;
+  if (task.status !== 'running' && !waiting)
+    return (
+      <span className="badge task-badge open">
+        <span className="task-dot" aria-hidden="true" />
+        {t('Editing')}
+      </span>
+    );
   return (
     <span className={`badge task-badge ${task.status}`}>
       {waiting ? (
@@ -739,7 +749,6 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   const [catalog, setCatalog] = useState<{ entries: PlaybookEntry[]; error?: string } | null>(null);
   const builtin = entries.filter((playbook) => playbook.place === 'builtin');
   const mine = entries.filter((playbook) => playbook.place === 'mine');
-  const [showTasks, setShowTasks] = useState(false);
   /** The playbook library's tab: the person's playbooks, or those to discover; theirs first once they have some. */
   const [libraryTab, setLibraryTab] = useState<'mine' | 'discover' | null>(null);
   /** The folder of the one of My playbooks shown on its own page. */
@@ -803,9 +812,13 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
 
   const firstRun = ready && library !== null && !preferences.onboardingComplete && library.length === 0;
   const available = !!providers?.providers.some((p) => p.ready) || !!agents?.harnesses.some((a) => a.state === 'ready');
-  const active = tasks
-    .filter((task) => task.status === 'waiting' || task.status === 'running')
-    .sort((a, b) => Number(b.status === 'waiting') - Number(a.status === 'waiting'));
+  /** The task of a project open in an editor: what it is doing, or only that it is open. */
+  const taskOf = (path: string) => tasks.find((task) => task.project.path === path);
+  /** How soon a project comes in Continue creating: one that needs the person, then one at work, then one open. */
+  const urgency = (path: string) => {
+    const status = taskOf(path)?.status;
+    return status === 'waiting' ? 0 : status === 'running' ? 1 : status ? 2 : 3;
+  };
   const disabled = pending || busy;
 
   async function work(action: () => Promise<unknown>) {
@@ -865,7 +878,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
       key={project.path}
       project={project}
       from={originName(project)}
-      task={active.find((task) => task.project.path === project.path)}
+      task={taskOf(project.path)}
       menuOpen={menu === project.path}
       disabled={disabled}
       work={work}
@@ -873,30 +886,6 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
       onMenu={(open) => setMenu(open ? project.path : null)}
     />
   );
-
-  function tasksSummary() {
-    return (
-      <section className="task-summary">
-        <button onClick={() => setShowTasks(!showTasks)}>
-          <span className={`state-dot ${active.some((task) => task.status === 'waiting') ? 'waiting' : 'ready'}`} />
-          {t('{0} need attention · {1} running', {
-            0: active.filter((task) => task.status === 'waiting').length,
-            1: active.filter((task) => task.status === 'running').length,
-          })}
-          <span className="spacer" />
-          {t(showTasks ? 'Fewer' : 'View tasks')}
-        </button>
-        {showTasks &&
-          active.map((task) => (
-            <button key={task.project.path} onClick={() => void work(() => window.studio.openTask(task.project.path))}>
-              <strong>{projectTitle(task.project)}</strong>
-              <SystemMessage text={task.activity} />
-              <ArrowRight size={15} />
-            </button>
-          ))}
-      </section>
-    );
-  }
 
   async function importPlaybook() {
     try {
@@ -1165,7 +1154,6 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
               onProviders={onProviders}
             />
           </section>
-          {active.length > 0 && tasksSummary()}
           {/* With films, one row of the latest, as many as the width holds: Home fits in one screen. */}
           {library.length > 0 && (
             <section className="home-recent">
@@ -1175,7 +1163,13 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
                   {t('All projects')} →
                 </button>
               </div>
-              <div className="home-projects recent">{recent.slice(0, 4).map((project) => card(project))}</div>
+              {/* Open projects first, each with its state, and every one open shown even past the row's four. */}
+              <div className="home-projects recent">
+                {[...recent]
+                  .sort((a, b) => urgency(a.path) - urgency(b.path))
+                  .slice(0, Math.max(4, recent.filter((p) => urgency(p.path) < 3).length))
+                  .map((project) => card(project))}
+              </div>
             </section>
           )}
         </div>

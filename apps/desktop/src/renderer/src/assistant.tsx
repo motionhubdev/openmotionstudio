@@ -7,7 +7,11 @@
 
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { type CSSProperties, type FormEvent, type KeyboardEvent, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowUp, AtSign, Ban, Check, ChevronDown, ShieldQuestion, ChevronLeft, ChevronRight, Clock, Settings2, Copy, FoldVertical, ListRestart, PanelLeftClose, Plus, RotateCcw, Square, X } from 'lucide-react';
+import {
+  AlertTriangle, ArrowUp, AtSign, AudioLines, Ban, BookOpen, Check, ChevronDown, ShieldQuestion, ChevronLeft, ChevronRight, Clapperboard, Clock,
+  Download, FilePen, FileText, Globe, Image, ListChecks, MessageCircleQuestion, Search, Settings2, ShieldCheck, Sparkles, SquareTerminal, Copy,
+  FoldVertical, ListRestart, PanelLeftClose, Plus, RotateCcw, Square, Type, Wrench, X, type LucideIcon,
+} from 'lucide-react';
 import {
   type AgentEvent,
   type ApprovalAnswer,
@@ -89,6 +93,29 @@ const same = (a: Reference, b: Reference) => JSON.stringify(a) === JSON.stringif
 
 type Tool = Extract<Row, { kind: 'tool' }>;
 
+/**
+ * A tool call's mark, by what the tool does, for the built-in agent's tools and a coding agent's alike (an MCP
+ * tool by its own name, past `mcp__<server>__`): the first kind its name matches.
+ */
+const TOOL_MARKS: [RegExp, LucideIcon][] = [
+  [/ask|question/i, MessageCircleQuestion],
+  [/title/i, Type],
+  [/plan|todo|checklist/i, ListChecks],
+  [/check|verify|review/i, ShieldCheck],
+  [/still|shot|screenshot|frame|look|image/i, Image],
+  [/voice|speak|audio|sound|tts/i, AudioLines],
+  [/browse|web|fetch|url|navigate/i, Globe],
+  [/render|export|film/i, Clapperboard],
+  [/playbook|lesson|rule|reference/i, BookOpen],
+  [/save|download|take|use_/i, Download],
+  [/motion/i, Sparkles],
+  [/search|grep|glob|find|list|ls\b/i, Search],
+  [/write|edit|patch|change|create|apply|multi/i, FilePen],
+  [/read|view|cat|open|get/i, FileText],
+  [/shell|bash|command|exec|run|terminal/i, SquareTerminal],
+];
+const toolMark = (name: string): LucideIcon => TOOL_MARKS.find(([kind]) => kind.test(name.replace(/^mcp__[^_]+(?:_[^_]+)*?__/, '')))?.[1] ?? Wrench;
+
 /** How many stills a run of tool calls shows in its row before the rest fold behind a count. */
 const STILLS_SHOWN = 4;
 
@@ -150,7 +177,13 @@ function Work({ steps, tools, live, onStill }: { steps: Step[]; tools: Tool[]; l
               <li key={step.id} className={step.result && !step.result.ok ? 'failed' : undefined}>
                 <details>
                   <summary>
-                    {!step.result ? <Busy size={12} /> : step.result.ok ? <Check size={12} className="ok" /> : <X size={12} />}
+                    {(() => {
+                      // Running, the busy mark; failed, a cross; done, what the tool is, in the quiet ink.
+                      if (!step.result) return <Busy size={12} />;
+                      if (!step.result.ok) return <X size={12} />;
+                      const Mark = toolMark(step.name);
+                      return <Mark size={12} className="tool-mark" aria-hidden="true" />;
+                    })()}
                     <span><SystemMessage text={step.summary} /></span>
                   </summary>
                   {step.command && <pre>{step.command}</pre>}
@@ -1511,11 +1544,15 @@ export function Assistant({
                   </div>
                 )}
                 </div>
+                {/* What the turn changed, as one line to open: each change a chip that selects it, under it. */}
                 {changes.length > 0 && (
-                  <>
-                    <span className="eyebrow">{changeLine(changes, tr)}</span>
+                  <details className="turn-changes-box">
+                    <summary>
+                      <ChevronRight size={12} aria-hidden="true" />
+                      {tr("Changed {0}", { 0: changeLine(changes, tr) })}
+                    </summary>
                     <div className="turn-changes">
-                      {changes.slice(0, 12).map((change, n) => (
+                      {changes.slice(0, 30).map((change, n) => (
                         <button
                           key={n}
                           type="button"
@@ -1527,8 +1564,9 @@ export function Assistant({
                           {tr(change.ref.kind)} · {change.ref.label}
                         </button>
                       ))}
+                      {changes.length > 30 && <span className="note">{tr("and {0} more", { 0: changes.length - 30 })}</span>}
                     </div>
-                  </>
+                  </details>
                 )}
               </div>
             );
@@ -1679,7 +1717,7 @@ export function Assistant({
                 type="button"
                 className="reference-locate"
                 onClick={() => ref.time !== undefined && onSeek(ref.time)}
-                title={ref.detail ?? ref.path}
+                title={ref.detail ?? ref.path ?? ref.label}
               >
                 <span className="eyebrow">
                   {ref === selectionRef ? tr("Selected · ") : ''}
@@ -1714,11 +1752,11 @@ export function Assistant({
               <button type="button" className="mark-locate" title={tr("Go to {0}", {0: when(mark)})} onClick={() => onSeek(mark.t)}>
                 <span className="number">{i + 1}</span>
                 <span className="mark-what">
-                  <strong>{mark.element ? markLabel(mark) : tr(markLabel(mark))}</strong>
-                  <small className="mono">
-                    {when(mark)}
+                  <small className="mono">{when(mark)}</small>
+                  <strong>
+                    {mark.element ? markLabel(mark) : tr(markLabel(mark))}
                     {mark.changes?.length ? ` · ${tr("{0} changes", {0: mark.changes.length})}` : ''}
-                  </small>
+                  </strong>
                 </span>
               </button>
               <input
@@ -1740,7 +1778,7 @@ export function Assistant({
               />
               <button
                 type="button"
-                className="quiet"
+                className="quiet mark-remove"
                 disabled={working}
                 aria-label={tr("Remove mark {0}", {0: i + 1})}
                 onClick={() => onRemoveMark(i)}

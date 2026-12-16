@@ -4,7 +4,7 @@ import { studioLanguage, studioTranslator } from './providers';
 import { BrowserWindow, Notification, app, clipboard, dialog, nativeImage, powerSaveBlocker, shell, type BaseWindow, type IpcMainInvokeEvent, type OpenDialogOptions, type WebContents } from 'electron';
 import { copyFile, cp, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, sep } from 'node:path';
+import { basename, dirname, join, sep } from 'node:path';
 import { log, logFailure } from './log';
 import {
   CHANNELS,
@@ -42,6 +42,7 @@ import type { CallToolResult } from '@modelcontextprotocol/client';
 import { BLENDER, CODE_TOOL, blenderBinding } from './blender';
 import { type McpTool, type McpUser, mcpOutcome, mcpServers, modelTools, remember, saveLink, useMcpTool } from './mcp';
 import { Browser, type BrowseTurn } from './browser';
+import { freeName } from './browser-take';
 import { RENDER_TOOLS, RenderJobs, STATUS_WAIT_MS, renderApproval, takeBlenderExample } from './blender-render';
 import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
@@ -116,6 +117,9 @@ export type WorkspaceHost = Pick<BrowserWindow, 'webContents' | 'isDestroyed' | 
   editor?(): BaseWindow | null;
 };
 const projectOwners = new Map<string, WorkspaceHost>();
+
+/** How long one export_film call waits on the agent's export before saying how far it is: under an agent's tool limit. */
+const AGENT_EXPORT_WAIT_MS = 50_000;
 
 type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown;
 
@@ -278,6 +282,80 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     return `The person has ${titles.length === 1 ? 'the title' : 'the titles'} ${titles.map((t) => `"${t}"`).join(', ')} on a card; what they choose comes with their next message. Go on with the turn, and do not write the title into film.md yourself.`;
   }
 
+  /**
+   * Exports the open film as an MP4 with `preset`'s sound, the one export running: the film reviewed first, then
+   * written where `where` says once it is (null: nowhere, and nothing is written), its progress sent as it draws.
+   */
+  async function exportTo(
+    state: NonNullable<typeof open>,
+    preset: ReturnType<typeof exportPreset>,
+    controller: AbortController,
+    where: () => Promise<string | null>,
+  ): Promise<{ file: string; gpu: boolean; renderer: string } | null> {
+    const build = state.build;
+    if (!state.project.film || !build?.ok) throw new Error('The film does not build: fix its errors before exporting.');
+    exporting = controller;
+    exportShare = 0;
+    // Held while the export runs, so the computer does not sleep under it and the system does not throttle or suspend
+    // a Studio whose window is hidden (App Nap on macOS): an export is meant to end with the person away.
+    const awake = powerSaveBlocker.start('prevent-app-suspension');
+    const started = Date.now();
+    try {
+      const review = await reviewBuild(build, openStage, controller.signal, { bundle: join(buildDir(state.project.path), `film-${build.version}.js`), dir: state.project.path });
+      const errors = review.issues.filter((issue) => issue.severity === 'error');
+      if (errors.length) throw new Error(`Before exporting: ${errors.map((issue) => issue.text).join('\n')}`);
+      const file = await where();
+      if (!file) return null;
+      controller.signal.throwIfAborted();
+      if (open !== state || state.build?.version !== build.version)
+        throw new Error('The film changed before export. Review the latest preview and export again.');
+      // Several stages at once, each a window drawing every n-th frame, as `oms render` draws with several browsers.
+      await exportFrames(state.project.path, build.version, file, (done) => send(EVENTS.exportProgress, (exportShare = done)), controller.signal, openStage, ffmpegPath(), { stages: renderStages(), loudness: preset.loudness, title: state.project.title });
+      exported = state.exportedFilm = file;
+      // Every stage drew on the one path found for this Chrome (ADR 0022), said with the export.
+      const path = await drawPath(await studioChrome(join(app.getAppPath(), 'resources')));
+      log('film.exported', { projectPath: state.project.path, gpu: path.gpu, renderer: path.renderer });
+      count({ event: 'export_finished', seconds: (Date.now() - started) / 1000 });
+      return { file, gpu: path.gpu, renderer: path.renderer };
+    } catch (error) {
+      count({ event: controller.signal.aborted ? 'export_cancelled' : 'export_failed' });
+      throw error;
+    } finally {
+      powerSaveBlocker.stop(awake);
+      if (exporting === controller) exporting = null;
+      send(EVENTS.exportProgress, null);
+    }
+  }
+
+  /**
+   * export_film: starts the agent's export of the open film into its folder, under its title's file name and never over
+   * a file there, or waits on the one it started, for about a minute; says what it wrote, or how far it is.
+   */
+  async function exportForAgent(state: NonNullable<typeof open>, raw: unknown): Promise<string> {
+    if (!state.agentExport) {
+      if (!talking) throw new Error('No turn is running to export in.');
+      if (exporting) throw new Error('An export is running already: the person started one. Wait for it, and do not export again.');
+      const preset = exportPreset(raw === undefined || raw === null || raw === '' ? 'original' : String(raw));
+      const controller = new AbortController();
+      const dir = state.project.path;
+      state.agentExport = {
+        controller,
+        done: exportTo(state, preset, controller, async () => join(dir, `${await freeName(dir, fileNameOf(state.project))}.mp4`)).catch((error: unknown) =>
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      };
+    }
+    const running = state.agentExport;
+    let timer: NodeJS.Timeout | undefined;
+    const result = await Promise.race([running.done, new Promise<'running'>((done) => (timer = setTimeout(() => done('running'), AGENT_EXPORT_WAIT_MS)))]);
+    clearTimeout(timer);
+    if (result === 'running') return `Exporting: ${Math.round(exportShare * 100)}% of the frames drawn. Call export_film again to keep waiting; the export stops if your turn ends first.`;
+    if (state.agentExport === running) delete state.agentExport;
+    if (result instanceof Error) throw result;
+    if (!result) throw new Error('The export wrote nothing.');
+    return `Exported the film to ${basename(result.file)} in the project folder (${result.file}), drawn on the ${result.gpu ? 'GPU' : 'CPU'}. Tell the person where it is.`;
+  }
+
   /** Makes `title` the open project's, as the Studio shows it: its window, its view and Home's tasks. */
   async function retitle(state: NonNullable<typeof open>, title: string | undefined): Promise<void> {
     if (state.project.title === title) return;
@@ -365,6 +443,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     browser?: Browser;
     /** The MP4 the film was last exported to while the project is open, for a handoff (film.ts). */
     exportedFilm?: string;
+    /** The export the agent started with export_film: within its turn, which stops it at its end. */
+    agentExport?: { controller: AbortController; done: Promise<{ file: string; gpu: boolean } | Error | null> };
     /**
      * The film's playbook as the agent's session was given it when it started (film.ts playbookSection), kept for the
      * session so no agent restarts when the playbook changes, and the playbook as the agent last read it, which each
@@ -1095,8 +1175,14 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       emit(event: AgentEvent): void;
     },
   ): Promise<{ ok: boolean }> {
-    // A render job lives no longer than its turn: settled before what the turn wrote is recorded (ADR 0042).
+    // A render job lives no longer than its turn: settled before what the turn wrote is recorded (ADR 0042); so does
+    // the export the agent started.
     await state.renders.end();
+    if (state.agentExport) {
+      state.agentExport.controller.abort();
+      await state.agentExport.done;
+      delete state.agentExport;
+    }
     // The playbook's changes this turn's message carried are told once the turn ran; a failed one tells them again.
     if (state.playbook?.telling) {
       if (turn.outcome.ok) state.playbook.told = state.playbook.telling;
@@ -1529,6 +1615,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           ...playbookWriters(dir, () => state.ask, studioTranslator),
           draftPlaybook: (draft) => showDraft(dir, draft, state.emit),
           proposeTitle: (titles, why) => proposeTitle(state, titles, why, state.emit),
+          exportFilm: (preset) => exportForAgent(state, preset),
         },
         app.getVersion(),
         // A relayed call asks the person through the turn running when it comes; with none running, it is not let run.
@@ -2561,6 +2648,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         Object.assign(tools, playbookWriters(dir, () => ask, studioTranslator));
         tools.draftPlaybook = (draft) => showDraft(dir, draft, show);
         tools.proposeTitle = (titles, why) => proposeTitle(state, titles, why, show);
+        tools.exportFilm = (preset) => exportForAgent(state, preset);
         // Any file the film uses comes in through save_media: a link no server gave only once the person says yes.
         tools.saveMedia = async (input) => saveLink({ dir, links: state.mcpLinks, ask, emit: show }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() });
         // A GitHub repository cloned for the agent to read, its first clone asked (ADR 0060).
@@ -2666,19 +2754,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const state = requireOpen();
       const preset = exportPreset(typeof presetId === 'string' ? presetId : 'original');
       if (exporting || working) throw new Error('Wait for the current task to finish before exporting.');
-      const build = state.build;
-      if (!state.project.film || !build?.ok) throw new Error('The film does not build: fix its errors before exporting.');
-      const controller = new AbortController();
-      exporting = controller;
-      exportShare = 0;
-      // Held while the export runs, so the computer does not sleep under it and the system does not throttle or suspend
-      // a Studio whose window is hidden (App Nap on macOS): an export is meant to end with the person away.
-      const awake = powerSaveBlocker.start('prevent-app-suspension');
-      const started = Date.now();
-      try {
-        const review = await reviewBuild(build, openStage, controller.signal, { bundle: join(buildDir(state.project.path), `film-${build.version}.js`), dir: state.project.path });
-        const errors = review.issues.filter((issue) => issue.severity === 'error');
-        if (errors.length) throw new Error(`Before exporting: ${errors.map((issue) => issue.text).join('\n')}`);
+      return exportTo(state, preset, new AbortController(), async () => {
         const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
         const options = {
           title: (await studioTranslator())('Export the film'),
@@ -2686,26 +2762,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           filters: [{ name: 'MP4 video', extensions: ['mp4'] }],
         };
         const result = await askWhereToSave(window, options);
-        if (result.canceled || !result.filePath) return null;
-        controller.signal.throwIfAborted();
-        if (open !== state || state.build?.version !== build.version)
-          throw new Error('The film changed before export. Review the latest preview and export again.');
-        // Several stages at once, each a window drawing every n-th frame, as `oms render` draws with several browsers.
-        await exportFrames(state.project.path, build.version, result.filePath, (done) => send(EVENTS.exportProgress, (exportShare = done)), controller.signal, openStage, ffmpegPath(), { stages: renderStages(), loudness: preset.loudness, title: state.project.title });
-        exported = state.exportedFilm = result.filePath;
-        // Every stage drew on the one path found for this Chrome (ADR 0022), said with the export.
-        const path = await drawPath(await studioChrome(join(app.getAppPath(), 'resources')));
-        log('film.exported', { projectPath: state.project.path, gpu: path.gpu, renderer: path.renderer });
-        count({ event: 'export_finished', seconds: (Date.now() - started) / 1000 });
-        return { file: result.filePath, gpu: path.gpu, renderer: path.renderer };
-      } catch (error) {
-        count({ event: controller.signal.aborted ? 'export_cancelled' : 'export_failed' });
-        throw error;
-      } finally {
-        powerSaveBlocker.stop(awake);
-        if (exporting === controller) exporting = null;
-        send(EVENTS.exportProgress, null);
-      }
+        return result.canceled || !result.filePath ? null : result.filePath;
+      });
     });
 
     handle(CHANNELS.cancelExport, () => exporting?.abort());

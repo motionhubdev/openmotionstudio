@@ -139,6 +139,15 @@ describe('runTool', () => {
     expect(ctx.stage).not.toHaveBeenCalled();
   });
 
+  it('exports the film for the outside agent and the built-in one only where the Studio offers it, with the preset asked', async () => {
+    expect(STUDIO_TOOLS).toContain('export_film');
+    expect(TOOLS.map((tool) => tool.name)).toContain('export_film');
+    expect(await runTool('export_film', {}, ctx)).toMatchObject({ ok: false });
+    const exportFilm = vi.fn().mockResolvedValue('Exported the film to Film.mp4 in the project folder.');
+    expect(await runTool('export_film', { preset: 'web' }, { ...ctx, exportFilm })).toMatchObject({ ok: true, text: 'Exported the film to Film.mp4 in the project folder.' });
+    expect(exportFilm).toHaveBeenCalledWith('web');
+  });
+
   it('verifies the film for the outside agent and the built-in one, saying what passed and whether it exported', async () => {
     expect(STUDIO_TOOLS).toContain('verify_film');
     expect(TOOLS.map((tool) => tool.name)).toContain('verify_film');

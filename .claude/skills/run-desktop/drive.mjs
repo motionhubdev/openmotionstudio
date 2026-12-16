@@ -10,6 +10,7 @@
 //   click:<css>      click the first element matching the selector, through the DOM
 //   tap:<css>        click it with the mouse, as a person would: what needs a gesture (full screen) needs this
 //   hover:<css>      move the mouse over it (and leave it there for the next steps)
+//   drag:<css>@<a>-<b>  drag the mouse across it, from a to b as shares of its width (0.2-0.4), at its middle height
 //   wait:<ms>        wait
 //   eval:<js>        evaluate an expression in the window and print its value as JSON
 //   theme:<scheme>   dark, light or system: the colour scheme the window draws in
@@ -172,6 +173,18 @@ try {
       await page.click(arg, { timeout: 10_000 });
       await page.mouse.move(0, 0);
     } else if (verb === 'hover') await page.hover(arg, { timeout: 10_000 });
+    else if (verb === 'drag') {
+      // A person's drag across an element, as the timeline's marks lane takes one: pressed, moved in steps, let go.
+      const [css, span] = arg.split('@');
+      const [a, b] = span.split('-').map(Number);
+      const box = await page.locator(css).first().boundingBox();
+      if (!box) throw new Error(`not found: ${css}`);
+      const y = box.y + box.height / 2;
+      await page.mouse.move(box.x + box.width * a, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * b, y, { steps: 8 });
+      await page.mouse.up();
+    }
     else if (verb === 'wait') await page.waitForTimeout(Number(arg) || 500);
     else if (verb === 'eval') console.log(JSON.stringify(await page.evaluate(arg)));
     else if (verb === 'theme') {

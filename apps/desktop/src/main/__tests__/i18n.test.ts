@@ -22,7 +22,7 @@ describe('Chinese interface', () => {
   it('localizes numeric activity without changing English output', () => {
     expect(tokenParts({ input: 12, output: 3, cacheRead: 0, cacheWrite: 0, reasoning: 0, calls: 2 }, tr)).toBe('模型调用 2 次 · 输入 12 · 输出 3');
     expect(turnLine([{kind: 'tool', id: '1', name: 'read_file', summary: 'Reading English.tsx'}], tr)).toBe('读取 1 个文件');
-    expect(changeLine([{change: 'added', ref: {kind: 'scene', label: 'English', scene: 'scene'}}], tr)).toBe('+1 场景');
+    expect(changeLine([{change: 'added', ref: {kind: 'scene', label: 'English', scene: 'scene'}}], tr)).toBe('1 场景');
   });
   it('does not introduce new interpolation fields in translations', () => {
     for (const [english, chinese] of Object.entries(zh)) {
