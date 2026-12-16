@@ -5589,11 +5589,67 @@ kbd {
   right: auto;
   left: 0;
   width: 340px;
+  /* Placed by AgentChip where it fits, its height capped to the window: the rest scrolls inside it. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-/* The first level: each coding agent and model service a row, the one in use checked, each opening its details. */
+.agent-menu > * {
+  flex-shrink: 0;
+}
+
+/* The second level scrolls in one place, its models: its head and a coding agent's effort stay in view. */
+.agent-menu.details {
+  overflow-y: hidden;
+}
+
+.agent-menu.details > .model-list {
+  flex: 0 1 auto;
+  min-height: 72px;
+}
+
+.agent-menu.details .model-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 320px;
+}
+
+/* The first level: each coding agent and model service one compact line, led by its mark, its name, then its model in
+   the muted ink, cut short where the menu is narrow (the whole of it on hover); the one in use checked. */
+.agent-menu .agent-entry {
+  min-height: 32px;
+  padding: 5px 8px;
+}
+
+.agent-menu .agent-entry .provider-logo {
+  width: 20px;
+  height: 20px;
+}
+
 .agent-menu .agent-entry .agent-row-text {
   flex: 1;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.agent-menu .agent-entry .agent-row-text strong {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.agent-menu .agent-entry .agent-row-text span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
 }
 
 /* The one in use: a green check, in both levels. */
@@ -5620,12 +5676,12 @@ kbd {
 .agent-menu .agent-entry {
   flex-direction: row;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 /* Each kind of entry under its own small name; a fine rule between the coding agents and the model services. */
 .agent-menu .agent-menu-group {
-  padding: 8px 10px 2px;
+  padding: 6px 8px 2px;
   color: var(--muted);
   font-size: 11px;
 }
@@ -5718,46 +5774,44 @@ kbd {
   font-size: 11px;
 }
 
-/* A coding agent's effort beneath its models: its name, then every effort side by side on one track, the one taken
-   raised on it. */
+/* A coding agent's effort beneath its models: its name, then every effort a pill, wrapping onto a second line where
+   the agent has many; the one taken inked. */
 .agent-menu-effort {
   display: flex;
   flex-direction: column;
   margin-top: 4px;
-  padding-bottom: 4px;
+  padding-bottom: 6px;
   border-top: 1px solid var(--line);
 }
 
 .effort-choice {
   display: flex;
-  gap: 2px;
-  margin: 0 4px;
-  padding: 2px;
-  border-radius: var(--r-control);
-  background: var(--s2);
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 6px;
 }
 
 .effort-choice button {
-  flex: 1;
-  min-width: 0;
-  padding: 5px 2px;
-  border: none;
-  border-radius: calc(var(--r-control) - 2px);
+  flex: none;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
   background: none;
   color: var(--text2);
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 1.4;
   white-space: nowrap;
 }
 
 .effort-choice button:hover {
+  border-color: var(--muted);
   color: var(--text);
 }
 
 .effort-choice button[aria-checked='true'] {
-  background: var(--sheet);
-  color: var(--text);
-  font-weight: 600;
-  box-shadow: 0 0 0 1px var(--line);
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
 }
 
 .model-list {
@@ -5780,10 +5834,14 @@ kbd {
 /* A model: a check where it is the one in use, its name and context, and its price, pay-as-you-go only, on the right. */
 .agent-menu .model-rows [role='menuitemradio'] {
   display: flex;
+  flex: none;
   flex-direction: row;
   align-items: center;
   gap: 6px;
-  padding: 7px 8px;
+  min-height: 30px;
+  padding: 5px 8px;
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 .agent-menu .model-rows .model-check {
@@ -6447,8 +6505,6 @@ kbd {
   color: var(--text);
 }
 .composer .agent-menu {
-  top: auto;
-  bottom: calc(100% + 6px);
   left: -1px;
   right: -1px;
   min-width: 0;
@@ -8524,11 +8580,121 @@ input.switch:disabled {
   line-height: 1.5;
 }
 
-.home-prompt-foot {
+/* The prompt's bar: on the left what goes with the words (files, the length, frame and language, each a pill that
+   reads its choice once made), on the right the agent it goes to and the arrow that starts it. */
+.home-prompt.dragging {
+  border-color: var(--text);
+  border-style: dashed;
+}
+
+.home-prompt-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px 12px 16px;
+  gap: 6px;
+  padding: 6px 10px 10px 12px;
+}
+
+.home-prompt-gap {
+  flex: 1;
+}
+
+.home-option .select-trigger {
+  min-height: 28px;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.home-option.set .select-trigger {
+  border-color: var(--text2);
+  color: var(--text);
+}
+
+.home-prompt-bar .agent-chip {
+  border-color: transparent;
+  color: var(--text2);
+}
+
+.home-prompt-bar .agent-chip:hover:not(:disabled),
+.home-prompt-bar .agent-chip[aria-expanded='true'] {
+  color: var(--text);
+}
+
+.home-prompt-bar .agent-menu {
+  left: auto;
+  right: 0;
+}
+
+.home-prompt .send-button {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-button);
+  background: var(--text);
+  color: var(--bg);
+  cursor: pointer;
+}
+
+.home-prompt .send-button:disabled {
+  background: var(--s2);
+  color: var(--muted);
+  cursor: default;
+}
+
+/* The files that go with the words, above them: a chip each, taken off by its cross. */
+.home-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 14px 16px 0;
+}
+
+.home-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 220px;
+  padding: 3px 4px 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  color: var(--text2);
+  font-size: 12px;
+}
+
+.home-file > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-file button {
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.home-file button:hover {
+  background: var(--s2);
+  color: var(--text);
+}
+
+/* Under the prompt: starts to finish on the left; an empty film and an import, the other ways in, on the right. */
+.home-prompt-after {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
 }
 
 .home-starters {
@@ -8543,7 +8709,7 @@ input.switch:disabled {
   padding: 5px 10px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: var(--bg);
+  background: transparent;
   color: var(--text2);
   font-size: 12px;
 }
@@ -8553,59 +8719,16 @@ input.switch:disabled {
   color: var(--text);
 }
 
-.home-prompt-note {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0;
-  padding: 8px 12px 8px 16px;
-  border-top: 1px solid var(--line);
-}
-
-/* The assistants ready to take a film, at the prompt's foot on the left: the one picked takes the new film's brief. */
-.home-assistants {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.home-assistant {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--r-control);
-  background: transparent;
-  color: var(--text);
-  opacity: 0.55;
-  cursor: pointer;
-}
-
-.home-assistant:hover {
-  background: var(--s2);
-  opacity: 1;
-}
-
-.home-assistant.chosen {
-  border-color: var(--line);
-  background: var(--s2);
-  opacity: 1;
-}
-
-.home-assistant .provider-logo {
-  width: 22px;
-  height: 22px;
-}
-
-/* A film the person already has, at the prompt's foot on the right: a project folder or a film file. */
+.home-start-empty,
 .home-import {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
-  flex-shrink: 0;
+  flex: none;
+}
+
+.home-prompt-problem {
+  margin: 8px 4px 0;
 }
 
 /* Home's latest films: one row, as many as its width holds, so Home fits in one screen. */
@@ -8700,7 +8823,8 @@ input.switch:disabled {
 }
 
 @media (max-width: 700px) {
-  .home-prompt-foot {
+  .home-prompt-bar,
+  .home-prompt-after {
     flex-wrap: wrap;
   }
 }

@@ -401,7 +401,7 @@ type MenuDetail = { agent: string } | { service: string } | null;
  * side by side; opening one shows its details: its models as a list, and for a coding agent its effort. Picking a model
  * makes that agent, or that service and the built-in agent, the project's (ADR 0030, ADR 0031).
  */
-function AgentChip({
+export function AgentChip({
   active,
   providers,
   catalogue,
@@ -417,6 +417,7 @@ function AgentChip({
   const { t: tr, system } = usePreferences();
   const [picking, setPicking] = useState(false);
   const [detail, setDetail] = useState<MenuDetail>(null);
+  const menu = useRef<HTMLSpanElement>(null);
   const open = (next: boolean) => {
     setPicking(next);
     setDetail(null);
@@ -496,6 +497,25 @@ function AgentChip({
     return p.model;
   };
 
+  // The menu opens below what it hangs from where it fits there, else above where more room is, and never past the
+  // window: what does not fit scrolls inside it. Placed again as its level changes, before it is drawn, and again
+  // as a list it waits for (an agent's or a service's models) comes.
+  useLayoutEffect(() => {
+    const element = menu.current;
+    const anchor = element?.offsetParent;
+    if (!element || !anchor) return;
+    const gap = 6;
+    const margin = 8;
+    element.style.maxHeight = 'none';
+    const box = anchor.getBoundingClientRect();
+    const below = window.innerHeight - box.bottom - gap - margin;
+    const above = box.top - gap - margin;
+    const up = element.offsetHeight > below && above > below;
+    element.style.top = up ? 'auto' : `calc(100% + ${gap}px)`;
+    element.style.bottom = up ? `calc(100% + ${gap}px)` : 'auto';
+    element.style.maxHeight = `${Math.max(120, up ? above : below)}px`;
+  }, [picking, detail, agents, providers, agentModels, serviceModels]);
+
   /** A service as its way in names it: its billing (the plan's name, or pay as you go), else nothing. */
   const serviceKind = (p: ProviderView) => {
     for (const maker of catalogue) {
@@ -514,7 +534,7 @@ function AgentChip({
     const body = (
       <>
         <ServiceMark mark={e.mark} name={e.name} />
-        <span className="agent-row-text">
+        <span className="agent-row-text" title={`${e.name} · ${e.line}`}>
           <strong>{e.name}</strong>
           <span className={e.warning ? 'entry-warning' : ''}>{e.line}</span>
         </span>
@@ -572,7 +592,7 @@ function AgentChip({
         <ChevronDown size={12} />
       </button>
       {picking && (
-        <span className={`menu agent-menu${detail ? ' details' : ''}`} role="menu">
+        <span ref={menu} className={`menu agent-menu${detail ? ' details' : ''}`} role="menu">
           {!detail ? (
             <>
               {/* The first level: coding agents and model services alike. One that can run opens its details; one that
@@ -586,10 +606,14 @@ function AgentChip({
                   name: h.name,
                   usable: h.state === 'ready',
                   checked: current === h.kind,
+                  // A coding agent runs on a model the person chose by name: until they have, its line asks for one.
                   line:
                     h.state === 'ready'
-                      ? [agentModelName(h.kind, choice?.model ?? '') || tr("Default model"), choice?.effort ? tr(choice.effort) : ''].filter(Boolean).join(' · ')
+                      ? choice?.model
+                        ? [agentModelName(h.kind, choice.model), choice.effort ? tr(choice.effort) : ''].filter(Boolean).join(' · ')
+                        : tr("Choose a model")
                       : tr(ENTRY_STATES[h.state]),
+                  warning: h.state === 'ready' && !choice?.model,
                   onOpen: () => setDetail({ agent: h.kind }),
                   onSetUp: () => onSettings({ agent: h.kind }),
                 });
@@ -642,8 +666,8 @@ function AgentChip({
               {harness && settings ? (
                 <>
                   <ModelList
-                    models={agentModels ? [{ id: '', name: tr("{0}'s default", { 0: harness.name }) }, ...agentModels.map((m) => ({ id: m.id, name: m.name }))] : null}
-                    current={current === harness.kind ? settings.model : null}
+                    models={agentModels?.map((m) => ({ id: m.id, name: m.name })) ?? null}
+                    current={current === harness.kind ? settings.model || null : null}
                     onPick={(model) => {
                       open(false);
                       if (model !== settings.model) onAgentSettings(harness.kind, { ...settings, model });
@@ -652,7 +676,7 @@ function AgentChip({
                   />
                   {agentModelsError && <span className="note"><SystemMessage text={agentModelsError} error /></span>}
                   {(() => {
-                    // The efforts the chosen model takes; for the agent's own default, any its models take.
+                    // The efforts the chosen model takes; before one is chosen, any its models take.
                     const efforts = agentModels?.find((m) => m.id === settings.model)?.efforts ?? [...new Set((agentModels ?? []).flatMap((m) => m.efforts))];
                     return efforts.length > 0 && (
                       // Every effort at once, in a row, from the agent's default up: one click takes it.
@@ -1029,8 +1053,8 @@ export function Assistant({
     if (brief) setDraft((current) => current || brief);
   }, [brief]);
   useEffect(() => {
-    if (brief && ready && !disabled && !working && version > 0) void sendText(brief, [], []);
-  }, [brief, ready, disabled, working, version]);
+    if (brief && ready && !disabled && !working && version > 0) void sendText(brief, [], refs);
+  }, [brief, ready, disabled, working, version, refs]);
 
   // A message that waited for the turn goes as soon as the turn ends.
   useEffect(() => {

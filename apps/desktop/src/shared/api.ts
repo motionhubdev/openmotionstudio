@@ -584,6 +584,8 @@ export interface MarkChange {
   to: string;
 }
 
+/** The most files that go with a brief from Home (createProject): as many references as a message carries. */
+export const BRIEF_FILES = 8;
 /** The longest brief a project is created with (createProject): a description, not a document. */
 export const MAX_BRIEF = 4000;
 
@@ -1475,11 +1477,17 @@ export interface StudioApi {
   /**
    * Creates a fresh film folder in the configured workspace and opens it. With a brief (what the person wants to make,
    * in their words), the folder is named from it and the brief waits for the new editor (`takeBrief`); with an agent
-   * (the one picked under Home's prompt), the project talks to it from its first message.
+   * (the one picked under Home's prompt), the project talks to it from its first message. `files` (absolute paths the
+   * person chose with chooseFiles or dropped, at most BRIEF_FILES) are imported into the new project as its media and
+   * go with the brief.
    */
-  createProject(brief?: string, agent?: AgentKind): Promise<Project | null>;
-  /** The brief this editor's project was created with, once: a second call answers null. */
-  takeBrief(): Promise<string | null>;
+  createProject(brief?: string, agent?: AgentKind, files?: string[]): Promise<Project | null>;
+  /** The brief this editor's project was created with, and the files imported with it, once: a second call answers null. */
+  takeBrief(): Promise<{ text: string; assets: Asset[] } | null>;
+  /** Asks for images, fonts and sounds to go with a brief on Home: their paths and names, none when the person cancels. */
+  chooseFiles(): Promise<{ path: string; name: string }[]>;
+  /** The paths on this computer of files dropped or pasted into a page, for those that have one (a screenshot has none). */
+  pathsOf(files: File[]): string[];
   /** Opens a folder from the library; any other path is refused. */
   openRecent(path: string): Promise<Project | null>;
   /** Starts a film in the open project, which holds none yet. */
@@ -1771,6 +1779,7 @@ export const CHANNELS = {
   undoTurn: 'agent:undo-turn',
   openProject: 'project:open',
   createProject: 'project:create',
+  chooseFiles: 'project:choose-files',
   takeBrief: 'project:take-brief',
   openRecent: 'project:open-recent',
   startFilm: 'project:start-film',

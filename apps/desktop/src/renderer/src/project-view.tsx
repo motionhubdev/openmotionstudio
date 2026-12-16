@@ -477,8 +477,21 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   const [focusRequest, setFocusRequest] = useState(0);
   /** What the person asked for on Home when they created this project, until the assistant sends it. */
   const [brief, setBrief] = useState<string | null>(null);
+  /** The files that came with the brief, kept in the tray through the film's first builds until the brief goes. */
+  const briefRefs = useRef<Reference[]>([]);
   useEffect(() => {
-    window.studio.takeBrief().then(setBrief, (e) => setToast({ text: reason(e), error: true }));
+    // Taken once: a second read (an effect run twice, as React's StrictMode does) answers null, which must not
+    // overwrite the brief the first read took before it is sent.
+    window.studio.takeBrief().then(
+      (taken) => {
+        if (!taken) return;
+        setBrief(taken.text);
+        // The files that came with it wait in the message's tray, and go with it.
+        briefRefs.current = taken.assets.map(assetReference);
+        if (briefRefs.current.length) setRefs(briefRefs.current);
+      },
+      (e) => setToast({ text: reason(e), error: true }),
+    );
   }, []);
   const [busy, setBusy] = useState(false);
   // The playbook's version moves when a turn carries files back to it: read again at each turn's end.
@@ -916,10 +929,12 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   );
 
   useEffect(() => {
-    if (!busy && (marks.length || refs.length))
+    const kept = briefRefs.current;
+    if (!busy && (marks.length || refs.length > kept.length))
       setToast({ text: "The preview changed. Select references again for this version.", error: false });
     setMarks([]);
-    setRefs([]);
+    // Files are not of a version: the brief's stay until it goes.
+    setRefs(kept);
     setSelected(null);
     setSelection(null);
   }, [build?.version]);
@@ -1191,7 +1206,10 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
               version={build?.version ?? 0}
               focusRequest={focusRequest}
               brief={brief}
-              onBriefTaken={() => setBrief(null)}
+              onBriefTaken={() => {
+                setBrief(null);
+                briefRefs.current = [];
+              }}
               draft={draft.current}
               onDraft={(text) => {
                 draft.current = text;
@@ -1211,7 +1229,11 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
               }}
               onAddReference={() => void addReferencesForMessage()}
               onOpenPanel={(panel) => (panel === 'motions' ? setCentre({ kind: 'motions' }) : openSide(panel))}
-              onRemoveRef={(i) => setRefs((items) => items.filter((_, n) => n !== i))}
+              onRemoveRef={(i) => {
+                const gone = refs[i];
+                briefRefs.current = briefRefs.current.filter((ref) => ref !== gone);
+                setRefs((items) => items.filter((_, n) => n !== i));
+              }}
               onSettings={onSettings}
               marks={marks}
               onRemoveMark={(i) => {

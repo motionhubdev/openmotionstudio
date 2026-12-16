@@ -173,6 +173,9 @@ A project made from Home's prompt is created with the person's brief: the main p
 `MAX_BRIEF` characters), names the folder from its first line (`filmName`: no character a folder cannot hold, at
 most 40 characters, no Windows device name) and keeps it on the new editor until that editor's renderer takes it,
 once (`takeBrief`). The brief is never written to disk by the Studio; it reaches the project as the first message.
+The files that go with it (paths the person picked in the main process's dialog, `chooseFiles`, or dropped, at most
+`BRIEF_FILES`) are checked as assets before the project is made (`checkAssetFiles`), so a file it cannot take leaves no
+empty project, then copied into its `media/`; the editor takes them with the brief and sends them as its references.
 
 The project library is `projects.json` in userData: `[{path, lastOpened}]`, most recently opened first, every
 project ever opened until the person removes it. It is the only list of paths the renderer may name itself
@@ -793,7 +796,9 @@ Each step is a vertical slice that runs end to end before the next begins.
       its sandbox (ADR 0038), is pinned by tests against the flags and a stand-in for the tool's calls; *not yet* driven
       on a signed-in Claude Code.
       *How each runs* is the person's, in `settings.json` (`agents`, beside the providers) and shown in Models and the
-      assistant's agent menu, an empty value leaving the choice to the agent: Claude Code's model (an alias or a full
+      assistant's agent menu. A model is chosen by name: neither lists an agent's own default as a choice, and an agent
+      with none chosen asks for one on its menu line; until it is chosen (and for effort, which keeps a Default) an
+      empty value leaves the choice to the agent. Claude Code's model (an alias or a full
       name), effort, fallback model and cap per turn, start flags (`--model`, `--effort`, `--fallback-model`,
       `--max-budget-usd`), so saving them ends its process and the next message resumes the session on them; a turn
       stopped at its cap says so. Codex's model (from its `model/list`, asked once a run) and effort go on every

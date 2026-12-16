@@ -111,8 +111,9 @@ try {
   let home = await app.firstWindow();
   let page;
   const editorPage = async () => {
+    // The newest editor: one a step made (a film created from Home) comes after the one the run opened.
     for (let i = 0; i < 300; i++) {
-      for (const candidate of app.windows()) {
+      for (const candidate of [...app.windows()].reverse()) {
         if (candidate !== home && !candidate.isClosed() && await candidate.locator('.stage-bar').count().catch(() => 0)) return candidate;
       }
       await new Promise((done) => setTimeout(done, 100));

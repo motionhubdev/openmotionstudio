@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-16 — Home's prompt takes files, a length, frame and language, and any agent's model
+
+- **What:** Home's prompt is laid out as the editor's composer. Files (images, fonts and sounds, up to eight) go with the words and are copied into the new film's `media/`; the film's length, frame and language can each be picked and go as a line of the first message; the agent chip and menu are the editor's, so a coding agent's model and effort, or a model service's model, are chosen on Home. A coding agent's model is chosen by name: its menu and Models no longer offer the agent's own default, and an agent with none chosen asks for one on its menu line. **Start with an empty film** makes a film with its starter scene and asks nothing. The first message now goes by itself once the film is ready, also in a development build, where it used to wait in the composer.
+- **Why:** A film starts from more than a sentence, and the person should not have to set it up again in the editor, or send the same words twice.
+- **Breaking:** None.
+- **Upgrade:** Nothing. An agent left on its own default keeps running on it until a model is chosen.
+- **Refs:** `apps/desktop/src/renderer/src/home.tsx`, `apps/desktop/src/main/index.ts`, [Design](docs/design.md)
+
 ## 2026-12-16 — A clip shown many times at once is decoded once in an export
 
 - **What:** In a still and in each frame of an export, every `<Video>` showing the same clip shares one decoder: those at the same time share one seek and one decode, and each copies the frame into its own picture.

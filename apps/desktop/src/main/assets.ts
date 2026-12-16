@@ -83,12 +83,17 @@ export async function trashAsset(dir: string, path: unknown, trash: (file: strin
   return projectAssets(dir);
 }
 
-export async function importAssets(dir: string, paths: string[]): Promise<Asset[]> {
+/** Refuses any of `paths` the Studio does not take as an asset: not an image, a font or a sound, or not a file under 50 MB. */
+export async function checkAssetFiles(paths: string[]): Promise<void> {
   for (const path of paths) {
     if (!kind(path)) throw new Error(`${basename(path)} is not an image, a font or a sound the Studio takes (MP3, WAV, M4A, OGG).`);
     if (!(await stat(path)).isFile() || (await stat(path)).size > 50 * 1024 * 1024)
       throw new Error(`${basename(path)} must be a file smaller than 50 MB.`);
   }
+}
+
+export async function importAssets(dir: string, paths: string[]): Promise<Asset[]> {
+  await checkAssetFiles(paths);
   for (const path of paths) {
     const name = basename(path);
     const extension = extname(name);

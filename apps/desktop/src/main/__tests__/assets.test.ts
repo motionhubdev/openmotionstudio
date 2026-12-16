@@ -2,7 +2,7 @@ import { mkdtemp, readFile, mkdir, writeFile, rm, symlink } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { importAssets, importPastedImage, projectAssets, renameAsset, trashAsset } from '../assets';
+import { checkAssetFiles, importAssets, importPastedImage, projectAssets, renameAsset, trashAsset } from '../assets';
 vi.mock('electron', () => ({}));
 let root: string;
 beforeEach(async () => {
@@ -23,6 +23,17 @@ it('copies assets without overwriting existing names or changing originals', asy
   expect(assets.map((a) => a.path)).toEqual(['media/logo-2.svg', 'media/logo.svg']);
   expect(await readFile(join(dir, 'media/logo.svg'), 'utf8')).toBe('one');
   expect(await readFile(source, 'utf8')).toBe('two');
+});
+it("refuses a file it does not take before writing any, as Home's files are checked before their project is made", async () => {
+  const logo = join(root, 'source', 'logo.png');
+  const notes = join(root, 'source', 'notes.exe');
+  await writeFile(logo, 'png');
+  await writeFile(notes, 'exe');
+  await expect(checkAssetFiles([logo])).resolves.toBeUndefined();
+  await expect(checkAssetFiles([logo, notes])).rejects.toThrow('notes.exe is not an image, a font or a sound');
+  await expect(checkAssetFiles([join(root, 'source', 'gone.png')])).rejects.toThrow();
+  await expect(importAssets(join(root, 'project'), [logo, notes])).rejects.toThrow('notes.exe');
+  expect(await projectAssets(join(root, 'project'))).toEqual([]);
 });
 it('keeps a pasted picture in media/ by the time it was pasted, beside one of the same name, never over it', async () => {
   const dir = join(root, 'project');

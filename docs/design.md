@@ -204,16 +204,21 @@ shortcuts) and the content.
   person was doing (a setup step, Connect an assistant, Ctrl/⌘ ,), it has a back arrow to it, and the page beneath
   keeps its state. Leaving with unsaved edits, by Home's sidebar or header, asks first, as Settings' own sidebar
   does in the editor, where Settings is still a page of its own over the project.
-- **Home** asks what the person wants to make next, over a prompt: a field for the film in their own words, three
-  starts to finish (a launch teaser, an explainer, kinetic type) and **Start creating**; the prompt's foot holds, on its
-  left, the note that no assistant is connected while none is, else the mark of each assistant ready to take a film
-  in the agent menu's order (each coding agent that is ready by its own mark, then each model service that is,
-  named by its model on hover, the built-in agent on it), one of them picked (the one in use unless the person clicks
-  another; a service picked becomes the one in use), and on its right **Import project**: a film the person
-  already has, as a project folder or an `.oms` an agent packed (ADR 0019). Enter sends it, Shift+Enter
-  is a new line, `/` goes to it. It creates a project named from the words' first line and opens it, and the words
-  are the picked assistant's first message, the project's agent from then on, sent as soon as the agent and the film are ready; with no assistant connected,
-  the prompt says so and the words wait in the composer. The field keeps them until the project exists. Below it, while
+- **Home** asks what the person wants to make next, over a prompt shaped as the editor's composer: the files that go
+  with the words as chips above them (picked with **+**, dropped or pasted: images, fonts and sounds, up to eight), the
+  field for the film in their own words, and a bar under it. On the bar's left, **+** and three pills that each read
+  *any* until picked: the length (15 s to 2 min), the frame (16:9, 9:16, 1:1) and the language of the film's words
+  (each by its own name); on its right the editor's agent chip and menu (every coding agent and model service, each
+  with its models, and a coding agent's effort), and the arrow that starts it; with no assistant connected, **Connect
+  an assistant** in the chip's place and a line under the prompt saying the words will wait. Under the prompt, three
+  starts to finish (a launch teaser, an explainer, kinetic type) on the left, and on the right **Start with an empty
+  film** (a project with its starter scene and nothing asked, Ctrl/⌘ N) and **Import project**: a film the person
+  already has, as a project folder or an `.oms` an agent packed (ADR 0019). Enter sends it, Shift+Enter is a new line,
+  `/` goes to it. It creates a project named from the words' first line, copies the files into its `media/`, and opens
+  it; the words, with a line for each pill picked (`时长：30 秒 · 画幅：9:16 竖屏`, in the Studio's language), are the
+  chosen agent's first message and the project's agent from then on, sent with the files as soon as the agent and the
+  film are ready; with no assistant connected they wait in the composer, the files in its tray. The field keeps them
+  until the project exists. Below it, while
   tasks run in the background, a line counts those that need the person and those running and opens to a row per task.
   Home is one screen, with nothing to scroll from about 1280 × 800 up. With no projects it is the title and the
   composer alone, a little above the middle. With projects, Continue creating closes it: one row of the projects
