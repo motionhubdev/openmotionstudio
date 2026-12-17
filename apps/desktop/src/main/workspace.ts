@@ -1662,6 +1662,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           draftPlaybook: (draft) => showDraft(dir, draft, state.emit),
           proposeTitle: (titles, why) => proposeTitle(state, titles, why, state.emit),
           exportFilm: (preset) => exportForAgent(state, preset),
+          asked: (ask) => state.emit?.({ type: 'asked', ask }),
         },
         app.getVersion(),
         // A relayed call asks the person through the turn running when it comes; with none running, it is not let run.

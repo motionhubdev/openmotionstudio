@@ -139,6 +139,12 @@ describe('runTool', () => {
     expect(ctx.stage).not.toHaveBeenCalled();
   });
 
+  it('says the question ask_person puts to the panel, for an agent whose call it cannot read', async () => {
+    const asked = vi.fn();
+    expect(await runTool('ask_person', { question: 'Which city?', options: ['Paris', 'Rome'] }, { ...ctx, asked })).toMatchObject({ ok: true });
+    expect(asked).toHaveBeenCalledWith({ question: 'Which city?', options: ['Paris', 'Rome'] });
+  });
+
   it('exports the film for the outside agent and the built-in one only where the Studio offers it, with the preset asked', async () => {
     expect(STUDIO_TOOLS).toContain('export_film');
     expect(TOOLS.map((tool) => tool.name)).toContain('export_film');

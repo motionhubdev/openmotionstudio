@@ -486,7 +486,8 @@ conversation and the tools, tool calls are executed in `main`, their results app
   for a film with three.js or a `.glb` its first second exported to an MP4; kept in `.oms/verified.json` against the
   film's content revision, which every successful build measures again and the review panel shows as verified, stale
   or not verified, ADR 0043); `still(time)` (the frame as a picture); `search_motions`, `use_motion`; `ask_person` (one question with up
-  to four answers, which ends the turn: the person's answer is their next message); `update_plan` (the turn's plan,
+  to four answers, which ends the turn: the person's answer is their next message; the card is drawn from the call,
+  and from the Studio's server that took it, an `asked` event, for an agent whose call does not carry its input); `update_plan` (the turn's plan,
   whole, emitted as a `plan` event with a revision rising from 1, for work of several steps); `suggest_next(text)` (the
   message the person would likely send next, one line the composer offers, emitted as a `suggestion` event that no
   conversation keeps, and shown as no step); and each tool of the MCP servers
@@ -721,7 +722,8 @@ src/main/agent/
   name), a change
   inside the project's writable files and a read in the project, refused for a change elsewhere, and otherwise put to
   the person as a card (allow once, deny, and for the session where the plugin says the agent keeps it only for the
-  session). A turn is `session/prompt`; Stop sends `session/cancel` and ends the agent if it has not answered within
+  session). The panel names a call by the Studio tool it is, Antigravity's `MCP Tool <tool>` commands too, which are
+  still put to the person as commands. A turn is `session/prompt`; Stop sends `session/cancel` and ends the agent if it has not answered within
   ten seconds. A turn with no update at all is reported as failed, naming the plugin's sign-in command; a message
   starting with one of the agent's own commands (`/yolo`) is not sent. Models come from the session's config options
   or `models` list, kept per agent for Settings. Where the project lies in a folder the agent's own settings trust

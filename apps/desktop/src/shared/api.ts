@@ -749,6 +749,11 @@ export type AgentEvent =
   | { type: 'suggestion'; text: string }
   | { type: 'tool'; id: string; name: string; summary: string; command?: string; at?: number; ask?: Question }
   | { type: 'tool-result'; id: string; ok: boolean; text: string; image?: string }
+  /**
+   * The question an ask_person call put, said by the Studio's own server that took it: for an agent whose call carried
+   * no input the panel can read (Antigravity's), its last ask_person step gets the question it lacks.
+   */
+  | { type: 'asked'; ask: Question }
   /** An outside agent asks leave to do something beyond its sandbox; the panel answers with answerApproval. */
   | { type: 'approval'; approval: Approval }
   | { type: 'approval-done'; id: string; answer: ApprovalAnswer }
@@ -828,6 +833,13 @@ export function applyEvent(items: ChatItem[], event: AgentEvent): ChatItem[] {
       // A suggestion is the composer's (the `suggestion` event), not a step of the work; its result finds no step.
       if (event.name === SUGGEST_TOOL) return items;
       return [...items, { kind: 'tool', id: event.id, name: event.name, summary: event.summary, command: event.command, at: event.at, ask: event.ask }];
+    case 'asked': {
+      // The last question asked, and only where its step does not say it already (the built-in agent's always does).
+      const at = items.findLastIndex((item) => item.kind === 'tool' && item.name === 'ask_person');
+      const step = items[at];
+      if (step?.kind !== 'tool' || step.ask) return items;
+      return items.map((item, i) => (i === at ? { ...step, ask: event.ask } : item));
+    }
     case 'tool-result':
       return items.map((item) =>
         item.kind === 'tool' && item.id === event.id ? { ...item, result: { ok: event.ok, text: event.text, image: event.image } } : item,

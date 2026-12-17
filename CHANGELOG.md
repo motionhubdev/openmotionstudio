@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-17 — Antigravity's questions show as cards, and its calls to the Studio by their names
+
+- **What:** A question Antigravity CLI puts with `ask_person` shows as the question card, with its answers to choose, as every other agent's does; its calls to the Studio's tools are named and marked in its work as the built-in agent's are ("Asking you", "Checking the film") instead of `Running MCP Tool …`.
+- **Why:** Antigravity runs the Studio's tools as commands of its own whose input the Studio does not see, so its question was a bare step and the person did not know where to answer.
+- **Breaking:** None.
+- **Upgrade:** Nothing. A question asked before keeps its bare step.
+- **Refs:** `apps/desktop/src/main/agent/acp.ts`, `apps/desktop/src/main/agent/tools.ts`, `apps/desktop/src/shared/api.ts`, [Architecture](docs/tech/architecture.md)
+
 ## 2026-12-17 — A playbook keeps every file its films' build needs, left out or not
 
 - **What:** Saving a film as a playbook keeps every file `film.tsx`'s build reaches through its imports, whatever the draft left out: a file the agent did not keep is kept, and a folder it left to each film that holds one (the film's fonts, say) is kept rather than left. Only a file no playbook can keep, such as footage too large, still refuses the save.

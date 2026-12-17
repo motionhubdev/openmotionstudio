@@ -182,10 +182,13 @@ interface ToolCall {
  * The Studio tool a call is, if it is one: by its title or name, bare or as its MCP server prefixes it, and with what
  * follows a colon left aside (Kimi Code asks leave for `still: {"time":8}`).
  */
-export function studioTool(call: ToolCall): string | undefined {
+export function studioTool(call: ToolCall, shown = false): string | undefined {
+  // Antigravity titles a call to an MCP server's tool `MCP Tool <tool>`, made through its own run_command: named so in
+  // the panel (`shown`), never allowed unasked for it, since a command's title is the agent's to write.
+  const prefix = shown ? /^(?:Run|MCP Tool) / : /^Run /;
   const words = [call.title, call.name]
     .filter((w): w is string => typeof w === 'string')
-    .map((w) => w.replace(/^Run /, '').split(':')[0]!.trim());
+    .map((w) => w.replace(prefix, '').split(':')[0]!.trim());
   return [...STUDIO_TOOLS, ...RELAY_TOOLS].find((tool) =>
     words.some((w) => w === tool || w.endsWith(`${ACP_STUDIO_SERVER}_${tool}`) || w.endsWith(`${ACP_STUDIO_SERVER}__${tool}`)),
   );
@@ -331,7 +334,7 @@ function inputInTitle(call: ToolCall): unknown {
 
 /** A tool call as the panel names it, so it folds and reads as the built-in agent's. */
 function asStudioTool(call: ToolCall, { place, dir, relayed = [] }: Pick<AcpReading, 'place' | 'dir' | 'relayed'>): { name: string; summary: string; input: unknown } {
-  const studio = studioTool(call);
+  const studio = studioTool(call, true);
   const input = call.rawInput ?? inputInTitle(call) ?? {};
   if (studio) return { name: studio, summary: summary(studio, input), input };
   // Kimi Code says a relayed tool reads, which would show it as reading a file.
