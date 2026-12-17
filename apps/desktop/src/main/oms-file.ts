@@ -7,7 +7,8 @@
 
 import { lstat, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { once } from 'node:events';
+import { createGzip, gunzipSync, gzipSync } from 'node:zlib';
 import type { Project } from '../shared/api';
 import { STATE_DIR, createInWorkspace, ignore, openProject, projectAt, projectPlaybook } from './project';
 
@@ -64,6 +65,11 @@ function field(header: Buffer, at: number, width: number, value: string | number
 
 /** Files, in the order given, as a gzipped ustar tar with every entry's owner, mode (0644) and time fixed. */
 export function tarOf(entries: Iterable<[string, Buffer]>): Buffer {
+  return gzipSync(Buffer.concat(tarBlocks(entries)), { level: 9 });
+}
+
+/** The ustar tar's blocks of tarOf, not yet gzipped. */
+function tarBlocks(entries: Iterable<[string, Buffer]>): Buffer[] {
   const blocks: Buffer[] = [];
   for (const [path, data] of entries) {
     const header = Buffer.alloc(512);
@@ -89,7 +95,39 @@ export function tarOf(entries: Iterable<[string, Buffer]>): Buffer {
     blocks.push(header, data, Buffer.alloc((512 - (data.length % 512)) % 512));
   }
   blocks.push(Buffer.alloc(1024));
-  return gzipSync(Buffer.concat(blocks), { level: 9 });
+  return blocks;
+}
+
+/** How much of the tar is gzipped between two looks at the signal and the progress. */
+const GZIP_STEP = 4 * 1024 * 1024;
+
+/**
+ * `blocks` gzipped as tarOf gzips them, the same bytes, but a piece at a time on zlib's own thread: a film file of
+ * hundreds of megabytes takes seconds, which gzipSync would hold the main process for.
+ */
+async function gzipped(blocks: Buffer[], signal: AbortSignal | undefined, onShare: (share: number) => void): Promise<Buffer> {
+  const gzip = createGzip({ level: 9 });
+  const out: Buffer[] = [];
+  gzip.on('data', (chunk: Buffer) => out.push(chunk));
+  const ended = once(gzip, 'end');
+  const total = blocks.reduce((sum, block) => sum + block.length, 0);
+  let fed = 0;
+  try {
+    for (const block of blocks)
+      for (let at = 0; at < block.length; at += GZIP_STEP) {
+        signal?.throwIfAborted();
+        const piece = block.subarray(at, at + GZIP_STEP);
+        if (!gzip.write(piece)) await once(gzip, 'drain', { signal });
+        fed += piece.length;
+        onShare(fed / total);
+      }
+    gzip.end();
+    await ended;
+  } catch (error) {
+    gzip.destroy();
+    throw error;
+  }
+  return Buffer.concat(out);
 }
 
 /** The playbook a film names in a film file: the project's .oms/playbook.json without its folder, this computer's. */
@@ -115,12 +153,23 @@ export function carriedOrigin(data: Buffer): { from: 'builtin' | 'catalog' | 'mi
   return { from: raw.from, id: raw.id, ...(name ? { name } : {}), version };
 }
 
+/** How far packProject is: reading the project's files, then gzipping them, each step's share 0 to 1. */
+export interface PackProgress {
+  step: 'collect' | 'compress';
+  share: number;
+  files: { done: number; of: number; bytes: number; ofBytes: number };
+}
+
 /**
  * The project in `dir` as an .oms file's bytes, how many files it holds, and the dot-folders left out (packedFiles).
  * A film made from a playbook names it in `.oms/playbook.json`, without this computer's folder, and `playbook`, the
  * playbook's .omp, goes in beside it.
  */
-export async function packProject(dir: string, playbook?: Buffer): Promise<{ bytes: Buffer; files: number; leftOut: LeftOut[] }> {
+export async function packProject(
+  dir: string,
+  playbook?: Buffer,
+  { onProgress, signal }: { onProgress?: (progress: PackProgress) => void; signal?: AbortSignal } = {},
+): Promise<{ bytes: Buffer; files: number; leftOut: LeftOut[] }> {
   const leftOut: LeftOut[] = [];
   const paths = await packedFiles(dir, '', leftOut);
   if (!paths.includes('film.tsx')) throw new Error(`${dir} holds no film.tsx: name the project folder.`);
@@ -136,17 +185,25 @@ export async function packProject(dir: string, playbook?: Buffer): Promise<{ byt
   const files = paths.length + carried.length;
   if (files > FILM_FILE.files) throw new Error(`The project holds ${files} files, more than ${FILM_FILE.files}.`);
   const entries: [string, Buffer][] = [];
+  // The files' sizes first, for the share read; what is read is counted again, as a file may have grown since.
+  const of = (await Promise.all(paths.map(async (path) => (await stat(join(dir, path))).size))).reduce((sum, bytes) => sum + bytes, 0);
+  const read = { done: 0, of: paths.length, bytes: 0, ofBytes: of };
   let total = carried.reduce((sum, [, data]) => sum + data.length, 0);
+  onProgress?.({ step: 'collect', share: 0, files: { ...read } });
   for (const path of paths) {
+    signal?.throwIfAborted();
     const data = await readFile(join(dir, path));
     total += data.length;
     if (total > FILM_FILE.most) throw new Error(`The project holds more than ${size(FILM_FILE.most)}: leave its large media out of the folder.`);
     entries.push([path, data]);
+    read.done++;
+    read.bytes += data.length;
+    onProgress?.({ step: 'collect', share: of ? Math.min(1, read.bytes / of) : read.done / read.of, files: { ...read } });
   }
   entries.push(...carried);
   const tarBytes = entries.reduce((sum, [, data]) => sum + 512 + Math.ceil(data.length / 512) * 512, 1024);
   if (tarBytes > unpackLimit(FILM_FILE)) throw new Error(`The film file unpacks to more than ${size(FILM_FILE.most)}.`);
-  const bytes = tarOf(entries);
+  const bytes = await gzipped(tarBlocks(entries), signal, (share) => onProgress?.({ step: 'compress', share, files: { ...read } }));
   if (bytes.length > FILM_FILE.most) throw new Error(`The film file is larger than ${size(FILM_FILE.most)}.`);
   return { bytes, files, leftOut };
 }

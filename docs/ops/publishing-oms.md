@@ -1,6 +1,6 @@
 # Publishing oms
 
-> **Status:** Current · **Updated:** 2026-12-10
+> **Status:** Current · **Updated:** 2026-12-17
 
 How a version of `@motionhub/oms` reaches npm, and what a maintainer does for it.
 
@@ -8,6 +8,17 @@ A tag `oms-v<version>` on main runs `.github/workflows/publish-oms.yml`: it pack
 Linux, macOS and Windows, and publishes it on npm with `npm publish`. The decisions are
 [ADR 0020](../adr/0020-oms-is-published-on-npm-from-a-tag.md) and
 [ADR 0045](../adr/0045-oms-is-published-without-a-staged-approval.md).
+
+## Which version
+
+oms and the Studio share their minor version ([ADR 0064](../adr/0064-the-studio-and-oms-share-a-minor-version.md)):
+
+- **A patch** (0.4.0 → 0.4.1) is oms's alone, for a change that leaves the film's format, the engine and the files the
+  Studio reads as they were: its skill, a command's output, a fix.
+- **A minor version** (0.4 → 0.5) is both's, for a change to anything they share. Set the same version in
+  `apps/cli/package.json` and `apps/desktop/package.json` in one pull request, and push both tags, `oms-v<version>`
+  and `v<version>`, on its merged commit; the Studio's tag builds its signed installers for GitHub Releases
+  (`build.yml`, [code signing](code-signing.md)).
 
 ## A version
 

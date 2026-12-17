@@ -192,6 +192,9 @@ export function ExportDialog({
   );
 }
 
+/** What an MP4 export writes, a format's name, never translated. */
+const MP4_FORMAT = 'H.264 MP4';
+
 /** Each step of an export as the dialog names it. */
 const STEP_NAMES: Record<ExportStep, string> = {
   check: 'Check the film',
@@ -200,20 +203,26 @@ const STEP_NAMES: Record<ExportStep, string> = {
   draw: 'Draw the frames',
   join: 'Join the segments',
   sound: 'Mix the sound and finish',
+  collect: "Read the project's files",
+  compress: 'Compress them',
+  write: 'Write the film file',
 };
 
 /**
- * The running export, over the whole window until it ends: nothing else can be done meanwhile but cancelling it. Each
- * step with what it took, the frames drawn and their rate, the time left, and at its end the file written or why it
- * failed. An export the agent started shows here too.
+ * The running export, an MP4 or a film file, over the whole window until it ends: nothing else can be done meanwhile
+ * but cancelling it. Each step with what it took, the frames drawn and their rate or the files read, the time left, and
+ * at its end the file written or why it failed. An export the agent started shows here too.
  */
 export function ExportProgressDialog({
   progress,
+  film,
   onCancel,
   onShow,
   onClose,
 }: {
   progress: ExportProgress;
+  /** The film shown in the editor, the build the export draws (it refuses one changed since). */
+  film?: { width: number; height: number; fps: number; seconds: number };
   onCancel(): void;
   onShow(): void;
   onClose(): void;
@@ -236,22 +245,34 @@ export function ExportProgressDialog({
     const whole = Math.max(0, Math.round(seconds));
     return whole < 60 ? tr('{0} s', { 0: whole }) : tr('{0} min {1} s', { 0: Math.floor(whole / 60), 1: whole % 60 });
   };
+  const sound = EXPORT_PRESETS.find((preset) => preset.id === progress.preset);
+  /** A file's size as the dialog says it. */
+  const megabytes = (bytes: number) =>
+    bytes >= 1024 ** 3 ? tr('{0} GB', { 0: (bytes / 1024 ** 3).toFixed(2) }) : tr('{0} MB', { 0: (bytes / 1024 ** 2).toFixed(1) });
+  const mp4 = progress.kind === 'mp4';
+  const order: readonly ExportStep[] = EXPORT_STEPS[progress.kind];
   // The check is a step only where the export ran one.
-  const steps = EXPORT_STEPS.filter((step) => step !== 'check' || progress.took.check !== undefined || progress.step === 'check');
-  const at = EXPORT_STEPS.indexOf(progress.step);
+  const steps = order.filter((step) => step !== 'check' || progress.took.check !== undefined || progress.step === 'check');
+  const at = order.indexOf(progress.step);
   const state = (step: ExportStep) =>
-    step === progress.step ? (failed ? 'failed' : ended ? 'done' : 'running') : EXPORT_STEPS.indexOf(step) < at ? 'done' : 'waiting';
+    step === progress.step ? (failed ? 'failed' : ended ? 'done' : 'running') : order.indexOf(step) < at ? 'done' : 'waiting';
   const frames = progress.frames;
-  const left =
-    progress.left !== undefined
+  const files = progress.files;
+  // An MP4's time left is reckoned by its drawing; a film file's takes seconds, and says only how long it has.
+  const left = !mp4
+    ? ''
+    : progress.left !== undefined
       ? tr('About {0} left', { 0: clock(progress.left) })
-      : at <= EXPORT_STEPS.indexOf('draw')
+      : at <= order.indexOf('draw')
         ? tr('Reckoning the time left…')
         : tr('Finishing…');
+  const title = mp4
+    ? failed ? tr('The export stopped') : ended ? tr('Your film is exported') : tr('Exporting your film')
+    : failed ? tr('The film file was not saved') : ended ? tr('Your film file is saved') : tr('Saving the film file');
   return (
-    <Dialog label={tr('Exporting your film')} onClose={onClose} dismissible={!!ended}>
+    <Dialog label={title} onClose={onClose} dismissible={!!ended}>
       <div className="panel-head">
-        <h2>{failed ? tr('The export stopped') : ended ? tr('Your film is exported') : tr('Exporting your film')}</h2>
+        <h2>{title}</h2>
       </div>
       {!failed && (
         <div className="export-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress.done * 100)}>
@@ -260,10 +281,42 @@ export function ExportProgressDialog({
           </div>
           <p className="mono">
             <span>{Math.round(progress.done * 100)}%</span>
-            <span>{ended ? tr('in {0}', { 0: clock(elapsed) }) : `${left} · ${tr('{0} elapsed', { 0: clock(elapsed) })}`}</span>
+            <span>{ended ? tr('in {0}', { 0: clock(elapsed) }) : [left, tr('{0} elapsed', { 0: clock(elapsed) })].filter(Boolean).join(' · ')}</span>
           </p>
         </div>
       )}
+      <dl className="export-specs">
+        {progress.file && (
+          <>
+            <dt>{tr('Save to')}</dt>
+            <dd className="verbatim" title={progress.file}>
+              {progress.file}
+            </dd>
+          </>
+        )}
+        {!mp4 && files && (
+          <>
+            <dt>{tr('Holds')}</dt>
+            <dd>{tr('{0} files · {1}', { 0: files.of, 1: megabytes(files.ofBytes) })}</dd>
+          </>
+        )}
+        {mp4 && film && (
+          <>
+            <dt>{tr('Picture')}</dt>
+            <dd>
+              {[`${film.width} × ${film.height}`, `${film.fps} ${tr('fps')}`, clock(film.seconds), MP4_FORMAT].join(' · ')}
+            </dd>
+          </>
+        )}
+        {sound && (
+          <>
+            <dt>{tr('Sound')}</dt>
+            <dd>{tr(sound.name)}</dd>
+          </>
+        )}
+        <dt>{tr('File size')}</dt>
+        <dd>{ended && 'bytes' in ended ? megabytes(ended.bytes) : failed ? '—' : tr('Known once it is written')}</dd>
+      </dl>
       <ol className="export-steps">
         {steps.map((step) => {
           const now = state(step);
@@ -274,7 +327,9 @@ export function ExportProgressDialog({
               <span className="mono">
                 {step === 'draw' && frames && (now === 'running' || now === 'failed')
                   ? tr('{0} of {1} frames · {2} a second · {3} at once', { 0: frames.drawn, 1: frames.of, 2: frames.perSecond, 3: frames.stages })
-                  : progress.took[step] !== undefined && now === 'done'
+                  : step === 'collect' && files && (now === 'running' || now === 'failed')
+                    ? tr('{0} of {1} files · {2} of {3}', { 0: files.done, 1: files.of, 2: megabytes(files.bytes), 3: megabytes(files.ofBytes) })
+                    : progress.took[step] !== undefined && now === 'done'
                     ? clock(progress.took[step]!)
                     : ''}
               </span>
@@ -290,11 +345,16 @@ export function ExportProgressDialog({
           <SystemMessage text={ended.error} error />
         </p>
       )}
-      {ended && 'file' in ended && (
+      {ended && 'file' in ended && ended.renderer && (
         <p className="note">
-          <span className="verbatim">{ended.file.split(/[/\\]/).pop()}</span>
-          {' · '}
           {ended.gpu ? tr('drawn on the GPU ({0})', { 0: ended.renderer }) : tr('drawn on the CPU ({0})', { 0: ended.renderer })}
+        </p>
+      )}
+      {ended && 'file' in ended && !!ended.leftOut?.length && (
+        <p className="note">
+          {tr('Left out {0}: a film keeps nothing in a folder whose name starts with a dot.', {
+            0: ended.leftOut.map((folder) => `${folder.path} (${megabytes(folder.bytes)})`).join(', '),
+          })}
         </p>
       )}
       <div className="dialog-actions">

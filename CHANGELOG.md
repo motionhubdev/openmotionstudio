@@ -3,6 +3,103 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-17 — OpenMotionStudio v0.4.0
+
+- **What:** A release with everything since v0.3.0. Playbooks (制作手册): a film starts from one, built in, your own or
+  from openmotion.studio, learns its rules as you work and is shared as `.omp`; a film file (`.oms`) carries its
+  playbook. Your own voice: record a film's lines with a prompter, clean takes, clone your voice and fill the lines you
+  did not record. The agents: the person's own MCP servers and recommended ones, the built-in agent runs commands in a
+  sandbox and browses the web in the Studio's browser, which Claude Code, Codex and ACP agents drive too; agents read
+  a GitHub repository whole, show their plans and context, reply in your language, and ask leave the same way, for a
+  command or for the session. Blender scenes and `.glb` models in a film. A film's own title, proposed by its agent.
+  Home's prompt with files and options. The export: the agent can export the MP4, an export draws its clips from
+  copies made to seek in and draws again what a crashed GPU process left, its dialog shows each step, the frames and
+  the time left, and saving a film file shows its progress too. Installers for macOS (Apple silicon and Intel),
+  Windows (x64) and Linux (x64 and ARM64 AppImages) are on GitHub Releases.
+- **Why:** These changes reached `main` after v0.3.0, and the people using a release had none of them; a minor version
+  because they add features and change files the Studio keeps, and the one `oms` 0.4.0 shares (ADR 0064).
+- **Breaking:** A project's Studio state is in `.oms/`, no longer `.motion-studio/`, which is left where it is and not
+  read. Templates are now playbooks: `~/.oms/templates/`, `.omt` files and a project's `.oms/template.json` are no
+  longer read. Past conversations can no longer be opened. Rename… no longer renames a film's folder. The entries
+  below dated 2026-12-02 to 2026-12-17 say each in full.
+- **Upgrade:** Install v0.4.0 over v0.3.0, or let the app download it and restart. To keep a project's conversation and
+  History, rename its `.motion-studio/` to `.oms/` before opening it. Update `oms` to 0.4.0 to work on the same
+  projects from a terminal.
+- **Refs:** `apps/desktop/package.json`, [ADR 0064](docs/adr/0064-the-studio-and-oms-share-a-minor-version.md), the
+  entries below dated after 2026-12-02.
+
+## 2026-12-17 — oms 0.4.0
+
+- **What:** `@motionhub/oms` 0.4.0 on npm, the oms of Studio v0.4.0: playbooks (`oms playbook`), a film in your own
+  voice (`oms voice --recording` and `--clips` cleaning takes, `oms check` naming lines still to record), `.oms/` as a
+  project's state, `oms render` drawing clips from cached copies made to seek in
+  (`~/.cache/oms/seek/`) and drawing again what a crashed GPU process left, an export to a name holding a `#`, and
+  `oms pack` gzipping off the main thread.
+- **Why:** oms carries the Studio's engine and file formats, so it moves to the Studio's minor version with them; from
+  now on oms x.y and Studio x.y work on the same projects (ADR 0064).
+- **Breaking:** As Studio v0.4.0's: `.motion-studio/` and templates (`oms template`) are no longer read; `oms voice
+  --recording` and `--clips` cut each line's ends and pauses and write `.oms/takes/`.
+- **Upgrade:** `npm install -g @motionhub/oms@latest`, then run `oms install claude` or `oms install codex` again for
+  the new skill.
+- **Refs:** `apps/cli/package.json`, [publishing oms](docs/ops/publishing-oms.md), the entries below dated after
+  2026-11-30.
+
+## 2026-12-17 — The Studio and oms share their minor version
+
+- **What:** Studio and `oms` versions agree on their major and minor parts: Studio 0.4.x and oms 0.4.x use the same
+  engine and file formats and are released together from one commit, each under its own tag (`v0.4.0`,
+  `oms-v0.4.0`); a patch is each one's own.
+- **Why:** Which oms made films a Studio could open was not written anywhere; oms was at 0.3.2 beside Studio 0.3.0.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [ADR 0064](docs/adr/0064-the-studio-and-oms-share-a-minor-version.md), [publishing oms](docs/ops/publishing-oms.md)
+
+## 2026-12-17 — Antigravity's questions show as cards, and its calls to the Studio by their names
+
+- **What:** A question Antigravity CLI puts with `ask_person` shows as the question card, with its answers to choose, as every other agent's does; its calls to the Studio's tools are named and marked in its work as the built-in agent's are ("Asking you", "Checking the film") instead of `Running MCP Tool …`.
+- **Why:** Antigravity runs the Studio's tools as commands of its own whose input the Studio does not see, so its question was a bare step and the person did not know where to answer.
+- **Breaking:** None.
+- **Upgrade:** Nothing. A question asked before keeps its bare step.
+- **Refs:** `apps/desktop/src/main/agent/acp.ts`, `apps/desktop/src/main/agent/tools.ts`, `apps/desktop/src/shared/api.ts`, [Architecture](docs/tech/architecture.md)
+
+## 2026-12-17 — A playbook keeps every file its films' build needs, left out or not
+
+- **What:** Saving a film as a playbook keeps every file `film.tsx`'s build reaches through its imports, whatever the draft left out: a file the agent did not keep is kept, and a folder it left to each film that holds one (the film's fonts, say) is kept rather than left. Only a file no playbook can keep, such as footage too large, still refuses the save.
+- **Why:** An agent's draft that left `media/fonts` to each film while `film.tsx` imported its fonts could not be saved, and the refusal asked the person to tick files the panel did not list.
+- **Breaking:** None.
+- **Upgrade:** Nothing: a draft refused before saves now from its card.
+- **Refs:** `apps/desktop/src/main/playbooks.ts`, [Playbook files](docs/tech/playbook-files.md)
+
+## 2026-12-16 — Saving a film file shows its progress, and no longer holds the Studio still
+
+- **What:** Saving the project as a film file (.oms) shows the export's dialog with its own steps (reading the
+  project's files, compressing them, writing the file), the files read of all, how many it holds and their size, the
+  file's size and any dot-folders left out at its end; it can be cancelled. The compression runs a piece at a time
+  off the main process's thread, with the same bytes as before; `oms pack` packs the same way.
+- **Why:** A project with clips is hundreds of megabytes, which took seconds to compress in one call that held the
+  whole Studio still, with nothing on screen to say so.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/oms-file.ts`, `apps/desktop/src/renderer/src/export-dialog.tsx`, [Design](docs/design.md)
+
+## 2026-12-16 — Export a film whose file name holds a #
+
+- **What:** An export into a file whose name holds a `#` (as "Weekly #3") joins its segments; `oms render` too.
+- **Why:** ffmpeg read the segments' names in its list as URLs against the list's path, which a `#` cut short, so a
+  film drawn whole failed at its last minute with "No such file or directory".
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/film/capture.ts`
+
+## 2026-12-16 — The export's dialog says where it saves, the picture, the sound and the file's size
+
+- **What:** Above its steps, the export's dialog lists where the MP4 is saved, the picture (size, frame rate, length,
+  H.264 MP4), the sound's preset, and the file's size once it is written.
+- **Why:** The dialog said how the export went but not what it was making, nor where.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/export-dialog.tsx`, [Design](docs/design.md)
+
 ## 2026-12-16 — An export shows each of its steps, and the time left, in a dialog of its own
 
 - **What:** Once the file is chosen, an export, the person's or the agent's, opens a dialog over the whole window

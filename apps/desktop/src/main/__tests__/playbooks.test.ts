@@ -706,16 +706,24 @@ describe('a film becomes a playbook', () => {
     await expect(draftFor(episode, { ...draft, keep: ['voice/l1.mp3'] })).rejects.toThrow('not a file the playbook can keep');
   });
 
-  it('keeps the media the kept code imports, and saves nothing a film started from it could not build', async () => {
+  it('keeps every media file the kept code names, in a folder left to each film too, and saves nothing its films could not build', async () => {
     await mkdir(join(episode, 'media', 'stills'), { recursive: true });
+    await mkdir(join(episode, 'media', 'fonts'), { recursive: true });
     await writeFile(join(episode, 'media', 'stills', 'city.png'), JPEG);
-    await writeFile(join(episode, 'film.tsx'), "import city from './media/stills/city.png';\nexport default () => city;\n");
-    const draft = { name: 'City', markdown: '# City\n\n## Brief\n\nA city a week.\n', keep: [] };
-    expect((await draftFor(episode, draft)).draft.keep).toEqual(['film.tsx', 'media/stills/city.png']);
-    // Left out by the person, the picture the film imports is not there for the next film, which would not build.
-    await expect(savePlaybook(episode, { ...draft, keep: ['film.tsx'] }, library)).rejects.toThrow('would not build, so it was not saved: it imports media/stills/city.png, which the playbook does not keep: tick it among the files it keeps.');
-    expect(existsSync(join(library, 'city'))).toBe(false);
-    expect((await savePlaybook(episode, { ...draft, keep: ['film.tsx', 'media/stills/city.png'] }, library)).playbook.folder).toBe('city');
+    await writeFile(join(episode, 'media', 'fonts', 'face.ttf'), 'a face');
+    await writeFile(join(episode, 'film.tsx'), "import city from './media/stills/city.png';\nimport face from './media/fonts/face.ttf';\nexport default () => [city, face];\n");
+    // An agent that leaves the fonts to each film and keeps only film.tsx: what film.tsx imports is kept whatever it said.
+    const draft = { name: 'City', markdown: '# City\n\n## Brief\n\nA city a week.\n', keep: ['film.tsx'], leave: ['media/fonts'] };
+    const view = await draftFor(episode, draft);
+    expect(view.draft.keep).toEqual(['film.tsx', 'media/fonts/face.ttf', 'media/stills/city.png']);
+    expect(view.draft.leave).toEqual([]);
+    const { playbook } = await savePlaybook(episode, draft, library);
+    expect(await readFile(join(library, 'city', 'files', 'media', 'fonts', 'face.ttf'), 'utf8')).toBe('a face');
+    expect(playbook.leave).not.toContain('media/fonts');
+    // A file no playbook can keep (footage over its size) is missing from every film started from it: refused, unwritten.
+    await writeFile(join(episode, 'film.tsx'), "import clip from './media/clip.mp4';\nexport default () => clip;\n");
+    await expect(savePlaybook(episode, { ...draft, name: 'Clip' }, library)).rejects.toThrow('would not build, so it was not saved: it imports media/clip.mp4, which a playbook cannot keep.');
+    expect(existsSync(join(library, 'clip'))).toBe(false);
   });
 
   it('saves only the files kept, refuses one outside the project, and changes no file of the film', async () => {
@@ -782,13 +790,12 @@ describe('a film becomes a playbook', () => {
     }
   });
 
-  it('refuses to leave out code a kept file imports, and leaves out at every form the code the person did not keep', async () => {
+  it('keeps the code film.tsx imports however it was left out, and leaves out at every form the code the person did not keep', async () => {
     await writeFile(join(episode, 'film.tsx'), "import { Intro } from './parts/intro';\nimport Outro from './parts/outro';\n");
     await writeFile(join(episode, 'parts', 'outro.tsx'), 'outro');
     await writeFile(join(episode, 'parts', 'credits.tsx'), 'this week\'s credits');
-    await expect(savePlaybook(episode, { name: 'Weekly', keep: ['parts/intro.tsx'] }, library)).rejects.toThrow('film.tsx imports parts/outro.tsx');
-    await expect(draftFor(episode, { name: 'Weekly', summary: '', markdown: '# Weekly\n', keep: ['parts/intro.tsx'] })).rejects.toThrow('imports parts/outro.tsx');
-    const { playbook } = await savePlaybook(episode, { name: 'Weekly', keep: ['parts/intro.tsx', 'parts/outro.tsx'] }, library);
+    expect((await draftFor(episode, { name: 'Weekly', summary: '', markdown: '# Weekly\n', keep: ['parts/intro.tsx'] })).draft.keep).toEqual(['film.tsx', 'parts/intro.tsx', 'parts/outro.tsx']);
+    const { playbook } = await savePlaybook(episode, { name: 'Weekly', keep: ['parts/intro.tsx'] }, library);
     expect(playbook.leave).toEqual(['parts/credits.tsx']);
     expect(await formChanges(episode, library)).toBeNull();
     await writeFile(join(episode, 'parts', 'outro.tsx'), 'outro v2');

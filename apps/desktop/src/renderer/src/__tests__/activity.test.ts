@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type AgentEvent, type ChatItem, type Plan, applyEvent, openQuestion, turnStart } from '../../../shared/api';
 import type { FilmInfo } from '../../../shared/preview';
+import { apply } from '../assistant';
 import { blocks, changeKey, changeLine, failingRun, filmChanges, outcomeOf, sentMessages, turnFacts, turnLine } from '../activity';
 
 const tool = (id: string, name: string, summary: string, ok?: boolean): ChatItem => ({
@@ -143,6 +144,15 @@ describe('the conversation as blocks', () => {
       tool('8', 'still', 'Looking at 2.0 s', true),
     ] as Extract<ChatItem, { kind: 'tool' }>[];
     expect(turnLine(run)).toBe('read 1 file · edited 2 files · checked twice · looked at 2 frames · 1 failed');
+  });
+
+  it('gives the last question step the question the Studio was asked, where the agent’s call did not say it', () => {
+    const ask = { question: 'Which city?', options: ['Paris', 'Rome'] };
+    const step = { kind: 'tool' as const, id: 'a', name: 'ask_person', summary: 'Asking you' };
+    expect(apply([step], { type: 'asked', ask }, null)).toEqual([{ ...step, ask }]);
+    // A step that says its question already (the built-in agent's, Claude Code's) keeps it: no second card.
+    const said = { ...step, ask: { question: 'Which colour?', options: [] } };
+    expect(apply([said], { type: 'asked', ask }, null)).toEqual([said]);
   });
 
   it('never names a tool in a turn’s line: one it has no words for is one of its other steps', () => {

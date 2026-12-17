@@ -129,8 +129,10 @@ playbook is not here; `name` is the playbook's when the project was made from it
   needs, checked against the film (a path to keep must be one of the project's files, outside dot-folders, renders,
   builds and the folders left; `film.tsx` is always kept; `PLAYBOOK.md` at most 64 KB), with the needs `inferNeeds`
   reads from the film added (each voice provider its code names, but a recording, and no voice's own id; Blender for a
-  `.blend`; an MCP server leaves nothing that names it, so the agent names it), and the media the kept code imports
-  kept too, unless too large to (a film started from it builds with them, and replaces them as its Inputs say). The
+  `.blend`; an MCP server leaves nothing that names it, so the agent names it), and every file film.tsx's build reaches
+  through its imports kept too, a folder left to each film that holds one kept rather than left (a film started from
+  it builds with them, and replaces them as its Inputs say; what the build does not reach, as a series' folder each
+  episode fills, keeps its choice). The
   card (`playbook-draft.tsx`) is the draft's name, as a field, its summary and one line of what it holds (its rules,
   checks, needs and files kept), with **Save the playbook**, which saves it as drafted under that name, and **Read it
   first…**, a panel of the name, summary, each chapter folded to its first words and drawn as Markdown, Edit turning
@@ -141,11 +143,12 @@ playbook is not here; `name` is the playbook's when the project was made from it
 - `savePlaybook(dir, { name, summary, markdown, needs, keep, leave }, library, stay)` writes the playbook under a hidden
   name and renames it into place, so a refusal leaves nothing; gives it a new UUID; changes no file of the film's but
   `.oms/playbook.json`, which then names the new playbook, unless `stay` keeps a film of another playbook with it. A
-  name is one line of at most 80 characters, a summary at most 300. A kept file whose code imports a project file left
-  out is refused (every film would fail to build); the files the person left out, but pictures, clips and sounds, are
+  name is one line of at most 80 characters, a summary at most 300. What film.tsx's build reaches is kept however the
+  draft left it out (`withImports`, as in the draft); the files the person left out, but pictures, clips and sounds, are
   added to `leave`, so a later form does not bring them back. Before the playbook is renamed into place, its files
   are built once as the film a new project starts from (`buildFilmOnce`, into a temporary folder): one that does not
-  build is refused and nothing is written, naming the media it imports and does not keep, else the bundler's errors.
+  build is refused and nothing is written, naming what it imports that a playbook cannot keep (footage too large, a
+  file of the project's own), else the bundler's errors.
   It is refused while the agent's turn runs.
 - `takeForm(dir)` (*Start every film from this one's form*, offered after an export where `formChanges(dir)` finds the
   film's files differ from its playbook's `files/`): the film's kept files become `files/`, but pictures, clips and

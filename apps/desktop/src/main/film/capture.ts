@@ -199,7 +199,7 @@ export interface ExportOptions {
 }
 
 /** What an export tells of itself as it goes; the check before it is the Studio's (workspace.ts exportTo). */
-export type ExportReport = Omit<ExportProgress, 'seconds' | 'ended'>;
+export type ExportReport = Omit<ExportProgress, 'kind' | 'seconds' | 'ended' | 'files'>;
 
 /** What a segment's pixels depend on: the build's files, the film's size, rate and length, and the encoder. */
 async function segmentsName(output: string, version: number, film: { width: number; height: number; fps: number }, frames: number): Promise<string> {
@@ -453,7 +453,9 @@ export async function exportFrames(
     let picture = segment(plan[0]!);
     if (plan.length > 1) {
       const list = join(work, 'segments.txt');
-      await writeFile(list, plan.map((range) => `file '${segment(range).slice(work.length + 1)}'\n`).join(''));
+      // Whole paths: ffmpeg resolves a name in the list as a URL against the list's, which a # in the folder cuts short.
+      // A quote is closed, escaped and opened again, as the list's syntax has it.
+      await writeFile(list, plan.map((range) => `file '${segment(range).replaceAll("'", "'\\''")}'\n`).join(''));
       picture = join(work, 'picture.mp4');
       await run(ffmpeg, ['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', picture]);
     }

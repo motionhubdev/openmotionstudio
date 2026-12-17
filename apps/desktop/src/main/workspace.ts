@@ -303,7 +303,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     const started = Date.now();
     // What the export dialog shows (shared/api.ts ExportProgress), from the moment the file is chosen.
     let chosen = 0;
-    let latest: ExportProgress = { done: 0, step: 'check', took: {}, seconds: 0, redrawn: 0 };
+    let latest: ExportProgress = { kind: 'mp4', done: 0, step: 'check', took: {}, seconds: 0, redrawn: 0 };
     const tell = (progress: Omit<ExportProgress, 'seconds'>) => {
       latest = { ...progress, seconds: chosen ? Math.round((Date.now() - chosen) / 100) / 10 : 0 };
       exportShare = latest.done;
@@ -336,22 +336,23 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         return null;
       }
       chosen = Date.now();
+      const target = { file, preset: preset.id };
       // A check still running is the export's first step; one that already passed is a step it took.
-      if (state.reviewedClean !== build.version && checkTook === undefined) tell({ done: 0, step: 'check', took: {}, redrawn: 0 });
+      if (state.reviewedClean !== build.version && checkTook === undefined) tell({ kind: 'mp4', done: 0, step: 'check', took: {}, redrawn: 0, ...target });
       await checked;
       controller.signal.throwIfAborted();
       if (open !== state || state.build?.version !== build.version)
         throw new Error('The film changed before export. Review the latest preview and export again.');
       const before = checkTook === undefined ? {} : { check: checkTook };
       // Several stages at once, each a window drawing every n-th frame, as `oms render` draws with several browsers.
-      await exportFrames(state.project.path, build.version, file, (_, report) => tell({ ...report, took: { ...before, ...report.took } }), controller.signal, openStage, ffmpegPath(), { stages: renderStages(), loudness: preset.loudness, title: state.project.title });
+      await exportFrames(state.project.path, build.version, file, (_, report) => tell({ kind: 'mp4', ...report, ...target, took: { ...before, ...report.took } }), controller.signal, openStage, ffmpegPath(), { stages: renderStages(), loudness: preset.loudness, title: state.project.title });
       exported = state.exportedFilm = file;
       // Every stage drew on the one path found for this Chrome (ADR 0022), said with the export.
       const path = await drawPath(await studioChrome(join(app.getAppPath(), 'resources')));
       // What each step took, for a person who asks why an export was slow (Settings → Diagnostics).
       log('film.exported', { projectPath: state.project.path, gpu: path.gpu, renderer: path.renderer, seconds: latest.seconds, took: latest.took, frames: latest.frames, redrawn: latest.redrawn });
       count({ event: 'export_finished', seconds: (Date.now() - started) / 1000 });
-      tell({ ...latest, ended: { file, gpu: path.gpu, renderer: path.renderer } });
+      tell({ ...latest, ended: { file, bytes: (await stat(file)).size, gpu: path.gpu, renderer: path.renderer } });
       return { file, gpu: path.gpu, renderer: path.renderer };
     } catch (error) {
       count({ event: controller.signal.aborted ? 'export_cancelled' : 'export_failed' });
@@ -1661,6 +1662,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           draftPlaybook: (draft) => showDraft(dir, draft, state.emit),
           proposeTitle: (titles, why) => proposeTitle(state, titles, why, state.emit),
           exportFilm: (preset) => exportForAgent(state, preset),
+          asked: (ask) => state.emit?.({ type: 'asked', ask }),
         },
         app.getVersion(),
         // A relayed call asks the person through the turn running when it comes; with none running, it is not let run.
@@ -2849,12 +2851,60 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
       const result = await askWhereToSave(window, options);
       if (result.canceled || !result.filePath) return null;
-      const { bytes, leftOut } = await packProject(state.project.path, carry ? await carriedPlaybook(state.project.path, carry) : undefined);
-      const partial = `${result.filePath}.partial`;
-      await writeFile(partial, bytes);
-      await rename(partial, result.filePath);
-      exported = result.filePath;
-      return { file: result.filePath, leftOut };
+      if (working || exporting) throw new Error('Wait for the current task to finish before exporting.');
+      const file = result.filePath;
+      const controller = new AbortController();
+      exporting = controller;
+      exportShare = 0;
+      // Told to the window as an MP4's export is (shared/api.ts ExportProgress), its dialog with a film file's steps.
+      const chosen = Date.now();
+      let since = chosen;
+      let sent = 0;
+      let latest: ExportProgress = { kind: 'oms', done: 0, step: 'collect', took: {}, seconds: 0, redrawn: 0, file };
+      /** Where each step starts and ends in the share done: reading is quick, gzipping is most of it. */
+      const span = { collect: [0, 0.2], compress: [0.2, 0.95], write: [0.95, 1] } as const;
+      const tell = (step: keyof typeof span, share: number, more: Partial<ExportProgress> = {}) => {
+        const now = Date.now();
+        const changed = step !== latest.step;
+        // A step's time is told once it is over: when the next starts, or the export ends in it.
+        const took = { ...latest.took, ...(changed ? { [latest.step]: Math.round((now - since) / 100) / 10 } : {}), ...(more.ended ? { [step]: Math.round((now - (changed ? now : since)) / 100) / 10 } : {}) };
+        if (changed) since = now;
+        const [from, to] = span[step];
+        latest = { ...latest, ...more, step, took, done: from + (to - from) * share, seconds: Math.round((now - chosen) / 100) / 10 };
+        exportShare = latest.done;
+        // A few times a second is enough for a bar; a step's change and the end are told at once.
+        if (!changed && !more.ended && share < 1 && now - sent < 100) return;
+        sent = now;
+        send(EVENTS.exportProgress, latest);
+      };
+      const partial = `${file}.partial`;
+      try {
+        tell('collect', 0);
+        const { bytes, leftOut } = await packProject(state.project.path, carry ? await carriedPlaybook(state.project.path, carry) : undefined, {
+          signal: controller.signal,
+          onProgress: (progress) => tell(progress.step, progress.share, { files: progress.files }),
+        });
+        tell('write', 0);
+        await writeFile(partial, bytes, { signal: controller.signal });
+        await rename(partial, file);
+        exported = file;
+        tell('write', 1, { ended: { file, bytes: bytes.length, leftOut } });
+        log('film.file-saved', { projectPath: state.project.path, seconds: latest.seconds, took: latest.took, files: latest.files?.of, bytes: bytes.length });
+        return { file, leftOut };
+      } catch (error) {
+        // The file is written whole or not at all: a partial one is this export's own, never the person's.
+        await rm(partial, { force: true }).catch((left: unknown) => log('film.file-partial-left', { file: partial, error: left instanceof Error ? left.message : String(left) }));
+        // A cancelled one closes its dialog; a failed one says why in it, where it stopped.
+        if (!controller.signal.aborted) {
+          log('film.file-save-failed', { projectPath: state.project.path, step: latest.step, seconds: latest.seconds, took: latest.took });
+          latest = { ...latest, ended: { error: error instanceof Error ? error.message : String(error) } };
+          send(EVENTS.exportProgress, latest);
+        }
+        throw error;
+      } finally {
+        if (exporting === controller) exporting = null;
+        send(EVENTS.exportProgress, null);
+      }
     });
     handle(CHANNELS.exportRemotion, async (event) => {
       const state = requireOpen();

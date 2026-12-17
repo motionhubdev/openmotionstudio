@@ -4429,7 +4429,7 @@ kbd {
   flex: none;
   margin-top: 2px;
 }
-/* The running export's dialog (export-dialog.tsx ExportProgressDialog): its bar, then its steps. */
+/* The running export's dialog (export-dialog.tsx ExportProgressDialog): its bar, what it makes, then its steps. */
 .export-progress {
   margin: 8px 0 18px;
 }
@@ -4451,6 +4451,26 @@ kbd {
   margin-top: 8px;
   color: var(--muted);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.export-specs {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: var(--r-panel);
+  background: var(--bg);
+  font-size: 12px;
+}
+.export-specs dt {
+  color: var(--muted);
+}
+.export-specs dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--text2);
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 .export-steps {

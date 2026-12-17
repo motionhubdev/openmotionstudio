@@ -749,6 +749,11 @@ export type AgentEvent =
   | { type: 'suggestion'; text: string }
   | { type: 'tool'; id: string; name: string; summary: string; command?: string; at?: number; ask?: Question }
   | { type: 'tool-result'; id: string; ok: boolean; text: string; image?: string }
+  /**
+   * The question an ask_person call put, said by the Studio's own server that took it: for an agent whose call carried
+   * no input the panel can read (Antigravity's), its last ask_person step gets the question it lacks.
+   */
+  | { type: 'asked'; ask: Question }
   /** An outside agent asks leave to do something beyond its sandbox; the panel answers with answerApproval. */
   | { type: 'approval'; approval: Approval }
   | { type: 'approval-done'; id: string; answer: ApprovalAnswer }
@@ -828,6 +833,13 @@ export function applyEvent(items: ChatItem[], event: AgentEvent): ChatItem[] {
       // A suggestion is the composer's (the `suggestion` event), not a step of the work; its result finds no step.
       if (event.name === SUGGEST_TOOL) return items;
       return [...items, { kind: 'tool', id: event.id, name: event.name, summary: event.summary, command: event.command, at: event.at, ask: event.ask }];
+    case 'asked': {
+      // The last question asked, and only where its step does not say it already (the built-in agent's always does).
+      const at = items.findLastIndex((item) => item.kind === 'tool' && item.name === 'ask_person');
+      const step = items[at];
+      if (step?.kind !== 'tool' || step.ask) return items;
+      return items.map((item, i) => (i === at ? { ...step, ask: event.ask } : item));
+    }
     case 'tool-result':
       return items.map((item) =>
         item.kind === 'tool' && item.id === event.id ? { ...item, result: { ok: event.ok, text: event.text, image: event.image } } : item,
@@ -954,21 +966,28 @@ export interface FilmIssue {
   scene?: string;
 }
 /**
- * The steps of an export, in order: the check (only where the person's own check had not passed this build), the
- * clips' copies to seek in (film/capture.ts seekCopies), opening the headless Chromes that draw, drawing the frames,
- * joining the segments, and mixing the sound into the MP4.
+ * The steps of each export, in order. An MP4's: the check (only where the person's own check had not passed this
+ * build), the clips' copies to seek in (film/capture.ts seekCopies), opening the headless Chromes that draw, drawing the
+ * frames, joining the segments, and mixing the sound into the MP4. A film file's (.oms, oms-file.ts packProject):
+ * reading the project's files, gzipping them, and writing the file.
  */
-export const EXPORT_STEPS = ['check', 'clips', 'open', 'draw', 'join', 'sound'] as const;
-export type ExportStep = (typeof EXPORT_STEPS)[number];
+export const EXPORT_STEPS = {
+  mp4: ['check', 'clips', 'open', 'draw', 'join', 'sound'],
+  oms: ['collect', 'compress', 'write'],
+} as const;
+export type ExportKind = keyof typeof EXPORT_STEPS;
+export type ExportStep = (typeof EXPORT_STEPS)[ExportKind][number];
 
 /** How a running export is getting on (onExportProgress). */
 export interface ExportProgress {
+  /** An MP4 of the film, or the project as a film file. */
+  kind: ExportKind;
   /** The share done, 0 to 1. */
   done: number;
   step: ExportStep;
   /** Seconds each step finished took. */
   took: Partial<Record<ExportStep, number>>;
-  /** Seconds since the export started drawing on the file chosen. */
+  /** Seconds since the export started on the file chosen. */
   seconds: number;
   /** The frames, once the drawing starts: drawn of all, drawn a second so far, by how many Chromes at once. */
   frames?: { drawn: number; of: number; perSecond: number; stages: number };
@@ -976,8 +995,16 @@ export interface ExportProgress {
   left?: number;
   /** Segments drawn again after a Chrome's GPU process crashed. */
   redrawn: number;
-  /** How it ended: the file written, or why it failed. */
-  ended?: { file: string; gpu: boolean; renderer: string } | { error: string };
+  /** A film file's files, as they are read: how many of all, and their bytes of all. */
+  files?: { done: number; of: number; bytes: number; ofBytes: number };
+  /** The file it writes, once chosen, and the sound's preset (shared/export-presets.ts) it is mixed to. */
+  file?: string;
+  preset?: string;
+  /**
+   * How it ended: the file written with its size in bytes (an MP4's with what drew it, a film file's with the
+   * dot-folders it left out), or why it failed.
+   */
+  ended?: { file: string; bytes: number; gpu?: boolean; renderer?: string; leftOut?: { path: string; bytes: number }[] } | { error: string };
 }
 
 export interface FilmReview {

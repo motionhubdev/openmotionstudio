@@ -388,9 +388,12 @@ nothing until it passes; one of a build their check already passed is not checke
 Once the file is chosen, the export is told to the window step by step (`onExportProgress`, `ExportProgress` in
 `shared/api.ts`): the check while it still runs, the clips' copies, opening the Chromes, drawing the frames (drawn of
 all, a second, how many Chromes, the time left reckoned by the rate so far), joining the segments and the sound, each
-with what it took, the segments drawn again after a GPU crash, and at its end the file or why it failed. The window
-shows it in a dialog over everything (`ExportProgressDialog`), which only cancels while it runs; the same is logged in
-`main.log` (`film.exported`, `film.export-failed`) for a person who asks why an export was slow.
+with what it took, the segments drawn again after a GPU crash, the file it writes and the sound's preset, and at its
+end the file's size or why it failed. The window shows it in a dialog over everything (`ExportProgressDialog`), which
+only cancels while it runs (a film file saved from the export's menu, `.oms`, shows there too, with its own steps:
+reading the project's files, gzipping them a piece at a time on zlib's thread, which `gzipSync` would hold the main
+process for, and writing the file), with the picture's size, rate and length from the editor's film (the build it draws); the
+same is logged in `main.log` (`film.exported`, `film.export-failed`) for a person who asks why an export was slow.
 
 The agent exports too, when the person asks it to: `export_film` (one of the Studio's tools, for the built-in agent and
 every outside one) runs the same export as the dialog (`exportTo` in `workspace.ts`: the review first, its progress to
@@ -483,7 +486,8 @@ conversation and the tools, tool calls are executed in `main`, their results app
   for a film with three.js or a `.glb` its first second exported to an MP4; kept in `.oms/verified.json` against the
   film's content revision, which every successful build measures again and the review panel shows as verified, stale
   or not verified, ADR 0043); `still(time)` (the frame as a picture); `search_motions`, `use_motion`; `ask_person` (one question with up
-  to four answers, which ends the turn: the person's answer is their next message); `update_plan` (the turn's plan,
+  to four answers, which ends the turn: the person's answer is their next message; the card is drawn from the call,
+  and from the Studio's server that took it, an `asked` event, for an agent whose call does not carry its input); `update_plan` (the turn's plan,
   whole, emitted as a `plan` event with a revision rising from 1, for work of several steps); `suggest_next(text)` (the
   message the person would likely send next, one line the composer offers, emitted as a `suggestion` event that no
   conversation keeps, and shown as no step); and each tool of the MCP servers
@@ -718,7 +722,8 @@ src/main/agent/
   name), a change
   inside the project's writable files and a read in the project, refused for a change elsewhere, and otherwise put to
   the person as a card (allow once, deny, and for the session where the plugin says the agent keeps it only for the
-  session). A turn is `session/prompt`; Stop sends `session/cancel` and ends the agent if it has not answered within
+  session). The panel names a call by the Studio tool it is, Antigravity's `MCP Tool <tool>` commands too, which are
+  still put to the person as commands. A turn is `session/prompt`; Stop sends `session/cancel` and ends the agent if it has not answered within
   ten seconds. A turn with no update at all is reported as failed, naming the plugin's sign-in command; a message
   starting with one of the agent's own commands (`/yolo`) is not sent. Models come from the session's config options
   or `models` list, kept per agent for Settings. Where the project lies in a folder the agent's own settings trust

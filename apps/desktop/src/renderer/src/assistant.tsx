@@ -76,7 +76,7 @@ export function apply(items: Row[], event: AgentEvent, before: FilmInfo | null):
   if (event.type === 'tool-result' || event.type === 'approval-done' || event.type === 'title-answered' || event.type === 'playbook-draft-saved')
     return items.map((item) => (item.kind === 'turn' ? item : applyEvent([item], event)[0]!));
   // A later plan replaces the turn's earlier one where it stands.
-  if (event.type === 'plan') return applyEvent(items as ChatItem[], event);
+  if (event.type === 'plan' || event.type === 'asked') return applyEvent(items as ChatItem[], event);
   const last = items[items.length - 1];
   if (event.type === 'text' && last?.kind === 'assistant') return [...items.slice(0, -1), ...applyEvent([last], event)];
   return [...items, ...applyEvent([], event)];

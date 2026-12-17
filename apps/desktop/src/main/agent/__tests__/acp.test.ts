@@ -55,6 +55,16 @@ describe('what an ACP agent is answered when it asks leave', () => {
     expect(permissionFor({ options, toolCall: { title: 'web_search', kind: 'other' } }, kimi(), place)).not.toEqual(yes);
   });
 
+  it('names Antigravity’s `MCP Tool <tool>` commands as the Studio’s tools in the panel, but never allows one unasked by its title', () => {
+    const call = { title: 'MCP Tool ask_person', kind: 'execute' };
+    expect(studioTool(call, true)).toBe('ask_person');
+    expect(studioTool(call)).toBeUndefined();
+    // A command's title is the agent's to write: one titled as a Studio tool still asks.
+    expect(permissionFor({ options, toolCall: { title: 'MCP Tool check', kind: 'execute' } }, kimi(), place)).not.toEqual({ answer: { outcome: { outcome: 'selected', optionId: 'yes' } } });
+    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), plans: 0 };
+    expect(translateAcp({ sessionUpdate: 'tool_call', toolCallId: 'a', ...call }, reading)).toContainEqual(expect.objectContaining({ type: 'tool', name: 'ask_person', summary: 'Asking you' }));
+  });
+
   it('allows a change inside the project, and refuses one into a protected path or outside, without a card', () => {
     const edit = (path: string) => ({ options, toolCall: { kind: 'edit', content: [{ type: 'diff', path, newText: 'x' }] } });
     expect(permissionFor(edit('/p/film.tsx'), kimi(), place)).toEqual({ answer: { outcome: { outcome: 'selected', optionId: 'yes' } } });

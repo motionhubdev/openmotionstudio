@@ -103,6 +103,8 @@ export interface ToolContext {
    * started: what it wrote, or how far it is after about a minute.
    */
   exportFilm?(preset: unknown): Promise<string>;
+  /** Says the question an ask_person call put, for the panel of an agent whose call it cannot read (`asked`). */
+  asked?(ask: Question): void;
   /** Offers the person the message they would likely send next (`suggest_next`), in their composer, for this turn's end only. */
   suggest?(text: string): void;
   /** The project's browser for this turn (browser.ts); its tools are offered only with it. */
@@ -858,7 +860,9 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
         );
       }
       case 'ask_person': {
-        askOf(input);
+        // Checked whether or not the panel is told: an optional call would skip its argument, and with it the check.
+        const ask = askOf(input);
+        ctx.asked?.(ask);
         return text('The question is shown to the person. Their answer comes as their next message; end your turn now.');
       }
       case 'suggest_next': {

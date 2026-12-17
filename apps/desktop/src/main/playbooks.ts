@@ -709,6 +709,46 @@ function keptFiles(files: string[], keep: unknown): string[] {
   return chosen.sort();
 }
 
+/**
+ * The folders a playbook leaves and the files it keeps, made whole for the film a new project starts from: every file
+ * its build reaches from film.tsx (the code and media it imports) is kept, and a folder left to each film that holds
+ * one is kept rather than left (its fonts, say). What the build does not reach keeps its choice, as a series' folder
+ * each episode fills; what no playbook can keep stays missing, for the build to refuse.
+ */
+async function withImports(dir: string, leave: string[], keep: unknown): Promise<{ leave: string[]; found: Awaited<ReturnType<typeof playbookFiles>>; files: string[] }> {
+  const everything = await playbookFiles(dir, []);
+  const reached = await bundled(dir, new Set([...everything.files, ...everything.left]));
+  for (;;) {
+    const found = await playbookFiles(dir, leave);
+    const needed = leave.filter((folder) => [...reached].some((path) => path === folder || path.startsWith(`${folder}/`)));
+    if (needed.length) {
+      leave = leave.filter((folder) => !needed.includes(folder));
+      continue;
+    }
+    const files = [...new Set([...keptFiles(found.files, keep), ...[...reached].filter((path) => found.files.includes(path))])].sort();
+    return { leave, found, files };
+  }
+}
+
+/** The project's files film.tsx's build reaches through its relative imports, film.tsx among them. */
+async function bundled(dir: string, all: Set<string>): Promise<Set<string>> {
+  const reached = new Set<string>([FILM]);
+  const next = [FILM];
+  for (let from = next.pop(); from !== undefined; from = next.pop()) {
+    if (!CODE.test(from)) continue;
+    const code = ((await textIn(dir, from).catch(() => null)) ?? '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    for (const [, named] of code.matchAll(CODE_IMPORT)) {
+      const at = posix.normalize(posix.join(posix.dirname(from), named!));
+      const found = RESOLVED.map((end) => at + end).find((path) => all.has(path));
+      if (found && !reached.has(found)) {
+        reached.add(found);
+        next.push(found);
+      }
+    }
+  }
+  return reached;
+}
+
 /** A relative import in a film's code: `from './parts/outro'`, `import('./x')`, `require('./x')`. */
 const CODE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s+)["'](\.{1,2}\/[^"']+)["']/gm;
 const RESOLVED = ['', '.tsx', '.ts', '.jsx', '.js', '.mjs', '.json', '.css', '/index.tsx', '/index.ts', '/index.jsx', '/index.js'];
@@ -767,13 +807,10 @@ export async function draftFor(dir: string, raw: Record<string, unknown>): Promi
   const markdown = typeof raw.markdown === 'string' ? raw.markdown : '';
   if (!markdown.trim()) throw new Error('markdown is the playbook\'s PLAYBOOK.md, its chapters written for this kind of film.');
   if (Buffer.byteLength(markdown) > PLAYBOOK_MD_BYTES) throw new Error(`markdown is at most ${PLAYBOOK_MD_BYTES / 1024} KB: say each chapter shorter.`);
-  const leave = await leftFolders(dir, raw.leave);
-  const { files, left } = await playbookFiles(dir, leave);
-  const kept = keptFiles(files, raw.keep);
-  // The media the kept code imports are kept too, unless too large to: a film started from the playbook builds with
-  // them from its first moment, and replaces them with its own as its Inputs say. The person may still leave one out.
-  const imported = (await mediaImports(dir)).filter(({ from, path }) => kept.includes(from) && files.includes(path)).map(({ path }) => path);
-  const keep = [...new Set([...kept, ...imported])];
+  // The media the kept code names are kept too, unless too large to: a film started from the playbook builds with them
+  // from its first moment, and replaces them with its own as its Inputs say.
+  const { leave, found, files: keep } = await withImports(dir, await leftFolders(dir, raw.leave), raw.keep);
+  const { files, left } = found;
   await checkImports(dir, files, keep);
   const needs = playbookNeeds(raw.needs);
   for (const need of await inferNeeds(dir)) if (!needs.some((had) => sameNeed(had, need))) needs.push(need);
@@ -799,12 +836,11 @@ export async function savePlaybook(dir: string, as: SaveAs, library = playbookLi
   const summary = typeof as.summary === 'string' ? as.summary.replace(/\s+/g, ' ').trim().slice(0, SUMMARY_MOST) : '';
   const slug = playbookSlug(name);
   if (await lstat(join(library, slug)).catch(() => null)) throw new Error(`A playbook called "${slug}" is there already: update it, or choose another name.`);
-  const leave = await leftFolders(dir, as.leave);
+  const chosen = await leftFolders(dir, as.leave);
   if (!(await exists(join(dir, STATE_DIR, COVER)))) throw new Error('The film has no cover yet: it is taken once the film builds. Wait for the preview, then save it again.');
   if (!(await exists(join(dir, FILM)))) throw new Error(`The project has no ${FILM}: a playbook starts every film from its own.`);
-  const found = await playbookFiles(dir, leave);
+  const { leave, found, files } = await withImports(dir, chosen, as.keep);
   if (!found.files.includes(FILM)) throw new Error(`The project has no ${FILM} to start a film from.`);
-  const files = keptFiles(found.files, as.keep);
   await checkImports(dir, found.files, files);
   // The code and other files the person left out are this film's own: left out at every later form, as the folders
   // each film fills are (pictures, clips and sounds new to the playbook always are).
@@ -861,7 +897,7 @@ async function builds(files: string, missing: string[]): Promise<void> {
   try {
     const result = await buildFilmOnce(files, output);
     if (result.ok) return;
-    if (missing.length) throw new Error(`A film started from this playbook would not build, so it was not saved: it imports ${missing.join(', ')}, which the playbook does not keep: tick it among the files it keeps.`);
+    if (missing.length) throw new Error(`A film started from this playbook would not build, so it was not saved: it imports ${missing.join(', ')}, which a playbook cannot keep.`);
     throw new Error(`A film started from this playbook would not build, so it was not saved:\n${result.errors.slice(0, 3).join('\n')}`);
   } finally {
     await rm(output, { recursive: true, force: true });
