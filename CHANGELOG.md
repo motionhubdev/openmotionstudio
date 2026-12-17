@@ -3,6 +3,36 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-16 — Saving a film file shows its progress, and no longer holds the Studio still
+
+- **What:** Saving the project as a film file (.oms) shows the export's dialog with its own steps (reading the
+  project's files, compressing them, writing the file), the files read of all, how many it holds and their size, the
+  file's size and any dot-folders left out at its end; it can be cancelled. The compression runs a piece at a time
+  off the main process's thread, with the same bytes as before; `oms pack` packs the same way.
+- **Why:** A project with clips is hundreds of megabytes, which took seconds to compress in one call that held the
+  whole Studio still, with nothing on screen to say so.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/oms-file.ts`, `apps/desktop/src/renderer/src/export-dialog.tsx`, [Design](docs/design.md)
+
+## 2026-12-16 — Export a film whose file name holds a #
+
+- **What:** An export into a file whose name holds a `#` (as "Weekly #3") joins its segments; `oms render` too.
+- **Why:** ffmpeg read the segments' names in its list as URLs against the list's path, which a `#` cut short, so a
+  film drawn whole failed at its last minute with "No such file or directory".
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/film/capture.ts`
+
+## 2026-12-16 — The export's dialog says where it saves, the picture, the sound and the file's size
+
+- **What:** Above its steps, the export's dialog lists where the MP4 is saved, the picture (size, frame rate, length,
+  H.264 MP4), the sound's preset, and the file's size once it is written.
+- **Why:** The dialog said how the export went but not what it was making, nor where.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/export-dialog.tsx`, [Design](docs/design.md)
+
 ## 2026-12-16 — An export shows each of its steps, and the time left, in a dialog of its own
 
 - **What:** Once the file is chosen, an export, the person's or the agent's, opens a dialog over the whole window

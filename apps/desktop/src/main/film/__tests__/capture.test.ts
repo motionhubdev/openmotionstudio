@@ -313,6 +313,13 @@ describe('an export drawn by several stages', () => {
     expect((await readdir(dir)).filter((name) => name.startsWith('failed'))).toEqual([]);
   }, 30_000);
 
+  it("joins its segments into a file whose name holds a # and a quote, which ffmpeg's list would cut a path at", async () => {
+    const drawn = stages();
+    const file = join(dir, "Weekly #3 · it's.mp4");
+    await exportFrames(dir, 1, file, () => {}, new AbortController().signal, drawn.open, ffmpeg, { output: buildDir(dir), segmentFrames: 20 });
+    expect(spawnSync(ffmpeg, ['-i', file, '-map', '0:v', '-f', 'null', '-'], { encoding: 'utf8' }).status).toBe(0);
+  }, 60_000);
+
   it('tells each step in order with what it took, the frames drawn and the time left', async () => {
     const drawn = stages();
     const reports: ExportReport[] = [];

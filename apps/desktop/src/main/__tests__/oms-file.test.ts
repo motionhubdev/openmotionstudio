@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CARRIED_ORIGIN, CARRIED_PLAYBOOK, FILM_FILE, filmFileQueue, filmFilesIn, importProject, packProject, packedFiles, takeProject, unpackedFiles } from '../oms-file';
+import { CARRIED_ORIGIN, CARRIED_PLAYBOOK, FILM_FILE, type PackProgress, filmFileQueue, filmFilesIn, importProject, packProject, packedFiles, takeProject, tarOf as oneGzip, unpackedFiles } from '../oms-file';
 
 let dir: string;
 beforeEach(async () => {
@@ -91,6 +91,32 @@ describe('packing a project', () => {
     } finally {
       Object.assign(FILM_FILE, original);
     }
+  });
+
+  it('gzips a piece at a time to the bytes it always wrote, telling the files read, then the share gzipped', async () => {
+    // Several pieces of the gzip: a medium larger than one.
+    const big = Buffer.alloc(9 * 1024 * 1024, 7);
+    const root = await project(join(dir, 'big'), FILM);
+    await writeFile(join(root, 'media', 'big.bin'), big);
+    const told: PackProgress[] = [];
+    const { bytes } = await packProject(root, undefined, { onProgress: (progress) => told.push(progress) });
+    const entries = await Promise.all((await packedFiles(root)).map(async (path) => [path, await readFile(join(root, path))] as [string, Buffer]));
+    expect(bytes.equals(oneGzip(entries))).toBe(true);
+    const steps = told.map((progress) => progress.step);
+    expect(steps.indexOf('compress')).toBeGreaterThan(steps.lastIndexOf('collect'));
+    const collected = told.filter((progress) => progress.step === 'collect').at(-1)!;
+    expect(collected).toMatchObject({ share: 1, files: { done: 8, of: 8, bytes: collected.files.ofBytes } });
+    const gzipped = told.filter((progress) => progress.step === 'compress').map((progress) => progress.share);
+    expect(gzipped.length).toBeGreaterThan(2);
+    expect(gzipped).toEqual([...gzipped].sort((a, b) => a - b));
+    expect(gzipped.at(-1)).toBe(1);
+  });
+
+  it('stops packing when its signal is aborted', async () => {
+    const root = await project(join(dir, 'stopped'), FILM);
+    const controller = new AbortController();
+    const packing = packProject(root, undefined, { signal: controller.signal, onProgress: (progress) => progress.step === 'compress' && controller.abort() });
+    await expect(packing).rejects.toThrow(/abort/i);
   });
 
   it('gives the same bytes for the same files, whenever they were written', async () => {

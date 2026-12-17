@@ -905,20 +905,13 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     if (busy || importing || checking || progress !== null) return;
     setMenu(false);
     setToast(null);
+    exportingRef.current = false;
     try {
-      const saved = await window.studio.exportFilmFile();
-      if (!saved) return;
-      const name = saved.file.split(/[/\\]/).pop();
-      const leftOut = saved.leftOut.map((folder) => `${folder.path} (${(folder.bytes / 1024 / 1024).toFixed(1)} MB)`).join(', ');
-      setToast({
-        text: leftOut
-          ? translate("Saved {0}. Left out {1}: a film keeps nothing in a folder whose name starts with a dot.", false, { 0: name, 1: leftOut })
-          : translate("Saved {0}", false, { 0: name }),
-        error: false,
-        file: saved.file,
-      });
+      // Its dialog says where it went, what it held and what it left out.
+      await window.studio.exportFilmFile();
     } catch (e) {
-      setToast({ text: reason(e), error: true });
+      // A failure once the file was chosen is said in the export's dialog.
+      if (!exportingRef.current) setToast({ text: reason(e), error: true });
     }
   }
 
@@ -1606,6 +1599,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
       {exporting && (
         <ExportProgressDialog
           progress={exporting}
+          film={player.film ?? undefined}
           onCancel={() => void window.studio.cancelExport()}
           onShow={() => void window.studio.showExported()}
           onClose={() => {

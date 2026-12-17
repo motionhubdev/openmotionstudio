@@ -388,9 +388,12 @@ nothing until it passes; one of a build their check already passed is not checke
 Once the file is chosen, the export is told to the window step by step (`onExportProgress`, `ExportProgress` in
 `shared/api.ts`): the check while it still runs, the clips' copies, opening the Chromes, drawing the frames (drawn of
 all, a second, how many Chromes, the time left reckoned by the rate so far), joining the segments and the sound, each
-with what it took, the segments drawn again after a GPU crash, and at its end the file or why it failed. The window
-shows it in a dialog over everything (`ExportProgressDialog`), which only cancels while it runs; the same is logged in
-`main.log` (`film.exported`, `film.export-failed`) for a person who asks why an export was slow.
+with what it took, the segments drawn again after a GPU crash, the file it writes and the sound's preset, and at its
+end the file's size or why it failed. The window shows it in a dialog over everything (`ExportProgressDialog`), which
+only cancels while it runs (a film file saved from the export's menu, `.oms`, shows there too, with its own steps:
+reading the project's files, gzipping them a piece at a time on zlib's thread, which `gzipSync` would hold the main
+process for, and writing the file), with the picture's size, rate and length from the editor's film (the build it draws); the
+same is logged in `main.log` (`film.exported`, `film.export-failed`) for a person who asks why an export was slow.
 
 The agent exports too, when the person asks it to: `export_film` (one of the Studio's tools, for the built-in agent and
 every outside one) runs the same export as the dialog (`exportTo` in `workspace.ts`: the review first, its progress to
