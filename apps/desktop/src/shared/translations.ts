@@ -758,7 +758,7 @@ export const zh: Record<string, string> = {
   "{0} voices: type to search": "共 {0} 种音色，输入以搜索",
   "Choose a model": "请选择模型",
   "Changed {0}": "改动了 {0}",
-  "A film started from this playbook would not build, so it was not saved: it imports {0}, which the playbook does not keep: tick it among the files it keeps.": "用这本手册新建的影片无法构建，所以没有保存：它引用了 {0}，但手册没有保留。请在它保留的文件里勾选。",
+  "A film started from this playbook would not build, so it was not saved: it imports {0}, which a playbook cannot keep.": "用这本手册新建的影片无法构建，所以没有保存：它引用了 {0}，这些文件放不进手册（太大，或是项目私有的文件）。",
   "A film started from this playbook would not build, so it was not saved:\n{0}": "用这本手册新建的影片无法构建，所以没有保存：\n{0}",
   "{0} rule": "{0} 条规则",
   "{0} rules": "{0} 条规则",

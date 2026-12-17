@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-17 — A playbook keeps every file its films' build needs, left out or not
+
+- **What:** Saving a film as a playbook keeps every file `film.tsx`'s build reaches through its imports, whatever the draft left out: a file the agent did not keep is kept, and a folder it left to each film that holds one (the film's fonts, say) is kept rather than left. Only a file no playbook can keep, such as footage too large, still refuses the save.
+- **Why:** An agent's draft that left `media/fonts` to each film while `film.tsx` imported its fonts could not be saved, and the refusal asked the person to tick files the panel did not list.
+- **Breaking:** None.
+- **Upgrade:** Nothing: a draft refused before saves now from its card.
+- **Refs:** `apps/desktop/src/main/playbooks.ts`, [Playbook files](docs/tech/playbook-files.md)
+
 ## 2026-12-16 — Saving a film file shows its progress, and no longer holds the Studio still
 
 - **What:** Saving the project as a film file (.oms) shows the export's dialog with its own steps (reading the
