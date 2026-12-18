@@ -1,0 +1,41 @@
+{
+  "manifest": 0,
+  "kind": "agent",
+  "id": "grok",
+  "version": "1.0.0",
+  "name": "Grok CLI",
+  "icon": {
+    "file": "icon.svg",
+    "background": "#101010"
+  },
+  "note": "Formerly Cursor CLI",
+  "order": 60,
+  "protocol": "acp",
+  "places": {
+    "win32": [
+      "~/.grok/bin/grok.exe",
+      "~/.grok/bin/agent.exe"
+    ],
+    "darwin": [
+      "~/.grok/bin/grok",
+      "~/.grok/bin/agent"
+    ],
+    "linux": [
+      "~/.grok/bin/grok",
+      "~/.grok/bin/agent"
+    ]
+  },
+  "args": [
+    "agent",
+    "--no-leader",
+    "stdio"
+  ],
+  "minVersion": "2.0.21",
+  "install": "https://docs.grok.com/build/cli/reference",
+  "signIn": "grok login",
+  "translations": {
+    "zh": {
+      "Formerly Cursor CLI": "原 Cursor CLI"
+    }
+  }
+}

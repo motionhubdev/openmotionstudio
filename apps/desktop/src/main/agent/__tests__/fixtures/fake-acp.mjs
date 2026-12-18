@@ -90,6 +90,14 @@ async function prompt(id, params) {
     say(lastOpen);
     return out({ id, result: { stopReason: 'end_turn' } });
   }
+  if (last === 'interview' || last === 'disconnect') {
+    const params = { sessionId: session, toolCallId: 'live', questions: [{question:'Color?',options:[{label:'Red'}]}] };
+    const answer = new Promise(resolve => waiting.set(0, resolve));
+    out({ id: 0, method: '_x.ai/ask_user_question', params });
+    if (last === 'disconnect') return setTimeout(() => process.exit(0), 30);
+    say(JSON.stringify((await answer).result));
+    return out({ id, result: { stopReason:'end_turn' } });
+  }
   if (last === 'silent') return out({ id, result: { stopReason: 'end_turn' } });
   if (last === 'hang') {
     update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'hmm' } });
@@ -148,6 +156,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       },
     });
   }
+  if (method === 'session/new' && process.argv.includes('--signed-out'))
+    return out({ id, error: {code:-32000, message:'Authentication required'} });
   if ((method === 'session/load' || method === 'session/resume') && params.sessionId === 'GONE') {
     return out({ id, error: { code: -32603, message: 'Internal error', data: { details: 'Session not found: GONE' } } });
   }

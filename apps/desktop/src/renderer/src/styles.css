@@ -6942,6 +6942,9 @@ kbd {
   background: var(--sheet);
   box-shadow: var(--float-shadow);
 }
+.question-sheet.interview { max-height: 55%; overflow-y: auto; overflow-wrap: anywhere; }
+.interview input { padding: 8px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-button); }
+.interview button[aria-pressed=true] { border-color: var(--text); }
 .question-sheet p {
   margin: 0;
   font-size: 14px;

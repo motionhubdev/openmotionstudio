@@ -20,6 +20,7 @@ import { type IncomingMessage, type ServerResponse, createServer } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import type { CallToolResult } from '@modelcontextprotocol/client';
 import { BROWSE_TOOLS, TOOLS, type ToolContext, type ToolOutcome, runTool } from './tools';
+import { GROK_MEDIA } from './grok-media';
 import { RENDER_TOOLS } from '../blender-render';
 import type { McpProgress, McpTool } from '../mcp';
 
@@ -307,11 +308,18 @@ export async function startStudioMcp(tools: ToolContext, version: string, relay?
     get tools() {
       return [
         ...TOOLS.filter((tool) => (RENDER_TOOLS.includes(tool.name) && tools.render?.offered()) || (BROWSE_TOOLS.includes(tool.name) && tools.browser)),
+        ...(tools.importGrokMedia ? [GROK_MEDIA] : []),
         ...(relay.limit ? [WAIT_TOOL] : []),
       ];
     },
     call: (name, args) => {
       if ((RENDER_TOOLS.includes(name) && tools.render) || (BROWSE_TOOLS.includes(name) && tools.browser)) return runTool(name, args, tools).then(mcpContent);
+      if (name === GROK_MEDIA.name && tools.importGrokMedia) {
+        return tools.importGrokMedia(args.filename).then(
+          result => ({ content: [{ type: 'text', text: JSON.stringify(result) }] }),
+          error => ({ isError: true, content: [{ type: 'text', text: String(error) }] }),
+        );
+      }
       if (name !== 'wait' || !relay.limit) return undefined;
       return (async (): Promise<CallToolResult> => {
         const id = String(args.job ?? '');

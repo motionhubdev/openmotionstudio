@@ -32,6 +32,7 @@ type Block = Anthropic.Beta.BetaToolResultBlockParam['content'];
 export const BROWSE_TOOLS = ['browse_open', 'browse_snapshot', 'browse_act', 'browse_edit', 'browse_shot', 'browse_take', 'browse_tab', 'browse_record'];
 
 export interface ToolContext {
+  importGrokMedia?(filename: unknown): Promise<object>;
   dir: string;
   write?(path: string, content: string | Buffer, expected?: string): Promise<void>;
   /** Builds the film now and returns the result. */

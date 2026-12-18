@@ -98,6 +98,7 @@ const api: StudioApi = {
   useAgent: (kind) => ipcRenderer.invoke(CHANNELS.useAgent, kind),
   agentModels: (kind) => ipcRenderer.invoke(CHANNELS.agentModels, kind),
   saveAgentSettings: (kind, settings) => ipcRenderer.invoke(CHANNELS.saveAgentSettings, kind, settings),
+  answerInterview: (id, answers) => ipcRenderer.invoke(CHANNELS.answerInterview, id, answers),
   answerApproval: (id, answer) => ipcRenderer.invoke(CHANNELS.answerApproval, id, answer),
   signInAgent: (kind) => ipcRenderer.invoke(CHANNELS.signInAgent, kind),
   undoTurn: (checkpoint) => ipcRenderer.invoke(CHANNELS.undoTurn, checkpoint),

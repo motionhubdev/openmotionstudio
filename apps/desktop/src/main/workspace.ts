@@ -47,6 +47,9 @@ import { freeName } from './browser-take';
 import { RENDER_TOOLS, RenderJobs, STATUS_WAIT_MS, renderApproval, takeBlenderExample } from './blender-render';
 import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
+import { importGrokMedia } from './agent/grok-media';
+import { studioQuestions } from './agent/interviews';
+import { Interviews } from './agent/interviews';
 import { AgentProblem, type AgentSession, type Found, type OutsideSession, type TurnOutcome, claudeSignedIn, findAgent, recovered, withHandoff } from './agent/harness';
 import { ClaudeAdapter, claudeApproval } from './agent/claude';
 import { keeping } from './approvals';
@@ -759,7 +762,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           task.activity = `Downloading ${event.label.split(' · ')[0]}`;
         }
         if (event.type === 'approval') { needsInput = true; task.status = 'waiting'; task.activity = 'Needs your approval'; }
-        if (event.type === 'approval-done') { needsInput = approvals.size > 0; task.status = needsInput ? 'waiting' : 'running'; }
+        if (event.type === 'tool' && event.interview) { needsInput = true; task.status = 'waiting'; }
+        if (event.type === 'approval-done' || (event.type === 'tool-result' && task.status === 'waiting')) {
+          needsInput = approvals.size > 0 || interviews.waiting;
+          task.status = needsInput ? 'waiting' : 'running';
+        }
         if (event.type === 'end') {
           if (working?.signal.aborted) task.status = 'stopped';
           if (event.notice) task.activity = event.notice.text;
@@ -1090,6 +1097,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   }
 
   /** What an agent is waiting for the person to answer, by approval id. */
+  const interviews = new Interviews();
   const approvals = new Map<string, (answer: ApprovalAnswer) => void>();
 
   /** Puts a card to the person in the panel; Stop answers what is still asked with deny. */
@@ -1594,6 +1602,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       providers()
         .saveListedModels(plugin.id, models)
         .catch((error) => logFailure('agent.models.save', error, { agent: plugin.id })),
+      interviews,
     );
   }
 
@@ -1640,6 +1649,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
             // Written by the Studio, so published as it is now: the turn's end must not put it back to absent.
             if (state.published) for (const [path, bytes] of await noteFiles(dir, true)) if (taken(path)) state.published.set(path, bytes);
           }),
+          importGrokMedia: agent.kind === 'grok' ? async (filename) => {
+            const turn = state.ask;
+            if (!turn) throw new Error('No active turn.');
+            return importGrokMedia(dir, filename, ffmpegPath(), file => nativeImage.createFromPath(file).getSize(),
+              () => state.ask === turn && !!working && !working.signal.aborted,
+              async source => (await turn({ title: 'Import from Grok into media/?', detail: source, choices: ['once', 'deny'] })) === 'once');
+          } : undefined,
           // A link no server gave is fetched only once the person says yes, through the turn running when it comes.
           saveMedia: async (input) => saveLink({ dir, links: state.mcpLinks, ask: state.ask, emit: state.emit }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() }),
           // A repository's first clone asked through the turn running when it comes (ADR 0060).
@@ -1714,12 +1730,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const before = await noteFiles(dir);
       noted = { before, published: (state.published = await noteFiles(dir, true)) };
       state.ask = ask;
-      state.emit = emit;
+      state.emit = agent.kind === 'grok' ? studioQuestions(emit) : emit;
       // What the browser writes (a take, a picture) is among the turn's changes, noted against `before` at its end.
       state.browse = { dir, ask, signal, allowed: state.allowed, record: (run) => run() };
       try {
         if (message) {
-          outcome = await session.turn(message.content, emit, signal, ask);
+          outcome = await session.turn(message.content, state.emit, signal, ask);
           // A session lost mid-turn went on in a new one, kept for the next turn.
           if (outcome.thread) agent.thread = outcome.thread;
         }
@@ -2542,6 +2558,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const [npx, uvx] = await Promise.all([findRuntime('npx'), findRuntime('uvx')]);
       return { npx: !!npx, uvx: !!uvx };
     });
+    handle(CHANNELS.answerInterview, (_event, id: unknown, answers: unknown) => interviews.answer(id, answers));
     handle(CHANNELS.answerApproval, (_event, id: unknown, answer: unknown) => {
       if (typeof id !== 'string' || (answer !== 'once' && answer !== 'session' && answer !== 'deny')) throw new Error('Not an answer.');
       const waiting = approvals.get(id);

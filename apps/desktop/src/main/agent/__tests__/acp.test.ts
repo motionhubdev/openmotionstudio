@@ -8,7 +8,8 @@ import { NO_TOKENS } from '../../usage';
 import { projectPath } from '../tools';
 import { AcpAdapter, AcpAgent, type AcpReading, agentCommand, agentFiles, choosingOf, listAcpModels, permissionFor, relayedTool, shownPath, showWaiting, studioTool, translateAcp } from '../acp';
 import type { Place } from '../codex';
-import { trustedFolder } from '../harness';
+import { Interviews } from '../interviews';
+import { atLeast, launchesOf, trustedFolder, versionOf } from '../harness';
 import { agentPlugin } from '../../plugins/registry';
 import { readManifest } from '../../plugins/manifest';
 
@@ -653,4 +654,65 @@ describe('the models an ACP agent offers, before any project has talked to it', 
       await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     }
   });
+});
+
+it('answers Grok RPC id zero and releases a pending interview on disconnect', async () => {
+  const plugin = agentPlugin('grok')!;
+  const interviews = new Interviews();
+  const dir = await mkdtemp(join(tmpdir(), 'oms-interview-'));
+  const agent = await AcpAgent.start(plugin, { command: process.execPath, prefix: [join(__dirname, 'fixtures', 'fake-acp.mjs')] },
+    dir, '1', { read: async () => '', write: async () => {} });
+  try {
+    await agent.open(dir, '', 'http://127.0.0.1:1/mcp');
+    const events: AgentEvent[] = [];
+    const turn = (text: string) => agent.turn([{type:'text',text}], event => {
+      events.push(event);
+      if (event.type === 'tool' && event.interview && text === 'interview') interviews.answer(event.id, [['Teal']]);
+    }, new AbortController().signal, async () => 'deny', at(dir), [], undefined, interviews);
+    expect((await turn('interview')).ok).toBe(true);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'text', text: expect.stringContaining('"Color?":"Teal"') }));
+    expect((await turn('disconnect')).ok).toBe(false);
+    expect(interviews.waiting).toBe(false);
+    expect(events.filter(e => e.type === 'tool-result')).toHaveLength(2);
+  } finally {
+    agent.close();
+    await agent.rpc.ended;
+    await rm(dir, {recursive:true,force:true});
+  }
+});
+
+it('looks for the unified Grok and agent executables and checks the CLI version, not the public build number', () => {
+  const grok = agentPlugin('grok')!;
+  for (const platform of ['darwin','linux','win32'] as const) {
+    const ext = platform === 'win32' ? '.exe' : '';
+    const home = join(tmpdir(), 'A User');
+    expect(launchesOf(grok, platform, home, {})).toEqual(['grok','agent'].map(name => ({
+      command: join(home, '.grok', 'bin', name + ext), prefix: [],
+    })));
+  }
+  expect(atLeast(versionOf('grok 2.0.21 (87734434fd21, public 1.0.112) [unified]')!, grok.minVersion)).toBe(true);
+  expect(atLeast([2,0,20], grok.minVersion)).toBe(false);
+});
+
+it('offers grok login for an unauthenticated session without prompting the model', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'oms-signed-out-'));
+  const agent = await AcpAgent.start(agentPlugin('grok')!, { command: process.execPath,
+    prefix: [join(__dirname, 'fixtures','fake-acp.mjs'), '--signed-out'] }, dir, '1',
+    { read: async () => '', write: async () => {} });
+  try {
+    await expect(agent.open(dir, '', 'http://127.0.0.1:1/mcp')).rejects.toThrow('grok login');
+  } finally {
+    agent.close();
+    await agent.rpc.ended;
+    await rm(dir, {recursive:true,force:true});
+  }
+});
+
+it('keeps generation and unrelated shell commands behind explicit approval', () => {
+  for (const call of [{title:'Generate image: boat',kind:'other'}, {title:'Generate video: boat',kind:'other'},
+    {title:'open_motion_studio__import_grok_media',kind:'execute'}]) {
+    const decision = permissionFor({ options, toolCall:call },agentPlugin('grok')!,at('/p'));
+    if (!('ask' in decision)) throw new Error('Unexpected automatic approval.');
+    expect(decision.answer('deny')).toEqual({outcome:{outcome:'selected',optionId:'no'}});
+  }
 });

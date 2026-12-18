@@ -83,7 +83,7 @@ function taskList(): ProjectTask[] {
       project: shown(entry), kind: 'work' as const, status: 'idle' as const,
       title: 'Ready to create', activity: 'Ready', startedAt: entry.openedAt, updatedAt: entry.openedAt,
     }),
-    background: !entry.host || !entry.host.isVisible(),
+    background: !entry.host || entry.host.isDestroyed() || !entry.host.isVisible(),
     separate: !!entry.window && entry.host === entry.window,
   })).sort((a, b) => b.updatedAt - a.updatedAt);
 }
@@ -92,6 +92,7 @@ function changed(): void {
   if (quitting || taskUpdate) return;
   taskUpdate = setTimeout(() => {
     taskUpdate = undefined;
+    if (quitting || mainWindow.isDestroyed()) return;
     const tasks = taskList();
     for (const id of surfaces.keys()) {
       const contents = id === mainWindow.webContents.id ? mainWindow.webContents
@@ -266,7 +267,7 @@ async function editorFor(project: Project, brief: Editor['brief'] = null): Promi
     window: () => entry?.host ?? mainWindow,
     isDestroyed: () => view.webContents.isDestroyed(),
     isFocused: () => !!entry?.host?.isFocused(),
-    isVisible: () => !!entry?.host?.isVisible(),
+    isVisible: () => !!entry?.host && !entry.host.isDestroyed() && entry.host.isVisible(),
     isMinimized: () => !!entry?.host?.isMinimized(),
     restore: () => entry?.host?.restore(),
     focus: () => entry.host ? entry.host.focus() : openInMain(entry),

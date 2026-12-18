@@ -232,6 +232,44 @@ function Work({ steps, tools, live, onStill }: { steps: Step[]; tools: Tool[]; l
 /** Lines of an approval's detail shown before it is opened: a command is read whole only when the person asks to. */
 const APPROVAL_LINES = 4;
 
+function InterviewCard({ id, questions }: { id: string; questions: NonNullable<Tool['interview']> }) {
+  const { t: tr } = usePreferences();
+  const [answers, setAnswers] = useState<string[][]>(() => questions.map(() => []));
+  const [custom, setCustom] = useState(() => questions.map(() => ''));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const values = answers.map((list, i) => custom[i]?.trim() ? [...list, custom[i]!.trim()] : list);
+  function submit(value: string[][] | null) {
+    setBusy(true);
+    window.studio.answerInterview(id, value).catch(e => { setBusy(false); setError(reason(e)); });
+  }
+  return <div className="question-sheet interview" role="group" aria-label={tr("The agent asks")}>
+    <span className="eyebrow">{tr("The agent asks")}</span>
+    {questions.map((q, i) => <div className="question-options" key={i}>
+      <p>{q.question}</p>
+      {q.options.map(({ label, description }, n) => {
+        const picked = answers[i]!.includes(label);
+        return <button key={n} type="button" disabled={busy} aria-pressed={picked} onClick={() => {
+          if (!q.multiSelect) setCustom(custom.map((s, j) => j === i ? '' : s));
+          setAnswers(answers.map((a, j) => j !== i ? a : !q.multiSelect ? [label] : picked ? a.filter(v => v !== label) : [...a, label]));
+        }}>
+          <span>{q.multiSelect ? picked ? '\u2611 ' : '\u2610 ' : picked ? '\u25cf ' : '\u25cb '}{label}</span>
+          {description && <small>{description}</small>}
+        </button>;
+      })}
+      <input aria-label={q.question} placeholder={tr("Something else…")} disabled={busy} value={custom[i]} onChange={e => {
+        if (!q.multiSelect) setAnswers(answers.map((a, j) => j === i ? [] : a));
+        setCustom(custom.map((s, j) => j === i ? e.target.value : s));
+      }} />
+    </div>)}
+    {error && <small role="alert">{error}</small>}
+    <div className="ask-options">
+      <button type="button" className="button" disabled={busy || values.some(a => !a.length)} onClick={() => submit(values)}>{tr("Send")}</button>
+      <button type="button" className="quiet" disabled={busy} onClick={() => submit(null)}>{tr("Cancel")}</button>
+    </div>
+  </div>;
+}
+
 /**
  * What an agent asks the person to allow. Open, it puts the question first, the command folded to a few lines, and the
  * choices; answered, it folds to one line saying what was allowed, which opens again to show what it was.
@@ -1312,6 +1350,7 @@ export function Assistant({
   const earlier = asked.filter((b) => b < firstShown).length;
   const failing = working ? failingRun(items) : null;
   /** The agent's question still waiting for its answer, whatever the agent said or did after asking it. */
+  const liveQuestion = working && items.slice(turnFrom).find((row): row is Tool => row.kind === 'tool' && !!row.interview && !row.result);
   const unanswered = working ? undefined : openQuestion(items)?.id;
   const pendingAsk = (unanswered && drawn.find((block): block is Extract<typeof block, { kind: 'ask' }> => block.kind === 'ask' && block.tool.id === unanswered)) || null;
   /** Whether the person chose to write their own answer to it, which brings the composer back. */
@@ -1817,6 +1856,7 @@ export function Assistant({
           </button>
         </div>
       )}
+      {liveQuestion && <InterviewCard key={liveQuestion.id} id={liveQuestion.id} questions={liveQuestion.interview!} />}
       {asking && pendingAsk && (
         <div className="question-sheet" role="group" aria-label={tr("The agent asks")}>
           <span className="eyebrow">{tr("The agent asks")}</span>

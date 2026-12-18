@@ -34,7 +34,7 @@ pipeline with the same habits, while each keeps what it does best.
 
 ## Each agent
 
-| | Built-in | Claude Code | Codex | ACP (Kimi, Gemini, Antigravity) |
+| | Built-in | Claude Code | Codex | ACP (Kimi, Gemini, Antigravity, Grok) |
 | --- | --- | --- | --- | --- |
 | Loop | `loop.ts`; Anthropic Messages (`model.ts`) and Chat Completions (`openai.ts`) | `claude -p` stream-json | `codex app-server` | ACP JSON-RPC |
 | Commands | `shell`, in the OS sandbox, cards beyond it (ADR 0037) | `Bash` in its sandbox, cards beyond it (ADR 0038); `CLAUDE_TOOLS` otherwise reads, writes and has `TodoWrite` | in its sandbox, cards beyond it | its own shell, cards through `session/request_permission` |
@@ -45,6 +45,24 @@ pipeline with the same habits, while each keeps what it does best.
 | Compaction | at a turn's start past 75% of the window; old stills pruned from what is sent | native; `compact_boundary` as a divider | native; a `contextCompaction` item as a divider | the agent's own, not reported |
 | Compress (on request) | the same summary, keeping the latest turn | not offered: `--disable-slash-commands` may take `/compact` with it | `thread/compact/start` | the agent's own `/compact`, only where its session lists it |
 | Person's configuration | none read | off (`--setting-sources ''`, `--strict-mcp-config`) | hooks, notify, memories, skills list, apps, plugins and MCP servers off (`ISOLATION`); global `AGENTS.md` and rules have no switch | the agent's own files apply; trust files noticed |
+
+### Grok CLI
+
+The Grok plugin starts `grok agent --no-leader stdio` (or the unified `agent` binary in the same directory).
+Sign in with `grok login` before using it. Version 2.0.21 was tested on Windows.
+
+- A native `_x.ai/ask_user_question` request stays open while the person answers in the panel. The RPC result
+  maps each question text to the selected labels or typed answer. Stop and turn completion cancel pending requests.
+- The Studio's `ask_person` still ends a turn. The ACP adapter unwraps `MCPTool.tool_input` and ignores tool
+  discovery when identifying calls. The answer comes in the next message.
+- For requested image and video generation, Grok uses its account's GenerateImage and GenerateVideo tools.
+  Its session alone has `import_grok_media`, which takes the output basename from this project's Grok asset cache,
+  checks dimensions and video duration, and copies the file into `media/` without overwriting existing assets.
+
+After building in `apps/desktop`, run `node scripts/test-grok.mjs` for the live question tests.
+This uses the signed-in account. Add `--media` to spend generation credits on one image and one short video.
+To test imports separately, set `OMS_GROK_FIXTURE` to a directory containing `boat.jpg` and `boat.mp4`
+and run with `--only-media`.
 
 ## The turn pipeline
 

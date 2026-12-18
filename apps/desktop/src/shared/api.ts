@@ -699,6 +699,7 @@ export type ChatItem =
       at?: number;
       /** For ask_person: the question the agent put to the person, and the answers it offers. */
       ask?: Question;
+      interview?: LiveQuestion[];
       result?: { ok: boolean; text: string; image?: string };
     }
   | ({ kind: 'notice' } & Notice)
@@ -747,7 +748,7 @@ export type AgentEvent =
   | { type: 'thinking'; text: string }
   /** The message the agent offers the person to send next (`suggest_next`): shown in the composer, and kept nowhere. */
   | { type: 'suggestion'; text: string }
-  | { type: 'tool'; id: string; name: string; summary: string; command?: string; at?: number; ask?: Question }
+  | { type: 'tool'; id: string; name: string; summary: string; command?: string; at?: number; ask?: Question; interview?: LiveQuestion[] }
   | { type: 'tool-result'; id: string; ok: boolean; text: string; image?: string }
   /**
    * The question an ask_person call put, said by the Studio's own server that took it: for an agent whose call carried
@@ -832,7 +833,7 @@ export function applyEvent(items: ChatItem[], event: AgentEvent): ChatItem[] {
     case 'tool':
       // A suggestion is the composer's (the `suggestion` event), not a step of the work; its result finds no step.
       if (event.name === SUGGEST_TOOL) return items;
-      return [...items, { kind: 'tool', id: event.id, name: event.name, summary: event.summary, command: event.command, at: event.at, ask: event.ask }];
+      return [...items, { kind: 'tool', id: event.id, name: event.name, summary: event.summary, command: event.command, at: event.at, ask: event.ask, ...(event.interview ? { interview: event.interview } : {}) }];
     case 'asked': {
       // The last question asked, and only where its step does not say it already (the built-in agent's always does).
       const at = items.findLastIndex((item) => item.kind === 'tool' && item.name === 'ask_person');
@@ -942,7 +943,14 @@ export interface BrowserState {
 /** What the person does from the browser's head; `go`, back, forward and reload act on the tab shown. */
 export type BrowseCommand = { go: string } | 'back' | 'forward' | 'reload' | 'stop' | 'new' | { tab: string } | { close: string };
 
-/** A question the agent puts to the person, ending its turn: their answer is their next message. */
+/** A question waiting for a response inside an active agent turn. */
+export interface LiveQuestion {
+  question: string;
+  options: { label: string; description?: string }[];
+  multiSelect: boolean;
+}
+
+/** The answer to ask_person is the next user message. */
 export interface Question {
   question: string;
   options: string[];
@@ -1580,6 +1588,8 @@ export interface StudioApi {
   providers(): Promise<Providers>;
   /** The open project's agent and the coding agents this machine has. */
   agents(): Promise<Agents>;
+  /** Reply to a live question or cancel it with null. */
+  answerInterview(id: string, answers: string[][] | null): Promise<void>;
   /** Answers what the project's outside agent asked leave to do. */
   answerApproval(id: string, answer: ApprovalAnswer): Promise<void>;
   /**
@@ -1896,6 +1906,7 @@ export const CHANNELS = {
   useAgent: 'agent:use',
   agentModels: 'agent:models',
   saveAgentSettings: 'agent:save-settings',
+  answerInterview: 'agent:answer-interview',
   answerApproval: 'agent:answer-approval',
   signInAgent: 'agent:sign-in',
   saveProvider: 'providers:save',
