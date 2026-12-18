@@ -712,6 +712,7 @@ export type NoticeNeed = 'sign-in' | 'setup' | 'cap';
 
 /** How a turn ended, when there is something to say: an error, or a stop. */
 export interface Notice {
+  limit?: import('./rate-limit').Throttle;
   text: string;
   error: boolean;
   need?: NoticeNeed;
@@ -1634,6 +1635,7 @@ export interface StudioApi {
   signInAgent(kind: Exclude<AgentKind, 'built-in'>): Promise<Agents>;
   /** Makes the open project talk to this agent from its next message. */
   useAgent(kind: AgentKind): Promise<Agents>;
+  grokUsage(): Promise<import('./rate-limit').GrokUsage>;
   /** The models a coding agent offers: Claude Code's aliases, or what Codex's `model/list` names. */
   agentModels(kind: Exclude<AgentKind, 'built-in'>): Promise<AgentModel[]>;
   /** Saves how one coding agent runs; Claude Code starts again with it at the next message. */
@@ -1958,6 +1960,7 @@ export const CHANNELS = {
   providers: 'providers:list',
   agents: 'agent:agents',
   useAgent: 'agent:use',
+  grokUsage: 'agent:grok-usage',
   agentModels: 'agent:models',
   saveAgentSettings: 'agent:save-settings',
   answerInterview: 'agent:answer-interview',

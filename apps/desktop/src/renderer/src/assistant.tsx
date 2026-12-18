@@ -5,6 +5,8 @@
 // whose answers send themselves. While the agent works, a message waits for its turn to end, or
 // stops it and goes in its place.
 
+import { RateLimitCard } from './rate-limit-card';
+import { isRateLimit } from '../../shared/rate-limit';
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { type CSSProperties, type FormEvent, type KeyboardEvent, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import {
@@ -485,7 +487,7 @@ export function AgentChip({
   onAgentSettings,
   onSettings,
   openRequest,
-}: Pick<Props, 'active' | 'providers' | 'catalogue' | 'onPickModel' | 'agents' | 'onUseAgent' | 'onRefreshAgents' | 'onAgentSettings' | 'onSettings'> & { disabled: boolean; openRequest: number }) {
+}: Pick<Props, 'active' | 'providers' | 'catalogue' | 'onPickModel' | 'agents' | 'onUseAgent' | 'onRefreshAgents' | 'onAgentSettings' | 'onSettings'> & { disabled: boolean; openRequest: { target: MenuDetail } | null }) {
   const { t: tr, system } = usePreferences();
   const [picking, setPicking] = useState(false);
   const [detail, setDetail] = useState<MenuDetail>(null);
@@ -498,6 +500,7 @@ export function AgentChip({
     if (!openRequest) return;
     onRefreshAgents();
     open(true);
+    setDetail(openRequest.target);
   }, [openRequest]);
   useEffect(() => {
     if (!picking) return;
@@ -742,7 +745,10 @@ export function AgentChip({
                     current={current === harness.kind ? settings.model || null : null}
                     onPick={(model) => {
                       open(false);
-                      if (model !== settings.model) onAgentSettings(harness.kind, { ...settings, model });
+                      if (model !== settings.model) {
+                        const efforts = agentModels?.find(m => m.id === model)?.efforts;
+                        onAgentSettings(harness.kind, { ...settings, model, effort: efforts && !efforts.includes(settings.effort) ? '' : settings.effort });
+                      }
                       if (current !== harness.kind) onUseAgent(harness.kind);
                     }}
                   />
@@ -984,7 +990,7 @@ export function Assistant({
   /** The question (its tool id) the person chose to answer in their own words. */
   const [answeringOwn, setAnsweringOwn] = useState<string | null>(null);
   /** Asks the agent menu to open, from an error card's Use another agent. */
-  const [agentMenu, setAgentMenu] = useState(0);
+  const [agentMenu, setAgentMenu] = useState<{ target: MenuDetail } | null>(null);
   /** Whether the empty conversation shows the brief. */
   const [briefing, setBriefing] = useState(false);
   /** The @ being typed in the draft (where it starts, what follows it), while the picker is open; the match in hand. */
@@ -1636,6 +1642,18 @@ export function Assistant({
             const next = items[i + 1];
             const last = !working && items.slice(i + 1).every((row) => row.kind === 'turn') && !(next?.kind === 'turn' && next.outcome !== 'failed');
             const returned = last && draft.trim() !== '';
+            if (item.limit || (!item.need && isRateLimit(item.text))) {
+              const limit = item.limit;
+              const choice = current === 'built-in' ? active?.model : agents?.settings[current]?.model;
+              const changed = !!limit && (current !== limit.agent || !!(limit.model && choice && choice !== limit.model));
+              const original = last ? items.slice(0, i).findLast(row => row.kind === 'user') : undefined;
+              const unchanged = original?.kind === 'user' && original.text === draft && !original.marks?.length && !original.refs?.length;
+              const canRetry = returned && ready && !disabled && !queued;
+              return <RateLimitCard key={i} text={item.text} limit={limit} last={last} changed={changed} grok={(limit?.agent ?? current) === 'grok'}
+                retry={canRetry ? () => void send() : undefined}
+                schedule={!!limit?.canSchedule && !!choice && choice === limit.model && unchanged && !marks.length && !sending.length}
+                switchModel={() => setAgentMenu({ target: current === 'built-in' ? (active ? {service: active.id} : null) : {agent: current} })} />;
+            }
             const models = item.need !== undefined || current === 'built-in';
             return (
               <div key={i} className="error-card" role="alert">
@@ -1649,7 +1667,7 @@ export function Assistant({
                       </button>
                     )}
                     {(item.need === 'sign-in' || item.need === 'setup') && (
-                      <button type="button" className="button" onClick={() => setAgentMenu((n) => n + 1)}>
+                      <button type="button" className="button" onClick={() => setAgentMenu({ target: null })}>
                         {tr("Use another agent")}
                       </button>
                     )}

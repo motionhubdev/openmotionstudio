@@ -204,6 +204,17 @@ describe('an ACP agent driven over its stdio', () => {
     expect((await turn('again')).words).toBe('heard 1 block(s): again');
   });
 
+  it('keeps the failed model and retry delay across a model change', async () => {
+    await agent.choose({ model: 'm-1', effort: '' });
+    const start = Date.now();
+    const { result } = await turn('throttle');
+    expect(result.notice).toMatchObject({text:'Rate limited',error:true,limit:{agent:'kimi',model:'m-1',modelName:'Model One'}});
+    expect(result.notice?.limit?.retryAt).toBeGreaterThanOrEqual(start + 45000);
+    await agent.choose({ model:'m-1,thinking', effort:'' });
+    expect(result.notice?.limit?.model).toBe('m-1');
+    await agent.choose({ model:'m-1', effort:'' });
+  });
+
   it('does its file work through the Studio, inside the project', async () => {
     const { result, words } = await turn('read');
     expect(result.ok).toBe(true);

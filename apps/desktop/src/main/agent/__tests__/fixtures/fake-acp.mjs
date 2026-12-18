@@ -98,6 +98,7 @@ async function prompt(id, params) {
     say(JSON.stringify((await answer).result));
     return out({ id, result: { stopReason:'end_turn' } });
   }
+  if (last === 'throttle') return out({ id, error: { code:429, message:'Rate limited', data:{retryAfter:45} } });
   if (last === 'silent') return out({ id, result: { stopReason: 'end_turn' } });
   if (last === 'hang') {
     update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'hmm' } });

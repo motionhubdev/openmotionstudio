@@ -576,6 +576,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   const active = providers?.providers.find((p) => p.id === providers.active);
   /** The project's agent and the person's own coding agents (ADR 0008). */
   const [agents, setAgents] = useState<Agents | null>(null);
+  const [savingModel, setSavingModel] = useState(false);
   function refreshAgents() {
     window.studio.agents().then(setAgents, (e) => setToast({ text: reason(e), error: true }));
   }
@@ -590,10 +591,13 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     };
   }, [project.path, modelsClosed]);
   async function saveAgentSettings<K extends keyof AgentSettings>(kind: K, settings: AgentSettings[K]) {
+    setSavingModel(true);
     try {
       setAgents(await window.studio.saveAgentSettings(kind, settings));
     } catch (e) {
       setToast({ text: reason(e), error: true });
+    } finally {
+      setSavingModel(false);
     }
   }
   // Nothing is sent until the project's agent is known: a project on Codex must not seem to be on the built-in one.
@@ -620,12 +624,15 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   async function useModel(id: string, model: string) {
     const service = providers?.providers.find((p) => p.id === id);
     if (!service) return;
+    setSavingModel(true);
     try {
       if (service.model !== model) onProviders(await window.studio.saveProvider({ ...fromView(service), model }));
       if (providers?.active !== id) onProviders(await window.studio.activateProvider(id));
       if (agents?.current !== 'built-in') await useAgent('built-in');
     } catch (e) {
       setToast({ text: reason(e), error: true });
+    } finally {
+      setSavingModel(false);
     }
   }
 
@@ -1215,7 +1222,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
               onRefreshAgents={refreshAgents}
               onAgentSettings={(kind, settings) => void saveAgentSettings(kind, settings)}
               ready={ready}
-              disabled={importing || checking || progress !== null}
+              disabled={savingModel || importing || checking || progress !== null}
               onWorking={setBusy}
               refs={refs}
               version={build?.version ?? 0}

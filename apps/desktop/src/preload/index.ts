@@ -96,6 +96,7 @@ const api: StudioApi = {
   restoreCheckpoint: (id) => ipcRenderer.invoke(CHANNELS.restoreCheckpoint, id),
   agents: () => ipcRenderer.invoke(CHANNELS.agents),
   useAgent: (kind) => ipcRenderer.invoke(CHANNELS.useAgent, kind),
+  grokUsage: () => ipcRenderer.invoke(CHANNELS.grokUsage),
   agentModels: (kind) => ipcRenderer.invoke(CHANNELS.agentModels, kind),
   saveAgentSettings: (kind, settings) => ipcRenderer.invoke(CHANNELS.saveAgentSettings, kind, settings),
   answerInterview: (id, answers) => ipcRenderer.invoke(CHANNELS.answerInterview, id, answers),

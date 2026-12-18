@@ -628,7 +628,7 @@ function Prompt({ field, available, agents, providers, disabled, onCreate, onEmp
               catalogue={providers?.catalogue ?? []}
               agents={agents && agent ? { ...agents, current: agent } : agents}
               disabled={disabled}
-              openRequest={0}
+              openRequest={null}
               onPickModel={(id, model) => void pickModel(id, model)}
               onUseAgent={(kind) => {
                 setProblem('');

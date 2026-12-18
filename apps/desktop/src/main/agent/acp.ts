@@ -11,11 +11,12 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
-import type { AgentChoice, AgentEvent, AgentModel, Approval, ApprovalAnswer, NoticeNeed } from '../../shared/api';
+import type { AgentChoice, AgentEvent, AgentModel, Approval, ApprovalAnswer } from '../../shared/api';
 import { NO_TOKENS, type Spent } from '../usage';
 import type { Place } from './codex';
 import { type AgentCaps, AgentProblem, COMPACTED, type Launch, type Opening, type OutsideSession, agentEnv, planStatus, recovered, relayedServers, trustedFolder, withHandoff } from './harness';
 import { GROK_MEDIA } from './grok-media';
+import { isRateLimit, retryDeadline } from '../../shared/rate-limit';
 import type { Interviews } from './interviews';
 import { moment, question, summary } from './loop';
 import { type Params, Refused, RpcChild, RpcError } from './rpc';
@@ -35,7 +36,7 @@ const STOP_MS = 10_000;
 const RESOURCE_NOT_FOUND = -32002;
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
-type Notice = { text: string; error: boolean; need?: NoticeNeed };
+type Notice = import('../../shared/api').Notice;
 
 /** What the Studio does with the files an agent asks it to read or write: inside the project only (`agentFiles`). */
 export interface FileService {
@@ -584,6 +585,7 @@ export class AcpAgent {
         return thread;
       }
     } catch (error) {
+      if (error instanceof RpcError && isRateLimit(error.message, error.code)) throw error;
       if (error instanceof RpcError && error.code === -32000) throw new AgentProblem(`${this.plugin.name} is not signed in. Run \`${this.plugin.signIn}\` in a terminal, then send again.`, 'sign-in');
       // A session the agent no longer has: a new one, below.
     }
@@ -591,7 +593,7 @@ export class AcpAgent {
     try {
       opened = await this.rpc.request<Params & { sessionId?: unknown }>('session/new', { cwd: dir, mcpServers, ...systemPrompt });
     } catch (error) {
-      if (error instanceof RpcError && error.code === -32000)
+      if (error instanceof RpcError && error.code === -32000 && !isRateLimit(error.message))
         throw new AgentProblem(`${this.plugin.name} cannot start a session: ${error.message} Sign in with \`${this.plugin.signIn}\` in a terminal, then send again.`, 'sign-in');
       throw error;
     }
@@ -687,7 +689,16 @@ export class AcpAgent {
       if (!notice && !reading.heard && !command && result.stopReason !== 'cancelled' && !signal.aborted)
         notice = { text: `${name} ended the turn without a word. If its sign-in has lapsed, run \`${this.plugin.signIn}\` in a terminal, then send again.`, error: true, need: 'sign-in' };
     } catch (error) {
-      notice = signal.aborted ? undefined : { text: error instanceof Error ? error.message : String(error), error: true };
+      const text = error instanceof Error ? error.message : String(error);
+      const rpc = error instanceof RpcError ? error : undefined;
+      const model = spent.model;
+      notice = signal.aborted ? undefined : {
+        text, error: true,
+        ...(isRateLimit(text, rpc?.code) ? { limit: {
+          agent: this.plugin.id, name, model, modelName: this.choosing.models.find(m => m.id === model)?.name,
+          retryAt: retryDeadline(text, rpc?.data),
+        } } : {}),
+      };
     } finally {
       clearTimeout(ending);
       lifetime.abort();
@@ -731,7 +742,7 @@ export async function listAcpModels(plugin: AgentManifest, launch: Launch, dir: 
     const opened = await agent.rpc.request<Params>('session/new', { cwd: dir, mcpServers: [] });
     return choosingOf(opened ?? {}).models;
   } catch (error) {
-    if (error instanceof RpcError && error.code === -32000) throw new AgentProblem(`${plugin.name} is not signed in. Run \`${plugin.signIn}\` in a terminal.`, 'sign-in');
+    if (error instanceof RpcError && error.code === -32000 && !isRateLimit(error.message)) throw new AgentProblem(`${plugin.name} is not signed in. Run \`${plugin.signIn}\` in a terminal.`, 'sign-in');
     throw error;
   } finally {
     agent.close();

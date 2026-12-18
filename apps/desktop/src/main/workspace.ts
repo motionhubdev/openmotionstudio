@@ -50,7 +50,9 @@ import { signIn, signInPage } from './mcp-oauth';
 import { importGrokMedia } from './agent/grok-media';
 import { studioQuestions } from './agent/interviews';
 import { Interviews } from './agent/interviews';
-import { AgentProblem, type AgentSession, type Found, type OutsideSession, type TurnOutcome, claudeSignedIn, findAgent, recovered, withHandoff } from './agent/harness';
+import { RpcError } from './agent/rpc';
+import { isRateLimit, retryDeadline } from '../shared/rate-limit';
+import { grokUsage, AgentProblem, type AgentSession, type Found, type OutsideSession, type TurnOutcome, claudeSignedIn, findAgent, recovered, withHandoff } from './agent/harness';
 import { ClaudeAdapter, claudeApproval } from './agent/claude';
 import { keeping } from './approvals';
 import { AcpAdapter, agentFiles, listAcpModels } from './agent/acp';
@@ -1249,6 +1251,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     const dir = state.project.path;
     const { history, outcome, noted } = turn;
     const spent = outcome.spent ?? { tokens: NO_TOKENS, calls: 0 };
+    const notice = outcome.notice;
+    if (notice?.error && !notice.need && !turn.stopped && (notice.limit || isRateLimit(notice.text))) {
+      const limit = notice.limit ?? { agent: turn.agent, name: turn.name, model: spent.model, retryAt: retryDeadline(notice.text) };
+      notice.limit = { ...limit, canSchedule: turn.tools === 0 && !!limit.model && turn.kept.items[turn.start]?.kind === 'user' };
+    }
     const usage: TurnUsage = { ...spent.tokens, calls: spent.calls, seconds: (Date.now() - turn.began) / 1000, ...(spent.model ? { model: spent.model } : {}) };
     const unsaved: string[] = [];
     const failed = (phase: string, said: string, error: unknown, fields: Record<string, unknown> = {}) => {
@@ -1757,7 +1764,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);
-      outcome = { ok: false, notice: { text, error: true, ...(error instanceof AgentProblem ? { need: error.need } : {}) } };
+      outcome = { ok: false, notice: {
+        text, error: true,
+        ...(error instanceof AgentProblem ? { need: error.need } : {}),
+        ...(error instanceof RpcError && isRateLimit(text, error.code)
+          ? { limit: { agent: agent.kind, name, retryAt: retryDeadline(text, error.data) } } : {}),
+      } };
     }
     return finishTurn(state, {
       agent: agent.kind,
@@ -2534,6 +2546,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (server !== runningCodex()) server.close();
       }
       return agents();
+    });
+    handle(CHANNELS.grokUsage, async () => {
+      const { found } = await readyAgent('grok');
+      return grokUsage(found);
     });
     handle(CHANNELS.agentModels, async (_event, kind: unknown) => {
       const plugin = agentPlugin(kind);
