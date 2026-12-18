@@ -261,7 +261,7 @@ export function modelTools(tools: McpTool[]): { offered: Anthropic.Beta.BetaTool
 }
 
 /** A tool's result as the agent reads it: its text and pictures; anything else said, not passed. */
-export function mcpOutcome(result: CallToolResult): ToolOutcome {
+export async function mcpOutcome(result: CallToolResult): Promise<ToolOutcome> {
   type Block = Anthropic.Beta.BetaTextBlockParam | Anthropic.Beta.BetaImageBlockParam;
   const blocks: Block[] = [];
   let image: string | undefined;
@@ -269,7 +269,7 @@ export function mcpOutcome(result: CallToolResult): ToolOutcome {
     if (part.type === 'text') blocks.push({ type: 'text', text: part.text });
     else if (part.type === 'image' && /^image\/(png|jpeg|gif|webp)$/.test(part.mimeType)) {
       // Sent fitted, whatever size the server answered with (ADR 0066); the panel keeps the picture as it came.
-      blocks.push({ type: 'image', source: { type: 'base64', ...bytesForAgent(Buffer.from(part.data, 'base64'), part.mimeType) } });
+      blocks.push({ type: 'image', source: { type: 'base64', ...(await bytesForAgent(Buffer.from(part.data, 'base64'), part.mimeType)) } });
       image ??= `data:${part.mimeType};base64,${part.data}`;
     } else if (part.type === 'resource_link') blocks.push({ type: 'text', text: `A link to ${part.uri}${part.mimeType ? ` (${part.mimeType})` : ''}.` });
     else if (part.type === 'resource' && 'text' in part.resource) blocks.push({ type: 'text', text: String(part.resource.text) });

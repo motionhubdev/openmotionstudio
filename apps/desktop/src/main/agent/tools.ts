@@ -1183,7 +1183,7 @@ async function studyReference(ctx: ToolContext, input: Record<string, unknown>):
   if (from < 0 || to > ref.seconds + 0.01 || from >= to) return text(`from and to must lie in 0 to ${seconds(ref.seconds)}, from before to.`, false);
   if (count < 1 || count > MAX_STUDY_FRAMES) return text(`frames must be 1 to ${MAX_STUDY_FRAMES}.`, false);
   const times = studyTimes(ref, from, Math.min(to, ref.seconds), count);
-  const sheet = bytesForAgent(await contactSheet(ctx.ffmpeg(), referenceFile(ctx.dir, ref), times), 'image/jpeg');
+  const sheet = await bytesForAgent(await contactSheet(ctx.ffmpeg(), referenceFile(ctx.dir, ref), times), 'image/jpeg');
   const cuts = ref.cuts.filter((c) => c >= from && c <= to);
   const caption = [
     `${ref.name}, ${seconds(from)} to ${seconds(to)} of ${seconds(ref.seconds)} (${ref.width}×${ref.height}).`,
@@ -1209,7 +1209,7 @@ const MAX_PICTURE_SENT = 1_500_000;
 /** A picture of the project, fitted as every picture an agent is sent (ADR 0066), with its size. */
 async function picture(file: string, path: string, mime: string): Promise<ToolOutcome> {
   const bytes = await readFile(file);
-  const sent = bytesForAgent(bytes, mime);
+  const sent = await bytesForAgent(bytes, mime);
   // A picture the Studio could not read goes as it is, unless that is too large to send.
   if (sent.data.length === Math.ceil(bytes.length / 3) * 4 && bytes.length > MAX_PICTURE_SENT) {
     return text(`${path} is a ${Math.round(bytes.length / 1000)} kB ${mime} the Studio cannot shrink; look at it drawn in the film with still.`, false);

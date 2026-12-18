@@ -43,8 +43,8 @@ describe('the person’s MCP tools for the built-in agent', () => {
 });
 
 describe('a tool’s result', () => {
-  it('passes text and pictures, and says what it does not pass', () => {
-    const outcome = mcpOutcome({
+  it('passes text and pictures, and says what it does not pass', async () => {
+    const outcome = await mcpOutcome({
       content: [
         { type: 'text', text: 'found 2' },
         { type: 'image', data: 'AAAA', mimeType: 'image/png' },
@@ -62,11 +62,11 @@ describe('a tool’s result', () => {
     ]);
   });
 
-  it('is a failure when the tool says so, and is cut where it is too long', () => {
-    expect(mcpOutcome({ content: [{ type: 'text', text: 'no key' }], isError: true } as never).ok).toBe(false);
-    const long = mcpOutcome({ content: [{ type: 'text', text: 'x'.repeat(150_000) }] } as never);
+  it('is a failure when the tool says so, and is cut where it is too long', async () => {
+    expect((await mcpOutcome({ content: [{ type: 'text', text: 'no key' }], isError: true } as never)).ok).toBe(false);
+    const long = await mcpOutcome({ content: [{ type: 'text', text: 'x'.repeat(150_000) }] } as never);
     expect((long.content as { text: string }[])[0]!.text).toMatch(/cut at 100000 characters\)$/);
-    expect(mcpOutcome({ content: [], structuredContent: { n: 1 } } as never).content).toEqual([{ type: 'text', text: '{"n":1}' }]);
+    expect((await mcpOutcome({ content: [], structuredContent: { n: 1 } } as never)).content).toEqual([{ type: 'text', text: '{"n":1}' }]);
   });
 });
 

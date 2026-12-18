@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { nativeImage, type NativeImage } from 'electron';
+import type { NativeImage } from 'electron';
 import type { AgentEvent, ChatItem } from '../shared/api';
 import { logFailure } from './log';
 import { STATE_DIR } from './project';
@@ -57,9 +57,10 @@ export function forAgent(image: NativeImage, original?: Original): { media_type:
 /**
  * A picture given as bytes (a screenshot, a sheet, an MCP server's answer) as an agent is sent it: fitted, as JPEG,
  * where the Studio can read it; as it is where it cannot (a GIF or WebP). The panel keeps the bytes as they came.
+ * Electron is loaded here, not with the module: the oms command bundles the agent's tools and runs without it.
  */
-export function bytesForAgent(bytes: Buffer, mime: string): { media_type: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp'; data: string } {
-  const image = mime === 'image/png' || mime === 'image/jpeg' ? nativeImage.createFromBuffer(bytes) : null;
+export async function bytesForAgent(bytes: Buffer, mime: string): Promise<{ media_type: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp'; data: string }> {
+  const image = mime === 'image/png' || mime === 'image/jpeg' ? (await import('electron')).nativeImage.createFromBuffer(bytes) : null;
   if (!image || image.isEmpty()) return { media_type: mime as 'image/png', data: bytes.toString('base64') };
   const { media_type, data } = forAgent(image, { bytes, ext: extOf(mime) });
   return { media_type, data };

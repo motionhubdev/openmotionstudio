@@ -44,9 +44,9 @@ describe('what an agent is sent', () => {
     expect(decoded(sent.data)).toBe('frame jpeg 1024x576 q75');
   });
 
-  it('sends a picture it cannot read as it came', () => {
+  it('sends a picture it cannot read as it came', async () => {
     const bytes = Buffer.from('unreadable gif');
-    expect(bytesForAgent(bytes, 'image/gif')).toEqual({ media_type: 'image/gif', data: bytes.toString('base64') });
+    expect(await bytesForAgent(bytes, 'image/gif')).toEqual({ media_type: 'image/gif', data: bytes.toString('base64') });
   });
 });
 
@@ -63,7 +63,7 @@ describe('what the conversation keeps', () => {
 
   it("keeps a screenshot or a server's picture as its own bytes, in its own format", async () => {
     const bytes = Buffer.from('a screenshot as the page gave it');
-    const address = keptPicture(dir, sentUrl(bytesForAgent(bytes, 'image/jpeg')));
+    const address = keptPicture(dir, sentUrl(await bytesForAgent(bytes, 'image/jpeg')));
     expect(address).toMatch(/\.jpg$/);
     await picturesKept(dir);
     expect(await readFile(join(dir, '.oms', 'pictures', address.split('/').pop()!))).toEqual(bytes);

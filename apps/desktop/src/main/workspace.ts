@@ -2888,7 +2888,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
             if (!tool) return undefined;
             return (async () => {
               try {
-                return mcpOutcome(
+                return await mcpOutcome(
                   await blenderBinding().use(mcpServers(), { dir, name: state.project.name }, user, tool, input, controller.signal, (servers) =>
                     useMcpTool(servers, user, tool, input, controller.signal),
                   ),
