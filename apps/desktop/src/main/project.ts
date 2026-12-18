@@ -24,7 +24,7 @@ export function inScratch(inside: string): boolean {
  */
 export const STATE_ENTRIES = [
   'agent.json', 'build', 'claude-skill.md', 'cover.jpg', 'history', 'jobs', 'media-report.json', 'native-session.json',
-  'originals', 'peaks', 'reels', 'references', 'references.json', 'playbook.json', 'repos', 'thumbs', 'usage.jsonl',
+  'originals', 'peaks', 'pictures', 'reels', 'references', 'references.json', 'playbook.json', 'repos', 'thumbs', 'usage.jsonl',
   'verified.json', 'verify',
 ];
 

@@ -474,6 +474,11 @@ export async function codexTurn(
     if (method === 'error' && params.willRetry === false) {
       finished({ text: (params.error as { message?: string } | undefined)?.message ?? 'Codex met an error.', error: true });
     }
+    // A reply that broke off, which Codex asks for again by itself: the panel says so instead of thinking on.
+    if (method === 'error' && params.willRetry === true) {
+      const why = (params.error as { message?: string } | undefined)?.message;
+      emit({ type: 'retrying', ...(why ? { why } : {}) });
+    }
   });
   server.answer = async (method, params) => {
     const decided = approvalFor(method, params, changing.get(String(params.itemId)) ?? [], place, relayed);

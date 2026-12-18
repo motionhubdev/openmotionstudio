@@ -374,6 +374,8 @@ describe('Codex turns replayed from recorded protocol lines', () => {
       const { events, emit, ask } = panel();
       const outcome = await codexTurn(server, thread, codexInput([{ type: 'text', text: 'Make the title bigger' }]), { model: 'gpt-6.1-sol', effort: 'high' }, emit, new AbortController().signal, ask, place);
       expect(events).toEqual([
+        // A reply that broke off, which Codex asks for again: the panel says it reconnects.
+        { type: 'retrying', why: 'Reconnecting... 1/5 (stream disconnected before completion)' },
         { type: 'text', text: 'Reading ' },
         { type: 'text', text: 'the film.' },
         // How full the context is after each model call: its tokens, as Codex counts them, and the model's window.

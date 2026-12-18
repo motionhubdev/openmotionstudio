@@ -15,6 +15,7 @@ import { catalogueResource } from '../motions';
 import { buildDir } from './film';
 import { filmFile, filmPolicy } from './serve';
 import { referenceResponse } from '../references';
+import { PICTURE_HOST, pictureResponse } from '../pictures';
 import { PLUGIN_SCHEME } from '../plugins/host';
 
 export const SCHEME = 'oms-preview';
@@ -91,6 +92,8 @@ export function servePreview(session: Session, film: () => string | null, output
     }
     // A reference video, for the Studio's own Reference view: a film's page cannot reach this host (filmPolicy).
     if (url.host === 'reference') return referenceResponse(dir, url.pathname, request.headers.get('range'));
+    // A picture of the conversation, for the Studio's own panel (ADR 0066): a film's page cannot reach this host either.
+    if (url.host === PICTURE_HOST) return pictureResponse(dir, url.pathname);
     if (url.host !== 'film') return new Response('Not found', { status: 404 });
     const found = await filmFile(dir, output(dir), studioScripts(), url.pathname);
     if (found) return respond(found.body, found.type);

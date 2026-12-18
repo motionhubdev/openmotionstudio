@@ -8,7 +8,8 @@ import { STUDIO_TOOLS } from '../studio-mcp';
 import { TOOLS, type ToolContext, placeIn, projectPath, runTool, writablePath } from '../tools';
 import { addReferences } from '../../references';
 
-vi.mock('electron', () => ({}));
+// A picture the Studio cannot read is sent as it is (pictures.ts): no Electron to decode one here.
+vi.mock('electron', () => ({ nativeImage: { createFromBuffer: () => ({ isEmpty: () => true }) } }));
 
 let dir: string;
 let ctx: ToolContext;

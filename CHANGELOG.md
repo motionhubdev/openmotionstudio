@@ -3,6 +3,21 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-18 — The conversation keeps every picture whole; agents are sent smaller ones
+
+- **What:** Every picture in the conversation — a still, a reference's contact sheet, a page's screenshot, a marked
+  frame, a picture one of your MCP servers answered with, and one an agent generated — is kept whole in the project's
+  `.oms/pictures/` and shown at its full size, for Codex and the ACP agents as well as Claude Code and the built-in
+  agent. What an agent is sent is at most 1024 px wide (1536 high) as JPEG, never enlarged; a small box you mark is
+  also sent up close beside its frame. When a reply breaks off or the model goes quiet, an agent of yours that has been
+  sent pictures says how many since the conversation was last compressed, with Stop and compress.
+- **Why:** An agent of yours keeps every picture it is sent in each request after; conversations of tens of MB broke
+  off again and again on a slow network, while the panel kept few of the pictures at all.
+- **Breaking:** `.oms/agent.json` names a new picture by its address in `.oms/pictures/`, not its bytes; a release
+  before this one shows such a picture as missing. A picture an earlier release kept inline is still shown.
+- **Upgrade:** Nothing. To lighten a conversation that already holds many pictures, compress it, or reset it.
+- **Refs:** [ADR 0066](docs/adr/0066-the-conversation-keeps-every-picture-the-agent-is-sent-what-it-needs.md)
+
 ## 2026-12-17 — A new film talks to the agent you last chose
 
 - **What:** A new project, whether made from Home's prompt, a playbook or an empty start, talks to the agent you last
@@ -12,7 +27,9 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
   maker, a coding agent's default model is tagged, a service's own models are listed family by family with the newest
   and largest first, and effort is a track of steps. Home and the editor no longer wait on "Finding the agent…" or an
   agent's model list each time they open: they show what was found last, across windows and, for Codex's and ACP
-  agents' models, across launches, while it is checked again behind them.
+  agents' models, across launches, while it is checked again behind them. While an agent works, the status line says when
+  Codex reconnects to its model after a reply broke off, and, after a minute with no word from the model, that the
+  network may be slow, instead of "Thinking" alone.
 - **Why:** People who work with one coding agent had to switch to it in every new project, and every window waited
   seconds while each agent was asked its version, its sign-in and its models.
 - **Breaking:** None.

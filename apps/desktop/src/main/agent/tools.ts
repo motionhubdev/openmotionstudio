@@ -19,6 +19,7 @@ import type { RenderJobs } from '../blender-render';
 import { voicePlugins } from '../plugins/registry';
 import { describeFind, takenReport, type MediaFind, type MediaKind, type takeMedia } from '../media';
 import { MAX_STUDY_FRAMES, contactSheet, findReference, referenceFile, referenceList, studyTimes } from '../references';
+import { bytesForAgent, forAgent } from '../pictures';
 import { MAX_TIMEOUT, type ShellHost, runShell } from './shell';
 import type { Place } from './codex';
 import type { SaveMediaInput } from '../mcp';
@@ -629,7 +630,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'browse_shot',
-    description: "Shows you the browser's page as it looks now, at most 1280 wide: check an edit, or what a take will show, before you record it.",
+    description: "Shows you the browser's page as it looks now, at most 1024 wide: check an edit, or what a take will show, before you record it.",
     input_schema: { type: 'object', properties: {} },
   },
   {
@@ -1178,7 +1179,7 @@ async function studyReference(ctx: ToolContext, input: Record<string, unknown>):
   if (from < 0 || to > ref.seconds + 0.01 || from >= to) return text(`from and to must lie in 0 to ${seconds(ref.seconds)}, from before to.`, false);
   if (count < 1 || count > MAX_STUDY_FRAMES) return text(`frames must be 1 to ${MAX_STUDY_FRAMES}.`, false);
   const times = studyTimes(ref, from, Math.min(to, ref.seconds), count);
-  const jpeg = (await contactSheet(ctx.ffmpeg(), referenceFile(ctx.dir, ref), times)).toString('base64');
+  const sheet = bytesForAgent(await contactSheet(ctx.ffmpeg(), referenceFile(ctx.dir, ref), times), 'image/jpeg');
   const cuts = ref.cuts.filter((c) => c >= from && c <= to);
   const caption = [
     `${ref.name}, ${seconds(from)} to ${seconds(to)} of ${seconds(ref.seconds)} (${ref.width}×${ref.height}).`,
@@ -1188,11 +1189,11 @@ async function studyReference(ctx: ToolContext, input: Record<string, unknown>):
   return {
     ok: true,
     content: [
-      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpeg } },
+      { type: 'image', source: { type: 'base64', ...sheet } },
       { type: 'text', text: caption },
     ],
     text: caption,
-    image: `data:image/jpeg;base64,${jpeg}`,
+    image: `data:${sheet.media_type};base64,${sheet.data}`,
   };
 }
 
@@ -1203,18 +1204,17 @@ async function still(ctx: ToolContext, time: unknown): Promise<ToolOutcome> {
   const stage = await ctx.stage(result.version);
   try {
     const at = Math.min(time, stage.film.seconds - 1 / stage.film.fps);
-    const image = await stage.frame(at);
-    const shown = image.getSize().width > 1280 ? image.resize({ width: 1280 }) : image;
-    const jpeg = shown.toJPEG(85).toString('base64');
-    const caption = `The frame at ${at.toFixed(2)} s (${stage.film.width}×${stage.film.height}, shown at ${shown.getSize().width} wide).`;
+    // Sent fitted (ADR 0066); the panel keeps the frame whole.
+    const { media_type, data, width } = forAgent(await stage.frame(at));
+    const caption = `The frame at ${at.toFixed(2)} s (${stage.film.width}×${stage.film.height}, shown at ${width} wide).`;
     return {
       ok: true,
       content: [
-        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpeg } },
+        { type: 'image', source: { type: 'base64', media_type, data } },
         { type: 'text', text: caption },
       ],
       text: caption,
-      image: `data:image/jpeg;base64,${jpeg}`,
+      image: `data:${media_type};base64,${data}`,
     };
   } finally {
     stage.close();

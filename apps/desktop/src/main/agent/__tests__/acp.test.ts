@@ -133,6 +133,18 @@ describe('an ACP agent’s updates as the panel’s events', () => {
     expect(reading.heard).toBe(true);
   });
 
+  it("shows the picture a tool answered with, for the panel to keep (ADR 0066)", () => {
+    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), plans: 0 };
+    translateAcp({ sessionUpdate: 'tool_call', toolCallId: 's', title: 'still', kind: 'other', rawInput: { time: 1 } }, reading);
+    const content = [
+      { type: 'content', content: { type: 'image', mimeType: 'image/jpeg', data: 'AAAA' } },
+      { type: 'content', content: { type: 'text', text: 'The frame at 1.00 s.' } },
+    ];
+    expect(translateAcp({ sessionUpdate: 'tool_call_update', toolCallId: 's', status: 'completed', content }, reading)).toEqual([
+      { type: 'tool-result', id: 's', ok: true, text: 'The frame at 1.00 s.', image: 'data:image/jpeg;base64,AAAA' },
+    ]);
+  });
+
   it('shows a call begun under a bare name once its title names its file, and says a read outside the project', () => {
     const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), place: at('/p'), plans: 0 };
     // Kimi Code: `ReadFile`, then its title grows as its input streams in.

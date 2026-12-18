@@ -13,6 +13,7 @@ import type { Approval, ApprovalAnswer, BrowseCommand, BrowserState } from '../s
 import { WORLD, describeEdit, editRule, pageScript, parseTarget, targetText, type EditRule, type ElementInfo, type Target } from './browser-edits';
 import { LONGEST_TAKE, Recorder, STEP_WAIT, TAKES, TAKE_FPS, takeFiles, takeName, writeRecord, type Box, type TakeEvent } from './browser-take';
 import { log } from './log';
+import { forAgent } from './pictures';
 import { NOT_STATED, howToUse } from './media';
 import { credit, intoMedia, mediaTypeOf, nearby, sizeOf } from './mcp';
 import { BROWSE_LABEL, browseScope, forSession, siteOf } from './approvals';
@@ -67,7 +68,6 @@ const FIELDS = new Set(['textbox', 'searchbox', 'combobox', 'spinbutton']);
 const STATES = ['checked', 'selected', 'expanded', 'disabled', 'required', 'pressed'];
 const MAX_LINES = 400;
 const MAX_CHARS = 24_000;
-const SHOT_WIDTH = 1280;
 const LOAD_WAIT = 30_000;
 /** The most tabs the browser keeps open. */
 const MAX_TABS = 10;
@@ -1305,11 +1305,10 @@ export class Browser {
 
   private async shot(): Promise<ToolOutcome> {
     const { data } = await this.cdp<{ data: string }>('Page.captureScreenshot', { format: 'jpeg', quality: 80 });
-    let image = nativeImage.createFromBuffer(Buffer.from(data, 'base64'));
-    if (image.getSize().width > SHOT_WIDTH) image = image.resize({ width: SHOT_WIDTH });
-    const jpeg = image.toJPEG(80).toString('base64');
+    // Sent fitted (ADR 0066); the panel keeps the screenshot as the page gave it.
+    const bytes = Buffer.from(data, 'base64');
+    const { data: jpeg, width: shown } = forAgent(nativeImage.createFromBuffer(bytes), { bytes, ext: 'jpg' });
     const [vw, vh] = await this.evaluate<[number, number]>('[innerWidth, innerHeight]');
-    const shown = image.getSize().width;
     const scale = vw / shown;
     const caption = `${this.where()}\nViewport ${vw}×${vh} px${Math.abs(scale - 1) > 0.01 ? `, shown at ${shown} wide: a point [x, y] in this picture is [x × ${scale.toFixed(3)}, y × ${scale.toFixed(3)}] in the page` : ', shown at that size'}.`;
     return {

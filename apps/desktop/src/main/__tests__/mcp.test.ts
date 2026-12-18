@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Approval, ApprovalAnswer } from '../../shared/api';
 import { keeping } from '../approvals';
 
-vi.mock('electron', () => ({ app: { getVersion: () => '0.0.0' }, safeStorage: {} }));
+vi.mock('electron', () => ({ app: { getVersion: () => '0.0.0' }, safeStorage: {}, nativeImage: { createFromBuffer: () => ({ isEmpty: () => true }) } }));
 
 const { DENIED, McpServers, defaultChoice, mayUse, mcpOutcome, mediaTypeOf, modelName, modelTools, saveLink, useMcpTool } = await import('../mcp');
 type McpUser = import('../mcp').McpUser;

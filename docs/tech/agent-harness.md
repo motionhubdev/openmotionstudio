@@ -1,6 +1,6 @@
 # The agent harness
 
-> **Status:** Current · **Updated:** 2026-12-17
+> **Status:** Current · **Updated:** 2026-12-18
 
 How every agent the Studio drives (its built-in agent and the person's own coding agents) runs behind one turn
 pipeline with the same habits, while each keeps what it does best.
@@ -109,7 +109,12 @@ pending by its id until answered, stopped or reset.
 ## Continuity across agents
 
 - **The panel's items are the conversation**, in `.oms/agent.json`, folded from the events by `applyEvent`, saved when
-  a turn starts and in `finishTurn`. The built-in agent's native session is `.oms/native-session.json`
+  a turn starts and in `finishTurn`. A picture in them is an address: the main process keeps each picture whole in
+  `.oms/pictures/` as its event passes (`pictures.ts`), the original a sent picture was shrunk from where it was;
+  every picture an agent is sent is at most 1024 × 1536 as JPEG at quality 75, never enlarged, and a small marked
+  box goes up close beside its frame
+  ([ADR 0066](../adr/0066-the-conversation-keeps-every-picture-the-agent-is-sent-what-it-needs.md)). The built-in
+  agent's native session is `.oms/native-session.json`
   (`NATIVE_SESSION`); an earlier release's `.oms/session.json` is never read or written.
 - **A switch of agent** keeps the items, adds a `switched` marker ("Now talking to Codex.") and leaves the new agent
   with no native session. Switching back opens a new one too; none is kept per agent.

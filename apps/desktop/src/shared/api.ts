@@ -817,6 +817,8 @@ export type AgentEvent =
   | { type: 'text'; text: string }
   /** What the agent thinks before it answers, as it streams: shown while the turn runs, and kept nowhere. */
   | { type: 'thinking'; text: string }
+  /** The agent lost its model's reply and asks again by itself (`why`, as it says it): shown while the turn runs, kept nowhere. */
+  | { type: 'retrying'; why?: string }
   /** The message the agent offers the person to send next (`suggest_next`): shown in the composer, and kept nowhere. */
   | { type: 'suggestion'; text: string }
   | { type: 'tool'; id: string; name: string; summary: string; command?: string; at?: number; ask?: Question; interview?: LiveQuestion[] }

@@ -67,6 +67,8 @@ import { DraftCard } from './playbook-draft';
 
 /** How much of the agent's thinking the progress row holds: its newest characters, the rest let go. */
 const THOUGHT_KEPT = 1200;
+/** Seconds of silence from a running turn, nothing it started under way, before the panel says the model may not be answering. */
+const QUIET_AFTER = 60;
 
 export function apply(items: Row[], event: AgentEvent, before: FilmInfo | null): Row[] {
   // The turn rows stay where they are; the transcript's own items take the event as everywhere else.
@@ -1131,6 +1133,10 @@ export function Assistant({
   const [calling, setCalling] = useState<Extract<AgentEvent, { type: 'progress' }> | null>(null);
   /** What the agent is thinking now, its latest stretch only: gone once it speaks, calls a tool or ends the turn. */
   const [thought, setThought] = useState('');
+  /** The agent asks its model again after a reply broke off (`retrying`), and why, until it next hears from it. */
+  const [retrying, setRetrying] = useState<{ why?: string } | null>(null);
+  /** When the panel last heard anything of the running turn, so a long silence can be told. */
+  const heard = useRef(Date.now());
   // The message the agent offers to send next (`suggestion`), shown in the empty composer and taken with Tab or →.
   const [suggestion, setSuggestion] = useState('');
   // Where ↑ and ↓ are in the person's sent messages, and what they had written before they began.
@@ -1138,6 +1144,8 @@ export function Assistant({
   useEffect(() => {
     if (!working) return;
     const start = Date.now();
+    heard.current = start;
+    setRetrying(null);
     setElapsed(0);
     const timer = setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 1000);
     return () => clearInterval(timer);
@@ -1180,6 +1188,12 @@ export function Assistant({
     let events = 0;
     const stop = window.studio.onAgentEvent((event) => {
       events++;
+      heard.current = Date.now();
+      if (event.type === 'retrying') {
+        setRetrying({ ...(event.why ? { why: event.why } : {}) });
+        return;
+      }
+      setRetrying(null);
       if (event.type === 'thinking') {
         setThought((was) => (was + event.text).slice(-THOUGHT_KEPT));
         return;
@@ -1312,6 +1326,14 @@ export function Assistant({
       setWorking(false);
     }
   }
+
+  /** Compress once the turn being stopped has ended: the hint's Stop and compress. */
+  const compressAfter = useRef(false);
+  useEffect(() => {
+    if (working || !compressAfter.current) return;
+    compressAfter.current = false;
+    void compress();
+  }, [working]);
 
   /** The person's Compress: the agent compacts its conversation as a turn of its own, between turns. */
   async function compress() {
@@ -1452,11 +1474,27 @@ export function Assistant({
   const lastTool = items.slice(turnFrom).findLast((item) => item.kind === 'tool');
   const activity = compressing
     ? tr("Compressing the conversation")
+    : retrying
+      ? tr("Reconnecting to the model")
     : items.length > turnFrom && items[items.length - 1]!.kind === 'assistant'
       ? tr("Writing")
       : lastTool && !lastTool.result
         ? system(lastTool.summary)
         : (livePlan?.steps.find((step) => step.status === 'active')?.text ?? tr("Thinking"));
+  /** Seconds since the running turn last said anything, told once it is long and nothing it started is under way. */
+  const silent = Math.floor((Date.now() - heard.current) / 1000);
+  const quiet = working && !retrying && !calling && !(lastTool && !lastTool.result) && silent >= QUIET_AFTER ? silent : 0;
+  /**
+   * The pictures an agent of the person's has been sent since its conversation was last compacted or reset: it keeps
+   * each in every request after (ADR 0066), so a request that breaks off is said with their number, and Compress offered.
+   */
+  const sentPictures =
+    current === 'built-in'
+      ? 0
+      : items
+          .slice(items.findLastIndex((item) => item.kind === 'marker' && (item.marker === 'compacted' || item.marker === 'reset')) + 1)
+          .reduce((n, item) => n + (item.kind === 'tool' && item.result?.image ? 1 : item.kind === 'user' ? (item.marks ?? []).filter((m) => m.image).length : 0), 0);
+  const struggling = working && !compressing && (retrying !== null || quiet > 0);
   /** Where the person's last message is drawn: what follows it is the turn that runs while the agent works. */
   const lastAsked = drawn.findLastIndex((block) => block.kind === 'item' && block.item.kind === 'user');
   // The last turns are drawn whole; earlier ones wait behind a button.
@@ -1858,6 +1896,30 @@ export function Assistant({
               </span>
             </div>
             {/* Faded at the top only once it is long enough to have lines clipped away there. */}
+            {retrying?.why && <p className="agent-waiting hint">{system(retrying.why)}</p>}
+            {quiet > 0 && (
+              <p className="agent-waiting hint">{tr('No word from the model for {0}: the network may be slow. Stop and send again if it stays this way.', { 0: `${Math.floor(quiet / 60)}:${String(quiet % 60).padStart(2, '0')}` })}</p>
+            )}
+            {struggling && sentPictures > 0 && (
+              <p className="agent-waiting hint">
+                {tr('The agent has been sent {0} pictures since this conversation was last compressed, and every request carries them.', { 0: sentPictures })}
+                {agents?.compact && (
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      compressAfter.current = true;
+                      window.studio.stopAgent().catch((e) => {
+                        compressAfter.current = false;
+                        setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }]);
+                      });
+                    }}
+                  >
+                    {tr('Stop and compress')}
+                  </button>
+                )}
+              </p>
+            )}
             {thought && <p className={`agent-thought${thought.length > 240 || thought.split('\n').length > 5 ? ' long' : ''}`}>{thought}</p>}
             {calling?.label && (
               <p className="mcp-progress">

@@ -176,7 +176,7 @@ interface ToolCall {
   name?: string;
   kind?: string;
   status?: string;
-  content?: { type?: string; path?: string; oldText?: string | null; newText?: string; content?: { type?: string; text?: string } }[];
+  content?: { type?: string; path?: string; oldText?: string | null; newText?: string; content?: { type?: string; text?: string; data?: string; mimeType?: string } }[];
   locations?: { path?: string }[];
   rawInput?: unknown;
 }
@@ -450,13 +450,22 @@ export function translateAcp(update: Params, reading: AcpReading): AgentEvent[] 
   return [];
 }
 
-/** A call's end, as the panel's tool result. */
+/** A call's end, as the panel's tool result: its words, and the first picture it answered with, which the panel keeps. */
 function resultOf(id: string, call: ToolCall, reading: AcpReading): AgentEvent[] {
   reading.tools.delete(id);
   const text = (call.content ?? [])
     .flatMap((c) => (c.type === 'content' && c.content?.type === 'text' && c.content.text ? [c.content.text] : c.type === 'diff' && c.path ? [`Changed ${reading.dir ? shownPath(reading.dir, c.path) : c.path}`] : []))
     .join('\n');
-  return [{ type: 'tool-result', id, ok: call.status === 'completed', text: text.slice(0, 2000) }];
+  const picture = (call.content ?? []).find((c) => c.type === 'content' && c.content?.type === 'image' && c.content.data)?.content;
+  return [
+    {
+      type: 'tool-result',
+      id,
+      ok: call.status === 'completed',
+      text: text.slice(0, 2000),
+      ...(picture ? { image: `data:${picture.mimeType ?? 'image/png'};base64,${picture.data}` } : {}),
+    },
+  ];
 }
 
 /** How a turn ended, from its stop reason: nothing to say when it went well. */

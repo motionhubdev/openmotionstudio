@@ -60,6 +60,7 @@ import type { AgentManifest } from '../../../../plugins/sdk/plugin';
 import { BuiltInAdapter, NATIVE_SESSION } from './agent/builtin';
 import { contextWindow } from './models/catalogue';
 import { markedMessage, readMarks, sentMarks } from './agent/marks';
+import { keptEvent, keptItem } from './pictures';
 import { type MessageParam, caller, failure } from './agent/model';
 import { seesPicture, serviceModels, testProvider } from './agent/test-connection';
 import { BROWSE_TOOLS, PLAYBOOK_TOOLS, TOOLS, type ToolContext, placeIn } from './agent/tools';
@@ -873,7 +874,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         task.activity = `Voicing ${progress.done} of ${progress.of} lines`;
       }
       task.updatedAt = Date.now();
-      if (channel !== EVENTS.build && !(channel === EVENTS.agent && ['text', 'thinking', 'suggestion', 'context'].includes((value as AgentEvent).type))) changed();
+      if (channel !== EVENTS.build && !(channel === EVENTS.agent && ['text', 'thinking', 'retrying', 'suggestion', 'context'].includes((value as AgentEvent).type))) changed();
     }
     if (host && !host.isDestroyed()) host.webContents.send(channel, value);
   }
@@ -1730,6 +1731,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // The agent names files by their whole path; the panel names them in the project.
         event = { ...event, summary: inProject(event.summary, dir) };
       }
+      // A picture is kept whole as a file of the project's, and named by its address (ADR 0066).
+      event = keptEvent(dir, event);
       agent.items = applyEvent(agent.items, event);
       if (open === state) send(EVENTS.agent, event);
     };
@@ -2841,8 +2844,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const dir = state.project.path;
         const history = new ProjectHistory(dir, text.trim());
         const tools: ToolContext = { ...studioTools(state), write: (path, content, expected) => history.write(path, content, expected) };
-        // What the built-in agent's turn shows is kept as the panel's items; an outside turn keeps its own (outsideTurn).
+        // What the built-in agent's turn shows is kept as the panel's items, a picture whole as a file (ADR 0066); an
+        // outside turn keeps its own (outsideTurn).
         const show = (event: AgentEvent) => {
+          event = keptEvent(dir, event);
           agent.items = applyEvent(agent.items, event);
           if (open === state) send(EVENTS.agent, event);
         };
@@ -2924,7 +2929,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         for (const block of skills.blocks) content.push({ type: 'text', text: block });
         if (skills.named.length) agent.skills = skills.named;
         else delete agent.skills;
-        const said: ChatItem = { kind: 'user', text: text.trim(), at: Date.now(), marks: sentMarks(marks, content), ...(refs.length ? { refs, version: sentVersion } : {}), ...(skills.said ? { skills: skills.said } : {}) };
+        const said: ChatItem = keptItem(dir, { kind: 'user', text: text.trim(), at: Date.now(), marks: sentMarks(marks, content), ...(refs.length ? { refs, version: sentVersion } : {}), ...(skills.said ? { skills: skills.said } : {}) });
         // Where the message stands in the conversation: a skill it gave counts as given there once the turn succeeds.
         const at = agent.items.length;
         const settle = async (result: { ok: boolean }): Promise<{ ok: boolean }> => {
