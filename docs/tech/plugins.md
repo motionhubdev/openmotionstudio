@@ -298,7 +298,8 @@ plugin, never in the prompt, which the Studio tool `blender_example` copies into
 ([Blender and live 3D](blender-and-live-3d.md), "Reusable agent workflow").
 A person's own skills are not plugins: they live in their library and act when the person names them
 ([ADR 0065](../adr/0065-a-skill-is-used-only-when-the-person-names-it.md), [skills](skills.md)). The Skills tab lists the
-film skill's row, then My skills, where the person makes, edits, installs and uninstalls their own; the tab's count adds
+film skill's row, then My skills, where the person makes, edits, installs (from what `npx skills add` is given, another
+agent's skills, a folder or a file) and uninstalls their own; the tab's count adds
 them.
 
 ### Agent (slice 5, built)

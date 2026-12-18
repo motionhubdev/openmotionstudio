@@ -535,6 +535,135 @@ button.status:hover {
   resize: vertical;
 }
 
+/* Installing a skill: what `npx skills add` is given, after the command shown as the field's fixed start; the skills a
+   repository holds, or another agent keeps, as rows to choose; the other sources in a row below. */
+.install-skill .skill-address {
+  display: grid;
+  gap: 6px;
+}
+
+.install-skill .skill-address label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.install-skill .skill-address-row {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.install-skill .skill-address-row .button {
+  flex: none;
+}
+
+.install-skill .skill-address-field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--r-button);
+  background: var(--bg);
+}
+
+.install-skill .skill-address-field:focus-within {
+  border-color: var(--text);
+}
+
+.install-skill .skill-address-field .command {
+  flex: none;
+  padding: 0 0 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+  user-select: none;
+}
+
+.install-skill .skill-address-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  outline: none;
+}
+
+.install-skill .skill-choices ul,
+.install-skill ul.skill-choices {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+}
+
+.install-skill .skill-choice {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.install-skill li:last-child .skill-choice {
+  border-bottom: 0;
+}
+
+.install-skill .skill-choice:hover:not(:disabled) {
+  background: var(--s2);
+}
+
+.install-skill .skill-choice span,
+.install-skill .skill-choice small {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.install-skill .skill-choice span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.install-skill .skill-choice strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.install-skill .skill-other-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.install-skill .skill-other-sources .label {
+  margin-right: 4px;
+}
+
+.install-skill .actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.install-skill .actions .spacer {
+  flex: 1;
+}
+
 /* The workspace: panels on the ground, the film on ink. */
 
 .project {

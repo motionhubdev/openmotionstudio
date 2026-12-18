@@ -5,6 +5,10 @@ import { deflateRawSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ChatItem } from '../../shared/api';
 import {
+  agentSkills,
+  previewAgentSkill,
+  previewSkillAddress,
+  readSkillAddress,
   SKILL_BYTES,
   givenAt,
   installSkill,
@@ -255,6 +259,73 @@ describe('installing', () => {
       return; // Windows without the right to make links: nothing to check.
     }
     await expect(previewSkill(source)).rejects.toThrow('not a file');
+  });
+});
+
+describe('what npx skills add is given', () => {
+  it('reads the command, its flags and every source it names', () => {
+    expect(readSkillAddress('vercel-labs/agent-skills')).toEqual({ kind: 'github', owner: 'vercel-labs', repo: 'agent-skills' });
+    expect(readSkillAddress('npx skills add vercel-labs/agent-skills@web-design -g -y -a claude-code codex')).toEqual({ kind: 'github', owner: 'vercel-labs', repo: 'agent-skills', skill: 'web-design' });
+    expect(readSkillAddress('pnpm dlx skills@latest add owner/repo --skill brand-acme --copy')).toMatchObject({ skill: 'brand-acme' });
+    expect(readSkillAddress('owner/repo@v1.2.0')).toEqual({ kind: 'github', owner: 'owner', repo: 'repo', ref: 'v1.2.0' });
+    expect(readSkillAddress('https://github.com/owner/repo/tree/main/skills/brand-acme')).toEqual({ kind: 'github', owner: 'owner', repo: 'repo', ref: 'main', path: 'skills/brand-acme' });
+    expect(readSkillAddress('https://github.com/owner/repo/blob/main/SKILL.md')).toEqual({ kind: 'link', url: 'https://raw.githubusercontent.com/owner/repo/main/SKILL.md', archive: false });
+    expect(readSkillAddress('https://example.com/a/brand.skill')).toEqual({ kind: 'link', url: 'https://example.com/a/brand.skill', archive: true });
+    expect(readSkillAddress('owner/repo', 'picked')).toMatchObject({ skill: 'picked' });
+    expect(() => readSkillAddress('./my-skills')).toThrow('folder on this computer');
+    expect(() => readSkillAddress('http://example.com/SKILL.md')).toThrow('https');
+    expect(() => readSkillAddress('owner/repo --skill a b')).toThrow('one skill at a time');
+    expect(() => readSkillAddress('npx skills add')).toThrow('Paste what follows');
+    expect(() => readSkillAddress('https://example.com/page')).toThrow('Paste what follows');
+  });
+
+  it('downloads a repository once, offers its skills, and shows the one chosen whole', async () => {
+    const other = SKILL.replace('name: brand-acme', 'name: explainer');
+    const zip = zipOf({ 'repo-main/README.md': 'x', 'repo-main/skills/brand-acme/SKILL.md': SKILL, 'repo-main/skills/brand-acme/run.py': 'x', 'repo-main/skills/explainer/skill.md': other });
+    const asked: string[] = [];
+    const get = (async (url: string) => {
+      asked.push(url);
+      return new Response(new Uint8Array(zip));
+    }) as unknown as typeof fetch;
+    const choices = await previewSkillAddress(readSkillAddress('owner/repo'), get);
+    expect(choices).toEqual({ from: 'owner/repo', choices: [{ name: 'brand-acme', description: "Acme's brand rules for any film about Acme." }, { name: 'explainer', description: "Acme's brand rules for any film about Acme." }] });
+    const preview = await previewSkillAddress(readSkillAddress('owner/repo', 'brand-acme'), get);
+    expect(preview).toMatchObject({ fields: { name: 'brand-acme' }, text: SKILL, left: ['run.py'], from: 'owner/repo@brand-acme' });
+    expect(asked).toEqual(['https://codeload.github.com/owner/repo/zip/HEAD']);
+    await installSkill((preview as { id: string }).id, trash);
+    expect((await listSkills())[0]!.origin).toEqual({ kind: 'installed', from: 'owner/repo@brand-acme' });
+    const atPath = await previewSkillAddress(readSkillAddress('https://github.com/owner/repo/tree/HEAD/skills/explainer'), get);
+    expect(atPath).toMatchObject({ fields: { name: 'explainer' } });
+    await expect(previewSkillAddress(readSkillAddress('owner/repo@nothing-here'), get)).rejects.toThrow('There is no skill “nothing-here”');
+  });
+
+  it('says why a download failed, and reads a link to a SKILL.md', async () => {
+    const missing = (async () => new Response('', { status: 404 })) as unknown as typeof fetch;
+    await expect(previewSkillAddress(readSkillAddress('someone/private-thing'), missing)).rejects.toThrow('was not found. A private repository');
+    const md = (async () => new Response(SKILL)) as unknown as typeof fetch;
+    expect(await previewSkillAddress(readSkillAddress('https://example.com/x/SKILL.md'), md)).toMatchObject({ fields: { name: 'brand-acme' }, left: [] });
+  });
+});
+
+describe('other agents\' skills', () => {
+  it('lists each skill another agent keeps once, and installs one by its key', async () => {
+    const home = join(root, 'home');
+    await mkdir(join(home, '.agents', 'skills', 'brand-acme'), { recursive: true });
+    await writeFile(join(home, '.agents', 'skills', 'brand-acme', 'SKILL.md'), SKILL);
+    await mkdir(join(home, '.claude', 'skills', 'notes'), { recursive: true });
+    await mkdir(join(home, '.codex', 'skills', 'explainer'), { recursive: true });
+    await writeFile(join(home, '.codex', 'skills', 'explainer', 'SKILL.md'), SKILL.replace('name: brand-acme', 'name: explainer'));
+    // npx skills add links an agent's folder to one copy: listed once, where it is found first.
+    await symlink(join(home, '.agents', 'skills', 'brand-acme'), join(home, '.claude', 'skills', 'brand-acme'), 'junction');
+    const found = await agentSkills(home);
+    expect(found.map((s) => [s.name, s.where, s.installed])).toEqual([
+      ['brand-acme', '~/.agents/skills', false],
+      ['explainer', '~/.codex/skills', false],
+    ]);
+    const preview = await previewAgentSkill(found[1]!.key, home);
+    expect(preview).toMatchObject({ fields: { name: 'explainer' }, from: '~/.codex/skills/explainer' });
+    await expect(previewAgentSkill('0:../../etc', home)).rejects.toThrow('again');
+    await expect(previewAgentSkill('9:brand-acme', home)).rejects.toThrow('again');
   });
 });
 

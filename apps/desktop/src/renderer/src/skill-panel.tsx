@@ -1,16 +1,22 @@
 // The person's own skills (ADR 0065) on Plugins → Skills: each skill installed, made or edited there, uninstalled to
-// the trash; a skill installed from a folder or a .skill or .zip file is shown whole before anything is written. The
-// panel that edits one is also the one an agent's draft opens in (draft_skill).
+// the trash. A skill is installed from what `npx skills add` is given, a folder, a file, or another agent's skills, and
+// shown whole before anything is written. The panel that edits one is also the one an agent's draft opens in
+// (draft_skill).
 
-import { Check, FileArchive, FolderOpen, Loader, Pencil, Plus, ScrollText } from 'lucide-react';
+import { Bot, Check, Download, FileArchive, FolderOpen, Loader, Pencil, Plus, ScrollText } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { ChatItem, SkillFields, SkillPreview, SkillView } from '../../shared/api';
+import type { AgentSkill, ChatItem, SkillChoices, SkillFields, SkillPreview, SkillSource, SkillView } from '../../shared/api';
 import { Dialog } from './dialog';
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { reason } from './reason';
 
 /** A skill's name as the name field suggests one: an identifier, never translated. */
 const EXAMPLE_NAME = 'brand-acme';
+/** What the address field suggests, as `npx skills add` is given it: never translated. */
+const EXAMPLE_ADDRESS = 'owner/repo@skill-name';
+/** The command a pasted line may start with, which the field already shows. */
+const COMMAND = 'npx skills add';
+const PASTED_COMMAND = /^\s*(?:npx|pnpx|bunx|pnpm dlx|yarn dlx)\s+skills(?:@\S+)?\s+add\s+/;
 
 /** The person's skills, read again whenever any window changes them. */
 export function useSkillLibrary(): { skills: SkillView[] | null; error: string | null } {
@@ -44,6 +50,7 @@ export function MySkills({ skills, error }: { skills: SkillView[] | null; error:
   const { t: tr } = usePreferences();
   const [editing, setEditing] = useState<{ name: string | null } | null>(null);
   const [preview, setPreview] = useState<SkillPreview | null>(null);
+  const [installing, setInstalling] = useState(false);
   const [uninstalling, setUninstalling] = useState<SkillView | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -66,11 +73,8 @@ export function MySkills({ skills, error }: { skills: SkillView[] | null; error:
         <button type="button" className="quiet" data-action="new-skill" onClick={() => setEditing({ name: null })}>
           <Plus size={14} /> {tr('New skill')}
         </button>
-        <button type="button" className="quiet" data-action="install-skill-folder" disabled={busy !== null} onClick={() => void run('folder', async () => setPreview(await window.studio.previewSkill('folder')))}>
-          {busy === 'folder' ? <Loader size={14} className="spin" /> : <FolderOpen size={14} />} {tr('Install from a folder')}
-        </button>
-        <button type="button" className="quiet" data-action="install-skill-file" disabled={busy !== null} onClick={() => void run('file', async () => setPreview(await window.studio.previewSkill('file')))}>
-          {busy === 'file' ? <Loader size={14} className="spin" /> : <FileArchive size={14} />} {tr('Install from a file')}
+        <button type="button" className="quiet" data-action="install-skill" onClick={() => setInstalling(true)}>
+          <Download size={14} /> {tr('Install a skill')}
         </button>
       </div>
       <p className="note"><Translated text="Your own skills: name one with / in a message, and the agent follows it for that conversation." /></p>
@@ -106,6 +110,15 @@ export function MySkills({ skills, error }: { skills: SkillView[] | null; error:
         </ul>
       )}
       {editing && <SkillPanel name={editing.name} onClose={() => setEditing(null)} save={(fields) => window.studio.saveSkill(editing.name, fields)} />}
+      {installing && (
+        <InstallSkill
+          onClose={() => setInstalling(false)}
+          onPreview={(read) => {
+            setInstalling(false);
+            setPreview(read);
+          }}
+        />
+      )}
       {preview && <InstallPreview preview={preview} onClose={() => setPreview(null)} />}
       {uninstalling && (
         <Dialog label={tr('Uninstall {0}?', { 0: uninstalling.name })} onClose={() => setUninstalling(null)}>
@@ -129,6 +142,135 @@ export function MySkills({ skills, error }: { skills: SkillView[] | null; error:
         </Dialog>
       )}
     </section>
+  );
+}
+
+/**
+ * Where a skill is installed from: what `npx skills add` is given, pasted after the command the field shows (a
+ * repository holding several asks which); a folder or a file; or one of the skills other agents keep. What is read is
+ * handed to InstallPreview, which installs nothing until the person says so.
+ */
+function InstallSkill({ onClose, onPreview }: { onClose(): void; onPreview(preview: SkillPreview): void }) {
+  const { t: tr } = usePreferences();
+  const [address, setAddress] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [choices, setChoices] = useState<SkillChoices | null>(null);
+  const [agents, setAgents] = useState<AgentSkill[] | null | 'open'>(null);
+  async function read(what: string, source: SkillSource) {
+    setBusy(what);
+    setError(null);
+    try {
+      const found = await window.studio.previewSkill(source);
+      if (!found) return;
+      if ('choices' in found) setChoices(found);
+      else onPreview(found);
+    } catch (e) {
+      setError(reason(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+  async function openAgents() {
+    setAgents('open');
+    setError(null);
+    try {
+      setAgents(await window.studio.agentSkills());
+    } catch (e) {
+      setAgents(null);
+      setError(reason(e));
+    }
+  }
+  const typed = address.trim();
+  return (
+    <Dialog label={tr('Install a skill')} onClose={onClose} dismissible={busy === null}>
+      <div className="install-skill">
+        <h2>{tr('Install a skill')}</h2>
+        <form
+          className="skill-address"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (typed) void read('address', { address: typed });
+          }}
+        >
+          <label htmlFor="skill-address">{tr('From npx skills add')}</label>
+          <div className="skill-address-row">
+            <span className="skill-address-field">
+              <span className="mono command" aria-hidden="true">{COMMAND}</span>
+              <input
+                id="skill-address"
+                type="text"
+                className="mono"
+                value={address}
+                placeholder={EXAMPLE_ADDRESS}
+                spellCheck={false}
+                autoFocus
+                onChange={(e) => {
+                  setAddress(e.target.value.replace(PASTED_COMMAND, ''));
+                  setChoices(null);
+                }}
+              />
+            </span>
+            <button type="submit" className="button primary" data-action="read-skill-address" disabled={!typed || busy !== null}>
+              {busy === 'address' && <Loader size={14} className="spin" />}
+              {busy === 'address' ? tr('Downloading…') : tr('Read')}
+            </button>
+          </div>
+          <small className="hint">
+            {tr('Paste what follows npx skills add, or the whole line: owner/repo, owner/repo@skill, a GitHub link, or a link to a SKILL.md or a zip. Only its SKILL.md is installed, and nothing is run.')}
+          </small>
+        </form>
+        {choices && (
+          <div className="skill-choices">
+            <p className="note">{tr('{0} holds {1} skills: choose one.', { 0: choices.from, 1: choices.choices.length })}</p>
+            <ul>
+              {choices.choices.map((choice) => (
+                <li key={choice.name}>
+                  <button type="button" className="skill-choice" data-skill-choice={choice.name} disabled={busy !== null} onClick={() => void read(choice.name, { address: typed, skill: choice.name })}>
+                    <strong className="mono">{busy === choice.name ? <Loader size={12} className="spin" /> : null}{choice.name}</strong>
+                    <span>{choice.description}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {error && <p className="error" role="alert"><SystemMessage text={error} error /></p>}
+        <div className="skill-other-sources">
+          <span className="label">{tr('Or from')}</span>
+          <button type="button" className="quiet" data-action="install-skill-folder" disabled={busy !== null} onClick={() => void read('folder', 'folder')}>
+            {busy === 'folder' ? <Loader size={14} className="spin" /> : <FolderOpen size={14} />} {tr('A folder')}
+          </button>
+          <button type="button" className="quiet" data-action="install-skill-file" disabled={busy !== null} onClick={() => void read('file', 'file')}>
+            {busy === 'file' ? <Loader size={14} className="spin" /> : <FileArchive size={14} />} {tr('A file (.md, .skill, .zip)')}
+          </button>
+          <button type="button" className="quiet" data-action="install-agent-skill" disabled={busy !== null} aria-expanded={agents !== null} onClick={() => void openAgents()}>
+            <Bot size={14} /> {tr('Your other agents')}
+          </button>
+        </div>
+        {agents === 'open' ? (
+          <p className="note"><Loader size={12} className="spin" /> {tr('Looking in ~/.agents, ~/.claude and ~/.codex…')}</p>
+        ) : agents && !agents.length ? (
+          <p className="note">{tr('No skills in ~/.agents/skills, ~/.config/agents/skills, ~/.claude/skills or ~/.codex/skills.')}</p>
+        ) : agents ? (
+          <ul className="skill-choices agent-skills">
+            {agents.map((skill) => (
+              <li key={skill.key}>
+                <button type="button" className="skill-choice" data-agent-skill={skill.name} disabled={busy !== null} onClick={() => void read(skill.key, { agent: skill.key })}>
+                  <strong className="mono">{busy === skill.key ? <Loader size={12} className="spin" /> : null}{skill.name}</strong>
+                  <span>{skill.description}</span>
+                  <small className="mono">{skill.installed ? tr('{0} · among your skills already', { 0: skill.where }) : skill.where}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="actions">
+          <span className="spacer" />
+          <button type="button" className="quiet" onClick={onClose} disabled={busy !== null}>{tr('Cancel')}</button>
+        </div>
+      </div>
+    </Dialog>
   );
 }
 

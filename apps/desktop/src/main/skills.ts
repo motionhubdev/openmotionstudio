@@ -1,16 +1,17 @@
 // The person's own skills (ADR 0065): a library of folders, each holding one SKILL.md in the Agent Skills format, in
 // ~/.oms/skills/. A skill acts only when the person names it with / in the composer; the Studio then gives its text in
-// the person's message (skillTurn), the same way for every agent. A skill is installed from a folder or a .skill or .zip
-// file (only its SKILL.md taken out, shown whole first), made or edited in Plugins, and uninstalled to the system's
+// the person's message (skillTurn), the same way for every agent. A skill is installed from a folder, an .md file, a
+// .skill or .zip file, what `npx skills add` is given (a GitHub repository or a link, downloaded here), or another
+// agent's skills folder (only its SKILL.md taken out, shown whole first), made or edited in Plugins, and uninstalled to the system's
 // trash. library.json records how each came in, for the page alone. Nothing here runs a skill's scripts or reads its
 // other files.
 
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
-import type { ChatItem, SkillFields, SkillOrigin, SkillPreview, SkillView } from '../shared/api';
+import type { AgentSkill, ChatItem, SkillChoices, SkillFields, SkillOrigin, SkillPreview, SkillView } from '../shared/api';
 
 /** The largest SKILL.md the Studio keeps: about 8,000 tokens, so three named at once fit any model it offers. */
 export const SKILL_BYTES = 32 * 1024;
@@ -259,20 +260,28 @@ export async function uninstallSkill(name: string, trash: (path: string) => Prom
 /** The one preview waiting for the person's answer: what was read, never the path it was read from. */
 let staged: (SkillPreview & { rest: string }) | null = null;
 
-/** Reads a skill from a folder, a SKILL.md under any name (`.md`), or a .skill or .zip file, for the person to see before it is installed. */
-export async function previewSkill(source: string): Promise<SkillPreview> {
+/** A skill read, kept as the one preview waiting; `from` is what the page says it came from. */
+async function stage(read: { text: string; left: string[] }, from: string): Promise<SkillPreview> {
+  const { rest, ...fields } = readSkillFile(read.text);
+  const replaces = Boolean(await stat(join(skillLibrary(), fields.name)).catch(() => null));
+  const left = read.left.length > LEFT_LISTED ? [...read.left.slice(0, LEFT_LISTED), `and ${read.left.length - LEFT_LISTED} more`] : read.left;
+  staged = { id: randomUUID(), fields, text: read.text, left, replaces, from, rest };
+  const { rest: _rest, ...preview } = staged;
+  return preview;
+}
+
+/**
+ * Reads a skill from a folder, a SKILL.md under any name (`.md`), or a .skill or .zip file, for the person to see before
+ * it is installed. `from` names it on the page, the source's own name when not given.
+ */
+export async function previewSkill(source: string, from = basename(source)): Promise<SkillPreview> {
   const info = await stat(source);
   const read = info.isDirectory()
     ? await fromFolder(source)
     : extname(source).toLowerCase() === '.md'
       ? { text: await readSkillMd(source, 'This file is not a skill: it is a link.'), left: [] }
       : await fromArchive(source, info.size);
-  const { rest, ...fields } = readSkillFile(read.text);
-  const replaces = Boolean(await stat(join(skillLibrary(), fields.name)).catch(() => null));
-  const left = read.left.length > LEFT_LISTED ? [...read.left.slice(0, LEFT_LISTED), `and ${read.left.length - LEFT_LISTED} more`] : read.left;
-  staged = { id: randomUUID(), fields, text: read.text, left, replaces, from: basename(source), rest };
-  const { rest: _rest, ...preview } = staged;
-  return preview;
+  return stage(read, from);
 }
 
 /** Installs the skill previewSkill read, the one it named; a skill of its name goes to the trash first. */
@@ -298,18 +307,12 @@ async function fromFolder(folder: string): Promise<{ text: string; left: string[
   return { text, left: left.sort() };
 }
 
-/** The SKILL.md of a .skill or .zip file, the shallowest one; what else the file holds beside it, by its first name. */
-async function fromArchive(file: string, size: number): Promise<{ text: string; left: string[] }> {
-  if (size > SKILL_ARCHIVE_BYTES) throw new Error('This file is larger than a skill’s 16 MiB.');
-  const zip = await readFile(file);
-  const entries = zipEntries(zip);
-  const skills = entries.filter((e) => !e.directory && isSkillMd(e.name.split('/').pop()!) && !e.name.startsWith('__MACOSX/'));
-  if (!skills.length) throw new Error('This file is not a skill: it holds no SKILL.md.');
-  const depth = (name: string) => name.split('/').length;
-  const shallowest = Math.min(...skills.map((e) => depth(e.name)));
-  const top = skills.filter((e) => depth(e.name) === shallowest);
-  if (top.length > 1) throw new Error('This file holds more than one skill: install them one at a time.');
-  const skill = top[0]!;
+/** The SKILL.md entries of a zip, in any case, but a macOS archive's shadows. */
+const skillEntries = (entries: ZipEntry[], under = ''): ZipEntry[] =>
+  entries.filter((e) => !e.directory && e.name.startsWith(under) && isSkillMd(e.name.split('/').pop()!) && !e.name.startsWith('__MACOSX/'));
+
+/** What a zip holds beside the SKILL.md at `skill`, in that SKILL.md's folder, by first name. */
+function leftBeside(entries: ZipEntry[], skill: ZipEntry): string[] {
   const root = skill.name.slice(0, -SKILL_MD.length);
   const left = new Set<string>();
   for (const entry of entries) {
@@ -319,7 +322,244 @@ async function fromArchive(file: string, size: number): Promise<{ text: string; 
     const first = inside.split('/')[0]!;
     left.add(inside.includes('/') ? `${first}/` : first);
   }
-  return { text: zipText(zip, skill), left: [...left].sort() };
+  return [...left].sort();
+}
+
+/** The SKILL.md of a .skill or .zip file, the shallowest one; what else the file holds beside it, by its first name. */
+async function fromArchive(file: string, size: number): Promise<{ text: string; left: string[] }> {
+  if (size > SKILL_ARCHIVE_BYTES) throw new Error('This file is larger than a skill’s 16 MiB.');
+  const zip = await readFile(file);
+  const entries = zipEntries(zip);
+  const skills = skillEntries(entries);
+  if (!skills.length) throw new Error('This file is not a skill: it holds no SKILL.md.');
+  const depth = (name: string) => name.split('/').length;
+  const shallowest = Math.min(...skills.map((e) => depth(e.name)));
+  const top = skills.filter((e) => depth(e.name) === shallowest);
+  if (top.length > 1) throw new Error('This file holds more than one skill: install them one at a time.');
+  const skill = top[0]!;
+  return { text: zipText(zip, skill), left: leftBeside(entries, skill) };
+}
+
+// ---- What follows `npx skills add` -------------------------------------------------------------------------------
+
+/** The largest download read for a skill: a repository's whole zip, of which only one SKILL.md is kept. */
+export const SKILL_DOWNLOAD_BYTES = 64 * 1024 * 1024;
+/** How many skills of a repository are offered to choose from. */
+const CHOICES = 100;
+
+/**
+ * Where a skill is downloaded from, read from what `npx skills add` is given: a GitHub repository (a skill in it by
+ * name or by its path, at a branch, tag or commit), or a link to a SKILL.md or a .skill or .zip file.
+ */
+export type SkillAddress =
+  | { kind: 'github'; owner: string; repo: string; ref?: string; path?: string; skill?: string }
+  | { kind: 'link'; url: string; archive: boolean };
+
+const SOURCE_HELP = 'Paste what follows npx skills add: owner/repo, owner/repo@skill, a GitHub link, or a link to a SKILL.md or a zip.';
+
+/**
+ * What the person pasted, read as `npx skills add` reads it: the command itself and its flags may be pasted too
+ * (`-s`/`--skill` names the skill; `-g`, `-y`, `-a` and the rest only say where that tool installs, and are dropped).
+ */
+export function readSkillAddress(input: unknown, skill?: unknown): SkillAddress {
+  if (typeof input !== 'string' || input.length > 2000) throw new Error(SOURCE_HELP);
+  const words = input.trim().split(/\s+/).filter(Boolean);
+  // The command before the source: npx skills add, pnpm dlx skills@latest add, bunx skills add.
+  const add = words.indexOf('add');
+  if (add >= 0 && words.slice(0, add).every((w) => /^(npx|pnpx|bunx|pnpm|yarn|dlx|skills(@\S+)?)$/.test(w))) words.splice(0, add + 1);
+  let source: string | undefined;
+  const named: string[] = typeof skill === 'string' && skill ? [skill] : [];
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i]!;
+    const [flag, inline] = word.startsWith('--') && word.includes('=') ? [word.slice(0, word.indexOf('=')), word.slice(word.indexOf('=') + 1)] : [word, undefined];
+    if (flag === '-s' || flag === '--skill') {
+      if (inline !== undefined) named.push(inline);
+      else while (words[i + 1] && !words[i + 1]!.startsWith('-')) named.push(words[++i]!);
+    } else if (['-a', '--agent', '--exclude', '--rename'].includes(flag)) {
+      if (inline === undefined) while (words[i + 1] && !words[i + 1]!.startsWith('-')) i++;
+    } else if (flag.startsWith('-')) {
+      continue;
+    } else if (source) {
+      throw new Error(SOURCE_HELP);
+    } else source = word;
+  }
+  if (!source) throw new Error(SOURCE_HELP);
+  if (named.length > 1 || named[0] === '*') throw new Error('Install one skill at a time: name it after @ or with --skill.');
+  const address = sourceOf(source);
+  if (named[0]) {
+    if (address.kind !== 'github') throw new Error(SOURCE_HELP);
+    address.skill = named[0];
+  }
+  return address;
+}
+
+function sourceOf(source: string): SkillAddress {
+  if (/^(\.{0,2}[/\\]|~|[A-Za-z]:[/\\])/.test(source)) throw new Error('That is a folder on this computer: install it from a folder.');
+  const short = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:@([^\s@]+))?$/.exec(source);
+  if (short) {
+    const [, owner, repo, at] = short;
+    const ref = at && /^(v?\d[\w.-]*|[0-9a-f]{40})$/.test(at) ? at : undefined;
+    return { kind: 'github', owner: owner!, repo: repo!, ...(ref ? { ref } : at ? { skill: at } : {}) };
+  }
+  let url: URL;
+  try {
+    url = new URL(source);
+  } catch {
+    throw new Error(SOURCE_HELP);
+  }
+  if (url.protocol !== 'https:') throw new Error('Only https links are read.');
+  if (url.hostname === 'github.com') {
+    const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    const [owner, rawRepo, kind, ref, ...rest] = parts;
+    if (!owner || !rawRepo) throw new Error(SOURCE_HELP);
+    const repo = rawRepo.replace(/\.git$/, '');
+    const skill = url.hash.startsWith('#@') ? url.hash.slice(2) : undefined;
+    if (!kind) return { kind: 'github', owner, repo, ...(skill ? { skill } : {}) };
+    if (kind === 'tree' && ref) return { kind: 'github', owner, repo, ref, ...(rest.length ? { path: rest.join('/') } : {}), ...(skill ? { skill } : {}) };
+    if (kind === 'blob' && ref && rest.length && /\.md$/i.test(rest.at(-1)!)) {
+      return { kind: 'link', url: `https://raw.githubusercontent.com/${[owner, repo, ref, ...rest].map(encodeURIComponent).join('/')}`, archive: false };
+    }
+    throw new Error(SOURCE_HELP);
+  }
+  if (/\.md$/i.test(url.pathname)) return { kind: 'link', url: url.href, archive: false };
+  if (/\.(zip|skill)$/i.test(url.pathname)) return { kind: 'link', url: url.href, archive: true };
+  throw new Error(SOURCE_HELP);
+}
+
+/** How the page names an address: as `npx skills add` would be given it, and as it is kept as the skill's origin. */
+export function addressText(address: SkillAddress): string {
+  if (address.kind === 'link') return address.url;
+  const repo = `${address.owner}/${address.repo}`;
+  if (address.path || (address.ref && address.skill)) return `https://github.com/${repo}/tree/${address.ref ?? 'HEAD'}${address.path ? `/${address.path}` : ''}${address.skill ? `#@${address.skill}` : ''}`;
+  return `${repo}${address.skill ? `@${address.skill}` : address.ref ? `@${address.ref}` : ''}`;
+}
+
+/** The last download, kept a few minutes, so choosing one of a repository's skills does not download it again. */
+let downloadedLast: { url: string; at: number; bytes: Buffer } | null = null;
+const DOWNLOAD_KEPT_MS = 5 * 60_000;
+
+/** A download read up to `most` bytes; refused past that, or when the site does not answer it. */
+async function download(url: string, most: number, get: typeof fetch, what: string): Promise<Buffer> {
+  if (downloadedLast?.url === url && Date.now() - downloadedLast.at < DOWNLOAD_KEPT_MS) return downloadedLast.bytes;
+  let response: Response;
+  try {
+    response = await get(url, { signal: AbortSignal.timeout(2 * 60_000), redirect: 'follow' });
+  } catch (error) {
+    throw new Error(`${what} could not be reached: ${(error as Error).message}`);
+  }
+  if (response.status === 404) throw new Error(`${what} was not found. A private repository cannot be installed here.`);
+  if (!response.ok || !response.body) throw new Error(`${what} answered ${response.status}.`);
+  const chunks: Buffer[] = [];
+  let total = 0;
+  const reader = response.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > most) {
+      await reader.cancel();
+      throw new Error(`${what} is larger than the Studio reads for a skill.`);
+    }
+    chunks.push(Buffer.from(value));
+  }
+  const bytes = Buffer.concat(chunks);
+  downloadedLast = { url, at: Date.now(), bytes };
+  return bytes;
+}
+
+/**
+ * The skill at an address, downloaded and shown whole before anything is written; or, when a repository holds more
+ * than one and none was named, the skills it holds to choose from. Only a SKILL.md is read out of what is downloaded.
+ */
+export async function previewSkillAddress(address: SkillAddress, get: typeof fetch = fetch): Promise<SkillPreview | SkillChoices> {
+  const from = addressText(address);
+  if (address.kind === 'link') {
+    if (!address.archive) {
+      const text = (await download(address.url, SKILL_BYTES, get, from)).toString('utf8');
+      return stage({ text, left: [] }, from);
+    }
+    const zip = await download(address.url, SKILL_ARCHIVE_BYTES, get, from);
+    const entries = zipEntries(zip);
+    return pickIn(zip, entries, skillEntries(entries), address, from);
+  }
+  const repo = `${address.owner}/${address.repo}`;
+  const zip = await download(`https://codeload.github.com/${repo}/zip/${encodeURIComponent(address.ref ?? 'HEAD')}`, SKILL_DOWNLOAD_BYTES, get, repo);
+  const entries = zipEntries(zip);
+  // A repository's zip holds one folder, `<repo>-<ref>/`, around its files.
+  const top = entries[0]?.name.split('/')[0] ?? '';
+  const under = `${top}/${address.path ? `${address.path.replace(/\/+$/, '')}/` : ''}`;
+  return pickIn(zip, entries, skillEntries(entries, under), address, from);
+}
+
+/** One of a download's skills: the one named, the only one, or the choice of them all. */
+async function pickIn(zip: Buffer, entries: ZipEntry[], found: ZipEntry[], address: SkillAddress, from: string): Promise<SkillPreview | SkillChoices> {
+  if (!found.length) throw new Error(`${from} holds no SKILL.md.`);
+  const wanted = address.kind === 'github' ? address.skill : undefined;
+  const folderOf = (entry: ZipEntry) => entry.name.split('/').at(-2) ?? '';
+  const take = (entry: ZipEntry) => stage({ text: zipText(zip, entry), left: leftBeside(entries, entry) }, from);
+  if (wanted) {
+    const byFolder = found.filter((e) => folderOf(e) === wanted);
+    if (byFolder.length === 1) return take(byFolder[0]!);
+    const byName = found.find((e) => {
+      try {
+        return readSkillFile(zipText(zip, e)).name === wanted;
+      } catch {
+        return false;
+      }
+    });
+    if (byName) return take(byName);
+    throw new Error(`There is no skill “${wanted}” in ${from}.`);
+  }
+  if (found.length === 1) return take(found[0]!);
+  const choices: SkillChoices['choices'] = [];
+  for (const entry of found) {
+    if (choices.length >= CHOICES) break;
+    try {
+      const { name, description } = readSkillFile(zipText(zip, entry));
+      if (!choices.some((c) => c.name === name)) choices.push({ name, description });
+    } catch {
+      // A SKILL.md that is not one the Studio reads is not offered.
+    }
+  }
+  if (!choices.length) throw new Error(`${from} holds no SKILL.md the Studio can read.`);
+  choices.sort((a, b) => a.name.localeCompare(b.name));
+  return { from, choices };
+}
+
+// ---- Other agents' skills ----------------------------------------------------------------------------------------
+
+/** Where other agents keep a person's skills, as `npx skills add -g` and the agents themselves install them. */
+const AGENT_SKILL_DIRS = ['.agents/skills', '.config/agents/skills', '.claude/skills', '.codex/skills'];
+
+/** Every skill other agents keep in the home folder, each folder once however many agents link to it. */
+export async function agentSkills(home = homedir()): Promise<AgentSkill[]> {
+  const seen = new Set<string>();
+  const found: AgentSkill[] = [];
+  for (const [index, dir] of AGENT_SKILL_DIRS.entries()) {
+    const entries = await readdir(join(home, dir)).catch(() => [] as string[]);
+    for (const entry of entries.sort()) {
+      const folder = join(home, dir, entry);
+      const real = await realpath(folder).catch(() => null);
+      if (!real || seen.has(real) || !(await stat(real).catch(() => null))?.isDirectory()) continue;
+      try {
+        const { name, description } = readSkillFile(await readSkillAt(folder));
+        seen.add(real);
+        const installed = Boolean(await stat(join(skillLibrary(), name)).catch(() => null));
+        found.push({ key: `${index}:${entry}`, name, description, where: `~/${dir}`, installed });
+      } catch {
+        // Not a skill the Studio can read: not offered.
+      }
+    }
+  }
+  return found;
+}
+
+/** The skill another agent keeps under `key`, shown whole before it is installed. */
+export async function previewAgentSkill(key: unknown, home = homedir()): Promise<SkillPreview> {
+  const match = typeof key === 'string' ? /^(\d+):([^/\\]+)$/.exec(key) : null;
+  const dir = match ? AGENT_SKILL_DIRS[Number(match[1])] : undefined;
+  if (!match || !dir || match[2] === '.' || match[2] === '..') throw new Error('Choose the skill to install again.');
+  return previewSkill(join(home, dir, match[2]!), `~/${dir}/${match[2]}`);
 }
 
 interface ZipEntry {

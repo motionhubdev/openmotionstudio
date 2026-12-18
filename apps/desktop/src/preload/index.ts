@@ -146,6 +146,7 @@ const api: StudioApi = {
   skillText: (name) => ipcRenderer.invoke(CHANNELS.skillText, name),
   saveSkill: (previous, fields) => ipcRenderer.invoke(CHANNELS.saveSkill, previous, fields),
   previewSkill: (source) => ipcRenderer.invoke(CHANNELS.previewSkill, source),
+  agentSkills: () => ipcRenderer.invoke(CHANNELS.agentSkills),
   installSkill: (id) => ipcRenderer.invoke(CHANNELS.installSkill, id),
   uninstallSkill: (name) => ipcRenderer.invoke(CHANNELS.uninstallSkill, name),
   saveSkillDraft: (id, fields) => ipcRenderer.invoke(CHANNELS.saveSkillDraft, id, fields),

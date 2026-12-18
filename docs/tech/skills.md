@@ -9,14 +9,15 @@ the Plugins page, and what the tests pin.
 ## Conclusion
 
 A person keeps skills in a library beside their playbooks, `~/.oms/skills/<name>/SKILL.md`, listed in Plugins → Skills,
-where they make, edit, install and uninstall them. A skill acts only when the person names it with `/` in the composer,
+where they make, edit, install and uninstall them: installed from what `npx skills add` is given (downloaded by the
+Studio, never by running that tool), from another agent's skills folder, or from a folder or a file. A skill acts only when the person names it with `/` in the composer,
 and then for the project's conversation until they remove its chip, at most three at once. The Studio puts a named
 skill's text in the person's message, so every agent (built-in, Claude Code, Codex, an ACP agent) gets it through the
 same code, and no agent chooses one. An agent may draft a skill on a card (`draft_skill`), which only the person saves.
 
 | Where | What |
 |---|---|
-| `src/main/skills.ts` | the library, reading and writing SKILL.md, installing from a folder, an `.md` file or a `.skill`/`.zip`, the turn's blocks |
+| `src/main/skills.ts` | the library, reading and writing SKILL.md, installing from what `npx skills add` is given, another agent's folder, a folder, an `.md` file or a `.skill`/`.zip`, the turn's blocks |
 | `src/main/workspace.ts` | the handlers, the named skills in `.oms/agent.json`, the blocks in a message, the draft's card |
 | `src/renderer/src/skill-panel.tsx` | My skills, the install preview, the panel that makes or edits one, the draft's card |
 | `src/renderer/src/reference-picker.tsx` | `/` opens the same picker `@` does, on the library's skills |
@@ -123,6 +124,24 @@ removed?: string[] }` on the `user` item.
   (`inflateRawSync` with `maxOutputLength`), stored or deflated entries only. The shallowest `SKILL.md`, in any case, is the skill;
   two at that depth are refused (`This file holds more than one skill: install them one at a time.`), as are an
   encrypted entry, zip64, and an entry whose size does not match.
+- **What `npx skills add` is given** (`readSkillAddress`, `previewSkillAddress`): the whole line may be pasted; the
+  command before the source (`npx skills add`, `pnpm dlx skills@latest add`, `bunx skills add`) is dropped, `-s`/`--skill`
+  names the skill, and the flags that only say where that tool installs (`-g`, `-y`, `-a …`, `--copy`) are dropped. The
+  source is `owner/repo`, `owner/repo@skill` (`@v1.2.0` or a commit's 40 hex digits is a ref instead), a
+  `github.com/owner/repo` link (`/tree/<ref>/<path>` narrows it to a folder, `#@skill` names one, `/blob/…/SKILL.md` is
+  read raw), or an https link to an `.md`, `.skill` or `.zip`. A local path is refused toward Install from a folder, http
+  and every other address with what may be pasted. A repository is downloaded whole from
+  `https://codeload.github.com/<owner>/<repo>/zip/<ref or HEAD>`, at most 64 MiB (`SKILL_DOWNLOAD_BYTES`), and kept five
+  minutes so a choice does not download it again; a 404 says a private repository cannot be installed here. Its
+  `SKILL.md`s (in any case, under the path when one was given) are found as in a zip: the one named (by its folder's
+  name, else its `name`), the only one, or else **`SkillChoices`**, up to 100 by name with their descriptions, for the
+  person to pick one, which reads the address again with that skill. The origin kept is the address as it would be
+  pasted again (`owner/repo@skill`).
+- **Another agent's skill** (`agentSkills`, `previewAgentSkill`): the folders `~/.agents/skills`,
+  `~/.config/agents/skills`, `~/.claude/skills` and `~/.codex/skills` are read, each skill folder once however many link
+  to it (by its real path: `npx skills add` links every agent's folder to one copy), those the Studio cannot read left
+  out. The renderer is given a `key` (`<folder index>:<name>`), never a path; the main process turns it back into one
+  under those folders only, and reads it as a folder. Its origin is `~/.claude/skills/<name>`.
 - `left` lists what else the source held, at most 20 names then `and N more`, never their contents. Only `SKILL.md` is
   installed. The skill's `name` decides its folder in the library, whatever the source was called.
 
@@ -161,7 +180,8 @@ renderer names a skill only by `name`, a preview only by `id`, and never holds a
 | `skills()` | `SkillView[]` | — |
 | `skillText(name)` | `{ fields, text }` for the panel | the name rule; in the library; not broken |
 | `saveSkill(previous, fields)` | `SkillView` | `previous` null or in the library; the fields as a file; a new name free |
-| `previewSkill('folder' \| 'file')` | `SkillPreview \| null` (cancelled) | the dialog's choice only (`Skill file`: `.md`, `.skill`, `.zip`) |
+| `previewSkill(source)` | `SkillPreview \| SkillChoices \| null` (cancelled) | `'folder'` or `'file'`: the dialog's choice only (`Skill file`: `.md`, `.skill`, `.zip`); `{ address, skill? }`: `readSkillAddress`; `{ agent }`: a key `agentSkills` gave |
+| `agentSkills()` | `AgentSkill[]`: `{ key, name, description, where, installed }` | — |
 | `installSkill(id)` | `SkillView` | the preview waiting, by its id |
 | `uninstallSkill(name)` | — | in the library |
 | `saveSkillDraft(id, fields)` | `SkillView` | the card is in the conversation and not saved |
@@ -202,9 +222,14 @@ between messages.
   `sendMessage`'s fifth argument; a fourth is refused in the picker; a broken chip in the error colour, with its reason,
   and sending stops until it is removed. A person's message that named or removed one shows `Using {0}` or
   `Stopped {0}` under it. An item `skill-draft` renders `SkillDraftCard`.
-- **Plugins → Skills** (`settings.tsx`, `skill-panel.tsx`): the film skill's row, then **My skills**: New skill,
-  Install from a folder, Install from a file; a row per skill with its description and origin (or its reason, broken),
-  Edit and Uninstall. Uninstall asks first and says the folder goes to the trash. An install shows **`InstallPreview`**:
+- **Plugins → Skills** (`settings.tsx`, `skill-panel.tsx`): the film skill's row, then **My skills**: New skill and
+  Install a skill at its head; a row per skill with its description and origin (or its reason, broken),
+  Edit and Uninstall. Uninstall asks first and says the folder goes to the trash. **`InstallSkill`** is the dialog
+  Install a skill opens: a field that starts with `npx skills add` drawn in muted mono, so the person pastes what follows
+  it (a pasted line that starts with the command loses it as it is pasted), Read, and a hint of what it takes; a
+  repository's skills as rows to choose; then Or from: A folder, A file (.md, .skill, .zip), and Your other agents, which
+  lists `agentSkills` as rows with where each is and whether it is among the person's already. What is read shows
+  **`InstallPreview`**:
   the SKILL.md whole, what is left behind, and, when a skill of that name exists, that it goes to the trash (the button
   reads Replace). **`SkillPanel`** is the dialog with Name, Description (counting to 1024) and Instructions, used for
   New, Edit and a draft's card. The tab's count adds the library's skills that are not broken.
@@ -216,7 +241,7 @@ between messages.
 
 | File | Cases |
 |---|---|
-| `main/__tests__/skills.test.ts` | `readSkillFile`'s scalars, refusals and other keys kept; Anthropic's and OpenAI's documented examples read as they are; the round-trip; the library: save, edit, rename and uninstall keeping the origin, unread keys kept on an edit, a broken folder listed with its reason; installing: a folder's SKILL.md alone, shown first, then installed; a replace only after the trash; the shallowest SKILL.md of a stored or deflated zip; an `.md` file under any name and `SKILL.md` in any case; a source that is not one skill refused; a SKILL.md that is a link refused unread; chips and `agent.json` read tolerantly; `skillTurn` given on naming, not again, again after a marker, a lost message or a change; a removal said once, the chips' order kept |
+| `main/__tests__/skills.test.ts` | `readSkillAddress` on the command, its flags and every source form, and its refusals; a repository downloaded once, its skills offered, one chosen and installed with its address as origin, a path narrowing it, a skill it does not hold refused; a 404's words; a link to a SKILL.md; other agents' skills listed once through a link and installed by key, a key out of bounds refused; `readSkillFile`'s scalars, refusals and other keys kept; Anthropic's and OpenAI's documented examples read as they are; the round-trip; the library: save, edit, rename and uninstall keeping the origin, unread keys kept on an edit, a broken folder listed with its reason; installing: a folder's SKILL.md alone, shown first, then installed; a replace only after the trash; the shallowest SKILL.md of a stored or deflated zip; an `.md` file under any name and `SKILL.md` in any case; a source that is not one skill refused; a SKILL.md that is a link refused unread; chips and `agent.json` read tolerantly; `skillTurn` given on naming, not again, again after a marker, a lost message or a change; a removal said once, the chips' order kept |
 | `main/__tests__/workspace.test.ts` | a chip given once, not again, again after a reset, a removal said; given again after a failed turn; a fourth chip, a bad name and a broken skill refused before any turn; `draft_skill` writes nothing until saved, a refused draft is the tool's error, `saveSkillDraft` saves once then refuses, a gone card refused |
 | `main/__tests__/builtin-turn.test.ts` | `conversation()` answers `skills`; `agent.json` without named skills holds no `skills` |
 | `renderer/src/__tests__/reference-picker.test.ts` | `mentionAt` with `@` and `/`, first, after a space, inside a word and in a path; skills matched and the named ones left out |
@@ -234,6 +259,7 @@ between messages.
 
 ## Not built
 
-A recommended catalogue on openmotion.studio (as playbooks' is, ADR 0048); installing from a web address; a skill's
+A recommended catalogue on openmotion.studio (as playbooks' is, ADR 0048); a private repository, GitLab or another git
+host, a `.tar.gz`, several skills at once, pinning or updating an installed skill from its address; a skill's
 files beyond `SKILL.md`; scripts; a skill inside a project; an agent choosing or suggesting a skill; a skill named by
 default for every conversation; `oms` naming a skill in a terminal.

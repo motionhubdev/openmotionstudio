@@ -45,10 +45,14 @@ Three things stand in the way of doing the same here:
 - **The person's own skills in Claude Code, Codex and an ACP agent stay off.** The Studio's `/` is its own picker,
   never the agent's slash command.
 - **A skill is installed, made or drafted, and saved only by the person.** Plugins → Skills lists every skill
-  installed, the film skill first, and installs one from a folder, a `SKILL.md` under any name (an `.md` file), or a `.skill` or
-  `.zip` file chosen in a dialog (only its `SKILL.md` is taken out), shown whole with what is left behind before anything is written. It makes a new
-  skill, edits one, and uninstalls one, whose folder goes to the system's trash. `~/.oms/skills/library.json` records
-  how each was added (made or installed, and from which file's name), for the page alone. An agent drafts a new skill or
+  installed, the film skill first, and installs one from what `npx skills add` is given (`owner/repo`, `owner/repo@skill`,
+  a GitHub link, or a link to a `SKILL.md` or a zip), which the main process downloads itself rather than running that
+  tool; from a skill another agent keeps in the home folder (`~/.agents/skills`, `~/.config/agents/skills`,
+  `~/.claude/skills`, `~/.codex/skills`); or from a folder, a `SKILL.md` under any name (an `.md` file), or a `.skill`
+  or `.zip` file chosen in a dialog. Only its `SKILL.md` is taken out, and it is shown whole with what is left behind
+  before anything is written. It makes a new skill, edits one, and uninstalls one, whose folder goes to the system's
+  trash. `~/.oms/skills/library.json` records how each was added (made or installed, and from which address, folder or
+  file's name), for the page alone. An agent drafts a new skill or
   a change to one with `draft_skill`, which puts the draft on a card; nothing is written until the person saves it
   there.
 
@@ -65,4 +69,8 @@ Three things stand in the way of doing the same here:
 - Left for later: a catalogue of recommended skills on openmotion.studio, installed from the page as playbooks are
   from theirs ([ADR 0048](0048-templates-travel-as-omt-from-openmotion-studios-catalog.md)).
 - Rules out: an agent choosing a skill from its description; a skill's scripts run by the Studio; skills inside a
-  project; a person's skill installed as a catalogue plugin; installing from an address on the web.
+  project; a person's skill installed as a catalogue plugin; the Studio running `npx skills` or any installer; a
+  private repository, or a host other than GitHub for a repository.
+- Costs: the Studio reaches GitHub (`codeload.github.com`) or the link's host when the person asks to install from an
+  address, and a repository's whole zip, up to 64 MiB, is downloaded to read one `SKILL.md` out of it. What it installs
+  is text the person read first, as from a file.

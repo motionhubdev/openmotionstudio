@@ -40,8 +40,9 @@ apps/desktop/
                        lessons back, and a .omp packed and installed
     playbook-md.ts     a playbook's PLAYBOOK.md (ADR 0050, 0053): its chapters and lessons read, merged, packed and shared
     playbook-catalog.ts openmotion.studio's playbook catalog: read, cached, and a playbook downloaded and checked
-    skills.ts          the person's skills (ADR 0065): ~/.oms/skills/, SKILL.md read and written, installed from a folder
-                       or a .skill/.zip, and the blocks a message carries for the skills its conversation names
+    skills.ts          the person's skills (ADR 0065): ~/.oms/skills/, SKILL.md read and written, installed from what
+                       `npx skills add` is given (downloaded here), another agent's skills, a folder or a file, and the
+                       blocks a message carries for the skills its conversation names
     browser.ts         the built-in browser (ADR 0051): a project's view in persist:oms-browser, driven over its debugger,
                        its site and click cards, the snapshot, input, shots and takes
     browser-edits.ts   a page's declared edits and the one script that applies them in an isolated world

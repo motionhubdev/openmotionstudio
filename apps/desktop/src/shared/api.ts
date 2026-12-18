@@ -171,6 +171,28 @@ export interface SkillPreview {
   from: string;
 }
 
+/** The skills a repository holds, for the person to choose one from, when the address named none. */
+export interface SkillChoices {
+  /** The address as it was read: `owner/repo`. */
+  from: string;
+  choices: { name: string; description: string }[];
+}
+
+/** Where a skill to install is read from: a dialog's folder or file, what `npx skills add` is given, or another agent's skill. */
+export type SkillSource = 'folder' | 'file' | { address: string; skill?: string } | { agent: string };
+
+/** A skill another agent keeps in the home folder (`~/.claude/skills`, `~/.agents/skills`), to import into the person's. */
+export interface AgentSkill {
+  /** What previewSkill is given for it: never a path. */
+  key: string;
+  name: string;
+  description: string;
+  /** Its folder, from the home folder. */
+  where: string;
+  /** A skill of its name is among the person's already. */
+  installed: boolean;
+}
+
 /** A plugin as Settings lists it (ADR 0029). */
 export interface PluginListing {
   kind: 'voice' | 'skill' | 'agent' | 'mcp';
@@ -1725,7 +1747,9 @@ export interface StudioApi {
   /** Saves a new skill (`previous` null) or a changed one, renamed with its folder when its name changes. */
   saveSkill(previous: string | null, fields: SkillFields): Promise<SkillView>;
   /** Reads a skill from a folder or a .skill or .zip file the person chooses, to show before installing it; null when they cancel. */
-  previewSkill(source: 'folder' | 'file'): Promise<SkillPreview | null>;
+  previewSkill(source: SkillSource): Promise<SkillPreview | SkillChoices | null>;
+  /** The skills other agents keep in the home folder, to import one. */
+  agentSkills(): Promise<AgentSkill[]>;
   /** Installs the skill the last preview showed; one of its name goes to the trash first. */
   installSkill(id: string): Promise<SkillView>;
   /** Moves one of the person's skills to the system's trash. */
@@ -1933,6 +1957,7 @@ export const CHANNELS = {
   skillText: 'skills:text',
   saveSkill: 'skills:save',
   previewSkill: 'skills:preview',
+  agentSkills: 'skills:agents',
   installSkill: 'skills:install',
   uninstallSkill: 'skills:uninstall',
   saveSkillDraft: 'skills:save-draft',

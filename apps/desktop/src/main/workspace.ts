@@ -86,7 +86,7 @@ import { catalogListing, downloadPlaybook, knownCatalog, playbookCatalog } from 
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
 import { currentVerification, isLive3d, verifyFilm } from './film/verify';
-import { checkSkillName, givenAt, skillFileOf, installSkill, listSkills, namedSkillsOf, openSkill, previewSkill, readChips, saveSkill, skillTurn, uninstallSkill, type NamedSkill } from './skills';
+import { agentSkills, checkSkillName, givenAt, skillFileOf, installSkill, listSkills, namedSkillsOf, openSkill, previewAgentSkill, previewSkill, previewSkillAddress, readChips, readSkillAddress, saveSkill, skillTurn, uninstallSkill, type NamedSkill } from './skills';
 import { FILM, FILM_MD, type PlaybookForAgent, buildDir, buildFilmOnce, filmSkill, handoff, playbookNotice, playbookSection, titleNotice, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
 import { seriesInventory } from './film/series';
 import { INPUTS, chapterOf, chaptersSince } from './playbook-md';
@@ -2334,7 +2334,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.skills, () => listSkills());
     handle(CHANNELS.skillText, async (_event, name: unknown) => (await openSkill(checkSkillName(name))).fields);
     handle(CHANNELS.saveSkill, (_event, previous: unknown, fields: unknown) => saveSkill(previous === null ? null : checkSkillName(previous), fields));
+    handle(CHANNELS.agentSkills, () => agentSkills());
     handle(CHANNELS.previewSkill, async (event, source: unknown) => {
+      if (source && typeof source === 'object' && 'address' in source) {
+        const { address, skill } = source as { address: unknown; skill?: unknown };
+        return previewSkillAddress(readSkillAddress(address, skill));
+      }
+      if (source && typeof source === 'object' && 'agent' in source) return previewAgentSkill((source as { agent: unknown }).agent);
       if (source !== 'folder' && source !== 'file') throw new Error('Choose a folder or a file.');
       const tr = await studioTranslator();
       const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
