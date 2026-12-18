@@ -564,8 +564,9 @@ button.status:hover {
   margin: 0;
 }
 
+/* Three to a row, as on a service's own page: four left "Pay as you go or Coding Plan" wrapping, rows uneven. */
 .add-plugins .presets {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -4019,6 +4020,15 @@ kbd {
   letter-spacing: 0.08em;
   font-size: 10px;
   color: var(--muted);
+}
+
+/* In Settings the microphone card is headed as a group there is (My voice, Coding agents on this computer). */
+.settings-content .voice-microphone .eyebrow {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
 }
 .history-list details {
   color: var(--muted);
@@ -11083,4 +11093,17 @@ input.switch:disabled {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+/* A field a save needs, left empty (Settings' invalid handler): its edge in --bad and the words under it. */
+label[data-invalid] input,
+label[data-invalid] textarea {
+  border-color: var(--bad);
+}
+
+label[data-invalid]::after {
+  content: attr(data-invalid);
+  color: var(--bad);
+  font-size: 12px;
+  font-weight: 400;
 }

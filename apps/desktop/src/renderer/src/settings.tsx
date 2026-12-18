@@ -96,6 +96,7 @@ function VoicePane({
     }
   }
   const chosen = choices?.find((c) => c.id === voice);
+  const keyField = useRef<HTMLInputElement>(null);
   /** No key typed and none stored: nothing to list the voices with yet. */
   const keyless = !draft.key.trim() && !view?.hasKey;
   /** Where the key is made: the chosen value's own page where a choice names one (a site per region), else the guide's. */
@@ -106,11 +107,15 @@ function VoicePane({
   const sampleText = (chosen?.language ?? voice).toLowerCase().startsWith('zh') ? SAMPLE.zh : SAMPLE.en;
   return (
     <div data-update-draft={voiceDirty} className="provider-form agent-pane voice-pane">
-      <div className="panel-head">
-        <h2 className="page-title">{plugin.name}</h2>
-
+      {/* Headed as an assistant's page is: its mark, its name over what it does, its state as a tag. */}
+      <div className="local-agent-heading">
+        <ServiceMark mark={plugin.mark} name={plugin.name} className="agent-mark" />
+        <div className="agent-title">
+          <h2 className="page-title">{plugin.name}</h2>
+          <p className="note">{tr("Speaks a film’s lines into the project’s voice/, kept with the film; a line is spoken again only when its words change.")}</p>
+        </div>
+        <StatusTag tone={view ? 'good' : 'quiet'}>{tr(view ? 'Ready' : 'Not set up')}</StatusTag>
       </div>
-      <p className="note">{tr("Speaks a film’s lines into the project’s voice/, kept with the film; a line is spoken again only when its words change.")}</p>
       <ol className="guide">
         {plugin.guide.steps.map((step) => (
           <li key={step}>{pt(step)}</li>
@@ -144,8 +149,10 @@ function VoicePane({
           <Translated text="Key" />
           <input
             type="password"
+            ref={keyField}
             value={draft.key}
             autoComplete="off"
+            required={!view?.hasKey}
             placeholder={view?.hasKey ? tr("Stored: leave empty to keep it") : tr("Your {0} key", {0: plugin.name})}
             onChange={(e) => edit({ key: e.target.value })}
           />
@@ -227,6 +234,8 @@ function VoicePane({
           data-action="save"
           disabled={busy !== null}
           onClick={() =>
+            // No key to save with: said at its field, as a model service's form says it.
+            keyField.current && !keyField.current.reportValidity() ? undefined :
             void act('saving', () => window.studio.saveVoice(draft)).then((next) => {
               if (!next) return;
               setDraft(d => ({ ...d, key: '' }));
@@ -733,12 +742,13 @@ function McpPane() {
     window.studio.plugins().then((all) => setOffers(mcpOffers(all)), (e) => setError(reason(e)));
     window.studio.mcpRuntimes().then(setRuntimes, (e) => setError(reason(e)));
   }, []);
-  async function act(work: () => Promise<McpServerView[]>, then?: () => void) {
+  async function act(work: () => Promise<McpServerView[]>, then?: (servers: McpServerView[]) => void) {
     setBusy(true);
     setError(null);
     try {
-      setServers(await work());
-      then?.();
+      const next = await work();
+      setServers(next);
+      then?.(next);
     } catch (e) {
       setError(reason(e));
     } finally {
@@ -1009,7 +1019,13 @@ function McpPane() {
         <form
           onSubmit={(event: FormEvent) => {
             event.preventDefault();
-            void act(() => window.studio.saveMcpServer(input(form)), () => setForm(null));
+            // A server saved before its tools were listed stays open, listing them: what each may do is chosen in one go.
+            const listed = !!form.id && !form.unlisted && Array.isArray(form.tools);
+            void act(() => window.studio.saveMcpServer(input(form)), (next) => {
+              const saved = listed ? undefined : next.find((s) => s.id === (form.id ?? form.offer?.id)) ?? next.find((s) => !servers?.some((o) => o.id === s.id));
+              if (saved && saved.needs === null) edit(saved);
+              else setForm(null);
+            });
           }}
         >
           {offer ? (
@@ -1160,7 +1176,7 @@ function McpPane() {
             <h3><Translated text="Tools" /></h3>
             <p className="note"><Translated text="Allow runs a tool without asking; Ask shows a card before each call; Off keeps it from every agent. A tool its server says only reads is allowed unless you choose otherwise." /></p>
             {!form.id || form.unlisted ? (
-              <p className="note"><Translated text="Save the server, then open Set up again to choose what each tool may do." /></p>
+              <p className="note"><Translated text="Save the server to list its tools here." /></p>
             ) : !form.tools ? (
               <p className="note"><Loader size={13} className="spin" /> <Translated text="Listing its tools…" /></p>
             ) : 'error' in form.tools ? (
@@ -1549,6 +1565,28 @@ export function Settings({
     dirty.current = value;
     if (page.current) page.current.dataset.updateDraft = String(value);
   }
+  // A field a save needs is said empty under it, in the Studio's language, not in the browser's bubble: the field is
+  // marked, its label carries the words, the first one is focused; typing in it clears the mark.
+  useEffect(() => {
+    const root = page.current;
+    if (!root) return;
+    let first = true;
+    const invalid = (event: Event) => {
+      const field = event.target as HTMLInputElement;
+      event.preventDefault();
+      field.closest('label')?.setAttribute('data-invalid', t('Fill this in to save.'));
+      if (first) field.focus();
+      first = false;
+      setTimeout(() => (first = true));
+    };
+    const input = (event: Event) => (event.target as HTMLElement).closest('label')?.removeAttribute('data-invalid');
+    root.addEventListener('invalid', invalid, true);
+    root.addEventListener('input', input, true);
+    return () => {
+      root.removeEventListener('invalid', invalid, true);
+      root.removeEventListener('input', input, true);
+    };
+  }, [t]);
   const continuation = useRef<(() => void) | null>(null);
   const [pending, setPending] = useState<HTMLElement | null>(null);
   /** What Settings says over the page, a new one each time it is said (so a second "Settings saved." shows again). */
@@ -2223,10 +2261,22 @@ export function Settings({
           </>
         ) : (
         <form className="provider-form" onSubmit={save}>
-          <div className="panel-head">
-            <h2 className="page-title">{stored ? stored.name : tr("Add a model service")}</h2>
-
-          </div>
+          {stored ? (
+            <div className="local-agent-heading">
+              <ServiceMark mark={stored.mark} name={stored.name} className="agent-mark" />
+              <div className="agent-title">
+                <h2 className="page-title">{stored.name}</h2>
+                <p className="note mono">{stored.model}</p>
+              </div>
+              {stored.needsModel ? (
+                <StatusTag tone="bad">{tr('Needs a model that reads images')}</StatusTag>
+              ) : (
+                <StatusTag tone={stored.ready ? 'good' : 'bad'}>{tr(stored.ready ? 'Ready' : 'No key')}</StatusTag>
+              )}
+            </div>
+          ) : (
+            <h2 className="page-title">{tr("Add a model service")}</h2>
+          )}
           {providers.weakKeyStorage && (
             <p className="error">{tr("This system has no keychain, so keys are kept with a fixed secret any program on it could open.")}</p>
           )}
