@@ -11,6 +11,7 @@ icon is refused if it holds anything but a picture (`apps/desktop/src/main/plugi
 | Anthropic | `marks/anthropic.svg` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `191919` |
 | DeepSeek | `marks/deepseek.svg` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `5786FE` |
 | Google Gemini | `marks/gemini.svg`, `agent/gemini` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `8E75B2` |
+| Grok | `agent/grok` | [Grok website favicon](https://grok.com/images/favicon.svg), original foreground paths cropped to the mark | Brand mark, no licence stated in SVG | `#101010` |
 | MiniMax | `marks/minimax.svg`, `voice/minimax`, `mcp/minimax` | Simple Icons 16.39.0 | its owner's terms, simple-icons/simple-icons#13982 | Simple Icons' `E73562` |
 | Ollama | `marks/ollama.svg` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `000000` |
 | OpenRouter | `marks/openrouter.svg` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `94A3B8` |
