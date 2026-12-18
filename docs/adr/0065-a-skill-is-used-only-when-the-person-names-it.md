@@ -44,20 +44,25 @@ Three things stand in the way of doing the same here:
   the person's instruction, as `AGENTS.md` is: the film skill's rules hold over it.
 - **The person's own skills in Claude Code, Codex and an ACP agent stay off.** The Studio's `/` is its own picker,
   never the agent's slash command.
-- **A skill is made by the person or drafted by an agent, and saved only by the person.** Plugins → Skills imports a
-  folder chosen in a dialog, makes a new skill, edits or deletes one (a deleted skill goes to the system's trash). An
-  agent drafts a new skill or a change to one with `draft_skill`, which puts the draft on a card; nothing is written
-  until the person saves it there.
+- **A skill is installed, made or drafted, and saved only by the person.** Plugins → Skills lists every skill
+  installed, the film skill first, and installs one from a folder or from a `.skill` or `.zip` file chosen in a dialog
+  (only its `SKILL.md` is taken out), shown whole with what is left behind before anything is written. It makes a new
+  skill, edits one, and uninstalls one, whose folder goes to the system's trash. `~/.oms/skills/library.json` records
+  how each was added (made or installed, and from which file's name), for the page alone. An agent drafts a new skill or
+  a change to one with `draft_skill`, which puts the draft on a card; nothing is written until the person saves it
+  there.
 
 ## Consequences
 
 - Easier: one rule a person can see, a skill acts when they name it and a playbook when a film is made from it;
   every agent gets a skill the same way, with no protocol of its own; a saved skill reaches no agent unnamed, so a draft
-  an agent was led to write cannot act alone; skills written for Claude Code or Codex import as they are.
+  an agent was led to write cannot act alone; skills written for Claude Code or Codex, and Claude's `.skill` files, install as they are.
 - Harder: a person has to remember a skill to use it, and the picker is the only help; a skill that should hold for a
   whole conversation is named once per conversation; a skill whose text leans on its other files or scripts loses
   them; an agent that compacts without saying so (an ACP agent) may forget a named skill until it is given again.
 - Expensive to change: `~/.oms/skills/<name>/SKILL.md` as where a person's skills live, and `SKILL.md` as their
   format; the named skills kept in `.oms/agent.json`.
+- Left for later: a catalogue of recommended skills on openmotion.studio, installed from the page as playbooks are
+  from theirs ([ADR 0048](0048-templates-travel-as-omt-from-openmotion-studios-catalog.md)).
 - Rules out: an agent choosing a skill from its description; a skill's scripts run by the Studio; skills inside a
-  project; a person's skill installed as a catalogue plugin.
+  project; a person's skill installed as a catalogue plugin; installing from an address on the web.

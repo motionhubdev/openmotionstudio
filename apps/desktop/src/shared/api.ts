@@ -128,6 +128,41 @@ export interface AgentChoice {
 /** A voice provider a film's lines can be spoken through (ADR 0012): a voice plugin's id (ADR 0028), as `azure`. */
 export type VoiceKind = string;
 
+/** A skill's fields as the person reads and writes them (ADR 0065): its SKILL.md's name, description and text. */
+export interface SkillFields {
+  name: string;
+  description: string;
+  /** The instructions after the front matter. */
+  body: string;
+}
+
+/** How a skill came into the library: made in the Studio (or drafted by an agent and saved), or installed from a file or folder by its name. */
+export type SkillOrigin = { kind: 'made' } | { kind: 'installed'; from: string };
+
+/** A skill in the person's library, as Plugins and the composer's picker list it. */
+export interface SkillView {
+  name: string;
+  description: string;
+  bytes: number;
+  origin: SkillOrigin | null;
+  /** Why it cannot be named or opened: its SKILL.md missing or refused. */
+  broken?: string;
+}
+
+/** A skill read from a folder or a file the person chose, shown whole before it is installed (installSkill). */
+export interface SkillPreview {
+  id: string;
+  fields: SkillFields;
+  /** Its SKILL.md as it will be written. */
+  text: string;
+  /** What the folder or file held besides SKILL.md, by name: not installed. */
+  left: string[];
+  /** A skill of that name is in the library already, and installing replaces it. */
+  replaces: boolean;
+  /** The folder's or file's name. */
+  from: string;
+}
+
 /** A plugin as Settings lists it (ADR 0029). */
 export interface PluginListing {
   kind: 'voice' | 'skill' | 'agent' | 'mcp';
@@ -688,7 +723,7 @@ export type ChatItem =
    * The person's message; `steered`, sent while a turn ran and taken into it, so it starts no turn of its own; `at`,
    * when it was sent (milliseconds since 1970), absent from one an earlier release kept.
    */
-  | { kind: 'user'; text: string; marks: SentMark[]; refs?: Reference[]; version?: number; steered?: true; at?: number }
+  | { kind: 'user'; text: string; marks: SentMark[]; refs?: Reference[]; version?: number; steered?: true; at?: number; /** The skills this message named or stopped (ADR 0065). */ skills?: { named?: string[]; removed?: string[] } }
   | { kind: 'assistant'; text: string }
   | {
       kind: 'tool';
@@ -1615,9 +1650,10 @@ export interface StudioApi {
    * The open project's conversation with the agent, and whether a turn of it runs now: a panel drawn again while one
    * runs (a reload) takes it up there, its open cards still to answer, until the turn's end event.
    */
-  conversation(): Promise<{ items: ChatItem[]; running: boolean }>;
+  conversation(): Promise<{ items: ChatItem[]; running: boolean; /** The skills the conversation names, in order (ADR 0065). */ skills: string[] }>;
   /** Sends a message, with the places marked on the picture, to the agent; resolves when its turn ends. */
-  sendMessage(text: string, marks: Mark[], refs: Reference[], version: number): Promise<{ ok: boolean }>;
+  /** Sends the person's message with the skills its chips name (ADR 0065). */
+  sendMessage(text: string, marks: Mark[], refs: Reference[], version: number, skills: string[]): Promise<{ ok: boolean }>;
   /** Stops the agent's turn. */
   stopAgent(): Promise<void>;
   /**
@@ -1660,6 +1696,18 @@ export interface StudioApi {
   installPlugin(kind: PluginListing['kind'], id: string): Promise<PluginListing[]>;
   /** Uninstalls a plugin, a voice with its settings and key; a required one is refused. */
   uninstallPlugin(kind: PluginListing['kind'], id: string): Promise<PluginListing[]>;
+  /** The person's own skills (ADR 0065), by name, each with why it is broken where it is. */
+  skills(): Promise<SkillView[]>;
+  /** One of the person's skills, for the panel that edits it. */
+  skillText(name: string): Promise<SkillFields>;
+  /** Saves a new skill (`previous` null) or a changed one, renamed with its folder when its name changes. */
+  saveSkill(previous: string | null, fields: SkillFields): Promise<SkillView>;
+  /** Reads a skill from a folder or a .skill or .zip file the person chooses, to show before installing it; null when they cancel. */
+  previewSkill(source: 'folder' | 'file'): Promise<SkillPreview | null>;
+  /** Installs the skill the last preview showed; one of its name goes to the trash first. */
+  installSkill(id: string): Promise<SkillView>;
+  /** Moves one of the person's skills to the system's trash. */
+  uninstallSkill(name: string): Promise<SkillView[]>;
   /** Sets a voice provider up or changes it; a key, when given, replaces the stored one. */
   saveVoice(input: VoiceInput): Promise<VoiceView[]>;
   removeVoice(kind: VoiceKind): Promise<VoiceView[]>;
@@ -1857,6 +1905,12 @@ export const CHANNELS = {
   plugins: 'plugins:list',
   installPlugin: 'plugins:install',
   uninstallPlugin: 'plugins:uninstall',
+  skills: 'skills:list',
+  skillText: 'skills:text',
+  saveSkill: 'skills:save',
+  previewSkill: 'skills:preview',
+  installSkill: 'skills:install',
+  uninstallSkill: 'skills:uninstall',
   saveVoice: 'voices:save',
   removeVoice: 'voices:remove',
   myVoices: 'my-voice:list',

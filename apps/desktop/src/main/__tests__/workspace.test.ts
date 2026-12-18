@@ -283,3 +283,82 @@ it('lets Blender go when the project holding it closes, and not when another one
   await first.state.close();
   expect(blenderBinding().held()).toBeNull();
 });
+
+/** A library of the person's skills for one test (ADR 0065), with brand-acme in it. */
+async function skillLibrary() {
+  const library = join(mocks.root, `skills-${Math.random().toString(36).slice(2)}`);
+  process.env.OMS_SKILLS_DIR = library;
+  await mkdir(join(library, 'brand-acme'), { recursive: true });
+  await writeFile(join(library, 'brand-acme', 'SKILL.md'), '---\nname: brand-acme\ndescription: Acme rules.\n---\n\nUse the orange.\n');
+  return library;
+}
+const texts = (content: { type: string; text?: string }[]) => content.filter((c) => c.type === 'text').map((c) => c.text!);
+const agentFile = async () => JSON.parse(await (await import('node:fs/promises')).readFile(join(a, '.oms', 'agent.json'), 'utf8'));
+
+it('gives a named skill in the message that names it, not again, and again after a reset', async () => {
+  const library = await skillLibrary();
+  const { state } = await seeded([{ role: 'user', content: 'A film' }, { role: 'assistant', content: [{ type: 'text', text: 'Made.' }] }]);
+  let sent = call(state, CHANNELS.sendMessage, 'Make it blue', [], [], 1, ['brand-acme']);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
+  const first = texts(mocks.turns[0].context.content);
+  expect(first[0]).toBe('Make it blue');
+  expect(first[1]).toContain('The person named the skill "brand-acme" for this conversation.');
+  expect(first[1]).toContain('<skill name="brand-acme">\n---\nname: brand-acme');
+  mocks.turns[0].done({ ok: true });
+  await sent;
+  const saved = await agentFile();
+  expect(saved.skills).toEqual([{ name: 'brand-acme', given: { digest: expect.any(String), at: 2 } }]);
+  expect(saved.items[2]).toMatchObject({ kind: 'user', text: 'Make it blue', skills: { named: ['brand-acme'] } });
+  expect(((await call(state, CHANNELS.conversation)) as { skills: string[] }).skills).toEqual(['brand-acme']);
+
+  sent = call(state, CHANNELS.sendMessage, 'Now red', [], [], 1, ['brand-acme']);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(2));
+  expect(texts(mocks.turns[1].context.content)).toEqual(['Now red']);
+  mocks.turns[1].done({ ok: true });
+  await sent;
+
+  await call(state, CHANNELS.resetConversation);
+  expect(((await call(state, CHANNELS.conversation)) as { skills: string[] }).skills).toEqual(['brand-acme']);
+  sent = call(state, CHANNELS.sendMessage, 'Again', [], [], 1, ['brand-acme']);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(3));
+  expect(texts(mocks.turns[2].context.content).at(-1)).toContain('again, as your session may no longer hold it');
+  mocks.turns[2].done({ ok: true });
+  await sent;
+
+  sent = call(state, CHANNELS.sendMessage, 'Without it', [], [], 1, []);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(4));
+  expect(texts(mocks.turns[3].context.content).at(-1)).toBe('The person stopped using the skill "brand-acme". Disregard it from now on.');
+  mocks.turns[3].done({ ok: true });
+  await sent;
+  expect((await agentFile()).skills).toEqual([]);
+  delete process.env.OMS_SKILLS_DIR;
+  await rm(library, { recursive: true, force: true });
+});
+
+it('gives a named skill again after a turn that failed', async () => {
+  await skillLibrary();
+  const { state } = await seeded([{ role: 'user', content: 'A film' }]);
+  let sent = call(state, CHANNELS.sendMessage, 'Make it blue', [], [], 1, ['brand-acme']);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
+  mocks.turns[0].done({ ok: false, notice: { text: 'The provider refused the key.', error: true } });
+  await sent;
+  expect((await agentFile()).skills).toEqual([{ name: 'brand-acme' }]);
+  sent = call(state, CHANNELS.sendMessage, 'Try again', [], [], 1, ['brand-acme']);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(2));
+  expect(texts(mocks.turns[1].context.content).at(-1)).toContain('<skill name="brand-acme">');
+  mocks.turns[1].done({ ok: true });
+  await sent;
+  delete process.env.OMS_SKILLS_DIR;
+});
+
+it('refuses a message naming too many skills or one that cannot be read, before any turn', async () => {
+  const library = await skillLibrary();
+  await mkdir(join(library, 'broken'), { recursive: true });
+  const { state } = await seeded([]);
+  await expect(call(state, CHANNELS.sendMessage, 'x', [], [], 1, ['a', 'b', 'c', 'd'])).rejects.toThrow('At most three skills at once.');
+  await expect(call(state, CHANNELS.sendMessage, 'x', [], [], 1, ['../up'])).rejects.toThrow('lowercase letters');
+  await expect(call(state, CHANNELS.sendMessage, 'x', [], [], 1, ['broken'])).rejects.toThrow('The skill “broken” cannot be read: It holds no SKILL.md. Remove it to send.');
+  await expect(call(state, CHANNELS.sendMessage, 'x', [], [], 1, ['gone'])).rejects.toThrow('cannot be read');
+  expect(mocks.turns).toHaveLength(0);
+  delete process.env.OMS_SKILLS_DIR;
+});

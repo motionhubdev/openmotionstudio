@@ -84,6 +84,7 @@ import { catalogListing, downloadPlaybook, knownCatalog, playbookCatalog } from 
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
 import { currentVerification, isLive3d, verifyFilm } from './film/verify';
+import { checkSkillName, givenAt, installSkill, listSkills, namedSkillsOf, openSkill, previewSkill, readChips, saveSkill, skillTurn, uninstallSkill, type NamedSkill } from './skills';
 import { FILM, FILM_MD, type PlaybookForAgent, buildDir, buildFilmOnce, filmSkill, handoff, playbookNotice, playbookSection, titleNotice, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
 import { seriesInventory } from './film/series';
 import { INPUTS, chapterOf, chaptersSince } from './playbook-md';
@@ -136,6 +137,8 @@ interface AgentState {
   kind: AgentKind;
   thread?: string;
   items: ChatItem[];
+  /** The skills the person named for this conversation, and what the agent was last given of each (ADR 0065). */
+  skills?: NamedSkill[];
 }
 
 const agentFile = (dir: string): string => join(dir, STATE_DIR, 'agent.json');
@@ -569,6 +572,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         kind: typeof saved.kind === 'string' && agentPlugin(saved.kind) ? saved.kind : 'built-in',
         ...(typeof saved.thread === 'string' ? { thread: saved.thread } : {}),
         items: Array.isArray(saved.items) ? saved.items : [],
+        skills: namedSkillsOf(saved.skills),
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
@@ -2239,7 +2243,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         await saveConversation(state.project.path, []);
         // A restored project starts a fresh conversation, and a new native session, with any agent.
         const agent = await agentOf(state);
-        state.agent = { kind: agent.kind, items: [] };
+        // The skills the person named stay named; the emptied conversation has them given again (skillTurn).
+        state.agent = { kind: agent.kind, items: [], skills: agent.skills };
         await saveAgent(state.project.path, state.agent);
       } finally {
         if (working === controller) working = null;
@@ -2280,6 +2285,27 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       pluginInstalls().uninstall(kind, id);
       if (kind === 'mcp') mcpServers().close();
       return listing();
+    });
+    // The person's own skills (ADR 0065): a library in ~/.oms/skills/, named per conversation with / in the composer.
+    handle(CHANNELS.skills, () => listSkills());
+    handle(CHANNELS.skillText, async (_event, name: unknown) => (await openSkill(checkSkillName(name))).fields);
+    handle(CHANNELS.saveSkill, (_event, previous: unknown, fields: unknown) => saveSkill(previous === null ? null : checkSkillName(previous), fields));
+    handle(CHANNELS.previewSkill, async (event, source: unknown) => {
+      if (source !== 'folder' && source !== 'file') throw new Error('Choose a folder or a file.');
+      const tr = await studioTranslator();
+      const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
+      const options: OpenDialogOptions =
+        source === 'folder'
+          ? { title: tr('Install a skill'), properties: ['openDirectory'] }
+          : { title: tr('Install a skill'), properties: ['openFile'], filters: [{ name: tr('Skill file'), extensions: ['skill', 'zip'] }] };
+      const chosen = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+      const path = chosen.canceled ? undefined : chosen.filePaths[0];
+      return path ? previewSkill(path) : null;
+    });
+    handle(CHANNELS.installSkill, (_event, id: unknown) => installSkill(id, (path) => shell.trashItem(path)));
+    handle(CHANNELS.uninstallSkill, async (_event, name: unknown) => {
+      await uninstallSkill(checkSkillName(name), (path) => shell.trashItem(path));
+      return listSkills();
     });
     handle(CHANNELS.saveVoice, (_event, input: unknown) => providers().saveVoice(input));
     handle(CHANNELS.removeVoice, (_event, kind: unknown) => providers().removeVoice(kind));
@@ -2577,7 +2603,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // The conversation the person sees stays, marked where the agent changed; the new agent starts with no native
         // session (no thread, an empty built-in session), as does an agent switched back to (ADR 0040).
         const text = kind === 'built-in' ? 'Now talking to the built-in agent.' : `Now talking to ${agentPlugin(kind)!.name}.`;
-        state.agent = { kind, items: applyEvent(agent.items, { type: 'marker', marker: 'switched', text }) };
+        state.agent = { kind, items: applyEvent(agent.items, { type: 'marker', marker: 'switched', text }), skills: agent.skills };
         state.messages = [];
         await saveConversation(state.project.path, []);
         state.lastTurn = undefined;
@@ -2591,7 +2617,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
       return agents(false);
     });
-    handle(CHANNELS.conversation, async () => ({ items: open ? (await agentOf(open)).items : [], running: talking !== null }));
+    handle(CHANNELS.conversation, async () => {
+      const agent = open ? await agentOf(open) : null;
+      return { items: agent?.items ?? [], running: talking !== null, skills: (agent?.skills ?? []).map((skill) => skill.name) };
+    });
     handle(CHANNELS.resetConversation, async () => {
       const state = requireOpen();
       if (working || exporting) throw new Error('Finish the current task before resetting the agent.');
@@ -2601,7 +2630,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const agent = await agentOf(state);
       const last = agent.items.at(-1);
       const items = !last || (last.kind === 'marker' && last.marker === 'reset') ? agent.items : applyEvent(agent.items, RESET);
-      state.agent = { kind: agent.kind, items };
+      state.agent = { kind: agent.kind, items, skills: agent.skills };
       state.messages = [];
       state.lastTurn = undefined;
       await saveConversation(state.project.path, []);
@@ -2665,10 +2694,17 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       agent.items = [...agent.items, { kind: 'user', text: text.trim(), at: Date.now(), marks: [], steered: true }];
       return true;
     });
-    handle(CHANNELS.sendMessage, async (_event, text: unknown, rawMarks: unknown, rawRefs: unknown, version: unknown) => {
+    handle(CHANNELS.sendMessage, async (_event, text: unknown, rawMarks: unknown, rawRefs: unknown, version: unknown, rawSkills: unknown) => {
       const state = requireOpen();
       const marks = readMarks(rawMarks);
       const refs = readReferences(rawRefs);
+      // The skills the composer's chips name (ADR 0065), each readable before anything is sent.
+      const chips = readChips(rawSkills);
+      for (const name of chips) {
+        await openSkill(name).catch((error: Error) => {
+          throw new Error(`The skill “${name}” cannot be read: ${error.message} Remove it to send.`);
+        });
+      }
       if (
         (marks.length || refs.some(ofPicture)) &&
         (!state.build?.ok || version !== state.build.version)
@@ -2763,8 +2799,21 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // agent: nothing when they did nothing, since the agent reads the title in film.md.
         const news = state.titleNews.splice(0);
         if (news.length) content.push({ type: 'text', text: titleNotice(state.project.title, news) });
-        const said: ChatItem = { kind: 'user', text: text.trim(), at: Date.now(), marks: sentMarks(marks, content), ...(refs.length ? { refs, version: sentVersion } : {}) };
-        if (!provider) return await outsideTurn(state, agent, history, { content, said }, controller.signal);
+        // The skills the person named, given where the agent may not hold them, and those they removed (ADR 0065).
+        const skills = await skillTurn({ chips, named: agent.skills ?? [], items: agent.items, read: async (name) => openSkill(name) });
+        for (const block of skills.blocks) content.push({ type: 'text', text: block });
+        agent.skills = skills.named;
+        const said: ChatItem = { kind: 'user', text: text.trim(), at: Date.now(), marks: sentMarks(marks, content), ...(refs.length ? { refs, version: sentVersion } : {}), ...(skills.said ? { skills: skills.said } : {}) };
+        // Where the message stands in the conversation: a skill it gave counts as given there once the turn succeeds.
+        const at = agent.items.length;
+        const settle = async (result: { ok: boolean }): Promise<{ ok: boolean }> => {
+          if (result.ok && skills.given.length) {
+            agent.skills = givenAt(agent.skills ?? [], skills.given, at);
+            await saveAgent(dir, agent);
+          }
+          return result;
+        };
+        if (!provider) return await settle(await outsideTurn(state, agent, history, { content, said }, controller.signal));
         const messages = await conversation(state);
         const native = messages.length;
         // The panel's turns the built-in agent's own session does not hold (it was lost, or another agent had them).
@@ -2793,7 +2842,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         );
         // The message is answered once its turn is finished. Where the turn begins is found after it, by the message
         // itself: a compaction at its start moved it.
-        return await finishTurn(state, {
+        return await settle(await finishTurn(state, {
           agent: 'built-in',
           name: 'The agent',
           outcome,
@@ -2807,7 +2856,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           native: Math.max(0, messages.findLastIndex((m) => m.content === sent)),
           kept: agent,
           emit: show,
-        });
+        }));
       } finally {
         // A turn that failed before its end was recorded leaves no render job running either.
         await state.renders.end();
