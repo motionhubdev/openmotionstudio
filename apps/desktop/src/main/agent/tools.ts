@@ -7,7 +7,7 @@ import { recordingNotes } from '../recording';
 import type Anthropic from '@anthropic-ai/sdk';
 import { lstatSync } from 'node:fs';
 import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { BuildResult, MyVoice, Plan, PlanStep, Question, Verification, VoiceChoice, VoicedFilm, VoiceKind } from '../../shared/api';
 import { type FilmInfo, type SceneInfo, estimatedScenes, estimatedText } from '../../shared/preview';
 import type { FilmSound } from '../../shared/sound';
@@ -144,7 +144,8 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'read_file',
-    description: 'Reads a text file of the project.',
+    description:
+      'Reads a text file of the project, or shows you a picture of it (PNG, JPEG, WebP or GIF), at most 1024 wide: look at a picture of the project this way, never by opening its file whole.',
     input_schema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
   },
   {
@@ -814,7 +815,10 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
         return text(files.length ? files.join('\n') + (files.length >= MAX_LIST ? '\n…' : '') : '(no files)');
       }
       case 'read_file': {
-        const content = await readFile(projectPath(ctx.dir, input.path, false), 'utf8');
+        const file = projectPath(ctx.dir, input.path, false);
+        const mime = PICTURE_TYPES[extname(file).toLowerCase()];
+        if (mime) return picture(file, relative(ctx.dir, file), mime);
+        const content = await readFile(file, 'utf8');
         return text(content.length > MAX_READ ? `${content.slice(0, MAX_READ)}\n… (cut at ${MAX_READ} characters)` : content);
       }
       case 'write_file': {
@@ -1194,6 +1198,31 @@ async function studyReference(ctx: ToolContext, input: Record<string, unknown>):
     ],
     text: caption,
     image: `data:${sheet.media_type};base64,${sheet.data}`,
+  };
+}
+
+/** The pictures read_file shows, by extension. */
+const PICTURE_TYPES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
+/** The largest picture read_file sends as it is, where the Studio cannot shrink it (a WebP, a GIF, a broken file). */
+const MAX_PICTURE_SENT = 1_500_000;
+
+/** A picture of the project, fitted as every picture an agent is sent (ADR 0066), with its size. */
+async function picture(file: string, path: string, mime: string): Promise<ToolOutcome> {
+  const bytes = await readFile(file);
+  const sent = bytesForAgent(bytes, mime);
+  // A picture the Studio could not read goes as it is, unless that is too large to send.
+  if (sent.data.length === Math.ceil(bytes.length / 3) * 4 && bytes.length > MAX_PICTURE_SENT) {
+    return text(`${path} is a ${Math.round(bytes.length / 1000)} kB ${mime} the Studio cannot shrink; look at it drawn in the film with still.`, false);
+  }
+  const caption = `${path} (${Math.round(bytes.length / 1000)} kB).`;
+  return {
+    ok: true,
+    content: [
+      { type: 'image', source: { type: 'base64', media_type: sent.media_type, data: sent.data } },
+      { type: 'text', text: caption },
+    ],
+    text: caption,
+    image: `data:${sent.media_type};base64,${sent.data}`,
   };
 }
 

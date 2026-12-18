@@ -194,8 +194,9 @@ export function studioTool(call: ToolCall, shown = false): string | undefined {
   const words = [call.title, call.name]
     .filter((w): w is string => typeof w === 'string')
     .map((w) => w.replace(prefix, '').split(':')[0]!.trim());
+  // read_file is also what an agent may call its own reading of a file: the Studio's is known only by its server's name.
   return [...STUDIO_TOOLS, ...RELAY_TOOLS, GROK_MEDIA.name].find((tool) =>
-    words.some((w) => w === tool || w.endsWith(`${ACP_STUDIO_SERVER}_${tool}`) || w.endsWith(`${ACP_STUDIO_SERVER}__${tool}`)),
+    words.some((w) => (w === tool && tool !== 'read_file') || w.endsWith(`${ACP_STUDIO_SERVER}_${tool}`) || w.endsWith(`${ACP_STUDIO_SERVER}__${tool}`)),
   );
 }
 

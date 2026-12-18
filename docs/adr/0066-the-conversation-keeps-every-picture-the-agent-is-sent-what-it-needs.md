@@ -28,8 +28,10 @@ Studio took them, before any shrinking. The scheme serves those names and nothin
 reach them.
 
 **An agent is sent a picture only when it needs it to decide.** The pictures that reach an agent are those it asked
-to see (still, study_reference, browse_shot, a picture an MCP tool it called answered with) and those the person sent
-(a marked frame). What the Studio keeps for the agent (save_media, a generated picture saved to `media/`) is said in
+to see (still, study_reference, browse_shot, read_file of a picture of the project, a picture an MCP tool it called
+answered with) and those the person sent (a marked frame). read_file is on the Studio's MCP server for every agent,
+and the film skill tells an agent to look at a project's picture with it, never by opening the file whole with a tool
+of its own, which the Studio cannot shrink. What the Studio keeps for the agent (save_media, a generated picture saved to `media/`) is said in
 words, with its path; the agent looks with still when it needs to.
 
 **What is sent is shrunk, never grown.** Every picture sent is at most 1024 px wide and 1536 px tall, as JPEG at

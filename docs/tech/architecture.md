@@ -483,7 +483,9 @@ conversation and the tools, tool calls are executed in `main`, their results app
   (`agent/references.ts`), at most eight, added from a panel or the composer's @ picker (`reference-picker.tsx`).
   Only a scene, layer or line holds for the build it was taken from (`ofPicture`). What was last selected in a panel goes with the next message unless put aside. A scene, layer or line
   carries where film.tsx writes it (`filmSpans`, by its literal id), so the agent reads those lines first.
-- **Tools** (built): `list_files`, `read_file`, `write_file`, `edit_file`; `check` (builds the film and draws its start,
+- **Tools** (built): `list_files`, `read_file` (a picture of the project shown fitted, as every picture an agent is
+  sent, and on the Studio's MCP server too, so an agent of the person's looks at one without opening its file whole:
+  ADR 0066), `write_file`, `edit_file`; `check` (builds the film and draws its start,
   the middle of each scene and its end, reporting any error, or each scene with its span, its layers' boxes and its
   lines, and for a film with three.js or a `.glb` where this computer draws its WebGL, measured by `drawPath`);
   `verify_film(loop?)`, the final gate after the last edit (the export's review with frames drawn again out of

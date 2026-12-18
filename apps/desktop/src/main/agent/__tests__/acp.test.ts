@@ -33,6 +33,9 @@ describe('what an ACP agent is answered when it asks leave', () => {
     expect(studioTool({ title: 'check' })).toBe('check');
     expect(studioTool({ title: 'Run mcp_open_motion_studio_still', name: 'mcp_open_motion_studio_still' })).toBe('still');
     expect(studioTool({ title: 'Shell' })).toBeUndefined();
+    // An agent's own read_file is not the Studio's, which is known only by its server's name.
+    expect(studioTool({ title: 'read_file' })).toBeUndefined();
+    expect(studioTool({ title: 'mcp_open_motion_studio_read_file' })).toBe('read_file');
     // Kimi Code asks leave with the call's input after its name.
     expect(studioTool({ title: 'still: {"time":8}' })).toBe('still');
     expect(studioTool({ title: 'Shell: still' })).toBeUndefined();

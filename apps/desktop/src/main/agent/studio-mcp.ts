@@ -115,13 +115,13 @@ const stillRunning = (job: string, label: string): CallToolResult => ({
 export const KEEPALIVE_MS = 15_000;
 
 /** The tools an outside agent gets from the Studio: what only the Studio can do; files it reads and writes itself. */
-export const STUDIO_TOOLS = ['check', 'verify_film', 'still', 'study_reference', 'search_motions', 'use_motion', 'use_font', 'search_media', 'use_media', 'ask_person', 'suggest_next', 'list_voices', 'voice_lines', 'read_playbook', 'start_from_film', 'add_rule', 'propose_change', 'add_lesson', 'checklist', 'draft_playbook', 'draft_skill', 'save_media', 'get_repository', 'propose_title', 'export_film'];
+export const STUDIO_TOOLS = ['read_file', 'check', 'verify_film', 'still', 'study_reference', 'search_motions', 'use_motion', 'use_font', 'search_media', 'use_media', 'ask_person', 'suggest_next', 'list_voices', 'voice_lines', 'read_playbook', 'start_from_film', 'add_rule', 'propose_change', 'add_lesson', 'checklist', 'draft_playbook', 'draft_skill', 'save_media', 'get_repository', 'propose_title', 'export_film'];
 /**
  * STUDIO_TOOLS a check that the Studio's server is connected does not wait for: those only a film made from a playbook
- * uses, draft_playbook, draft_skill, save_media, get_repository, propose_title and export_film, which came later than the sessions
+ * uses, and read_file, draft_playbook, draft_skill, save_media, get_repository, propose_title and export_film, which came later than the sessions
  * recorded with the rest.
  */
-export const PROJECT_TOOLS = ['read_playbook', 'start_from_film', 'add_rule', 'propose_change', 'add_lesson', 'checklist', 'draft_playbook', 'draft_skill', 'save_media', 'get_repository', 'propose_title', 'export_film'];
+export const PROJECT_TOOLS = ['read_file', 'read_playbook', 'start_from_film', 'add_rule', 'propose_change', 'add_lesson', 'checklist', 'draft_playbook', 'draft_skill', 'save_media', 'get_repository', 'propose_title', 'export_film'];
 
 /** The largest request the server reads. */
 const MAX_BODY = 1024 * 1024;
