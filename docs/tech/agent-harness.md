@@ -85,6 +85,11 @@ and run with `--only-media`.
 - **A new project talks to the agent last chosen** (`settings.json` `lastAgent`, kept when the person switches agent in
   a project or creates one from Home's prompt), while it is installed and ready; else to the built-in agent. A project
   with an `agent.json` keeps its own. With no project open, `Agents.current` is that agent, so Home's prompt starts on it.
+- **Finding the agents is shared and answered from the last finding** (`agentChecks` in `workspace.ts`): Home and every
+  project's window read one check, a window opening is answered with it at once and, past 15 seconds, it is made again
+  behind, every surface told (`onAgentsChanged`, sent as `settings:changed`) when it differs; the person's Check again
+  waits for a new one (`agents(true)`). The models Codex and an ACP agent list are kept in `settings.json`
+  (`agentModels`), shown at once and asked again behind them once while the app runs.
 
 ## Events and the panel
 

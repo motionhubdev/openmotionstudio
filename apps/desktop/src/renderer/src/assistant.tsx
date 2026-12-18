@@ -661,10 +661,11 @@ export function AgentChip({
     return p.model;
   };
 
-  // The menu opens below the message box where it fits there, else above where more room is, at the box's left edge,
-  // never past the window: what does not fit scrolls inside it. It is placed in the window, not in the panel, so that
-  // a narrow panel never cuts it off. Placed again as its level changes, before it is drawn, as a list it waits for (an
-  // agent's or a service's models) comes, and as the window is resized.
+  // The menu opens below the message box (or, outside one, below the chip) where it fits there, else above where more
+  // room is, at its left edge or as near it as the window lets it: what does not fit scrolls inside it. It is placed in
+  // the window, not in the panel, so that a narrow panel never cuts it off; an ancestor that moves what is fixed (Home's
+  // page, transformed as it rises in) is measured and made up for. Placed again as its level changes, before it is
+  // drawn, as a list it waits for (an agent's or a service's models) comes, and as the window is resized.
   useLayoutEffect(() => {
     const element = menu.current;
     const anchor = element?.closest('.composer') ?? element?.parentElement;
@@ -677,11 +678,17 @@ export function AgentChip({
       const below = window.innerHeight - box.bottom - gap - margin;
       const above = box.top - gap - margin;
       const up = element.offsetHeight > below && above > below;
-      element.style.left = `${Math.max(margin, box.left)}px`;
-      element.style.maxWidth = `${window.innerWidth - Math.max(margin, box.left) - margin}px`;
+      const left = Math.max(margin, Math.min(box.left, window.innerWidth - element.offsetWidth - margin));
+      element.style.left = `${left}px`;
       element.style.top = up ? 'auto' : `${box.bottom + gap}px`;
       element.style.bottom = up ? `${window.innerHeight - box.top + gap}px` : 'auto';
       element.style.maxHeight = `${Math.max(120, up ? above : below)}px`;
+      // Where it landed against where it was put: not the same under a transformed ancestor.
+      const landed = element.getBoundingClientRect();
+      const dx = landed.left - left;
+      const dy = up ? landed.bottom - (box.top - gap) : landed.top - (box.bottom + gap);
+      if (dx) element.style.left = `${left - dx}px`;
+      if (dy) element.style[up ? 'bottom' : 'top'] = up ? `${window.innerHeight - box.top + gap + dy}px` : `${box.bottom + gap - dy}px`;
     };
     place();
     window.addEventListener('resize', place);

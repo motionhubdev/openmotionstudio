@@ -1664,8 +1664,11 @@ export interface StudioApi {
 
   /** The model providers and which one is active. */
   providers(): Promise<Providers>;
-  /** The open project's agent and the coding agents this machine has. */
-  agents(): Promise<Agents>;
+  /**
+   * The open project's agent and the coding agents this machine has: as last checked, at once, checked again behind it
+   * (`onSettingsChanged` tells of a change); `fresh` waits for a check made now, as the person's Check again does.
+   */
+  agents(fresh?: boolean): Promise<Agents>;
   /** Reply to a live question or cancel it with null. */
   answerInterview(id: string, answers: string[][] | null): Promise<void>;
   /** Answers what the project's outside agent asked leave to do. */

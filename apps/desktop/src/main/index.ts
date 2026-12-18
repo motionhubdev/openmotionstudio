@@ -17,7 +17,7 @@ import { OMS_EXTENSION, filmFileQueue, filmFilesIn, takeProject } from './oms-fi
 import { createInWorkspace, duplicateProject, filmName, forgetProject, inLibrary, openProject, projectAt, projectLibrary, projectPlaybook, rememberProject, renameProject } from './project';
 import { askCatalogue } from './models/catalogue';
 import { providers, studioTranslator } from './providers';
-import { answerNextSave, createWorkspace, ffmpegPath, saveAgent, type WorkspaceHost } from './workspace';
+import { answerNextSave, createWorkspace, ffmpegPath, onAgentsChanged, saveAgent, type WorkspaceHost } from './workspace';
 import { addReferences, findReference, referenceList } from './references';
 import { usageFile } from './usage';
 import { WebContentsView } from 'electron';
@@ -200,6 +200,8 @@ function showMain(): void {
 function broadcast(event: typeof EVENTS.preferences | typeof EVENTS.settings, from?: number): void {
   for (const id of surfaces.keys()) webContents.fromId(id)?.send(event, ...(from === undefined ? [] : [id !== from]));
 }
+// A check of the agents made behind a window that found them changed: every surface reads them again.
+onAgentsChanged(() => broadcast(EVENTS.settings));
 const SETTINGS_CHANNELS: string[] = [
   CHANNELS.saveProvider, CHANNELS.removeProvider, CHANNELS.activateProvider, CHANNELS.saveAgentSettings, CHANNELS.saveVoice, CHANNELS.removeVoice,
   CHANNELS.saveMyVoice, CHANNELS.removeMyVoice, CHANNELS.cloneVoice, CHANNELS.forgetClone, CHANNELS.forgetMyVoice, CHANNELS.installPlugin, CHANNELS.uninstallPlugin, CHANNELS.saveSkill, CHANNELS.installSkill, CHANNELS.uninstallSkill, CHANNELS.saveSkillDraft, CHANNELS.saveMcpServer, CHANNELS.removeMcpServer, CHANNELS.signInMcpServer,

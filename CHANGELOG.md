@@ -10,10 +10,14 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
   on the built-in agent, and Home's prompt on the built-in agent whenever a model service was set up. The agent menu
   now opens over the stage, 300px wide, so a narrow assistant panel never cuts it off; a long model list is grouped by
   maker, a coding agent's default model is tagged, a service's own models are listed family by family with the newest
-  and largest first, and effort is a track of steps.
-- **Why:** People who work with one coding agent had to switch to it in every new project.
+  and largest first, and effort is a track of steps. Home and the editor no longer wait on "Finding the agent…" or an
+  agent's model list each time they open: they show what was found last, across windows and, for Codex's and ACP
+  agents' models, across launches, while it is checked again behind them.
+- **Why:** People who work with one coding agent had to switch to it in every new project, and every window waited
+  seconds while each agent was asked its version, its sign-in and its models.
 - **Breaking:** None.
-- **Upgrade:** Nothing: `settings.json` gains `lastAgent` the first time you choose an agent.
+- **Upgrade:** Nothing: `settings.json` gains `lastAgent` the first time you choose an agent, and keeps Codex's models
+  beside the ACP agents' in `agentModels`.
 - **Refs:** `main/workspace.ts` (`newProjectAgent`), `main/providers.ts` (`lastAgent`), `docs/tech/agent-harness.md`.
 
 ## 2026-12-17 — Your own skills, named with / in a message

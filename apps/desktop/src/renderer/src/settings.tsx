@@ -398,7 +398,7 @@ function AgentPane({
           ? await window.studio.signInAgent(harness.kind)
           : kind === 'saving'
             ? await window.studio.saveAgentSettings(harness.kind, draft)
-            : await window.studio.agents(),
+            : await window.studio.agents(true),
       );
       if (kind === 'saving') { setSaved(true); onSaved(); }
     } catch (e) {

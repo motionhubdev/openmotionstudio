@@ -94,7 +94,7 @@ const api: StudioApi = {
   confirmReminder: (id) => ipcRenderer.invoke(CHANNELS.confirmReminder, id),
   history: () => ipcRenderer.invoke(CHANNELS.history),
   restoreCheckpoint: (id) => ipcRenderer.invoke(CHANNELS.restoreCheckpoint, id),
-  agents: () => ipcRenderer.invoke(CHANNELS.agents),
+  agents: (fresh) => ipcRenderer.invoke(CHANNELS.agents, fresh === true),
   useAgent: (kind) => ipcRenderer.invoke(CHANNELS.useAgent, kind),
   grokUsage: () => ipcRenderer.invoke(CHANNELS.grokUsage),
   agentModels: (kind) => ipcRenderer.invoke(CHANNELS.agentModels, kind),
