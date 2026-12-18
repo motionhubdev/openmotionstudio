@@ -58,7 +58,7 @@ const api = {
   libraryAction: async (path: string, action: string) => { if (action === 'remove') library = library.filter(project => project.path !== path); },
   currentProject: async () => editor ? {name: 'English project name', path: '/test', film: true, display: '/test'} : null,
   providers: async () => providers, workspace: async () => ({path: '/English/workspace'}),
-  agents: async () => structuredClone(agents), voices: async () => [], voicePlugins: async () => [azure, elevenlabs, minimax, openai],
+  agents: async () => structuredClone(agents), voices: async () => [], voicePlugins: async () => [azure, elevenlabs, minimax, openai], myVoices: async () => [],
   // The plugins as the main process lists them (ADR 0029): the voices installed, an agent offered, the skill required.
   plugins: async () => [
     ...[azure, elevenlabs, minimax, openai].map((p) => ({ kind: 'voice', id: p.id, name: p.name, note: p.note, version: p.version, installed: true, required: false, setUp: false, translations: p.translations.zh })),
@@ -95,7 +95,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   // With no projects Home is its title and composer alone.
   assert(!document.querySelector('.home-recent, .home-playbooks'), 'Home shows more than the composer before any project');
   await nav('通用');
-  assert(text().includes('开机自动启动') && text().includes('简体中文'), 'General settings not localized');
+  assert(text().includes('分享匿名使用统计') && text().includes('简体中文'), 'General settings not localized');
   const automatic = document.querySelector<HTMLInputElement>('input[role="switch"][aria-label="自动检查更新"]');
   assert(automatic?.checked && document.querySelector('.update-panel')?.textContent?.includes('版本 0.1.0'), 'Update version or automatic-update switch missing');
   await action(() => automatic!.click());
@@ -118,6 +118,9 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await action(() => document.querySelector<HTMLButtonElement>('[data-action="back-to-list"]')!.click());
   await action(() => document.querySelector<HTMLButtonElement>('.settings-services .add-service')!.click());
   assert(text().includes('其他服务') && text().includes('按量付费或 Coding Plan'), 'Service tiles not localized');
+  // Nothing is chosen until a tile is: its region and billing come with it.
+  assert(!document.querySelector('.preset.selected') && !document.querySelector('.way-choice'), 'A new service starts on a tile');
+  await action(() => document.querySelector<HTMLButtonElement>('.preset[data-maker]')!.click());
   assert(text().includes('区域') && text().includes('中国大陆') && text().includes('计费'), 'Region and billing not localized');
   await action(() => document.querySelector<HTMLButtonElement>('.way-choice [data-value="plan"]')!.click());
   assert(text().includes('请使用 Coding Plan 订阅生成的密钥') && text().includes('由订阅支付'), 'A plan says to use its own key');
@@ -140,17 +143,17 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await logo!.decode();
   assert(text().includes('未登录'), 'Agent states not localized');
   await action(() => document.querySelector<HTMLButtonElement>('.settings-services .provider-row')!.click());
-  assert(text().includes('浏览器中完成登录'), 'Agent help not localized');
+  assert(text().includes('浏览器会打开它的登录页面'), 'Agent help not localized');
   const originalHarness = agents.harnesses[0]!;
   agents.harnesses[0] = { ...originalHarness, state: 'unknown', hint: 'Status command timed out' };
-  await action(() => button('重新检查').click());
+  await action(() => button('立即检查').click());
   const warning = document.querySelector<HTMLElement>('.agent-pane .callout');
   assert(warning?.textContent?.includes('暂时无法读取 Codex 的状态'), 'Failed check must appear within agent settings');
   await action(() => warning!.querySelector('button')!.click());
   assert(!document.querySelector('.agent-pane .callout'), 'Status warning was not dismissed');
   agents.harnesses[0] = originalHarness;
   await action(() => button('重新检查').click());
-  assert(text().includes('浏览器中完成登录'), 'Retry must render the refreshed status');
+  assert(text().includes('浏览器会打开它的登录页面'), 'Retry must render the refreshed status');
   await nav('通用');
   assert(text().includes('已有项目仍保留在原位置'), 'Workspace help not localized');
   assert(!document.querySelector('.home-nav button[aria-label="诊断"]'), 'Diagnostics still has a sidebar entry');

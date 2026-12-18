@@ -200,7 +200,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert.equal(await js(home,'document.querySelector(".provider-form input[type=text]").value'),'Unsaved name');
   await button(home,'通用','.home-nav ');
   await button(home,'放弃修改');
-  assert((await text(home)).includes('开机自动启动'));
+  assert((await text(home)).includes('分享匿名使用统计'));
   await button(home,'模型服务','.home-nav ');
   await click(home,'.settings-services .provider-row');
   assert.equal(await js(home,'document.querySelector(".provider-form input[type=text]").value'),'DeepSeek');
@@ -235,13 +235,13 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await click(home,'[data-plugin="agent/kimi"] [data-action="install"]');
   await until(()=>has(home,'[data-plugin="agent/kimi"] [data-action="uninstall"]'),'Kimi Code installed');
   // An agent installed says its state, as the Local Agents list does, beside the way to its page.
-  await until(()=>has(home,'[data-plugin="agent/kimi"] .plugin-state .state-dot'),'Kimi Code state');
+  await until(()=>has(home,'[data-plugin="agent/kimi"] .status-tag'),'Kimi Code state');
   assert(await has(home,'[data-plugin="agent/kimi"] [data-action="open"]'),'an installed agent has no way to its page');
   assert((await js(home,'window.studio.agents()')).harnesses.some(h=>h.kind==='kimi'),'an installed agent is not offered');
   await shot(home,'plugins');
   await click(home,'.plugin-tabs [data-kind="voice"]');
   // A voice installed says whether it is set up, beside the way to its page.
-  assert(await has(home,'[data-plugin="voice/azure"] .plugin-state .state-dot') && await has(home,'[data-plugin="voice/azure"] [data-action="open"]'),'an installed voice says nothing of its state');
+  assert(await has(home,'[data-plugin="voice/azure"] .status-tag') && await has(home,'[data-plugin="voice/azure"] [data-action="open"]'),'an installed voice says nothing of its state');
   await click(home,'[data-plugin="voice/azure"] [data-action="uninstall"]');
   await until(()=>has(home,'[data-plugin="voice/azure"] [data-action="install"]'),'Azure uninstalled');
   assert(!(await js(home,'window.studio.voicePlugins()')).some(p=>p.id==='azure'),'an uninstalled voice is still spoken through');

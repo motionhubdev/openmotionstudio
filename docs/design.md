@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-12-17
+> **Status:** Current · **Updated:** 2026-12-18
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -208,7 +208,7 @@ shortcuts) and the content.
 
 - **Settings on Home** are Home's pages: a section chosen in the sidebar shows in Home's content under its own
   heading, lined up with Home's other pages, with no page or back button of its own. Opened from something the
-  person was doing (a setup step, Connect an assistant, Ctrl/⌘ ,), it has a back arrow to it, and the page beneath
+  person was doing (a setup step, the prompt's setup strip, Ctrl/⌘ ,), it has a back arrow to it, and the page beneath
   keeps its state. Leaving with unsaved edits, by Home's sidebar or header, asks first, as Settings' own sidebar
   does in the editor, where Settings is still a page of its own over the project.
 - **Home** asks what the person wants to make next, over a prompt shaped as the editor's composer: the files that go
@@ -216,8 +216,11 @@ shortcuts) and the content.
   field for the film in their own words, and a bar under it. On the bar's left, **+** and three pills that each read
   *any* until picked: the length (15 s to 2 min), the frame (16:9, 9:16, 1:1) and the language of the film's words
   (each by its own name); on its right the editor's agent chip and menu (every coding agent and model service, each
-  with its models, and a coding agent's effort), and the arrow that starts it; with no assistant connected, **Connect
-  an assistant** in the chip's place and a line under the prompt saying the words will wait. Under the prompt, three
+  with its models, and a coding agent's effort), and the arrow that starts it; with no assistant connected, a setup strip inside the
+  prompt says to choose a creative assistant first and that the words will wait, with **Use {agent}** when a coding
+  agent was found that needs signing in or updating, **Add an API key** (the first choice when none was found) and,
+  when none was found, **Use a coding agent**. The prompt is at most 760px wide and its field grows with the words,
+  never by a handle; the header carries no version (it is on Settings' General page). Under the prompt, three
   starts on the left, each a kind of film by its mark (a knowledge explainer, a product launch, a financial analysis),
   each filling the field with a sentence whose `[blanks]` hold examples (a financial analysis of SpaceX for 2025), so
   it runs untouched: tinted in the field, the first chosen, Tab and Shift+Tab going from one to the next, a line under
@@ -234,7 +237,7 @@ shortcuts) and the content.
   composer alone, a little above the middle. With projects, Continue creating closes it: one row of the projects
   open in an editor first (one that needs the person, then one at work, then one only open, each with its state on its
   card, and every one open shown even past four), then those opened last, four where the width holds them and fewer as it narrows (never a second row), with All projects at
-  its right; the height left over goes above the title, which keeps its distance from the composer. Playbooks are on
+  its right, the row at most 1040px wide; the title sits near the top, at a fixed distance above the composer. Playbooks are on
   their own page. A card's menu opens where it fits: above its button near the bottom of the page, rightward near its
   left edge.
 - **My projects** is every project in the library. Its tools sit at the right of its title, on the same row (wrapping
@@ -302,7 +305,15 @@ the film's own picture, and with reduced motion nothing animates or plays by its
 Settings (`settings.tsx`) is a page over Home or the editor, which stays mounted under it (what it played stopped): a back
 arrow and **Settings**, then a rail of sections (General, Model Providers, Coding Agents, Voice Services, Workspace,
 Diagnostics) beside the open one. General's choices (theme, language, launch at login) save as they are made and reach
-every window; a choice that applies at once is a switch, ink when on. Updates keeps the installed version, the check or
+every window, with no toast for a success (only a failure is shown), and launch at login is listed only where the
+build supports it; a choice that applies at once is a switch, ink when on, its off track dark enough to read as a
+control. Every page opens with one title (`.page-title`, 28px embedded in Home, 22px in the editor's Settings, whose
+rail is 176px wide and gives each section its icon). A service, agent or plugin in a list shows its state as a tag
+(green Ready, red for something to fix, quiet for not set up) with only its model or version in mono beside the name.
+With no model service yet, Model Providers is the service tiles, none chosen until the person picks one (a picked tile
+is cobalt); saving a key tests the connection at once and says how it went under the form, never in a toast. A coding
+agent not ready yet is three numbered steps (install or update, sign in, come back) and the Studio checks again by
+itself when its window regains focus. Voice Services lists the services before the person's own voices. Updates keeps the installed version, the check or
 download result and the next action together in one quiet card, with automatic checks as a switch below it. A provider's form is saved explicitly; leaving it with edits holds the click and offers Save and continue,
 Discard changes or Keep editing. A change made in another window is announced, never applied over the person's input.
 Workspace shows the default folder (the operating system's Documents folder plus `OpenMotionStudio`); Change folder

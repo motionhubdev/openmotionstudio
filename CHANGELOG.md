@@ -3,6 +3,22 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-18 — Home and Settings say what to do next and how it went
+
+- **What:** Home's prompt is narrower and grows with your words; with no assistant set up, a strip inside it offers the
+  next step (use the coding agent found, add an API key, or use a coding agent) instead of a lone button and a grey
+  line; with films, the title sits near the top and the recent row is bounded; the version left Home's header. In
+  Settings every page has the same title, each service, agent and plugin shows its state as a coloured tag, adding a
+  model service starts with nothing chosen and saving a key tests it at once and shows the result under the form, a
+  coding agent not ready yet is three steps and is checked again when you come back to the window, General no longer
+  says "Settings saved." and hides launch at login where it cannot work, Voice Services lists the services first, the
+  editor's Settings rail has icons, and a switch that is off is visible in both themes.
+- **Why:** People could not tell from Home or Settings what was missing, what to do about it, or whether what they did
+  worked.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [docs/design.md](docs/design.md)
+
 ## 2026-12-18 — The conversation keeps every picture whole; agents are sent smaller ones
 
 - **What:** Every picture in the conversation — a still, a reference's contact sheet, a page's screenshot, a marked
