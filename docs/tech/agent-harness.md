@@ -1,6 +1,6 @@
 # The agent harness
 
-> **Status:** Current · **Updated:** 2026-12-15
+> **Status:** Current · **Updated:** 2026-12-17
 
 How every agent the Studio drives (its built-in agent and the person's own coding agents) runs behind one turn
 pipeline with the same habits, while each keeps what it does best.
@@ -82,6 +82,9 @@ and run with `--only-media`.
   built once (`studioTools`) for both.
 - **The binding** in `.oms/agent.json` holds the agent, its native session and the relayed MCP set it was opened with,
   so a changed set reopens the session (`session/resume` or `session/load` for ACP).
+- **A new project talks to the agent last chosen** (`settings.json` `lastAgent`, kept when the person switches agent in
+  a project or creates one from Home's prompt), while it is installed and ready; else to the built-in agent. A project
+  with an `agent.json` keeps its own. With no project open, `Agents.current` is that agent, so Home's prompt starts on it.
 
 ## Events and the panel
 

@@ -325,7 +325,7 @@ describe('the model a Codex turn runs on', () => {
     expect(codexChoice({ model: 'a-model-it-did-not-list', effort: '' }, {}, models)).toEqual({ model: 'a-model-it-did-not-list' });
   });
 
-  it('lists what model/list names, hidden ones left out and the default first', async () => {
+  it('lists what model/list names in its order, hidden ones left out and the default marked', async () => {
     const server = {
       request: async () => ({
         data: [
@@ -336,8 +336,8 @@ describe('the model a Codex turn runs on', () => {
       }),
     } as never;
     expect(await codexModels(server)).toEqual([
-      { id: 'sol', name: 'Sol', efforts: ['low'] },
       { id: 'astra', name: 'Astra', efforts: ['high'], effort: 'high' },
+      { id: 'sol', name: 'Sol', efforts: ['low'], default: true },
     ]);
   });
 });

@@ -5924,9 +5924,8 @@ kbd {
 
 .agent-menu {
   right: auto;
-  left: 0;
-  width: 340px;
-  /* Placed by AgentChip where it fits, its height capped to the window: the rest scrolls inside it. */
+  z-index: 40;
+  width: 300px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -5949,7 +5948,6 @@ kbd {
 .agent-menu.details .model-rows {
   flex: 1 1 auto;
   min-height: 0;
-  max-height: 320px;
 }
 
 /* The first level: each coding agent and model service one compact line, led by its mark, its name, then its model in
@@ -6052,6 +6050,9 @@ kbd {
   opacity: 0.4;
 }
 
+  /* In the window, over the stage, placed by AgentChip where it fits, its height capped to the window: the rest
+     scrolls inside it. */
+  position: fixed;
 .agent-menu .agent-entry.unusable strong {
   color: var(--muted);
   font-weight: 500;
@@ -6111,44 +6112,111 @@ kbd {
   font-size: 11px;
 }
 
-/* A coding agent's effort beneath its models: its name, then every effort a pill, wrapping onto a second line where
-   the agent has many; the one taken inked. */
-.agent-menu-effort {
+/* A coding agent's effort beneath its models: its label, the step taken in ink at the right, and a thin rail of its
+   steps, inked up to a paper thumb as a seek is filled to the playhead; none taken (the agent's default) leaves the
+   rail bare and the thumb away. A click or a key glides the thumb; a drag carries it with the pointer. */
+.effort-slider {
   display: flex;
   flex-direction: column;
   margin-top: 4px;
-  padding-bottom: 6px;
+  padding: 4px 8px 8px;
   border-top: 1px solid var(--line);
 }
 
-.effort-choice {
+.effort-head {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 0 6px;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  color: var(--muted);
+  font-size: 11px;
 }
 
-.effort-choice button {
-  flex: none;
-  padding: 3px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: none;
-  color: var(--text2);
-  font-size: 12px;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
-.effort-choice button:hover {
-  border-color: var(--muted);
+.effort-head strong {
+  margin-left: auto;
   color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
 }
 
-.effort-choice button[aria-checked='true'] {
-  border-color: var(--text);
+.effort-head .icon-button {
+  width: 22px;
+  height: 22px;
+}
+
+.effort-track {
+  --thumb: 14px;
+  position: relative;
+  display: block;
+  height: 20px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.effort-track:focus-visible {
+  outline: 2px solid var(--cobalt);
+  outline-offset: 2px;
+  border-radius: var(--r-control);
+}
+
+/* The rail, its ends under the thumb's centre at the first and last steps, inked up to the step taken. */
+.effort-rail {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--thumb) / 2);
+  left: calc(var(--thumb) / 2);
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--text) calc(var(--at) * 100%), var(--s2) calc(var(--at) * 100%));
+}
+
+.effort-tick {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--i) * 100%);
+  width: 2px;
+  height: 8px;
+  margin: -4px 0 0 -1px;
+  border-radius: 1px;
+  background: var(--muted);
+  opacity: 0.45;
+}
+
+.effort-tick[data-past] {
   background: var(--text);
-  color: var(--bg);
+  opacity: 1;
+}
+
+.effort-thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--at) * (100% - var(--thumb)));
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc(var(--thumb) / -2);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--raised);
+  box-shadow: var(--lift);
+  transition: left 0.12s ease;
+}
+
+.effort-track:hover .effort-thumb {
+  border-color: var(--muted);
+}
+
+.effort-track[data-held] .effort-thumb {
+  transition: none;
+}
+
+.effort-track[data-unset] .effort-rail {
+  background: var(--s2);
+}
+
+.effort-track[data-unset] .effort-thumb {
+  display: none;
 }
 
 .model-list {
@@ -6164,7 +6232,7 @@ kbd {
 .model-rows {
   display: flex;
   flex-direction: column;
-  max-height: 280px;
+  max-height: calc(6 * 30px);
   overflow-y: auto;
 }
 
@@ -6245,6 +6313,7 @@ kbd {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  gap: 2px;
   white-space: nowrap;
 }
 .approval-card .approval-reason {
@@ -6286,15 +6355,56 @@ kbd {
   min-height: 32px;
   padding: 5px 10px;
   white-space: normal;
+/* The list's title, and at its right, for a long list, the search: no edge, on the message box's ground, its glass
+   inked while typed into. The caret says it has the keyboard; it takes it as the list opens. */
+.model-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
   text-align: center;
+  display: flex;
+  flex: 0 1 160px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 26px;
+  margin: 0 4px 0 auto;
+  padding: 0 8px;
+  border-radius: var(--r-control);
+  background: var(--bg);
+  color: var(--muted);
+  cursor: text;
+}
+
+.model-filter:focus-within {
+  color: var(--text);
+}
+
+.model-filter input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
   line-height: 1.3;
 }
 /* Allow once with an arrow beside it that opens Allow for the session, above the button: the card sits at the panel's foot. */
+.model-filter input::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* Six models at once, each a 30 px row; the rest scroll inside the list, the menu's head and effort staying put. */
 .approval-card .split-button {
   position: relative;
   display: flex;
   flex: 1 0 auto;
 }
+  overscroll-behavior: contain;
 .approval-card .split-button > .button:first-child {
   flex: 1 0 auto;
   border-top-right-radius: 0;
@@ -6334,6 +6444,28 @@ kbd {
   font-size: 12px;
   color: var(--text2);
   text-align: left;
+/* The agent's default: a muted word on the paper of a selected row. */
+.agent-menu .model-rows .model-default {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--s2);
+  color: var(--muted);
+  font-size: 10px;
+}
+
+/* A maker's heading in a long list, as a menu's label; the first row under it reads as its own. */
+.agent-menu .model-rows .model-maker {
+  flex: none;
+  padding: 8px 8px 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.agent-menu .model-rows .model-maker:first-child {
+  padding-top: 2px;
+}
+
   cursor: pointer;
   background: transparent;
 }

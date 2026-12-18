@@ -186,17 +186,17 @@ interface ListedModel {
   defaultReasoningEffort?: string;
 }
 
-/** The models the person's Codex offers (`model/list`), its default first. */
+/** The models the person's Codex offers (`model/list`), in its order, its default marked. */
 export async function codexModels(server: AppServer): Promise<AgentModel[]> {
   const listed = await server.request<{ data: ListedModel[] }>('model/list', {});
   return listed.data
     .filter((m) => !m.hidden)
-    .sort((a, b) => Number(!!b.isDefault) - Number(!!a.isDefault))
     .map((m) => ({
       id: m.id,
       name: m.displayName || m.id,
       efforts: (m.supportedReasoningEfforts ?? []).map((e) => e.reasoningEffort),
       ...(m.defaultReasoningEffort ? { effort: m.defaultReasoningEffort } : {}),
+      ...(m.isDefault ? { default: true } : {}),
     }));
 }
 

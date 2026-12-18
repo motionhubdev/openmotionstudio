@@ -1,6 +1,6 @@
 # Model services
 
-> **Status:** Current · **Updated:** 2026-12-08
+> **Status:** Current · **Updated:** 2026-12-17
 
 How the built-in agent's model services are offered, connected and kept: the catalogue built on models.dev, the
 Models form, what reaches the disk, and the order the work landed in ([ADR 0031](../adr/0031-a-model-service-is-picked-from-a-catalogue-built-on-models-dev.md),
@@ -75,15 +75,20 @@ output is text: the Worker filters, so a correction to the filter lands with the
 ## Choosing a model where the agent is
 
 A service is an account: its key is given once. Its model is a choice made where the agent runs, in the assistant's
-agent menu, in two levels. The first lists the person's own coding agents and the built-in agent's model services side
+agent menu, in two levels, 300px wide at the message box's left edge and placed in the window, over the stage, so a
+narrow panel never cuts it off. The first lists the person's own coding agents and the built-in agent's model services side
 by side, under their own small names with a fine rule between them, each with its mark, its name and the model it runs on, the one in use checked. One that cannot run (an agent
 not installed or signed in, a service with no key) is no control itself: its mark grey, its words faint, it says why,
 and only its Set up button acts, opening Settings on it (`provider` or `agent` in `SettingsTarget`), so what can run
 stands out. Opening one that can shows its details, headed by its name and
 what it is (its version, its billing) and a way to its settings:
-its models as a list (`ModelList` in `model-service.tsx`), filtered by what is typed above them when there are more than
-twelve, each with its context, and, on a pay-as-you-go way in only, its price on the right; a coding agent's also has
-its effort, every one side by side on a row beneath its models, one click taking it. Picking a model makes it that agent's (`saveAgentSettings`) and the agent the project's, or that service's
+its models as a list (`ModelList` in `model-service.tsx`), six at a time with the rest scrolling, opened on the one in
+use and filtered by what is typed at the right of the list's title and grouped by maker (`byMaker`, known by the model's name,
+in the order the list first names them, Other last) when there are more than twelve; an agent's models in its own
+order, its default tagged where it says which (Codex's `isDefault`), and a service's own listing in family order
+(`familyOrder`: words A to Z, numbers from the largest); each with its context, and, on a pay-as-you-go way in only, its price on the right; a coding agent's also has
+its effort beneath its models, a track of its steps from weakest to strongest with the one taken named above it (a
+click or a drag takes a step, the arrow keys move by one, and a button gives the choice back to the agent's default). Picking a model makes it that agent's (`saveAgentSettings`) and the agent the project's, or that service's
 (`saveProvider`), the service the one in use and the built-in agent the project's. A model by address not yet shown a
 picture is shown one as it is picked, and refused, with the reason, if it cannot say its colour. Nothing on disk
 changed for it.

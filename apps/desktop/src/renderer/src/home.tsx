@@ -62,6 +62,15 @@ const described = (playbook: PlaybookEntry, chinese: boolean) => ({
   summary: (chinese && playbook.summary_zh) || playbook.summary,
 });
 
+/**
+ * A playbook's cover, or its initials where it has none or the picture does not load (the catalog unreachable, or a
+ * poster from an address the renderer may not load).
+ */
+function Cover({ src, initials }: { src?: string; initials: string }) {
+  const [failed, setFailed] = useState<string>();
+  return src && failed !== src ? <img src={src} alt="" decoding="async" onError={() => setFailed(src)} /> : <span className="playbook-initials">{initials}</span>;
+}
+
 /** A playbook's card: its cover, its name and summary, where it comes from. Its page plays its example. */
 function PlaybookCard({ example, onOpen }: { example: PlaybookEntry; onOpen(): void }) {
   const { t, chinese } = usePreferences();
@@ -70,7 +79,7 @@ function PlaybookCard({ example, onOpen }: { example: PlaybookEntry; onOpen(): v
   return (
     <button className="home-playbook" onClick={onOpen}>
       <div className="playbook-art">
-        {poster ? <img src={poster} alt="" /> : <span className="playbook-initials">{name.slice(0, 2)}</span>}
+        <Cover src={poster} initials={name.slice(0, 2)} />
         <span className="playbook-play" aria-hidden="true">
           <Play size={14} fill="currentColor" />
         </span>
@@ -116,7 +125,7 @@ function MineCard({ playbook, films, disabled, onOpen, onNewFilm }: { playbook: 
     <article className="home-playbook mine-playbook">
       <button className="mine-open" onClick={onOpen}>
         <div className="playbook-art">
-          {playbook.coverImage ? <img src={playbook.coverImage} alt="" decoding="async" /> : <span className="playbook-initials">{name.slice(0, 2).toUpperCase()}</span>}
+          <Cover src={playbook.coverImage} initials={name.slice(0, 2).toUpperCase()} />
           {playbook.newer ? <span className="playbook-tag newer">{t('Version {0} is out', { 0: playbook.newer })}</span> : null}
         </div>
         <strong>{name}</strong>

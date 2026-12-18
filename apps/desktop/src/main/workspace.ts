@@ -579,7 +579,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     return `The draft of the skill "${fields.name}" is on a card in the conversation: the person opens it, changes what they like and saves it. Nothing is saved until they do, and once saved it acts only when they name it with /. Say so in a sentence and stop.`;
   }
 
-  /** The open project's agent: the built-in one unless the project chose another. */
+  /** The open project's agent: the one it chose, else, the first time it opens, the one a new project talks to. */
   async function agentOf(state: NonNullable<typeof open>): Promise<AgentState> {
     if (state.agent) return state.agent;
     try {
@@ -594,8 +594,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (named.length) state.agent.skills = named;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      // A film with no conversation yet: one made from a playbook opens with what it asks of this film.
-      state.agent = { kind: 'built-in', items: await playbookOpening(state.project.path) };
+      // A film with no conversation yet talks to the agent last chosen: one made from a playbook opens with what it
+      // asks of this film.
+      state.agent = { kind: await newProjectAgent(), items: await playbookOpening(state.project.path) };
     }
     return state.agent;
   }
@@ -704,20 +705,34 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   /** The agents as last checked, for a switch of agent or of its settings, which change nothing a check finds. */
   let lastChecked: HarnessView[] | undefined;
 
-  /** The project's agent and every coding agent where it stands: checked again, unless `again` is false and they were. */
+  /** Every coding agent where it stands: checked again, unless `again` is false and they were. */
+  async function harnesses(again = true): Promise<HarnessView[]> {
+    const checked = again ? undefined : lastChecked;
+    if (checked) return checked;
+    pendingChecks ??= Promise.all(
+      agentPlugins().map((plugin) =>
+        harness(plugin).catch((cause): HarnessView => ({ ...viewOf(plugin), state: 'unknown', hint: cause instanceof Error ? cause.message : String(cause) })),
+      ),
+    ).finally(() => {
+      pendingChecks = undefined;
+    });
+    return (lastChecked = await pendingChecks);
+  }
+
+  /** The agent a new project talks to: the one the person last chose while it can run, else the built-in one. */
+  async function newProjectAgent(): Promise<AgentKind> {
+    const last = await providers().lastAgent();
+    if (!last || last === 'built-in') return 'built-in';
+    return (await harnesses(false)).find((h) => h.kind === last)?.state === 'ready' ? last : 'built-in';
+  }
+
+  /**
+   * The project's agent and every coding agent where it stands: checked again, unless `again` is false and they were.
+   * With no project open, `current` is the one a new project would talk to.
+   */
   async function agents(again = true): Promise<Agents> {
-    let checked = again ? undefined : lastChecked;
-    if (!checked) {
-      pendingChecks ??= Promise.all(
-        agentPlugins().map((plugin) =>
-          harness(plugin).catch((cause): HarnessView => ({ ...viewOf(plugin), state: 'unknown', hint: cause instanceof Error ? cause.message : String(cause) })),
-        ),
-      ).finally(() => {
-        pendingChecks = undefined;
-      });
-      checked = lastChecked = await pendingChecks;
-    }
-    const current = open ? (await agentOf(open)).kind : 'built-in';
+    const checked = await harnesses(again);
+    const current = open ? (await agentOf(open)).kind : await newProjectAgent();
     return { current, harnesses: checked, settings: await providers().agentSettings(), compact: compactable(current) };
   }
 
@@ -2667,6 +2682,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const agent = open ? await agentOf(open) : null;
       return { items: agent?.items ?? [], running: talking !== null, skills: (agent?.skills ?? []).map((skill) => skill.name) };
     });
+      await providers().saveLastAgent(kind);
     handle(CHANNELS.resetConversation, async () => {
       const state = requireOpen();
       if (working || exporting) throw new Error('Finish the current task before resetting the agent.');

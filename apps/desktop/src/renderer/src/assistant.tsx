@@ -8,7 +8,7 @@
 import { RateLimitCard } from './rate-limit-card';
 import { isRateLimit } from '../../shared/rate-limit';
 import { SystemMessage, Translated, usePreferences } from './preferences';
-import { type CSSProperties, type FormEvent, type KeyboardEvent, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertTriangle, ArrowUp, AtSign, AudioLines, Ban, BookOpen, Check, ChevronDown, ShieldQuestion, ChevronLeft, ChevronRight, Clapperboard, Clock,
   Download, FilePen, FileText, Globe, Image, ListChecks, MessageCircleQuestion, Search, Settings2, ShieldCheck, Sparkles, SquareTerminal, Copy,
@@ -476,6 +476,94 @@ type MenuDetail = { agent: string } | { service: string } | null;
  * side by side; opening one shows its details: its models as a list, and for a coding agent its effort. Picking a model
  * makes that agent, or that service and the built-in agent, the project's (ADR 0030, ADR 0031).
  */
+/**
+ * A coding agent's effort as a track of steps, weakest to strongest in the order the agent lists them, the one taken
+ * named at the right of its label, or Default where none is. A click or a drag takes a step, the arrow keys move by
+ * one, and the button beside the name gives the choice back to the agent.
+ */
+function EffortSlider({ efforts, value, onChange }: { efforts: string[]; value: string; onChange(effort: string): void }) {
+  const { t: tr } = usePreferences();
+  // The step under a drag, and the one taken until the saved settings say so, so that the thumb never goes back.
+  const [held, setHeld] = useState<number | null>(null);
+  // The drag's step as the pointer's events see it, ahead of a render: a fast drag sends several before one.
+  const dragging = useRef<number | null>(null);
+  const hold = (step: number | null) => {
+    dragging.current = step;
+    setHeld(step);
+  };
+  const [taken, setTaken] = useState<string | null>(null);
+  useEffect(() => setTaken(null), [value]);
+  const now = taken ?? value;
+  const shown = held ?? efforts.indexOf(now);
+  const last = Math.max(efforts.length - 1, 1);
+  const label = shown >= 0 ? tr(efforts[shown] ?? now) : now ? tr(now) : tr('Default');
+  // The step under the pointer, held where it is until the pointer is well past the middle between two steps.
+  const stepAt = (event: ReactPointerEvent<HTMLElement>, from: number | null) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const at = ((event.clientX - box.left - box.height / 2) / Math.max(box.width - box.height, 1)) * last;
+    const step = Math.min(efforts.length - 1, Math.max(0, Math.round(at)));
+    return from !== null && step !== from && Math.abs(at - from) < 0.65 ? from : step;
+  };
+  const take = (step: number) => {
+    const effort = efforts[step];
+    if (effort === undefined || effort === now) return;
+    setTaken(effort);
+    onChange(effort);
+  };
+  return (
+    <span className="effort-slider">
+      <span className="effort-head">
+        <span>{tr('Effort')}</span>
+        <strong>{label}</strong>
+        {now && (
+          <button type="button" className="icon-button" aria-label={tr('Use the agent’s default effort')} title={tr('Use the agent’s default effort')} onClick={() => { setTaken(''); onChange(''); }}>
+            <RotateCcw size={12} />
+          </button>
+        )}
+      </span>
+      <span
+        className="effort-track"
+        role="slider"
+        tabIndex={0}
+        aria-label={tr('Effort')}
+        aria-valuemin={0}
+        aria-valuemax={efforts.length - 1}
+        aria-valuenow={shown >= 0 ? shown : undefined}
+        aria-valuetext={label}
+        style={{ '--at': Math.max(shown, 0) / last } as CSSProperties}
+        data-unset={shown < 0 || undefined}
+        data-held={held !== null || undefined}
+        onPointerDown={(event) => {
+          // No text selected under a drag: a second drag would carry the selection off instead of the thumb.
+          event.preventDefault();
+          event.currentTarget.focus();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          hold(stepAt(event, null));
+        }}
+        onPointerMove={(event) => dragging.current !== null && hold(stepAt(event, dragging.current))}
+        onPointerUp={() => {
+          if (dragging.current !== null) take(dragging.current);
+          hold(null);
+        }}
+        onPointerCancel={() => hold(null)}
+        onKeyDown={(event) => {
+          const step = { ArrowLeft: shown - 1, ArrowDown: shown - 1, ArrowRight: shown + 1, ArrowUp: shown + 1, Home: 0, End: efforts.length - 1 }[event.key];
+          if (step === undefined) return;
+          event.preventDefault();
+          take(Math.min(efforts.length - 1, Math.max(0, step)));
+        }}
+      >
+        <span className="effort-rail">
+          {efforts.map((effort, i) => (
+            <span key={effort} className="effort-tick" data-past={i <= shown || undefined} style={{ '--i': i / last } as CSSProperties} />
+          ))}
+        </span>
+        <span className="effort-thumb" />
+      </span>
+    </span>
+  );
+}
+
 export function AgentChip({
   active,
   providers,
@@ -573,23 +661,31 @@ export function AgentChip({
     return p.model;
   };
 
-  // The menu opens below what it hangs from where it fits there, else above where more room is, and never past the
-  // window: what does not fit scrolls inside it. Placed again as its level changes, before it is drawn, and again
-  // as a list it waits for (an agent's or a service's models) comes.
+  // The menu opens below the message box where it fits there, else above where more room is, at the box's left edge,
+  // never past the window: what does not fit scrolls inside it. It is placed in the window, not in the panel, so that
+  // a narrow panel never cuts it off. Placed again as its level changes, before it is drawn, as a list it waits for (an
+  // agent's or a service's models) comes, and as the window is resized.
   useLayoutEffect(() => {
     const element = menu.current;
-    const anchor = element?.offsetParent;
+    const anchor = element?.closest('.composer') ?? element?.parentElement;
     if (!element || !anchor) return;
-    const gap = 6;
-    const margin = 8;
-    element.style.maxHeight = 'none';
-    const box = anchor.getBoundingClientRect();
-    const below = window.innerHeight - box.bottom - gap - margin;
-    const above = box.top - gap - margin;
-    const up = element.offsetHeight > below && above > below;
-    element.style.top = up ? 'auto' : `calc(100% + ${gap}px)`;
-    element.style.bottom = up ? `calc(100% + ${gap}px)` : 'auto';
-    element.style.maxHeight = `${Math.max(120, up ? above : below)}px`;
+    const place = () => {
+      const gap = 6;
+      const margin = 8;
+      element.style.maxHeight = 'none';
+      const box = anchor.getBoundingClientRect();
+      const below = window.innerHeight - box.bottom - gap - margin;
+      const above = box.top - gap - margin;
+      const up = element.offsetHeight > below && above > below;
+      element.style.left = `${Math.max(margin, box.left)}px`;
+      element.style.maxWidth = `${window.innerWidth - Math.max(margin, box.left) - margin}px`;
+      element.style.top = up ? 'auto' : `${box.bottom + gap}px`;
+      element.style.bottom = up ? `${window.innerHeight - box.top + gap}px` : 'auto';
+      element.style.maxHeight = `${Math.max(120, up ? above : below)}px`;
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
   }, [picking, detail, agents, providers, agentModels, serviceModels]);
 
   /** A service as its way in names it: its billing (the plan's name, or pay as you go), else nothing. */
@@ -738,11 +834,10 @@ export function AgentChip({
                   <Settings2 size={14} />
                 </button>
               </span>
-              <span className="agent-menu-label">{tr("Model")}</span>
               {harness && settings ? (
                 <>
                   <ModelList
-                    models={agentModels?.map((m) => ({ id: m.id, name: m.name })) ?? null}
+                    models={agentModels?.map((m) => ({ id: m.id, name: m.name, ...(m.default ? { default: true } : {}) })) ?? null}
                     current={current === harness.kind ? settings.model || null : null}
                     onPick={(model) => {
                       open(false);
@@ -758,24 +853,7 @@ export function AgentChip({
                     // The efforts the chosen model takes; before one is chosen, any its models take.
                     const efforts = agentModels?.find((m) => m.id === settings.model)?.efforts ?? [...new Set((agentModels ?? []).flatMap((m) => m.efforts))];
                     return efforts.length > 0 && (
-                      // Every effort at once, in a row, from the agent's default up: one click takes it.
-                      <span className="agent-menu-effort">
-                        <span className="agent-menu-label">{tr("Effort")}</span>
-                        <span className="effort-choice" role="radiogroup" aria-label={tr("Effort")}>
-                          {['', ...efforts].map((effort) => (
-                            <button
-                              key={effort}
-                              type="button"
-                              role="radio"
-                              aria-checked={settings.effort === effort}
-                              data-effort={effort}
-                              onClick={() => settings.effort !== effort && onAgentSettings(harness.kind, { ...settings, effort })}
-                            >
-                              {effort ? tr(effort) : tr("Default")}
-                            </button>
-                          ))}
-                        </span>
-                      </span>
+                      <EffortSlider efforts={efforts} value={settings.effort} onChange={(effort) => onAgentSettings(harness.kind, { ...settings, effort })} />
                     );
                   })()}
                 </>

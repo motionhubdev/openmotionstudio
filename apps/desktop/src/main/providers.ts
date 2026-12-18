@@ -9,7 +9,7 @@ import { app, safeStorage } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
-import type { StudioPreferences, AgentChoice, AgentModel, AgentSettings, McpChoice, McpRuntime, McpServerView, MyVoice, CloneRecord, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceView } from '../shared/api';
+import type { StudioPreferences, AgentChoice, AgentKind, AgentModel, AgentSettings, McpChoice, McpRuntime, McpServerView, MyVoice, CloneRecord, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceView } from '../shared/api';
 import { checkSettings } from './plugins/manifest';
 import { agentPlugin, agentPlugins, mcpPlugin, mcpPlugins, pluginMark, requireVoice, voicePlugin, voicePlugins } from './plugins/registry';
 import { mcpOfferIds } from './plugins/installs';
@@ -41,6 +41,8 @@ interface Settings {
   providers: StoredProvider[];
   active: string | null;
   agents?: Record<string, Partial<AgentChoice>>;
+  /** The agent the person last chose, in a project or for a new film: a new project talks to it while it can run. */
+  lastAgent?: string;
   /** The models each ACP agent listed in its last session, by its plugin's id: it lists them only in a session. */
   agentModels?: Record<string, AgentModel[]>;
   /**
@@ -547,6 +549,22 @@ export class ProviderStore {
   async agentSettings(): Promise<AgentSettings> {
     const saved = (await this.settings()).agents ?? {};
     return Object.fromEntries(agentPlugins().map((plugin) => [plugin.id, { ...noChoice(plugin), ...saved[plugin.id] }]));
+  }
+
+  /** The agent the person last chose, while its plugin is installed; none before their first choice. */
+  async lastAgent(): Promise<AgentKind | undefined> {
+    const last = (await this.settings()).lastAgent;
+    return last === 'built-in' || agentPlugin(last) ? (last as AgentKind) : undefined;
+  }
+
+  /** Keeps the agent the person chose as the one a new project talks to, unless it is kept already. */
+  async saveLastAgent(kind: AgentKind): Promise<void> {
+    await this.change(async () => {
+      const settings = await this.settings();
+      if (settings.lastAgent === kind) return;
+      settings.lastAgent = kind;
+      await writeJson(this.settingsFile, settings);
+    });
   }
 
   async saveAgentSettings(kind: unknown, input: unknown): Promise<AgentSettings> {

@@ -849,7 +849,10 @@ if (!primary) {
               brief.assets = (await importAssets(project.path, files)).filter((asset) => !before.has(asset.path));
             }
             // The agent picked under Home's prompt is the project's from its first message, the brief's.
-            if (agent) await saveAgent(project.path, { kind: agent, items: [] });
+            if (agent) {
+              await saveAgent(project.path, { kind: agent, items: [] });
+              await providers().saveLastAgent(agent);
+            }
             project = projectAt(project.path);
           } else {
             // A folder or a film file. Only macOS's dialog picks either, so elsewhere a folder is picked by its film.tsx.

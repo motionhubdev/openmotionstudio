@@ -3,6 +3,19 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-17 — A new film talks to the agent you last chose
+
+- **What:** A new project, whether made from Home's prompt, a playbook or an empty start, talks to the agent you last
+  chose in a project or under Home's prompt, while it can still run; before, an empty start or a playbook always began
+  on the built-in agent, and Home's prompt on the built-in agent whenever a model service was set up. The agent menu
+  now opens over the stage, 300px wide, so a narrow assistant panel never cuts it off; a long model list is grouped by
+  maker, a coding agent's default model is tagged, a service's own models are listed family by family with the newest
+  and largest first, and effort is a track of steps.
+- **Why:** People who work with one coding agent had to switch to it in every new project.
+- **Breaking:** None.
+- **Upgrade:** Nothing: `settings.json` gains `lastAgent` the first time you choose an agent.
+- **Refs:** `main/workspace.ts` (`newProjectAgent`), `main/providers.ts` (`lastAgent`), `docs/tech/agent-harness.md`.
+
 ## 2026-12-17 — Your own skills, named with / in a message
 
 - **What:** Plugins → Skills keeps your own skills, a `SKILL.md` each in `~/.oms/skills/`: make one, edit it, install
