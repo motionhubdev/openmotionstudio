@@ -119,7 +119,9 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await action(() => document.querySelector<HTMLButtonElement>('.settings-services [data-provider]')!.click());
   assert(!!document.querySelector('.settings-crumb')?.textContent?.includes('创作助手') && text().includes('测试连接') && text().includes('English provider name') && text().includes('读取模型列表'), 'Provider labels or user name changed');
   // Add an assistant: the coding agents the Studio offers that are not added, then the makers as tiles, none chosen.
-  await action(() => document.querySelector<HTMLButtonElement>('[data-action="back-to-list"]')!.click());
+  // Esc takes the way back to the list, as the crumb does.
+  await action(() => dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  assert(!document.querySelector('[data-action="back-to-list"]') && !!document.querySelector('[data-action="add-assistant"]'), 'Esc did not go back to the list');
   await action(() => document.querySelector<HTMLButtonElement>('[data-action="add-assistant"]')!.click());
   assert(text().includes('Kimi Code') && text().includes('月之暗面的编程智能体') && text().includes('其他服务') && text().includes('按量付费或 Coding Plan'), 'Add an assistant not localized');
   assert(!document.querySelector('.preset.selected') && !document.querySelector('.way-choice'), 'A new service starts on a tile');

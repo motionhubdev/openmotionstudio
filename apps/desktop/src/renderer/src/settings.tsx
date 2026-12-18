@@ -914,7 +914,7 @@ function McpPane() {
     <div className="provider-form agent-pane mcp-pane">
       {(form || paste) && (
         <nav className="settings-crumb" aria-label={tr('Back')}>
-          <button type="button" className="quiet" data-action="back-to-list" onClick={() => { setForm(null); setPaste(null); }}>
+          <button type="button" className="quiet" data-action="back-to-list" aria-keyshortcuts="Escape" onClick={() => { setForm(null); setPaste(null); }}>
             <ArrowLeft size={14} /> {tr('Tools')}
           </button>
         </nav>
@@ -1555,6 +1555,42 @@ export function Settings({
     document.addEventListener('click', hold, true);
     return () => document.removeEventListener('click', hold, true);
   }, [!!embedded]);
+  // A section's list and one item's page in it (a service, an agent, a server): the page opens at its top, the way
+  // back returns to the list where the person left it, and Esc or Cmd/Ctrl+[ takes that way back.
+  const listScroll = useRef(0);
+  function scroller(): HTMLElement | null {
+    // In the editor Settings scrolls itself; within Home, Home's content does.
+    for (let at = page.current?.querySelector<HTMLElement>('.settings-content') ?? null; at; at = at.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
+    }
+    return null;
+  }
+  const backToList = () => page.current?.querySelector<HTMLButtonElement>('[data-action="back-to-list"]') ?? null;
+  function keepPlace(button: HTMLElement) {
+    const box = scroller();
+    if (!box) return;
+    if (button.dataset.action === 'back-to-list') {
+      const top = listScroll.current;
+      requestAnimationFrame(() => { box.scrollTop = top; });
+    } else if (!backToList()) {
+      listScroll.current = box.scrollTop;
+      requestAnimationFrame(() => { if (backToList()) box.scrollTop = 0; });
+    }
+  }
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' && !((event.metaKey || event.ctrlKey) && event.key === '[')) return;
+      // A menu or a dialog takes Esc first; a select's own Esc never reaches here.
+      if (event.defaultPrevented || document.querySelector('dialog[open], .menu')) return;
+      const back = backToList();
+      if (!back) return;
+      event.preventDefault();
+      back.click();
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, []);
+
   function continueNavigation(target: HTMLElement) {
     setDirty(false);
     flushSync(() => setPending(null));
@@ -1784,7 +1820,10 @@ export function Settings({
           event.preventDefault();
           event.stopPropagation();
           setPending(target);
+          return;
         }
+        const button = (event.target as HTMLElement).closest<HTMLElement>('button');
+        if (button) keepPlace(button);
       }}
     >
       {/* Within Home each pane's own heading names the page: the head holds only the way back, when there is one. */}
@@ -2071,7 +2110,7 @@ export function Settings({
         ) : (<>
         <nav className="settings-crumb" aria-label={tr("Back")}>
           {!cameFrom && (
-            <button type="button" className="quiet" data-action="back-to-list" onClick={() => setOpened(false)}>
+            <button type="button" className="quiet" data-action="back-to-list" aria-keyshortcuts="Escape" onClick={() => setOpened(false)}>
               <ArrowLeft size={14} /> {tr(SETTINGS_SECTIONS.find(([id]) => id === section)?.[1] ?? 'Settings')}
             </button>
           )}

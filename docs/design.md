@@ -497,7 +497,8 @@ window, a window hidden, minimised or closed; going to another application does 
   shades under the pointer. A row opens that service's own page, with the way back to the list above its heading
   (leaving with edits asks first, as everywhere in Settings); choosing a service tile in **Add an assistant** opens a page that
   starts from that service. A deep link (the agent menu's Set up, a setup step) opens on that page, with the way back to
-  the list. On a model
+  the list. A page opens at its top; the way back (also Esc or Cmd/Ctrl+[, unless a dialog or menu is open) returns
+  the list scrolled where the person left it. On a model
   service's page the key field says it is sealed in the keychain and never shown again, and **Test connection** makes
   one call as the form stands (the typed key, else the stored one) and says whether the model answered and called a
   tool, and how fast. A coding agent's page (ADR 0008) says what it is and offers the one action that fixes its state

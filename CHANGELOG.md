@@ -9,7 +9,8 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
   Assistants lists the coding agents on this computer and the model services together, and **Add an assistant** adds
   either. Voice Services is now Voice, with **Add a voice service**; MCP Servers is now Tools; Skills is a page of its
   own. The Plugins page is gone: a plugin is added from its list and removed at the foot of its page with **Remove from
-  the Studio**, which leaves the program on your computer installed.
+  the Studio**, which leaves the program on your computer installed. Esc or Cmd/Ctrl+[ goes back from a service's page
+  to its list, which keeps where you had scrolled.
 - **Why:** An agent or a voice had two entries, its list and a Plugins tab, and "Uninstall" read as removing the
   program from the computer.
 - **Breaking:** None
