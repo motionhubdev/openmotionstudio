@@ -127,7 +127,7 @@ export async function serviceModels(provider: Provider): Promise<string[]> {
   } catch {
     throw new Error(`${provider.name} could not be reached.`);
   }
-  if (response.status === 401) throw new Error(`${provider.name} refused the key. Check it in Settings.`);
+  if (response.status === 401) throw new Error(`${provider.name} refused the key: check that it was copied whole and is still valid.`);
   if (!response.ok) return [];
   const body = (await response.json().catch(() => null)) as { data?: Record<string, unknown>[] } | null;
   let models: Listed[] = (body?.data ?? []).flatMap((m): Listed[] => {

@@ -74,6 +74,9 @@ describe('the manifests', () => {
     expect(skill('film')).toContain('# The film');
     expect(() => skill('explainer')).toThrow('no skill explainer');
     expect(() => readManifest({ manifest: 0, kind: 'skill', id: 'x', version: '1.0.0', name: 'X', file: '../film/SKILL.md' }, 'skill/x')).toThrow('file must be a .md file inside');
+    // A skill's note, shown on Settings' Skills, is read only with its Chinese.
+    expect(() => readManifest({ manifest: 0, kind: 'skill', id: 'x', version: '1.0.0', name: 'X', note: 'What it teaches.', file: 'SKILL.md' }, 'skill/x')).toThrow('translations.zh');
+    expect(readManifest({ manifest: 0, kind: 'skill', id: 'x', version: '1.0.0', name: 'X', note: 'What it teaches.', translations: { zh: { 'What it teaches.': '它教什么。' } }, file: 'SKILL.md' }, 'skill/x')).toMatchObject({ note: 'What it teaches.' });
     const dir = mkdtempSync(join(tmpdir(), 'oms-plugins-'));
     try {
       for (const [id, text] of [['empty', '  \n'], ['missing', null]] as const) {

@@ -14,10 +14,10 @@ import { Select } from './select';
 /** A form for a service added by its address. */
 export const BY_ADDRESS: ProviderInput = { name: '', protocol: 'openai', baseUrl: 'https://', model: '', key: '' };
 
-export const makerName = (maker: Maker, chinese: boolean): string => (chinese ? maker.zh : maker.name);
+const makerName = (maker: Maker, chinese: boolean): string => (chinese ? maker.zh : maker.name);
 
 /** How a maker is paid for, or that it runs on this computer: its tile's and its plugin row's second line. */
-export const makerNote = (maker: Maker, tr: (text: string, values?: Record<string, string>) => string): string =>
+const makerNote = (maker: Maker, tr: (text: string, values?: Record<string, string>) => string): string =>
   maker.local ? tr('On this computer') : maker.plan ? tr('Pay as you go or {0}', { 0: maker.plan }) : tr('Pay as you go');
 
 /** A new provider's name: its maker's, with its plan and its region where the maker has more than one. */
@@ -52,8 +52,11 @@ export function wayOf(catalogue: Maker[], form: ProviderInput): { maker: Maker; 
   return null;
 }
 
-/** The makers as tiles, and a last one for a service added by its address. `chosen` is a maker's id, or 'address'. */
-export function ServiceTiles({ catalogue, chosen, onChoose }: { catalogue: Maker[]; chosen: string; onChoose(maker: Maker | null): void }) {
+/**
+ * The makers as tiles, and a last one for a service added by its address. `chosen` is a maker's id, or 'address';
+ * `added`, the makers the person already has a service on, said on their tile in place of how they are paid.
+ */
+export function ServiceTiles({ catalogue, chosen, added = [], onChoose }: { catalogue: Maker[]; chosen: string; added?: string[]; onChoose(maker: Maker | null): void }) {
   const { t: tr, chinese } = usePreferences();
   return (
     <fieldset className="presets">
@@ -73,7 +76,7 @@ export function ServiceTiles({ catalogue, chosen, onChoose }: { catalogue: Maker
             <ServiceMark mark={maker.mark} name={maker.name} className="preset-mark" />
             <strong>{makerName(maker, chinese)}</strong>
           </span>
-          <span>{makerNote(maker, tr)}</span>
+          <span>{added.includes(maker.id) ? tr('Added') : makerNote(maker, tr)}</span>
         </button>
       ))}
       <button type="button" className={`preset${chosen === 'address' ? ' selected' : ''}`} aria-pressed={chosen === 'address'} data-maker="address" onClick={() => chosen !== 'address' && onChoose(null)}>
@@ -233,7 +236,7 @@ export function ModelList({ models, current, onPick }: { models: ModelRow[] | nu
     </span>
   );
   if (!models) return <>{head}<span className="note"><Loader size={12} className="spin" /> {tr('Asking it for its models…')}</span></>;
-  if (!models.length) return <>{head}<span className="note">{tr('It lists no model that reads images and calls tools: choose one in Models.')}</span></>;
+  if (!models.length) return <>{head}<span className="note">{tr('It lists no model that reads images and calls tools: choose one in Settings, under Assistants.')}</span></>;
   const words = filter.trim().toLowerCase();
   const shown = words ? models.filter((m) => `${m.id} ${m.name}`.toLowerCase().includes(words)) : models;
   return (
@@ -321,6 +324,7 @@ export function ServiceFields({
         type="password"
         value={form.key}
         autoComplete="off"
+        required={!!way && !stored?.hasKey}
         placeholder={stored?.hasKey ? tr('Stored: leave empty to keep it') : way ? tr("Paste {0}'s key", { 0: maker!.name }) : tr('None for a server on this computer')}
         onChange={(e) => edit({ key: e.target.value })}
       />

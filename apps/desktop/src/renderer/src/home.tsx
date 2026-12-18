@@ -21,13 +21,7 @@ import {
   MoreHorizontal,
   Play,
   Search,
-  Cpu,
-  Mic,
-  SlidersHorizontal,
-  TerminalSquare,
   Sun,
-  Plug,
-  Puzzle,
   Layers,
   Paperclip,
   Plus,
@@ -41,7 +35,6 @@ import { AgentChip } from './assistant';
 import { fromView } from './model-service';
 import type { AgentKind, Agents, LibraryProject, Project, ProjectTask, Providers, PlaybookEntry, WorkspaceSettings } from '../../shared/api';
 import { Logo, Wordmark } from './logo';
-import { InstalledVersion } from './updates';
 import { HelpPage } from './help';
 import { SETTINGS_SECTIONS, Settings, type SettingsSection, type SettingsTarget, sectionOf } from './settings';
 import { Select } from './select';
@@ -51,7 +44,6 @@ import { PlaybookPage, needLabel } from './playbook-page';
 
 type Page = 'home' | 'projects' | 'playbooks' | 'help';
 /** Each section's icon in Home's sidebar. */
-const SECTION_ICONS = { general: SlidersHorizontal, models: Cpu, agents: TerminalSquare, voices: Mic, mcp: Plug, plugins: Puzzle } as const;
 
 /** A playbook's cover: in its folder for a built-in one or one in My playbooks, on openmotion.studio for one in its catalog. */
 const posterOf = (playbook: PlaybookEntry) => (playbook.place === 'catalog' ? playbook.poster : playbook.coverImage);
@@ -223,7 +215,7 @@ function Onboarding({ workspace, agents, available, disabled, work, onSettings, 
             </p>
             <div className="setup-options">
               <button className="button" onClick={() => onSettings({ models: true })}>
-                {t('Model Providers')}
+                {t('Add an API key')}
                 <ArrowRight size={15} />
               </button>
               {agents?.harnesses.map((harness) => (
@@ -490,6 +482,8 @@ function Prompt({ field, available, agents, providers, disabled, onCreate, onEmp
   const service = providers?.providers.find((p) => p.id === providers.active);
   const runs = (kind: AgentKind) => (kind === 'built-in' ? !!service?.ready : agents?.harnesses.find((h) => h.kind === kind)?.state === 'ready');
   const agent = picked ?? (agents && runs(agents.current) ? agents.current : service?.ready ? 'built-in' : agents?.harnesses.find((h) => h.state === 'ready')?.kind);
+  /** A coding agent of the person's on this computer that is not ready yet: the nearest way to an assistant. */
+  const found = agents?.harnesses.find((h) => h.state === 'signed-out' || h.state === 'old');
   // A problem stands until the person does something next here: writes, picks, or tries again.
   const fail = (e: unknown) => setProblem(reason(e));
   const add = (more: { path: string; name: string }[]) => {
@@ -650,18 +644,36 @@ function Prompt({ field, available, agents, providers, disabled, onCreate, onEmp
               }}
               onSettings={(target) => onSettings(target ?? { models: true })}
             />
-          ) : (
-            <button type="button" className="quiet" onClick={() => onSettings({ models: true })}>
-              {t('Connect an assistant')}
-            </button>
-          )}
+          ) : null}
           <button className="send-button" type="submit" aria-label={t('Start creating')} data-tip={t('Start creating')} disabled={disabled || !brief.trim()}>
             <ArrowUp size={16} />
           </button>
         </div>
+        {/* No assistant yet: the ways to one, here, the words kept while it is set up. An agent of the person's
+            found on this computer but not ready (signed out, too old) comes first. */}
+        {!available && (
+          <div className="home-setup" role="status">
+            <span className="home-setup-copy">
+              <strong>{t('Choose a creative assistant first')}</strong>
+              {t('Your description will wait in the new project.')}
+            </span>
+            {found && (
+              <button type="button" className="button primary" onClick={() => onSettings({ agent: found.kind })}>
+                {t('Use {0}', { 0: found.name })}
+              </button>
+            )}
+            <button type="button" className={found ? 'button' : 'button primary'} onClick={() => onSettings({ models: true })}>
+              {t('Add an API key')}
+            </button>
+            {!found && agents?.harnesses[0] && (
+              <button type="button" className="button" onClick={() => onSettings({ agent: agents.harnesses[0]!.kind })}>
+                {t('Use a coding agent')}
+              </button>
+            )}
+          </div>
+        )}
       </form>
       {problem && <p className="note home-prompt-problem"><SystemMessage text={problem} error /></p>}
-      {!available && <p className="note home-prompt-problem">{t('No assistant is connected yet: your description will wait in the new project.')}</p>}
       <div className="home-prompt-after">
         <div className="home-starters">
           {STARTERS.map((starter) => (
@@ -730,7 +742,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   const [page, setPage] = useState<Page>('home');
   /** The section of Settings shown as Home's page, and what asked for it (a pane to open on), or null. */
   /** Settings among Home's pages: its section, what it opened on, and, opened from a page of its own, the way back to it. */
-  type Setting = { section: SettingsSection; target: SettingsTarget; n: number; back: boolean; from?: Omit<Setting, 'n' | 'from'> };
+  type Setting = { section: SettingsSection; target: SettingsTarget; n: number; back: boolean };
   const [setting, setSetting] = useState<Setting | null>(null);
   /** Opens Settings from something the person was doing, with the way back to it. */
   function onSettings(target: SettingsTarget = {}) {
@@ -1241,7 +1253,6 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
         <div className="home-brand">
           <Logo size={30} />
           <Wordmark />
-          <InstalledVersion />
         </div>
         <span className="spacer" />
         {/* The language and the look, one click each; Follow system stays in Settings. */}
@@ -1278,8 +1289,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
         {/* Settings are Home's pages too, at the sidebar's foot, apart from the pages of work above. */}
         <nav aria-label={t('Settings')}>
           <span className="home-nav-label">{t('Settings')}</span>
-          {SETTINGS_SECTIONS.map(([id, label]) => {
-            const Icon = SECTION_ICONS[id];
+          {SETTINGS_SECTIONS.map(([id, label, Icon]) => {
             return (
               <button
                 key={id}
@@ -1333,23 +1343,8 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
                 embedded={setting.section}
                 back={setting.back}
                 target={setting.target}
-                // A link from Settings' own pages (Plugins' Set up or Settings): its way back is to that page and tab.
-                onTarget={(target, returnTo) =>
-                  setSetting((was) => ({
-                    section: sectionOf(target),
-                    target,
-                    n: (was?.n ?? 0) + 1,
-                    back: true,
-                    from: was ? { section: sectionOf(returnTo), target: returnTo, back: was.back } : undefined,
-                  }))
-                }
                 onChange={onProviders}
                 onClose={() => {
-                  if (setting.from) {
-                    const from = setting.from;
-                    setSetting((was) => ({ ...from, n: (was?.n ?? 0) + 1 }));
-                    return;
-                  }
                   setSetting(null);
                   onSettingsLeft();
                 }}

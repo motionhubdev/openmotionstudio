@@ -3,6 +3,53 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-18 — Settings no longer loses an added agent, a key-less save or a microphone error
+
+- **What:** An agent added from **Add an assistant** opens on its page and joins the list at once (it showed "No coding
+  agents available" until the Studio restarted). A model service is not saved without its key, and a voice cannot list
+  its voices before one is pasted. **Check now** on an agent's page says what it found. A microphone that cannot be
+  opened says so under Measure the room. A key a service refuses is explained in Chinese too, and messages that
+  pointed to Models, Voices or Providers now name the Settings section they mean. An MCP server is removed at the foot
+  of its page, says in words what it still needs, and asks before its unsaved edits are left; saved before its tools
+  were listed, it stays open and lists them. A field left empty is said under it in the app's language, not in the
+  browser's bubble. A voice's and a model service's page carry its mark and state, and Add an assistant shows its
+  services three to a row.
+- **Why:** Walking every Settings page end to end found these; each left the person without feedback or with a
+  service that could not run.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/renderer/src/settings.tsx`, `apps/desktop/src/main/workspace.ts`
+
+## 2026-12-18 — Settings is five sections by what you come to do
+
+- **What:** Settings is Assistants, Voice, Tools, Skills and General, kept open at the foot of Home's sidebar.
+  Assistants lists the coding agents on this computer and the model services together, and **Add an assistant** adds
+  either. Voice Services is now Voice, with **Add a voice service**; MCP Servers is now Tools; Skills is a page of its
+  own. The Plugins page is gone: a plugin is added from its list and removed at the foot of its page with **Remove from
+  the Studio**, which leaves the program on your computer installed. Esc or Cmd/Ctrl+[ goes back from a service's page
+  to its list, which keeps where you had scrolled.
+- **Why:** An agent or a voice had two entries, its list and a Plugins tab, and "Uninstall" read as removing the
+  program from the computer.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [ADR 0067](docs/adr/0067-settings-is-organised-by-what-the-person-comes-to-do.md)
+
+## 2026-12-18 — Home and Settings say what to do next and how it went
+
+- **What:** Home's prompt is narrower and grows with your words; with no assistant set up, a strip inside it offers the
+  next step (use the coding agent found, add an API key, or use a coding agent) instead of a lone button and a grey
+  line; with films, the title sits near the top and the recent row is bounded; the version left Home's header. In
+  Settings every page has the same title, each service, agent and plugin shows its state as a coloured tag, adding a
+  model service starts with nothing chosen and saving a key tests it at once and shows the result under the form, a
+  coding agent not ready yet is three steps and is checked again when you come back to the window, General no longer
+  says "Settings saved." and hides launch at login where it cannot work, Voice Services lists the services first, the
+  editor's Settings rail has icons, and a switch that is off is visible in both themes.
+- **Why:** People could not tell from Home or Settings what was missing, what to do about it, or whether what they did
+  worked.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [docs/design.md](docs/design.md)
+
 ## 2026-12-18 — The conversation keeps every picture whole; agents are sent smaller ones
 
 - **What:** Every picture in the conversation — a still, a reference's contact sheet, a page's screenshot, a marked

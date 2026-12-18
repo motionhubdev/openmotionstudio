@@ -1,6 +1,6 @@
 # Model services
 
-> **Status:** Current · **Updated:** 2026-12-17
+> **Status:** Current · **Updated:** 2026-12-18
 
 How the built-in agent's model services are offered, connected and kept: the catalogue built on models.dev, the
 Models form, what reaches the disk, and the order the work landed in ([ADR 0031](../adr/0031-a-model-service-is-picked-from-a-catalogue-built-on-models-dev.md),
@@ -14,7 +14,7 @@ Built in four steps (2026-12-02), each passing the gate on its own:
 | --- | --- | --- |
 | 1. The catalogue | `pnpm models`, the snapshot and overlay, `catalogue.ts` in the main process, `Providers.catalogue` | nothing yet |
 | 2. The form | Models → Add as tiles, ways in, key, model list; by address with the picture test | the form's name, protocol, address and images fields up front |
-| 3. Presets out | marks from the catalogue | `plugins/model/`, the `model` kind (Settings → Plugins' Model Providers tab lists the catalogue's makers instead) |
+| 3. Presets out | marks from the catalogue | `plugins/model/`, the `model` kind (Settings' Add an assistant offers the catalogue's service tiles instead) |
 | 4. Images only | the agent always sends pictures | `images`, `toChat`'s and `markedMessage`'s words-only paths |
 | 5. Models from the site (2026-12-08) | `/api/models` on openmotion.studio, asked by `catalogue.ts` | `pnpm models`, `snapshot.json`, matching a provider to a way in by its address |
 

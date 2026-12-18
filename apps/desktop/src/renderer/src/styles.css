@@ -387,63 +387,28 @@ button.status:hover {
   margin-top: 8px;
 }
 
-/* Settings → Plugins: a list a kind, each plugin a row with its name, note and version, and its action. */
-/* The kinds as tabs on a rule: the one open underlined in ink, each with how many of its kind are installed in a pill. */
-.plugins-pane .plugin-tabs {
-  display: flex;
-  gap: 20px;
-  margin: 18px 0 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.plugins-pane .plugin-tabs [role='tab'] {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  margin-bottom: -1px;
-  padding: 0 2px;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: none;
-  font-weight: 500;
-}
-
-.plugins-pane .plugin-tabs [role='tab'][aria-selected='true'] {
-  border-bottom-color: var(--text);
-  background: none;
-  font-weight: 600;
-}
-
-.plugins-pane .plugin-tabs .count {
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--s2);
-  font-size: 11px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-}
-
-.plugins-pane .plugin-tabs [aria-selected='true'] .count {
-  color: var(--text);
-}
-
-.plugins-pane .plugin-kind ul {
+/* A plugin as a row in an Add dialog: its mark, its name over its note, and Add. */
+.plugin-offers {
   list-style: none;
   margin: 0;
   padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  overflow: hidden;
 }
 
-.plugins-pane .plugin-row {
+.studio-settings .plugin-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
+  padding: 10px 14px;
 }
 
-.plugins-pane .plugin-row .avatar,
+.studio-settings .plugin-row + .plugin-row {
+  border-top: 1px solid var(--line);
+}
+
+.studio-settings .plugin-row .avatar,
 .mcp-pane .avatar {
   flex: none;
   display: grid;
@@ -456,52 +421,195 @@ button.status:hover {
   font-weight: 600;
 }
 
-.plugins-pane .plugin-row .who {
+.studio-settings .plugin-row .who {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-width: 0;
 }
 
-/* A model service set up: its state, a dot and a word, before the way to its page. */
-.plugins-pane .plugin-row .plugin-state {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
+/* A plugin's note is prose; only a version is set in mono. */
+.studio-settings .plugin-row .who .detail {
   font-size: 12px;
-}
-
-.plugins-pane .plugin-row .plugin-state .state-dot {
-  margin-left: 0;
-}
-
-.plugins-pane .plugin-row .who .mono {
-  font-size: 11px;
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* The person's own skills under the Studio's (skill-panel.tsx): a head with its actions, then rows as a plugin's. */
-.plugins-pane .my-skills {
-  margin-top: 20px;
+/* A group's heading in Settings (Assistants' two groups, an Add dialog's sections, Skills' two lists): its name, then
+   a note beside it that says what the group is. */
+.assistant-group h3,
+.add-plugins h3,
+.skills-pane h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.plugins-pane .my-skills-head {
+.assistant-group h3 .note,
+.add-plugins h3 .note,
+.skills-pane h3 .note {
+  margin-left: 6px;
+  font-weight: 400;
+}
+
+/* Assistants: the coding agents, then the model services. */
+.assistant-group {
+  margin-top: 24px;
+}
+
+.assistant-group h3 + ul {
+  margin-top: 0;
+}
+
+/* Skills: the page's heading with Install and Create beside it, then the person's own and the Studio's, each a sheet
+   of rows: the name as it is typed after /, what it does, where it came from. */
+/* As Tools' head: the title and its two actions on one line, what a skill is under them at the page's width. */
+.skills-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
-.plugins-pane .my-skills-head .spacer {
+.skills-head h2 {
+  flex: 1;
+  min-width: 0;
+}
+
+.skills-pane .my-skills,
+.skills-pane .built-in-skills {
+  margin-top: 24px;
+}
+
+.skills-pane ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--sheet);
+  overflow: hidden;
+}
+
+.skill-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 8px 6px 16px;
+}
+
+.skill-row + .skill-row {
+  border-top: 1px solid var(--line);
+}
+
+.skill-row .skill-name {
+  flex: none;
+  width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 13px var(--font-mono);
+}
+
+.my-skills .skill-name {
+  color: var(--cobalt);
+}
+
+.skill-row .skill-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text2);
+}
+
+.skill-row .skill-origin {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.skill-row .status-tag {
+  margin-right: 8px;
+}
+
+/* Add an assistant, Add a voice service: what the Studio offers that is not in the list yet, closed from its corner. */
+.studio-settings .modal-shell > .dialog:has(.add-plugins) {
+  width: min(720px, calc(100vw - 48px));
+}
+
+.add-plugins {
+  display: grid;
+  gap: 22px;
+}
+
+.add-plugins-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.add-plugins-head > div {
   flex: 1;
 }
 
-.plugins-pane .plugin-row .who .error {
-  font-size: 11px;
+.add-plugins-head h2 {
+  margin: 0 0 4px;
+}
+
+.add-plugins-head .note {
+  margin: 0;
+}
+
+/* Three to a row, as on a service's own page: four left "Pay as you go or Coding Plan" wrapping, rows uneven. */
+.add-plugins .presets {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* The section's heading names the tiles: their own legend is kept for a screen reader alone. */
+.add-plugins .presets legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* At the foot of a plugin's page: taking it out of the Studio, said to leave the program and the account alone. As
+   wide as the page's form above it, not the content's widest pane. */
+.remove-from-studio,
+.settings-content > .remove-from-studio {
+  max-width: 720px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+/* The page's form above ends in its own padding, which is the gap. */
+.settings-content > .provider-form + .remove-from-studio {
+  margin-top: 0;
+}
+
+.remove-from-studio .note {
+  flex: 1;
+  margin: 0;
+}
+
+.remove-from-studio strong {
+  color: var(--text2);
+  font-weight: 600;
+}
+
+.remove-from-studio .quiet.danger {
+  color: var(--bad);
 }
 
 /* A skill's SKILL.md shown whole before it is installed, and its instructions while it is edited. */
@@ -3017,7 +3125,7 @@ button.status:hover {
 }
 
 .preset:hover {
-  border-color: var(--text2);
+  border-color: color-mix(in srgb, var(--muted) 45%, var(--line));
 }
 
 .fields {
@@ -3912,6 +4020,15 @@ kbd {
   letter-spacing: 0.08em;
   font-size: 10px;
   color: var(--muted);
+}
+
+/* In Settings the microphone card is headed as a group there is (My voice, Coding agents on this computer). */
+.settings-content .voice-microphone .eyebrow {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
 }
 .history-list details {
   color: var(--muted);
@@ -7102,12 +7219,18 @@ kbd {
   gap: 12px;
 }
 
-/* Pasting another client's configuration (McpPane): the JSON, then each server it holds and whether it was added. */
+/* Tools' own actions sit at the heading's far end, as Skills' do. */
+.mcp-pane .local-agent-heading {
+  align-items: center;
+}
+
 .mcp-head-actions {
+  margin-left: auto;
   display: flex;
   gap: 8px;
 }
 
+/* Pasting another client's configuration (McpPane): the JSON, then each server it holds and whether it was added. */
 .mcp-paste {
   display: flex;
   flex-direction: column;
@@ -7177,7 +7300,7 @@ kbd {
 }
 
 .mcp-catalogue {
-  margin-top: 24px;
+  margin-top: 4px;
 }
 
 /* The heading over its filters on the left; the search on the right, centred between the two. */
@@ -7299,9 +7422,38 @@ kbd {
 
 .local-agent-heading {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.local-agent-heading .agent-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--s2);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.local-agent-heading .agent-mark img {
+  width: 26px;
+  height: 26px;
+}
+
+.local-agent-heading .agent-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.local-agent-heading .agent-title .note {
+  margin: 0;
+}
+
+.local-agent-heading .status-tag {
+  margin-top: 8px;
 }
 .agent-discovery {
   display: flex;
@@ -7313,6 +7465,82 @@ kbd {
 }
 .local-agent-heading h2 {
   margin: 0;
+}
+
+/* A coding agent not ready: what to do, in order, on one sheet. The step to take now in ink, one done ticked in
+   green, the ones after it faint. */
+.agent-steps {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 4px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--sheet);
+}
+
+.agent-steps li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  padding: 14px 0;
+  color: var(--text);
+}
+
+.agent-steps li + li {
+  border-top: 1px solid var(--line);
+}
+
+.agent-steps .step-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.agent-steps .step-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.agent-steps .step-text strong {
+  font-weight: 600;
+}
+
+.agent-steps .step-text .note {
+  margin: 0;
+  color: var(--muted);
+}
+
+.agent-steps .done .step-mark {
+  background: var(--good);
+}
+
+.agent-steps .done .step-text {
+  color: var(--muted);
+}
+
+.agent-steps .later .step-mark {
+  background: none;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.agent-steps .later .step-text {
+  color: var(--text2);
+}
+
+.agent-steps a.button {
+  text-decoration: none;
 }
 
 .agent-pane a.button {
@@ -7565,11 +7793,12 @@ kbd {
 .start-grid .start.selected span {
   color: inherit;
 }
-/* The service chosen among the tiles: outlined in ink on a light ground, its mark and words as they are. */
+/* The service chosen among the tiles: cobalt, the colour of what the person selected, so a tile under the pointer
+   (a muted edge) never reads as chosen. Before one is chosen none is. */
 .preset.selected {
-  background: var(--s2);
-  border-color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--text);
+  background: color-mix(in srgb, var(--cobalt) 7%, var(--sheet));
+  border-color: var(--cobalt);
+  box-shadow: inset 0 0 0 1px var(--cobalt);
 }
 .provider-row.selected .avatar,
 .provider-row.selected .badge {
@@ -7770,10 +7999,19 @@ kbd {
 .studio-settings.embedded .settings-content > .provider-form:first-child {
   padding-top: 0;
 }
-.studio-settings.embedded .settings-content > :is(.provider-form, .settings-services):first-child > h2:first-child {
+/* Every Settings page, a section or one service in it, has one title: Home's page title in Home, a step smaller over
+   the editor under Settings' own heading. */
+.studio-settings .page-title {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.4px;
+  line-height: 1.2;
+  color: var(--text);
+}
+.studio-settings.embedded .page-title {
   font-size: 28px;
   letter-spacing: -0.6px;
-  margin: 8px 0 4px;
 }
 
 /* Home's sidebar: its pages of work at the top; Settings' sections under a small heading at its foot, with Help. */
@@ -7803,7 +8041,8 @@ kbd {
 
 .settings-layout {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  /* Home's rail's width: Settings over the editor is the same page as Settings in Home. */
+  grid-template-columns: 176px minmax(0, 1fr);
   flex: 1;
   min-height: 0;
 }
@@ -7812,22 +8051,11 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 24px 12px;
+  padding: 20px 12px;
   border-right: 1px solid var(--line);
   overflow: auto;
 }
 
-/* The section open: a light ground, as Home's sidebar marks its page, never solid ink. */
-.settings-nav .provider-row:hover {
-  background: color-mix(in srgb, var(--s2) 55%, var(--bg));
-}
-
-.settings-nav .provider-row.selected {
-  border-color: transparent;
-  background: var(--s2);
-  color: var(--text);
-  font-weight: 600;
-}
 
 .settings-nav .label {
   display: block;
@@ -7876,8 +8104,36 @@ kbd {
   border-radius: 0;
 }
 
-.settings-services .provider-row .state-dot {
-  margin-left: 0;
+.settings-services .provider-row .avatar {
+  width: 32px;
+  height: 32px;
+}
+
+/* A service's state, said in words on a tint (StatusTag): green when it works, red when the person has to fix it,
+   quiet otherwise. Every list in Settings says a state this way. */
+.status-tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  /* a tint of the ink, not a surface: it stays visible on a row shaded under the pointer */
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--muted);
+}
+
+.status-tag.good {
+  background: color-mix(in srgb, var(--good) 14%, transparent);
+  color: var(--good);
+}
+
+.status-tag.bad {
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  color: var(--bad);
 }
 
 .settings-services .row-next {
@@ -7889,9 +8145,11 @@ kbd {
   margin-top: 12px;
 }
 
-/* A service's own page: the way back to its section's list above its heading. */
+
+/* A service's own page: the way back to its section's list above its heading, apart from it so the heading reads as
+   the page's own and the link as a way out. */
 .settings-crumb {
-  margin-bottom: 4px;
+  margin-bottom: 16px;
 }
 
 .settings-crumb button {
@@ -7907,10 +8165,10 @@ kbd {
   color: var(--text);
 }
 
-.studio-settings.embedded .settings-content > .settings-crumb + * :is(.panel-head, .local-agent-heading) h2 {
-  font-size: 28px;
-  letter-spacing: -0.6px;
-  margin: 4px 0;
+
+/* A page whose way back sits inside its own form (Tools): the form's gap is part of the crumb's. */
+.provider-form > .settings-crumb {
+  margin-bottom: 2px;
 }
 
 .settings-content > .settings-crumb + .provider-form {
@@ -7945,14 +8203,40 @@ kbd {
   display: none;
 }
 
+/* In Settings a field's label reads as a sentence, as every other label there does, never in capitals. */
+.studio-settings .label {
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* A provider's test answer, under the form where its key was typed: green when it works, red when it does not. */
+.test-result {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-button);
+  background: var(--s2);
+  color: var(--text2);
+  font-size: 13px;
+}
+
+.test-result.good {
+  background: color-mix(in srgb, var(--good) 12%, transparent);
+  color: var(--good);
+}
+
+.test-result.bad {
+  background: color-mix(in srgb, var(--bad) 10%, transparent);
+  color: var(--bad);
+}
+
 .general-settings {
   display: flex;
   flex-direction: column;
   gap: 0;
-}
-
-.general-settings > h2 {
-  margin: 0 0 4px;
 }
 
 .general-settings > .note {
@@ -8077,7 +8361,8 @@ input.switch {
   margin: 0;
   appearance: none;
   border-radius: 999px;
-  background: var(--line);
+  /* Off still reads as a control: a track at 3:1 or more against the page, not a hairline's colour. */
+  background: color-mix(in srgb, var(--muted) 75%, var(--bg));
   transition: background 0.15s;
 }
 
@@ -8270,12 +8555,6 @@ input.switch:disabled {
   font-size: 18px;
 }
 
-.home-brand .installed-version {
-  color: var(--muted);
-  font: 11px var(--font-mono);
-  white-space: nowrap;
-}
-
 .wordmark {
   font-weight: 650;
   letter-spacing: -0.01em;
@@ -8302,7 +8581,8 @@ input.switch:disabled {
   gap: 6px;
 }
 
-.home-nav :is(nav, .home-nav-foot) button {
+.home-nav :is(nav, .home-nav-foot) button,
+.settings-nav button {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -8316,26 +8596,32 @@ input.switch:disabled {
   text-align: left;
 }
 
-.home-nav :is(nav, .home-nav-foot) button > svg {
+.home-nav :is(nav, .home-nav-foot) button > svg,
+.settings-nav button > svg {
   flex: none;
   color: var(--muted);
 }
 
-.home-nav :is(nav, .home-nav-foot) button:hover {
+.home-nav :is(nav, .home-nav-foot) button:hover,
+.settings-nav button:hover {
   background: color-mix(in srgb, var(--s2) 55%, var(--bg));
 }
 
-.home-nav :is(nav, .home-nav-foot) button[aria-current] {
+.home-nav :is(nav, .home-nav-foot) button[aria-current],
+.settings-nav button[aria-current] {
   background: var(--s2);
   color: var(--text);
 }
 
-.home-nav :is(nav, .home-nav-foot) button[aria-current] > svg {
+.home-nav :is(nav, .home-nav-foot) button[aria-current] > svg,
+.settings-nav button[aria-current] > svg {
   color: var(--text);
 }
 
 .home-content {
   overflow: auto;
+  /* The scrollbar's room is kept on every page, so a long page's title sits where a short one's does. */
+  scrollbar-gutter: stable;
   padding: 36px clamp(20px,4vw,64px) 60px;
 }
 
@@ -9508,6 +9794,13 @@ input.switch:disabled {
   text-wrap: balance;
 }
 
+/* The composer is a line of writing, not the page's width: at most 760 px, the title, the starts and the
+   assistant's setup centred over it. */
+.home-composer {
+  width: min(100%, 760px);
+  margin-inline: auto;
+}
+
 .home-prompt {
   display: flex;
   flex-direction: column;
@@ -9566,7 +9859,9 @@ input.switch:disabled {
   padding: 18px 20px 8px;
   border: 0;
   outline: none;
-  resize: vertical;
+  /* It grows with the words, to its maximum, instead of offering a corner to drag. */
+  resize: none;
+  field-sizing: content;
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -9728,6 +10023,34 @@ input.switch:disabled {
   margin: 8px 4px 0;
 }
 
+/* No assistant yet: what to do about it inside the composer, under its bar, the words kept while it is set up. */
+.home-setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  font-size: 13px;
+}
+
+.home-setup-copy {
+  flex: 1;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.home-setup-copy strong {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 /* Home's latest films: one row, as many as its width holds, so Home fits in one screen. */
 /* Home is one screen: the hero takes the height the latest films leave, its composer in the middle of it. */
 .home-content:has(.home-start) {
@@ -9762,6 +10085,19 @@ input.switch:disabled {
   content: '';
   flex: 1;
 }
+/* With films the composer sits near the top and the latest films right under it, in the first screen whatever its
+   height; what is left over goes below them. */
+.home-start:has(.home-recent) {
+  gap: 40px;
+}
+.home-start:has(.home-recent) .home-hero {
+  flex: none;
+  padding-top: clamp(8px, 10vh - 40px, 64px);
+}
+.home-start:has(.home-recent) .home-hero::before,
+.home-start:has(.home-recent) .home-hero::after {
+  content: none;
+}
 /* With no films it is alone on Home, a little above the middle. */
 .home-start:not(:has(.home-recent)) .home-hero::before {
   flex: 2;
@@ -9772,6 +10108,10 @@ input.switch:disabled {
 
 .home-recent {
   container-type: inline-size;
+  /* Under the composer, a little wider than it: the films it continues, not the page's edges. */
+  width: 100%;
+  max-width: 1040px;
+  margin-inline: auto;
 }
 .home-recent .section-heading {
   margin-bottom: 12px;
@@ -10224,7 +10564,7 @@ input.switch:disabled {
   color: var(--cobalt);
 }
 .my-voice {
-  margin: 12px 0 20px;
+  margin: 28px 0 20px;
 }
 .my-voice h3 {
   margin: 0 0 8px;
@@ -10259,9 +10599,6 @@ input.switch:disabled {
 }
 .my-voice-note {
   min-width: 0;
-}
-.voice-providers-head {
-  margin: 24px 0 8px;
 }
 .voice-takes {
   grid-column: 1 / -1;
@@ -10756,4 +11093,17 @@ input.switch:disabled {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+/* A field a save needs, left empty (Settings' invalid handler): its edge in --bad and the words under it. */
+label[data-invalid] input,
+label[data-invalid] textarea {
+  border-color: var(--bad);
+}
+
+label[data-invalid]::after {
+  content: attr(data-invalid);
+  color: var(--bad);
+  font-size: 12px;
+  font-weight: 400;
 }

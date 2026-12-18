@@ -691,7 +691,7 @@ export function VoiceView({
                               className="icon-button voice-fill"
                               aria-label={tr("Fill this line with your clone")}
                               data-tip={
-                                !clones.length ? tr("Clone your voice in Settings, under Voice Services, to fill the lines you do not record.")
+                                !clones.length ? tr("Clone your voice in Settings, under Voice, to fill the lines you do not record.")
                                 : !fillable(line) ? tr("This line has its take")
                                 : busy ? tr("Fill when the agent has finished its turn")
                                 : tr("Fill this line with your clone")
@@ -920,7 +920,7 @@ function FillCard({ lines, clones, chosen, filling, busy, onChoose, onFill }: {
           </button>
         </>
       ) : (
-        <span className="note">{tr("Clone your voice in Settings, under Voice Services, to fill the lines you do not record.")}</span>
+        <span className="note">{tr("Clone your voice in Settings, under Voice, to fill the lines you do not record.")}</span>
       )}
     </section>
   );

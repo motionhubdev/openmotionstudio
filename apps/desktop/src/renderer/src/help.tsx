@@ -33,7 +33,7 @@ export function HelpPage() {
         <h2 id="help-troubleshooting">{t('Troubleshooting')}</h2>
         <details>
           <summary>{t('The assistant cannot connect')}</summary>
-          <p>{t('For the built-in assistant, go to Model Providers and test the active provider. Check the endpoint, model name and API key. If you use Codex or Claude Code, check its installation and sign-in status under Local Agents.')}</p>
+          <p>{t('For the built-in assistant, go to Settings, Assistants, open the model service marked Active and test its connection. Check the endpoint, model name and API key. If you use a coding agent such as Codex or Claude Code, check its installation and sign-in on its page there.')}</p>
         </details>
         <details>
           <summary>{t('The preview or export fails')}</summary>

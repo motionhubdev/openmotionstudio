@@ -807,7 +807,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   /** The installed agent `kind`, found ready to start, or what the person needs to do first. */
   async function readyAgent(kind: AgentKind): Promise<{ plugin: AgentManifest; found: Extract<Found, { state: 'found' }> }> {
     const plugin = agentPlugin(kind);
-    if (!plugin) throw new AgentProblem('This agent is not installed in the Studio. Install it in Settings, under Plugins.', 'setup');
+    if (!plugin) throw new AgentProblem('This agent is not added to the Studio. Add it in Settings, Assistants, with Add an assistant.', 'setup');
     // Found before is trusted; missing or too old before is looked for again, as it may since have been installed.
     let found = await foundAgent(plugin);
     if (found.state !== 'found') found = await foundAgent(plugin, true);
@@ -1019,17 +1019,17 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     const mine = await providers().myVoices();
     const clones = mine.filter((m) => m.clone && !cloneGone(m));
     const fill = await readFill(dir);
-    if (given !== undefined && given !== null && !clones.some((m) => m.voice === given)) throw new Error('That clone is not in My voice, or its provider no longer holds it: choose another, or clone your voice again in Settings, under Voice Services.');
+    if (given !== undefined && given !== null && !clones.some((m) => m.voice === given)) throw new Error('That clone is not in My voice, or its provider no longer holds it: choose another, or clone your voice again in Settings, under Voice.');
     const clone = (given as string | undefined) ?? clones.find((m) => m.voice === fill)?.voice ?? clones.find((m) => m.default)?.voice ?? (clones.length === 1 ? clones[0]!.voice : undefined);
     const lost = !given && fill && mine.find((m) => m.voice === fill && m.clone && cloneGone(m));
     if (lost && !clones.some((m) => m.voice === clone)) {
-      throw new Error(`The clone that fills this film, ${fill}, is no longer at its provider: choose another in the Voice view, or clone your voice again in Settings, under Voice Services.`);
+      throw new Error(`The clone that fills this film, ${fill}, is no longer at its provider: choose another in the Voice view, or clone your voice again in Settings, under Voice.`);
     }
     if (!clone) {
       throw new Error(
         clones.length
           ? 'Choose the clone that fills this film’s lines in the Voice view.'
-          : 'No clone of your voice fills this film’s lines: record them in the Voice view, or clone your voice in Settings, under Voice Services.',
+          : 'No clone of your voice fills this film’s lines: record them in the Voice view, or clone your voice in Settings, under Voice.',
       );
     }
     const filled = await speakingWith(clone, () => fillLines(dir, film, lines, clone, (kind) => providers().voiceSetup(kind), ffmpegPath(), (done, of) => send(EVENTS.voiceProgress, { done, of })));
@@ -2380,8 +2380,14 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       return pluginInstalls().listing().map((p) => ({ ...p, setUp: p.kind === 'voice' && setUp.has(p.id) }));
     };
     handle(CHANNELS.plugins, () => listing());
+    /** The agents checked again once one is added or removed, so no window is answered from a check made without it. */
+    const recheckAgents = async () => {
+      await agentChecks.pending?.catch(() => undefined);
+      await checkAgents();
+    };
     handle(CHANNELS.installPlugin, async (_event, kind: unknown, id: unknown) => {
       pluginInstalls().install(kind, id);
+      if (kind === 'agent') await recheckAgents();
       return listing();
     });
     handle(CHANNELS.uninstallPlugin, async (_event, kind: unknown, id: unknown) => {
@@ -2391,6 +2397,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (kind === 'mcp' && mcpPlugin(id)) await providers().removeMcpServer(id);
       pluginInstalls().uninstall(kind, id);
       if (kind === 'mcp') mcpServers().close();
+      if (kind === 'agent') await recheckAgents();
       return listing();
     });
     // The person's own skills (ADR 0065): a library in ~/.oms/skills/, named per conversation with / in the composer.
@@ -2548,7 +2555,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     // A recording or clips made elsewhere: chosen first, then taken in turn with the other takes.
     handle(CHANNELS.importTake, async (event) => {
       const hearing = await hearer();
-      if (!hearing) throw new Error('An imported recording is matched to its lines by its words: add a key for a voice provider that transcribes (MiniMax, ElevenLabs or OpenAI) in Models, under Voices.');
+      if (!hearing) throw new Error('An imported recording is matched to its lines by its words: add a key for a voice provider that transcribes (MiniMax, ElevenLabs or OpenAI) in Settings, under Voice.');
       const file = await choosePath(event.sender, {
         title: (await studioTranslator())('Import a recording of the film'),
         properties: ['openFile'],

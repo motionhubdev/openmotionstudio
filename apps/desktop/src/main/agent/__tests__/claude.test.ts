@@ -172,7 +172,7 @@ describe('a Claude Code session', () => {
     // As Claude Code 2.1 ends a turn at its --max-budget-usd: no result, the reason in `errors`.
     expect(
       resultNotice({ type: 'result', is_error: true, subtype: 'error_max_budget_usd', errors: ['Reached maximum budget ($0.0001)'] })?.text,
-    ).toBe('The turn stopped at its cap: Reached maximum budget ($0.0001). Raise or remove the cap per turn in Models to go on.');
+    ).toBe('The turn stopped at its cap: Reached maximum budget ($0.0001). Raise or remove the cap per turn in Settings, under Assistants, then Claude Code, to go on.');
     expect(resultNotice({ type: 'result', is_error: true, subtype: 'error_max_budget_usd', errors: [] })?.need).toBe('cap');
     expect(resultNotice({ type: 'result', is_error: true, errors: ['Overloaded'] })).toEqual({ text: 'Overloaded', error: true });
   });

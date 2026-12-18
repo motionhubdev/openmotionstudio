@@ -344,7 +344,7 @@ export function CloneVoice({ plugins, voices, samples, onSamples, onMine, onClos
                   <input type="radio" name="clone-provider" checked={provider === p.id} disabled={!set} onChange={() => setProvider(p.id)} />
                   <span>
                     <strong>{p.name}</strong>
-                    <span className="note">{set ? (p.cloning ? pluginText(p, p.cloning, chinese) : '') : tr("Set up {0} under Providers first.", { 0: p.name })}</span>
+                    <span className="note">{set ? (p.cloning ? pluginText(p, p.cloning, chinese) : '') : tr("Set up {0} in Settings, under Voice, first.", { 0: p.name })}</span>
                   </span>
                 </label>
               );

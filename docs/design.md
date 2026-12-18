@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-12-17
+> **Status:** Current · **Updated:** 2026-12-18
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -208,7 +208,7 @@ shortcuts) and the content.
 
 - **Settings on Home** are Home's pages: a section chosen in the sidebar shows in Home's content under its own
   heading, lined up with Home's other pages, with no page or back button of its own. Opened from something the
-  person was doing (a setup step, Connect an assistant, Ctrl/⌘ ,), it has a back arrow to it, and the page beneath
+  person was doing (a setup step, the prompt's setup strip, Ctrl/⌘ ,), it has a back arrow to it, and the page beneath
   keeps its state. Leaving with unsaved edits, by Home's sidebar or header, asks first, as Settings' own sidebar
   does in the editor, where Settings is still a page of its own over the project.
 - **Home** asks what the person wants to make next, over a prompt shaped as the editor's composer: the files that go
@@ -216,8 +216,11 @@ shortcuts) and the content.
   field for the film in their own words, and a bar under it. On the bar's left, **+** and three pills that each read
   *any* until picked: the length (15 s to 2 min), the frame (16:9, 9:16, 1:1) and the language of the film's words
   (each by its own name); on its right the editor's agent chip and menu (every coding agent and model service, each
-  with its models, and a coding agent's effort), and the arrow that starts it; with no assistant connected, **Connect
-  an assistant** in the chip's place and a line under the prompt saying the words will wait. Under the prompt, three
+  with its models, and a coding agent's effort), and the arrow that starts it; with no assistant connected, a setup strip inside the
+  prompt says to choose a creative assistant first and that the words will wait, with **Use {agent}** when a coding
+  agent was found that needs signing in or updating, **Add an API key** (the first choice when none was found) and,
+  when none was found, **Use a coding agent**. The prompt is at most 760px wide and its field grows with the words,
+  never by a handle; the header carries no version (it is on Settings' General page). Under the prompt, three
   starts on the left, each a kind of film by its mark (a knowledge explainer, a product launch, a financial analysis),
   each filling the field with a sentence whose `[blanks]` hold examples (a financial analysis of SpaceX for 2025), so
   it runs untouched: tinted in the field, the first chosen, Tab and Shift+Tab going from one to the next, a line under
@@ -234,7 +237,7 @@ shortcuts) and the content.
   composer alone, a little above the middle. With projects, Continue creating closes it: one row of the projects
   open in an editor first (one that needs the person, then one at work, then one only open, each with its state on its
   card, and every one open shown even past four), then those opened last, four where the width holds them and fewer as it narrows (never a second row), with All projects at
-  its right; the height left over goes above the title, which keeps its distance from the composer. Playbooks are on
+  its right, the row at most 1040px wide; the title sits near the top, at a fixed distance above the composer. Playbooks are on
   their own page. A card's menu opens where it fits: above its button near the bottom of the page, rightward near its
   left edge.
 - **My projects** is every project in the library. Its tools sit at the right of its title, on the same row (wrapping
@@ -300,9 +303,27 @@ the film's own picture, and with reduced motion nothing animates or plays by its
 ## Settings
 
 Settings (`settings.tsx`) is a page over Home or the editor, which stays mounted under it (what it played stopped): a back
-arrow and **Settings**, then a rail of sections (General, Model Providers, Coding Agents, Voice Services, Workspace,
-Diagnostics) beside the open one. General's choices (theme, language, launch at login) save as they are made and reach
-every window; a choice that applies at once is a switch, ink when on. Updates keeps the installed version, the check or
+arrow and **Settings**, then a rail of five sections (Assistants, Voice, Tools, Skills, General: [ADR
+0067](adr/0067-settings-is-organised-by-what-the-person-comes-to-do.md)) beside the open one; on Home they stay
+expanded at the foot of its sidebar. General's choices (theme, language, launch at login) save as they are made and reach
+every window, with no toast for a success (only a failure is shown), and launch at login is listed only where the
+build supports it; a choice that applies at once is a switch, ink when on, its off track dark enough to read as a
+control. Every page opens with one title (`.page-title`, 28px embedded in Home, 22px in the editor's Settings, whose
+rail is 176px wide and gives each section its icon). A service, agent or plugin in a list shows its state as a tag
+(green Ready, red for something to fix, quiet for not set up) with only its model or version in mono beside the name; a neutral tag is a tint of the ink, so it stays visible on a row shaded under the pointer. A group's
+heading carries its note beside it on the same line.
+Assistants lists the coding agents on this computer, then the model services. **Add an assistant** opens a 720px dialog,
+closed from its corner, with the agents not yet added, each with Add, and the service tiles three to a row, as on a service's page (a maker the
+person already has says Added); adding an agent opens its page. A plugin, or a model service, is removed at the foot of its own page, a
+quiet red **Remove from the Studio** beside a note whose middle sentence, in bold, says the program on the computer (or
+the account) is kept. The Add dialog's service tiles are none chosen until the person picks one (a picked tile
+is cobalt); saving a key tests the connection at once and says how it went under the form, never in a toast. A coding
+agent's page opens with its mark, its name over what it is, and its state as a tag; not ready yet, it is three numbered
+steps (install or update, sign in, come back), each a title over a note with its action as a button, and the Studio
+checks again by itself when its window regains focus; once a check made from the page answers, the last step says what it found (not found yet, not signed in yet, still the old version). A field a save needs (a model service's or a voice's key until one is stored, an MCP server's name and address) is said empty under it in the Studio's language, its edge in `--bad`, the first one focused, never in the browser's bubble. A voice's and a saved model service's page are headed as an agent's: mark, name over what it is, state as a tag; Settings' microphone card is headed as its groups are, not as an eyebrow. Voice lists the services before the person's own voices, then **Add a voice service** when the catalogue offers one
+not added. Tools is the MCP servers' page; adding a server and pasting a configuration are pages of their own, each under its title (Add an MCP server, Paste a configuration, or the server's name) with the way back to Tools above it. An installed server that cannot connect says why as a red tag (Needs its key, Needs a sign-in); a server is removed at the foot of its page like a plugin, and leaving its form with edits asks first. A server saved before its tools were listed stays open and lists them, so what each tool may do is chosen in one go. Skills has Install a skill and Create a skill (primary) on its
+title's line, what a skill is under them, then the person's own as rows of their `/name` in cobalt mono, what each does and where it came from, then
+those built into the Studio, quiet In use. Updates keeps the installed version, the check or
 download result and the next action together in one quiet card, with automatic checks as a switch below it. A provider's form is saved explicitly; leaving it with edits holds the click and offers Save and continue,
 Discard changes or Keep editing. A change made in another window is announced, never applied over the person's input.
 Workspace shows the default folder (the operating system's Documents folder plus `OpenMotionStudio`); Change folder
@@ -459,7 +480,7 @@ window, a window hidden, minimised or closed; going to another application does 
   opened shows large; one the video does not use can be renamed there (its extension kept beside the field) or moved
   to the system's trash, and one it uses says why it cannot be. The list is read again when the window comes back
   into focus or the film is rebuilt; there is no refresh button.
-- **Voice Services** opens with **My voice**: a row a voice the person keeps, its source as a tag (Recording green,
+- **Voice** (Settings) opens with **My voice**: a row a voice the person keeps, its source as a tag (Recording green,
   Clone cobalt, AI voice grey), the voice in mono with its provider, a note field, Hear, Make default (or the Default
   mark) and Remove (a clone: Forget, which deletes it at its provider; one not yet heard says by when); then Clone a
   voice and Delete everything about my voice, the Samples (a row each: its date and length, Hear, Save a copy,
@@ -469,23 +490,25 @@ window, a window hidden, minimised or closed; going to another application does 
   what a clone costs; one not set up greyed), whose voice and the consent checkbox, the sample (the passage in a quote
   bar, the consent first in bold; Record with a level meter, or Choose a file), what leaves the computer (a name and
   Reduce noise, then Clone), and Hear it (Forget it, Hear it, Keep).
-- **Local Agents, Model Providers, Voice Services** (Settings): each a list, then a page for one. The list is one sheet
+- **Assistants and Voice** (Settings): each a list, then a page for one; Assistants' list is two groups under small
+  headings, coding agents then model services. The list is one sheet
   of rows, each with its mark, its name, what it runs on or why it cannot, a dot (green ready, `--bad` not signed in,
   too old or needing a model, hollow not installed or not set up) and a chevron; nothing in it is selected, a row only
-  shades under the pointer. A row opens that service's own page, with the way back to the list above its heading
-  (leaving with edits asks first, as everywhere in Settings); Model Providers' **Add a provider** opens a page that
-  starts from the service tiles. A deep link (the agent menu's Set up, Plugins' Set up or Settings) opens on that page; within Home its one way back is then
-  to where the person came from (from Plugins, to Plugins on that tab; in a project's Settings its link says Plugins), and the list's only once they move within Settings. On a model
+  shades under the pointer. A row opens that service's own page, with the way back to the list 16px above its heading,
+  apart enough that the heading reads as the page's own (leaving with edits asks first, as everywhere in Settings); choosing a service tile in **Add an assistant** opens a page that
+  starts from that service. A deep link (the agent menu's Set up, a setup step) opens on that page, with the way back to
+  the list. A page opens at its top; the way back (also Esc or Cmd/Ctrl+[, unless a dialog or menu is open) returns
+  the list scrolled where the person left it. On a model
   service's page the key field says it is sealed in the keychain and never shown again, and **Test connection** makes
   one call as the form stands (the typed key, else the stored one) and says whether the model answered and called a
   tool, and how fast. A coding agent's page (ADR 0008) says what it is and offers the one action that fixes its state
   (Install or Update, a link to the vendor's page; Sign in, through the agent itself) beside Check again. A voice
   provider's page (ADR 0012) gives its steps to a key and a link to the page, the
-  key and its settings (Azure's region, MiniMax's region as Mainland China or International buttons, its key page following it, and optional group id, a model), its voices to search once listed,
+  key (List voices waits for it, its field saying so) and its settings (Azure's region, MiniMax's region as Mainland China or International buttons, its key page following it, and optional group id, a model), its voices to search once listed,
   and Hear it, which speaks a sentence in the voice chosen. Save keeps that voice id with the provider and closes
   Settings; the Voice panel, which stays open under it, reads the providers again and shows the saved choice.
   When Voice is opened for a film with no voice selected but a provider set up, the panel offers **Voice settings**
-  to open that provider in Models and **Generate with agent** to apply the saved voice (or choose a suitable one when
+  to open that provider in Settings, under Voice, and **Generate with agent** to apply the saved voice (or choose a suitable one when
   none was selected) and synthesize the narration through the project's current agent. Generation requires a connected,
   idle agent and opens the assistant.
 

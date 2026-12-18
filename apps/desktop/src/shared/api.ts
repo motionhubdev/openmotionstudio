@@ -139,7 +139,7 @@ export interface SkillFields {
 /** How a skill came into the library: made in the Studio (or drafted by an agent and saved), or installed from a file or folder by its name. */
 export type SkillOrigin = { kind: 'made' } | { kind: 'installed'; from: string };
 
-/** A skill in the person's library, as Plugins and the composer's picker list it. */
+/** A skill in the person's library, as Settings' Skills and the composer's picker list it. */
 export interface SkillView {
   name: string;
   description: string;

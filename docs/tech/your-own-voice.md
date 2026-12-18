@@ -1,6 +1,6 @@
 # Your own voice (technical)
 
-> **Status:** Current · **Updated:** 2026-12-16
+> **Status:** Current · **Updated:** 2026-12-18
 
 How the Studio records, cleans, imports, clones and fills a narration in the person's own voice, keeps My voice, and
 labels AI speech in an export: what reaches the disk and where, the IPC surface, the audio pipeline, the plugins'
@@ -158,7 +158,7 @@ The methods that change My voice are settings channels, so every open window hea
   default with a notice; `MediaRecorder` with `audio/webm;codecs=opus` at 256 kbit/s; an `AnalyserNode` for the level
   meter and clipping (a sample at full scale). A take stops itself at 290 s (`LONGEST_TAKE`), under the 10 MB cap. The
   preview's audio is muted while a take runs. A device lost mid-take stops it and keeps what was captured, saying so.
-- **Room**: the Microphone card (in the Voice view for a recording film, and in Settings' Voice Services) chooses the
+- **Room**: the Microphone card (in the Voice view for a recording film, and in Settings' Voice) chooses the
   device and records five seconds of silence for `measureRoom`, which warns of a microphone that gave next to nothing,
   a noisy room (floor above −50 dBFS: turn on Reduce noise) and a loud sound while measuring.
 

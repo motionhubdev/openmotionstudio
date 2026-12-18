@@ -58,7 +58,7 @@ const api = {
   libraryAction: async (path: string, action: string) => { if (action === 'remove') library = library.filter(project => project.path !== path); },
   currentProject: async () => editor ? {name: 'English project name', path: '/test', film: true, display: '/test'} : null,
   providers: async () => providers, workspace: async () => ({path: '/English/workspace'}),
-  agents: async () => structuredClone(agents), voices: async () => [], voicePlugins: async () => [azure, elevenlabs, minimax, openai],
+  agents: async () => structuredClone(agents), voices: async () => [], voicePlugins: async () => [azure, elevenlabs, minimax, openai], myVoices: async () => [],
   // The plugins as the main process lists them (ADR 0029): the voices installed, an agent offered, the skill required.
   plugins: async () => [
     ...[azure, elevenlabs, minimax, openai].map((p) => ({ kind: 'voice', id: p.id, name: p.name, note: p.note, version: p.version, installed: true, required: false, setUp: false, translations: p.translations.zh })),
@@ -68,7 +68,7 @@ const api = {
   tasks: async () => [],
   playbooks: async () => [{place:'builtin', folder:'data', id:'data', name:'A story in numbers', name_zh:'用数字讲故事', summary:'Turn a change into a clear visual.', summary_zh:'把变化讲成清楚的画面。', version:1, needs:[], seconds:7, origin:{from:'builtin', id:'data', version:1}, updated:'', history:[], leave:[], missing:[], tooNew:false}],
   lastBuild: async () => null, projectUsage: async () => null,
-  conversation: async () => [], projectAssets: async () => [], projectMotions: async () => [], history: async () => [],
+  conversation: async () => ({ items: [], running: false, skills: [] }), projectAssets: async () => [], projectMotions: async () => [], history: async () => [],
 };
 window.studio = new Proxy(api, {get(target, key: string) {
   if (key in target) return (target as any)[key];
@@ -95,7 +95,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   // With no projects Home is its title and composer alone.
   assert(!document.querySelector('.home-recent, .home-playbooks'), 'Home shows more than the composer before any project');
   await nav('通用');
-  assert(text().includes('开机自动启动') && text().includes('简体中文'), 'General settings not localized');
+  assert(text().includes('分享匿名使用统计') && text().includes('简体中文'), 'General settings not localized');
   const automatic = document.querySelector<HTMLInputElement>('input[role="switch"][aria-label="自动检查更新"]');
   assert(automatic?.checked && document.querySelector('.update-panel')?.textContent?.includes('版本 0.1.0'), 'Update version or automatic-update switch missing');
   await action(() => automatic!.click());
@@ -109,48 +109,48 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   assert(openedDownloads === 1, 'Download action did not reach Studio');
   await action(() => button('稍后提醒').click());
   assert(!document.querySelector('.update-notice') && text().includes('下载更新'), 'Dismissal hid Settings download');
-  await nav('模型服务');
-  // Each section of services is a list; a row opens its own page, with the way back to the list at its top.
-  assert(text().includes('English provider name') && text().includes('添加模型服务') && !text().includes('测试连接'), 'Model Providers is not a list');
-  await action(() => document.querySelector<HTMLButtonElement>('.settings-services .provider-row')!.click());
-  assert(!!document.querySelector('.settings-crumb')?.textContent?.includes('模型服务') && text().includes('测试连接') && text().includes('English provider name') && text().includes('读取模型列表'), 'Provider labels or user name changed');
-  // A new service: the makers as tiles, a maker's region and billing, its plan's key hint, a model from its list.
-  await action(() => document.querySelector<HTMLButtonElement>('[data-action="back-to-list"]')!.click());
-  await action(() => document.querySelector<HTMLButtonElement>('.settings-services .add-service')!.click());
-  assert(text().includes('其他服务') && text().includes('按量付费或 Coding Plan'), 'Service tiles not localized');
-  assert(text().includes('区域') && text().includes('中国大陆') && text().includes('计费'), 'Region and billing not localized');
-  await action(() => document.querySelector<HTMLButtonElement>('.way-choice [data-value="plan"]')!.click());
-  assert(text().includes('请使用 Coding Plan 订阅生成的密钥') && text().includes('由订阅支付'), 'A plan says to use its own key');
-  assert(!text().includes('模型支持图像'), 'The images setting is still asked');
-  await nav('语音服务');
-  await action(() => document.querySelector<HTMLButtonElement>('.settings-services [data-voice="azure"]')!.click());
-  assert(text().includes('在 Azure 门户创建语音资源') && text().includes('获取音色列表'), 'Voice help not localized');
-  await nav('插件');
-  // It opens on the local agents, first as Settings lists them; then the model services the Studio has, then the voices.
-  assert(text().includes('本地 Agent') && text().includes('Kimi Code') && text().includes('安装') && !text().includes('模型预设'), 'Plugins page not localized');
-  await action(() => document.querySelector<HTMLButtonElement>('.plugin-tabs [data-kind="model"]')!.click());
-  assert(text().includes('Coding Plan') && !!document.querySelector('#plugin-panel-model [data-action="set-up"]')?.textContent?.includes('配置') && !text().includes('Kimi Code'), 'Model Providers tab not localized');
-  await action(() => document.querySelector<HTMLButtonElement>('.plugin-tabs [data-kind="voice"]')!.click());
-  assert(text().includes('卸载') && text().includes('自然的中文音色'), 'Plugins tab did not change');
-  await action(() => document.querySelector<HTMLButtonElement>('.plugin-tabs [data-kind="skill"]')!.click());
-  assert(text().includes('OpenMotionStudio 内置'), 'Skills tab not localized');
-  await nav('本地 Agent');
-  const logo = document.querySelector<HTMLImageElement>('.provider-row .provider-logo.marked img');
+  await nav('创作助手');
+  // The coding agents, then the model services: a row opens its own page, with the way back to the list at its top.
+  assert(text().includes('本机的编程 Agent') && text().includes('English provider name') && text().includes('添加创作助手') && !text().includes('测试连接'), 'Assistants is not a list');
+  const logo = document.querySelector<HTMLImageElement>('[data-agent] .avatar.marked img');
   assert(logo, "Missing the agent plugin's mark");
   await logo!.decode();
   assert(text().includes('未登录'), 'Agent states not localized');
-  await action(() => document.querySelector<HTMLButtonElement>('.settings-services .provider-row')!.click());
-  assert(text().includes('浏览器中完成登录'), 'Agent help not localized');
+  await action(() => document.querySelector<HTMLButtonElement>('.settings-services [data-provider]')!.click());
+  assert(!!document.querySelector('.settings-crumb')?.textContent?.includes('创作助手') && text().includes('测试连接') && text().includes('English provider name') && text().includes('读取模型列表'), 'Provider labels or user name changed');
+  // Add an assistant: the coding agents the Studio offers that are not added, then the makers as tiles, none chosen.
+  // Esc takes the way back to the list, as the crumb does.
+  await action(() => dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  assert(!document.querySelector('[data-action="back-to-list"]') && !!document.querySelector('[data-action="add-assistant"]'), 'Esc did not go back to the list');
+  await action(() => document.querySelector<HTMLButtonElement>('[data-action="add-assistant"]')!.click());
+  assert(text().includes('Kimi Code') && text().includes('月之暗面的编程智能体') && text().includes('其他服务') && text().includes('按量付费或 Coding Plan'), 'Add an assistant not localized');
+  assert(!document.querySelector('.preset.selected') && !document.querySelector('.way-choice'), 'A new service starts on a tile');
+  // A tile chosen: the dialog closes on the new service's page, its region and billing with it.
+  await action(() => document.querySelector<HTMLButtonElement>('.add-plugins .preset[data-maker]')!.click());
+  assert(!document.querySelector('.add-plugins') && text().includes('区域') && text().includes('中国大陆') && text().includes('计费'), 'Region and billing not localized');
+  await action(() => document.querySelector<HTMLButtonElement>('.way-choice [data-value="plan"]')!.click());
+  assert(text().includes('请使用 Coding Plan 订阅生成的密钥') && text().includes('由订阅支付'), 'A plan says to use its own key');
+  assert(!text().includes('模型支持图像'), 'The images setting is still asked');
+  await nav('配音');
+  await action(() => document.querySelector<HTMLButtonElement>('.settings-services [data-voice="azure"]')!.click());
+  assert(text().includes('在 Azure 门户创建语音资源') && text().includes('获取音色列表'), 'Voice help not localized');
+  // Its page ends with taking it out of the Studio, which says where it comes back from.
+  assert(text().includes('从 Studio 移除') && text().includes('添加配音服务'), 'A voice service cannot be removed');
+  await nav('技能');
+  assert(text().includes('我的技能') && text().includes('Studio 内置') && text().includes('使用中'), 'Skills page not localized');
+  await nav('创作助手');
+  await action(() => document.querySelector<HTMLButtonElement>('.settings-services [data-agent]')!.click());
+  assert(text().includes('浏览器会打开它的登录页面'), 'Agent help not localized');
   const originalHarness = agents.harnesses[0]!;
   agents.harnesses[0] = { ...originalHarness, state: 'unknown', hint: 'Status command timed out' };
-  await action(() => button('重新检查').click());
+  await action(() => button('立即检查').click());
   const warning = document.querySelector<HTMLElement>('.agent-pane .callout');
   assert(warning?.textContent?.includes('暂时无法读取 Codex 的状态'), 'Failed check must appear within agent settings');
   await action(() => warning!.querySelector('button')!.click());
   assert(!document.querySelector('.agent-pane .callout'), 'Status warning was not dismissed');
   agents.harnesses[0] = originalHarness;
   await action(() => button('重新检查').click());
-  assert(text().includes('浏览器中完成登录'), 'Retry must render the refreshed status');
+  assert(text().includes('浏览器会打开它的登录页面'), 'Retry must render the refreshed status');
   await nav('通用');
   assert(text().includes('已有项目仍保留在原位置'), 'Workspace help not localized');
   assert(!document.querySelector('.home-nav button[aria-label="诊断"]'), 'Diagnostics still has a sidebar entry');
@@ -187,7 +187,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   assert(text().includes('视频保存在哪里'), 'Workspace step missing');
   await action(() => button('继续').click());
   assert(text().includes('选择创作方式'), 'Assistant step missing');
-  await action(() => Array.from(document.querySelectorAll<HTMLButtonElement>('.setup-options button')).find(node => node.textContent?.includes('模型服务'))!.click());
+  await action(() => Array.from(document.querySelectorAll<HTMLButtonElement>('.setup-options button')).find(node => node.textContent?.includes('添加 API Key'))!.click());
   await action(() => button('返回原页面').click());
   assert(text().includes('选择创作方式'), 'Settings return lost onboarding step');
   await action(() => button('先体验制作手册').click());

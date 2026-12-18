@@ -976,7 +976,7 @@ export class ProviderStore {
     const plugin = requireVoice(voice?.kind ?? kind);
     const saved = (await this.settings()).voices?.[plugin.id];
     const sealed = (await this.keys())[`voice:${plugin.id}`];
-    if (!saved || !sealed) throw new Error(`${plugin.name} is not set up: add it in Models, under Voices.`);
+    if (!saved || !sealed) throw new Error(`${plugin.name} is not set up: add its key in Settings, under Voice.`);
     return { kind: plugin.id, ...(voice?.settings ?? storedVoice(plugin.id, saved).settings), key: safeStorage.decryptString(Buffer.from(sealed, 'base64')) };
   }
 
@@ -985,7 +985,7 @@ export class ProviderStore {
     const settings = await this.settings();
     const provider = settings.providers.find((p) => p.id === settings.active);
     if (!provider) throw new Error('No model is set up: add a provider in Settings.');
-    if (needsModel(provider)) throw new Error(`${provider.name} needs a model that reads images and calls tools: choose one in Models.`);
+    if (needsModel(provider)) throw new Error(`${provider.name} needs a model that reads images and calls tools: choose one in Settings, under Assistants.`);
     return this.opened(provider, undefined);
   }
 

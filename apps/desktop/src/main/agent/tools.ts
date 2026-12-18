@@ -1122,7 +1122,7 @@ async function listVoices(ctx: ToolContext, provider: unknown, language: unknown
   const [set, mine] = await Promise.all([ctx.voiceKinds(), provider === undefined ? ctx.myVoices() : Promise.resolve([])]);
   const kept = myVoiceLines(mine);
   if (!set.length) {
-    const none = `The person has set up no voice provider. Ask them to set one up in Models, under Voices (${voicePlugins().map((p) => p.name).join(', ')}), then list the voices again.`;
+    const none = `The person has set up no voice provider. Ask them to set one up in Settings, under Voice (${voicePlugins().map((p) => p.name).join(', ')}), then list the voices again.`;
     return kept.length ? text([...kept, '', none].join('\n')) : text(none, false);
   }
   if (provider !== undefined && !set.includes(provider as VoiceKind)) {

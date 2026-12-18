@@ -84,12 +84,12 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert(await js(home,'document.querySelector(".setup-actions").getBoundingClientRect().bottom <= innerHeight'), 'onboarding primary action is below fold');
   await button(home,'继续'); assert((await text(home)).includes('视频保存在哪里'));
   await button(home,'继续'); assert((await text(home)).includes('选择创作方式'));
-  await button(home,'模型服务','.setup-options ');
+  await button(home,'添加 API Key','.setup-options ');
   await click(home,'.presets [data-maker="ollama"]');
   await button(home,'返回原页面');
   assert((await text(home)).includes('选择创作方式') && !await js(home,'!!document.querySelector("dialog:modal")'),'browsing a service must not require saving');
   // A service from the catalogue (ADR 0031): a key, its default model, nothing else asked; saving calls nothing.
-  await button(home,'模型服务','.setup-options ');
+  await button(home,'添加 API Key','.setup-options ');
   await click(home,'.presets [data-maker="deepseek"]');
   await input(home,'.provider-form input[type="password"]','sk-qa-not-a-key');
   await button(home,'返回原页面');
@@ -170,16 +170,16 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert.match(await js(home,'window.studio.createProject("Another", "someone").then(()=>"made",e=>String(e))'),/Choose an agent/);
   pass('home prompt carries the assistant picked into the new project');
   await button(home,'通用','.home-nav ');
-  const settingsPages = ['通用','本地 Agent','模型服务','语音服务'];
+  const settingsPages = ['通用','创作助手','配音','工具','技能'];
   for(const [index,label] of settingsPages.entries()) {
     await button(home,label,'.home-nav ');
     assert(await js(home,'document.documentElement.scrollWidth <= innerWidth'),label+' overflow');
     await shot(home,'settings-'+index);
-    // The local agents are a list; one opened is its own page, which fits as well.
-    if(label==='本地 Agent') {
-      await until(()=>has(home,'.settings-services .provider-row'),'agents listed');
-      await click(home,'.settings-services .provider-row');
-      await until(async()=>(await text(home)).includes('重新检查'),'agent settings loaded');
+    // The assistants are a list; a coding agent opened is its own page, which fits as well.
+    if(label==='创作助手') {
+      await until(()=>has(home,'.settings-services [data-agent]'),'agents listed');
+      await click(home,'.settings-services [data-agent]');
+      await until(async()=>/重新检查|立即检查/.test(await text(home)),'agent settings loaded');
       assert(await js(home,'document.documentElement.scrollWidth <= innerWidth'),'agent page overflow');
       await shot(home,'settings-agent');
     }
@@ -188,9 +188,9 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert((await text(home)).includes('打开日志文件夹'));
   assert(await js(home,'document.documentElement.scrollWidth <= innerWidth'),'Help overflow');
   await shot(home,'help');
-  // Model Providers is a list: the service saved in onboarding opens on its own page.
-  await button(home,'模型服务','.home-nav ');
-  await click(home,'.settings-services .provider-row');
+  // Assistants is a list: the service saved in onboarding opens on its own page.
+  await button(home,'创作助手','.home-nav ');
+  await click(home,'.settings-services [data-provider]');
   await input(home,'.provider-form input[type="text"]','Unsaved name');
   await button(home,'通用','.home-nav ');
   assert((await text(home)).includes('有尚未保存的修改。'));
@@ -200,9 +200,9 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert.equal(await js(home,'document.querySelector(".provider-form input[type=text]").value'),'Unsaved name');
   await button(home,'通用','.home-nav ');
   await button(home,'放弃修改');
-  assert((await text(home)).includes('开机自动启动'));
-  await button(home,'模型服务','.home-nav ');
-  await click(home,'.settings-services .provider-row');
+  assert((await text(home)).includes('分享匿名使用统计'));
+  await button(home,'创作助手','.home-nav ');
+  await click(home,'.settings-services [data-provider]');
   assert.equal(await js(home,'document.querySelector(".provider-form input[type=text]").value'),'DeepSeek');
   pass('discard navigation restores saved form');
   // A save says so in a toast (toast.tsx): over the window's top centre, not in the page, and gone by itself.
@@ -215,54 +215,36 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await shot(home,'saved-toast');
   await until(async()=>!(await has(home,'.toast')),'the saved toast leaving by itself');
   pass('a save says so in a toast over the top centre, which leaves by itself');
-  // Settings → Plugins (ADR 0029): an agent installed, a voice uninstalled, by the install mechanism, in userData.
-  // Each service's mark where it is named (plugins/ICONS.md): the makers of a new provider, the voices.
-  await button(home,'模型服务','.home-nav ');
-  await click(home,'.settings-services .add-service');
-  await until(()=>has(home,'.presets .preset-mark.marked'),'preset marks');
-  await shot(home,'presets');
-  await button(home,'语音服务','.home-nav ');
+  // Add an assistant (ADR 0067): the coding agents not added yet, then the makers as tiles, each with its mark
+  // (plugins/ICONS.md). Model services are the Studio's own catalogue, not plugins: nothing of theirs is installed.
+  await button(home,'创作助手','.home-nav ');
+  await click(home,'[data-action="add-assistant"]');
+  await until(()=>has(home,'.add-plugins .presets .preset-mark.marked'),'preset marks');
+  await shot(home,'add-assistant');
+  // An agent added by the install mechanism (ADR 0029), into userData, opens on its own page, which can remove it.
+  await until(()=>has(home,'.add-plugins [data-plugin="agent/kimi"] [data-action="add"]'),'Kimi Code offered');
+  await click(home,'.add-plugins [data-plugin="agent/kimi"] [data-action="add"]');
+  await until(async()=>!(await has(home,'.add-plugins')) && await has(home,'[data-action="remove-plugin"]'),'Kimi Code added');
+  assert((await js(home,'window.studio.agents()')).harnesses.some(h=>h.kind==='kimi'),'an added agent is not offered');
+  // A voice service taken out of the Studio on its own page comes back only through Add a voice service.
+  await button(home,'配音','.home-nav ');
   await until(()=>has(home,'.provider-row .avatar.marked'),'voice marks');
   await shot(home,'voices');
-  await button(home,'插件','.home-nav ');
-  await until(()=>has(home,'.plugin-tabs [data-kind="agent"]'),'plugin tabs');
-  // Model services are the Studio's own catalogue, not plugins: their tab lists its makers, with nothing to install.
-  await click(home,'.plugin-tabs [data-kind="model"]');
-  await until(()=>has(home,'[data-plugin="model/kimi"]'),'the catalogue in Plugins');
-  assert(!(await has(home,'#plugin-panel-model [data-action="install"], #plugin-panel-model [data-action="uninstall"]')),'a model service offers to be installed');
-  await click(home,'.plugin-tabs [data-kind="agent"]');
-  await until(()=>has(home,'[data-plugin="agent/kimi"] [data-action="install"]'),'Kimi Code offered');
-  await click(home,'[data-plugin="agent/kimi"] [data-action="install"]');
-  await until(()=>has(home,'[data-plugin="agent/kimi"] [data-action="uninstall"]'),'Kimi Code installed');
-  // An agent installed says its state, as the Local Agents list does, beside the way to its page.
-  await until(()=>has(home,'[data-plugin="agent/kimi"] .plugin-state .state-dot'),'Kimi Code state');
-  assert(await has(home,'[data-plugin="agent/kimi"] [data-action="open"]'),'an installed agent has no way to its page');
-  assert((await js(home,'window.studio.agents()')).harnesses.some(h=>h.kind==='kimi'),'an installed agent is not offered');
-  await shot(home,'plugins');
-  await click(home,'.plugin-tabs [data-kind="voice"]');
-  // A voice installed says whether it is set up, beside the way to its page.
-  assert(await has(home,'[data-plugin="voice/azure"] .plugin-state .state-dot') && await has(home,'[data-plugin="voice/azure"] [data-action="open"]'),'an installed voice says nothing of its state');
-  await click(home,'[data-plugin="voice/azure"] [data-action="uninstall"]');
-  await until(()=>has(home,'[data-plugin="voice/azure"] [data-action="install"]'),'Azure uninstalled');
-  assert(!(await js(home,'window.studio.voicePlugins()')).some(p=>p.id==='azure'),'an uninstalled voice is still spoken through');
-  await click(home,'.plugin-tabs [data-kind="skill"]');
-  assert(await has(home,'[data-plugin="skill/film"]') && !(await has(home,'[data-plugin="skill/film"] button')),'the required skill offers an action');
-  // A maker with no service set up offers Set up, adding one on it; one with a service (DeepSeek, saved in
-  // onboarding) says so and opens that service's own page.
-  await click(home,'.plugin-tabs [data-kind="model"]');
-  assert(await has(home,'[data-plugin="model/deepseek"] [data-action="open"]') && !(await has(home,'[data-plugin="model/deepseek"] [data-action="set-up"]')),'a maker set up still offers Set up');
-  await click(home,'[data-plugin="model/kimi"] [data-action="set-up"]');
-  await until(()=>has(home,'.presets [data-maker="kimi"][aria-pressed="true"]'),'Set up goes to adding Kimi');
-  await button(home,'插件','.home-nav ');
-  await click(home,'.plugin-tabs [data-kind="model"]');
-  await click(home,'[data-plugin="model/deepseek"] [data-action="open"]');
-  await until(async()=>(await js(home,'document.querySelector(".provider-form h2")?.textContent'))==='DeepSeek','Settings goes to the page of DeepSeek');
-  // Its way back is to Plugins, on the tab it came from.
-  await click(home,'.settings-header button');
-  await until(async()=>(await js(home,'document.querySelector(".plugin-tabs [aria-selected=true]")?.dataset.kind'))==='model','back to the Model Providers tab of Plugins');
+  await click(home,'.settings-services [data-voice="azure"]');
+  await until(()=>has(home,'[data-action="remove-plugin"]'),'Azure page');
+  await click(home,'[data-action="remove-plugin"]');
+  await until(async()=>!(await has(home,'[data-voice="azure"]')) && await has(home,'[data-action="add-voice"]'),'Azure removed');
+  assert(!(await js(home,'window.studio.voicePlugins()')).some(p=>p.id==='azure'),'a removed voice is still spoken through');
+  await click(home,'[data-action="add-voice"]');
+  await until(()=>has(home,'.add-plugins [data-plugin="voice/azure"] [data-action="add"]'),'a removed voice offered again');
+  await click(home,'dialog:modal [data-action="close-dialog"]');
+  // Skills lists the Studio's own, which is part of it and offers nothing to do.
+  await button(home,'技能','.home-nav ');
+  await until(()=>has(home,'[data-plugin="skill/film"]'),'the built-in skill');
+  assert(!(await has(home,'[data-plugin="skill/film"] button')),'the required skill offers an action');
   await fs.access(path.join(temp,'user-data','plugins','agent','kimi','oms.json'));
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(temp,'user-data','plugins','removed.json'),'utf8')),['voice/azure']);
-  pass('Settings installs an agent and uninstalls a voice into userData');
+  pass('Settings adds an agent and removes a voice into userData');
   pass('all settings pages at minimum window size');
   win.setSize(1440,900); await button(home,'首页','.home-nav ');
   assert(await js(home,'!!document.querySelector(".home-projects.recent .home-project") && !document.querySelector(".home-projects.list")'),'library layout leaked into home');

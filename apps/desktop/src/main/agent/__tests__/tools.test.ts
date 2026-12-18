@@ -324,14 +324,14 @@ describe('voices', () => {
     ctx.voiceKinds = vi.fn().mockResolvedValue([]);
     const none = await runTool('list_voices', {}, ctx);
     expect(none.ok).toBe(true);
-    expect(none.text).toMatch(/recording:me[\s\S]*Models, under Voices/);
+    expect(none.text).toMatch(/recording:me[\s\S]*Settings, under Voice/);
   });
 
   it('asks for a provider to be set up before any voice is listed', async () => {
     ctx.voiceKinds = vi.fn().mockResolvedValue([]);
     const outcome = await runTool('list_voices', {}, ctx);
     expect(outcome.ok).toBe(false);
-    expect(outcome.text).toContain('Models, under Voices');
+    expect(outcome.text).toContain('Settings, under Voice');
     expect(ctx.voiceChoices).not.toHaveBeenCalled();
   });
 
@@ -351,8 +351,8 @@ describe('voices', () => {
     // A film the person narrates is filled by their clone where no take says the line, never over a recording.
     ctx.voiceFilm = vi.fn().mockResolvedValueOnce({ spoken: 1, kept: 1, characters: 9, seconds: 1, misread: [], recorded: 3 });
     expect((await runTool('voice_lines', {}, ctx)).text).toBe("Filled 2 lines with the person's clone (1 spoken now); 3 lines keep their recording. A take the person records later replaces a fill. The film is built again: check it.");
-    ctx.voiceFilm = vi.fn().mockRejectedValue(new Error('Azure is not set up: add it in Models, under Voices.'));
-    expect(await runTool('voice_lines', {}, ctx)).toMatchObject({ ok: false, text: 'Azure is not set up: add it in Models, under Voices.' });
+    ctx.voiceFilm = vi.fn().mockRejectedValue(new Error('Azure is not set up: add its key in Settings, under Voice.'));
+    expect(await runTool('voice_lines', {}, ctx)).toMatchObject({ ok: false, text: 'Azure is not set up: add its key in Settings, under Voice.' });
   });
 });
 
