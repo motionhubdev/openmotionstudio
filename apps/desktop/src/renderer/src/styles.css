@@ -387,55 +387,15 @@ button.status:hover {
   margin-top: 8px;
 }
 
-/* Settings → Plugins: a list a kind, each plugin a row with its name, note and version, and its action. */
-/* The kinds as tabs on a rule: the one open underlined in ink, each with how many of its kind are installed in a pill. */
-.plugins-pane .plugin-tabs {
-  display: flex;
-  gap: 20px;
-  margin: 18px 0 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.plugins-pane .plugin-tabs [role='tab'] {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  margin-bottom: -1px;
-  padding: 0 2px;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: none;
-  font-weight: 500;
-}
-
-.plugins-pane .plugin-tabs [role='tab'][aria-selected='true'] {
-  border-bottom-color: var(--text);
-  background: none;
-  font-weight: 600;
-}
-
-.plugins-pane .plugin-tabs .count {
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--s2);
-  font-size: 11px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-}
-
-.plugins-pane .plugin-tabs [aria-selected='true'] .count {
-  color: var(--text);
-}
-
-.plugins-pane .plugin-kind ul {
+/* A plugin as a row: its mark, its name over its note, and its state or action (Add dialogs, Skills). */
+.plugin-offers,
+.built-in-skills ul {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.plugins-pane .plugin-row {
+.studio-settings .plugin-row {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -443,7 +403,7 @@ button.status:hover {
   border-bottom: 1px solid var(--line);
 }
 
-.plugins-pane .plugin-row .avatar,
+.studio-settings .plugin-row .avatar,
 .mcp-pane .avatar {
   flex: none;
   display: grid;
@@ -456,15 +416,15 @@ button.status:hover {
   font-weight: 600;
 }
 
-.plugins-pane .plugin-row .who {
+.studio-settings .plugin-row .who {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-width: 0;
 }
 
-/* A plugin's note is prose; only its version is set in mono. */
-.plugins-pane .plugin-row .who .detail {
+/* A plugin's note is prose; only a version is set in mono. */
+.studio-settings .plugin-row .who .detail {
   font-size: 12px;
   color: var(--muted);
   overflow: hidden;
@@ -472,23 +432,98 @@ button.status:hover {
   white-space: nowrap;
 }
 
-/* The person's own skills under the Studio's (skill-panel.tsx): a head with its actions, then rows as a plugin's. */
-.plugins-pane .my-skills {
+.studio-settings .plugin-row .who .error {
+  font-size: 11px;
+}
+
+/* Skills: the person's own (skill-panel.tsx), a head with its actions, then the Studio's own under them. */
+.skills-pane .my-skills,
+.skills-pane .built-in-skills {
   margin-top: 20px;
 }
 
-.plugins-pane .my-skills-head {
+.skills-pane .my-skills-head {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.plugins-pane .my-skills-head .spacer {
+.skills-pane .my-skills-head .spacer {
   flex: 1;
 }
 
-.plugins-pane .plugin-row .who .error {
-  font-size: 11px;
+.built-in-skills .note {
+  margin: 2px 0 4px;
+}
+
+/* Assistants: the coding agents, then the model services, each group under a head that says how it is paid for. */
+.assistant-group {
+  margin-top: 20px;
+}
+
+.assistant-group h3 {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.assistant-group h3 .note {
+  margin-left: 6px;
+  font-weight: 400;
+}
+
+/* Add an assistant, Add a voice service: what the Studio offers that is not in the list yet. */
+.studio-settings .modal-shell > .dialog:has(.add-plugins) {
+  width: min(640px, calc(100vw - 48px));
+}
+
+.add-plugins {
+  display: grid;
+  gap: 16px;
+}
+
+.add-plugins h2 {
+  margin: 0;
+}
+
+.add-plugins h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.add-plugins .note {
+  margin: 2px 0 6px;
+}
+
+/* The section's heading names the tiles: their own legend is kept for a screen reader alone. */
+.add-plugins .presets legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* At the foot of a plugin's page: taking it out of the Studio, said to leave the program and the account alone. */
+.remove-from-studio {
+  max-width: 720px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.remove-from-studio .note {
+  flex: 1;
+  margin: 0;
+}
+
+.remove-from-studio .quiet.danger {
+  color: var(--bad);
 }
 
 /* A skill's SKILL.md shown whole before it is installed, and its instructions while it is edited. */
@@ -7962,10 +7997,6 @@ kbd {
   margin-top: 12px;
 }
 
-/* No service yet: the tiles stand where the list would, under the page's note. */
-.settings-services > .presets {
-  margin-top: 16px;
-}
 
 /* A service's own page: the way back to its section's list above its heading. */
 .settings-crumb {

@@ -7,8 +7,8 @@ import { UpdateSettings } from './updates';
 import { flushSync } from 'react-dom';
 import { Dialog } from './dialog';
 import { Select } from './select';
-import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Cpu, ExternalLink, Folder, KeyRound, Loader, LogIn, Mic, Plug, Plus, Puzzle, RefreshCw, SlidersHorizontal, TerminalSquare, Volume2 } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, BookOpen, Check, ChevronRight, ClipboardPaste, ExternalLink, Folder, KeyRound, Loader, LogIn, Mic, Plus, RefreshCw, SlidersHorizontal, Sparkles, Volume2, Wrench } from 'lucide-react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import type {
   Maker,
   Marked,
@@ -43,7 +43,7 @@ import { ServiceMark } from './provider-logo';
 import { Toast } from './toast';
 import { MySkills, useSkillLibrary } from './skill-panel';
 import { pluginText, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
-import { BY_ADDRESS, ServiceFields, ServiceTiles, WayChoice, fromView, fromWay, makerName, makerNote, wayOf } from './model-service';
+import { BY_ADDRESS, ServiceFields, ServiceTiles, WayChoice, fromView, fromWay, wayOf } from './model-service';
 
 
 const SAMPLE = { zh: '热量从高处流向低处，除非你推它一把。', en: 'Heat moves downhill, unless you push it.' };
@@ -904,14 +904,14 @@ function McpPane() {
       {(form || paste) && (
         <nav className="settings-crumb" aria-label={tr('Back')}>
           <button type="button" className="quiet" data-action="back-to-list" onClick={() => { setForm(null); setPaste(null); }}>
-            <ArrowLeft size={14} /> {tr('MCP Servers')}
+            <ArrowLeft size={14} /> {tr('Tools')}
           </button>
         </nav>
       )}
       {!form && !paste && (
         <>
           <div className="panel-head local-agent-heading">
-            <h2 className="page-title"><Translated text="MCP Servers" /></h2>
+            <h2 className="page-title"><Translated text="Tools" /></h2>
             <span className="mcp-head-actions">
               <button type="button" className="button" onClick={() => { setError(null); setPaste({ text: '' }); }}>
                 <ClipboardPaste size={14} /> <Translated text="Paste a configuration" />
@@ -1389,237 +1389,89 @@ function GeneralPane() {
   );
 }
 
-/** The Plugins page's tabs, in the order Settings lists them: each kind of plugin, and the model services the Studio has. */
-type PluginTab = PluginListing['kind'] | 'model';
-const PLUGIN_KINDS: [PluginTab, string][] = [
-  ['agent', 'Local Agents'],
-  ['model', 'Model Providers'],
-  ['voice', 'Voice Services'],
-  ['skill', 'Skills'],
-];
-
-/**
- * The plugins the Studio offers (ADR 0029): installed ones and the rest, each installed or uninstalled by the mechanism a
- * downloaded plugin will use. A voice the person set up is uninstalled with its settings and key once they confirm; a
- * required plugin is part of the Studio. `onChanged` hears that the Studio's plugins changed, for what Settings shows.
- */
-function PluginsPane({ tab, onTab, catalogue, services, harnesses, voices, onSetUp, onChanged }: {
-  /** The tab open, kept by Settings so it is the one shown again on coming back. */
-  tab: PluginTab;
-  onTab(tab: PluginTab): void;
-  catalogue: Maker[];
-  /** The model services set up, to tell which makers have one. */
-  services: ProviderView[];
-  /** The coding agents as Settings found them, for each installed one's state. */
-  harnesses: HarnessView[];
-  /** The voice providers set up, for each installed voice's state. */
-  voices: VoiceView[];
-  /**
-   * Opens a service's own page: a coding agent's, a voice provider's, a model service set up (its provider's id), or
-   * adding one on a maker.
-   */
-  onSetUp(target: { agent: OutsideKind } | { voice: VoiceKind } | { provider: string } | { maker: string }): void;
-  onChanged(): void;
-}) {
+/** Skills (ADR 0065): the person's own, then the Studio's, which every agent is given without being named. */
+function SkillsPane({ plugins }: { plugins: PluginListing[] | null }) {
   const { t: tr, chinese } = usePreferences();
-  /** A maker's services set up, by the ways in they were made from. */
-  const setUpOn = (maker: Maker) => services.filter((p) => maker.offerings.some((o) => o.id === p.offering));
-  const [plugins, setPlugins] = useState<PluginListing[] | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<PluginListing | null>(null);
-  /** The person's own skills (ADR 0065), listed under the Studio's on the Skills tab and counted with them. */
   const library = useSkillLibrary();
-  const mine = (library.skills ?? []).filter((skill) => !skill.broken).length;
-  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  /** The arrow keys move between the tabs, Home and End to the first and last, as a tab list's do. */
-  function key(event: KeyboardEvent<HTMLButtonElement>, at: number) {
-    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: PLUGIN_KINDS.length - 1 }[event.key];
-    if (to === undefined) return;
-    event.preventDefault();
-    const next = (to + PLUGIN_KINDS.length) % PLUGIN_KINDS.length;
-    onTab(PLUGIN_KINDS[next]![0]);
-    tabs.current[next]?.focus();
-  }
-  useEffect(() => {
-    let live = true;
-    const read = () => window.studio.plugins().then((found) => live && setPlugins(found), (e) => live && setError(reason(e)));
-    void read();
-    const stop = window.studio.onSettingsChanged(() => void read());
-    return () => {
-      live = false;
-      stop();
-    };
-  }, []);
-  async function act(plugin: PluginListing, install: boolean) {
-    setConfirm(null);
-    setBusy(`${plugin.kind}/${plugin.id}`);
-    setError(null);
-    try {
-      setPlugins(await (install ? window.studio.installPlugin(plugin.kind, plugin.id) : window.studio.uninstallPlugin(plugin.kind, plugin.id)));
-      onChanged();
-    } catch (e) {
-      setError(reason(e));
-    } finally {
-      setBusy(null);
-    }
-  }
-  const text = (plugin: PluginListing, words: string) => (chinese && plugin.translations[words]) || words;
+  const builtIn = (plugins ?? []).filter((p) => p.kind === 'skill' && p.installed);
   return (
-    <div className="provider-form agent-pane plugins-pane">
+    <div className="provider-form agent-pane skills-pane">
       <div className="panel-head">
-        <h2 className="page-title"><Translated text="Plugins" /></h2>
+        <h2 className="page-title"><Translated text="Skills" /></h2>
       </div>
-      <p className="note"><Translated text="Install what the Studio offers, or uninstall what you do not use. A plugin's code runs apart from your projects and reaches only its own service." /></p>
-      {plugins && error && <Toast tone="error" onClose={() => setError(null)}><SystemMessage text={error} error /></Toast>}
-      {!plugins ? (
-        error ? <p className="error" role="alert"><SystemMessage text={error} error /></p> : <p className="note"><Loader size={12} className="spin" /> <Translated text="Loading plugins…" /></p>
-      ) : (
-        <>
-          <div className="tabs plugin-tabs" role="tablist" aria-label={tr('Plugins')}>
-            {PLUGIN_KINDS.map(([kind, label], at) => (
-              <button
-                key={kind}
-                ref={(node) => {
-                  tabs.current[at] = node;
-                }}
-                type="button"
-                role="tab"
-                id={`plugin-tab-${kind}`}
-                data-kind={kind}
-                aria-selected={tab === kind}
-                aria-controls={`plugin-panel-${kind}`}
-                tabIndex={tab === kind ? 0 : -1}
-                onClick={() => onTab(kind)}
-                onKeyDown={(event) => key(event, at)}
-              >
-                {tr(label)}
-                <span className="count">
-                  {kind === 'model'
-                    ? `${catalogue.filter((m) => setUpOn(m).length > 0).length}/${catalogue.length}`
-                    : `${plugins.filter((p) => p.kind === kind && p.installed).length + (kind === 'skill' ? mine : 0)}/${plugins.filter((p) => p.kind === kind).length + (kind === 'skill' ? mine : 0)}`}
+      <p className="note"><Translated text="A skill is what you learnt making a film, kept for the next. Make it where you learnt it: in the film, ask the agent to keep it." /></p>
+      <MySkills skills={library.skills} error={library.error} />
+      {builtIn.length > 0 && (
+        <section className="built-in-skills" aria-labelledby="built-in-skills-head">
+          <h3 id="built-in-skills-head" className="label">{tr('Built into the Studio')}</h3>
+          <p className="note">{tr('Given to every agent as it starts, without being named.')}</p>
+          <ul>
+            {builtIn.map((plugin) => (
+              <li key={plugin.id} className="plugin-row" data-plugin={`skill/${plugin.id}`}>
+                <ServiceMark mark={plugin.mark} name={plugin.name} className="avatar" />
+                <span className="who">
+                  <strong>{plugin.name}</strong>
+                  {plugin.note && <span className="detail">{(chinese && plugin.translations[plugin.note]) || plugin.note}</span>}
                 </span>
-              </button>
+                <StatusTag tone="good">{tr('In use')}</StatusTag>
+              </li>
             ))}
-          </div>
-          {tab === 'model' && (
-            // The model services come with the Studio, from its catalogue (ADR 0031): nothing to install. A maker with a
-            // service set up says so, with that service's state, and opens its page; one without opens adding one on it.
-            <section className="plugin-kind" role="tabpanel" id="plugin-panel-model" aria-labelledby="plugin-tab-model">
-              <ul>
-                {catalogue.map((maker) => {
-                  const set = setUpOn(maker);
-                  const first = set[0];
-                  return (
-                    <li key={maker.id} className="plugin-row" data-plugin={`model/${maker.id}`}>
-                      <ServiceMark mark={maker.mark} name={maker.name} className="avatar" />
-                      <span className="who">
-                        <strong>{makerName(maker, chinese)}</strong>
-                        <span className="detail">{first ? set.map((p) => p.name).join(' · ') : makerNote(maker, tr)}</span>
-                      </span>
-                      {first ? (
-                        <>
-                          <StatusTag tone={first.ready ? 'good' : 'bad'}>{first.ready || first.needsModel ? tr('Configured') : tr('No key')}</StatusTag>
-                          <button type="button" className="quiet" data-action="open" onClick={() => onSetUp({ provider: first.id })}>
-                            {tr('Settings')}
-                          </button>
-                        </>
-                      ) : (
-                        <button type="button" className="button" data-action="set-up" onClick={() => onSetUp({ maker: maker.id })}>
-                          {tr('Set up')}
-                        </button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-          {PLUGIN_KINDS.filter(([kind]) => kind === tab && kind !== 'model').map(([kind]) => {
-          const ofKind = plugins.filter((p) => p.kind === kind);
-          return (
-            <section key={kind} className="plugin-kind" role="tabpanel" id={`plugin-panel-${kind}`} aria-labelledby={`plugin-tab-${kind}`}>
-              <ul>
-                {ofKind.map((plugin) => {
-                  const name = `${plugin.kind}/${plugin.id}`;
-                  // An agent installed: its state as the Local Agents list says it, and the way to its page.
-                  const harness = plugin.kind === 'agent' && plugin.installed ? harnesses.find((h) => h.kind === plugin.id) : undefined;
-                  // A voice installed: set up (its settings saved) or not, as the Voice Services list says, and the way to its page.
-                  const voice = plugin.kind === 'voice' && plugin.installed ? { set: voices.some((v) => v.kind === plugin.id) } : undefined;
-                  return (
-                    <li key={name} className="plugin-row" data-plugin={name}>
-                      <ServiceMark mark={plugin.mark} name={plugin.name} className="avatar" />
-                      <span className="who">
-                        <strong>{plugin.name}</strong>
-                        <span className="detail">{plugin.note && `${text(plugin, plugin.note)} · `}<span className="mono">{plugin.version}</span></span>
-                      </span>
-                      {harness && (
-                        <>
-                          <StatusTag tone={TONES[harness.state]}>{tr(STATES[harness.state])}</StatusTag>
-                          <button type="button" className="quiet" data-action="open" onClick={() => onSetUp({ agent: harness.kind })}>
-                            {tr('Settings')}
-                          </button>
-                        </>
-                      )}
-                      {voice && (
-                        <>
-                          <StatusTag tone={voice.set ? 'good' : 'quiet'}>{voice.set ? tr('Configured') : tr('Not set up')}</StatusTag>
-                          <button type="button" className="quiet" data-action="open" onClick={() => onSetUp({ voice: plugin.id })}>
-                            {tr('Settings')}
-                          </button>
-                        </>
-                      )}
-                      {plugin.kind === 'skill' && plugin.installed && (
-                        // A skill installed is given to every agent at the start of its session (filmSkill): it has
-                        // nothing to set up, only that it is in use.
-                        <StatusTag tone="good">{tr('In use')}</StatusTag>
-                      )}
-                      {plugin.required ? (
-                        <span className="hint">{tr('Part of the Studio')}</span>
-                      ) : (
-                        <button
-                          type="button"
-                          className={plugin.installed ? 'quiet' : 'button'}
-                          disabled={busy !== null}
-                          data-action={plugin.installed ? 'uninstall' : 'install'}
-                          onClick={() => (plugin.installed && plugin.setUp ? setConfirm(plugin) : void act(plugin, !plugin.installed))}
-                        >
-                          {busy === name && <Loader size={14} className="spin" />}
-                          {plugin.installed ? tr('Uninstall') : tr('Install')}
-                        </button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-              {kind === 'skill' && <MySkills skills={library.skills} error={library.error} />}
-            </section>
-          );
-          })}
-        </>
-      )}
-      {confirm && (
-        <Dialog label={tr('Uninstall {0}?', { 0: confirm.name })} onClose={() => setConfirm(null)}>
-          <h2>{tr('Uninstall {0}?', { 0: confirm.name })}</h2>
-          <p>{tr('Its settings and its key are removed with it. A film that speaks in one of its voices keeps the speech it has, and cannot be voiced again until you choose another voice or install {0} again.', { 0: confirm.name })}</p>
-          <div className="actions">
-            <button type="button" className="quiet" onClick={() => setConfirm(null)}>{tr('Cancel')}</button>
-            <button type="button" className="button primary" data-action="confirm-uninstall" onClick={() => void act(confirm, false)}>{tr('Uninstall')}</button>
-          </div>
-        </Dialog>
+          </ul>
+        </section>
       )}
     </div>
   );
 }
 
-/** Settings' sections, in the order a sidebar lists them. */
+/**
+ * The Studio's plugins of one kind not yet added (ADR 0029), each with Add: the same install a plugin downloaded will
+ * use. Settings offers them where the kind is listed, in its Add dialog (ADR 0067).
+ */
+function PluginOffers({ plugins, busy, onAdd }: { plugins: PluginListing[]; busy: string | null; onAdd(plugin: PluginListing): void }) {
+  const { t: tr, chinese } = usePreferences();
+  return (
+    <ul className="plugin-offers">
+      {plugins.map((plugin) => (
+        <li key={plugin.id} className="plugin-row" data-plugin={`${plugin.kind}/${plugin.id}`}>
+          <ServiceMark mark={plugin.mark} name={plugin.name} className="avatar" />
+          <span className="who">
+            <strong>{plugin.name}</strong>
+            {plugin.note && <span className="detail">{(chinese && plugin.translations[plugin.note]) || plugin.note}</span>}
+          </span>
+          <button type="button" className="button" data-action="add" disabled={busy !== null} onClick={() => onAdd(plugin)}>
+            {busy === `${plugin.kind}/${plugin.id}` && <Loader size={14} className="spin" />}
+            {tr('Add')}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * At the foot of a coding agent's or a voice service's page: taking its plugin out of the Studio. The program or the
+ * account it stands for is the person's and stays as it is; the plugin can be added again.
+ */
+function RemoveFromStudio({ text, busy, onRemove }: { text: string; busy: boolean; onRemove(): void }) {
+  const { t: tr } = usePreferences();
+  return (
+    <div className="remove-from-studio">
+      <p className="note">{tr(text)}</p>
+      <button type="button" className="quiet danger" data-action="remove-plugin" disabled={busy} onClick={onRemove}>
+        {busy && <Loader size={14} className="spin" />}
+        {tr('Remove from the Studio')}
+      </button>
+    </div>
+  );
+}
+
+/** Settings' sections, in the order a sidebar lists them: by what the person comes to do (ADR 0067). */
 export const SETTINGS_SECTIONS = [
+  ['assistants', 'Assistants', Sparkles],
+  ['voices', 'Voice', Mic],
+  ['tools', 'Tools', Wrench],
+  ['skills', 'Skills', BookOpen],
   ['general', 'General', SlidersHorizontal],
-  ['agents', 'Local Agents', TerminalSquare],
-  ['models', 'Model Providers', Cpu],
-  ['voices', 'Voice Services', Mic],
-  ['mcp', 'MCP Servers', Plug],
-  ['plugins', 'Plugins', Puzzle],
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number][0];
 
@@ -1627,18 +1479,17 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number][0];
  * What Settings opens on: a section, or one coding agent, voice or model service (a provider's id) in it, or a new
  * model service on one maker of the catalogue (its id).
  */
-export type SettingsTarget = { models?: boolean; workspace?: boolean; agent?: OutsideKind; voice?: VoiceKind; provider?: string; maker?: string; plugins?: PluginTab };
+export type SettingsTarget = { models?: boolean; workspace?: boolean; agent?: OutsideKind; voice?: VoiceKind; provider?: string; maker?: string };
 
 /** The section a target opens on. */
 export const sectionOf = (target: SettingsTarget): SettingsSection =>
-  target.agent ? 'agents' : target.voice ? 'voices' : target.models || target.provider || target.maker ? 'models' : target.plugins ? 'plugins' : 'general';
+  target.agent || target.models || target.provider || target.maker ? 'assistants' : target.voice ? 'voices' : 'general';
 
 export function Settings({
   providers,
   target,
   embedded,
   back = false,
-  onTarget,
   onChange,
   onClose,
 }: {
@@ -1652,11 +1503,6 @@ export function Settings({
   embedded?: SettingsSection;
   /** Within Home, opened from something the person was doing (a setup step, Ctrl/⌘ ,), so it offers the way back. */
   back?: boolean;
-  /**
-   * Within Home, opens Settings on another target, Home's sidebar following it, and where its way back leads (the
-   * Plugins tab it was opened from); without, Settings goes there itself.
-   */
-  onTarget?(target: SettingsTarget, returnTo: SettingsTarget): void;
   onChange(p: Providers): void;
   onClose(): void;
 }) {
@@ -1732,9 +1578,17 @@ export function Settings({
    * Within Home, opened on one service's page from something the person was doing: the one way back from it is to
    * where they came from (the header's arrow), not to its list. Once they move within Settings, its list is.
    */
-  const [cameFrom, setCameFrom] = useState<false | 'elsewhere' | 'plugins'>(() => (embedded && back && opened ? 'elsewhere' : false));
-  /** The Plugins tab open, kept here so coming back to Plugins shows it again. */
-  const [pluginTab, setPluginTab] = useState<PluginTab>(target.plugins ?? 'agent');
+  const [cameFrom, setCameFrom] = useState<false | 'elsewhere'>(() => (embedded && back && opened ? 'elsewhere' : false));
+  /**
+   * The Studio's plugins (ADR 0029): an Add dialog offers those of its kind not added yet, a page removes its own, and
+   * Skills lists the Studio's own.
+   */
+  const [plugins, setPlugins] = useState<PluginListing[] | null>(null);
+  const [adding, setAdding] = useState<'assistant' | 'voice' | null>(null);
+  const [pluginBusy, setPluginBusy] = useState<string | null>(null);
+  const [pluginError, setPluginError] = useState<string | null>(null);
+  /** A voice service set up, about to be removed with its settings and key: asked first. */
+  const [removing, setRemoving] = useState<PluginListing | null>(null);
   const openedOn = useRef({ section, opened });
   useEffect(() => {
     if (section !== openedOn.current.section || opened !== openedOn.current.opened) setCameFrom(false);
@@ -1759,12 +1613,37 @@ export function Settings({
       },
       (e) => live && setVoiceError(reason(e)),
     );
+    window.studio.plugins().then(
+      (found) => live && setPlugins(found),
+      (e) => live && setPluginError(reason(e)),
+    );
     return () => {
       live = false;
     };
   }, [reload]);
+  // Added or removed in another window, or here: what each list offers is read again.
+  useEffect(() => window.studio.onSettingsChanged(() => void window.studio.plugins().then(setPlugins, () => {})), []);
+  /** Adds a plugin, or takes one out, then reads again what depends on it: the agents, voices and model services. */
+  async function changePlugin(plugin: PluginListing, add: boolean): Promise<boolean> {
+    setRemoving(null);
+    setPluginBusy(`${plugin.kind}/${plugin.id}`);
+    setPluginError(null);
+    try {
+      setPlugins(await (add ? window.studio.installPlugin(plugin.kind, plugin.id) : window.studio.uninstallPlugin(plugin.kind, plugin.id)));
+      setReload((n) => n + 1);
+      void window.studio.providers().then(onChange, () => {});
+      return true;
+    } catch (e) {
+      setPluginError(reason(e));
+      return false;
+    } finally {
+      setPluginBusy(null);
+    }
+  }
+  const listing = (kind: PluginListing['kind'], id: string | null) => plugins?.find((p) => p.kind === kind && p.id === id);
+  const offered = (kind: PluginListing['kind']) => (plugins ?? []).filter((p) => p.kind === kind && !p.installed);
   const shownVoice = voicePlugins.find((p) => p.id === voiceShown);
-  const harness = agents?.harnesses.find((h) => h.kind === shown) ?? (section === 'agents' ? agents?.harnesses[0] : undefined);
+  const harness = agents?.harnesses.find((h) => h.kind === shown);
   const first = providers.providers.find((p) => p.id === provider) ?? providers.providers.find((p) => p.id === providers.active) ?? providers.providers[0];
   /** A new provider's form: on the maker named, else the catalogue's first, on its first way in. */
   const newForm = (id?: string): ProviderInput => {
@@ -1845,8 +1724,8 @@ export function Settings({
   function open(id: SettingsSection) {
     setSection(id);
     setOpened(false);
-    setShown(id === 'agents' ? (agents?.harnesses[0]?.kind ?? null) : null);
-    setVoiceShown(id === 'voices' ? (voicePlugins[0]?.id ?? null) : null);
+    setShown(null);
+    setVoiceShown(null);
   }
 
   // Home's sidebar chooses the section of Settings within it: a click on it, even on the section shown, opens that
@@ -1890,7 +1769,7 @@ export function Settings({
       className={`studio-settings${embedded ? ' embedded' : ''}`}
       ref={page}
       onInputCapture={() => {
-        if (section === 'general' || section === 'mcp') return;
+        if (section === 'general' || section === 'tools' || section === 'skills') return;
         continuation.current = null;
         setDirty(true);
         setNotice(null);
@@ -1984,83 +1863,18 @@ export function Settings({
             <UpdateSettings />
             <WorkspacePane key={reload} />
           </>
-        ) : section === 'mcp' ? (
+        ) : section === 'tools' ? (
           <McpPane />
-        ) : section === 'plugins' ? (
-          // A preset or a voice installed or uninstalled: the providers' presets and the voices are read again.
-          <PluginsPane
-            tab={pluginTab}
-            onTab={setPluginTab}
-            catalogue={providers.catalogue}
-            services={providers.providers}
-            harnesses={agents?.harnesses ?? []}
-            voices={voices ?? []}
-            // A row's Set up or Settings: that coding agent's page, a model service's, or adding one on a maker.
-            onSetUp={(to) => {
-              // Its way back is to this tab: Home keeps it; here, the page's link says Plugins.
-              if (onTarget) return onTarget(to, { plugins: pluginTab });
-              openedOn.current = { section: 'agent' in to ? 'agents' : 'voice' in to ? 'voices' : 'models', opened: true };
-              setCameFrom('plugins');
-              if ('agent' in to) {
-                open('agents');
-                setShown(to.agent);
-                setOpened(true);
-                return;
-              }
-              if ('voice' in to) {
-                open('voices');
-                setVoiceShown(to.voice);
-                setOpened(true);
-                return;
-              }
-              const stored = 'provider' in to ? providers.providers.find((p) => p.id === to.provider) : undefined;
-              open('models');
-              select(stored ? fromView(stored) : newForm('maker' in to ? to.maker : undefined));
-              setOpened(true);
-            }}
-            onChanged={() => { setReload((n) => n + 1); void window.studio.providers().then(onChange, () => {}); }} />
+        ) : section === 'skills' ? (
+          <SkillsPane plugins={plugins} />
         ) : <>
         {!opened ? (
         <div className="settings-services">
-          {section === 'models' && <>
-          <h2 className="page-title"><Translated text="Model Providers" /></h2>
-          <p className="note"><Translated text={providers.providers.length ? "The agent runs on the one marked. Keys stay in this computer's keychain." : "Choose a service, then paste its key. Keys stay in this computer's keychain."} /></p>
-          {/* None yet: the services themselves, so the first is one click away. */}
-          {!providers.providers.length ? (
-            <ServiceTiles
-              catalogue={providers.catalogue}
-              chosen=""
-              onChoose={(maker) => { select(maker?.offerings[0] ? fromWay(maker, maker.offerings[0], chinese) : BY_ADDRESS); setOpened(true); }}
-            />
-          ) : <>
-          <ul>
-            {providers.providers.map((p) => (
-              <li key={p.id}>
-                <button type="button" className="provider-row" data-provider={p.id} onClick={() => { select(fromView(p)); setOpened(true); }}>
-                  <ServiceMark mark={p.mark} name={p.name} className="avatar" />
-                  <span className="who">
-                    <strong>{p.name}</strong>
-                    <span className="mono">{p.model}</span>
-                  </span>
-                  {p.id === providers.active && <span className="badge"><Translated text="Active" /></span>}
-                  {p.needsModel ? (
-                    <StatusTag tone="bad">{tr('Needs a model that reads images')}</StatusTag>
-                  ) : (
-                    <StatusTag tone={p.ready ? 'good' : 'bad'}>{tr(p.ready ? 'Ready' : 'No key')}</StatusTag>
-                  )}
-                  <ChevronRight size={16} className="row-next" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-          <button type="button" className="button add-service" onClick={() => { select(newForm()); setUnchosen(true); setOpened(true); }}>
-            <Plus size={14} /> <Translated text="Add a provider" />
-          </button>
-          </>}
-          </>}
-          {section === 'agents' && <>
-          <h2 className="page-title"><Translated text="Local Agents" /></h2>
-          <p className="note"><Translated text="An agent you already use, on its own sign-in and plan." /></p>
+          {section === 'assistants' && <>
+          <h2 className="page-title"><Translated text="Assistants" /></h2>
+          <p className="note"><Translated text="A film is made by one assistant: a coding agent on this computer, or the built-in agent on a model service's API key. A project can switch at any time." /></p>
+          <section className="assistant-group" aria-labelledby="coding-agents-head">
+          <h3 id="coding-agents-head"><Translated text="Coding agents on this computer" /> <span className="note"><Translated text="On your own sign-in and plan." /></span></h3>
           {!agents ? (agentError ? (
             <div className="agent-discovery" role="alert">
               <SystemMessage text={agentError} error />
@@ -2100,9 +1914,84 @@ export function Settings({
               ))}
             </ul>
           )}
+          </section>
+          <section className="assistant-group" aria-labelledby="model-services-head">
+          <h3 id="model-services-head"><Translated text="Model services" /> <span className="note"><Translated text="An API key runs the built-in agent, paid by use." /></span></h3>
+          {providers.providers.length ? (
+            <ul>
+              {providers.providers.map((p) => (
+                <li key={p.id}>
+                  <button type="button" className="provider-row" data-provider={p.id} onClick={() => { select(fromView(p)); setOpened(true); }}>
+                    <ServiceMark mark={p.mark} name={p.name} className="avatar" />
+                    <span className="who">
+                      <strong>{p.name}</strong>
+                      <span className="mono">{p.model}</span>
+                    </span>
+                    {p.id === providers.active && <span className="badge"><Translated text="Active" /></span>}
+                    {p.needsModel ? (
+                      <StatusTag tone="bad">{tr('Needs a model that reads images')}</StatusTag>
+                    ) : (
+                      <StatusTag tone={p.ready ? 'good' : 'bad'}>{tr(p.ready ? 'Ready' : 'No key')}</StatusTag>
+                    )}
+                    <ChevronRight size={16} className="row-next" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="note"><Translated text="No model service yet." /></p>
+          )}
+          </section>
+          <button type="button" className="button add-service" data-action="add-assistant" onClick={() => setAdding('assistant')}>
+            <Plus size={14} /> <Translated text="Add an assistant" />
+          </button>
+          {adding === 'assistant' && (
+            <Dialog label={tr('Add an assistant')} onClose={() => setAdding(null)}>
+              <div className="add-plugins">
+                <h2><Translated text="Add an assistant" /></h2>
+                <p className="note"><Translated text="Those already added are in the list, where you manage them." /></p>
+                {pluginError && <p className="error" role="alert"><SystemMessage text={pluginError} error /></p>}
+                {offered('agent').length > 0 && (
+                  <section aria-labelledby="add-agents-head">
+                    <h3 id="add-agents-head"><Translated text="Coding agents on this computer" /></h3>
+                    <p className="note"><Translated text="Once added, the Studio looks for it where its installer puts it; if it is not there, its page says how to install it." /></p>
+                    <PluginOffers
+                      plugins={offered('agent')}
+                      busy={pluginBusy}
+                      onAdd={(plugin) =>
+                        void changePlugin(plugin, true).then((added) => {
+                          if (!added) return;
+                          setAdding(null);
+                          setVoiceShown(null);
+                          setShown(plugin.id as OutsideKind);
+                          setOpened(true);
+                        })
+                      }
+                    />
+                  </section>
+                )}
+                <section aria-labelledby="add-services-head">
+                  <h3 id="add-services-head"><Translated text="Model services" /></h3>
+                  <p className="note"><Translated text="Choose a service, then paste its key. Keys stay in this computer's keychain." /></p>
+                  <ServiceTiles
+                    catalogue={providers.catalogue}
+                    chosen=""
+                    onChoose={(maker) => {
+                      setAdding(null);
+                      select(maker?.offerings[0] ? fromWay(maker, maker.offerings[0], chinese) : BY_ADDRESS);
+                      setOpened(true);
+                    }}
+                  />
+                </section>
+              </div>
+              <div className="dialog-actions">
+                <button type="button" className="quiet" onClick={() => setAdding(null)}>{tr('Close')}</button>
+              </div>
+            </Dialog>
+          )}
           </>}
           {section === 'voices' && <>
-          <h2 className="page-title"><Translated text="Voice Services" /></h2>
+          <h2 className="page-title"><Translated text="Voice" /></h2>
           <p className="note"><Translated text="Speaks a film’s lines, with each word’s time for its captions." /></p>
           {/* The providers first: a voice of the person's own is cloned on one of them. */}
           <ul>
@@ -2134,6 +2023,36 @@ export function Settings({
               );
             })}
           </ul>
+          {offered('voice').length > 0 && (
+            <button type="button" className="button add-service" data-action="add-voice" onClick={() => setAdding('voice')}>
+              <Plus size={14} /> <Translated text="Add a voice service" />
+            </button>
+          )}
+          {adding === 'voice' && (
+            <Dialog label={tr('Add a voice service')} onClose={() => setAdding(null)}>
+              <div className="add-plugins">
+                <h2><Translated text="Add a voice service" /></h2>
+                <p className="note"><Translated text="Those already added are in the list, where you manage them." /></p>
+                {pluginError && <p className="error" role="alert"><SystemMessage text={pluginError} error /></p>}
+                <PluginOffers
+                  plugins={offered('voice')}
+                  busy={pluginBusy}
+                  onAdd={(plugin) =>
+                    void changePlugin(plugin, true).then((added) => {
+                      if (!added) return;
+                      setAdding(null);
+                      setShown(null);
+                      setVoiceShown(plugin.id as VoiceKind);
+                      setOpened(true);
+                    })
+                  }
+                />
+              </div>
+              <div className="dialog-actions">
+                <button type="button" className="quiet" onClick={() => setAdding(null)}>{tr('Close')}</button>
+              </div>
+            </Dialog>
+          )}
           <MyVoiceList mine={mine} voices={voices ?? []} names={Object.fromEntries(voicePlugins.map((p) => [p.id, p.name]))} onMine={setMine} />
           <MyVoiceClones plugins={voicePlugins} voices={voices ?? []} mine={mine ?? []} onMine={setMine} />
           <MicrophoneCard microphone={preferences.microphone} busy={false} onChange={(microphone) => void savePreferences({ microphone })} onError={setVoiceError} />
@@ -2141,21 +2060,41 @@ export function Settings({
         </div>
         ) : (<>
         <nav className="settings-crumb" aria-label={tr("Back")}>
-          {cameFrom === 'plugins' ? (
-            <button type="button" className="quiet" data-action="back-to-plugins" onClick={() => open('plugins')}>
-              <ArrowLeft size={14} /> {tr('Plugins')}
+          {!cameFrom && (
+            <button type="button" className="quiet" data-action="back-to-list" onClick={() => setOpened(false)}>
+              <ArrowLeft size={14} /> {tr(SETTINGS_SECTIONS.find(([id]) => id === section)?.[1] ?? 'Settings')}
             </button>
-          ) : (
-            !cameFrom && (
-              <button type="button" className="quiet" data-action="back-to-list" onClick={() => setOpened(false)}>
-                <ArrowLeft size={14} /> {tr(SETTINGS_SECTIONS.find(([id]) => id === section)?.[1] ?? 'Settings')}
-              </button>
-            )
           )}
         </nav>
         {voiceShown ? (
           voices && shownVoice ? (
+            <>
             <VoicePane key={`${voiceShown}-${reload}`} plugin={shownVoice} view={voices.find((v) => v.kind === voiceShown)} onVoices={next => { setVoices(next); markSaved(); }} mine={mine ?? []} onMine={setMine} onClose={onClose} />
+            {listing('voice', voiceShown) && !listing('voice', voiceShown)!.required && (
+              <RemoveFromStudio
+                text="It is no longer offered for a film's voice. Add it again with Add a voice service."
+                busy={pluginBusy !== null}
+                onRemove={() => {
+                  const plugin = listing('voice', voiceShown)!;
+                  if (plugin.setUp) return setRemoving(plugin);
+                  void changePlugin(plugin, false).then((done) => done && (setVoiceShown(null), setOpened(false)));
+                }}
+              />
+            )}
+            {removing && (
+              <Dialog label={tr('Remove {0}?', { 0: removing.name })} onClose={() => setRemoving(null)}>
+                <h2>{tr('Remove {0}?', { 0: removing.name })}</h2>
+                <p>{tr('Its settings and its key are removed with it. A film that speaks in one of its voices keeps the speech it has, and cannot be voiced again until you choose another voice or add {0} again.', { 0: removing.name })}</p>
+                <div className="dialog-actions">
+                  <button type="button" className="quiet" onClick={() => setRemoving(null)}>{tr('Cancel')}</button>
+                  <button type="button" className="button primary" data-action="confirm-remove" onClick={() => void changePlugin(removing, false).then((done) => done && (setVoiceShown(null), setOpened(false)))}>
+                    {tr('Remove')}
+                  </button>
+                </div>
+              </Dialog>
+            )}
+            {pluginError && <Toast tone="error" onClose={() => setPluginError(null)}><SystemMessage text={pluginError} error /></Toast>}
+            </>
           ) : (
             <div className="provider-form agent-pane">
               <div className="panel-head">
@@ -2169,10 +2108,20 @@ export function Settings({
               )}
             </div>
           )
-        ) : section === 'agents' && !harness ? (
-          <p className="note"><Loader size={12} className="spin" /> {tr('Loading local agent status…')}</p>
+        ) : shown && !harness ? (
+          agents ? <p className="note">{tr("No coding agents available.")}</p> : <p className="note"><Loader size={12} className="spin" /> {tr('Loading local agent status…')}</p>
         ) : harness ? (
+          <>
           <AgentPane key={`${harness.kind}-${reload}`} harness={harness} settings={agents!.settings} onAgents={next => { setAgents(next); }} onSaved={markSaved} onClose={onClose} />
+          {listing('agent', harness.kind) && !listing('agent', harness.kind)!.required && (
+            <RemoveFromStudio
+              text="It is no longer listed here or in the agent menu. The program on your computer is not uninstalled: add it again with Add an assistant."
+              busy={pluginBusy !== null}
+              onRemove={() => void changePlugin(listing('agent', harness.kind)!, false).then((done) => done && (setShown(null), setOpened(false)))}
+            />
+          )}
+          {pluginError && <Toast tone="error" onClose={() => setPluginError(null)}><SystemMessage text={pluginError} error /></Toast>}
+          </>
         ) : (
         <form className="provider-form" onSubmit={save}>
           <div className="panel-head">

@@ -14,10 +14,10 @@ import { Select } from './select';
 /** A form for a service added by its address. */
 export const BY_ADDRESS: ProviderInput = { name: '', protocol: 'openai', baseUrl: 'https://', model: '', key: '' };
 
-export const makerName = (maker: Maker, chinese: boolean): string => (chinese ? maker.zh : maker.name);
+const makerName = (maker: Maker, chinese: boolean): string => (chinese ? maker.zh : maker.name);
 
 /** How a maker is paid for, or that it runs on this computer: its tile's and its plugin row's second line. */
-export const makerNote = (maker: Maker, tr: (text: string, values?: Record<string, string>) => string): string =>
+const makerNote = (maker: Maker, tr: (text: string, values?: Record<string, string>) => string): string =>
   maker.local ? tr('On this computer') : maker.plan ? tr('Pay as you go or {0}', { 0: maker.plan }) : tr('Pay as you go');
 
 /** A new provider's name: its maker's, with its plan and its region where the maker has more than one. */

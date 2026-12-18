@@ -1,6 +1,6 @@
 # MCP servers
 
-> **Status:** Current · **Updated:** 2026-12-15
+> **Status:** Current · **Updated:** 2026-12-18
 
 How the person's MCP servers reach every agent: the built-in one and the coding agents the Studio drives. Covers the
 Studio as the one MCP client and a gateway, the recommended catalogue, custom servers, keys, permissions, and the
@@ -38,7 +38,7 @@ Slices 1 to 5, in `main/mcp.ts`, `main/mcp-stdio.ts`, `main/mcp-oauth.ts`, `agen
 [ADR 0033](../adr/0033-a-local-mcp-server-runs-through-a-runtime-the-person-installed.md),
 [ADR 0034](../adr/0034-a-remote-mcp-server-is-signed-in-to-in-the-persons-browser.md)):
 
-- **Custom remote servers** in Settings, MCP Servers: a name, an https URL (http only to this machine), up to eight
+- **Custom remote servers** in Settings, Tools: a name, an https URL (http only to this machine), up to eight
   headers whose values are sealed in `keys.json` as `mcp:<id>:<header>`, a switch, Test (connect and list the tools),
   Set up and Remove (Uninstall for a recommended one), and a red dot beside a name whose key is missing. A saved value is never sent back; an empty field keeps it, and a new address needs every value
   typed again so a key never follows a URL it was not given for. The id is the name as a slug (`exa`, `exa-2`).
@@ -322,7 +322,7 @@ only.
 | Data shown in a film | PostHog, Supabase, Stripe | http | key or sign-in | later, or custom |
 
 - **Speech stays a voice service.** MiniMax and ElevenLabs already speak a film's lines as voice plugins (ADR 0012),
-  with their keys in Voice Services. ElevenLabs' MCP server is not in the catalogue. MiniMax's is, for pictures and
+  with their keys in Settings' Voice. ElevenLabs' MCP server is not in the catalogue. MiniMax's is, for pictures and
   video only. Its manifest's `tools` turns off speech, voice cloning and voice design, music, and `play_audio` (which
   plays on the computer's speakers). Its key is the voice's when one is saved (`credential.shares: "voice:minimax"`),
   so a person who set up the voice pastes nothing again. Its region is the voice's region.
@@ -341,7 +341,7 @@ only.
 
 ## Settings
 
-A new section, **MCP Servers**, beside Local Agents, Model Providers and Voice Services. One page, installed servers
+A section, **Tools** (named MCP Servers until [ADR 0067](../adr/0067-settings-is-organised-by-what-the-person-comes-to-do.md)), beside Assistants, Voice and Skills. One page, installed servers
 above the catalogue, agreed with the developer on 2026-12-03 as a design canvas.
 
 - **Installed** lists each server in a row: its mark, name, where it came from (recommended or custom, remote or local),

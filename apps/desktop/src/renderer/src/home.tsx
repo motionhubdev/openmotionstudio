@@ -215,7 +215,7 @@ function Onboarding({ workspace, agents, available, disabled, work, onSettings, 
             </p>
             <div className="setup-options">
               <button className="button" onClick={() => onSettings({ models: true })}>
-                {t('Model Providers')}
+                {t('Add an API key')}
                 <ArrowRight size={15} />
               </button>
               {agents?.harnesses.map((harness) => (
@@ -742,7 +742,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   const [page, setPage] = useState<Page>('home');
   /** The section of Settings shown as Home's page, and what asked for it (a pane to open on), or null. */
   /** Settings among Home's pages: its section, what it opened on, and, opened from a page of its own, the way back to it. */
-  type Setting = { section: SettingsSection; target: SettingsTarget; n: number; back: boolean; from?: Omit<Setting, 'n' | 'from'> };
+  type Setting = { section: SettingsSection; target: SettingsTarget; n: number; back: boolean };
   const [setting, setSetting] = useState<Setting | null>(null);
   /** Opens Settings from something the person was doing, with the way back to it. */
   function onSettings(target: SettingsTarget = {}) {
@@ -1343,23 +1343,8 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
                 embedded={setting.section}
                 back={setting.back}
                 target={setting.target}
-                // A link from Settings' own pages (Plugins' Set up or Settings): its way back is to that page and tab.
-                onTarget={(target, returnTo) =>
-                  setSetting((was) => ({
-                    section: sectionOf(target),
-                    target,
-                    n: (was?.n ?? 0) + 1,
-                    back: true,
-                    from: was ? { section: sectionOf(returnTo), target: returnTo, back: was.back } : undefined,
-                  }))
-                }
                 onChange={onProviders}
                 onClose={() => {
-                  if (setting.from) {
-                    const from = setting.from;
-                    setSetting((was) => ({ ...from, n: (was?.n ?? 0) + 1 }));
-                    return;
-                  }
                   setSetting(null);
                   onSettingsLeft();
                 }}

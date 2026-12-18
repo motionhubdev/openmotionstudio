@@ -303,17 +303,22 @@ the film's own picture, and with reduced motion nothing animates or plays by its
 ## Settings
 
 Settings (`settings.tsx`) is a page over Home or the editor, which stays mounted under it (what it played stopped): a back
-arrow and **Settings**, then a rail of sections (General, Model Providers, Coding Agents, Voice Services, Workspace,
-Diagnostics) beside the open one. General's choices (theme, language, launch at login) save as they are made and reach
+arrow and **Settings**, then a rail of five sections (Assistants, Voice, Tools, Skills, General: [ADR
+0067](adr/0067-settings-is-organised-by-what-the-person-comes-to-do.md)) beside the open one; on Home they stay
+expanded at the foot of its sidebar. General's choices (theme, language, launch at login) save as they are made and reach
 every window, with no toast for a success (only a failure is shown), and launch at login is listed only where the
 build supports it; a choice that applies at once is a switch, ink when on, its off track dark enough to read as a
 control. Every page opens with one title (`.page-title`, 28px embedded in Home, 22px in the editor's Settings, whose
 rail is 176px wide and gives each section its icon). A service, agent or plugin in a list shows its state as a tag
 (green Ready, red for something to fix, quiet for not set up) with only its model or version in mono beside the name.
-With no model service yet, Model Providers is the service tiles, none chosen until the person picks one (a picked tile
+Assistants lists the coding agents on this computer, then the model services. **Add an assistant** opens a dialog
+with the agents not yet added, each with Add, and the service tiles; adding an agent opens its page. A plugin is
+removed at the foot of its own page, a quiet red **Remove from the Studio** with a note that the program on the
+computer is not uninstalled. With no model service yet, the Add dialog's service tiles are none chosen until the person picks one (a picked tile
 is cobalt); saving a key tests the connection at once and says how it went under the form, never in a toast. A coding
 agent not ready yet is three numbered steps (install or update, sign in, come back) and the Studio checks again by
-itself when its window regains focus. Voice Services lists the services before the person's own voices. Updates keeps the installed version, the check or
+itself when its window regains focus. Voice lists the services before the person's own voices, then **Add a voice service** when the catalogue offers one
+not added. Tools is the MCP servers' page. Skills lists the person's own, then those built into the Studio. Updates keeps the installed version, the check or
 download result and the next action together in one quiet card, with automatic checks as a switch below it. A provider's form is saved explicitly; leaving it with edits holds the click and offers Save and continue,
 Discard changes or Keep editing. A change made in another window is announced, never applied over the person's input.
 Workspace shows the default folder (the operating system's Documents folder plus `OpenMotionStudio`); Change folder
@@ -470,7 +475,7 @@ window, a window hidden, minimised or closed; going to another application does 
   opened shows large; one the video does not use can be renamed there (its extension kept beside the field) or moved
   to the system's trash, and one it uses says why it cannot be. The list is read again when the window comes back
   into focus or the film is rebuilt; there is no refresh button.
-- **Voice Services** opens with **My voice**: a row a voice the person keeps, its source as a tag (Recording green,
+- **Voice** (Settings) opens with **My voice**: a row a voice the person keeps, its source as a tag (Recording green,
   Clone cobalt, AI voice grey), the voice in mono with its provider, a note field, Hear, Make default (or the Default
   mark) and Remove (a clone: Forget, which deletes it at its provider; one not yet heard says by when); then Clone a
   voice and Delete everything about my voice, the Samples (a row each: its date and length, Hear, Save a copy,
@@ -480,13 +485,14 @@ window, a window hidden, minimised or closed; going to another application does 
   what a clone costs; one not set up greyed), whose voice and the consent checkbox, the sample (the passage in a quote
   bar, the consent first in bold; Record with a level meter, or Choose a file), what leaves the computer (a name and
   Reduce noise, then Clone), and Hear it (Forget it, Hear it, Keep).
-- **Local Agents, Model Providers, Voice Services** (Settings): each a list, then a page for one. The list is one sheet
+- **Assistants and Voice** (Settings): each a list, then a page for one; Assistants' list is two groups under small
+  headings, coding agents then model services. The list is one sheet
   of rows, each with its mark, its name, what it runs on or why it cannot, a dot (green ready, `--bad` not signed in,
   too old or needing a model, hollow not installed or not set up) and a chevron; nothing in it is selected, a row only
   shades under the pointer. A row opens that service's own page, with the way back to the list above its heading
-  (leaving with edits asks first, as everywhere in Settings); Model Providers' **Add a provider** opens a page that
-  starts from the service tiles. A deep link (the agent menu's Set up, Plugins' Set up or Settings) opens on that page; within Home its one way back is then
-  to where the person came from (from Plugins, to Plugins on that tab; in a project's Settings its link says Plugins), and the list's only once they move within Settings. On a model
+  (leaving with edits asks first, as everywhere in Settings); choosing a service tile in **Add an assistant** opens a page that
+  starts from that service. A deep link (the agent menu's Set up, a setup step) opens on that page, with the way back to
+  the list. On a model
   service's page the key field says it is sealed in the keychain and never shown again, and **Test connection** makes
   one call as the form stands (the typed key, else the stored one) and says whether the model answered and called a
   tool, and how fast. A coding agent's page (ADR 0008) says what it is and offers the one action that fixes its state

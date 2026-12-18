@@ -1,6 +1,6 @@
 # Your own voice
 
-> **Status:** Current · **Updated:** 2026-12-15
+> **Status:** Current · **Updated:** 2026-12-18
 
 What the Studio offers a person who wants an explainer narrated in their own voice: recorded line by line, cleaned,
 cloned once at their own provider to fill what they did not record, beside the AI voices they like; for whom, and why.
@@ -16,7 +16,7 @@ A person narrating an explainer can, without leaving the Studio:
 - **clone** their voice once at MiniMax or ElevenLabs, from a sample they read in the Studio, and use the clone like
   any voice, or to **fill** the lines they have not recorded, or whose words changed since;
 - keep **My voice**: the voices they use, their recording, their clones and the AI voices they starred, at the top of
-  Settings' Voice Services and first in the voice picker and the agent's list;
+  Settings' Voice and first in the voice picker and the agent's list;
 - export with **AI speech labelled** in the file's metadata.
 
 For a film in the person's own voice, the Voice view is a list of each line's state (take, filled, to record, words
@@ -55,9 +55,9 @@ where it is not.
 
 ## What it is made of
 
-### My voice (Settings → Voice Services)
+### My voice (Settings → Voice)
 
-Voice Services (语音服务) keeps its name and opens with **My voice** above the providers.
+Voice (配音) opens with **My voice** above the providers.
 
 - **The list**: each voice the person keeps, its source as a tag (Recording, Clone, AI voice), its provider, a note,
   Hear, Make default (the voice a film with none is offered first) and Remove, or Forget for a clone its provider still

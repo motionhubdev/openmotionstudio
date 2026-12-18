@@ -3,6 +3,19 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-18 — Settings is five sections by what you come to do
+
+- **What:** Settings is Assistants, Voice, Tools, Skills and General, kept open at the foot of Home's sidebar.
+  Assistants lists the coding agents on this computer and the model services together, and **Add an assistant** adds
+  either. Voice Services is now Voice, with **Add a voice service**; MCP Servers is now Tools; Skills is a page of its
+  own. The Plugins page is gone: a plugin is added from its list and removed at the foot of its page with **Remove from
+  the Studio**, which leaves the program on your computer installed.
+- **Why:** An agent or a voice had two entries, its list and a Plugins tab, and "Uninstall" read as removing the
+  program from the computer.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [ADR 0067](docs/adr/0067-settings-is-organised-by-what-the-person-comes-to-do.md)
+
 ## 2026-12-18 — Home and Settings say what to do next and how it went
 
 - **What:** Home's prompt is narrower and grows with your words; with no assistant set up, a strip inside it offers the

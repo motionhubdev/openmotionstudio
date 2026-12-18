@@ -1,6 +1,6 @@
 # Plugins
 
-> **Status:** Current · **Updated:** 2026-12-17
+> **Status:** Current · **Updated:** 2026-12-18
 
 How the Studio's voices, coding agents and skill run as its own plugins, and why its model protocols do not
 ([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)): the design, each kind, what the
@@ -364,7 +364,7 @@ as Brave's and MiniMax's:
   "tools": { "play_audio": "off" }             // a tool's default where its annotations are not enough
 ```
 
-Every one is optional. Installing one from Settings, MCP Servers, puts it among the person's servers; uninstalling it
+Every one is optional. Installing one from Settings, Tools, puts it among the person's servers; uninstalling it
 removes its settings and its key with it. The catalogue lists only servers their vendors make, run remotely with a key
 in a header or locally from a pinned package, or remotely with a sign-in in the browser: `"oauth": true` in place of
 a `credential` ([ADR 0034](../adr/0034-a-remote-mcp-server-is-signed-in-to-in-the-persons-browser.md)), as Replicate,
@@ -389,16 +389,14 @@ are what v0.1 had built in, and Claude Code and Codex. A plugin's **digest** is 
   know is refused, and logged.
 - **What runs is what was checked**: the registry holds each plugin's files in memory and both hosts serve them from
   there (`pluginBytes`), never from disk after the check.
-- **Settings → Plugins** lists the catalogue in a tab a kind, in the order Settings lists them (local agents, model
-  providers, voices, skills, each with how many of its plugins are installed), each plugin installed or not, with
-  Install or Uninstall; a required one says it is part of the Studio. Model providers are not plugins (ADR 0031): their
-  tab lists the makers of the Studio's catalogue of model services, with nothing to install, its count how many have a service
-  set up. A maker with none offers Set up, which opens Model Providers adding a service on it (`maker` in
-  `SettingsTarget`); one with a service says so (or that it has no key yet) with its state's dot, and its Settings opens
-  that service's page (`provider`). Within Home, either goes through Home's own `onSettings`. Uninstalling a voice the person set up asks first, then removes its
-  settings and key with it (`workspace.ts`). An agent installed says its state as the Local Agents list does (a dot and a word), and a voice installed whether it
-  is set up, each beside Settings, which opens its page (`agent` or `voice` in `SettingsTarget`); the skill, given to every agent,
-  says it is in use; an agent one installed or uninstalled changes Settings' local agents at once.
+- **Where a person reaches them** ([ADR 0067](../adr/0067-settings-is-organised-by-what-the-person-comes-to-do.md)):
+  there is no Plugins page. Settings' **Add an assistant** (Assistants) and **Add a voice service** (Voice) offer the
+  agent and voice plugins not yet installed, each with Add; adding an agent opens its page. A plugin installed and not
+  required is removed at the foot of its own page with **Remove from the Studio**, which says the program on the
+  computer is not uninstalled; removing a voice the person set up asks first, then removes its settings and key with it
+  (`workspace.ts`). The skill plugins, given to every agent, are listed on Skills as built into the Studio and in use.
+  Model providers are not plugins (ADR 0031): the Add dialog offers the catalogue's service tiles beside the agents.
+  An agent installed or removed changes Settings' coding agents and the agent menu at once.
   The IPC methods are `plugins()`, `installPlugin()` and `uninstallPlugin()`; the last two broadcast a settings
   change to every window.
 
@@ -431,7 +429,7 @@ system message is, through `translations.ts`.
   (`providers.test.ts`).
 - **Each voice**: its recorded answers (moved from `voice.test.ts` and `recording.test.ts`), with no key in anything
   it sends.
-- **Translations**: `test-i18n.mjs` draws Settings in Chinese from the manifests' own, the Plugins page with them.
+- **Translations**: `test-i18n.mjs` draws Settings in Chinese from the manifests' own, the Add dialogs with them.
 - **Installs** (`installs.test.ts`): a first start installs the default and required plugins and offers the rest; a
   person's install and uninstall are kept across starts; the skill cannot be uninstalled, nor a plugin outside the
   catalogue named; a copy whose files were changed is put back from the catalogue; what is served is what was

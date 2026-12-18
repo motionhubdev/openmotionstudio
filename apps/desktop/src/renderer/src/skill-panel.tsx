@@ -1,4 +1,4 @@
-// The person's own skills (ADR 0065) on Plugins → Skills: each skill installed or edited there, uninstalled to the
+// The person's own skills (ADR 0065) on Settings → Skills: each skill installed or edited there, uninstalled to the
 // trash. Create a skill says how one is made, by asking a film's agent to keep what was learnt (draft_skill); writing
 // one by hand is its quiet way out. A skill is installed from what `npx skills add` is given, another agent's skills, a
 // folder or a file, and shown whole before anything is written. The panel that edits one is also the one an agent's

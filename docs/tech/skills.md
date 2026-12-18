@@ -1,14 +1,14 @@
 # Skills
 
-> **Status:** Current · **Updated:** 2026-12-17
+> **Status:** Current · **Updated:** 2026-12-18
 
 How a person's own skills are built ([ADR 0065](../adr/0065-a-skill-is-used-only-when-the-person-names-it.md)): what
 reaches the disk and where, the main process's module, the IPC surface, the words every agent reads, the composer and
-the Plugins page, and what the tests pin.
+the Skills page, and what the tests pin.
 
 ## Conclusion
 
-A person keeps skills in a library beside their playbooks, `~/.oms/skills/<name>/SKILL.md`, listed in Plugins → Skills,
+A person keeps skills in a library beside their playbooks, `~/.oms/skills/<name>/SKILL.md`, listed in Settings → Skills,
 where they make, edit, install and uninstall them: installed from what `npx skills add` is given (downloaded by the
 Studio, never by running that tool), from another agent's skills folder, or from a folder or a file. A skill acts only when the person names it with `/` in the composer,
 and then for the project's conversation until they remove its chip, at most three at once. The Studio puts a named
@@ -217,12 +217,12 @@ between messages.
 - **The picker** (`reference-picker.tsx`): `mentionAt(text, caret)` answers `{ start, query, sign }`, matching
   `(^|\s)([@/])([^\s@/]*)$`, so `/` typed first or after a space opens it and a second `/` (a path) closes it. With `/`
   it offers the library's skills that are not broken and not already chips (`skillPicks`), matched on name and
-  description; its label is `Name a skill`, its empty text points to Plugins → Skills.
+  description; its label is `Name a skill`, its empty text points to Settings → Skills.
 - **The composer** (`assistant.tsx`): chips above the tray, set from `conversation().skills` and sent as
   `sendMessage`'s fifth argument; a fourth is refused in the picker; a broken chip in the error colour, with its reason,
   and sending stops until it is removed. A person's message that named or removed one shows `Using {0}` or
   `Stopped {0}` under it. An item `skill-draft` renders `SkillDraftCard`.
-- **Plugins → Skills** (`settings.tsx`, `skill-panel.tsx`): the film skill's row, then **My skills**: Create a skill
+- **Settings → Skills** (`settings.tsx`, `skill-panel.tsx`, [ADR 0067](../adr/0067-settings-is-organised-by-what-the-person-comes-to-do.md)): **My skills** first, then the skills built into the Studio (the film skill, in use); My skills has Create a skill
   and Install a skill at its head; a row per skill with its description and origin (or its reason, broken), Edit and
   Uninstall. Uninstall asks first and says the folder goes to the trash. **`CreateSkill`** says how a skill is made, in
   three numbered steps: once a film looks right, ask its agent to keep what was settled (the words quoted, with Copy);
