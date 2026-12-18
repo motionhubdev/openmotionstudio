@@ -4666,12 +4666,9 @@ kbd {
   font-size: 11px;
   line-height: 1.6;
 }
-/* Why the status line waits: a reply the agent asks for again, or a long silence from the model; under its words. */
+/* Why the status line waits: the reason the agent gives for asking its model again, under its words. */
 .agent-progress .agent-waiting {
   margin-left: 20px;
-}
-.agent-progress .agent-waiting .link {
-  margin-left: 6px;
 }
 /* The agent's thinking as it streams, hung from the status line: its newest lines, the older ones fading out above. */
 .agent-progress .agent-thought {

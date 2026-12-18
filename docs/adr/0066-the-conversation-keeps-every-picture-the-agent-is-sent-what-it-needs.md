@@ -36,10 +36,9 @@ words, with its path; the agent looks with still when it needs to.
 quality 75; a smaller one keeps its size. A mark with a box is sent its frame and, beside it, the boxed region at up
 to the same size, so a detail is no smaller than it was at 1280 px.
 
-**The built-in agent's requests drop older pictures; another agent's are warned of.** The Studio builds every request
+**The built-in agent's requests drop older pictures; another agent's keep theirs.** The Studio builds every request
 of the built-in agent, and keeps the latest three pictures of tools in it (`pruneStills`). A coding agent of the
-person's keeps its own thread: what was sent cannot be taken back. Its panel says when a reply breaks off and is asked
-again, or the model is silent for a minute, and offers Compress where the agent compacts.
+person's keeps its own thread: what was sent cannot be taken back, and only its Compress or a reset lightens it.
 
 ## Consequences
 
