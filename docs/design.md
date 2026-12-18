@@ -321,7 +321,7 @@ is cobalt); saving a key tests the connection at once and says how it went under
 agent's page opens with its mark, its name over what it is, and its state as a tag; not ready yet, it is three numbered
 steps (install or update, sign in, come back), each a title over a note with its action as a button, and the Studio
 checks again by itself when its window regains focus. Voice lists the services before the person's own voices, then **Add a voice service** when the catalogue offers one
-not added. Tools is the MCP servers' page. Skills has Install a skill and Create a skill (primary) beside its
+not added. Tools is the MCP servers' page; adding a server and pasting a configuration are pages of their own, each under its title (Add an MCP server, Paste a configuration, or the server's name) with the way back to Tools above it. Skills has Install a skill and Create a skill (primary) beside its
 title, then the person's own as rows of their `/name` in cobalt mono, what each does and where it came from, then
 those built into the Studio, quiet In use. Updates keeps the installed version, the check or
 download result and the next action together in one quiet card, with automatic checks as a switch below it. A provider's form is saved explicitly; leaving it with edits holds the click and offers Save and continue,
@@ -494,8 +494,8 @@ window, a window hidden, minimised or closed; going to another application does 
   headings, coding agents then model services. The list is one sheet
   of rows, each with its mark, its name, what it runs on or why it cannot, a dot (green ready, `--bad` not signed in,
   too old or needing a model, hollow not installed or not set up) and a chevron; nothing in it is selected, a row only
-  shades under the pointer. A row opens that service's own page, with the way back to the list above its heading
-  (leaving with edits asks first, as everywhere in Settings); choosing a service tile in **Add an assistant** opens a page that
+  shades under the pointer. A row opens that service's own page, with the way back to the list 16px above its heading,
+  apart enough that the heading reads as the page's own (leaving with edits asks first, as everywhere in Settings); choosing a service tile in **Add an assistant** opens a page that
   starts from that service. A deep link (the agent menu's Set up, a setup step) opens on that page, with the way back to
   the list. A page opens at its top; the way back (also Esc or Cmd/Ctrl+[, unless a dialog or menu is open) returns
   the list scrolled where the person left it. On a model

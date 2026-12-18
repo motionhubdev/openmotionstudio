@@ -56,7 +56,6 @@ export const zh: Record<string, string> = {
   "Local runtime logs help diagnose startup, build and export failures.": "本地日志可帮助诊断启动、构建和导出问题。",
   "Open logs folder": "打开日志文件夹",
   "Active": "默认",
-  "Add a provider": "添加模型服务",
   "Looking for them…": "正在查找…",
   "Speaks a film’s lines, with each word’s time for its captions.": "朗读视频台词，并为字幕提供逐词时间信息。",
   "Loading voice settings…": "正在加载语音设置…",

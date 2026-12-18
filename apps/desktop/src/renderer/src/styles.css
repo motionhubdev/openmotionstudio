@@ -7212,12 +7212,18 @@ kbd {
   gap: 12px;
 }
 
-/* Pasting another client's configuration (McpPane): the JSON, then each server it holds and whether it was added. */
+/* Tools' own actions sit at the heading's far end, as Skills' do. */
+.mcp-pane .local-agent-heading {
+  align-items: center;
+}
+
 .mcp-head-actions {
+  margin-left: auto;
   display: flex;
   gap: 8px;
 }
 
+/* Pasting another client's configuration (McpPane): the JSON, then each server it holds and whether it was added. */
 .mcp-paste {
   display: flex;
   flex-direction: column;
@@ -8132,9 +8138,10 @@ kbd {
 }
 
 
-/* A service's own page: the way back to its section's list above its heading. */
+/* A service's own page: the way back to its section's list above its heading, apart from it so the heading reads as
+   the page's own and the link as a way out. */
 .settings-crumb {
-  margin-bottom: 4px;
+  margin-bottom: 16px;
 }
 
 .settings-crumb button {
@@ -8150,6 +8157,11 @@ kbd {
   color: var(--text);
 }
 
+
+/* A page whose way back sits inside its own form (Tools): the form's gap is part of the crumb's. */
+.provider-form > .settings-crumb {
+  margin-bottom: 2px;
+}
 
 .settings-content > .settings-crumb + .provider-form {
   padding-top: 0;

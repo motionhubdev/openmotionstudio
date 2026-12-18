@@ -936,6 +936,8 @@ function McpPane() {
         </>
       )}
       {paste ? (
+        <>
+        <h2 className="page-title"><Translated text="Paste a configuration" /></h2>
         <form
           className="mcp-paste"
           onSubmit={(event: FormEvent) => {
@@ -976,7 +978,10 @@ function McpPane() {
             </button>
           </div>
         </form>
+        </>
       ) : form ? (
+        <>
+        <h2 className="page-title">{offer ? offer.name : form.id ? (servers?.find((s) => s.id === form.id)?.name ?? form.name) : tr('Add an MCP server')}</h2>
         <form
           onSubmit={(event: FormEvent) => {
             event.preventDefault();
@@ -988,7 +993,6 @@ function McpPane() {
               <div className="mcp-offer-head">
                 <ServiceMark mark={offer.mark} name={offer.name} className="avatar" />
                 <span className="who">
-                  <strong>{offer.name}</strong>
                   <span className="mono">{reachOf(form)}</span>
                 </span>
               </div>
@@ -1193,6 +1197,7 @@ function McpPane() {
             </button>
           </div>
         </form>
+        </>
       ) : (
         <>
           <h3 className="mcp-heading"><Translated text="Installed" /></h3>
@@ -2108,13 +2113,13 @@ export function Settings({
           </>}
         </div>
         ) : (<>
-        <nav className="settings-crumb" aria-label={tr("Back")}>
-          {!cameFrom && (
+        {!cameFrom && (
+          <nav className="settings-crumb" aria-label={tr("Back")}>
             <button type="button" className="quiet" data-action="back-to-list" aria-keyshortcuts="Escape" onClick={() => setOpened(false)}>
               <ArrowLeft size={14} /> {tr(SETTINGS_SECTIONS.find(([id]) => id === section)?.[1] ?? 'Settings')}
             </button>
-          )}
-        </nav>
+          </nav>
+        )}
         {voiceShown ? (
           voices && shownVoice ? (
             <>
@@ -2178,7 +2183,7 @@ export function Settings({
         ) : (
         <form className="provider-form" onSubmit={save}>
           <div className="panel-head">
-            <h2 className="page-title">{stored ? stored.name : tr("Add a provider")}</h2>
+            <h2 className="page-title">{stored ? stored.name : tr("Add a model service")}</h2>
 
           </div>
           {providers.weakKeyStorage && (
