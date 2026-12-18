@@ -222,17 +222,21 @@ between messages.
   `sendMessage`'s fifth argument; a fourth is refused in the picker; a broken chip in the error colour, with its reason,
   and sending stops until it is removed. A person's message that named or removed one shows `Using {0}` or
   `Stopped {0}` under it. An item `skill-draft` renders `SkillDraftCard`.
-- **Plugins → Skills** (`settings.tsx`, `skill-panel.tsx`): the film skill's row, then **My skills**: New skill and
-  Install a skill at its head; a row per skill with its description and origin (or its reason, broken),
-  Edit and Uninstall. Uninstall asks first and says the folder goes to the trash. **`InstallSkill`** is the dialog
-  Install a skill opens: a field that starts with `npx skills add` drawn in muted mono, so the person pastes what follows
-  it (a pasted line that starts with the command loses it as it is pasted), Read, and a hint of what it takes; a
-  repository's skills as rows to choose; then Or from: A folder, A file (.md, .skill, .zip), and Your other agents, which
-  lists `agentSkills` as rows with where each is and whether it is among the person's already. What is read shows
-  **`InstallPreview`**:
-  the SKILL.md whole, what is left behind, and, when a skill of that name exists, that it goes to the trash (the button
-  reads Replace). **`SkillPanel`** is the dialog with Name, Description (counting to 1024) and Instructions, used for
-  New, Edit and a draft's card. The tab's count adds the library's skills that are not broken.
+- **Plugins → Skills** (`settings.tsx`, `skill-panel.tsx`): the film skill's row, then **My skills**: Create a skill
+  and Install a skill at its head; a row per skill with its description and origin (or its reason, broken), Edit and
+  Uninstall. Uninstall asks first and says the folder goes to the trash. **`CreateSkill`** says how a skill is made, in
+  three numbered steps: once a film looks right, ask its agent to keep what was settled (the words quoted, with Copy);
+  read the draft's card and save it; name it with `/`. Write one yourself opens `SkillPanel` empty. **`InstallSkill`**
+  is a dialog of two steps, wider than the others (780px). First where the skill comes from, on a segmented switch:
+  From the web, a field that starts with a prompt and `npx skills add` in muted mono (a pasted line that starts with
+  the command loses it as it is pasted) with Find inside it, the forms it takes listed under it until something is
+  found, and a repository's skills as rows to choose (with a filter past six); Your other agents (with their count),
+  `agentSkills` under each folder it was found in, a skill already among the person's marked Installed; A folder or a
+  file, as two cards. Then **`InstallPreview`** in the same dialog, Back returning to where it was picked: its name and
+  description, where it came from and what is left behind, the SKILL.md whole, and, when a skill of that name exists,
+  that it goes to the trash (the button reads Replace). **`SkillPanel`** is the dialog with Name, Description (counting
+  to 1024) and Instructions, used for writing one, Edit and a draft's card. The tab's count adds the library's skills
+  that are not broken.
 - Chips, rows and the card use existing tokens only (`docs/design.md`). Every label goes through `t()`, every refusal
   through `translateSystem` (the templates with a placeholder in `systemTemplates`), each with its Chinese in
   `src/shared/translations.ts`.

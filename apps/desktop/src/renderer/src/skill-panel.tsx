@@ -1,9 +1,10 @@
-// The person's own skills (ADR 0065) on Plugins → Skills: each skill installed, made or edited there, uninstalled to
-// the trash. A skill is installed from what `npx skills add` is given, a folder, a file, or another agent's skills, and
-// shown whole before anything is written. The panel that edits one is also the one an agent's draft opens in
-// (draft_skill).
+// The person's own skills (ADR 0065) on Plugins → Skills: each skill installed or edited there, uninstalled to the
+// trash. Create a skill says how one is made, by asking a film's agent to keep what was learnt (draft_skill); writing
+// one by hand is its quiet way out. A skill is installed from what `npx skills add` is given, another agent's skills, a
+// folder or a file, and shown whole before anything is written. The panel that edits one is also the one an agent's
+// draft opens in.
 
-import { Bot, Check, Download, FileArchive, FolderOpen, Loader, Pencil, Plus, ScrollText } from 'lucide-react';
+import { ArrowLeft, Bot, Check, ChevronRight, Copy, Download, FileArchive, FolderOpen, Loader, Pencil, ScrollText, Search, Sparkles, Terminal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { AgentSkill, ChatItem, SkillChoices, SkillFields, SkillPreview, SkillSource, SkillView } from '../../shared/api';
 import { Dialog } from './dialog';
@@ -16,6 +17,13 @@ const EXAMPLE_NAME = 'brand-acme';
 const EXAMPLE_ADDRESS = 'owner/repo@skill-name';
 /** The command a pasted line may start with, which the field already shows. */
 const COMMAND = 'npx skills add';
+/** What the address field takes, each with what it is: the forms are `npx skills add`'s, never translated. */
+const ADDRESS_FORMS: [string, string][] = [
+  ['owner/repo', 'A GitHub repository: pick one of its skills'],
+  ['owner/repo@skill-name', 'One skill of it, by name'],
+  ['https://github.com/…/tree/main/skills/…', 'A folder of it'],
+  ['https://…/SKILL.md', 'A SKILL.md, a .skill or a .zip on the web'],
+];
 const PASTED_COMMAND = /^\s*(?:npx|pnpx|bunx|pnpm dlx|yarn dlx)\s+skills(?:@\S+)?\s+add\s+/;
 
 /** The person's skills, read again whenever any window changes them. */
@@ -45,11 +53,11 @@ function originText(skill: SkillView, tr: ReturnType<typeof usePreferences>['t']
   return skill.origin.kind === 'made' ? tr('Made by you') : tr('Installed from {0}', { 0: skill.origin.from });
 }
 
-/** My skills: their rows with Edit and Uninstall, and New and Install at the head. */
+/** My skills: their rows with Edit and Uninstall, and Create and Install at the head. */
 export function MySkills({ skills, error }: { skills: SkillView[] | null; error: string | null }) {
   const { t: tr } = usePreferences();
   const [editing, setEditing] = useState<{ name: string | null } | null>(null);
-  const [preview, setPreview] = useState<SkillPreview | null>(null);
+  const [creating, setCreating] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [uninstalling, setUninstalling] = useState<SkillView | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -70,8 +78,8 @@ export function MySkills({ skills, error }: { skills: SkillView[] | null; error:
       <div className="my-skills-head">
         <h3 id="my-skills-head" className="label">{tr('My skills')}</h3>
         <span className="spacer" />
-        <button type="button" className="quiet" data-action="new-skill" onClick={() => setEditing({ name: null })}>
-          <Plus size={14} /> {tr('New skill')}
+        <button type="button" className="quiet" data-action="create-skill" onClick={() => setCreating(true)}>
+          <Sparkles size={14} /> {tr('Create a skill')}
         </button>
         <button type="button" className="quiet" data-action="install-skill" onClick={() => setInstalling(true)}>
           <Download size={14} /> {tr('Install a skill')}
@@ -109,17 +117,17 @@ export function MySkills({ skills, error }: { skills: SkillView[] | null; error:
           ))}
         </ul>
       )}
-      {editing && <SkillPanel name={editing.name} onClose={() => setEditing(null)} save={(fields) => window.studio.saveSkill(editing.name, fields)} />}
-      {installing && (
-        <InstallSkill
-          onClose={() => setInstalling(false)}
-          onPreview={(read) => {
-            setInstalling(false);
-            setPreview(read);
+      {creating && (
+        <CreateSkill
+          onClose={() => setCreating(false)}
+          onWrite={() => {
+            setCreating(false);
+            setEditing({ name: null });
           }}
         />
       )}
-      {preview && <InstallPreview preview={preview} onClose={() => setPreview(null)} />}
+      {editing && <SkillPanel name={editing.name} onClose={() => setEditing(null)} save={(fields) => window.studio.saveSkill(editing.name, fields)} />}
+      {installing && <InstallSkill onClose={() => setInstalling(false)} />}
       {uninstalling && (
         <Dialog label={tr('Uninstall {0}?', { 0: uninstalling.name })} onClose={() => setUninstalling(null)}>
           <h2>{tr('Uninstall {0}?', { 0: uninstalling.name })}</h2>
@@ -146,136 +154,296 @@ export function MySkills({ skills, error }: { skills: SkillView[] | null; error:
 }
 
 /**
- * Where a skill is installed from: what `npx skills add` is given, pasted after the command the field shows (a
- * repository holding several asks which); a folder or a file; or one of the skills other agents keep. What is read is
- * handed to InstallPreview, which installs nothing until the person says so.
+ * How a skill is made: from what was learnt making a film, by asking the agent there to keep it as one (draft_skill),
+ * whose card the person reads and saves. Writing one by hand is the quiet way out.
  */
-function InstallSkill({ onClose, onPreview }: { onClose(): void; onPreview(preview: SkillPreview): void }) {
+function CreateSkill({ onClose, onWrite }: { onClose(): void; onWrite(): void }) {
   const { t: tr } = usePreferences();
-  const [address, setAddress] = useState('');
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [choices, setChoices] = useState<SkillChoices | null>(null);
-  const [agents, setAgents] = useState<AgentSkill[] | null | 'open'>(null);
-  async function read(what: string, source: SkillSource) {
-    setBusy(what);
-    setError(null);
-    try {
-      const found = await window.studio.previewSkill(source);
-      if (!found) return;
-      if ('choices' in found) setChoices(found);
-      else onPreview(found);
-    } catch (e) {
-      setError(reason(e));
-    } finally {
-      setBusy(null);
-    }
-  }
-  async function openAgents() {
-    setAgents('open');
-    setError(null);
-    try {
-      setAgents(await window.studio.agentSkills());
-    } catch (e) {
-      setAgents(null);
-      setError(reason(e));
-    }
-  }
-  const typed = address.trim();
+  const [copied, setCopied] = useState(false);
+  const ask = tr('Keep what we settled in this film (its colours, type and pace) as a skill, for films like it.');
   return (
-    <Dialog label={tr('Install a skill')} onClose={onClose} dismissible={busy === null}>
-      <div className="install-skill">
-        <h2>{tr('Install a skill')}</h2>
-        <form
-          className="skill-address"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (typed) void read('address', { address: typed });
-          }}
-        >
-          <label htmlFor="skill-address">{tr('From npx skills add')}</label>
-          <div className="skill-address-row">
-            <span className="skill-address-field">
-              <span className="mono command" aria-hidden="true">{COMMAND}</span>
-              <input
-                id="skill-address"
-                type="text"
-                className="mono"
-                value={address}
-                placeholder={EXAMPLE_ADDRESS}
-                spellCheck={false}
-                autoFocus
-                onChange={(e) => {
-                  setAddress(e.target.value.replace(PASTED_COMMAND, ''));
-                  setChoices(null);
-                }}
-              />
-            </span>
-            <button type="submit" className="button primary" data-action="read-skill-address" disabled={!typed || busy !== null}>
-              {busy === 'address' && <Loader size={14} className="spin" />}
-              {busy === 'address' ? tr('Downloading…') : tr('Read')}
-            </button>
-          </div>
-          <small className="hint">
-            {tr('Paste what follows npx skills add, or the whole line: owner/repo, owner/repo@skill, a GitHub link, or a link to a SKILL.md or a zip. Only its SKILL.md is installed, and nothing is run.')}
-          </small>
-        </form>
-        {choices && (
-          <div className="skill-choices">
-            <p className="note">{tr('{0} holds {1} skills: choose one.', { 0: choices.from, 1: choices.choices.length })}</p>
-            <ul>
-              {choices.choices.map((choice) => (
-                <li key={choice.name}>
-                  <button type="button" className="skill-choice" data-skill-choice={choice.name} disabled={busy !== null} onClick={() => void read(choice.name, { address: typed, skill: choice.name })}>
-                    <strong className="mono">{busy === choice.name ? <Loader size={12} className="spin" /> : null}{choice.name}</strong>
-                    <span>{choice.description}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {error && <p className="error" role="alert"><SystemMessage text={error} error /></p>}
-        <div className="skill-other-sources">
-          <span className="label">{tr('Or from')}</span>
-          <button type="button" className="quiet" data-action="install-skill-folder" disabled={busy !== null} onClick={() => void read('folder', 'folder')}>
-            {busy === 'folder' ? <Loader size={14} className="spin" /> : <FolderOpen size={14} />} {tr('A folder')}
-          </button>
-          <button type="button" className="quiet" data-action="install-skill-file" disabled={busy !== null} onClick={() => void read('file', 'file')}>
-            {busy === 'file' ? <Loader size={14} className="spin" /> : <FileArchive size={14} />} {tr('A file (.md, .skill, .zip)')}
-          </button>
-          <button type="button" className="quiet" data-action="install-agent-skill" disabled={busy !== null} aria-expanded={agents !== null} onClick={() => void openAgents()}>
-            <Bot size={14} /> {tr('Your other agents')}
-          </button>
-        </div>
-        {agents === 'open' ? (
-          <p className="note"><Loader size={12} className="spin" /> {tr('Looking in ~/.agents, ~/.claude and ~/.codex…')}</p>
-        ) : agents && !agents.length ? (
-          <p className="note">{tr('No skills in ~/.agents/skills, ~/.config/agents/skills, ~/.claude/skills or ~/.codex/skills.')}</p>
-        ) : agents ? (
-          <ul className="skill-choices agent-skills">
-            {agents.map((skill) => (
-              <li key={skill.key}>
-                <button type="button" className="skill-choice" data-agent-skill={skill.name} disabled={busy !== null} onClick={() => void read(skill.key, { agent: skill.key })}>
-                  <strong className="mono">{busy === skill.key ? <Loader size={12} className="spin" /> : null}{skill.name}</strong>
-                  <span>{skill.description}</span>
-                  <small className="mono">{skill.installed ? tr('{0} · among your skills already', { 0: skill.where }) : skill.where}</small>
+    <Dialog label={tr('Create a skill')} onClose={onClose}>
+      <div className="create-skill">
+        <h2>{tr('Create a skill')}</h2>
+        <p className="lead">{tr('A skill is what you learnt making a film, kept for the next. Make it where you learnt it: in the film, ask the agent to keep it.')}</p>
+        <ol className="create-skill-steps">
+          <li>
+            <span className="step-number" aria-hidden="true">1</span>
+            <div>
+              <strong>{tr('Once a film looks right, ask its agent')}</strong>
+              <div className="create-skill-ask">
+                <q>{ask}</q>
+                <button
+                  type="button"
+                  className="quiet"
+                  data-action="copy-skill-ask"
+                  onClick={() =>
+                    void navigator.clipboard.writeText(ask).then(
+                      () => setCopied(true),
+                      () => setCopied(false),
+                    )
+                  }
+                >
+                  {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? tr('Copied') : tr('Copy')}
                 </button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+              </div>
+            </div>
+          </li>
+          <li>
+            <span className="step-number" aria-hidden="true">2</span>
+            <div>
+              <strong>{tr('Read its draft, then save it')}</strong>
+              <p>{tr('The agent puts the skill on a card in the conversation. Nothing is kept until you save it, and you can change it first.')}</p>
+            </div>
+          </li>
+          <li>
+            <span className="step-number" aria-hidden="true">3</span>
+            <div>
+              <strong>{tr('Name it with / when you need it')}</strong>
+              <p>{tr('In any film, type / in a message and pick it: the agent follows it for that conversation.')}</p>
+            </div>
+          </li>
+        </ol>
         <div className="actions">
+          <button type="button" className="quiet" data-action="write-skill" onClick={onWrite}>
+            <Pencil size={14} /> {tr('Write one yourself')}
+          </button>
           <span className="spacer" />
-          <button type="button" className="quiet" onClick={onClose} disabled={busy !== null}>{tr('Cancel')}</button>
+          <button type="button" className="button primary" data-autofocus onClick={onClose}>{tr('Got it')}</button>
         </div>
       </div>
     </Dialog>
   );
 }
 
-/** A skill read from a folder or a file, shown whole with what is left behind, installed only once the person says so. */
-function InstallPreview({ preview, onClose }: { preview: SkillPreview; onClose(): void }) {
+type InstallTab = 'address' | 'agents' | 'files';
+
+/**
+ * Installing a skill, in one dialog of two steps. First where it comes from, on three tabs: what `npx skills add` is
+ * given, pasted after the command the field shows (a repository holding several lists them to pick from); the skills
+ * other agents keep; a folder or a file. Then the skill read, shown whole, installed only once the person says so; Back
+ * returns to where it was picked.
+ */
+function InstallSkill({ onClose }: { onClose(): void }) {
+  const { t: tr } = usePreferences();
+  const [tab, setTab] = useState<InstallTab>('address');
+  const [address, setAddress] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [choices, setChoices] = useState<(SkillChoices & { address: string }) | null>(null);
+  const [filter, setFilter] = useState('');
+  const [agents, setAgents] = useState<AgentSkill[] | null>(null);
+  const [preview, setPreview] = useState<SkillPreview | null>(null);
+  useEffect(() => {
+    let live = true;
+    window.studio.agentSkills().then(
+      (found) => live && setAgents(found),
+      () => live && setAgents([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  async function read(what: string, source: SkillSource) {
+    setBusy(what);
+    setError(null);
+    try {
+      const found = await window.studio.previewSkill(source);
+      if (!found) return;
+      if ('choices' in found) {
+        setChoices({ ...found, address: typeof source === 'object' && 'address' in source ? source.address : '' });
+        setFilter('');
+      } else setPreview(found);
+    } catch (e) {
+      setError(reason(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+  const typed = address.trim();
+  const tabs: [InstallTab, string, number | null][] = [
+    ['address', 'From the web', null],
+    ['agents', 'Your other agents', agents ? agents.length : null],
+    ['files', 'A folder or a file', null],
+  ];
+  const shown = choices
+    ? choices.choices.filter((c) => !filter.trim() || `${c.name} ${c.description}`.toLowerCase().includes(filter.trim().toLowerCase()))
+    : [];
+  const places = agents ? [...new Set(agents.map((a) => a.where))] : [];
+  return (
+    <Dialog label={preview ? tr('Install {0}?', { 0: preview.fields.name }) : tr('Install a skill')} onClose={onClose} dismissible={busy === null}>
+      <div className="install-skill">
+        {preview ? (
+          <InstallPreview preview={preview} onBack={() => setPreview(null)} onDone={onClose} />
+        ) : (
+          <>
+            <header className="install-skill-head">
+              <h2>{tr('Install a skill')}</h2>
+              <p className="note">{tr('Only its SKILL.md is installed, as text you read first; nothing is run. Once installed, name it with / in a message.')}</p>
+            </header>
+            <div className="segmented install-skill-tabs" role="tablist" aria-label={tr('Install from')}>
+              {tabs.map(([id, label, count], i) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  id={`install-skill-tab-${id}`}
+                  aria-selected={tab === id}
+                  aria-controls={`install-skill-panel-${id}`}
+                  data-install-tab={id}
+                  onClick={() => {
+                    setTab(id);
+                    setError(null);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                    event.preventDefault();
+                    const next = tabs[(i + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]![0];
+                    setTab(next);
+                    document.getElementById(`install-skill-tab-${next}`)?.focus();
+                  }}
+                >
+                  {tr(label)}
+                  {count !== null && count > 0 && <span className="count">{count}</span>}
+                </button>
+              ))}
+            </div>
+            <div className="install-skill-panel" role="tabpanel" id={`install-skill-panel-${tab}`} aria-labelledby={`install-skill-tab-${tab}`}>
+              {tab === 'address' ? (
+                <>
+                  <form
+                    className="skill-address"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (typed) void read('address', { address: typed });
+                    }}
+                  >
+                    <div className="skill-address-field">
+                      <Terminal size={14} className="prompt" aria-hidden="true" />
+                      <span className="mono command" aria-hidden="true">{COMMAND}</span>
+                      <input
+                        type="text"
+                        className="mono"
+                        aria-label={tr('What follows npx skills add')}
+                        value={address}
+                        placeholder={EXAMPLE_ADDRESS}
+                        spellCheck={false}
+                        autoFocus
+                        data-autofocus
+                        onChange={(e) => {
+                          setAddress(e.target.value.replace(PASTED_COMMAND, ''));
+                          setChoices(null);
+                          setError(null);
+                        }}
+                      />
+                      <button type="submit" className="button primary" data-action="read-skill-address" disabled={!typed || busy !== null}>
+                        {busy === 'address' ? <Loader size={14} className="spin" /> : <Search size={14} />}
+                        {tr('Find')}
+                      </button>
+                    </div>
+                  </form>
+                  {busy === 'address' ? (
+                    <p className="note install-skill-status"><Loader size={12} className="spin" /> {tr('Downloading {0}…', { 0: typed })}</p>
+                  ) : choices ? (
+                    <div className="skill-results">
+                      <div className="skill-results-head">
+                        <span>{tr('{0} holds {1} skills: choose one.', { 0: choices.from, 1: choices.choices.length })}</span>
+                        {choices.choices.length > 6 && (
+                          <input type="search" className="skill-results-filter" value={filter} placeholder={tr('Filter')} aria-label={tr('Filter')} onChange={(e) => setFilter(e.target.value)} />
+                        )}
+                      </div>
+                      <ul className="skill-rows">
+                        {shown.map((choice) => (
+                          <li key={choice.name}>
+                            <button type="button" className="skill-row" data-skill-choice={choice.name} disabled={busy !== null} onClick={() => void read(choice.name, { address: choices.address, skill: choice.name })}>
+                              <span className="skill-row-text">
+                                <strong className="mono">{choice.name}</strong>
+                                <span>{choice.description}</span>
+                              </span>
+                              {busy === choice.name ? <Loader size={14} className="spin" /> : <ChevronRight size={14} aria-hidden="true" />}
+                            </button>
+                          </li>
+                        ))}
+                        {!shown.length && <li className="note skill-rows-empty">{tr('No skill matches {0}.', { 0: filter.trim() })}</li>}
+                      </ul>
+                    </div>
+                  ) : (
+                    <div className="skill-address-help">
+                      <span className="label">{tr('It takes')}</span>
+                      <ul>
+                        {ADDRESS_FORMS.map(([form, what]) => (
+                          <li key={form}>
+                            <code>{form}</code>
+                            <span>{tr(what)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              ) : tab === 'agents' ? (
+                agents === null ? (
+                  <p className="note install-skill-status"><Loader size={12} className="spin" /> {tr('Looking in ~/.agents, ~/.claude and ~/.codex…')}</p>
+                ) : !agents.length ? (
+                  <div className="install-skill-empty">
+                    <Bot size={20} aria-hidden="true" />
+                    <p>{tr('No skills in ~/.agents/skills, ~/.config/agents/skills, ~/.claude/skills or ~/.codex/skills.')}</p>
+                    <p className="note">{tr('Skills you install for Claude Code, Codex or with npx skills add -g are listed here.')}</p>
+                  </div>
+                ) : (
+                  <div className="skill-results">
+                    {places.map((where) => (
+                      <section key={where} className="skill-place">
+                        <h3 className="label mono">{where}</h3>
+                        <ul className="skill-rows">
+                          {agents.filter((a) => a.where === where).map((skill) => (
+                            <li key={skill.key}>
+                              <button type="button" className="skill-row" data-agent-skill={skill.name} disabled={busy !== null} onClick={() => void read(skill.key, { agent: skill.key })}>
+                                <span className="skill-row-text">
+                                  <strong className="mono">
+                                    {skill.name}
+                                    {skill.installed && <span className="badge">{tr('Installed')}</span>}
+                                  </strong>
+                                  <span>{skill.description}</span>
+                                </span>
+                                {busy === skill.key ? <Loader size={14} className="spin" /> : <ChevronRight size={14} aria-hidden="true" />}
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    ))}
+                  </div>
+                )
+              ) : (
+                <div className="skill-sources">
+                  <button type="button" className="skill-source" data-action="install-skill-folder" disabled={busy !== null} onClick={() => void read('folder', 'folder')}>
+                    {busy === 'folder' ? <Loader size={20} className="spin" /> : <FolderOpen size={20} aria-hidden="true" />}
+                    <strong>{tr('A folder')}</strong>
+                    <span>{tr('One that holds a SKILL.md')}</span>
+                  </button>
+                  <button type="button" className="skill-source" data-action="install-skill-file" disabled={busy !== null} onClick={() => void read('file', 'file')}>
+                    {busy === 'file' ? <Loader size={20} className="spin" /> : <FileArchive size={20} aria-hidden="true" />}
+                    <strong>{tr('A file')}</strong>
+                    <span>{tr('A SKILL.md under any name, or a .skill or .zip')}</span>
+                  </button>
+                </div>
+              )}
+              {error && <p className="error" role="alert"><SystemMessage text={error} error /></p>}
+            </div>
+            <div className="actions">
+              <span className="spacer" />
+              <button type="button" className="quiet" onClick={onClose} disabled={busy !== null}>{tr('Cancel')}</button>
+            </div>
+          </>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+/** The second step: a skill read, shown whole with where it came from and what is left behind, installed once asked. */
+function InstallPreview({ preview, onBack, onDone }: { preview: SkillPreview; onBack(): void; onDone(): void }) {
   const { t: tr } = usePreferences();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -284,31 +452,42 @@ function InstallPreview({ preview, onClose }: { preview: SkillPreview; onClose()
     setError(null);
     try {
       await window.studio.installSkill(preview.id);
-      onClose();
+      onDone();
     } catch (e) {
       setError(reason(e));
       setBusy(false);
     }
   }
   return (
-    <Dialog label={tr('Install {0}?', { 0: preview.fields.name })} onClose={onClose}>
-      <div className="skill-preview" data-skill-preview={preview.fields.name}>
-        <h2>{tr('Install {0}?', { 0: preview.fields.name })}</h2>
-        <p className="note">{preview.fields.description}</p>
-        <p className="hint">{tr('From {0}. The agent is given this text, as it is, whenever you name the skill.', { 0: preview.from })}</p>
-        {preview.replaces && <p className="error">{tr('You have a skill named {0}: installing moves it to the trash and puts this one in its place.', { 0: preview.fields.name })}</p>}
-        {preview.left.length > 0 && <p className="hint">{tr('Only SKILL.md is installed. Left behind: {0}', { 0: preview.left.join(', ') })}</p>}
-        <pre className="skill-text mono">{preview.text}</pre>
-        {error && <p className="error" role="alert"><SystemMessage text={error} error /></p>}
-        <div className="actions">
-          <button type="button" className="quiet" onClick={onClose}>{tr('Cancel')}</button>
-          <button type="button" className="button primary" data-action="confirm-install-skill" disabled={busy} onClick={() => void install()}>
-            {busy && <Loader size={14} className="spin" />}
-            {preview.replaces ? tr('Replace') : tr('Install')}
-          </button>
-        </div>
+    <div className="skill-preview" data-skill-preview={preview.fields.name}>
+      <button type="button" className="quiet back" data-action="back-to-sources" disabled={busy} onClick={onBack}>
+        <ArrowLeft size={14} /> {tr('Back')}
+      </button>
+      <h2>{tr('Install {0}?', { 0: preview.fields.name })}</h2>
+      <p className="lead">{preview.fields.description}</p>
+      <dl className="skill-facts">
+        <dt>{tr('From')}</dt>
+        <dd className="mono">{preview.from}</dd>
+        {preview.left.length > 0 && (
+          <>
+            <dt>{tr('Left behind')}</dt>
+            <dd className="mono">{preview.left.join(', ')}</dd>
+          </>
+        )}
+      </dl>
+      {preview.replaces && <p className="warning">{tr('You have a skill named {0}: installing moves it to the trash and puts this one in its place.', { 0: preview.fields.name })}</p>}
+      <p className="hint">{tr('The agent is given this text, as it is, whenever you name the skill.')}</p>
+      <pre className="skill-text mono">{preview.text}</pre>
+      {error && <p className="error" role="alert"><SystemMessage text={error} error /></p>}
+      <div className="actions">
+        <span className="spacer" />
+        <button type="button" className="quiet" onClick={onDone} disabled={busy}>{tr('Cancel')}</button>
+        <button type="button" className="button primary" data-action="confirm-install-skill" disabled={busy} onClick={() => void install()}>
+          {busy && <Loader size={14} className="spin" />}
+          {preview.replaces ? tr('Replace') : tr('Install')}
+        </button>
       </div>
-    </Dialog>
+    </div>
   );
 }
 

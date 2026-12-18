@@ -22,7 +22,8 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 
 ## 2026-12-17 — Your own skills, named with / in a message
 
-- **What:** Plugins → Skills keeps your own skills, a `SKILL.md` each in `~/.oms/skills/`: make one, edit it, install
+- **What:** Plugins → Skills keeps your own skills, a `SKILL.md` each in `~/.oms/skills/`: Create a skill says how to have a film's agent
+  keep what was learnt there as one (or write it yourself); edit one, install
   one by pasting what follows `npx skills add` (`owner/repo`, `owner/repo@skill` or a GitHub link: the Studio
   downloads it, choosing among a repository's skills), from the skills your other agents keep (`~/.agents/skills`,
   `~/.claude/skills`, `~/.codex/skills`), or from a folder, a downloaded `.md` file or a `.skill`/`.zip` file (shown
