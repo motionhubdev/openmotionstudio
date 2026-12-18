@@ -536,7 +536,7 @@ export function resultNotice(event: Event): Notice | undefined {
   const errors = Array.isArray(event.errors) ? event.errors.filter((e): e is string => typeof e === 'string') : [];
   const said = typeof event.result === 'string' && event.result ? event.result : errors.join(' ');
   if (event.subtype === 'error_max_budget_usd') {
-    return { text: `The turn stopped at its cap${said ? `: ${said}` : ''}. Raise or remove the cap per turn in Models to go on.`, error: true, need: 'cap' };
+    return { text: `The turn stopped at its cap${said ? `: ${said}` : ''}. Raise or remove the cap per turn in Settings, under Assistants, then Claude Code, to go on.`, error: true, need: 'cap' };
   }
   if (/not logged in/i.test(said)) return { text: 'Claude Code is not signed in. Sign in with `claude auth login`, then send again.', error: true, need: 'sign-in' };
   return { text: said || 'Claude Code could not finish the turn.', error: true };

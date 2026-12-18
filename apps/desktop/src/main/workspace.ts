@@ -2380,8 +2380,14 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       return pluginInstalls().listing().map((p) => ({ ...p, setUp: p.kind === 'voice' && setUp.has(p.id) }));
     };
     handle(CHANNELS.plugins, () => listing());
+    /** The agents checked again once one is added or removed, so no window is answered from a check made without it. */
+    const recheckAgents = async () => {
+      await agentChecks.pending?.catch(() => undefined);
+      await checkAgents();
+    };
     handle(CHANNELS.installPlugin, async (_event, kind: unknown, id: unknown) => {
       pluginInstalls().install(kind, id);
+      if (kind === 'agent') await recheckAgents();
       return listing();
     });
     handle(CHANNELS.uninstallPlugin, async (_event, kind: unknown, id: unknown) => {
@@ -2391,6 +2397,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (kind === 'mcp' && mcpPlugin(id)) await providers().removeMcpServer(id);
       pluginInstalls().uninstall(kind, id);
       if (kind === 'mcp') mcpServers().close();
+      if (kind === 'agent') await recheckAgents();
       return listing();
     });
     // The person's own skills (ADR 0065): a library in ~/.oms/skills/, named per conversation with / in the composer.
@@ -2548,7 +2555,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     // A recording or clips made elsewhere: chosen first, then taken in turn with the other takes.
     handle(CHANNELS.importTake, async (event) => {
       const hearing = await hearer();
-      if (!hearing) throw new Error('An imported recording is matched to its lines by its words: add a key for a voice provider that transcribes (MiniMax, ElevenLabs or OpenAI) in Models, under Voices.');
+      if (!hearing) throw new Error('An imported recording is matched to its lines by its words: add a key for a voice provider that transcribes (MiniMax, ElevenLabs or OpenAI) in Settings, under Voice.');
       const file = await choosePath(event.sender, {
         title: (await studioTranslator())('Import a recording of the film'),
         properties: ['openFile'],

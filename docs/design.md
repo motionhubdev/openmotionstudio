@@ -310,7 +310,7 @@ every window, with no toast for a success (only a failure is shown), and launch 
 build supports it; a choice that applies at once is a switch, ink when on, its off track dark enough to read as a
 control. Every page opens with one title (`.page-title`, 28px embedded in Home, 22px in the editor's Settings, whose
 rail is 176px wide and gives each section its icon). A service, agent or plugin in a list shows its state as a tag
-(green Ready, red for something to fix, quiet for not set up) with only its model or version in mono beside the name (an agent not found says so there instead). A group's
+(green Ready, red for something to fix, quiet for not set up) with only its model or version in mono beside the name; a neutral tag is a tint of the ink, so it stays visible on a row shaded under the pointer. A group's
 heading carries its note beside it on the same line.
 Assistants lists the coding agents on this computer, then the model services. **Add an assistant** opens a 720px dialog,
 closed from its corner, with the agents not yet added, each with Add, and the service tiles four to a row (a maker the
@@ -320,9 +320,9 @@ the account) is kept. The Add dialog's service tiles are none chosen until the p
 is cobalt); saving a key tests the connection at once and says how it went under the form, never in a toast. A coding
 agent's page opens with its mark, its name over what it is, and its state as a tag; not ready yet, it is three numbered
 steps (install or update, sign in, come back), each a title over a note with its action as a button, and the Studio
-checks again by itself when its window regains focus. Voice lists the services before the person's own voices, then **Add a voice service** when the catalogue offers one
-not added. Tools is the MCP servers' page; adding a server and pasting a configuration are pages of their own, each under its title (Add an MCP server, Paste a configuration, or the server's name) with the way back to Tools above it. Skills has Install a skill and Create a skill (primary) beside its
-title, then the person's own as rows of their `/name` in cobalt mono, what each does and where it came from, then
+checks again by itself when its window regains focus; once a check made from the page answers, the last step says what it found (not found yet, not signed in yet, still the old version). A model service's key is required until one is stored: Save without it is refused at the field. Voice lists the services before the person's own voices, then **Add a voice service** when the catalogue offers one
+not added. Tools is the MCP servers' page; adding a server and pasting a configuration are pages of their own, each under its title (Add an MCP server, Paste a configuration, or the server's name) with the way back to Tools above it. An installed server that cannot connect says why as a red tag (Needs its key, Needs a sign-in); a server is removed at the foot of its page like a plugin, and leaving its form with edits asks first. Skills has Install a skill and Create a skill (primary) on its
+title's line, what a skill is under them, then the person's own as rows of their `/name` in cobalt mono, what each does and where it came from, then
 those built into the Studio, quiet In use. Updates keeps the installed version, the check or
 download result and the next action together in one quiet card, with automatic checks as a switch below it. A provider's form is saved explicitly; leaving it with edits holds the click and offers Save and continue,
 Discard changes or Keep editing. A change made in another window is announced, never applied over the person's input.
@@ -504,11 +504,11 @@ window, a window hidden, minimised or closed; going to another application does 
   tool, and how fast. A coding agent's page (ADR 0008) says what it is and offers the one action that fixes its state
   (Install or Update, a link to the vendor's page; Sign in, through the agent itself) beside Check again. A voice
   provider's page (ADR 0012) gives its steps to a key and a link to the page, the
-  key and its settings (Azure's region, MiniMax's region as Mainland China or International buttons, its key page following it, and optional group id, a model), its voices to search once listed,
+  key (List voices waits for it, its field saying so) and its settings (Azure's region, MiniMax's region as Mainland China or International buttons, its key page following it, and optional group id, a model), its voices to search once listed,
   and Hear it, which speaks a sentence in the voice chosen. Save keeps that voice id with the provider and closes
   Settings; the Voice panel, which stays open under it, reads the providers again and shows the saved choice.
   When Voice is opened for a film with no voice selected but a provider set up, the panel offers **Voice settings**
-  to open that provider in Models and **Generate with agent** to apply the saved voice (or choose a suitable one when
+  to open that provider in Settings, under Voice, and **Generate with agent** to apply the saved voice (or choose a suitable one when
   none was selected) and synthesize the narration through the project's current agent. Generation requires a connected,
   idle agent and opens the assistant.
 

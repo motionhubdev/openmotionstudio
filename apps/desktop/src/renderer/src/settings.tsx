@@ -96,6 +96,8 @@ function VoicePane({
     }
   }
   const chosen = choices?.find((c) => c.id === voice);
+  /** No key typed and none stored: nothing to list the voices with yet. */
+  const keyless = !draft.key.trim() && !view?.hasKey;
   /** Where the key is made: the chosen value's own page where a choice names one (a site per region), else the guide's. */
   const keyPage =
     Object.entries(plugin.settings)
@@ -159,7 +161,7 @@ function VoicePane({
               aria-label={tr('Voice')}
               className="mono"
               value={voice}
-              placeholder={choices ? tr('{0} voices: type to search', { 0: choices.length }) : tr('List the voices first')}
+              placeholder={choices ? tr('{0} voices: type to search', { 0: choices.length }) : keyless ? tr('Paste the key to list its voices') : tr('List the voices first')}
               options={(choices ?? []).map((c) => ({ value: c.id, label: c.language ? `${c.name} · ${c.language}` : c.name }))}
               onValueChange={(next) => {
                 setVoice(next);
@@ -170,7 +172,7 @@ function VoicePane({
             <button
               type="button"
               className="button"
-              disabled={busy !== null}
+              disabled={busy !== null || keyless}
               onClick={() => void act('listing', () => window.studio.voiceChoices(draft)).then((found) => found && setChoices(found))}
             >
               {busy === 'listing' && <Loader size={14} className="spin" />}
@@ -394,6 +396,8 @@ function AgentPane({
   const [draft, setDraft] = useState<AgentChoice>(settings[harness.kind] ?? { model: '', effort: '' });
   const [dismissedStatus, setDismissedStatus] = useState(false);
   const [saved, setSaved] = useState(false);
+  /** A check made from this page has answered: the step that waits says so, or a check that found nothing new looks like none. */
+  const [rechecked, setRechecked] = useState(false);
   // Codex alone signs in through the Studio; every other agent with its own command, in a terminal.
   const signsInHere = harness.protocol === 'codex-app-server';
   async function act(kind: 'checking' | 'signing-in' | 'saving') {
@@ -410,6 +414,7 @@ function AgentPane({
             : await window.studio.agents(true),
       );
       if (kind === 'saving') { setSaved(true); onSaved(); }
+      if (kind === 'checking') setRechecked(true);
     } catch (e) {
       setError(reason(e));
     } finally {
@@ -496,7 +501,15 @@ function AgentPane({
             <span className="step-mark" aria-hidden="true">3</span>
             <span className="step-text">
               <strong>{tr('Come back here')}</strong>
-              <span className="note">{tr('The Studio checks again when its window comes back into focus.')}</span>
+              <span className="note" role="status">
+                {!rechecked
+                  ? tr('The Studio checks again when its window comes back into focus.')
+                  : harness.state === 'signed-out'
+                    ? tr('Checked just now: installed, not signed in yet.')
+                    : harness.state === 'old'
+                      ? tr('Checked just now: still the old version.')
+                      : tr('Checked just now: not found yet.')}
+              </span>
             </span>
             <button type="button" className="button" disabled={busy !== null} onClick={() => void act('checking')}>
               {busy === 'checking' && <Loader size={14} className="spin" />}
@@ -710,6 +723,10 @@ function McpPane() {
   const [runtimes, setRuntimes] = useState<Record<McpRuntime, boolean> | null>(null);
   const [paste, setPaste] = useState<McpPaste | null>(null);
   const [signingIn, setSigningIn] = useState(false);
+  /** The form open has edits the person made: leaving it asks first, as a provider's or a voice's form does. */
+  const [edited, setEdited] = useState(false);
+  const formKey = form ? (form.offer?.id ?? form.id ?? 'new') : null;
+  useEffect(() => setEdited(false), [formKey]);
   const mcpOffers = (all: PluginListing[]) => all.filter((p) => p.kind === 'mcp');
   useEffect(() => {
     window.studio.mcpServers().then(setServers, (e) => setError(reason(e)));
@@ -799,8 +816,10 @@ function McpPane() {
       return window.studio.mcpServers();
     });
   }
-  const choose = (name: string, choice: McpChoice) =>
+  const choose = (name: string, choice: McpChoice) => {
+    setEdited(true);
     setForm((f) => (f && Array.isArray(f.tools) ? { ...f, tools: f.tools.map((t) => (t.name === name ? { ...t, choice } : t)) } : f));
+  };
   const turn = (s: McpServerView, enabled: boolean): McpServerInput | McpCatalogueInput =>
     s.catalogue
       ? { id: s.id, catalogue: true, enabled }
@@ -873,7 +892,10 @@ function McpPane() {
       setBusy(false);
     }
   }
-  const change = (next: Partial<McpForm>) => setForm((f) => (f ? { ...f, ...next } : f));
+  const change = (next: Partial<McpForm>) => {
+    setEdited(true);
+    setForm((f) => (f ? { ...f, ...next } : f));
+  };
   const header = (at: number, next: Partial<McpForm['headers'][number]>) => change({ headers: form!.headers.map((h, i) => (i === at ? { ...h, ...next } : h)) });
   const variable = (at: number, next: Partial<McpForm['env'][number]>) => change({ env: form!.env.map((v, i) => (i === at ? { ...v, ...next } : v)) });
   /** Whether a runtime is on this computer, and where to get it when not. */
@@ -891,6 +913,8 @@ function McpPane() {
   const offer = form?.offer;
   const keyed = offer?.mcp && offer.mcp.key !== 'none' && offer.mcp.key !== 'sign-in';
   const saved = form?.id ? servers?.find((s) => s.id === form.id) : undefined;
+  /** The server the form is for, once it is installed or added: it is taken out at the foot of its page. */
+  const installed = servers?.find((s) => s.id === (form?.id ?? form?.offer?.id));
   /** A remote server's sign-in in the browser: a recommended one that takes one, or any the person added by address. */
   const signInRow = form && form.transport === 'http' && (offer ? offer.mcp?.key === 'sign-in' : true) && (
     <div className="mcp-sign-in wide">
@@ -911,7 +935,7 @@ function McpPane() {
     </div>
   );
   return (
-    <div className="provider-form agent-pane mcp-pane">
+    <div className="provider-form agent-pane mcp-pane" data-update-draft={!!form && edited}>
       {(form || paste) && (
         <nav className="settings-crumb" aria-label={tr('Back')}>
           <button type="button" className="quiet" data-action="back-to-list" aria-keyshortcuts="Escape" onClick={() => { setForm(null); setPaste(null); }}>
@@ -1168,9 +1192,6 @@ function McpPane() {
                   <ExternalLink size={14} />
                   {pt(offer, offer.mcp.linkLabel)}
                 </a>
-                <button type="button" className="quiet" onClick={() => { const s = servers?.find((x) => x.id === offer.id); if (s) setRemoving(s); }}>
-                  <Translated text="Uninstall" />
-                </button>
               </>
             ) : (
               <>
@@ -1183,11 +1204,6 @@ function McpPane() {
                   <Plus size={14} /> <Translated text="Add a header" />
                 </button>
               )}
-              {form.id && (
-                <button type="button" className="quiet" onClick={() => { const s = servers?.find((x) => x.id === form.id); if (s) setRemoving(s); }}>
-                  <Translated text="Remove" />
-                </button>
-              )}
               </>
             )}
             <span className="spacer" />
@@ -1197,6 +1213,16 @@ function McpPane() {
             </button>
           </div>
         </form>
+        {/* Taken out at the foot of its page, as an assistant or a voice is: apart from the form's own actions. */}
+        {installed && (
+          <RemoveFromStudio
+            lead="Not using it? Once removed, no agent is given its tools."
+            kept={installed.catalogue ? 'Your account with it is not closed.' : 'The server itself is not changed.'}
+            after={installed.catalogue ? 'Install it again from Recommended.' : 'Add it again with Add an MCP server.'}
+            busy={busy}
+            onRemove={() => setRemoving(installed)}
+          />
+        )}
         </>
       ) : (
         <>
@@ -1209,10 +1235,10 @@ function McpPane() {
                 <span className="who">
                   <strong>
                     {s.name}
-                    {s.needs && <span className="state-dot old" role="img" aria-label={needsText(s.needs, tr)} title={needsText(s.needs, tr)} />}
                   </strong>
                   <span className={s.catalogue ? undefined : 'mono'}>{s.catalogue ? `${tr('Recommended')} · ${pt(offerOf(s.id), offerOf(s.id)?.note ?? '')}` : `${tr('Custom')} · ${reachOf({ transport: s.transport, url: s.url, command: s.command ?? 'npx', args: (s.args ?? []).join('\n') })}`}</span>
                 </span>
+                {s.needs && <StatusTag tone="bad">{needsText(s.needs, tr)}</StatusTag>}
                 <input
                   type="checkbox"
                   role="switch"
@@ -1518,6 +1544,7 @@ export function Settings({
   const { t, t: tr, chinese, preferences, save: savePreferences } = usePreferences();
   const page = useRef<HTMLDivElement>(null);
   const dirty = useRef(false);
+  const passing = useRef(false);
   function setDirty(value: boolean) {
     dirty.current = value;
     if (page.current) page.current.dataset.updateDraft = String(value);
@@ -1599,7 +1626,13 @@ export function Settings({
   function continueNavigation(target: HTMLElement) {
     setDirty(false);
     flushSync(() => setPending(null));
-    target.click();
+    // The click the person chose to go on with: let through, whatever a pane still says of its edits.
+    passing.current = true;
+    try {
+      target.click();
+    } finally {
+      passing.current = false;
+    }
   }
   /** The person's own coding agents, and which one is open in the right pane, if any. */
   const [agents, setAgents] = useState<Agents | null>(null);
@@ -1609,6 +1642,8 @@ export function Settings({
   const [mine, setMine] = useState<MyVoice[] | null>(null);
   const [voicePlugins, setVoicePlugins] = useState<Marked<VoiceManifest>[]>([]);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  /** Why the microphone could not be opened or the room measured: said under its card, on the list. */
+  const [microphoneError, setMicrophoneError] = useState<string | null>(null);
   const [agentError, setAgentError] = useState('');
   const [voiceShown, setVoiceShown] = useState<VoiceKind | null>(voice ?? null);
   const [section, setSection] = useState<SettingsSection>(() => embedded ?? sectionOf(target));
@@ -1821,7 +1856,9 @@ export function Settings({
       onClickCapture={(event) => {
         // Leaving a form with edits asks first: the click is held until the person chooses.
         const target = (event.target as HTMLElement).closest<HTMLElement>('.settings-nav button, .settings-services button, .settings-header button, .settings-crumb button, .presets button[aria-pressed="false"]');
-        if (target && dirty.current) {
+        // Tools keeps its own form's edits (a search or a switch on its list is no edit): its pane says when it has them.
+        const edited = dirty.current || !!page.current?.querySelector('.mcp-pane[data-update-draft="true"]');
+        if (target && edited && !passing.current) {
           event.preventDefault();
           event.stopPropagation();
           setPending(target);
@@ -1858,9 +1895,12 @@ export function Settings({
             <button className="button" onClick={() => discardAndContinue(pending)}>
               {t('Discard changes')}
             </button>
-            <button className="button primary" onClick={() => saveAndContinue(pending)}>
-              {t('Save and continue')}
-            </button>
+            {/* Offered only where the form has a save of its own to go through first: Tools' form leaves by its Save. */}
+            {page.current?.querySelector('.provider-form button[data-action="save"]:not(:disabled)') && (
+              <button className="button primary" onClick={() => saveAndContinue(pending)}>
+                {t('Save and continue')}
+              </button>
+            )}
           </div>
         </Dialog>
       )}
@@ -1952,7 +1992,7 @@ export function Settings({
                     <ServiceMark mark={h.mark} name={h.name} className="avatar" />
                     <span className="who">
                       <strong>{h.name}</strong>
-                      {h.version ? <span className="mono">{h.version}</span> : h.state === 'missing' && <span className="mono">{tr('Not found on this computer')}</span>}
+                      {h.version && <span className="mono">{h.version}</span>}
                     </span>
                     <StatusTag tone={TONES[h.state]}>{tr(STATES[h.state])}</StatusTag>
                     <ChevronRight size={16} className="row-next" aria-hidden="true" />
@@ -2109,7 +2149,8 @@ export function Settings({
           )}
           <MyVoiceList mine={mine} voices={voices ?? []} names={Object.fromEntries(voicePlugins.map((p) => [p.id, p.name]))} onMine={setMine} />
           <MyVoiceClones plugins={voicePlugins} voices={voices ?? []} mine={mine ?? []} onMine={setMine} />
-          <MicrophoneCard microphone={preferences.microphone} busy={false} onChange={(microphone) => void savePreferences({ microphone })} onError={setVoiceError} />
+          <MicrophoneCard microphone={preferences.microphone} busy={false} onChange={(microphone) => { setMicrophoneError(null); void savePreferences({ microphone }); }} onError={setMicrophoneError} />
+          {microphoneError && <p className="error" role="alert"><SystemMessage text={microphoneError} error /></p>}
           </>}
         </div>
         ) : (<>

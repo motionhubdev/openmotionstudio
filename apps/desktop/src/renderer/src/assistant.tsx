@@ -651,7 +651,7 @@ export function AgentChip({
     ? `${outside.name}${outside.version ? ` ${outside.version}` : ''}: ${tr(STATE_WORDS[state])}${chosen ? tr(" · model {0}, effort {1}", {0: chosenName || tr('default'), 1: tr(chosen.effort || 'default')}) : ''}`
     : active
       ? `${active.model} · ${active.name}${active.ready ? '' : tr(': no key')}`
-      : tr("Set up a model in Models");
+      : tr("Set up a model in Settings");
 
   const serviceModels = useServiceModels(picking ? service : undefined, catalogue);
   const settings = harness && agents ? (agents.settings[harness.kind] ?? { model: '', effort: '' }) : null;

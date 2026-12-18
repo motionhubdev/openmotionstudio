@@ -236,7 +236,7 @@ export function ModelList({ models, current, onPick }: { models: ModelRow[] | nu
     </span>
   );
   if (!models) return <>{head}<span className="note"><Loader size={12} className="spin" /> {tr('Asking it for its models…')}</span></>;
-  if (!models.length) return <>{head}<span className="note">{tr('It lists no model that reads images and calls tools: choose one in Models.')}</span></>;
+  if (!models.length) return <>{head}<span className="note">{tr('It lists no model that reads images and calls tools: choose one in Settings, under Assistants.')}</span></>;
   const words = filter.trim().toLowerCase();
   const shown = words ? models.filter((m) => `${m.id} ${m.name}`.toLowerCase().includes(words)) : models;
   return (
@@ -324,6 +324,7 @@ export function ServiceFields({
         type="password"
         value={form.key}
         autoComplete="off"
+        required={!!way && !stored?.hasKey}
         placeholder={stored?.hasKey ? tr('Stored: leave empty to keep it') : way ? tr("Paste {0}'s key", { 0: maker!.name }) : tr('None for a server on this computer')}
         onChange={(e) => edit({ key: e.target.value })}
       />

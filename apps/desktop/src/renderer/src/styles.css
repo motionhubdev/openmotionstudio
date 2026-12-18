@@ -465,19 +465,16 @@ button.status:hover {
 
 /* Skills: the page's heading with Install and Create beside it, then the person's own and the Studio's, each a sheet
    of rows: the name as it is typed after /, what it does, where it came from. */
+/* As Tools' head: the title and its two actions on one line, what a skill is under them at the page's width. */
 .skills-head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 8px;
 }
 
-.skills-head > div {
+.skills-head h2 {
   flex: 1;
   min-width: 0;
-}
-
-.skills-head .note {
-  margin: 0;
 }
 
 .skills-pane .my-skills,
@@ -7293,7 +7290,7 @@ kbd {
 }
 
 .mcp-catalogue {
-  margin-top: 24px;
+  margin-top: 4px;
 }
 
 /* The heading over its filters on the left; the search on the right, centred between the two. */
@@ -8114,7 +8111,8 @@ kbd {
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
-  background: var(--s2);
+  /* a tint of the ink, not a surface: it stays visible on a row shaded under the pointer */
+  background: color-mix(in srgb, var(--text) 8%, transparent);
   color: var(--muted);
 }
 

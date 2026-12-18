@@ -79,10 +79,7 @@ export function MySkills({ skills, error }: { skills: SkillView[] | null; error:
   return (
     <>
     <div className="skills-head">
-      <div>
-        <h2 className="page-title"><Translated text="Skills" /></h2>
-        <p className="note"><Translated text="A skill is what you learnt making a film, kept for the next. Name it with / in any film's conversation, and the agent follows it there." /></p>
-      </div>
+      <h2 className="page-title"><Translated text="Skills" /></h2>
       <button type="button" className="button" data-action="install-skill" onClick={() => setInstalling(true)}>
         <Download size={14} /> {tr('Install a skill')}
       </button>
@@ -90,6 +87,7 @@ export function MySkills({ skills, error }: { skills: SkillView[] | null; error:
         <Sparkles size={14} /> {tr('Create a skill')}
       </button>
     </div>
+    <p className="note"><Translated text="A skill is what you learnt making a film, kept for the next. Name it with / in any film's conversation, and the agent follows it there." /></p>
     <section className="my-skills" aria-labelledby="my-skills-head">
       <h3 id="my-skills-head">{tr('My skills')} <span className="note"><Translated text="Kept in ~/.oms/skills, shared by every project." /></span></h3>
       {(failed || error) && <p className="error" role="alert"><SystemMessage text={(failed || error)!} error /></p>}

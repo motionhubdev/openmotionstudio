@@ -3,6 +3,20 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-18 — Settings no longer loses an added agent, a key-less save or a microphone error
+
+- **What:** An agent added from **Add an assistant** opens on its page and joins the list at once (it showed "No coding
+  agents available" until the Studio restarted). A model service is not saved without its key, and a voice cannot list
+  its voices before one is pasted. **Check now** on an agent's page says what it found. A microphone that cannot be
+  opened says so under Measure the room. A key a service refuses is explained in Chinese too, and messages that
+  pointed to Models, Voices or Providers now name the Settings section they mean. An MCP server is removed at the foot
+  of its page, says in words what it still needs, and asks before its unsaved edits are left.
+- **Why:** Walking every Settings page end to end found these; each left the person without feedback or with a
+  service that could not run.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/renderer/src/settings.tsx`, `apps/desktop/src/main/workspace.ts`
+
 ## 2026-12-18 — Settings is five sections by what you come to do
 
 - **What:** Settings is Assistants, Voice, Tools, Skills and General, kept open at the foot of Home's sidebar.
