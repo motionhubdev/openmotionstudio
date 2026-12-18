@@ -247,6 +247,7 @@ export const zh: Record<string, string> = {
   "Reconnecting to the model": "连接中断，正在重新请求模型",
   "The agent has been sent {0} pictures since this conversation was last compressed, and every request carries them.": "自上次压缩以来，已发给 Agent {0} 张图片，每次请求都会带上它们。",
   "Stop and compress": "停止并压缩对话",
+  "Every request carries the whole conversation: a long one, or one with many pictures, is slow to send.": "每次请求都会带上整段对话：对话很长或图片很多时，发送会很慢。",
   "No word from the model for {0}: the network may be slow. Stop and send again if it stays this way.": "模型已有 {0} 没有任何回应：网络可能较慢。如果一直这样，请停止后重新发送。",
   "Writing": "正在撰写回复",
   "The plan": "执行计划",

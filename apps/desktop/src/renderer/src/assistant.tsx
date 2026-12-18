@@ -1900,9 +1900,13 @@ export function Assistant({
             {quiet > 0 && (
               <p className="agent-waiting hint">{tr('No word from the model for {0}: the network may be slow. Stop and send again if it stays this way.', { 0: `${Math.floor(quiet / 60)}:${String(quiet % 60).padStart(2, '0')}` })}</p>
             )}
-            {struggling && sentPictures > 0 && (
+            {/* An agent of the person's carries its whole conversation in every request, pictures an earlier release did not
+                keep for the panel included: a request that breaks off offers to lighten it, counted where it can be. */}
+            {struggling && current !== 'built-in' && (
               <p className="agent-waiting hint">
-                {tr('The agent has been sent {0} pictures since this conversation was last compressed, and every request carries them.', { 0: sentPictures })}
+                {sentPictures > 0
+                  ? tr('The agent has been sent {0} pictures since this conversation was last compressed, and every request carries them.', { 0: sentPictures })
+                  : tr('Every request carries the whole conversation: a long one, or one with many pictures, is slow to send.')}
                 {agents?.compact && (
                   <button
                     type="button"

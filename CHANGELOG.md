@@ -9,8 +9,9 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
   frame, a picture one of your MCP servers answered with, and one an agent generated — is kept whole in the project's
   `.oms/pictures/` and shown at its full size, for Codex and the ACP agents as well as Claude Code and the built-in
   agent. What an agent is sent is at most 1024 px wide (1536 high) as JPEG, never enlarged; a small box you mark is
-  also sent up close beside its frame. When a reply breaks off or the model goes quiet, an agent of yours that has been
-  sent pictures says how many since the conversation was last compressed, with Stop and compress.
+  also sent up close beside its frame. When a reply breaks off or the model goes quiet, an agent of yours says that every
+  request carries the whole conversation, counting the pictures sent since it was last compressed, with Stop and
+  compress.
 - **Why:** An agent of yours keeps every picture it is sent in each request after; conversations of tens of MB broke
   off again and again on a slow network, while the panel kept few of the pictures at all.
 - **Breaking:** `.oms/agent.json` names a new picture by its address in `.oms/pictures/`, not its bytes; a release

@@ -68,9 +68,9 @@ work block is red only when its last call failed, since a turn that fixed what f
   doing now (writing, the call under way, the plan's step, else thinking; reconnecting, with the agent's reason under
   it, while it asks its model again for a reply that broke off: a `retrying` event, which Codex sends) and the clock;
   after 60 seconds with no word from the turn and nothing it started under way, a line under it says the model has not
-  answered and the network may be slow. While either shows for an agent of the person's that has been sent pictures
-  since it last compacted or reset, a line counts them, since its every request carries them, with **Stop and
-  compress** where the agent compacts ([ADR 0066](../adr/0066-the-conversation-keeps-every-picture-the-agent-is-sent-what-it-needs.md)).
+  answered and the network may be slow. While either shows for an agent of the person's, a line says its every request
+  carries the whole conversation, counting the pictures it has been sent since it last compacted or reset where the
+  panel kept them, with **Stop and compress** where the agent compacts ([ADR 0066](../adr/0066-the-conversation-keeps-every-picture-the-agent-is-sent-what-it-needs.md)).
   Send becomes Stop. The fixed
   row of phases this slice built was replaced by these in phase 3 of [the agent harness](agent-harness.md).
 - **Pictures** (ADR 0066): a tool's picture and a marked frame are shown whole, from `.oms/pictures/<sha256>.<ext>` on
