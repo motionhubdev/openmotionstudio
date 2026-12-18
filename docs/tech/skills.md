@@ -228,7 +228,8 @@ between messages.
   three numbered steps: once a film looks right, ask its agent to keep what was settled (the words quoted, with Copy);
   read the draft's card and save it; name it with `/`. Write one yourself opens `SkillPanel` empty. **`InstallSkill`**
   is a dialog of two steps, wider than the others (780px). First where the skill comes from, on a segmented switch:
-  From the web, a field that starts with a prompt and `npx skills add` in muted mono (a pasted line that starts with
+  From the web, a field whose fixed start, a prompt and `npx skills add` in muted mono, is a grey segment of its own before
+  where the person types (a pasted line that starts with
   the command loses it as it is pasted) with Find inside it, the forms it takes listed under it until something is
   found, and a repository's skills as rows to choose (with a filter past six); Your other agents (with their count),
   `agentSkills` under each folder it was found in, a skill already among the person's marked Installed; A folder or a

@@ -319,8 +319,10 @@ function InstallSkill({ onClose }: { onClose(): void }) {
                     }}
                   >
                     <div className="skill-address-field">
-                      <Terminal size={14} className="prompt" aria-hidden="true" />
-                      <span className="mono command" aria-hidden="true">{COMMAND}</span>
+                      <span className="command" aria-hidden="true">
+                        <Terminal size={14} />
+                        <span className="mono">{COMMAND}</span>
+                      </span>
                       <input
                         type="text"
                         className="mono"

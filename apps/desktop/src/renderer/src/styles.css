@@ -601,26 +601,27 @@ button.status:hover {
 
 .skill-address-field {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: stretch;
   height: 44px;
-  padding: 0 4px 0 12px;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--r-button);
-  background: var(--bg);
+  background: var(--sheet);
 }
 
 .skill-address-field:focus-within {
   border-color: var(--text);
 }
 
-.skill-address-field .prompt {
-  flex: none;
-  color: var(--muted);
-}
-
+/* The command is the field's fixed start, a segment of its own: what is typed goes after it, on the sheet. */
 .skill-address-field .command {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-right: 1px solid var(--line);
+  background: var(--s2);
   color: var(--muted);
   font-size: 13px;
   user-select: none;
@@ -629,9 +630,9 @@ button.status:hover {
 .skill-address-field input {
   flex: 1;
   min-width: 0;
-  height: 100%;
-  padding: 0;
+  padding: 0 12px;
   border: 0;
+  border-radius: 0;
   background: transparent;
   font-size: 13px;
   outline: none;
@@ -643,6 +644,7 @@ button.status:hover {
   align-items: center;
   gap: 6px;
   height: 34px;
+  margin: 4px;
   padding: 0 14px;
 }
 
