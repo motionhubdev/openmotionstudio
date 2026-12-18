@@ -53,7 +53,10 @@ function originText(skill: SkillView, tr: ReturnType<typeof usePreferences>['t']
   return skill.origin.kind === 'made' ? tr('Made by you') : tr('Installed from {0}', { 0: skill.origin.from });
 }
 
-/** My skills: their rows with Edit and Uninstall, and Create and Install at the head. */
+/**
+ * Settings' Skills page down to the person's own: its heading with Install and Create, then My skills, a row each with
+ * Edit and Uninstall. The skills built into the Studio follow it on the page (settings.tsx).
+ */
 export function MySkills({ skills, error }: { skills: SkillView[] | null; error: string | null }) {
   const { t: tr } = usePreferences();
   const [editing, setEditing] = useState<{ name: string | null } | null>(null);
@@ -74,18 +77,21 @@ export function MySkills({ skills, error }: { skills: SkillView[] | null; error:
     }
   }
   return (
-    <section className="my-skills" aria-labelledby="my-skills-head">
-      <div className="my-skills-head">
-        <h3 id="my-skills-head" className="label">{tr('My skills')}</h3>
-        <span className="spacer" />
-        <button type="button" className="quiet" data-action="create-skill" onClick={() => setCreating(true)}>
-          <Sparkles size={14} /> {tr('Create a skill')}
-        </button>
-        <button type="button" className="quiet" data-action="install-skill" onClick={() => setInstalling(true)}>
-          <Download size={14} /> {tr('Install a skill')}
-        </button>
+    <>
+    <div className="skills-head">
+      <div>
+        <h2 className="page-title"><Translated text="Skills" /></h2>
+        <p className="note"><Translated text="A skill is what you learnt making a film, kept for the next. Name it with / in any film's conversation, and the agent follows it there." /></p>
       </div>
-      <p className="note"><Translated text="Your own skills: name one with / in a message, and the agent follows it for that conversation." /></p>
+      <button type="button" className="button" data-action="install-skill" onClick={() => setInstalling(true)}>
+        <Download size={14} /> {tr('Install a skill')}
+      </button>
+      <button type="button" className="button primary" data-action="create-skill" onClick={() => setCreating(true)}>
+        <Sparkles size={14} /> {tr('Create a skill')}
+      </button>
+    </div>
+    <section className="my-skills" aria-labelledby="my-skills-head">
+      <h3 id="my-skills-head">{tr('My skills')} <span className="note"><Translated text="Kept in ~/.oms/skills, shared by every project." /></span></h3>
       {(failed || error) && <p className="error" role="alert"><SystemMessage text={(failed || error)!} error /></p>}
       {!skills ? (
         !error && <p className="note"><Loader size={12} className="spin" /> <Translated text="Loading skills…" /></p>
@@ -94,16 +100,14 @@ export function MySkills({ skills, error }: { skills: SkillView[] | null; error:
       ) : (
         <ul>
           {skills.map((skill) => (
-            <li key={skill.name} className="plugin-row" data-skill={skill.name}>
-              <span className="avatar" aria-hidden="true"><ScrollText size={14} /></span>
-              <span className="who">
-                <strong>{skill.name}</strong>
-                {skill.broken ? (
-                  <span className="error"><SystemMessage text={skill.broken} error /></span>
-                ) : (
-                  <span className="mono" title={skill.description}>{[skill.description, originText(skill, tr)].filter(Boolean).join(' · ')}</span>
-                )}
-              </span>
+            <li key={skill.name} className="skill-row" data-skill={skill.name}>
+              <span className="skill-name">/{skill.name}</span>
+              {skill.broken ? (
+                <span className="skill-text error"><SystemMessage text={skill.broken} error /></span>
+              ) : (
+                <span className="skill-text" title={skill.description}>{skill.description}</span>
+              )}
+              {!skill.broken && <span className="skill-origin">{originText(skill, tr)}</span>}
               {!skill.broken && (
                 <button type="button" className="quiet" data-action="edit-skill" onClick={() => setEditing({ name: skill.name })}>
                   <Pencil size={14} /> {tr('Edit')}
@@ -150,6 +154,7 @@ export function MySkills({ skills, error }: { skills: SkillView[] | null; error:
         </Dialog>
       )}
     </section>
+    </>
   );
 }
 

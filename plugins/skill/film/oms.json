@@ -4,5 +4,11 @@
   "id": "film",
   "version": "1.0.0",
   "name": "Film",
+  "note": "How the Studio makes a film, from film.tsx to screen takes.",
+  "translations": {
+    "zh": {
+      "How the Studio makes a film, from film.tsx to screen takes.": "Studio 做视频的基本功：从 film.tsx 到录屏片段。"
+    }
+  },
   "file": "SKILL.md"
 }

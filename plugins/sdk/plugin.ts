@@ -89,6 +89,9 @@ export interface SkillManifest {
   version: string;
   name: string;
   icon?: PluginIcon;
+  /** What it teaches, in a line Settings shows beside it; its Chinese in `translations.zh`. */
+  note?: string;
+  translations?: { zh: Record<string, string> };
   /** Its text, a Markdown file inside its folder. */
   file: string;
 }

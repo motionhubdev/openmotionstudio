@@ -52,8 +52,11 @@ export function wayOf(catalogue: Maker[], form: ProviderInput): { maker: Maker; 
   return null;
 }
 
-/** The makers as tiles, and a last one for a service added by its address. `chosen` is a maker's id, or 'address'. */
-export function ServiceTiles({ catalogue, chosen, onChoose }: { catalogue: Maker[]; chosen: string; onChoose(maker: Maker | null): void }) {
+/**
+ * The makers as tiles, and a last one for a service added by its address. `chosen` is a maker's id, or 'address';
+ * `added`, the makers the person already has a service on, said on their tile in place of how they are paid.
+ */
+export function ServiceTiles({ catalogue, chosen, added = [], onChoose }: { catalogue: Maker[]; chosen: string; added?: string[]; onChoose(maker: Maker | null): void }) {
   const { t: tr, chinese } = usePreferences();
   return (
     <fieldset className="presets">
@@ -73,7 +76,7 @@ export function ServiceTiles({ catalogue, chosen, onChoose }: { catalogue: Maker
             <ServiceMark mark={maker.mark} name={maker.name} className="preset-mark" />
             <strong>{makerName(maker, chinese)}</strong>
           </span>
-          <span>{makerNote(maker, tr)}</span>
+          <span>{added.includes(maker.id) ? tr('Added') : makerNote(maker, tr)}</span>
         </button>
       ))}
       <button type="button" className={`preset${chosen === 'address' ? ' selected' : ''}`} aria-pressed={chosen === 'address'} data-maker="address" onClick={() => chosen !== 'address' && onChoose(null)}>

@@ -237,7 +237,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert(!(await js(home,'window.studio.voicePlugins()')).some(p=>p.id==='azure'),'a removed voice is still spoken through');
   await click(home,'[data-action="add-voice"]');
   await until(()=>has(home,'.add-plugins [data-plugin="voice/azure"] [data-action="add"]'),'a removed voice offered again');
-  await click(home,'dialog:modal .dialog-actions .quiet');
+  await click(home,'dialog:modal [data-action="close-dialog"]');
   // Skills lists the Studio's own, which is part of it and offers nothing to do.
   await button(home,'技能','.home-nav ');
   await until(()=>has(home,'[data-plugin="skill/film"]'),'the built-in skill');

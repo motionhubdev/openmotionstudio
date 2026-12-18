@@ -310,15 +310,20 @@ every window, with no toast for a success (only a failure is shown), and launch 
 build supports it; a choice that applies at once is a switch, ink when on, its off track dark enough to read as a
 control. Every page opens with one title (`.page-title`, 28px embedded in Home, 22px in the editor's Settings, whose
 rail is 176px wide and gives each section its icon). A service, agent or plugin in a list shows its state as a tag
-(green Ready, red for something to fix, quiet for not set up) with only its model or version in mono beside the name.
-Assistants lists the coding agents on this computer, then the model services. **Add an assistant** opens a dialog
-with the agents not yet added, each with Add, and the service tiles; adding an agent opens its page. A plugin is
-removed at the foot of its own page, a quiet red **Remove from the Studio** with a note that the program on the
-computer is not uninstalled. With no model service yet, the Add dialog's service tiles are none chosen until the person picks one (a picked tile
+(green Ready, red for something to fix, quiet for not set up) with only its model or version in mono beside the name (an agent not found says so there instead). A group's
+heading carries its note beside it on the same line.
+Assistants lists the coding agents on this computer, then the model services. **Add an assistant** opens a 720px dialog,
+closed from its corner, with the agents not yet added, each with Add, and the service tiles four to a row (a maker the
+person already has says Added); adding an agent opens its page. A plugin is removed at the foot of its own page, a
+quiet red **Remove from the Studio** beside a note whose middle sentence, in bold, says the program on the computer (or
+the account) is kept. The Add dialog's service tiles are none chosen until the person picks one (a picked tile
 is cobalt); saving a key tests the connection at once and says how it went under the form, never in a toast. A coding
-agent not ready yet is three numbered steps (install or update, sign in, come back) and the Studio checks again by
-itself when its window regains focus. Voice lists the services before the person's own voices, then **Add a voice service** when the catalogue offers one
-not added. Tools is the MCP servers' page. Skills lists the person's own, then those built into the Studio. Updates keeps the installed version, the check or
+agent's page opens with its mark, its name over what it is, and its state as a tag; not ready yet, it is three numbered
+steps (install or update, sign in, come back), each a title over a note with its action as a button, and the Studio
+checks again by itself when its window regains focus. Voice lists the services before the person's own voices, then **Add a voice service** when the catalogue offers one
+not added. Tools is the MCP servers' page. Skills has Install a skill and Create a skill (primary) beside its
+title, then the person's own as rows of their `/name` in cobalt mono, what each does and where it came from, then
+those built into the Studio, quiet In use. Updates keeps the installed version, the check or
 download result and the next action together in one quiet card, with automatic checks as a switch below it. A provider's form is saved explicitly; leaving it with edits holds the click and offers Save and continue,
 Discard changes or Keep editing. A change made in another window is announced, never applied over the person's input.
 Workspace shows the default folder (the operating system's Documents folder plus `OpenMotionStudio`); Change folder

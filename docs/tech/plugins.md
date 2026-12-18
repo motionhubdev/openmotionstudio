@@ -290,17 +290,17 @@ own. A new protocol is a release of the Studio.
 
 `skill/film/` holds `SKILL.md` (moved from `src/main/film/film.md` with its history) and
 `{ "kind": "skill", "id": "film", "file": "SKILL.md" }`. The registry reads a skill's text with its manifest, and
-refuses one whose file is missing, empty or outside its folder. `filmSkill()` (`film/film.ts`) is `skill('film')`,
+refuses one whose file is missing, empty or outside its folder. A skill may carry a `note`, what it teaches, shown on
+Settings' Skills; it is read only with its Chinese in `translations.zh`. `filmSkill()` (`film/film.ts`) is `skill('film')`,
 given to the built-in agent, Claude Code and Codex as `FILM_SKILL` was. `oms`'s own skill (`apps/cli/skills/oms/`)
 stays where it is; its `film-format.md` is cut from `SKILL.md` when `oms` is packed, as it was from `film.md`.
 `skill/film/blender/` holds the Blender example (a scene script, a beat grid and a three.js layer): files of the
 plugin, never in the prompt, which the Studio tool `blender_example` copies into a project
 ([Blender and live 3D](blender-and-live-3d.md), "Reusable agent workflow").
 A person's own skills are not plugins: they live in their library and act when the person names them
-([ADR 0065](../adr/0065-a-skill-is-used-only-when-the-person-names-it.md), [skills](skills.md)). The Skills tab lists the
-film skill's row, then My skills, where the person makes, edits, installs (from what `npx skills add` is given, another
-agent's skills, a folder or a file) and uninstalls their own; the tab's count adds
-them.
+([ADR 0065](../adr/0065-a-skill-is-used-only-when-the-person-names-it.md), [skills](skills.md)). Settings' Skills lists
+My skills, where the person makes, edits, installs (from what `npx skills add` is given, another agent's skills, a folder
+or a file) and uninstalls their own, then the film skill as built into the Studio and in use.
 
 ### Agent (slice 5, built)
 

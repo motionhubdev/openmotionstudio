@@ -120,7 +120,12 @@ function checkSkill(m: Record<string, unknown>): SkillManifest {
   const file = text(m.file, 'file');
   if (!/^[\w.-]+(\/[\w.-]+)*\.md$/.test(file) || file.split('/').includes('..')) throw new Refusal('file must be a .md file inside the plugin');
   const mark = icon(m.icon);
-  return { manifest: MANIFEST_VERSION, kind: 'skill', id: m.id, version: m.version, name, ...(mark ? { icon: mark } : {}), file };
+  if (m.note === undefined) return { manifest: MANIFEST_VERSION, kind: 'skill', id: m.id, version: m.version, name, ...(mark ? { icon: mark } : {}), file };
+  const note = text(m.note, 'note', 120);
+  const zh = (m.translations as { zh?: unknown } | undefined)?.zh;
+  if (!zh || typeof zh !== 'object' || Array.isArray(zh) || Object.values(zh).some((v) => typeof v !== 'string')) throw new Refusal('translations.zh must map English to Chinese');
+  if (!Object.hasOwn(zh, note)) throw new Refusal(`note "${note}" has no Chinese in translations.zh`);
+  return { manifest: MANIFEST_VERSION, kind: 'skill', id: m.id, version: m.version, name, ...(mark ? { icon: mark } : {}), note, translations: { zh: zh as Record<string, string> }, file };
 }
 
 

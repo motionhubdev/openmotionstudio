@@ -387,20 +387,25 @@ button.status:hover {
   margin-top: 8px;
 }
 
-/* A plugin as a row: its mark, its name over its note, and its state or action (Add dialogs, Skills). */
-.plugin-offers,
-.built-in-skills ul {
+/* A plugin as a row in an Add dialog: its mark, its name over its note, and Add. */
+.plugin-offers {
   list-style: none;
   margin: 0;
   padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  overflow: hidden;
 }
 
 .studio-settings .plugin-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
+  padding: 10px 14px;
+}
+
+.studio-settings .plugin-row + .plugin-row {
+  border-top: 1px solid var(--line);
 }
 
 .studio-settings .plugin-row .avatar,
@@ -432,68 +437,139 @@ button.status:hover {
   white-space: nowrap;
 }
 
-.studio-settings .plugin-row .who .error {
-  font-size: 11px;
-}
-
-/* Skills: the person's own (skill-panel.tsx), a head with its actions, then the Studio's own under them. */
-.skills-pane .my-skills,
-.skills-pane .built-in-skills {
-  margin-top: 20px;
-}
-
-.skills-pane .my-skills-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.skills-pane .my-skills-head .spacer {
-  flex: 1;
-}
-
-.built-in-skills .note {
-  margin: 2px 0 4px;
-}
-
-/* Assistants: the coding agents, then the model services, each group under a head that says how it is paid for. */
-.assistant-group {
-  margin-top: 20px;
-}
-
-.assistant-group h3 {
-  margin: 0 0 2px;
+/* A group's heading in Settings (Assistants' two groups, an Add dialog's sections, Skills' two lists): its name, then
+   a note beside it that says what the group is. */
+.assistant-group h3,
+.add-plugins h3,
+.skills-pane h3 {
+  margin: 0 0 8px;
   font-size: 13px;
   font-weight: 600;
 }
 
-.assistant-group h3 .note {
+.assistant-group h3 .note,
+.add-plugins h3 .note,
+.skills-pane h3 .note {
   margin-left: 6px;
   font-weight: 400;
 }
 
-/* Add an assistant, Add a voice service: what the Studio offers that is not in the list yet. */
+/* Assistants: the coding agents, then the model services. */
+.assistant-group {
+  margin-top: 24px;
+}
+
+.assistant-group h3 + ul {
+  margin-top: 0;
+}
+
+/* Skills: the page's heading with Install and Create beside it, then the person's own and the Studio's, each a sheet
+   of rows: the name as it is typed after /, what it does, where it came from. */
+.skills-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.skills-head > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.skills-head .note {
+  margin: 0;
+}
+
+.skills-pane .my-skills,
+.skills-pane .built-in-skills {
+  margin-top: 24px;
+}
+
+.skills-pane ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--sheet);
+  overflow: hidden;
+}
+
+.skill-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 8px 6px 16px;
+}
+
+.skill-row + .skill-row {
+  border-top: 1px solid var(--line);
+}
+
+.skill-row .skill-name {
+  flex: none;
+  width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 13px var(--font-mono);
+}
+
+.my-skills .skill-name {
+  color: var(--cobalt);
+}
+
+.skill-row .skill-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text2);
+}
+
+.skill-row .skill-origin {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.skill-row .status-tag {
+  margin-right: 8px;
+}
+
+/* Add an assistant, Add a voice service: what the Studio offers that is not in the list yet, closed from its corner. */
 .studio-settings .modal-shell > .dialog:has(.add-plugins) {
-  width: min(640px, calc(100vw - 48px));
+  width: min(720px, calc(100vw - 48px));
 }
 
 .add-plugins {
   display: grid;
-  gap: 16px;
+  gap: 22px;
 }
 
-.add-plugins h2 {
+.add-plugins-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.add-plugins-head > div {
+  flex: 1;
+}
+
+.add-plugins-head h2 {
+  margin: 0 0 4px;
+}
+
+.add-plugins-head .note {
   margin: 0;
 }
 
-.add-plugins h3 {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.add-plugins .note {
-  margin: 2px 0 6px;
+.add-plugins .presets {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
 
 /* The section's heading names the tiles: their own legend is kept for a screen reader alone. */
@@ -506,20 +582,32 @@ button.status:hover {
   white-space: nowrap;
 }
 
-/* At the foot of a plugin's page: taking it out of the Studio, said to leave the program and the account alone. */
-.remove-from-studio {
+/* At the foot of a plugin's page: taking it out of the Studio, said to leave the program and the account alone. As
+   wide as the page's form above it, not the content's widest pane. */
+.remove-from-studio,
+.settings-content > .remove-from-studio {
   max-width: 720px;
   display: flex;
   align-items: center;
   gap: 16px;
-  margin-top: 28px;
-  padding-top: 16px;
+  margin-top: 24px;
+  padding-top: 20px;
   border-top: 1px solid var(--line);
+}
+
+/* The page's form above ends in its own padding, which is the gap. */
+.settings-content > .provider-form + .remove-from-studio {
+  margin-top: 0;
 }
 
 .remove-from-studio .note {
   flex: 1;
   margin: 0;
+}
+
+.remove-from-studio strong {
+  color: var(--text2);
+  font-weight: 600;
 }
 
 .remove-from-studio .quiet.danger {
@@ -7321,9 +7409,38 @@ kbd {
 
 .local-agent-heading {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.local-agent-heading .agent-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--s2);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.local-agent-heading .agent-mark img {
+  width: 26px;
+  height: 26px;
+}
+
+.local-agent-heading .agent-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.local-agent-heading .agent-title .note {
+  margin: 0;
+}
+
+.local-agent-heading .status-tag {
+  margin-top: 8px;
 }
 .agent-discovery {
   display: flex;
@@ -7351,9 +7468,9 @@ kbd {
 .agent-steps li {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   min-height: 52px;
-  padding: 8px 0;
+  padding: 14px 0;
   color: var(--text);
 }
 
@@ -7377,6 +7494,18 @@ kbd {
 .agent-steps .step-text {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.agent-steps .step-text strong {
+  font-weight: 600;
+}
+
+.agent-steps .step-text .note {
+  margin: 0;
+  color: var(--muted);
 }
 
 .agent-steps .done .step-mark {
@@ -7960,6 +8089,11 @@ kbd {
   padding: 8px 14px;
   border: none;
   border-radius: 0;
+}
+
+.settings-services .provider-row .avatar {
+  width: 32px;
+  height: 32px;
 }
 
 /* A service's state, said in words on a tint (StatusTag): green when it works, red when the person has to fix it,

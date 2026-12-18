@@ -7,7 +7,7 @@ import { UpdateSettings } from './updates';
 import { flushSync } from 'react-dom';
 import { Dialog } from './dialog';
 import { Select } from './select';
-import { ArrowLeft, BookOpen, Check, ChevronRight, ClipboardPaste, ExternalLink, Folder, KeyRound, Loader, LogIn, Mic, Plus, RefreshCw, SlidersHorizontal, Sparkles, Volume2, Wrench } from 'lucide-react';
+import { ArrowLeft, BookOpen, Check, ChevronRight, ClipboardPaste, ExternalLink, Folder, KeyRound, Loader, LogIn, Mic, Plus, RefreshCw, SlidersHorizontal, Sparkles, Volume2, Wrench, X } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import type {
   Maker,
@@ -429,7 +429,20 @@ function AgentPane({
   return (
     <div className="provider-form agent-pane" data-update-draft={!saved && JSON.stringify(draft) !== JSON.stringify(settings[harness.kind])}>
       <div className="local-agent-heading">
-        <h2 className="page-title">{harness.state === 'ready' ? tr('{0} settings', {0: harness.name}) : harness.name}</h2>
+        <ServiceMark mark={harness.mark} name={harness.name} className="agent-mark" />
+        <div className="agent-title">
+          <h2 className="page-title">{harness.state === 'ready' ? tr('{0} settings', {0: harness.name}) : harness.name}</h2>
+          {harness.state !== 'unknown' && (
+            <p className="note">
+              {harness.state === 'ready'
+                ? harness.protocol === 'acp'
+                  ? tr("Your own {0}, on its own sign-in and plan. Pick it for a project at the top of the assistant; the Studio gives it the film's tools, does its file work inside the project and asks you before it runs a command.", {0: harness.name})
+                  : tr("Your own {0}, on its own sign-in and plan. Pick it for a project at the top of the assistant; the Studio gives it the film's tools and asks you before it goes beyond its sandbox.", {0: harness.name})
+                : tr("It runs on your own sign-in and plan: the Studio never sees your account's credentials, and looks for {0} where its installer puts it, never in a project.", {0: harness.name})}
+            </p>
+          )}
+        </div>
+        <StatusTag tone={TONES[harness.state]}>{tr(STATES[harness.state])}</StatusTag>
         {!waiting && (
           <button type="button" className="button" disabled={busy !== null} onClick={() => void act('checking')}>
             {busy === 'checking' ? <Loader size={14} className="spin" /> : <RefreshCw size={14} />}
@@ -437,27 +450,22 @@ function AgentPane({
           </button>
         )}
       </div>
-      {harness.state === 'unknown' ? !dismissedStatus && (
+      {harness.state === 'unknown' && !dismissedStatus && (
         <div className="callout" role="status">
           <span>{tr('Could not read the status of {0}.', {0: harness.name})}</span>
           {harness.hint && <details><summary>{tr('Technical details')}</summary><pre>{harness.hint}</pre></details>}
           <button type="button" className="quiet" onClick={() => setDismissedStatus(true)}>{tr('Close')}</button>
         </div>
-      ) : (
-      <p className="note">
-        {harness.state === 'ready'
-          ? harness.protocol === 'acp'
-            ? tr("Your own {0}, on its own sign-in and plan. Pick it for a project at the top of the assistant; the Studio gives it the film's tools, does its file work inside the project and asks you before it runs a command.", {0: harness.name})
-            : tr("Your own {0}, on its own sign-in and plan. Pick it for a project at the top of the assistant; the Studio gives it the film's tools and asks you before it goes beyond its sandbox.", {0: harness.name})
-          : tr("It runs on your own sign-in and plan: the Studio never sees your account's credentials, and looks for {0} where its installer puts it, never in a project.", {0: harness.name})}
-      </p>
       )}
       {waiting && (
         // What to do, in order: the step to take now in ink, the one done ticked, the rest waiting.
         <ol className="agent-steps">
           <li className={installed ? 'done' : 'now'}>
             <span className="step-mark" aria-hidden="true">{installed ? <Check size={13} /> : 1}</span>
-            <span className="step-text">{harness.state === 'old' ? tr('Update {0}', {0: harness.name}) : tr('Install {0}', {0: harness.name})}</span>
+            <span className="step-text">
+              <strong>{harness.state === 'old' ? tr('Update {0}', {0: harness.name}) : tr('Install {0}', {0: harness.name})}</strong>
+              <span className="note">{tr('Follow its own instructions; there is no need to restart the Studio.')}</span>
+            </span>
             {!installed && harness.link && (
               <a className="button" href={harness.link} target="_blank" rel="noreferrer">
                 <ExternalLink size={14} />
@@ -468,11 +476,14 @@ function AgentPane({
           <li className={installed ? 'now' : 'later'}>
             <span className="step-mark" aria-hidden="true">2</span>
             <span className="step-text">
-              {installed && signsInHere
-                ? tr("Sign in: your browser opens its sign-in page.")
-                : installed && harness.hint
-                  ? system(harness.hint)
-                  : tr('Sign in to it with your own account')}
+              <strong>{tr('Sign in')}</strong>
+              <span className="note">
+                {installed && signsInHere
+                  ? tr('Your browser opens its sign-in page.')
+                  : installed && harness.hint
+                    ? system(harness.hint)
+                    : tr('Run it in a terminal and sign in with your own account.')}
+              </span>
             </span>
             {installed && signsInHere && (
               <button type="button" className="button primary" disabled={busy !== null} onClick={() => void act('signing-in')}>
@@ -483,14 +494,14 @@ function AgentPane({
           </li>
           <li className="later">
             <span className="step-mark" aria-hidden="true">3</span>
-            <span className="step-text">{tr('Come back here: the Studio checks again by itself')}</span>
-            {busy === 'checking' ? (
-              <Loader size={14} className="spin" aria-label={tr('Checking…')} />
-            ) : (
-              <button type="button" className="quiet" disabled={busy !== null} onClick={() => void act('checking')}>
-                {tr('Check now')}
-              </button>
-            )}
+            <span className="step-text">
+              <strong>{tr('Come back here')}</strong>
+              <span className="note">{tr('The Studio checks again when its window comes back into focus.')}</span>
+            </span>
+            <button type="button" className="button" disabled={busy !== null} onClick={() => void act('checking')}>
+              {busy === 'checking' && <Loader size={14} className="spin" />}
+              {tr(busy === 'checking' ? 'Checking…' : 'Check now')}
+            </button>
           </li>
         </ol>
       )}
@@ -1396,24 +1407,16 @@ function SkillsPane({ plugins }: { plugins: PluginListing[] | null }) {
   const builtIn = (plugins ?? []).filter((p) => p.kind === 'skill' && p.installed);
   return (
     <div className="provider-form agent-pane skills-pane">
-      <div className="panel-head">
-        <h2 className="page-title"><Translated text="Skills" /></h2>
-      </div>
-      <p className="note"><Translated text="A skill is what you learnt making a film, kept for the next. Make it where you learnt it: in the film, ask the agent to keep it." /></p>
       <MySkills skills={library.skills} error={library.error} />
       {builtIn.length > 0 && (
         <section className="built-in-skills" aria-labelledby="built-in-skills-head">
-          <h3 id="built-in-skills-head" className="label">{tr('Built into the Studio')}</h3>
-          <p className="note">{tr('Given to every agent as it starts, without being named.')}</p>
+          <h3 id="built-in-skills-head">{tr('Built into the Studio')} <span className="note">{tr('Given to every agent as it starts, without being named.')}</span></h3>
           <ul>
             {builtIn.map((plugin) => (
-              <li key={plugin.id} className="plugin-row" data-plugin={`skill/${plugin.id}`}>
-                <ServiceMark mark={plugin.mark} name={plugin.name} className="avatar" />
-                <span className="who">
-                  <strong>{plugin.name}</strong>
-                  {plugin.note && <span className="detail">{(chinese && plugin.translations[plugin.note]) || plugin.note}</span>}
-                </span>
-                <StatusTag tone="good">{tr('In use')}</StatusTag>
+              <li key={plugin.id} className="skill-row" data-plugin={`skill/${plugin.id}`}>
+                <span className="skill-name">{plugin.id}</span>
+                <span className="skill-text">{plugin.note && ((chinese && plugin.translations[plugin.note]) || plugin.note)}</span>
+                <StatusTag tone="quiet">{tr('In use')}</StatusTag>
               </li>
             ))}
           </ul>
@@ -1452,11 +1455,11 @@ function PluginOffers({ plugins, busy, onAdd }: { plugins: PluginListing[]; busy
  * At the foot of a coding agent's or a voice service's page: taking its plugin out of the Studio. The program or the
  * account it stands for is the person's and stays as it is; the plugin can be added again.
  */
-function RemoveFromStudio({ text, busy, onRemove }: { text: string; busy: boolean; onRemove(): void }) {
+function RemoveFromStudio({ lead, kept, after, busy, onRemove }: { lead: string; kept: string; after: string; busy: boolean; onRemove(): void }) {
   const { t: tr } = usePreferences();
   return (
     <div className="remove-from-studio">
-      <p className="note">{tr(text)}</p>
+      <p className="note">{tr(lead)} <strong>{tr(kept)}</strong> {tr(after)}</p>
       <button type="button" className="quiet danger" data-action="remove-plugin" disabled={busy} onClick={onRemove}>
         {busy && <Loader size={14} className="spin" />}
         {tr('Remove from the Studio')}
@@ -1874,7 +1877,7 @@ export function Settings({
           <h2 className="page-title"><Translated text="Assistants" /></h2>
           <p className="note"><Translated text="A film is made by one assistant: a coding agent on this computer, or the built-in agent on a model service's API key. A project can switch at any time." /></p>
           <section className="assistant-group" aria-labelledby="coding-agents-head">
-          <h3 id="coding-agents-head"><Translated text="Coding agents on this computer" /> <span className="note"><Translated text="On your own sign-in and plan." /></span></h3>
+          <h3 id="coding-agents-head"><Translated text="Coding agents on this computer" /> <span className="note"><Translated text="On your own sign-in and plan, paid its own way." /></span></h3>
           {!agents ? (agentError ? (
             <div className="agent-discovery" role="alert">
               <SystemMessage text={agentError} error />
@@ -1902,10 +1905,10 @@ export function Settings({
                       setOpened(true);
                     }}
                   >
-                    <ServiceMark mark={h.mark} name={h.name} />
+                    <ServiceMark mark={h.mark} name={h.name} className="avatar" />
                     <span className="who">
                       <strong>{h.name}</strong>
-                      {h.version && <span className="mono">{h.version}</span>}
+                      {h.version ? <span className="mono">{h.version}</span> : h.state === 'missing' && <span className="mono">{tr('Not found on this computer')}</span>}
                     </span>
                     <StatusTag tone={TONES[h.state]}>{tr(STATES[h.state])}</StatusTag>
                     <ChevronRight size={16} className="row-next" aria-hidden="true" />
@@ -1948,13 +1951,19 @@ export function Settings({
           {adding === 'assistant' && (
             <Dialog label={tr('Add an assistant')} onClose={() => setAdding(null)}>
               <div className="add-plugins">
-                <h2><Translated text="Add an assistant" /></h2>
-                <p className="note"><Translated text="Those already added are in the list, where you manage them." /></p>
+                <div className="add-plugins-head">
+                  <div>
+                    <h2><Translated text="Add an assistant" /></h2>
+                    <p className="note"><Translated text="Those already added are in the list, where you manage them." /></p>
+                  </div>
+                  <button type="button" className="icon-button" data-action="close-dialog" aria-label={tr('Close')} onClick={() => setAdding(null)}>
+                    <X size={16} />
+                  </button>
+                </div>
                 {pluginError && <p className="error" role="alert"><SystemMessage text={pluginError} error /></p>}
                 {offered('agent').length > 0 && (
                   <section aria-labelledby="add-agents-head">
-                    <h3 id="add-agents-head"><Translated text="Coding agents on this computer" /></h3>
-                    <p className="note"><Translated text="Once added, the Studio looks for it where its installer puts it; if it is not there, its page says how to install it." /></p>
+                    <h3 id="add-agents-head"><Translated text="Coding agents on this computer" /> <span className="note"><Translated text="Once added, the Studio looks for it where its installer puts it; if it is not there, its page says how to install it." /></span></h3>
                     <PluginOffers
                       plugins={offered('agent')}
                       busy={pluginBusy}
@@ -1971,11 +1980,11 @@ export function Settings({
                   </section>
                 )}
                 <section aria-labelledby="add-services-head">
-                  <h3 id="add-services-head"><Translated text="Model services" /></h3>
-                  <p className="note"><Translated text="Choose a service, then paste its key. Keys stay in this computer's keychain." /></p>
+                  <h3 id="add-services-head"><Translated text="Model services" /> <span className="note"><Translated text="Choose a service, then paste its key. Keys stay in this computer's keychain." /></span></h3>
                   <ServiceTiles
                     catalogue={providers.catalogue}
                     chosen=""
+                    added={providers.catalogue.filter((maker) => maker.offerings.some((way) => providers.providers.some((p) => p.offering === way.id))).map((maker) => maker.id)}
                     onChoose={(maker) => {
                       setAdding(null);
                       select(maker?.offerings[0] ? fromWay(maker, maker.offerings[0], chinese) : BY_ADDRESS);
@@ -1983,9 +1992,6 @@ export function Settings({
                     }}
                   />
                 </section>
-              </div>
-              <div className="dialog-actions">
-                <button type="button" className="quiet" onClick={() => setAdding(null)}>{tr('Close')}</button>
               </div>
             </Dialog>
           )}
@@ -2031,8 +2037,15 @@ export function Settings({
           {adding === 'voice' && (
             <Dialog label={tr('Add a voice service')} onClose={() => setAdding(null)}>
               <div className="add-plugins">
-                <h2><Translated text="Add a voice service" /></h2>
-                <p className="note"><Translated text="Those already added are in the list, where you manage them." /></p>
+                <div className="add-plugins-head">
+                  <div>
+                    <h2><Translated text="Add a voice service" /></h2>
+                    <p className="note"><Translated text="Those already added are in the list, where you manage them." /></p>
+                  </div>
+                  <button type="button" className="icon-button" data-action="close-dialog" aria-label={tr('Close')} onClick={() => setAdding(null)}>
+                    <X size={16} />
+                  </button>
+                </div>
                 {pluginError && <p className="error" role="alert"><SystemMessage text={pluginError} error /></p>}
                 <PluginOffers
                   plugins={offered('voice')}
@@ -2047,9 +2060,6 @@ export function Settings({
                     })
                   }
                 />
-              </div>
-              <div className="dialog-actions">
-                <button type="button" className="quiet" onClick={() => setAdding(null)}>{tr('Close')}</button>
               </div>
             </Dialog>
           )}
@@ -2072,7 +2082,9 @@ export function Settings({
             <VoicePane key={`${voiceShown}-${reload}`} plugin={shownVoice} view={voices.find((v) => v.kind === voiceShown)} onVoices={next => { setVoices(next); markSaved(); }} mine={mine ?? []} onMine={setMine} onClose={onClose} />
             {listing('voice', voiceShown) && !listing('voice', voiceShown)!.required && (
               <RemoveFromStudio
-                text="It is no longer offered for a film's voice. Add it again with Add a voice service."
+                lead="Not using it? Once removed, it is no longer offered for a film's voice."
+                kept="Your account with it is not closed."
+                after="Add it back with Add a voice service."
                 busy={pluginBusy !== null}
                 onRemove={() => {
                   const plugin = listing('voice', voiceShown)!;
@@ -2115,7 +2127,9 @@ export function Settings({
           <AgentPane key={`${harness.kind}-${reload}`} harness={harness} settings={agents!.settings} onAgents={next => { setAgents(next); }} onSaved={markSaved} onClose={onClose} />
           {listing('agent', harness.kind) && !listing('agent', harness.kind)!.required && (
             <RemoveFromStudio
-              text="It is no longer listed here or in the agent menu. The program on your computer is not uninstalled: add it again with Add an assistant."
+              lead="Not using it? Once removed, it is no longer in the list or the agent menu."
+              kept="The program on your computer is not uninstalled."
+              after="Add it back with Add an assistant."
               busy={pluginBusy !== null}
               onRemove={() => void changePlugin(listing('agent', harness.kind)!, false).then((done) => done && (setShown(null), setOpened(false)))}
             />

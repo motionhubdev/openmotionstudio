@@ -112,7 +112,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await nav('创作助手');
   // The coding agents, then the model services: a row opens its own page, with the way back to the list at its top.
   assert(text().includes('本机的编程 Agent') && text().includes('English provider name') && text().includes('添加创作助手') && !text().includes('测试连接'), 'Assistants is not a list');
-  const logo = document.querySelector<HTMLImageElement>('.provider-row .provider-logo.marked img');
+  const logo = document.querySelector<HTMLImageElement>('[data-agent] .avatar.marked img');
   assert(logo, "Missing the agent plugin's mark");
   await logo!.decode();
   assert(text().includes('未登录'), 'Agent states not localized');
