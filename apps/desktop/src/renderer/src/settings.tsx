@@ -2260,6 +2260,7 @@ export function Settings({
           {pluginError && <Toast tone="error" onClose={() => setPluginError(null)}><SystemMessage text={pluginError} error /></Toast>}
           </>
         ) : (
+        <>
         <form className="provider-form" onSubmit={save}>
           {stored ? (
             <div className="local-agent-heading">
@@ -2316,6 +2317,7 @@ export function Settings({
           {confirmRemove && stored && (
             <Dialog label={tr('Remove {0}?', { 0: stored.name })} onClose={() => setConfirmRemove(false)}>
               <h2>{tr('Remove {0}?', { 0: stored.name })}</h2>
+              <p>{tr('Its key is removed from the keychain with it; to use it again, paste the key again.')}</p>
               <div className="dialog-actions">
                 <button type="button" className="quiet" onClick={() => setConfirmRemove(false)}>
                   {tr('Cancel')}
@@ -2334,11 +2336,6 @@ export function Settings({
             </Dialog>
           )}
           <div className="actions">
-            {stored && (
-              <button type="button" className="quiet" onClick={() => setConfirmRemove(true)}>
-                <Translated text="Remove" />
-              </button>
-            )}
             {stored && stored.id !== providers.active && (
               <button type="button" className="quiet" onClick={() => void run(() => window.studio.activateProvider(stored.id))}>
                 <Check size={14} /> <Translated text="Use this one" />
@@ -2355,6 +2352,17 @@ export function Settings({
           </div>
           </>}
         </form>
+        {/* Taken out at the foot of its page, as an agent, a voice or a server is: apart from the form's actions. */}
+        {stored && (
+          <RemoveFromStudio
+            lead="Not using it? Once removed, it is no longer in the list or the agent menu."
+            kept="Your account with it is not closed."
+            after="Add it back with Add an assistant."
+            busy={false}
+            onRemove={() => setConfirmRemove(true)}
+          />
+        )}
+        </>
         )}
         </>)}
         </>}

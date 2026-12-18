@@ -631,6 +631,7 @@ export const zh: Record<string, string> = {
   "List the voices first": "请先获取音色列表",
   "Paste the key to list its voices": "粘贴密钥后即可列出音色",
   "Fill this in to save.": "请先填写这一项再保存。",
+  "Its key is removed from the keychain with it; to use it again, paste the key again.": "它的密钥会一并从钥匙串中删除；以后再用时需要重新粘贴密钥。",
   "Not using it? Once removed, no agent is given its tools.": "不再使用？移除后，任何 Agent 都不再获得它的工具。",
   "The server itself is not changed.": "服务器本身不受影响。",
   "Install it again from Recommended.": "可在「推荐」中重新安装。",

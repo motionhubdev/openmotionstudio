@@ -314,7 +314,7 @@ rail is 176px wide and gives each section its icon). A service, agent or plugin 
 heading carries its note beside it on the same line.
 Assistants lists the coding agents on this computer, then the model services. **Add an assistant** opens a 720px dialog,
 closed from its corner, with the agents not yet added, each with Add, and the service tiles three to a row, as on a service's page (a maker the
-person already has says Added); adding an agent opens its page. A plugin is removed at the foot of its own page, a
+person already has says Added); adding an agent opens its page. A plugin, or a model service, is removed at the foot of its own page, a
 quiet red **Remove from the Studio** beside a note whose middle sentence, in bold, says the program on the computer (or
 the account) is kept. The Add dialog's service tiles are none chosen until the person picks one (a picked tile
 is cobalt); saving a key tests the connection at once and says how it went under the form, never in a toast. A coding
