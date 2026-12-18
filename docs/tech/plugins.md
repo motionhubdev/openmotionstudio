@@ -1,6 +1,6 @@
 # Plugins
 
-> **Status:** Current · **Updated:** 2026-12-15
+> **Status:** Current · **Updated:** 2026-12-17
 
 How the Studio's voices, coding agents and skill run as its own plugins, and why its model protocols do not
 ([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)): the design, each kind, what the
@@ -296,8 +296,8 @@ stays where it is; its `film-format.md` is cut from `SKILL.md` when `oms` is pac
 `skill/film/blender/` holds the Blender example (a scene script, a beat grid and a three.js layer): files of the
 plugin, never in the prompt, which the Studio tool `blender_example` copies into a project
 ([Blender and live 3D](blender-and-live-3d.md), "Reusable agent workflow").
-Choosing among several skills (an explainer, a product demo) is a product decision not taken here: the kind lets it be
-made without moving code.
+A person's own skills are not plugins: they live in their library and act when the person names them
+([ADR 0065](../adr/0065-a-skill-is-used-only-when-the-person-names-it.md), [skills](skills.md), a plan).
 
 ### Agent (slice 5, built)
 
@@ -492,6 +492,6 @@ Built as above; `pnpm test:control` sends real agent turns with the skill read f
 ## Not built
 
 Installing a plugin from outside the Studio's own catalogue: a remote catalogue (motionhub's index is the likely one)
-with a signature of its own, a reviewed build from source, revocation; and choosing among skills. A custom MCP server
+with a signature of its own, a reviewed build from source, revocation. A custom MCP server
 is a setting, not a plugin ([MCP servers](mcp-servers.md)). Opening the framework is the decision
 ADR 0028 leaves for later.
