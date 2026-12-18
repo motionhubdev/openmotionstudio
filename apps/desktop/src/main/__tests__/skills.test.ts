@@ -207,6 +207,26 @@ describe('installing', () => {
     expect((await previewSkill(stored)).fields.name).toBe('brand-acme');
   });
 
+  it('reads a SKILL.md under any name, and SKILL.md in any case in a folder or a zip', async () => {
+    const downloaded = join(root, 'skill (1).md');
+    await writeFile(downloaded, SKILL);
+    const preview = await previewSkill(downloaded);
+    expect(preview).toMatchObject({ fields: { name: 'brand-acme' }, text: SKILL, left: [], from: 'skill (1).md' });
+    await installSkill(preview.id, trash);
+    expect(await readdir(join(library, 'brand-acme'))).toEqual(['SKILL.md']);
+    const big = join(root, 'big.md');
+    await writeFile(big, `${SKILL}${'x'.repeat(SKILL_BYTES)}`);
+    await expect(previewSkill(big)).rejects.toThrow('32 KiB');
+    const lower = join(root, 'lower');
+    await mkdir(lower);
+    await writeFile(join(lower, 'skill.md'), SKILL);
+    await writeFile(join(lower, 'notes.txt'), 'x');
+    expect((await previewSkill(lower)).left).toEqual(['notes.txt']);
+    const zip = join(root, 'lower.zip');
+    await writeFile(zip, zipOf({ 'brand-acme/Skill.md': SKILL }));
+    expect((await previewSkill(zip)).text).toBe(SKILL);
+  });
+
   it('refuses a source that is not one skill, before reading too much', async () => {
     const two = join(root, 'two.zip');
     await writeFile(two, zipOf({ 'a/SKILL.md': SKILL, 'b/SKILL.md': SKILL }));

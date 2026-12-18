@@ -8,7 +8,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import type { ChatItem, SkillFields, SkillOrigin, SkillPreview, SkillView } from '../shared/api';
 
@@ -170,12 +170,20 @@ async function writeAtomic(file: string, text: string): Promise<void> {
   }
 }
 
+/** Whether a file's name is SKILL.md's, in any case: skills are shared as skill.md and Skill.md too. */
+const isSkillMd = (name: string): boolean => name.toLowerCase() === SKILL_MD.toLowerCase();
+
 /** A SKILL.md read from a folder: refused unread when it is a link, not a file, or too large. */
 async function readSkillAt(folder: string): Promise<string> {
-  const file = join(folder, SKILL_MD);
-  const info = await lstat(file).catch(() => null);
-  if (!info) throw new Error('It holds no SKILL.md.');
-  if (!info.isFile()) throw new Error('Its SKILL.md is not a file.');
+  const name = (await readdir(folder)).find(isSkillMd);
+  if (!name) throw new Error('It holds no SKILL.md.');
+  return readSkillMd(join(folder, name), 'Its SKILL.md is not a file.');
+}
+
+/** A SKILL.md, wherever it is: refused unread when it is a link, not a file, or too large. */
+async function readSkillMd(file: string, notFile: string): Promise<string> {
+  const info = await lstat(file);
+  if (!info.isFile()) throw new Error(notFile);
   if (info.size > SKILL_BYTES) throw new Error("A skill's SKILL.md is at most 32 KiB.");
   return readFile(file, 'utf8');
 }
@@ -251,10 +259,14 @@ export async function uninstallSkill(name: string, trash: (path: string) => Prom
 /** The one preview waiting for the person's answer: what was read, never the path it was read from. */
 let staged: (SkillPreview & { rest: string }) | null = null;
 
-/** Reads a skill from a folder or a .skill or .zip file, for the person to see before it is installed. */
+/** Reads a skill from a folder, a SKILL.md under any name (`.md`), or a .skill or .zip file, for the person to see before it is installed. */
 export async function previewSkill(source: string): Promise<SkillPreview> {
   const info = await stat(source);
-  const read = info.isDirectory() ? await fromFolder(source) : await fromArchive(source, info.size);
+  const read = info.isDirectory()
+    ? await fromFolder(source)
+    : extname(source).toLowerCase() === '.md'
+      ? { text: await readSkillMd(source, 'This file is not a skill: it is a link.'), left: [] }
+      : await fromArchive(source, info.size);
   const { rest, ...fields } = readSkillFile(read.text);
   const replaces = Boolean(await stat(join(skillLibrary(), fields.name)).catch(() => null));
   const left = read.left.length > LEFT_LISTED ? [...read.left.slice(0, LEFT_LISTED), `and ${read.left.length - LEFT_LISTED} more`] : read.left;
@@ -282,7 +294,7 @@ async function fromFolder(folder: string): Promise<{ text: string; left: string[
   const text = await readSkillAt(folder).catch((error: Error) => {
     throw new Error(`This folder is not a skill: ${error.message}`);
   });
-  const left = (await readdir(folder, { withFileTypes: true })).filter((e) => e.name !== SKILL_MD).map((e) => (e.isDirectory() ? `${e.name}/` : e.name));
+  const left = (await readdir(folder, { withFileTypes: true })).filter((e) => !isSkillMd(e.name)).map((e) => (e.isDirectory() ? `${e.name}/` : e.name));
   return { text, left: left.sort() };
 }
 
@@ -291,7 +303,7 @@ async function fromArchive(file: string, size: number): Promise<{ text: string; 
   if (size > SKILL_ARCHIVE_BYTES) throw new Error('This file is larger than a skill’s 16 MiB.');
   const zip = await readFile(file);
   const entries = zipEntries(zip);
-  const skills = entries.filter((e) => !e.directory && (e.name === SKILL_MD || e.name.endsWith(`/${SKILL_MD}`)) && !e.name.startsWith('__MACOSX/'));
+  const skills = entries.filter((e) => !e.directory && isSkillMd(e.name.split('/').pop()!) && !e.name.startsWith('__MACOSX/'));
   if (!skills.length) throw new Error('This file is not a skill: it holds no SKILL.md.');
   const depth = (name: string) => name.split('/').length;
   const shallowest = Math.min(...skills.map((e) => depth(e.name)));

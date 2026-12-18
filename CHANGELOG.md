@@ -6,8 +6,8 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 ## 2026-12-17 — Your own skills, named with / in a message
 
 - **What:** Plugins → Skills keeps your own skills, a `SKILL.md` each in `~/.oms/skills/`: make one, edit it, install
-  one from a folder or a `.skill`/`.zip` file (shown whole before anything is written), or uninstall it to the trash.
-  Typing `/` in a message names a skill for the conversation, as a chip above the composer, at most three; every agent,
+  one from a folder, a downloaded `.md` file under any name, or a `.skill`/`.zip` file (shown whole before anything is
+  written), or uninstall it to the trash. Typing `/` in a message names a skill for the conversation, as a chip above the composer, at most three; every agent,
   built-in or your own, is given its text in your message, and again only when it may have lost it. An agent can draft
   a skill on a card, which you open and save.
 - **Why:** Knowledge reused across films (brand rules, a way of explaining a subject, how to use a tool) had nowhere

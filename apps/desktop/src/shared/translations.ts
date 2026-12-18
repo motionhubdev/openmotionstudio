@@ -1864,6 +1864,7 @@ export const zh: Record<string, string> = {
   "This file holds more than one skill: install them one at a time.": "这个文件包含多个技能：请逐个安装。",
   "This file is not a zip the Studio can read.": "Studio 无法读取这个 zip 文件。",
   "This file is encrypted.": "这个文件已加密。",
+  "This file is not a skill: it is a link.": "这个文件不是技能：它是一个链接。",
   "The skill “{0}” cannot be read: {1} Remove it to send.": "无法读取技能“{0}”：{1} 请先移除它再发送。",
   "Choose a folder or a file.": "请选择一个文件夹或文件。",
   "The instructions of {0} now": "{0} 现在的说明",

@@ -16,7 +16,7 @@ same code, and no agent chooses one. An agent may draft a skill on a card (`draf
 
 | Where | What |
 |---|---|
-| `src/main/skills.ts` | the library, reading and writing SKILL.md, installing from a folder or a `.skill`/`.zip`, the turn's blocks |
+| `src/main/skills.ts` | the library, reading and writing SKILL.md, installing from a folder, an `.md` file or a `.skill`/`.zip`, the turn's blocks |
 | `src/main/workspace.ts` | the handlers, the named skills in `.oms/agent.json`, the blocks in a message, the draft's card |
 | `src/renderer/src/skill-panel.tsx` | My skills, the install preview, the panel that makes or edits one, the draft's card |
 | `src/renderer/src/reference-picker.tsx` | `/` opens the same picker `@` does, on the library's skills |
@@ -115,10 +115,12 @@ removed?: string[] }` on the `user` item.
 
 **Installing** reads the source and writes nothing until the person has seen it whole:
 
-- **A folder**: `SKILL.md` with `lstat` first: a symbolic link, a directory or a file over 32 KiB is refused unread. A
+- **A folder**: its `SKILL.md`, the name in any case (`skill.md`, `Skill.md`), with `lstat` first: a symbolic link, a directory or a file over 32 KiB is refused unread. A
   refusal reads `This folder is not a skill: {reason}`.
+- **An `.md` file**, whatever it is called (a download is often `skill.md` or `skill (1).md`): read as a `SKILL.md`,
+  with the same `lstat` first; nothing is left behind.
 - **A `.skill` or `.zip` file**, at most 16 MiB: its central directory is read with Node's `zlib` alone
-  (`inflateRawSync` with `maxOutputLength`), stored or deflated entries only. The shallowest `SKILL.md` is the skill;
+  (`inflateRawSync` with `maxOutputLength`), stored or deflated entries only. The shallowest `SKILL.md`, in any case, is the skill;
   two at that depth are refused (`This file holds more than one skill: install them one at a time.`), as are an
   encrypted entry, zip64, and an entry whose size does not match.
 - `left` lists what else the source held, at most 20 names then `and N more`, never their contents. Only `SKILL.md` is
@@ -159,7 +161,7 @@ renderer names a skill only by `name`, a preview only by `id`, and never holds a
 | `skills()` | `SkillView[]` | — |
 | `skillText(name)` | `{ fields, text }` for the panel | the name rule; in the library; not broken |
 | `saveSkill(previous, fields)` | `SkillView` | `previous` null or in the library; the fields as a file; a new name free |
-| `previewSkill('folder' \| 'file')` | `SkillPreview \| null` (cancelled) | the dialog's choice only (`Skill file`: `.skill`, `.zip`) |
+| `previewSkill('folder' \| 'file')` | `SkillPreview \| null` (cancelled) | the dialog's choice only (`Skill file`: `.md`, `.skill`, `.zip`) |
 | `installSkill(id)` | `SkillView` | the preview waiting, by its id |
 | `uninstallSkill(name)` | — | in the library |
 | `saveSkillDraft(id, fields)` | `SkillView` | the card is in the conversation and not saved |
@@ -214,7 +216,7 @@ between messages.
 
 | File | Cases |
 |---|---|
-| `main/__tests__/skills.test.ts` | `readSkillFile`'s scalars, refusals and other keys kept; Anthropic's and OpenAI's documented examples read as they are; the round-trip; the library: save, edit, rename and uninstall keeping the origin, unread keys kept on an edit, a broken folder listed with its reason; installing: a folder's SKILL.md alone, shown first, then installed; a replace only after the trash; the shallowest SKILL.md of a stored or deflated zip; a source that is not one skill refused; a SKILL.md that is a link refused unread; chips and `agent.json` read tolerantly; `skillTurn` given on naming, not again, again after a marker, a lost message or a change; a removal said once, the chips' order kept |
+| `main/__tests__/skills.test.ts` | `readSkillFile`'s scalars, refusals and other keys kept; Anthropic's and OpenAI's documented examples read as they are; the round-trip; the library: save, edit, rename and uninstall keeping the origin, unread keys kept on an edit, a broken folder listed with its reason; installing: a folder's SKILL.md alone, shown first, then installed; a replace only after the trash; the shallowest SKILL.md of a stored or deflated zip; an `.md` file under any name and `SKILL.md` in any case; a source that is not one skill refused; a SKILL.md that is a link refused unread; chips and `agent.json` read tolerantly; `skillTurn` given on naming, not again, again after a marker, a lost message or a change; a removal said once, the chips' order kept |
 | `main/__tests__/workspace.test.ts` | a chip given once, not again, again after a reset, a removal said; given again after a failed turn; a fourth chip, a bad name and a broken skill refused before any turn; `draft_skill` writes nothing until saved, a refused draft is the tool's error, `saveSkillDraft` saves once then refuses, a gone card refused |
 | `main/__tests__/builtin-turn.test.ts` | `conversation()` answers `skills`; `agent.json` without named skills holds no `skills` |
 | `renderer/src/__tests__/reference-picker.test.ts` | `mentionAt` with `@` and `/`, first, after a space, inside a word and in a path; skills matched and the named ones left out |

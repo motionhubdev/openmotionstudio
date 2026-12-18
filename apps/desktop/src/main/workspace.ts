@@ -2326,7 +2326,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const options: OpenDialogOptions =
         source === 'folder'
           ? { title: tr('Install a skill'), properties: ['openDirectory'] }
-          : { title: tr('Install a skill'), properties: ['openFile'], filters: [{ name: tr('Skill file'), extensions: ['skill', 'zip'] }] };
+          : { title: tr('Install a skill'), properties: ['openFile'], filters: [{ name: tr('Skill file'), extensions: ['md', 'skill', 'zip'] }] };
       const chosen = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
       const path = chosen.canceled ? undefined : chosen.filePaths[0];
       return path ? previewSkill(path) : null;
