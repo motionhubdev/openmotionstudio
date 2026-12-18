@@ -2676,13 +2676,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         state.allowed.clear();
         await saveAgent(state.project.path, state.agent);
       }
+      await providers().saveLastAgent(kind);
       return agents(false);
     });
     handle(CHANNELS.conversation, async () => {
       const agent = open ? await agentOf(open) : null;
       return { items: agent?.items ?? [], running: talking !== null, skills: (agent?.skills ?? []).map((skill) => skill.name) };
     });
-      await providers().saveLastAgent(kind);
     handle(CHANNELS.resetConversation, async () => {
       const state = requireOpen();
       if (working || exporting) throw new Error('Finish the current task before resetting the agent.');

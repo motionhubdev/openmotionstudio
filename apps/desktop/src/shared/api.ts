@@ -496,10 +496,13 @@ export interface AgentModel {
   efforts: string[];
   /** The effort it runs at when none is chosen. */
   effort?: string;
+  /** The model the agent runs when none is chosen, where it says which. */
+  default?: boolean;
 }
 
 /** The project's agent, the coding agents on this machine and how the person runs them. */
 export interface Agents {
+  /** The open project's agent; with none open, the one a new project talks to (the last chosen, while it can run). */
   current: AgentKind;
   harnesses: HarnessView[];
   settings: AgentSettings;
@@ -518,13 +521,10 @@ export interface ProviderView {
   /** The catalogue's way in it was made from (a models.dev provider id); none for one added by its address. */
   offering?: string;
   hasKey: boolean;
-  /** The model the agent runs when none is chosen, where it says which. */
-  default?: boolean;
   /** Whether the agent can call it: it has a key (or it is on this machine and needs none), and its model will do. */
   ready: boolean;
   /**
    * Its model is not known to read images and call tools (ADR 0031): one its way in does not offer, or, added by its
-  /** The open project's agent; with none open, the one a new project talks to (the last chosen, while it can run). */
    * address, one that has not answered the picture test. The agent does not run on it until another is chosen.
    */
   needsModel: boolean;
