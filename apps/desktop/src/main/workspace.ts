@@ -86,7 +86,7 @@ import { catalogListing, downloadPlaybook, knownCatalog, playbookCatalog } from 
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
 import { currentVerification, isLive3d, verifyFilm } from './film/verify';
-import { checkSkillName, givenAt, installSkill, listSkills, namedSkillsOf, openSkill, previewSkill, readChips, saveSkill, skillTurn, uninstallSkill, type NamedSkill } from './skills';
+import { checkSkillName, givenAt, skillFileOf, installSkill, listSkills, namedSkillsOf, openSkill, previewSkill, readChips, saveSkill, skillTurn, uninstallSkill, type NamedSkill } from './skills';
 import { FILM, FILM_MD, type PlaybookForAgent, buildDir, buildFilmOnce, filmSkill, handoff, playbookNotice, playbookSection, titleNotice, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
 import { seriesInventory } from './film/series';
 import { INPUTS, chapterOf, chaptersSince } from './playbook-md';
@@ -144,6 +144,8 @@ interface AgentState {
 }
 
 const agentFile = (dir: string): string => join(dir, STATE_DIR, 'agent.json');
+/** An agent's named skills, carried into the state that replaces it; none written where it names none. */
+const withSkills = (agent: AgentState): Pick<AgentState, 'skills'> => (agent.skills?.length ? { skills: agent.skills } : {});
 /** The divider a reset leaves in the panel's items: what is above it, no native session holds. */
 const RESET: AgentEvent = { type: 'marker', marker: 'reset', text: 'Started afresh: the agent no longer remembers what is above.' };
 
@@ -564,6 +566,19 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       .join(' ');
   }
 
+  /**
+   * Puts a skill an agent drafted on a card in the conversation (`draft_skill`, ADR 0065), for the person to save. A
+   * draft that is no SKILL.md the Studio would keep is refused, for the agent to put right.
+   */
+  async function showSkillDraft(raw: Record<string, unknown>, emit: ((event: AgentEvent) => void) | undefined): Promise<string> {
+    if (!emit) throw new Error('No turn is running to show the person the draft.');
+    const { fields } = skillFileOf({ name: raw.name, description: raw.description, body: raw.markdown });
+    const replaces = typeof raw.replaces === 'string' && raw.replaces.trim() ? checkSkillName(raw.replaces.trim()) : undefined;
+    const previous = replaces ? (await openSkill(replaces)).fields.body : undefined;
+    emit({ type: 'skill-draft', draft: { id: randomUUID(), ...fields, ...(replaces ? { replaces, previous } : {}) } });
+    return `The draft of the skill "${fields.name}" is on a card in the conversation: the person opens it, changes what they like and saves it. Nothing is saved until they do, and once saved it acts only when they name it with /. Say so in a sentence and stop.`;
+  }
+
   /** The open project's agent: the built-in one unless the project chose another. */
   async function agentOf(state: NonNullable<typeof open>): Promise<AgentState> {
     if (state.agent) return state.agent;
@@ -574,8 +589,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         kind: typeof saved.kind === 'string' && agentPlugin(saved.kind) ? saved.kind : 'built-in',
         ...(typeof saved.thread === 'string' ? { thread: saved.thread } : {}),
         items: Array.isArray(saved.items) ? saved.items : [],
-        skills: namedSkillsOf(saved.skills),
       };
+      const named = namedSkillsOf(saved.skills);
+      if (named.length) state.agent.skills = named;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       // A film with no conversation yet: one made from a playbook opens with what it asks of this film.
@@ -1687,6 +1703,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           // Asked through the turn running when it comes; with none running, a card's change is not made.
           ...playbookWriters(dir, () => state.ask, studioTranslator),
           draftPlaybook: (draft) => showDraft(dir, draft, state.emit),
+          draftSkill: (draft) => showSkillDraft(draft, state.emit),
           proposeTitle: (titles, why) => proposeTitle(state, titles, why, state.emit),
           exportFilm: (preset) => exportForAgent(state, preset),
           asked: (ask) => state.emit?.({ type: 'asked', ask }),
@@ -2256,7 +2273,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // A restored project starts a fresh conversation, and a new native session, with any agent.
         const agent = await agentOf(state);
         // The skills the person named stay named; the emptied conversation has them given again (skillTurn).
-        state.agent = { kind: agent.kind, items: [], skills: agent.skills };
+        state.agent = { kind: agent.kind, items: [], ...withSkills(agent) };
         await saveAgent(state.project.path, state.agent);
       } finally {
         if (working === controller) working = null;
@@ -2315,6 +2332,19 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       return path ? previewSkill(path) : null;
     });
     handle(CHANNELS.installSkill, (_event, id: unknown) => installSkill(id, (path) => shell.trashItem(path)));
+    handle(CHANNELS.saveSkillDraft, async (_event, id: unknown, fields: unknown) => {
+      const state = requireOpen();
+      const agent = await agentOf(state);
+      const card = agent.items.find((item) => item.kind === 'skill-draft' && item.draft.id === id);
+      if (card?.kind !== 'skill-draft') throw new Error('This draft is no longer in the conversation: ask the agent for another.');
+      if (card.saved) throw new Error(`This draft was saved already, as ${card.saved}.`);
+      const saved = await saveSkill(card.draft.replaces ?? null, fields);
+      const event: AgentEvent = { type: 'skill-draft-saved', id: card.draft.id, name: saved.name };
+      agent.items = applyEvent(agent.items, event);
+      if (open === state) send(EVENTS.agent, event);
+      if (!working) await saveAgent(state.project.path, agent);
+      return saved;
+    });
     handle(CHANNELS.uninstallSkill, async (_event, name: unknown) => {
       await uninstallSkill(checkSkillName(name), (path) => shell.trashItem(path));
       return listSkills();
@@ -2619,7 +2649,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // The conversation the person sees stays, marked where the agent changed; the new agent starts with no native
         // session (no thread, an empty built-in session), as does an agent switched back to (ADR 0040).
         const text = kind === 'built-in' ? 'Now talking to the built-in agent.' : `Now talking to ${agentPlugin(kind)!.name}.`;
-        state.agent = { kind, items: applyEvent(agent.items, { type: 'marker', marker: 'switched', text }), skills: agent.skills };
+        state.agent = { kind, items: applyEvent(agent.items, { type: 'marker', marker: 'switched', text }), ...withSkills(agent) };
         state.messages = [];
         await saveConversation(state.project.path, []);
         state.lastTurn = undefined;
@@ -2646,7 +2676,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const agent = await agentOf(state);
       const last = agent.items.at(-1);
       const items = !last || (last.kind === 'marker' && last.marker === 'reset') ? agent.items : applyEvent(agent.items, RESET);
-      state.agent = { kind: agent.kind, items, skills: agent.skills };
+      state.agent = { kind: agent.kind, items, ...withSkills(agent) };
       state.messages = [];
       state.lastTurn = undefined;
       await saveConversation(state.project.path, []);
@@ -2765,6 +2795,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         }
         Object.assign(tools, playbookWriters(dir, () => ask, studioTranslator));
         tools.draftPlaybook = (draft) => showDraft(dir, draft, show);
+        tools.draftSkill = (draft) => showSkillDraft(draft, show);
         tools.proposeTitle = (titles, why) => proposeTitle(state, titles, why, show);
         tools.exportFilm = (preset) => exportForAgent(state, preset);
         // Any file the film uses comes in through save_media: a link no server gave only once the person says yes.
@@ -2818,7 +2849,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // The skills the person named, given where the agent may not hold them, and those they removed (ADR 0065).
         const skills = await skillTurn({ chips, named: agent.skills ?? [], items: agent.items, read: async (name) => openSkill(name) });
         for (const block of skills.blocks) content.push({ type: 'text', text: block });
-        agent.skills = skills.named;
+        if (skills.named.length) agent.skills = skills.named;
+        else delete agent.skills;
         const said: ChatItem = { kind: 'user', text: text.trim(), at: Date.now(), marks: sentMarks(marks, content), ...(refs.length ? { refs, version: sentVersion } : {}), ...(skills.said ? { skills: skills.said } : {}) };
         // Where the message stands in the conversation: a skill it gave counts as given there once the turn succeeds.
         const at = agent.items.length;

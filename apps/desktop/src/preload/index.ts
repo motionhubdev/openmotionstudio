@@ -148,6 +148,7 @@ const api: StudioApi = {
   previewSkill: (source) => ipcRenderer.invoke(CHANNELS.previewSkill, source),
   installSkill: (id) => ipcRenderer.invoke(CHANNELS.installSkill, id),
   uninstallSkill: (name) => ipcRenderer.invoke(CHANNELS.uninstallSkill, name),
+  saveSkillDraft: (id, fields) => ipcRenderer.invoke(CHANNELS.saveSkillDraft, id, fields),
   saveVoice: (input) => ipcRenderer.invoke(CHANNELS.saveVoice, input),
   removeVoice: (kind) => ipcRenderer.invoke(CHANNELS.removeVoice, kind),
   myVoices: () => ipcRenderer.invoke(CHANNELS.myVoices),

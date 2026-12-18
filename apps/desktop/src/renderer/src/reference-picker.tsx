@@ -1,29 +1,39 @@
 // The composer's @ picker: what the next message can point at, the film's scenes, layers and lines and the project's
-// assets and motions, in groups, narrowed by what is typed after the @. A pick joins the message's tray.
+// assets and motions, in groups, narrowed by what is typed after the @. A pick joins the message's tray. Typed after a
+// /, the same picker offers the person's skills (ADR 0065); a pick names one for the conversation.
 
 import { SystemMessage, usePreferences } from './preferences';
 import { useEffect, useState } from 'react';
-import { type Asset, type ProjectMotion, type Reference, type ReferenceVideo, referenceVideo } from '../../shared/api';
+import { type Asset, type ProjectMotion, type Reference, type ReferenceVideo, type SkillView, referenceVideo } from '../../shared/api';
 import type { FilmInfo } from '../../shared/preview';
 import { sceneTitle } from './outline';
 import { timecode } from './preview';
 import { reason } from './reason';
 
-export type PickGroup = 'Scenes' | 'Layers' | 'Lines' | 'Assets' | 'Motions' | 'References';
+export type PickGroup = 'Scenes' | 'Layers' | 'Lines' | 'Assets' | 'Motions' | 'References' | 'Skills';
 
-/** One thing the picker offers: the reference it adds, and what it is matched and shown by. */
-export interface Pickable {
-  group: PickGroup;
-  ref: Reference;
+/** What the picker matches and shows a pick by. */
+interface PickWords {
   /** Its words for matching and showing: a scene's title, a layer's or motion's name, a line's text, a file's name. */
   label: string;
-  /** Where it is, shown beside it: a scene's name, a file's path. */
+  /** Where it is, shown beside it: a scene's name, a file's path; a skill's description. */
   where?: string;
+}
+/** A pick after an @: the reference it adds to the tray. */
+export type ReferencePick = PickWords & { group: Exclude<PickGroup, 'Skills'>; ref: Reference };
+/** A pick after a /: the skill it names for the conversation (ADR 0065). */
+export type SkillPick = PickWords & { group: 'Skills'; skill: string };
+/** One thing the picker offers. */
+export type Pickable = ReferencePick | SkillPick;
+
+/** The person's skills a / can name: those that can be read and are not named already. */
+export function skillPicks(skills: SkillView[], named: string[]): SkillPick[] {
+  return skills.filter((s) => !s.broken && !named.includes(s.name)).map((s) => ({ group: 'Skills', skill: s.name, label: s.name, where: s.description }));
 }
 
 /** Everything the next message can point at, in the picker's order. */
-export function pickables(film: FilmInfo | null, assets: Asset[], motions: ProjectMotion[], references: ReferenceVideo[] = []): Pickable[] {
-  const picks: Pickable[] = [];
+export function pickables(film: FilmInfo | null, assets: Asset[], motions: ProjectMotion[], references: ReferenceVideo[] = []): ReferencePick[] {
+  const picks: ReferencePick[] = [];
   for (const scene of film?.scenes ?? []) {
     picks.push({ group: 'Scenes', label: sceneTitle(scene), where: timecode(scene.start), ref: { kind: 'scene', label: sceneTitle(scene), scene: scene.id, time: scene.start } });
   }
@@ -69,7 +79,7 @@ const PER_GROUP = 5;
  * The picks that match what was typed after the @: every word of it found in a pick's words or where it is, those
  * whose words start with it first, in their groups' order. With nothing typed, the first few of each group.
  */
-export function matchPicks(picks: Pickable[], query: string): Pickable[] {
+export function matchPicks<T extends Pickable>(picks: T[], query: string): T[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) {
     const seen = new Map<PickGroup, number>();
@@ -79,7 +89,7 @@ export function matchPicks(picks: Pickable[], query: string): Pickable[] {
       return n < PER_GROUP;
     });
   }
-  const order: PickGroup[] = ['Scenes', 'Layers', 'Lines', 'Assets', 'Motions', 'References'];
+  const order: PickGroup[] = ['Scenes', 'Layers', 'Lines', 'Assets', 'Motions', 'References', 'Skills'];
   return picks
     .map((pick, at) => {
       const text = `${pick.label} ${pick.where ?? ''}`.toLowerCase();
@@ -91,11 +101,14 @@ export function matchPicks(picks: Pickable[], query: string): Pickable[] {
     .slice(0, 30);
 }
 
-/** What the person is typing after an @ just before the caret, or null when the caret is not in one. */
-export function mentionAt(text: string, caret: number): { start: number; query: string } | null {
+/**
+ * What the person is typing after an @ (a reference) or a / (a skill) just before the caret, or null when the caret is
+ * not in one. A second / closes it, so a path typed is text.
+ */
+export function mentionAt(text: string, caret: number): { start: number; query: string; sign: '@' | '/' } | null {
   const before = text.slice(0, caret);
-  const match = /(^|\s)@([^\s@]*)$/.exec(before);
-  return match ? { start: caret - match[2]!.length - 1, query: match[2]! } : null;
+  const match = /(^|\s)([@/])([^\s@/]*)$/.exec(before);
+  return match ? { start: caret - match[3]!.length - 1, query: match[3]!, sign: match[2] as '@' | '/' } : null;
 }
 
 /** The picker over the composer: its matches in groups, the one in hand lit; the composer's keys move and pick. */
@@ -106,6 +119,8 @@ export function ReferencePicker({
   error,
   onPick,
   onHover,
+  empty,
+  label,
 }: {
   matches: Pickable[];
   active: number;
@@ -113,10 +128,14 @@ export function ReferencePicker({
   error: string | null;
   onPick(pick: Pickable): void;
   onHover(index: number): void;
+  /** What it says when nothing matches, in place of its own words. */
+  empty?: string;
+  /** Its name for assistive technology, in place of its own. */
+  label?: string;
 }) {
   const { t: tr } = usePreferences();
   return (
-    <div className="reference-picker" role="listbox" aria-label={tr("Point the message at")}>
+    <div className="reference-picker" role="listbox" aria-label={label ?? tr("Point the message at")}>
       {matches.map((pick, i) => (
         <div key={`${pick.group}:${i}`} role="presentation">
           {(i === 0 || matches[i - 1]!.group !== pick.group) && <div className="label picker-group">{tr(pick.group)}</div>}
@@ -131,11 +150,11 @@ export function ReferencePicker({
             onClick={() => onPick(pick)}
           >
             <span className="picker-label">{pick.label}</span>
-            {pick.where && <small className="mono">{pick.ref.kind === 'layer' && !pick.ref.scene && pick.where === 'the whole film' ? tr(pick.where) : pick.where}</small>}
+            {pick.where && <small className="mono">{'ref' in pick && pick.ref.kind === 'layer' && !pick.ref.scene && pick.where === 'the whole film' ? tr(pick.where) : pick.where}</small>}
           </button>
         </div>
       ))}
-      {!matches.length && <p className="note">{loading ? tr("Looking through the project…") : error ? <SystemMessage text={error} error /> : tr("Nothing here by that name.")}</p>}
+      {!matches.length && <p className="note">{loading ? tr("Looking through the project…") : error ? <SystemMessage text={error} error /> : empty ?? tr("Nothing here by that name.")}</p>}
       <p className="hint picker-keys">{tr("↑↓ to move · Enter to add · Esc to close")}</p>
     </div>
   );

@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-16
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-17
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -40,6 +40,8 @@ apps/desktop/
                        lessons back, and a .omp packed and installed
     playbook-md.ts     a playbook's PLAYBOOK.md (ADR 0050, 0053): its chapters and lessons read, merged, packed and shared
     playbook-catalog.ts openmotion.studio's playbook catalog: read, cached, and a playbook downloaded and checked
+    skills.ts          the person's skills (ADR 0065): ~/.oms/skills/, SKILL.md read and written, installed from a folder
+                       or a .skill/.zip, and the blocks a message carries for the skills its conversation names
     browser.ts         the built-in browser (ADR 0051): a project's view in persist:oms-browser, driven over its debugger,
                        its site and click cards, the snapshot, input, shots and takes
     browser-edits.ts   a page's declared edits and the one script that applies them in an isolated world
@@ -464,7 +466,9 @@ conversation and the tools, tool calls are executed in `main`, their results app
   again at the start of each turn, its first 8 KB (the prompt says when it is cut), never through a symbolic link, and
   labelled as the person's instructions, which the skill's rules on what a film may claim, what must be readable and
   flashing come before (ADR 0026). Only the project's file: never one in the home directory. The agent finds the
-  project's files and motions with its tools.
+  project's files and motions with its tools. A skill the person names with `/` ([ADR 0065](../adr/0065-a-skill-is-used-only-when-the-person-names-it.md))
+  is not in the system prompt: its SKILL.md goes in the person's message, once and again only when the session may no
+  longer hold it, for every agent alike ([skills](skills.md)).
 - **Marks** (built): the person picks an element on the picture, drags out a region, or drags along the timeline's
   Marks lane for a stretch of time, at most five for a message (`MAX_MARKS`). A pick or a region opens a box beside it
   that asks what should change there; a pick can step out to the element around it and back in (`oms:pick`'s `depth`,

@@ -183,7 +183,7 @@ it('runs Compress on the built-in agent: a summary in place of the older turns i
   const items = JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8')).items as ChatItem[];
   expect(items.slice(0, before.length)).toEqual(before);
   expect(items.slice(before.length)).toEqual([{ kind: 'marker', marker: 'compacted', text: 'The conversation was compacted to fit the model’s context.' }]);
-  expect(await workspace.handlers.get(CHANNELS.conversation)!({} as never)).toEqual({ items, running: false });
+  expect(await workspace.handlers.get(CHANNELS.conversation)!({} as never)).toEqual({ items, running: false, skills: [] });
   await workspace.close();
 });
 

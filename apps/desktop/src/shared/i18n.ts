@@ -12,6 +12,8 @@ export function translate(text: string, chinese: boolean, values?: MessageValues
 
 // Only application-generated messages use these patterns. User/model prose never enters this path.
 const systemTemplates = [
+  // The person's skills (skills.ts, ADR 0065), and a draft's card.
+  "This draft was saved already, as {0}.", "The front matter of SKILL.md cannot be read at line {0}.", "Its name, {0}, is not its folder's name.", "There is no skill “{0}” in your skills.", "You have a skill named “{0}” already.", "This folder is not a skill: {0}", "The skill “{0}” cannot be read: {1} Remove it to send.",
   'Codex asks for {0}', 'Exported {0}', 'Exported a Remotion project to {0}',
   'Imported {0} files; a message carries up to eight references, so {1} wait in Assets.',
   'A film started from this playbook would not build, so it was not saved: it imports {0}, which a playbook cannot keep.',

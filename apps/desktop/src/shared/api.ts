@@ -149,6 +149,14 @@ export interface SkillView {
   broken?: string;
 }
 
+/** A skill an agent drafted (`draft_skill`), on a card in the conversation until the person saves it. */
+export interface SkillDraft extends SkillFields {
+  id: string;
+  /** The person's skill it changes, and that skill's instructions when drafted. */
+  replaces?: string;
+  previous?: string;
+}
+
 /** A skill read from a folder or a file the person chose, shown whole before it is installed (installSkill). */
 export interface SkillPreview {
   id: string;
@@ -745,6 +753,8 @@ export type ChatItem =
   | { kind: 'plan'; plan: Plan }
   /** A playbook the agent drafted from the film, for the person to read, change and save; `saved`, the name it got. */
   | { kind: 'playbook-draft'; view: PlaybookDraftView; saved?: string }
+  /** A skill an agent drafted (ADR 0065), and the name it was saved as. */
+  | { kind: 'skill-draft'; draft: SkillDraft; saved?: string }
   /** A divider in the conversation, with what the person was told. */
   | { kind: 'marker'; marker: MarkerKind; text: string }
   /** The film's title changed while an agent worked (film.md's first heading): to `title`, from `was`; none is untitled. */
@@ -801,6 +811,9 @@ export type AgentEvent =
   /** A playbook the agent drafted from the film (`draft_playbook`), and later the name it was saved as. */
   | { type: 'playbook-draft'; view: PlaybookDraftView }
   | { type: 'playbook-draft-saved'; id: string; name: string }
+  /** A skill the agent drafted for the person (`draft_skill`), and later the name it was saved as. */
+  | { type: 'skill-draft'; draft: SkillDraft }
+  | { type: 'skill-draft-saved'; id: string; name: string }
   /**
    * How much of the model's context window the conversation fills, in tokens, after the latest model call: what that
    * call took in, its cached part included and its answer not; `window`, the model's context window, where known.
@@ -908,6 +921,10 @@ export function applyEvent(items: ChatItem[], event: AgentEvent): ChatItem[] {
       return [...items, { kind: 'playbook-draft', view: event.view }];
     case 'playbook-draft-saved':
       return items.map((item) => (item.kind === 'playbook-draft' && item.view.id === event.id ? { ...item, saved: event.name } : item));
+    case 'skill-draft':
+      return [...items, { kind: 'skill-draft', draft: event.draft }];
+    case 'skill-draft-saved':
+      return items.map((item) => (item.kind === 'skill-draft' && item.draft.id === event.id ? { ...item, saved: event.name } : item));
     default:
       return items;
   }
@@ -1710,6 +1727,8 @@ export interface StudioApi {
   installSkill(id: string): Promise<SkillView>;
   /** Moves one of the person's skills to the system's trash. */
   uninstallSkill(name: string): Promise<SkillView[]>;
+  /** Saves a skill an agent drafted (`id`, its card in the conversation), as the person leaves it on the panel. */
+  saveSkillDraft(id: string, fields: SkillFields): Promise<SkillView>;
   /** Sets a voice provider up or changes it; a key, when given, replaces the stored one. */
   saveVoice(input: VoiceInput): Promise<VoiceView[]>;
   removeVoice(kind: VoiceKind): Promise<VoiceView[]>;
@@ -1913,6 +1932,7 @@ export const CHANNELS = {
   previewSkill: 'skills:preview',
   installSkill: 'skills:install',
   uninstallSkill: 'skills:uninstall',
+  saveSkillDraft: 'skills:save-draft',
   saveVoice: 'voices:save',
   removeVoice: 'voices:remove',
   myVoices: 'my-voice:list',

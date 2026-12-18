@@ -29,7 +29,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 
 - [Playbooks: the technical plan](tech/playbooks.md) — plan: templates become playbooks read live by every film, with an id, a version a day, rules written as agreed, earlier films readable, and the order of work in seven slices (0 to 6).
 - [Playbook files](tech/playbook-files.md) — how playbooks are built today: built in and My playbooks, `PLAYBOOK.md` in chapters, what a film's agent is given and reads, `.omp` to share one, and the catalog on openmotion.studio.
-- [Skills](tech/skills.md) — plan: the person's own skills in `~/.oms/skills/`, named with `/` in the composer and given in the message to every agent, imported, made and edited in Plugins, drafted by an agent on a card.
+- [Skills](tech/skills.md) — the person's own skills in `~/.oms/skills/`, made, edited, installed from a folder or a `.skill`/`.zip` and uninstalled in Plugins → Skills, named with `/` in the composer and given in the message to every agent, drafted by an agent on a card.
 - [Desktop updates](tech/desktop-updates.md) — proposed update delivery, restart behavior and packaged upgrade tests.
 
 ## Operations
@@ -102,4 +102,4 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [0062 Every agent asks leave the same way](adr/0062-every-agent-asks-leave-the-same-way.md) — every card offers Allow once, its scope for this session (all commands, changes outside the project, one tool, one site's downloads or pages, cloning) and Deny, for every agent; the Studio keeps the answer, and the agent is told only yes or no.
 - [0063 An export seeks in copies of its clips](adr/0063-an-export-seeks-in-copies-of-its-clips.md) — an export's Chromes decode each video clip from a copy with a key frame every 12 frames, made once into `.oms/build/seek/`; the preview and the project's files keep the clip as recorded.
 - [0064 The Studio and oms share a minor version](adr/0064-the-studio-and-oms-share-a-minor-version.md) — Studio x.y and oms x.y use the same engine and file formats and are released together from one commit under their own tags; a patch is each one's own.
-- [0065 A skill is used only when the person names it](adr/0065-a-skill-is-used-only-when-the-person-names-it.md) — a `SKILL.md` alone in `~/.oms/skills/<name>/`, not a plugin; named with `/` for the conversation, at most three, given in the person's message to every agent; no agent chooses one; an agent drafts, the person saves.
+- [0065 A skill is used only when the person names it](adr/0065-a-skill-is-used-only-when-the-person-names-it.md) — a `SKILL.md` alone in `~/.oms/skills/<name>/`, not a plugin, made or installed from a folder or a `.skill`/`.zip` in Plugins → Skills; named with `/` for the conversation, at most three, given in the person's message to every agent; no agent chooses one; an agent drafts, the person saves.

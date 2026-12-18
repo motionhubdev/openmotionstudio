@@ -57,7 +57,8 @@ import { Markdown } from './markdown';
 import { elementName, timecode } from './preview';
 import { assetReference, carriesAsset, droppedAsset } from './assets-panel';
 import { reason } from './reason';
-import { type Pickable, ReferencePicker, matchPicks, mentionAt, pickables, useProjectFiles } from './reference-picker';
+import { type Pickable, ReferencePicker, matchPicks, mentionAt, pickables, skillPicks, useProjectFiles } from './reference-picker';
+import { SkillDraftCard, useSkillLibrary } from './skill-panel';
 import { useAgentModels } from './settings';
 import { ServiceMark } from './provider-logo';
 import { ModelList, useServiceModels } from './model-service';
@@ -75,7 +76,7 @@ export function apply(items: Row[], event: AgentEvent, before: FilmInfo | null):
       { kind: 'turn', before, checkpoint: event.checkpoint, files: event.files, outcome: outcomeOf(event.notice), usage: event.usage },
     ];
   // An event about a row already drawn changes that row: a call's result, an answer, a draft saved.
-  if (event.type === 'tool-result' || event.type === 'approval-done' || event.type === 'title-answered' || event.type === 'playbook-draft-saved')
+  if (event.type === 'tool-result' || event.type === 'approval-done' || event.type === 'title-answered' || event.type === 'playbook-draft-saved' || event.type === 'skill-draft-saved')
     return items.map((item) => (item.kind === 'turn' ? item : applyEvent([item], event)[0]!));
   // A later plan replaces the turn's earlier one where it stands.
   if (event.type === 'plan' || event.type === 'asked') return applyEvent(items as ChatItem[], event);
@@ -994,17 +995,32 @@ export function Assistant({
   /** Whether the empty conversation shows the brief. */
   const [briefing, setBriefing] = useState(false);
   /** The @ being typed in the draft (where it starts, what follows it), while the picker is open; the match in hand. */
-  const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
+  const [mention, setMention] = useState<{ start: number; query: string; sign: '@' | '/' } | null>(null);
   const [pickAt, setPickAt] = useState(0);
-  const files = useProjectFiles(mention !== null);
-  const matches = mention ? matchPicks(pickables(film, files.assets, files.motions, files.references), mention.query) : [];
-  /** Takes the @ and what follows it out of the draft, and adds the pick to the tray. */
+  const files = useProjectFiles(mention?.sign === '@');
+  /** The skills the conversation names (ADR 0065): the chips, sent with every message; and those the Studio holds as named. */
+  const [chips, setChips] = useState<string[]>([]);
+  const [heldSkills, setHeldSkills] = useState<string[]>([]);
+  const library = useSkillLibrary();
+  const matches = !mention
+    ? []
+    : mention.sign === '/'
+      ? chips.length >= 3 ? [] : matchPicks(skillPicks(library.skills ?? [], chips), mention.query)
+      : matchPicks(pickables(film, files.assets, files.motions, files.references), mention.query);
+  /** Takes the @ or / and what follows it out of the draft, and adds the pick to the tray, or the skill to the chips. */
   function pick(chosen: Pickable) {
     if (!mention) return;
     setDraft((current) => current.slice(0, mention.start) + current.slice(mention.start + 1 + mention.query.length));
     setMention(null);
-    onReference(chosen.ref);
+    if ('ref' in chosen) onReference(chosen.ref);
+    else setChips((current) => (current.includes(chosen.skill) || current.length >= 3 ? current : [...current, chosen.skill]));
   }
+  /** Why a chip's skill cannot be sent: not among the person's skills any more, or broken. */
+  const chipProblem = (name: string): string | null => {
+    if (!library.skills) return null;
+    const found = library.skills.find((s) => s.name === name);
+    return !found ? tr('Not among your skills any more.') : found.broken ?? null;
+  };
   /** Opens the picker from its button: an @ where the caret is, as if typed. */
   function startMention() {
     const field = composer.current;
@@ -1012,7 +1028,7 @@ export function Assistant({
     const spaced = at > 0 && !/\s/.test(draft[at - 1]!) ? ' @' : '@';
     const next = draft.slice(0, at) + spaced + draft.slice(at);
     setDraft(next);
-    setMention({ start: at + spaced.length - 1, query: '' });
+    setMention({ start: at + spaced.length - 1, query: '', sign: '@' });
     setPickAt(0);
     requestAnimationFrame(() => {
       field?.focus();
@@ -1100,9 +1116,11 @@ export function Assistant({
       if (event.type === 'marker' && event.marker === 'compacted') setContext(null);
     });
     window.studio.conversation().then(
-      ({ items, running }) => {
+      ({ items, running, skills }) => {
         if (!live || events > 0) return;
         setItems(items);
+        setChips(skills);
+        setHeldSkills(skills);
         // A turn already running (this panel drawn again while it ran) is taken up here, until its end event.
         if (running) setWorking(true);
       },
@@ -1182,12 +1200,18 @@ export function Assistant({
     setWorking(true);
     setSuggestion('');
     recall.current = null;
-    setItems((current) => [...current, { kind: 'user', text, at: Date.now(), marks: shown, refs: refsSent, version }]);
+    // What this message names and stops of the skills, as the main process records it with the message.
+    const named = chips.filter((name) => !heldSkills.includes(name));
+    const removed = heldSkills.filter((name) => !chips.includes(name));
+    const skillsSaid = named.length || removed.length ? { skills: { ...(named.length ? { named } : {}), ...(removed.length ? { removed } : {}) } } : {};
+    const sentChips = chips;
+    setItems((current) => [...current, { kind: 'user', text, at: Date.now(), marks: shown, refs: refsSent, version, ...skillsSaid }]);
     // The composer is free for the next message while the turn runs; a message that fails comes back to it.
     setDraft((current) => (current.trim() === text ? '' : current));
     const giveBack = () => setDraft((current) => current || text);
     try {
-      const outcome = await window.studio.sendMessage(text, sent, refsSent, version);
+      const outcome = await window.studio.sendMessage(text, sent, refsSent, version, sentChips);
+      setHeldSkills(sentChips);
       setWorking(false);
       void refreshUsage();
       if (outcome.ok) onSent();
@@ -1541,6 +1565,7 @@ export function Assistant({
           if (item.kind === 'title')
             return <TitleMarker key={i} item={item} current={title} onError={(e) => setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }])} />;
           if (item.kind === 'playbook-draft') return <DraftCard key={i} item={item} />;
+          if (item.kind === 'skill-draft') return <SkillDraftCard key={i} item={item} />;
           if (item.kind === 'turn') {
             // What this turn changed: the film when its message went against the film when the next one went, or now.
             const nextTurn = items.slice(i + 1).find((row) => row.kind === 'turn');
@@ -1720,6 +1745,16 @@ export function Assistant({
           return (
             <div key={i} className="user-message">
               {said}
+              {item.skills && (
+                <p className="sent-skills hint">
+                  {[
+                    item.skills.named?.length ? tr('Using {0}', { 0: item.skills.named.join(', ') }) : '',
+                    item.skills.removed?.length ? tr('Stopped {0}', { 0: item.skills.removed.join(', ') }) : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              )}
               <div className="message-foot">
                 {item.at !== undefined && <time dateTime={new Date(item.at).toISOString()}>{sentAt(item.at)}</time>}
                 <CopyButton text={item.text} tip={tr("Copy the message")} bare />
@@ -1764,6 +1799,24 @@ export function Assistant({
         <button type="button" className="latest-messages quiet" onClick={() => setFollowing(true)}>
           {tr("Back to latest ↓")}
         </button>
+      )}
+      {chips.length > 0 && (
+        // The skills the conversation names (ADR 0065): sent with every message until removed here.
+        <ul className="skill-chips" aria-label={tr('Skills this conversation names')}>
+          {chips.map((name) => {
+            const problem = chipProblem(name);
+            const description = library.skills?.find((s) => s.name === name)?.description;
+            return (
+              <li key={name} className={problem ? 'skill-chip broken' : 'skill-chip'} data-skill={name} title={problem ? undefined : description}>
+                <span className="mono">/{name}</span>
+                {problem && <small><SystemMessage text={problem} error /></small>}
+                <button type="button" aria-label={tr('Stop using {0}', { 0: name })} onClick={() => setChips((current) => current.filter((n) => n !== name))}>
+                  <X size={12} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       )}
       {tray > 0 && (
         <div className="tray" aria-label={tr("What the next message carries")}>
@@ -1925,10 +1978,16 @@ export function Assistant({
           <ReferencePicker
             matches={matches}
             active={Math.min(pickAt, matches.length - 1)}
-            loading={files.loading}
-            error={files.error}
+            loading={mention.sign === '@' ? files.loading : !library.skills && !library.error}
+            error={mention.sign === '@' ? files.error : library.error}
             onPick={pick}
             onHover={setPickAt}
+            {...(mention.sign === '/'
+              ? {
+                  label: tr('Name a skill'),
+                  empty: chips.length >= 3 ? tr('At most three skills at once.') : library.skills?.length ? tr('Nothing here by that name.') : tr('No skills yet. Make or install one in Settings → Plugins → Skills.'),
+                }
+              : {})}
           />
         )}
         <textarea

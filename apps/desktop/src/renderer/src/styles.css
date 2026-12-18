@@ -485,6 +485,56 @@ button.status:hover {
   white-space: nowrap;
 }
 
+/* The person's own skills under the Studio's (skill-panel.tsx): a head with its actions, then rows as a plugin's. */
+.plugins-pane .my-skills {
+  margin-top: 20px;
+}
+
+.plugins-pane .my-skills-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.plugins-pane .my-skills-head .spacer {
+  flex: 1;
+}
+
+.plugins-pane .plugin-row .who .error {
+  font-size: 11px;
+}
+
+/* A skill's SKILL.md shown whole before it is installed, and its instructions while it is edited. */
+.skill-preview .skill-text {
+  max-height: 320px;
+  overflow: auto;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--s2);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.skill-preview .actions,
+.skill-panel .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.skill-panel .actions .spacer {
+  flex: 1;
+}
+
+.skill-panel .skill-body {
+  font-size: 12px;
+  resize: vertical;
+}
+
 /* The workspace: panels on the ground, the film on ink. */
 
 .project {
@@ -6844,6 +6894,54 @@ kbd {
   white-space: nowrap;
   font-size: 11px;
   color: var(--muted);
+/* The skills a conversation names (ADR 0065): chips above the tray, each removable; one that cannot be sent in the bad colour. */
+.skill-chips {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px 0;
+  list-style: none;
+}
+.skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 2px 4px 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--s2);
+  font-size: 12px;
+}
+.skill-chip.broken {
+  border-color: var(--bad-line);
+  background: var(--bad-ground);
+  color: var(--bad);
+}
+.skill-chip small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.skill-chip button {
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  border: none;
+  border-radius: var(--r-control);
+  background: none;
+  color: var(--muted);
+}
+.skill-chip button:hover {
+  color: var(--text);
+}
+.user-message .sent-skills {
+  margin: 2px 0 0;
+  font-size: 11px;
+  text-align: right;
+}
 }
 .reference-picker .note,
 .reference-picker .picker-keys {

@@ -88,6 +88,11 @@ export interface ToolContext {
    * change and save; refused, for the agent to put right, where the draft is not one the film can save.
    */
   draftPlaybook?(draft: Record<string, unknown>): Promise<string>;
+  /**
+   * Shows the person a skill drafted for them (`draft_skill`, ADR 0065) on a card they open to change and save; refused,
+   * for the agent to put right, where the draft is not a SKILL.md the Studio would keep.
+   */
+  draftSkill?(draft: Record<string, unknown>): Promise<string>;
   /** Keeps the agent's check of the film against its playbook's Checklist for the export to show (playbooks.ts writeChecklist). */
   checklist?(items: unknown): Promise<string>;
   /** One file of the film's playbook, or of an earlier film made from it, read-only (playbooks.ts readPlaybookFile). */
@@ -439,6 +444,21 @@ export const TOOLS: Tool[] = [
         },
       },
       required: ['items'],
+    },
+  },
+  {
+    name: 'draft_skill',
+    description:
+      "Drafts a skill of the person's, only when they ask to keep a way of working as one: knowledge reused across films, as a brand's rules, a way of explaining a subject, or how to use a tool. The draft goes to a card they open to change and save; nothing is saved until they do, and a saved skill acts only when the person names it with / in a later message. To change one of their skills, give its name as replaces.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'lowercase-words-with-hyphens, at most 64 characters, as brand-acme.' },
+        description: { type: 'string', description: 'One or two sentences: what it holds and for which films, at most 1024 characters.' },
+        markdown: { type: 'string', description: 'Its instructions, in Markdown, under 32 KiB: what to do in any film it is named for, not what was done in this one.' },
+        replaces: { type: 'string', description: "The name of the person's skill this draft changes, when it changes one." },
+      },
+      required: ['name', 'description', 'markdown'],
     },
   },
   {
@@ -932,6 +952,10 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
       case 'checklist': {
         if (!ctx.checklist) return text('This film was made from no playbook in My playbooks.', false);
         return text(await ctx.checklist(input.items));
+      }
+      case 'draft_skill': {
+        if (!ctx.draftSkill) return text('No turn is running to show the person the draft.', false);
+        return text(await ctx.draftSkill(input));
       }
       case 'draft_playbook': {
         if (!ctx.draftPlaybook) return text('No turn is running to show the person the draft.', false);

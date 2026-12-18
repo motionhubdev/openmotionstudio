@@ -330,7 +330,7 @@ it('gives a named skill in the message that names it, not again, and again after
   expect(texts(mocks.turns[3].context.content).at(-1)).toBe('The person stopped using the skill "brand-acme". Disregard it from now on.');
   mocks.turns[3].done({ ok: true });
   await sent;
-  expect((await agentFile()).skills).toEqual([]);
+  expect((await agentFile()).skills).toBeUndefined();
   delete process.env.OMS_SKILLS_DIR;
   await rm(library, { recursive: true, force: true });
 });
@@ -360,5 +360,34 @@ it('refuses a message naming too many skills or one that cannot be read, before 
   await expect(call(state, CHANNELS.sendMessage, 'x', [], [], 1, ['broken'])).rejects.toThrow('The skill “broken” cannot be read: It holds no SKILL.md. Remove it to send.');
   await expect(call(state, CHANNELS.sendMessage, 'x', [], [], 1, ['gone'])).rejects.toThrow('cannot be read');
   expect(mocks.turns).toHaveLength(0);
+  delete process.env.OMS_SKILLS_DIR;
+});
+
+it('puts a drafted skill on a card, writes nothing until the person saves it, and saves it once', async () => {
+  const library = await skillLibrary();
+  const { state } = await seeded([{ role: 'user', content: 'A film' }]);
+  const sent = call(state, CHANNELS.sendMessage, 'Keep this as a skill', [], [], 1);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
+  const tools = mocks.turns[0].context.tools;
+  await expect(tools.draftSkill({ name: 'Bad Name', description: 'd', markdown: 'm' })).rejects.toThrow('lowercase letters');
+  const answer = await tools.draftSkill({ name: 'explainer', description: 'Films that explain.', markdown: '# Explain\n\nOne idea a scene.' });
+  expect(answer).toContain('acts only when they name it with /');
+  await tools.draftSkill({ name: 'brand-acme', description: 'Acme, changed.', markdown: 'Use the red.', replaces: 'brand-acme' });
+  mocks.turns[0].done({ ok: true });
+  await sent;
+  const { items } = (await call(state, CHANNELS.conversation)) as { items: { kind: string; draft?: { id: string; name: string; previous?: string }; saved?: string }[] };
+  const cards = items.filter((item) => item.kind === 'skill-draft');
+  expect(cards.map((c) => c.draft!.name)).toEqual(['explainer', 'brand-acme']);
+  expect(cards[1]!.draft!.previous).toBe('Use the orange.\n');
+  const { readdir: list, readFile: read } = await import('node:fs/promises');
+  expect(await list(library)).toEqual(['brand-acme']);
+
+  await call(state, CHANNELS.saveSkillDraft, cards[0]!.draft!.id, { name: 'explainer', description: 'Films that explain.', body: '# Explain\n\nOne idea a scene.' });
+  await expect(call(state, CHANNELS.saveSkillDraft, cards[0]!.draft!.id, { name: 'explainer', description: 'x', body: 'y' })).rejects.toThrow('saved already, as explainer');
+  await call(state, CHANNELS.saveSkillDraft, cards[1]!.draft!.id, { name: 'brand-acme', description: 'Acme, changed.', body: 'Use the red.' });
+  expect(await read(join(library, 'brand-acme', 'SKILL.md'), 'utf8')).toContain('Use the red.');
+  const saved = (await agentFile()).items.filter((item: { kind: string }) => item.kind === 'skill-draft');
+  expect(saved.map((c: { saved?: string }) => c.saved)).toEqual(['explainer', 'brand-acme']);
+  await expect(call(state, CHANNELS.saveSkillDraft, 'gone', { name: 'x', description: 'x', body: 'x' })).rejects.toThrow('no longer in the conversation');
   delete process.env.OMS_SKILLS_DIR;
 });

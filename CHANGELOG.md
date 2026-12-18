@@ -3,6 +3,21 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-17 — Your own skills, named with / in a message
+
+- **What:** Plugins → Skills keeps your own skills, a `SKILL.md` each in `~/.oms/skills/`: make one, edit it, install
+  one from a folder or a `.skill`/`.zip` file (shown whole before anything is written), or uninstall it to the trash.
+  Typing `/` in a message names a skill for the conversation, as a chip above the composer, at most three; every agent,
+  built-in or your own, is given its text in your message, and again only when it may have lost it. An agent can draft
+  a skill on a card, which you open and save.
+- **Why:** Knowledge reused across films (brand rules, a way of explaining a subject, how to use a tool) had nowhere
+  to live, and a skill the agent chose for itself would be confused with a playbook; naming it keeps it the person's
+  choice (ADR 0065).
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [ADR 0065](docs/adr/0065-a-skill-is-used-only-when-the-person-names-it.md),
+  [skills](docs/tech/skills.md)
+
 ## 2026-12-17 — OpenMotionStudio v0.4.0
 
 - **What:** A release with everything since v0.3.0. Playbooks (制作手册): a film starts from one, built in, your own or
