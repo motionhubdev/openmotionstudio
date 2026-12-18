@@ -245,6 +245,8 @@ export function summary(name: string, input: unknown): string {
       return 'Going through the checklist';
     case 'draft_playbook':
       return 'Drafting a playbook';
+    case 'draft_skill':
+      return 'Drafting a skill';
     case 'blender_example':
       return 'Reading a Blender example';
     case 'render_start':

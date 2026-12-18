@@ -5,8 +5,10 @@
 // whose answers send themselves. While the agent works, a message waits for its turn to end, or
 // stops it and goes in its place.
 
+import { RateLimitCard } from './rate-limit-card';
+import { isRateLimit } from '../../shared/rate-limit';
 import { SystemMessage, Translated, usePreferences } from './preferences';
-import { type CSSProperties, type FormEvent, type KeyboardEvent, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertTriangle, ArrowUp, AtSign, AudioLines, Ban, BookOpen, Check, ChevronDown, ShieldQuestion, ChevronLeft, ChevronRight, Clapperboard, Clock,
   Download, FilePen, FileText, Globe, Image, ListChecks, MessageCircleQuestion, Search, Settings2, ShieldCheck, Sparkles, SquareTerminal, Copy,
@@ -55,7 +57,8 @@ import { Markdown } from './markdown';
 import { elementName, timecode } from './preview';
 import { assetReference, carriesAsset, droppedAsset } from './assets-panel';
 import { reason } from './reason';
-import { type Pickable, ReferencePicker, matchPicks, mentionAt, pickables, useProjectFiles } from './reference-picker';
+import { type Pickable, ReferencePicker, matchPicks, mentionAt, pickables, skillPicks, useProjectFiles } from './reference-picker';
+import { SkillDraftCard, useSkillLibrary } from './skill-panel';
 import { useAgentModels } from './settings';
 import { ServiceMark } from './provider-logo';
 import { ModelList, useServiceModels } from './model-service';
@@ -73,7 +76,7 @@ export function apply(items: Row[], event: AgentEvent, before: FilmInfo | null):
       { kind: 'turn', before, checkpoint: event.checkpoint, files: event.files, outcome: outcomeOf(event.notice), usage: event.usage },
     ];
   // An event about a row already drawn changes that row: a call's result, an answer, a draft saved.
-  if (event.type === 'tool-result' || event.type === 'approval-done' || event.type === 'title-answered' || event.type === 'playbook-draft-saved')
+  if (event.type === 'tool-result' || event.type === 'approval-done' || event.type === 'title-answered' || event.type === 'playbook-draft-saved' || event.type === 'skill-draft-saved')
     return items.map((item) => (item.kind === 'turn' ? item : applyEvent([item], event)[0]!));
   // A later plan replaces the turn's earlier one where it stands.
   if (event.type === 'plan' || event.type === 'asked') return applyEvent(items as ChatItem[], event);
@@ -231,6 +234,44 @@ function Work({ steps, tools, live, onStill }: { steps: Step[]; tools: Tool[]; l
  */
 /** Lines of an approval's detail shown before it is opened: a command is read whole only when the person asks to. */
 const APPROVAL_LINES = 4;
+
+function InterviewCard({ id, questions }: { id: string; questions: NonNullable<Tool['interview']> }) {
+  const { t: tr } = usePreferences();
+  const [answers, setAnswers] = useState<string[][]>(() => questions.map(() => []));
+  const [custom, setCustom] = useState(() => questions.map(() => ''));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const values = answers.map((list, i) => custom[i]?.trim() ? [...list, custom[i]!.trim()] : list);
+  function submit(value: string[][] | null) {
+    setBusy(true);
+    window.studio.answerInterview(id, value).catch(e => { setBusy(false); setError(reason(e)); });
+  }
+  return <div className="question-sheet interview" role="group" aria-label={tr("The agent asks")}>
+    <span className="eyebrow">{tr("The agent asks")}</span>
+    {questions.map((q, i) => <div className="question-options" key={i}>
+      <p>{q.question}</p>
+      {q.options.map(({ label, description }, n) => {
+        const picked = answers[i]!.includes(label);
+        return <button key={n} type="button" disabled={busy} aria-pressed={picked} onClick={() => {
+          if (!q.multiSelect) setCustom(custom.map((s, j) => j === i ? '' : s));
+          setAnswers(answers.map((a, j) => j !== i ? a : !q.multiSelect ? [label] : picked ? a.filter(v => v !== label) : [...a, label]));
+        }}>
+          <span>{q.multiSelect ? picked ? '\u2611 ' : '\u2610 ' : picked ? '\u25cf ' : '\u25cb '}{label}</span>
+          {description && <small>{description}</small>}
+        </button>;
+      })}
+      <input aria-label={q.question} placeholder={tr("Something else…")} disabled={busy} value={custom[i]} onChange={e => {
+        if (!q.multiSelect) setAnswers(answers.map((a, j) => j === i ? [] : a));
+        setCustom(custom.map((s, j) => j === i ? e.target.value : s));
+      }} />
+    </div>)}
+    {error && <small role="alert">{error}</small>}
+    <div className="ask-options">
+      <button type="button" className="button" disabled={busy || values.some(a => !a.length)} onClick={() => submit(values)}>{tr("Send")}</button>
+      <button type="button" className="quiet" disabled={busy} onClick={() => submit(null)}>{tr("Cancel")}</button>
+    </div>
+  </div>;
+}
 
 /**
  * What an agent asks the person to allow. Open, it puts the question first, the command folded to a few lines, and the
@@ -435,6 +476,94 @@ type MenuDetail = { agent: string } | { service: string } | null;
  * side by side; opening one shows its details: its models as a list, and for a coding agent its effort. Picking a model
  * makes that agent, or that service and the built-in agent, the project's (ADR 0030, ADR 0031).
  */
+/**
+ * A coding agent's effort as a track of steps, weakest to strongest in the order the agent lists them, the one taken
+ * named at the right of its label, or Default where none is. A click or a drag takes a step, the arrow keys move by
+ * one, and the button beside the name gives the choice back to the agent.
+ */
+function EffortSlider({ efforts, value, onChange }: { efforts: string[]; value: string; onChange(effort: string): void }) {
+  const { t: tr } = usePreferences();
+  // The step under a drag, and the one taken until the saved settings say so, so that the thumb never goes back.
+  const [held, setHeld] = useState<number | null>(null);
+  // The drag's step as the pointer's events see it, ahead of a render: a fast drag sends several before one.
+  const dragging = useRef<number | null>(null);
+  const hold = (step: number | null) => {
+    dragging.current = step;
+    setHeld(step);
+  };
+  const [taken, setTaken] = useState<string | null>(null);
+  useEffect(() => setTaken(null), [value]);
+  const now = taken ?? value;
+  const shown = held ?? efforts.indexOf(now);
+  const last = Math.max(efforts.length - 1, 1);
+  const label = shown >= 0 ? tr(efforts[shown] ?? now) : now ? tr(now) : tr('Default');
+  // The step under the pointer, held where it is until the pointer is well past the middle between two steps.
+  const stepAt = (event: ReactPointerEvent<HTMLElement>, from: number | null) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const at = ((event.clientX - box.left - box.height / 2) / Math.max(box.width - box.height, 1)) * last;
+    const step = Math.min(efforts.length - 1, Math.max(0, Math.round(at)));
+    return from !== null && step !== from && Math.abs(at - from) < 0.65 ? from : step;
+  };
+  const take = (step: number) => {
+    const effort = efforts[step];
+    if (effort === undefined || effort === now) return;
+    setTaken(effort);
+    onChange(effort);
+  };
+  return (
+    <span className="effort-slider">
+      <span className="effort-head">
+        <span>{tr('Effort')}</span>
+        <strong>{label}</strong>
+        {now && (
+          <button type="button" className="icon-button" aria-label={tr('Use the agent’s default effort')} title={tr('Use the agent’s default effort')} onClick={() => { setTaken(''); onChange(''); }}>
+            <RotateCcw size={12} />
+          </button>
+        )}
+      </span>
+      <span
+        className="effort-track"
+        role="slider"
+        tabIndex={0}
+        aria-label={tr('Effort')}
+        aria-valuemin={0}
+        aria-valuemax={efforts.length - 1}
+        aria-valuenow={shown >= 0 ? shown : undefined}
+        aria-valuetext={label}
+        style={{ '--at': Math.max(shown, 0) / last } as CSSProperties}
+        data-unset={shown < 0 || undefined}
+        data-held={held !== null || undefined}
+        onPointerDown={(event) => {
+          // No text selected under a drag: a second drag would carry the selection off instead of the thumb.
+          event.preventDefault();
+          event.currentTarget.focus();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          hold(stepAt(event, null));
+        }}
+        onPointerMove={(event) => dragging.current !== null && hold(stepAt(event, dragging.current))}
+        onPointerUp={() => {
+          if (dragging.current !== null) take(dragging.current);
+          hold(null);
+        }}
+        onPointerCancel={() => hold(null)}
+        onKeyDown={(event) => {
+          const step = { ArrowLeft: shown - 1, ArrowDown: shown - 1, ArrowRight: shown + 1, ArrowUp: shown + 1, Home: 0, End: efforts.length - 1 }[event.key];
+          if (step === undefined) return;
+          event.preventDefault();
+          take(Math.min(efforts.length - 1, Math.max(0, step)));
+        }}
+      >
+        <span className="effort-rail">
+          {efforts.map((effort, i) => (
+            <span key={effort} className="effort-tick" data-past={i <= shown || undefined} style={{ '--i': i / last } as CSSProperties} />
+          ))}
+        </span>
+        <span className="effort-thumb" />
+      </span>
+    </span>
+  );
+}
+
 export function AgentChip({
   active,
   providers,
@@ -447,7 +576,7 @@ export function AgentChip({
   onAgentSettings,
   onSettings,
   openRequest,
-}: Pick<Props, 'active' | 'providers' | 'catalogue' | 'onPickModel' | 'agents' | 'onUseAgent' | 'onRefreshAgents' | 'onAgentSettings' | 'onSettings'> & { disabled: boolean; openRequest: number }) {
+}: Pick<Props, 'active' | 'providers' | 'catalogue' | 'onPickModel' | 'agents' | 'onUseAgent' | 'onRefreshAgents' | 'onAgentSettings' | 'onSettings'> & { disabled: boolean; openRequest: { target: MenuDetail } | null }) {
   const { t: tr, system } = usePreferences();
   const [picking, setPicking] = useState(false);
   const [detail, setDetail] = useState<MenuDetail>(null);
@@ -460,6 +589,7 @@ export function AgentChip({
     if (!openRequest) return;
     onRefreshAgents();
     open(true);
+    setDetail(openRequest.target);
   }, [openRequest]);
   useEffect(() => {
     if (!picking) return;
@@ -531,23 +661,38 @@ export function AgentChip({
     return p.model;
   };
 
-  // The menu opens below what it hangs from where it fits there, else above where more room is, and never past the
-  // window: what does not fit scrolls inside it. Placed again as its level changes, before it is drawn, and again
-  // as a list it waits for (an agent's or a service's models) comes.
+  // The menu opens below the message box (or, outside one, below the chip) where it fits there, else above where more
+  // room is, at its left edge or as near it as the window lets it: what does not fit scrolls inside it. It is placed in
+  // the window, not in the panel, so that a narrow panel never cuts it off; an ancestor that moves what is fixed (Home's
+  // page, transformed as it rises in) is measured and made up for. Placed again as its level changes, before it is
+  // drawn, as a list it waits for (an agent's or a service's models) comes, and as the window is resized.
   useLayoutEffect(() => {
     const element = menu.current;
-    const anchor = element?.offsetParent;
+    const anchor = element?.closest('.composer') ?? element?.parentElement;
     if (!element || !anchor) return;
-    const gap = 6;
-    const margin = 8;
-    element.style.maxHeight = 'none';
-    const box = anchor.getBoundingClientRect();
-    const below = window.innerHeight - box.bottom - gap - margin;
-    const above = box.top - gap - margin;
-    const up = element.offsetHeight > below && above > below;
-    element.style.top = up ? 'auto' : `calc(100% + ${gap}px)`;
-    element.style.bottom = up ? `calc(100% + ${gap}px)` : 'auto';
-    element.style.maxHeight = `${Math.max(120, up ? above : below)}px`;
+    const place = () => {
+      const gap = 6;
+      const margin = 8;
+      element.style.maxHeight = 'none';
+      const box = anchor.getBoundingClientRect();
+      const below = window.innerHeight - box.bottom - gap - margin;
+      const above = box.top - gap - margin;
+      const up = element.offsetHeight > below && above > below;
+      const left = Math.max(margin, Math.min(box.left, window.innerWidth - element.offsetWidth - margin));
+      element.style.left = `${left}px`;
+      element.style.top = up ? 'auto' : `${box.bottom + gap}px`;
+      element.style.bottom = up ? `${window.innerHeight - box.top + gap}px` : 'auto';
+      element.style.maxHeight = `${Math.max(120, up ? above : below)}px`;
+      // Where it landed against where it was put: not the same under a transformed ancestor.
+      const landed = element.getBoundingClientRect();
+      const dx = landed.left - left;
+      const dy = up ? landed.bottom - (box.top - gap) : landed.top - (box.bottom + gap);
+      if (dx) element.style.left = `${left - dx}px`;
+      if (dy) element.style[up ? 'bottom' : 'top'] = up ? `${window.innerHeight - box.top + gap + dy}px` : `${box.bottom + gap - dy}px`;
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
   }, [picking, detail, agents, providers, agentModels, serviceModels]);
 
   /** A service as its way in names it: its billing (the plan's name, or pay as you go), else nothing. */
@@ -696,15 +841,17 @@ export function AgentChip({
                   <Settings2 size={14} />
                 </button>
               </span>
-              <span className="agent-menu-label">{tr("Model")}</span>
               {harness && settings ? (
                 <>
                   <ModelList
-                    models={agentModels?.map((m) => ({ id: m.id, name: m.name })) ?? null}
+                    models={agentModels?.map((m) => ({ id: m.id, name: m.name, ...(m.default ? { default: true } : {}) })) ?? null}
                     current={current === harness.kind ? settings.model || null : null}
                     onPick={(model) => {
                       open(false);
-                      if (model !== settings.model) onAgentSettings(harness.kind, { ...settings, model });
+                      if (model !== settings.model) {
+                        const efforts = agentModels?.find(m => m.id === model)?.efforts;
+                        onAgentSettings(harness.kind, { ...settings, model, effort: efforts && !efforts.includes(settings.effort) ? '' : settings.effort });
+                      }
                       if (current !== harness.kind) onUseAgent(harness.kind);
                     }}
                   />
@@ -713,24 +860,7 @@ export function AgentChip({
                     // The efforts the chosen model takes; before one is chosen, any its models take.
                     const efforts = agentModels?.find((m) => m.id === settings.model)?.efforts ?? [...new Set((agentModels ?? []).flatMap((m) => m.efforts))];
                     return efforts.length > 0 && (
-                      // Every effort at once, in a row, from the agent's default up: one click takes it.
-                      <span className="agent-menu-effort">
-                        <span className="agent-menu-label">{tr("Effort")}</span>
-                        <span className="effort-choice" role="radiogroup" aria-label={tr("Effort")}>
-                          {['', ...efforts].map((effort) => (
-                            <button
-                              key={effort}
-                              type="button"
-                              role="radio"
-                              aria-checked={settings.effort === effort}
-                              data-effort={effort}
-                              onClick={() => settings.effort !== effort && onAgentSettings(harness.kind, { ...settings, effort })}
-                            >
-                              {effort ? tr(effort) : tr("Default")}
-                            </button>
-                          ))}
-                        </span>
-                      </span>
+                      <EffortSlider efforts={efforts} value={settings.effort} onChange={(effort) => onAgentSettings(harness.kind, { ...settings, effort })} />
                     );
                   })()}
                 </>
@@ -946,21 +1076,36 @@ export function Assistant({
   /** The question (its tool id) the person chose to answer in their own words. */
   const [answeringOwn, setAnsweringOwn] = useState<string | null>(null);
   /** Asks the agent menu to open, from an error card's Use another agent. */
-  const [agentMenu, setAgentMenu] = useState(0);
+  const [agentMenu, setAgentMenu] = useState<{ target: MenuDetail } | null>(null);
   /** Whether the empty conversation shows the brief. */
   const [briefing, setBriefing] = useState(false);
   /** The @ being typed in the draft (where it starts, what follows it), while the picker is open; the match in hand. */
-  const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
+  const [mention, setMention] = useState<{ start: number; query: string; sign: '@' | '/' } | null>(null);
   const [pickAt, setPickAt] = useState(0);
-  const files = useProjectFiles(mention !== null);
-  const matches = mention ? matchPicks(pickables(film, files.assets, files.motions, files.references), mention.query) : [];
-  /** Takes the @ and what follows it out of the draft, and adds the pick to the tray. */
+  const files = useProjectFiles(mention?.sign === '@');
+  /** The skills the conversation names (ADR 0065): the chips, sent with every message; and those the Studio holds as named. */
+  const [chips, setChips] = useState<string[]>([]);
+  const [heldSkills, setHeldSkills] = useState<string[]>([]);
+  const library = useSkillLibrary();
+  const matches = !mention
+    ? []
+    : mention.sign === '/'
+      ? chips.length >= 3 ? [] : matchPicks(skillPicks(library.skills ?? [], chips), mention.query)
+      : matchPicks(pickables(film, files.assets, files.motions, files.references), mention.query);
+  /** Takes the @ or / and what follows it out of the draft, and adds the pick to the tray, or the skill to the chips. */
   function pick(chosen: Pickable) {
     if (!mention) return;
     setDraft((current) => current.slice(0, mention.start) + current.slice(mention.start + 1 + mention.query.length));
     setMention(null);
-    onReference(chosen.ref);
+    if ('ref' in chosen) onReference(chosen.ref);
+    else setChips((current) => (current.includes(chosen.skill) || current.length >= 3 ? current : [...current, chosen.skill]));
   }
+  /** Why a chip's skill cannot be sent: not among the person's skills any more, or broken. */
+  const chipProblem = (name: string): string | null => {
+    if (!library.skills) return null;
+    const found = library.skills.find((s) => s.name === name);
+    return !found ? tr('Not among your skills any more.') : found.broken ?? null;
+  };
   /** Opens the picker from its button: an @ where the caret is, as if typed. */
   function startMention() {
     const field = composer.current;
@@ -968,7 +1113,7 @@ export function Assistant({
     const spaced = at > 0 && !/\s/.test(draft[at - 1]!) ? ' @' : '@';
     const next = draft.slice(0, at) + spaced + draft.slice(at);
     setDraft(next);
-    setMention({ start: at + spaced.length - 1, query: '' });
+    setMention({ start: at + spaced.length - 1, query: '', sign: '@' });
     setPickAt(0);
     requestAnimationFrame(() => {
       field?.focus();
@@ -986,6 +1131,8 @@ export function Assistant({
   const [calling, setCalling] = useState<Extract<AgentEvent, { type: 'progress' }> | null>(null);
   /** What the agent is thinking now, its latest stretch only: gone once it speaks, calls a tool or ends the turn. */
   const [thought, setThought] = useState('');
+  /** The agent asks its model again after a reply broke off (`retrying`), and why, until it next hears from it. */
+  const [retrying, setRetrying] = useState<{ why?: string } | null>(null);
   // The message the agent offers to send next (`suggestion`), shown in the empty composer and taken with Tab or →.
   const [suggestion, setSuggestion] = useState('');
   // Where ↑ and ↓ are in the person's sent messages, and what they had written before they began.
@@ -993,6 +1140,7 @@ export function Assistant({
   useEffect(() => {
     if (!working) return;
     const start = Date.now();
+    setRetrying(null);
     setElapsed(0);
     const timer = setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 1000);
     return () => clearInterval(timer);
@@ -1035,6 +1183,11 @@ export function Assistant({
     let events = 0;
     const stop = window.studio.onAgentEvent((event) => {
       events++;
+      if (event.type === 'retrying') {
+        setRetrying({ ...(event.why ? { why: event.why } : {}) });
+        return;
+      }
+      setRetrying(null);
       if (event.type === 'thinking') {
         setThought((was) => (was + event.text).slice(-THOUGHT_KEPT));
         return;
@@ -1056,9 +1209,11 @@ export function Assistant({
       if (event.type === 'marker' && event.marker === 'compacted') setContext(null);
     });
     window.studio.conversation().then(
-      ({ items, running }) => {
+      ({ items, running, skills }) => {
         if (!live || events > 0) return;
         setItems(items);
+        setChips(skills);
+        setHeldSkills(skills);
         // A turn already running (this panel drawn again while it ran) is taken up here, until its end event.
         if (running) setWorking(true);
       },
@@ -1138,12 +1293,18 @@ export function Assistant({
     setWorking(true);
     setSuggestion('');
     recall.current = null;
-    setItems((current) => [...current, { kind: 'user', text, at: Date.now(), marks: shown, refs: refsSent, version }]);
+    // What this message names and stops of the skills, as the main process records it with the message.
+    const named = chips.filter((name) => !heldSkills.includes(name));
+    const removed = heldSkills.filter((name) => !chips.includes(name));
+    const skillsSaid = named.length || removed.length ? { skills: { ...(named.length ? { named } : {}), ...(removed.length ? { removed } : {}) } } : {};
+    const sentChips = chips;
+    setItems((current) => [...current, { kind: 'user', text, at: Date.now(), marks: shown, refs: refsSent, version, ...skillsSaid }]);
     // The composer is free for the next message while the turn runs; a message that fails comes back to it.
     setDraft((current) => (current.trim() === text ? '' : current));
     const giveBack = () => setDraft((current) => current || text);
     try {
-      const outcome = await window.studio.sendMessage(text, sent, refsSent, version);
+      const outcome = await window.studio.sendMessage(text, sent, refsSent, version, sentChips);
+      setHeldSkills(sentChips);
       setWorking(false);
       void refreshUsage();
       if (outcome.ok) onSent();
@@ -1299,6 +1460,8 @@ export function Assistant({
   const lastTool = items.slice(turnFrom).findLast((item) => item.kind === 'tool');
   const activity = compressing
     ? tr("Compressing the conversation")
+    : retrying
+      ? tr("Reconnecting to the model")
     : items.length > turnFrom && items[items.length - 1]!.kind === 'assistant'
       ? tr("Writing")
       : lastTool && !lastTool.result
@@ -1312,6 +1475,7 @@ export function Assistant({
   const earlier = asked.filter((b) => b < firstShown).length;
   const failing = working ? failingRun(items) : null;
   /** The agent's question still waiting for its answer, whatever the agent said or did after asking it. */
+  const liveQuestion = working && items.slice(turnFrom).find((row): row is Tool => row.kind === 'tool' && !!row.interview && !row.result);
   const unanswered = working ? undefined : openQuestion(items)?.id;
   const pendingAsk = (unanswered && drawn.find((block): block is Extract<typeof block, { kind: 'ask' }> => block.kind === 'ask' && block.tool.id === unanswered)) || null;
   /** Whether the person chose to write their own answer to it, which brings the composer back. */
@@ -1496,6 +1660,7 @@ export function Assistant({
           if (item.kind === 'title')
             return <TitleMarker key={i} item={item} current={title} onError={(e) => setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }])} />;
           if (item.kind === 'playbook-draft') return <DraftCard key={i} item={item} />;
+          if (item.kind === 'skill-draft') return <SkillDraftCard key={i} item={item} />;
           if (item.kind === 'turn') {
             // What this turn changed: the film when its message went against the film when the next one went, or now.
             const nextTurn = items.slice(i + 1).find((row) => row.kind === 'turn');
@@ -1597,6 +1762,18 @@ export function Assistant({
             const next = items[i + 1];
             const last = !working && items.slice(i + 1).every((row) => row.kind === 'turn') && !(next?.kind === 'turn' && next.outcome !== 'failed');
             const returned = last && draft.trim() !== '';
+            if (item.limit || (!item.need && isRateLimit(item.text))) {
+              const limit = item.limit;
+              const choice = current === 'built-in' ? active?.model : agents?.settings[current]?.model;
+              const changed = !!limit && (current !== limit.agent || !!(limit.model && choice && choice !== limit.model));
+              const original = last ? items.slice(0, i).findLast(row => row.kind === 'user') : undefined;
+              const unchanged = original?.kind === 'user' && original.text === draft && !original.marks?.length && !original.refs?.length;
+              const canRetry = returned && ready && !disabled && !queued;
+              return <RateLimitCard key={i} text={item.text} limit={limit} last={last} changed={changed} grok={(limit?.agent ?? current) === 'grok'}
+                retry={canRetry ? () => void send() : undefined}
+                schedule={!!limit?.canSchedule && !!choice && choice === limit.model && unchanged && !marks.length && !sending.length}
+                switchModel={() => setAgentMenu({ target: current === 'built-in' ? (active ? {service: active.id} : null) : {agent: current} })} />;
+            }
             const models = item.need !== undefined || current === 'built-in';
             return (
               <div key={i} className="error-card" role="alert">
@@ -1610,7 +1787,7 @@ export function Assistant({
                       </button>
                     )}
                     {(item.need === 'sign-in' || item.need === 'setup') && (
-                      <button type="button" className="button" onClick={() => setAgentMenu((n) => n + 1)}>
+                      <button type="button" className="button" onClick={() => setAgentMenu({ target: null })}>
                         {tr("Use another agent")}
                       </button>
                     )}
@@ -1663,6 +1840,16 @@ export function Assistant({
           return (
             <div key={i} className="user-message">
               {said}
+              {item.skills && (
+                <p className="sent-skills hint">
+                  {[
+                    item.skills.named?.length ? tr('Using {0}', { 0: item.skills.named.join(', ') }) : '',
+                    item.skills.removed?.length ? tr('Stopped {0}', { 0: item.skills.removed.join(', ') }) : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              )}
               <div className="message-foot">
                 {item.at !== undefined && <time dateTime={new Date(item.at).toISOString()}>{sentAt(item.at)}</time>}
                 <CopyButton text={item.text} tip={tr("Copy the message")} bare />
@@ -1681,6 +1868,7 @@ export function Assistant({
               </span>
             </div>
             {/* Faded at the top only once it is long enough to have lines clipped away there. */}
+            {retrying?.why && <p className="agent-waiting hint">{system(retrying.why)}</p>}
             {thought && <p className={`agent-thought${thought.length > 240 || thought.split('\n').length > 5 ? ' long' : ''}`}>{thought}</p>}
             {calling?.label && (
               <p className="mcp-progress">
@@ -1707,6 +1895,24 @@ export function Assistant({
         <button type="button" className="latest-messages quiet" onClick={() => setFollowing(true)}>
           {tr("Back to latest ↓")}
         </button>
+      )}
+      {chips.length > 0 && (
+        // The skills the conversation names (ADR 0065): sent with every message until removed here.
+        <ul className="skill-chips" aria-label={tr('Skills this conversation names')}>
+          {chips.map((name) => {
+            const problem = chipProblem(name);
+            const description = library.skills?.find((s) => s.name === name)?.description;
+            return (
+              <li key={name} className={problem ? 'skill-chip broken' : 'skill-chip'} data-skill={name} title={problem ? undefined : description}>
+                <span className="mono">/{name}</span>
+                {problem && <small><SystemMessage text={problem} error /></small>}
+                <button type="button" aria-label={tr('Stop using {0}', { 0: name })} onClick={() => setChips((current) => current.filter((n) => n !== name))}>
+                  <X size={12} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       )}
       {tray > 0 && (
         <div className="tray" aria-label={tr("What the next message carries")}>
@@ -1817,6 +2023,7 @@ export function Assistant({
           </button>
         </div>
       )}
+      {liveQuestion && <InterviewCard key={liveQuestion.id} id={liveQuestion.id} questions={liveQuestion.interview!} />}
       {asking && pendingAsk && (
         <div className="question-sheet" role="group" aria-label={tr("The agent asks")}>
           <span className="eyebrow">{tr("The agent asks")}</span>
@@ -1867,10 +2074,16 @@ export function Assistant({
           <ReferencePicker
             matches={matches}
             active={Math.min(pickAt, matches.length - 1)}
-            loading={files.loading}
-            error={files.error}
+            loading={mention.sign === '@' ? files.loading : !library.skills && !library.error}
+            error={mention.sign === '@' ? files.error : library.error}
             onPick={pick}
             onHover={setPickAt}
+            {...(mention.sign === '/'
+              ? {
+                  label: tr('Name a skill'),
+                  empty: chips.length >= 3 ? tr('At most three skills at once.') : library.skills?.length ? tr('Nothing here by that name.') : tr('No skills yet. Make or install one in Settings → Plugins → Skills.'),
+                }
+              : {})}
           />
         )}
         <textarea

@@ -3,6 +3,57 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-18 — The conversation keeps every picture whole; agents are sent smaller ones
+
+- **What:** Every picture in the conversation — a still, a reference's contact sheet, a page's screenshot, a marked
+  frame, a picture one of your MCP servers answered with, and one an agent generated — is kept whole in the project's
+  `.oms/pictures/` and shown at its full size, for Codex and the ACP agents as well as Claude Code and the built-in
+  agent. What an agent is sent is at most 1024 px wide (1536 high) as JPEG, never enlarged; a small box you mark is
+  also sent up close beside its frame. Every agent can look at a picture in the project through the Studio, fitted the
+  same way, and is told to rather than open the file whole.
+- **Why:** An agent of yours keeps every picture it is sent in each request after; conversations of tens of MB broke
+  off again and again on a slow network, while the panel kept few of the pictures at all.
+- **Breaking:** `.oms/agent.json` names a new picture by its address in `.oms/pictures/`, not its bytes; a release
+  before this one shows such a picture as missing. A picture an earlier release kept inline is still shown.
+- **Upgrade:** Nothing. To lighten a conversation that already holds many pictures, compress it, or reset it.
+- **Refs:** [ADR 0066](docs/adr/0066-the-conversation-keeps-every-picture-the-agent-is-sent-what-it-needs.md)
+
+## 2026-12-17 — A new film talks to the agent you last chose
+
+- **What:** A new project, whether made from Home's prompt, a playbook or an empty start, talks to the agent you last
+  chose in a project or under Home's prompt, while it can still run; before, an empty start or a playbook always began
+  on the built-in agent, and Home's prompt on the built-in agent whenever a model service was set up. The agent menu
+  now opens over the stage, 300px wide, so a narrow assistant panel never cuts it off; a long model list is grouped by
+  maker, a coding agent's default model is tagged, a service's own models are listed family by family with the newest
+  and largest first, and effort is a track of steps. Home and the editor no longer wait on "Finding the agent…" or an
+  agent's model list each time they open: they show what was found last, across windows and, for Codex's and ACP
+  agents' models, across launches, while it is checked again behind them. While an agent works, the status line says when
+  Codex reconnects to its model after a reply broke off, instead of "Thinking" alone.
+- **Why:** People who work with one coding agent had to switch to it in every new project, and every window waited
+  seconds while each agent was asked its version, its sign-in and its models.
+- **Breaking:** None.
+- **Upgrade:** Nothing: `settings.json` gains `lastAgent` the first time you choose an agent, and keeps Codex's models
+  beside the ACP agents' in `agentModels`.
+- **Refs:** `main/workspace.ts` (`newProjectAgent`), `main/providers.ts` (`lastAgent`), `docs/tech/agent-harness.md`.
+
+## 2026-12-17 — Your own skills, named with / in a message
+
+- **What:** Plugins → Skills keeps your own skills, a `SKILL.md` each in `~/.oms/skills/`: Create a skill says how to have a film's agent
+  keep what was learnt there as one (or write it yourself); edit one, install
+  one by pasting what follows `npx skills add` (`owner/repo`, `owner/repo@skill` or a GitHub link: the Studio
+  downloads it, choosing among a repository's skills), from the skills your other agents keep (`~/.agents/skills`,
+  `~/.claude/skills`, `~/.codex/skills`), or from a folder, a downloaded `.md` file or a `.skill`/`.zip` file (shown
+  whole before anything is written), or uninstall it to the trash. Typing `/` in a message names a skill for the conversation, as a chip above the composer, at most three; every agent,
+  built-in or your own, is given its text in your message, and again only when it may have lost it. An agent can draft
+  a skill on a card, which you open and save.
+- **Why:** Knowledge reused across films (brand rules, a way of explaining a subject, how to use a tool) had nowhere
+  to live, and a skill the agent chose for itself would be confused with a playbook; naming it keeps it the person's
+  choice (ADR 0065).
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [ADR 0065](docs/adr/0065-a-skill-is-used-only-when-the-person-names-it.md),
+  [skills](docs/tech/skills.md)
+
 ## 2026-12-17 — OpenMotionStudio v0.4.0
 
 - **What:** A release with everything since v0.3.0. Playbooks (制作手册): a film starts from one, built in, your own or

@@ -8,7 +8,8 @@ import { NO_TOKENS } from '../../usage';
 import { projectPath } from '../tools';
 import { AcpAdapter, AcpAgent, type AcpReading, agentCommand, agentFiles, choosingOf, listAcpModels, permissionFor, relayedTool, shownPath, showWaiting, studioTool, translateAcp } from '../acp';
 import type { Place } from '../codex';
-import { trustedFolder } from '../harness';
+import { Interviews } from '../interviews';
+import { atLeast, launchesOf, trustedFolder, versionOf } from '../harness';
 import { agentPlugin } from '../../plugins/registry';
 import { readManifest } from '../../plugins/manifest';
 
@@ -32,6 +33,9 @@ describe('what an ACP agent is answered when it asks leave', () => {
     expect(studioTool({ title: 'check' })).toBe('check');
     expect(studioTool({ title: 'Run mcp_open_motion_studio_still', name: 'mcp_open_motion_studio_still' })).toBe('still');
     expect(studioTool({ title: 'Shell' })).toBeUndefined();
+    // An agent's own read_file is not the Studio's, which is known only by its server's name.
+    expect(studioTool({ title: 'read_file' })).toBeUndefined();
+    expect(studioTool({ title: 'mcp_open_motion_studio_read_file' })).toBe('read_file');
     // Kimi Code asks leave with the call's input after its name.
     expect(studioTool({ title: 'still: {"time":8}' })).toBe('still');
     expect(studioTool({ title: 'Shell: still' })).toBeUndefined();
@@ -132,6 +136,18 @@ describe('an ACP agent’s updates as the panel’s events', () => {
     expect(reading.heard).toBe(true);
   });
 
+  it("shows the picture a tool answered with, for the panel to keep (ADR 0066)", () => {
+    const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), plans: 0 };
+    translateAcp({ sessionUpdate: 'tool_call', toolCallId: 's', title: 'still', kind: 'other', rawInput: { time: 1 } }, reading);
+    const content = [
+      { type: 'content', content: { type: 'image', mimeType: 'image/jpeg', data: 'AAAA' } },
+      { type: 'content', content: { type: 'text', text: 'The frame at 1.00 s.' } },
+    ];
+    expect(translateAcp({ sessionUpdate: 'tool_call_update', toolCallId: 's', status: 'completed', content }, reading)).toEqual([
+      { type: 'tool-result', id: 's', ok: true, text: 'The frame at 1.00 s.', image: 'data:image/jpeg;base64,AAAA' },
+    ]);
+  });
+
   it('shows a call begun under a bare name once its title names its file, and says a read outside the project', () => {
     const reading: AcpReading = { said: false, thinking: false, heard: false, tools: new Map(), waiting: new Map(), place: at('/p'), plans: 0 };
     // Kimi Code: `ReadFile`, then its title grows as its input streams in.
@@ -201,6 +217,17 @@ describe('an ACP agent driven over its stdio', () => {
     const first = await turn('hello');
     expect(first.words).toBe('heard 2 block(s): hello | first: Follow these instructions for the whole ');
     expect((await turn('again')).words).toBe('heard 1 block(s): again');
+  });
+
+  it('keeps the failed model and retry delay across a model change', async () => {
+    await agent.choose({ model: 'm-1', effort: '' });
+    const start = Date.now();
+    const { result } = await turn('throttle');
+    expect(result.notice).toMatchObject({text:'Rate limited',error:true,limit:{agent:'kimi',model:'m-1',modelName:'Model One'}});
+    expect(result.notice?.limit?.retryAt).toBeGreaterThanOrEqual(start + 45000);
+    await agent.choose({ model:'m-1,thinking', effort:'' });
+    expect(result.notice?.limit?.model).toBe('m-1');
+    await agent.choose({ model:'m-1', effort:'' });
   });
 
   it('does its file work through the Studio, inside the project', async () => {
@@ -653,4 +680,65 @@ describe('the models an ACP agent offers, before any project has talked to it', 
       await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     }
   });
+});
+
+it('answers Grok RPC id zero and releases a pending interview on disconnect', async () => {
+  const plugin = agentPlugin('grok')!;
+  const interviews = new Interviews();
+  const dir = await mkdtemp(join(tmpdir(), 'oms-interview-'));
+  const agent = await AcpAgent.start(plugin, { command: process.execPath, prefix: [join(__dirname, 'fixtures', 'fake-acp.mjs')] },
+    dir, '1', { read: async () => '', write: async () => {} });
+  try {
+    await agent.open(dir, '', 'http://127.0.0.1:1/mcp');
+    const events: AgentEvent[] = [];
+    const turn = (text: string) => agent.turn([{type:'text',text}], event => {
+      events.push(event);
+      if (event.type === 'tool' && event.interview && text === 'interview') interviews.answer(event.id, [['Teal']]);
+    }, new AbortController().signal, async () => 'deny', at(dir), [], undefined, interviews);
+    expect((await turn('interview')).ok).toBe(true);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'text', text: expect.stringContaining('"Color?":"Teal"') }));
+    expect((await turn('disconnect')).ok).toBe(false);
+    expect(interviews.waiting).toBe(false);
+    expect(events.filter(e => e.type === 'tool-result')).toHaveLength(2);
+  } finally {
+    agent.close();
+    await agent.rpc.ended;
+    await rm(dir, {recursive:true,force:true});
+  }
+});
+
+it('looks for the unified Grok and agent executables and checks the CLI version, not the public build number', () => {
+  const grok = agentPlugin('grok')!;
+  for (const platform of ['darwin','linux','win32'] as const) {
+    const ext = platform === 'win32' ? '.exe' : '';
+    const home = join(tmpdir(), 'A User');
+    expect(launchesOf(grok, platform, home, {})).toEqual(['grok','agent'].map(name => ({
+      command: join(home, '.grok', 'bin', name + ext), prefix: [],
+    })));
+  }
+  expect(atLeast(versionOf('grok 2.0.21 (87734434fd21, public 1.0.112) [unified]')!, grok.minVersion)).toBe(true);
+  expect(atLeast([2,0,20], grok.minVersion)).toBe(false);
+});
+
+it('offers grok login for an unauthenticated session without prompting the model', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'oms-signed-out-'));
+  const agent = await AcpAgent.start(agentPlugin('grok')!, { command: process.execPath,
+    prefix: [join(__dirname, 'fixtures','fake-acp.mjs'), '--signed-out'] }, dir, '1',
+    { read: async () => '', write: async () => {} });
+  try {
+    await expect(agent.open(dir, '', 'http://127.0.0.1:1/mcp')).rejects.toThrow('grok login');
+  } finally {
+    agent.close();
+    await agent.rpc.ended;
+    await rm(dir, {recursive:true,force:true});
+  }
+});
+
+it('keeps generation and unrelated shell commands behind explicit approval', () => {
+  for (const call of [{title:'Generate image: boat',kind:'other'}, {title:'Generate video: boat',kind:'other'},
+    {title:'open_motion_studio__import_grok_media',kind:'execute'}]) {
+    const decision = permissionFor({ options, toolCall:call },agentPlugin('grok')!,at('/p'));
+    if (!('ask' in decision)) throw new Error('Unexpected automatic approval.');
+    expect(decision.answer('deny')).toEqual({outcome:{outcome:'selected',optionId:'no'}});
+  }
 });

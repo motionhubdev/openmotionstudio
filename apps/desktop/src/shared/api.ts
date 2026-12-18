@@ -128,6 +128,71 @@ export interface AgentChoice {
 /** A voice provider a film's lines can be spoken through (ADR 0012): a voice plugin's id (ADR 0028), as `azure`. */
 export type VoiceKind = string;
 
+/** A skill's fields as the person reads and writes them (ADR 0065): its SKILL.md's name, description and text. */
+export interface SkillFields {
+  name: string;
+  description: string;
+  /** The instructions after the front matter. */
+  body: string;
+}
+
+/** How a skill came into the library: made in the Studio (or drafted by an agent and saved), or installed from a file or folder by its name. */
+export type SkillOrigin = { kind: 'made' } | { kind: 'installed'; from: string };
+
+/** A skill in the person's library, as Plugins and the composer's picker list it. */
+export interface SkillView {
+  name: string;
+  description: string;
+  bytes: number;
+  origin: SkillOrigin | null;
+  /** Why it cannot be named or opened: its SKILL.md missing or refused. */
+  broken?: string;
+}
+
+/** A skill an agent drafted (`draft_skill`), on a card in the conversation until the person saves it. */
+export interface SkillDraft extends SkillFields {
+  id: string;
+  /** The person's skill it changes, and that skill's instructions when drafted. */
+  replaces?: string;
+  previous?: string;
+}
+
+/** A skill read from a folder or a file the person chose, shown whole before it is installed (installSkill). */
+export interface SkillPreview {
+  id: string;
+  fields: SkillFields;
+  /** Its SKILL.md as it will be written. */
+  text: string;
+  /** What the folder or file held besides SKILL.md, by name: not installed. */
+  left: string[];
+  /** A skill of that name is in the library already, and installing replaces it. */
+  replaces: boolean;
+  /** The folder's or file's name. */
+  from: string;
+}
+
+/** The skills a repository holds, for the person to choose one from, when the address named none. */
+export interface SkillChoices {
+  /** The address as it was read: `owner/repo`. */
+  from: string;
+  choices: { name: string; description: string }[];
+}
+
+/** Where a skill to install is read from: a dialog's folder or file, what `npx skills add` is given, or another agent's skill. */
+export type SkillSource = 'folder' | 'file' | { address: string; skill?: string } | { agent: string };
+
+/** A skill another agent keeps in the home folder (`~/.claude/skills`, `~/.agents/skills`), to import into the person's. */
+export interface AgentSkill {
+  /** What previewSkill is given for it: never a path. */
+  key: string;
+  name: string;
+  description: string;
+  /** Its folder, from the home folder. */
+  where: string;
+  /** A skill of its name is among the person's already. */
+  installed: boolean;
+}
+
 /** A plugin as Settings lists it (ADR 0029). */
 export interface PluginListing {
   kind: 'voice' | 'skill' | 'agent' | 'mcp';
@@ -453,10 +518,13 @@ export interface AgentModel {
   efforts: string[];
   /** The effort it runs at when none is chosen. */
   effort?: string;
+  /** The model the agent runs when none is chosen, where it says which. */
+  default?: boolean;
 }
 
 /** The project's agent, the coding agents on this machine and how the person runs them. */
 export interface Agents {
+  /** The open project's agent; with none open, the one a new project talks to (the last chosen, while it can run). */
   current: AgentKind;
   harnesses: HarnessView[];
   settings: AgentSettings;
@@ -677,6 +745,7 @@ export type NoticeNeed = 'sign-in' | 'setup' | 'cap';
 
 /** How a turn ended, when there is something to say: an error, or a stop. */
 export interface Notice {
+  limit?: import('./rate-limit').Throttle;
   text: string;
   error: boolean;
   need?: NoticeNeed;
@@ -688,7 +757,7 @@ export type ChatItem =
    * The person's message; `steered`, sent while a turn ran and taken into it, so it starts no turn of its own; `at`,
    * when it was sent (milliseconds since 1970), absent from one an earlier release kept.
    */
-  | { kind: 'user'; text: string; marks: SentMark[]; refs?: Reference[]; version?: number; steered?: true; at?: number }
+  | { kind: 'user'; text: string; marks: SentMark[]; refs?: Reference[]; version?: number; steered?: true; at?: number; /** The skills this message named or stopped (ADR 0065). */ skills?: { named?: string[]; removed?: string[] } }
   | { kind: 'assistant'; text: string }
   | {
       kind: 'tool';
@@ -699,6 +768,7 @@ export type ChatItem =
       at?: number;
       /** For ask_person: the question the agent put to the person, and the answers it offers. */
       ask?: Question;
+      interview?: LiveQuestion[];
       result?: { ok: boolean; text: string; image?: string };
     }
   | ({ kind: 'notice' } & Notice)
@@ -708,6 +778,8 @@ export type ChatItem =
   | { kind: 'plan'; plan: Plan }
   /** A playbook the agent drafted from the film, for the person to read, change and save; `saved`, the name it got. */
   | { kind: 'playbook-draft'; view: PlaybookDraftView; saved?: string }
+  /** A skill an agent drafted (ADR 0065), and the name it was saved as. */
+  | { kind: 'skill-draft'; draft: SkillDraft; saved?: string }
   /** A divider in the conversation, with what the person was told. */
   | { kind: 'marker'; marker: MarkerKind; text: string }
   /** The film's title changed while an agent worked (film.md's first heading): to `title`, from `was`; none is untitled. */
@@ -745,9 +817,11 @@ export type AgentEvent =
   | { type: 'text'; text: string }
   /** What the agent thinks before it answers, as it streams: shown while the turn runs, and kept nowhere. */
   | { type: 'thinking'; text: string }
+  /** The agent lost its model's reply and asks again by itself (`why`, as it says it): shown while the turn runs, kept nowhere. */
+  | { type: 'retrying'; why?: string }
   /** The message the agent offers the person to send next (`suggest_next`): shown in the composer, and kept nowhere. */
   | { type: 'suggestion'; text: string }
-  | { type: 'tool'; id: string; name: string; summary: string; command?: string; at?: number; ask?: Question }
+  | { type: 'tool'; id: string; name: string; summary: string; command?: string; at?: number; ask?: Question; interview?: LiveQuestion[] }
   | { type: 'tool-result'; id: string; ok: boolean; text: string; image?: string }
   /**
    * The question an ask_person call put, said by the Studio's own server that took it: for an agent whose call carried
@@ -764,6 +838,9 @@ export type AgentEvent =
   /** A playbook the agent drafted from the film (`draft_playbook`), and later the name it was saved as. */
   | { type: 'playbook-draft'; view: PlaybookDraftView }
   | { type: 'playbook-draft-saved'; id: string; name: string }
+  /** A skill the agent drafted for the person (`draft_skill`), and later the name it was saved as. */
+  | { type: 'skill-draft'; draft: SkillDraft }
+  | { type: 'skill-draft-saved'; id: string; name: string }
   /**
    * How much of the model's context window the conversation fills, in tokens, after the latest model call: what that
    * call took in, its cached part included and its answer not; `window`, the model's context window, where known.
@@ -832,7 +909,7 @@ export function applyEvent(items: ChatItem[], event: AgentEvent): ChatItem[] {
     case 'tool':
       // A suggestion is the composer's (the `suggestion` event), not a step of the work; its result finds no step.
       if (event.name === SUGGEST_TOOL) return items;
-      return [...items, { kind: 'tool', id: event.id, name: event.name, summary: event.summary, command: event.command, at: event.at, ask: event.ask }];
+      return [...items, { kind: 'tool', id: event.id, name: event.name, summary: event.summary, command: event.command, at: event.at, ask: event.ask, ...(event.interview ? { interview: event.interview } : {}) }];
     case 'asked': {
       // The last question asked, and only where its step does not say it already (the built-in agent's always does).
       const at = items.findLastIndex((item) => item.kind === 'tool' && item.name === 'ask_person');
@@ -871,6 +948,10 @@ export function applyEvent(items: ChatItem[], event: AgentEvent): ChatItem[] {
       return [...items, { kind: 'playbook-draft', view: event.view }];
     case 'playbook-draft-saved':
       return items.map((item) => (item.kind === 'playbook-draft' && item.view.id === event.id ? { ...item, saved: event.name } : item));
+    case 'skill-draft':
+      return [...items, { kind: 'skill-draft', draft: event.draft }];
+    case 'skill-draft-saved':
+      return items.map((item) => (item.kind === 'skill-draft' && item.draft.id === event.id ? { ...item, saved: event.name } : item));
     default:
       return items;
   }
@@ -942,7 +1023,14 @@ export interface BrowserState {
 /** What the person does from the browser's head; `go`, back, forward and reload act on the tab shown. */
 export type BrowseCommand = { go: string } | 'back' | 'forward' | 'reload' | 'stop' | 'new' | { tab: string } | { close: string };
 
-/** A question the agent puts to the person, ending its turn: their answer is their next message. */
+/** A question waiting for a response inside an active agent turn. */
+export interface LiveQuestion {
+  question: string;
+  options: { label: string; description?: string }[];
+  multiSelect: boolean;
+}
+
+/** The answer to ask_person is the next user message. */
 export interface Question {
   question: string;
   options: string[];
@@ -1578,8 +1666,13 @@ export interface StudioApi {
 
   /** The model providers and which one is active. */
   providers(): Promise<Providers>;
-  /** The open project's agent and the coding agents this machine has. */
-  agents(): Promise<Agents>;
+  /**
+   * The open project's agent and the coding agents this machine has: as last checked, at once, checked again behind it
+   * (`onSettingsChanged` tells of a change); `fresh` waits for a check made now, as the person's Check again does.
+   */
+  agents(fresh?: boolean): Promise<Agents>;
+  /** Reply to a live question or cancel it with null. */
+  answerInterview(id: string, answers: string[][] | null): Promise<void>;
   /** Answers what the project's outside agent asked leave to do. */
   answerApproval(id: string, answer: ApprovalAnswer): Promise<void>;
   /**
@@ -1589,6 +1682,7 @@ export interface StudioApi {
   signInAgent(kind: Exclude<AgentKind, 'built-in'>): Promise<Agents>;
   /** Makes the open project talk to this agent from its next message. */
   useAgent(kind: AgentKind): Promise<Agents>;
+  grokUsage(): Promise<import('./rate-limit').GrokUsage>;
   /** The models a coding agent offers: Claude Code's aliases, or what Codex's `model/list` names. */
   agentModels(kind: Exclude<AgentKind, 'built-in'>): Promise<AgentModel[]>;
   /** Saves how one coding agent runs; Claude Code starts again with it at the next message. */
@@ -1605,9 +1699,10 @@ export interface StudioApi {
    * The open project's conversation with the agent, and whether a turn of it runs now: a panel drawn again while one
    * runs (a reload) takes it up there, its open cards still to answer, until the turn's end event.
    */
-  conversation(): Promise<{ items: ChatItem[]; running: boolean }>;
+  conversation(): Promise<{ items: ChatItem[]; running: boolean; /** The skills the conversation names, in order (ADR 0065). */ skills: string[] }>;
   /** Sends a message, with the places marked on the picture, to the agent; resolves when its turn ends. */
-  sendMessage(text: string, marks: Mark[], refs: Reference[], version: number): Promise<{ ok: boolean }>;
+  /** Sends the person's message with the skills its chips name (ADR 0065). */
+  sendMessage(text: string, marks: Mark[], refs: Reference[], version: number, skills: string[]): Promise<{ ok: boolean }>;
   /** Stops the agent's turn. */
   stopAgent(): Promise<void>;
   /**
@@ -1650,6 +1745,22 @@ export interface StudioApi {
   installPlugin(kind: PluginListing['kind'], id: string): Promise<PluginListing[]>;
   /** Uninstalls a plugin, a voice with its settings and key; a required one is refused. */
   uninstallPlugin(kind: PluginListing['kind'], id: string): Promise<PluginListing[]>;
+  /** The person's own skills (ADR 0065), by name, each with why it is broken where it is. */
+  skills(): Promise<SkillView[]>;
+  /** One of the person's skills, for the panel that edits it. */
+  skillText(name: string): Promise<SkillFields>;
+  /** Saves a new skill (`previous` null) or a changed one, renamed with its folder when its name changes. */
+  saveSkill(previous: string | null, fields: SkillFields): Promise<SkillView>;
+  /** Reads a skill from a folder or a .skill or .zip file the person chooses, to show before installing it; null when they cancel. */
+  previewSkill(source: SkillSource): Promise<SkillPreview | SkillChoices | null>;
+  /** The skills other agents keep in the home folder, to import one. */
+  agentSkills(): Promise<AgentSkill[]>;
+  /** Installs the skill the last preview showed; one of its name goes to the trash first. */
+  installSkill(id: string): Promise<SkillView>;
+  /** Moves one of the person's skills to the system's trash. */
+  uninstallSkill(name: string): Promise<SkillView[]>;
+  /** Saves a skill an agent drafted (`id`, its card in the conversation), as the person leaves it on the panel. */
+  saveSkillDraft(id: string, fields: SkillFields): Promise<SkillView>;
   /** Sets a voice provider up or changes it; a key, when given, replaces the stored one. */
   saveVoice(input: VoiceInput): Promise<VoiceView[]>;
   removeVoice(kind: VoiceKind): Promise<VoiceView[]>;
@@ -1847,6 +1958,14 @@ export const CHANNELS = {
   plugins: 'plugins:list',
   installPlugin: 'plugins:install',
   uninstallPlugin: 'plugins:uninstall',
+  skills: 'skills:list',
+  skillText: 'skills:text',
+  saveSkill: 'skills:save',
+  previewSkill: 'skills:preview',
+  agentSkills: 'skills:agents',
+  installSkill: 'skills:install',
+  uninstallSkill: 'skills:uninstall',
+  saveSkillDraft: 'skills:save-draft',
   saveVoice: 'voices:save',
   removeVoice: 'voices:remove',
   myVoices: 'my-voice:list',
@@ -1894,8 +2013,10 @@ export const CHANNELS = {
   providers: 'providers:list',
   agents: 'agent:agents',
   useAgent: 'agent:use',
+  grokUsage: 'agent:grok-usage',
   agentModels: 'agent:models',
   saveAgentSettings: 'agent:save-settings',
+  answerInterview: 'agent:answer-interview',
   answerApproval: 'agent:answer-approval',
   signInAgent: 'agent:sign-in',
   saveProvider: 'providers:save',

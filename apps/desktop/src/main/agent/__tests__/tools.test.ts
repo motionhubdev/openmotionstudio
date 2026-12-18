@@ -8,7 +8,8 @@ import { STUDIO_TOOLS } from '../studio-mcp';
 import { TOOLS, type ToolContext, placeIn, projectPath, runTool, writablePath } from '../tools';
 import { addReferences } from '../../references';
 
-vi.mock('electron', () => ({}));
+// A picture the Studio cannot read is sent as it is (pictures.ts): no Electron to decode one here.
+vi.mock('electron', () => ({ nativeImage: { createFromBuffer: () => ({ isEmpty: () => true }) } }));
 
 let dir: string;
 let ctx: ToolContext;
@@ -102,6 +103,19 @@ describe('runTool', () => {
     expect((await runTool('edit_file', { path: 'parts/a.tsx', old_text: 'two', new_text: '$& three' }, ctx)).ok).toBe(true);
     expect(await readFile(join(dir, 'parts', 'a.tsx'), 'utf8')).toBe('one $& three');
     expect(await runTool('read_file', { path: 'parts/a.tsx' }, ctx)).toMatchObject({ ok: true, text: 'one $& three' });
+  });
+
+  it('shows a picture of the project, never its bytes as text, and refuses one too large to send that it cannot shrink', async () => {
+    await mkdir(join(dir, 'media'), { recursive: true });
+    await writeFile(join(dir, 'media', 'peak.png'), 'a picture');
+    const shown = await runTool('read_file', { path: 'media/peak.png' }, ctx);
+    expect(shown).toMatchObject({ ok: true, text: `${join('media', 'peak.png')} (0 kB).` });
+    expect(shown.content).toEqual([
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: Buffer.from('a picture').toString('base64') } },
+      { type: 'text', text: shown.text },
+    ]);
+    await writeFile(join(dir, 'media', 'huge.webp'), Buffer.alloc(2_000_000));
+    expect(await runTool('read_file', { path: 'media/huge.webp' }, ctx)).toMatchObject({ ok: false, text: expect.stringContaining('cannot shrink') });
   });
 
   it('refuses an edit whose passage is not there exactly once', async () => {

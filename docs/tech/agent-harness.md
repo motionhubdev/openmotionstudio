@@ -1,6 +1,6 @@
 # The agent harness
 
-> **Status:** Current · **Updated:** 2026-12-15
+> **Status:** Current · **Updated:** 2026-12-18
 
 How every agent the Studio drives (its built-in agent and the person's own coding agents) runs behind one turn
 pipeline with the same habits, while each keeps what it does best.
@@ -34,7 +34,7 @@ pipeline with the same habits, while each keeps what it does best.
 
 ## Each agent
 
-| | Built-in | Claude Code | Codex | ACP (Kimi, Gemini, Antigravity) |
+| | Built-in | Claude Code | Codex | ACP (Kimi, Gemini, Antigravity, Grok) |
 | --- | --- | --- | --- | --- |
 | Loop | `loop.ts`; Anthropic Messages (`model.ts`) and Chat Completions (`openai.ts`) | `claude -p` stream-json | `codex app-server` | ACP JSON-RPC |
 | Commands | `shell`, in the OS sandbox, cards beyond it (ADR 0037) | `Bash` in its sandbox, cards beyond it (ADR 0038); `CLAUDE_TOOLS` otherwise reads, writes and has `TodoWrite` | in its sandbox, cards beyond it | its own shell, cards through `session/request_permission` |
@@ -45,6 +45,24 @@ pipeline with the same habits, while each keeps what it does best.
 | Compaction | at a turn's start past 75% of the window; old stills pruned from what is sent | native; `compact_boundary` as a divider | native; a `contextCompaction` item as a divider | the agent's own, not reported |
 | Compress (on request) | the same summary, keeping the latest turn | not offered: `--disable-slash-commands` may take `/compact` with it | `thread/compact/start` | the agent's own `/compact`, only where its session lists it |
 | Person's configuration | none read | off (`--setting-sources ''`, `--strict-mcp-config`) | hooks, notify, memories, skills list, apps, plugins and MCP servers off (`ISOLATION`); global `AGENTS.md` and rules have no switch | the agent's own files apply; trust files noticed |
+
+### Grok CLI
+
+The Grok plugin starts `grok agent --no-leader stdio` (or the unified `agent` binary in the same directory).
+Sign in with `grok login` before using it. Version 2.0.21 was tested on Windows.
+
+- A native `_x.ai/ask_user_question` request stays open while the person answers in the panel. The RPC result
+  maps each question text to the selected labels or typed answer. Stop and turn completion cancel pending requests.
+- The Studio's `ask_person` still ends a turn. The ACP adapter unwraps `MCPTool.tool_input` and ignores tool
+  discovery when identifying calls. The answer comes in the next message.
+- For requested image and video generation, Grok uses its account's GenerateImage and GenerateVideo tools.
+  Its session alone has `import_grok_media`, which takes the output basename from this project's Grok asset cache,
+  checks dimensions and video duration, and copies the file into `media/` without overwriting existing assets.
+
+After building in `apps/desktop`, run `node scripts/test-grok.mjs` for the live question tests.
+This uses the signed-in account. Add `--media` to spend generation credits on one image and one short video.
+To test imports separately, set `OMS_GROK_FIXTURE` to a directory containing `boat.jpg` and `boat.mp4`
+and run with `--only-media`.
 
 ## The turn pipeline
 
@@ -64,6 +82,14 @@ pipeline with the same habits, while each keeps what it does best.
   built once (`studioTools`) for both.
 - **The binding** in `.oms/agent.json` holds the agent, its native session and the relayed MCP set it was opened with,
   so a changed set reopens the session (`session/resume` or `session/load` for ACP).
+- **A new project talks to the agent last chosen** (`settings.json` `lastAgent`, kept when the person switches agent in
+  a project or creates one from Home's prompt), while it is installed and ready; else to the built-in agent. A project
+  with an `agent.json` keeps its own. With no project open, `Agents.current` is that agent, so Home's prompt starts on it.
+- **Finding the agents is shared and answered from the last finding** (`agentChecks` in `workspace.ts`): Home and every
+  project's window read one check, a window opening is answered with it at once and, past 15 seconds, it is made again
+  behind, every surface told (`onAgentsChanged`, sent as `settings:changed`) when it differs; the person's Check again
+  waits for a new one (`agents(true)`). The models Codex and an ACP agent list are kept in `settings.json`
+  (`agentModels`), shown at once and asked again behind them once while the app runs.
 
 ## Events and the panel
 
@@ -83,7 +109,12 @@ pending by its id until answered, stopped or reset.
 ## Continuity across agents
 
 - **The panel's items are the conversation**, in `.oms/agent.json`, folded from the events by `applyEvent`, saved when
-  a turn starts and in `finishTurn`. The built-in agent's native session is `.oms/native-session.json`
+  a turn starts and in `finishTurn`. A picture in them is an address: the main process keeps each picture whole in
+  `.oms/pictures/` as its event passes (`pictures.ts`), the original a sent picture was shrunk from where it was;
+  every picture an agent is sent is at most 1024 × 1536 as JPEG at quality 75, never enlarged, and a small marked
+  box goes up close beside its frame
+  ([ADR 0066](../adr/0066-the-conversation-keeps-every-picture-the-agent-is-sent-what-it-needs.md)). The built-in
+  agent's native session is `.oms/native-session.json`
   (`NATIVE_SESSION`); an earlier release's `.oms/session.json` is never read or written.
 - **A switch of agent** keeps the items, adds a `switched` marker ("Now talking to Codex.") and leaves the new agent
   with no native session. Switching back opens a new one too; none is kept per agent.

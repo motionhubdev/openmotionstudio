@@ -2,7 +2,7 @@ import { type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { inflateSync } from 'node:zlib';
-import { seesPicture, serviceModels, solidPng, testProvider } from '../test-connection';
+import { seesPicture, serviceModels, solidPng, testProvider, familyOrder } from '../test-connection';
 
 let server: Server | undefined;
 afterEach(() => server?.close());
@@ -125,5 +125,12 @@ describe('the picture test (ADR 0031)', () => {
     await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done));
     const at = `http://127.0.0.1:${(server!.address() as AddressInfo).port}/v1`;
     expect(await serviceModels(provider(at, ''))).toEqual(['llava', 'sees-and-calls', 'unknown']);
+  });
+});
+
+describe('the order of a service’s models', () => {
+  it('keeps a family together, its words A to Z and its numbers from the largest', () => {
+    const ids = ['qwen3:14b', 'llama3.1:8b', 'llama3.10:8b', 'qwen3:235b', 'llama3.2:3b', 'llama3.1:70b', 'gemma3', 'llama3.9:8b'];
+    expect([...ids].sort(familyOrder)).toEqual(['gemma3', 'llama3.10:8b', 'llama3.9:8b', 'llama3.2:3b', 'llama3.1:70b', 'llama3.1:8b', 'qwen3:235b', 'qwen3:14b']);
   });
 });

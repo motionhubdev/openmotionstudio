@@ -105,8 +105,8 @@ fs.writeFileSync(
 if (folder) fs.writeFileSync(path.join(profile, 'projects.json'), JSON.stringify([{ path: folder, lastOpened: Date.now() }]));
 const args = [...(packagedExecutable ? [] : [appDir]), `--user-data-dir=${profile}`];
 if (process.platform === 'linux') args.push('--no-sandbox');
-// My playbooks live in the home folder, not the profile: the run keeps its own inside the profile.
-const env = { ...process.env, OMS_PLAYBOOKS_DIR: path.join(profile, 'playbooks') };
+// My playbooks and skills live in the home folder, not the profile: the run keeps its own inside the profile.
+const env = { ...process.env, OMS_PLAYBOOKS_DIR: path.join(profile, 'playbooks'), OMS_SKILLS_DIR: process.env.OMS_SKILLS_DIR || path.join(profile, 'skills') };
 let app = await electron.launch({ executablePath: bin, args, env, timeout: 60_000 });
 try {
   let home = await app.firstWindow();

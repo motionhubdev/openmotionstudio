@@ -3,8 +3,8 @@
 // server on this machine with its own models; any other service by its address. Settings (settings.tsx) keeps the
 // form's state, and saves, tests and removes it.
 
-import { Check, KeyRound, ListRestart, Loader } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Check, KeyRound, ListRestart, Loader, Search } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { CatalogueModel, Maker, Offering, ProviderInput, ProviderView } from '../../shared/api';
 import { Translated, usePreferences, SystemMessage } from './preferences';
 import { ServiceMark } from './provider-logo';
@@ -124,6 +124,47 @@ export interface ModelRow {
   context?: string;
   /** US$ per million tokens in and out, on a metered way in only. */
   price?: string;
+  /** The one the agent runs when none is chosen, where it says which. */
+  default?: boolean;
+}
+
+/** Makers known by their models' names, the first that matches naming one; the rest are Other. */
+const MAKERS: [string, RegExp][] = [
+  ['xAI', /grok/],
+  ['Anthropic', /claude|opus|sonnet|haiku|fable/],
+  ['OpenAI', /gpt|codex|openai|\bo\d/],
+  ['Google', /gemini|gemma/],
+  ['Meta', /llama/],
+  ['Qwen', /qwen/],
+  ['DeepSeek', /deepseek/],
+  ['Moonshot', /kimi|moonshot/],
+  ['Mistral', /mistral|mixtral|codestral|devstral/],
+  ['Zhipu', /glm/],
+  ['MiniMax', /minimax/],
+];
+
+/**
+ * A long list in groups by maker, known by the model's name or id: the groups in the order the list first names them,
+ * each in the list's own order; first, under no heading, what no maker makes and the agent puts first (its Auto); the
+ * rest last, as Other. A short list stays one group.
+ */
+export function byMaker(models: ModelRow[], grouped: boolean): { maker: string | null; models: ModelRow[] }[] {
+  if (!grouped) return [{ maker: null, models }];
+  const makerOf = (m: ModelRow) => MAKERS.find(([, known]) => known.test(`${m.id} ${m.name}`.toLowerCase()))?.[0];
+  const lead = models.findIndex((m) => makerOf(m));
+  const first = lead < 0 ? [] : models.slice(0, lead);
+  const groups = new Map<string, ModelRow[]>();
+  const other: ModelRow[] = [];
+  for (const m of lead < 0 ? models : models.slice(lead)) {
+    const maker = makerOf(m);
+    if (!maker) other.push(m);
+    else groups.set(maker, [...(groups.get(maker) ?? []), m]);
+  }
+  return [
+    ...(first.length ? [{ maker: null, models: first }] : []),
+    ...[...groups].map(([maker, rows]) => ({ maker, models: rows })),
+    ...(other.length ? [{ maker: 'Other', models: other }] : []),
+  ];
 }
 
 /** A context window as the lists write it. */
@@ -168,27 +209,46 @@ export function useServiceModels(provider: ProviderView | undefined, catalogue: 
 
 /**
  * Models as rows to pick from, the one in use checked: its name and context on the left, its price on the right where
- * there is one. A long list (OpenRouter's) is filtered by what is typed above it.
+ * there is one, under the list's title; a long list (OpenRouter's) is filtered by what is typed at the title's right.
+ * Six rows show at once, the rest scroll, opening on the one in use; a long one is grouped by maker (`byMaker`), and the
+ * agent's default is tagged.
  */
 export function ModelList({ models, current, onPick }: { models: ModelRow[] | null; current: string | null; onPick(model: string): void }) {
   const { t: tr } = usePreferences();
   const [filter, setFilter] = useState('');
-  if (!models) return <span className="note"><Loader size={12} className="spin" /> {tr('Asking it for its models…')}</span>;
-  if (!models.length) return <span className="note">{tr('It lists no model that reads images and calls tools: choose one in Models.')}</span>;
+  const rows = useRef<HTMLSpanElement>(null);
+  const listed = models !== null && models.length > 0;
+  useEffect(() => {
+    rows.current?.querySelector('.current')?.scrollIntoView({ block: 'nearest' });
+  }, [listed, current]);
+  const head = (
+    <span className="model-head">
+      <span className="agent-menu-label">{tr('Model')}</span>
+      {models && models.length > 12 && (
+        <label className="model-filter">
+          <Search size={13} aria-hidden="true" />
+          <input type="search" aria-label={tr('Find a model')} placeholder={tr('Find a model')} value={filter} onChange={(e) => setFilter(e.target.value)} autoFocus />
+        </label>
+      )}
+    </span>
+  );
+  if (!models) return <>{head}<span className="note"><Loader size={12} className="spin" /> {tr('Asking it for its models…')}</span></>;
+  if (!models.length) return <>{head}<span className="note">{tr('It lists no model that reads images and calls tools: choose one in Models.')}</span></>;
   const words = filter.trim().toLowerCase();
   const shown = words ? models.filter((m) => `${m.id} ${m.name}`.toLowerCase().includes(words)) : models;
   return (
     <span className="model-list" role="group" aria-label={tr('Model')}>
-      {models.length > 12 && (
-        <input type="search" className="model-filter" placeholder={tr('Find a model')} value={filter} onChange={(e) => setFilter(e.target.value)} autoFocus />
-      )}
-      <span className="model-rows">
-        {shown.map((m) => (
+      {head}
+      <span className="model-rows" ref={rows}>
+        {byMaker(shown, models.length > 12).flatMap((group) => [
+          ...(group.maker ? [<span key={`maker:${group.maker}`} className="model-maker" role="presentation">{group.maker === 'Other' ? tr('Other') : group.maker}</span>] : []),
+          ...group.models.map((m) => (
           <button key={m.id} type="button" role="menuitemradio" aria-checked={m.id === current} className={m.id === current ? 'current' : ''} data-model={m.id} onClick={() => onPick(m.id)}>
             <span className="model-check" aria-hidden="true">{m.id === current && <Check size={13} />}</span>
             <span className="model-name">
               {m.name}
               {m.context && <span className="model-context">{m.context}</span>}
+              {m.default && <span className="model-default">{tr('Default')}</span>}
             </span>
             {m.price && (
               <span className="model-price" title={tr('US$ per million tokens in and out')}>
@@ -196,7 +256,8 @@ export function ModelList({ models, current, onPick }: { models: ModelRow[] | nu
               </span>
             )}
           </button>
-        ))}
+          )),
+        ])}
       </span>
     </span>
   );

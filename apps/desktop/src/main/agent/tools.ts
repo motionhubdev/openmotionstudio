@@ -7,7 +7,7 @@ import { recordingNotes } from '../recording';
 import type Anthropic from '@anthropic-ai/sdk';
 import { lstatSync } from 'node:fs';
 import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { BuildResult, MyVoice, Plan, PlanStep, Question, Verification, VoiceChoice, VoicedFilm, VoiceKind } from '../../shared/api';
 import { type FilmInfo, type SceneInfo, estimatedScenes, estimatedText } from '../../shared/preview';
 import type { FilmSound } from '../../shared/sound';
@@ -19,6 +19,7 @@ import type { RenderJobs } from '../blender-render';
 import { voicePlugins } from '../plugins/registry';
 import { describeFind, takenReport, type MediaFind, type MediaKind, type takeMedia } from '../media';
 import { MAX_STUDY_FRAMES, contactSheet, findReference, referenceFile, referenceList, studyTimes } from '../references';
+import { bytesForAgent, forAgent } from '../pictures';
 import { MAX_TIMEOUT, type ShellHost, runShell } from './shell';
 import type { Place } from './codex';
 import type { SaveMediaInput } from '../mcp';
@@ -32,6 +33,7 @@ type Block = Anthropic.Beta.BetaToolResultBlockParam['content'];
 export const BROWSE_TOOLS = ['browse_open', 'browse_snapshot', 'browse_act', 'browse_edit', 'browse_shot', 'browse_take', 'browse_tab', 'browse_record'];
 
 export interface ToolContext {
+  importGrokMedia?(filename: unknown): Promise<object>;
   dir: string;
   write?(path: string, content: string | Buffer, expected?: string): Promise<void>;
   /** Builds the film now and returns the result. */
@@ -87,6 +89,11 @@ export interface ToolContext {
    * change and save; refused, for the agent to put right, where the draft is not one the film can save.
    */
   draftPlaybook?(draft: Record<string, unknown>): Promise<string>;
+  /**
+   * Shows the person a skill drafted for them (`draft_skill`, ADR 0065) on a card they open to change and save; refused,
+   * for the agent to put right, where the draft is not a SKILL.md the Studio would keep.
+   */
+  draftSkill?(draft: Record<string, unknown>): Promise<string>;
   /** Keeps the agent's check of the film against its playbook's Checklist for the export to show (playbooks.ts writeChecklist). */
   checklist?(items: unknown): Promise<string>;
   /** One file of the film's playbook, or of an earlier film made from it, read-only (playbooks.ts readPlaybookFile). */
@@ -137,7 +144,8 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'read_file',
-    description: 'Reads a text file of the project.',
+    description:
+      'Reads a text file of the project, or shows you a picture of it (PNG, JPEG, WebP or GIF), at most 1024 wide: look at a picture of the project this way, never by opening its file whole.',
     input_schema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
   },
   {
@@ -441,6 +449,21 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    name: 'draft_skill',
+    description:
+      "Drafts a skill of the person's, only when they ask to keep a way of working as one: knowledge reused across films, as a brand's rules, a way of explaining a subject, or how to use a tool. The draft goes to a card they open to change and save; nothing is saved until they do, and a saved skill acts only when the person names it with / in a later message. To change one of their skills, give its name as replaces.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'lowercase-words-with-hyphens, at most 64 characters, as brand-acme.' },
+        description: { type: 'string', description: 'One or two sentences: what it holds and for which films, at most 1024 characters.' },
+        markdown: { type: 'string', description: 'Its instructions, in Markdown, under 32 KiB: what to do in any film it is named for, not what was done in this one.' },
+        replaces: { type: 'string', description: "The name of the person's skill this draft changes, when it changes one." },
+      },
+      required: ['name', 'description', 'markdown'],
+    },
+  },
+  {
     name: 'draft_playbook',
     description:
       "Drafts a playbook from this film, when the person asks to make it one (a playbook starts every later film of its kind: its files, and a PLAYBOOK.md every agent reads). Ask them first, in a few questions with ask_person, what each film brings of its own and what every film keeps. The draft goes to a card they open to change and save; nothing is saved until they do. Write the chapters for this kind of film, not this film: Brief, Inputs (what each film brings, and where in the project), Structure, Craft, Checklist, and House rules with the corrections they gave that hold for every film.",
@@ -608,7 +631,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'browse_shot',
-    description: "Shows you the browser's page as it looks now, at most 1280 wide: check an edit, or what a take will show, before you record it.",
+    description: "Shows you the browser's page as it looks now, at most 1024 wide: check an edit, or what a take will show, before you record it.",
     input_schema: { type: 'object', properties: {} },
   },
   {
@@ -792,7 +815,10 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
         return text(files.length ? files.join('\n') + (files.length >= MAX_LIST ? '\n…' : '') : '(no files)');
       }
       case 'read_file': {
-        const content = await readFile(projectPath(ctx.dir, input.path, false), 'utf8');
+        const file = projectPath(ctx.dir, input.path, false);
+        const mime = PICTURE_TYPES[extname(file).toLowerCase()];
+        if (mime) return picture(file, relative(ctx.dir, file), mime);
+        const content = await readFile(file, 'utf8');
         return text(content.length > MAX_READ ? `${content.slice(0, MAX_READ)}\n… (cut at ${MAX_READ} characters)` : content);
       }
       case 'write_file': {
@@ -931,6 +957,10 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
       case 'checklist': {
         if (!ctx.checklist) return text('This film was made from no playbook in My playbooks.', false);
         return text(await ctx.checklist(input.items));
+      }
+      case 'draft_skill': {
+        if (!ctx.draftSkill) return text('No turn is running to show the person the draft.', false);
+        return text(await ctx.draftSkill(input));
       }
       case 'draft_playbook': {
         if (!ctx.draftPlaybook) return text('No turn is running to show the person the draft.', false);
@@ -1153,7 +1183,7 @@ async function studyReference(ctx: ToolContext, input: Record<string, unknown>):
   if (from < 0 || to > ref.seconds + 0.01 || from >= to) return text(`from and to must lie in 0 to ${seconds(ref.seconds)}, from before to.`, false);
   if (count < 1 || count > MAX_STUDY_FRAMES) return text(`frames must be 1 to ${MAX_STUDY_FRAMES}.`, false);
   const times = studyTimes(ref, from, Math.min(to, ref.seconds), count);
-  const jpeg = (await contactSheet(ctx.ffmpeg(), referenceFile(ctx.dir, ref), times)).toString('base64');
+  const sheet = await bytesForAgent(await contactSheet(ctx.ffmpeg(), referenceFile(ctx.dir, ref), times), 'image/jpeg');
   const cuts = ref.cuts.filter((c) => c >= from && c <= to);
   const caption = [
     `${ref.name}, ${seconds(from)} to ${seconds(to)} of ${seconds(ref.seconds)} (${ref.width}×${ref.height}).`,
@@ -1163,11 +1193,36 @@ async function studyReference(ctx: ToolContext, input: Record<string, unknown>):
   return {
     ok: true,
     content: [
-      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpeg } },
+      { type: 'image', source: { type: 'base64', ...sheet } },
       { type: 'text', text: caption },
     ],
     text: caption,
-    image: `data:image/jpeg;base64,${jpeg}`,
+    image: `data:${sheet.media_type};base64,${sheet.data}`,
+  };
+}
+
+/** The pictures read_file shows, by extension. */
+const PICTURE_TYPES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
+/** The largest picture read_file sends as it is, where the Studio cannot shrink it (a WebP, a GIF, a broken file). */
+const MAX_PICTURE_SENT = 1_500_000;
+
+/** A picture of the project, fitted as every picture an agent is sent (ADR 0066), with its size. */
+async function picture(file: string, path: string, mime: string): Promise<ToolOutcome> {
+  const bytes = await readFile(file);
+  const sent = await bytesForAgent(bytes, mime);
+  // A picture the Studio could not read goes as it is, unless that is too large to send.
+  if (sent.data.length === Math.ceil(bytes.length / 3) * 4 && bytes.length > MAX_PICTURE_SENT) {
+    return text(`${path} is a ${Math.round(bytes.length / 1000)} kB ${mime} the Studio cannot shrink; look at it drawn in the film with still.`, false);
+  }
+  const caption = `${path} (${Math.round(bytes.length / 1000)} kB).`;
+  return {
+    ok: true,
+    content: [
+      { type: 'image', source: { type: 'base64', media_type: sent.media_type, data: sent.data } },
+      { type: 'text', text: caption },
+    ],
+    text: caption,
+    image: `data:${sent.media_type};base64,${sent.data}`,
   };
 }
 
@@ -1178,18 +1233,17 @@ async function still(ctx: ToolContext, time: unknown): Promise<ToolOutcome> {
   const stage = await ctx.stage(result.version);
   try {
     const at = Math.min(time, stage.film.seconds - 1 / stage.film.fps);
-    const image = await stage.frame(at);
-    const shown = image.getSize().width > 1280 ? image.resize({ width: 1280 }) : image;
-    const jpeg = shown.toJPEG(85).toString('base64');
-    const caption = `The frame at ${at.toFixed(2)} s (${stage.film.width}×${stage.film.height}, shown at ${shown.getSize().width} wide).`;
+    // Sent fitted (ADR 0066); the panel keeps the frame whole.
+    const { media_type, data, width } = forAgent(await stage.frame(at));
+    const caption = `The frame at ${at.toFixed(2)} s (${stage.film.width}×${stage.film.height}, shown at ${width} wide).`;
     return {
       ok: true,
       content: [
-        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpeg } },
+        { type: 'image', source: { type: 'base64', media_type, data } },
         { type: 'text', text: caption },
       ],
       text: caption,
-      image: `data:image/jpeg;base64,${jpeg}`,
+      image: `data:${media_type};base64,${data}`,
     };
   } finally {
     stage.close();

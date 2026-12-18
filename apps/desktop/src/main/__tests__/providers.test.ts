@@ -147,6 +147,18 @@ describe('ProviderStore', () => {
 });
 
 describe('the coding agents’ settings', () => {
+  it('keep the agent last chosen for a new project, while its plugin is installed', async () => {
+    const store = new ProviderStore(dir);
+    expect(await store.lastAgent()).toBeUndefined();
+    await store.saveLastAgent('codex');
+    expect(await new ProviderStore(dir).lastAgent()).toBe('codex');
+    await store.saveLastAgent('built-in');
+    expect(await store.lastAgent()).toBe('built-in');
+    const file = join(dir, 'settings.json');
+    await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, 'utf8')), lastAgent: 'uninstalled' }));
+    expect(await new ProviderStore(dir).lastAgent()).toBeUndefined();
+  });
+
   it('are kept in settings.json beside the providers, each agent on its own, unset meaning its own default', async () => {
     const store = new ProviderStore(dir);
     expect(await store.agentSettings()).toEqual({
@@ -155,6 +167,7 @@ describe('the coding agents’ settings', () => {
       kimi: { model: '', effort: '' },
       antigravity: { model: '', effort: '' },
       gemini: { model: '', effort: '' },
+      grok: { model: '', effort: '' },
     });
     await store.save({ ...WIRE, name: 'A', baseUrl: 'https://a.example', model: 'm', key: KEY });
     await store.saveAgentSettings('claude', { model: ' opus ', effort: 'xhigh', fallbackModel: 'sonnet', budgetUsd: 2 });

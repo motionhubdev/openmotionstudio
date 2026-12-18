@@ -1,5 +1,6 @@
 // A plain Codex turn: the Studio opens the project's thread, the agent thinks, says something, runs a command, edits
-// a file in the project (no approval: it is inside the workspace sandbox), says more and ends with its usage.
+// a file in the project (no approval: it is inside the workspace sandbox), says more and ends with its usage. Its
+// reply breaks off once after it thinks, which Codex asks for again by itself (`error` with willRetry).
 // Not captured: written from codex.ts and the app-server protocol (codex-rs/app-server-protocol, v2) as published, since
 // no Codex binary or account was at hand. A capture from a real Codex should check: the shape of initialize's answer;
 // that thread/started and item/commandExecution/outputDelta come where they are here; that a fileChange's path is
@@ -19,6 +20,7 @@
 {"codex":{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_1","items":[],"status":"inProgress","error":null}}}}
 {"codex":{"method":"item/started","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"reasoning","id":"rs_1","summary":[],"content":[]}}}}
 {"codex":{"method":"item/completed","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"reasoning","id":"rs_1","summary":[],"content":[]}}}}
+{"codex":{"method":"error","params":{"error":{"message":"Reconnecting... 1/5 (stream disconnected before completion)","codexErrorInfo":null,"additionalDetails":null},"willRetry":true,"threadId":"thr_1","turnId":"turn_1"}}}
 {"codex":{"method":"item/started","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"agentMessage","id":"msg_1","text":""}}}}
 {"codex":{"method":"item/agentMessage/delta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"msg_1","delta":"Reading "}}}
 {"codex":{"method":"item/agentMessage/delta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"msg_1","delta":"the film."}}}

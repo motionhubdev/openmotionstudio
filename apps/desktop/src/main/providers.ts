@@ -9,7 +9,7 @@ import { app, safeStorage } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
-import type { StudioPreferences, AgentChoice, AgentModel, AgentSettings, McpChoice, McpRuntime, McpServerView, MyVoice, CloneRecord, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceView } from '../shared/api';
+import type { StudioPreferences, AgentChoice, AgentKind, AgentModel, AgentSettings, McpChoice, McpRuntime, McpServerView, MyVoice, CloneRecord, Protocol, ProviderInput, ProviderView, Providers, VoiceInput, VoiceView } from '../shared/api';
 import { checkSettings } from './plugins/manifest';
 import { agentPlugin, agentPlugins, mcpPlugin, mcpPlugins, pluginMark, requireVoice, voicePlugin, voicePlugins } from './plugins/registry';
 import { mcpOfferIds } from './plugins/installs';
@@ -41,7 +41,12 @@ interface Settings {
   providers: StoredProvider[];
   active: string | null;
   agents?: Record<string, Partial<AgentChoice>>;
-  /** The models each ACP agent listed in its last session, by its plugin's id: it lists them only in a session. */
+  /** The agent the person last chose, in a project or for a new film: a new project talks to it while it can run. */
+  lastAgent?: string;
+  /**
+   * The models each agent that lists its own (Codex, an ACP agent) listed last, by its plugin's id: asking takes seconds
+   * (an ACP agent lists them only in a session), so a menu shows these while they are asked again.
+   */
   agentModels?: Record<string, AgentModel[]>;
   /**
    * The voice providers set up, by their plugin's id: its settings by the plugin's names (`region`, `groupId`, `model`),
@@ -549,6 +554,22 @@ export class ProviderStore {
     return Object.fromEntries(agentPlugins().map((plugin) => [plugin.id, { ...noChoice(plugin), ...saved[plugin.id] }]));
   }
 
+  /** The agent the person last chose, while its plugin is installed; none before their first choice. */
+  async lastAgent(): Promise<AgentKind | undefined> {
+    const last = (await this.settings()).lastAgent;
+    return last === 'built-in' || agentPlugin(last) ? (last as AgentKind) : undefined;
+  }
+
+  /** Keeps the agent the person chose as the one a new project talks to, unless it is kept already. */
+  async saveLastAgent(kind: AgentKind): Promise<void> {
+    await this.change(async () => {
+      const settings = await this.settings();
+      if (settings.lastAgent === kind) return;
+      settings.lastAgent = kind;
+      await writeJson(this.settingsFile, settings);
+    });
+  }
+
   async saveAgentSettings(kind: unknown, input: unknown): Promise<AgentSettings> {
     const plugin = agentPlugin(kind);
     if (!plugin) throw new Error('Choose an agent.');
@@ -561,13 +582,13 @@ export class ProviderStore {
     });
   }
 
-  /** The models an ACP agent listed in its last session, as it named them; none before its first. */
+  /** The models an agent listed last, as it named them; none before its first listing. */
   async listedModels(kind: string): Promise<AgentModel[]> {
     const listed = (await this.settings()).agentModels?.[kind];
     return Array.isArray(listed) ? listed.flatMap(listedModel) : [];
   }
 
-  /** Keeps the models an ACP agent listed in a session, unless they are none or the same as kept. */
+  /** Keeps the models an agent listed, unless they are none or the same as kept. */
   async saveListedModels(kind: string, models: AgentModel[]): Promise<void> {
     if (!models.length || !agentPlugin(kind)) return;
     await this.change(async () => {
@@ -1019,5 +1040,5 @@ function listedModel(value: unknown): AgentModel[] {
   const m = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
   if (typeof m.id !== 'string' || typeof m.name !== 'string') return [];
   const efforts = Array.isArray(m.efforts) ? m.efforts.filter((e): e is string => typeof e === 'string') : [];
-  return [{ id: m.id, name: m.name, efforts, ...(typeof m.effort === 'string' ? { effort: m.effort } : {}) }];
+  return [{ id: m.id, name: m.name, efforts, ...(typeof m.effort === 'string' ? { effort: m.effort } : {}), ...(m.default === true ? { default: true } : {}) }];
 }

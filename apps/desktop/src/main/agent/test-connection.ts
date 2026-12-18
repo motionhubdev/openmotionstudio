@@ -111,7 +111,7 @@ async function json(url: string, init: RequestInit = {}): Promise<unknown> {
  * What the listing says is read where it says it (OpenRouter's `architecture.input_modalities` and
  * `supported_parameters`); a server on this machine is asked as its own API answers (Ollama's `/api/show`
  * capabilities, LM Studio's `/api/v0/models` type and capabilities). A model nothing is said of is kept: the picture
- * test asks it as it is chosen. Empty when the service lists none.
+ * test asks it as it is chosen. Empty when the service lists none. In family order (`familyOrder`).
  */
 export async function serviceModels(provider: Provider): Promise<string[]> {
   const anthropic = provider.protocol === 'anthropic';
@@ -164,5 +164,20 @@ export async function serviceModels(provider: Provider): Promise<string[]> {
       );
     }
   }
-  return models.filter(usable).map((m) => m.id).sort();
+  return models.filter(usable).map((m) => m.id).sort(familyOrder);
+}
+
+/**
+ * Ids as a family groups them: their words A to Z and their numbers from the largest, so that a family's models sit
+ * together and a newer version or a bigger size of one comes first (`llama3.2:3b`, `llama3.1:70b`, `llama3.1:8b`).
+ */
+export function familyOrder(a: string, b: string): number {
+  const parts = (id: string) => id.toLowerCase().match(/\d+|\D+/g) ?? [];
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const [p, q] = [x[i]!, y[i]!];
+    if (p === q) continue;
+    return /^\d/.test(p) && /^\d/.test(q) ? Number(q) - Number(p) || q.length - p.length : p.localeCompare(q);
+  }
+  return x.length - y.length || a.localeCompare(b);
 }

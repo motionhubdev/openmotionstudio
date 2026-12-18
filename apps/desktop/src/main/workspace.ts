@@ -47,7 +47,12 @@ import { freeName } from './browser-take';
 import { RENDER_TOOLS, RenderJobs, STATUS_WAIT_MS, renderApproval, takeBlenderExample } from './blender-render';
 import { findRuntime } from './mcp-stdio';
 import { signIn, signInPage } from './mcp-oauth';
-import { AgentProblem, type AgentSession, type Found, type OutsideSession, type TurnOutcome, claudeSignedIn, findAgent, recovered, withHandoff } from './agent/harness';
+import { importGrokMedia } from './agent/grok-media';
+import { studioQuestions } from './agent/interviews';
+import { Interviews } from './agent/interviews';
+import { RpcError } from './agent/rpc';
+import { isRateLimit, retryDeadline } from '../shared/rate-limit';
+import { grokUsage, AgentProblem, type AgentSession, type Found, type OutsideSession, type TurnOutcome, claudeSignedIn, findAgent, recovered, withHandoff } from './agent/harness';
 import { ClaudeAdapter, claudeApproval } from './agent/claude';
 import { keeping } from './approvals';
 import { AcpAdapter, agentFiles, listAcpModels } from './agent/acp';
@@ -55,6 +60,7 @@ import type { AgentManifest } from '../../../../plugins/sdk/plugin';
 import { BuiltInAdapter, NATIVE_SESSION } from './agent/builtin';
 import { contextWindow } from './models/catalogue';
 import { markedMessage, readMarks, sentMarks } from './agent/marks';
+import { keptEvent, keptItem } from './pictures';
 import { type MessageParam, caller, failure } from './agent/model';
 import { seesPicture, serviceModels, testProvider } from './agent/test-connection';
 import { BROWSE_TOOLS, PLAYBOOK_TOOLS, TOOLS, type ToolContext, placeIn } from './agent/tools';
@@ -81,6 +87,7 @@ import { catalogListing, downloadPlaybook, knownCatalog, playbookCatalog } from 
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
 import { currentVerification, isLive3d, verifyFilm } from './film/verify';
+import { agentSkills, checkSkillName, givenAt, skillFileOf, installSkill, listSkills, namedSkillsOf, openSkill, previewAgentSkill, previewSkill, previewSkillAddress, readChips, readSkillAddress, saveSkill, skillTurn, uninstallSkill, type NamedSkill } from './skills';
 import { FILM, FILM_MD, type PlaybookForAgent, buildDir, buildFilmOnce, filmSkill, handoff, playbookNotice, playbookSection, titleNotice, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
 import { seriesInventory } from './film/series';
 import { INPUTS, chapterOf, chaptersSince } from './playbook-md';
@@ -133,9 +140,13 @@ interface AgentState {
   kind: AgentKind;
   thread?: string;
   items: ChatItem[];
+  /** The skills the person named for this conversation, and what the agent was last given of each (ADR 0065). */
+  skills?: NamedSkill[];
 }
 
 const agentFile = (dir: string): string => join(dir, STATE_DIR, 'agent.json');
+/** An agent's named skills, carried into the state that replaces it; none written where it names none. */
+const withSkills = (agent: AgentState): Pick<AgentState, 'skills'> => (agent.skills?.length ? { skills: agent.skills } : {});
 /** The divider a reset leaves in the panel's items: what is above it, no native session holds. */
 const RESET: AgentEvent = { type: 'marker', marker: 'reset', text: 'Started afresh: the agent no longer remembers what is above.' };
 
@@ -162,6 +173,36 @@ async function askWhereToSave(window: BaseWindow | null | undefined, options: El
   }
   return window ? dialog.showSaveDialog(window, options) : dialog.showSaveDialog(options);
 }
+
+/**
+ * What the coding agents were found to be, and the models they offer, shared by Home and every project's window: asking
+ * an agent takes seconds (its version, its sign-in, Codex's app-server, an ACP session for its models), so a window is
+ * answered from the last asking at once while the next runs behind it, and told (`onAgentsChanged`) when it differs.
+ */
+const agentChecks = {
+  /** Where each agent was last found, by its plugin's id. */
+  found: new Map<string, Promise<Found>>(),
+  /** When Codex last said it is signed in; a sign-out is asked again every time, so a new sign-in shows at once. */
+  codexSignedInAt: 0,
+  /** The agents as last checked, and when. */
+  last: undefined as HarnessView[] | undefined,
+  at: 0,
+  pending: undefined as Promise<HarnessView[]> | undefined,
+  /** The agents whose models were asked again while the app runs: once each, behind what was kept. */
+  modelsAsked: new Set<string>(),
+  /** A model list being asked, by the agent's id: one asking at a time. */
+  listing: new Map<string, Promise<AgentModel[]>>(),
+  listeners: new Set<() => void>(),
+};
+/** How long a check of the agents answers a window without being asked again behind it. */
+const AGENTS_FRESH_MS = 15_000;
+
+/** Calls `listener` when a check of the agents, or of an agent's models, made behind a window found them changed. */
+export function onAgentsChanged(listener: () => void): () => void {
+  agentChecks.listeners.add(listener);
+  return () => agentChecks.listeners.delete(listener);
+}
+const agentsChanged = () => agentChecks.listeners.forEach((listener) => listener());
 
 export function createWorkspace(host: WorkspaceHost, changed: () => void = () => {}) {
   const handlers = new Map<string, Handler>();
@@ -556,7 +597,20 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       .join(' ');
   }
 
-  /** The open project's agent: the built-in one unless the project chose another. */
+  /**
+   * Puts a skill an agent drafted on a card in the conversation (`draft_skill`, ADR 0065), for the person to save. A
+   * draft that is no SKILL.md the Studio would keep is refused, for the agent to put right.
+   */
+  async function showSkillDraft(raw: Record<string, unknown>, emit: ((event: AgentEvent) => void) | undefined): Promise<string> {
+    if (!emit) throw new Error('No turn is running to show the person the draft.');
+    const { fields } = skillFileOf({ name: raw.name, description: raw.description, body: raw.markdown });
+    const replaces = typeof raw.replaces === 'string' && raw.replaces.trim() ? checkSkillName(raw.replaces.trim()) : undefined;
+    const previous = replaces ? (await openSkill(replaces)).fields.body : undefined;
+    emit({ type: 'skill-draft', draft: { id: randomUUID(), ...fields, ...(replaces ? { replaces, previous } : {}) } });
+    return `The draft of the skill "${fields.name}" is on a card in the conversation: the person opens it, changes what they like and saves it. Nothing is saved until they do, and once saved it acts only when they name it with /. Say so in a sentence and stop.`;
+  }
+
+  /** The open project's agent: the one it chose, else, the first time it opens, the one a new project talks to. */
   async function agentOf(state: NonNullable<typeof open>): Promise<AgentState> {
     if (state.agent) return state.agent;
     try {
@@ -567,10 +621,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         ...(typeof saved.thread === 'string' ? { thread: saved.thread } : {}),
         items: Array.isArray(saved.items) ? saved.items : [],
       };
+      const named = namedSkillsOf(saved.skills);
+      if (named.length) state.agent.skills = named;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      // A film with no conversation yet: one made from a playbook opens with what it asks of this film.
-      state.agent = { kind: 'built-in', items: await playbookOpening(state.project.path) };
+      // A film with no conversation yet talks to the agent last chosen: one made from a playbook opens with what it
+      // asks of this film.
+      state.agent = { kind: await newProjectAgent(), items: await playbookOpening(state.project.path) };
     }
     return state.agent;
   }
@@ -590,32 +647,41 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       });
   }
 
-  /** When Codex last said it is signed in; a sign-out is asked again every time, so a new sign-in shows at once. */
-  let codexSignedInAt = 0;
-  /** The models Codex offers, asked once while the app runs: its catalogue changes with Codex, not with the project. */
-  let codexListed: AgentModel[] | null = null;
-  /** An ACP agent's models being asked of a session opened for them alone, by its id: one asking at a time. */
-  const acpListing = new Map<string, Promise<AgentModel[]>>();
-
   /**
-   * An ACP agent's models: those it listed in its last session (kept in settings.json, since it lists them only in a
-   * session), else those of a session opened for them alone in the home folder, as Codex's are asked.
+   * The models an agent offers that it lists itself (Codex's `model/list`, an ACP agent's session): those it listed
+   * last (kept in settings.json), at once, asked again behind them once while the app runs; else asked now, of a Codex
+   * app-server or an ACP session opened for them alone in the home folder.
    */
-  async function acpModels(plugin: AgentManifest): Promise<AgentModel[]> {
+  async function listedAgentModels(plugin: AgentManifest): Promise<AgentModel[]> {
     const kept = await providers().listedModels(plugin.id);
-    if (kept.length) return kept;
-    let listing = acpListing.get(plugin.id);
+    if (kept.length && agentChecks.modelsAsked.has(plugin.id)) return kept;
+    agentChecks.modelsAsked.add(plugin.id);
+    let listing = agentChecks.listing.get(plugin.id);
     if (!listing) {
       listing = (async () => {
         const found = await foundAgent(plugin);
         if (found.state !== 'found') throw new Error(`${plugin.name} is not ready: Models says what it needs first.`);
-        const models = await listAcpModels(plugin, found, app.getPath('home'), app.getVersion());
+        let models: AgentModel[];
+        if (plugin.protocol === 'acp') models = await listAcpModels(plugin, found, app.getPath('home'), app.getVersion());
+        else {
+          const server = runningCodex() ?? (await startCodex(found, app.getPath('home'), app.getVersion()));
+          try {
+            models = await codexModels(server);
+          } finally {
+            if (server !== runningCodex()) server.close();
+          }
+        }
+        const before = JSON.stringify(await providers().listedModels(plugin.id));
         await providers().saveListedModels(plugin.id, models);
+        if (kept.length && before !== JSON.stringify(models)) agentsChanged();
         return models;
-      })().finally(() => acpListing.delete(plugin.id));
-      acpListing.set(plugin.id, listing);
+      })().finally(() => agentChecks.listing.delete(plugin.id));
+      agentChecks.listing.set(plugin.id, listing);
     }
-    return listing;
+    if (!kept.length) return listing;
+    // Behind what was kept: a failure leaves the list as it was, and is logged.
+    listing.catch((error) => logFailure('agent.models', error, { agent: plugin.id }));
+    return kept;
   }
 
   /** An agent plugin's view, before it is checked: its name, protocol and mark. */
@@ -626,15 +692,15 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
 
   /** Codex found, and whether it is signed in, asked of a short-lived app-server in the home folder. */
   async function codexReady(found: Extract<Found, { state: 'found' }>): Promise<boolean> {
-    if (Date.now() - codexSignedInAt > 60_000) {
+    if (Date.now() - agentChecks.codexSignedInAt > 60_000) {
       const server = runningCodex() ?? (await startCodex(found, app.getPath('home'), app.getVersion()));
       try {
-        if (await signedIn(server)) codexSignedInAt = Date.now();
+        if (await signedIn(server)) agentChecks.codexSignedInAt = Date.now();
       } finally {
         if (server !== runningCodex()) server.close();
       }
     }
-    return Date.now() - codexSignedInAt <= 60_000;
+    return Date.now() - agentChecks.codexSignedInAt <= 60_000;
   }
 
   /**
@@ -663,7 +729,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
    * Where each agent was last found, by its plugin's id. Asking an agent its version takes seconds (Kimi Code's over
    * one), so a turn and a switch go by the last finding; the person's own check (`agents`) finds them again.
    */
-  const foundAgents = new Map<string, Promise<Found>>();
+  const foundAgents = agentChecks.found;
   function foundAgent(plugin: AgentManifest, again = false): Promise<Found> {
     let found = foundAgents.get(plugin.id);
     if (!found || again) {
@@ -675,24 +741,56 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     return found;
   }
 
-  let pendingChecks: Promise<HarnessView[]> | undefined;
-  /** The agents as last checked, for a switch of agent or of its settings, which change nothing a check finds. */
-  let lastChecked: HarnessView[] | undefined;
-
-  /** The project's agent and every coding agent where it stands: checked again, unless `again` is false and they were. */
-  async function agents(again = true): Promise<Agents> {
-    let checked = again ? undefined : lastChecked;
-    if (!checked) {
-      pendingChecks ??= Promise.all(
-        agentPlugins().map((plugin) =>
-          harness(plugin).catch((cause): HarnessView => ({ ...viewOf(plugin), state: 'unknown', hint: cause instanceof Error ? cause.message : String(cause) })),
-        ),
-      ).finally(() => {
-        pendingChecks = undefined;
-      });
-      checked = lastChecked = await pendingChecks;
+  /**
+   * Every coding agent where it stands. `fresh` asks them all now (the person's own check); `known` answers with the last
+   * check, made now if there was none (a switch of agent or of its settings, which change nothing a check finds);
+   * `opening` (a window opening) answers with the last check at once and, when it is older than `AGENTS_FRESH_MS`, checks
+   * again behind it, telling the windows if anything changed.
+   */
+  async function harnesses(how: 'fresh' | 'known' | 'opening' = 'fresh'): Promise<HarnessView[]> {
+    const last = agentChecks.last;
+    if (last && how === 'known') return last;
+    if (last && how === 'opening') {
+      if (!agentChecks.pending && Date.now() - agentChecks.at > AGENTS_FRESH_MS)
+        checkAgents().catch((error) => logFailure('agent.check', error));
+      return last;
     }
-    const current = open ? (await agentOf(open)).kind : 'built-in';
+    return checkAgents();
+  }
+
+  function checkAgents(): Promise<HarnessView[]> {
+    agentChecks.pending ??= Promise.all(
+      agentPlugins().map((plugin) =>
+        harness(plugin).catch((cause): HarnessView => ({ ...viewOf(plugin), state: 'unknown', hint: cause instanceof Error ? cause.message : String(cause) })),
+      ),
+    )
+      .then((checked) => {
+        const before = agentChecks.last;
+        agentChecks.last = checked;
+        agentChecks.at = Date.now();
+        if (before && JSON.stringify(before) !== JSON.stringify(checked)) agentsChanged();
+        return checked;
+      })
+      .finally(() => {
+        agentChecks.pending = undefined;
+      });
+    return agentChecks.pending;
+  }
+
+  /** The agent a new project talks to: the one the person last chose while it can run, else the built-in one. */
+  async function newProjectAgent(): Promise<AgentKind> {
+    const last = await providers().lastAgent();
+    if (!last || last === 'built-in') return 'built-in';
+    return (await harnesses('known')).find((h) => h.kind === last)?.state === 'ready' ? last : 'built-in';
+  }
+
+  /**
+   * The project's agent and every coding agent where it stands (`harnesses`). With no project open, `current` is the
+   * one a new project would talk to.
+   */
+  async function agents(how: 'fresh' | 'known' | 'opening' = 'fresh'): Promise<Agents> {
+    const checked = await harnesses(how);
+    const current = open ? (await agentOf(open)).kind : await newProjectAgent();
     return { current, harnesses: checked, settings: await providers().agentSettings(), compact: compactable(current) };
   }
 
@@ -759,7 +857,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           task.activity = `Downloading ${event.label.split(' · ')[0]}`;
         }
         if (event.type === 'approval') { needsInput = true; task.status = 'waiting'; task.activity = 'Needs your approval'; }
-        if (event.type === 'approval-done') { needsInput = approvals.size > 0; task.status = needsInput ? 'waiting' : 'running'; }
+        if (event.type === 'tool' && event.interview) { needsInput = true; task.status = 'waiting'; }
+        if (event.type === 'approval-done' || (event.type === 'tool-result' && task.status === 'waiting')) {
+          needsInput = approvals.size > 0 || interviews.waiting;
+          task.status = needsInput ? 'waiting' : 'running';
+        }
         if (event.type === 'end') {
           if (working?.signal.aborted) task.status = 'stopped';
           if (event.notice) task.activity = event.notice.text;
@@ -772,7 +874,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         task.activity = `Voicing ${progress.done} of ${progress.of} lines`;
       }
       task.updatedAt = Date.now();
-      if (channel !== EVENTS.build && !(channel === EVENTS.agent && ['text', 'thinking', 'suggestion', 'context'].includes((value as AgentEvent).type))) changed();
+      if (channel !== EVENTS.build && !(channel === EVENTS.agent && ['text', 'thinking', 'retrying', 'suggestion', 'context'].includes((value as AgentEvent).type))) changed();
     }
     if (host && !host.isDestroyed()) host.webContents.send(channel, value);
   }
@@ -1090,6 +1192,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   }
 
   /** What an agent is waiting for the person to answer, by approval id. */
+  const interviews = new Interviews();
   const approvals = new Map<string, (answer: ApprovalAnswer) => void>();
 
   /** Puts a card to the person in the panel; Stop answers what is still asked with deny. */
@@ -1237,6 +1340,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     const dir = state.project.path;
     const { history, outcome, noted } = turn;
     const spent = outcome.spent ?? { tokens: NO_TOKENS, calls: 0 };
+    const notice = outcome.notice;
+    if (notice?.error && !notice.need && !turn.stopped && (notice.limit || isRateLimit(notice.text))) {
+      const limit = notice.limit ?? { agent: turn.agent, name: turn.name, model: spent.model, retryAt: retryDeadline(notice.text) };
+      notice.limit = { ...limit, canSchedule: turn.tools === 0 && !!limit.model && turn.kept.items[turn.start]?.kind === 'user' };
+    }
     const usage: TurnUsage = { ...spent.tokens, calls: spent.calls, seconds: (Date.now() - turn.began) / 1000, ...(spent.model ? { model: spent.model } : {}) };
     const unsaved: string[] = [];
     const failed = (phase: string, said: string, error: unknown, fields: Record<string, unknown> = {}) => {
@@ -1589,11 +1697,15 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     const place = (path: string) => placeIn(dir, path);
     if (plugin.protocol === 'claude-stream') return new ClaudeAdapter(plugin, found, dir);
     if (plugin.protocol === 'codex-app-server')
-      return new CodexAdapter(found, dir, app.getVersion(), place, async (server) => codexListed ?? (codexListed = await codexModels(server)));
+      return new CodexAdapter(found, dir, app.getVersion(), place, async (server) => {
+        const kept = await providers().listedModels('codex');
+        return kept.length ? kept : codexModels(server);
+      });
     return new AcpAdapter(plugin, found, dir, app.getVersion(), agentFiles(dir, place), place, (models) =>
       providers()
         .saveListedModels(plugin.id, models)
         .catch((error) => logFailure('agent.models.save', error, { agent: plugin.id })),
+      interviews,
     );
   }
 
@@ -1619,6 +1731,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // The agent names files by their whole path; the panel names them in the project.
         event = { ...event, summary: inProject(event.summary, dir) };
       }
+      // A picture is kept whole as a file of the project's, and named by its address (ADR 0066).
+      event = keptEvent(dir, event);
       agent.items = applyEvent(agent.items, event);
       if (open === state) send(EVENTS.agent, event);
     };
@@ -1640,6 +1754,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
             // Written by the Studio, so published as it is now: the turn's end must not put it back to absent.
             if (state.published) for (const [path, bytes] of await noteFiles(dir, true)) if (taken(path)) state.published.set(path, bytes);
           }),
+          importGrokMedia: agent.kind === 'grok' ? async (filename) => {
+            const turn = state.ask;
+            if (!turn) throw new Error('No active turn.');
+            return importGrokMedia(dir, filename, ffmpegPath(), file => nativeImage.createFromPath(file).getSize(),
+              () => state.ask === turn && !!working && !working.signal.aborted,
+              async source => (await turn({ title: 'Import from Grok into media/?', detail: source, choices: ['once', 'deny'] })) === 'once');
+          } : undefined,
           // A link no server gave is fetched only once the person says yes, through the turn running when it comes.
           saveMedia: async (input) => saveLink({ dir, links: state.mcpLinks, ask: state.ask, emit: state.emit }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() }),
           // A repository's first clone asked through the turn running when it comes (ADR 0060).
@@ -1660,6 +1781,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           // Asked through the turn running when it comes; with none running, a card's change is not made.
           ...playbookWriters(dir, () => state.ask, studioTranslator),
           draftPlaybook: (draft) => showDraft(dir, draft, state.emit),
+          draftSkill: (draft) => showSkillDraft(draft, state.emit),
           proposeTitle: (titles, why) => proposeTitle(state, titles, why, state.emit),
           exportFilm: (preset) => exportForAgent(state, preset),
           asked: (ask) => state.emit?.({ type: 'asked', ask }),
@@ -1714,12 +1836,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const before = await noteFiles(dir);
       noted = { before, published: (state.published = await noteFiles(dir, true)) };
       state.ask = ask;
-      state.emit = emit;
+      state.emit = agent.kind === 'grok' ? studioQuestions(emit) : emit;
       // What the browser writes (a take, a picture) is among the turn's changes, noted against `before` at its end.
       state.browse = { dir, ask, signal, allowed: state.allowed, record: (run) => run() };
       try {
         if (message) {
-          outcome = await session.turn(message.content, emit, signal, ask);
+          outcome = await session.turn(message.content, state.emit, signal, ask);
           // A session lost mid-turn went on in a new one, kept for the next turn.
           if (outcome.thread) agent.thread = outcome.thread;
         }
@@ -1737,7 +1859,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);
-      outcome = { ok: false, notice: { text, error: true, ...(error instanceof AgentProblem ? { need: error.need } : {}) } };
+      outcome = { ok: false, notice: {
+        text, error: true,
+        ...(error instanceof AgentProblem ? { need: error.need } : {}),
+        ...(error instanceof RpcError && isRateLimit(text, error.code)
+          ? { limit: { agent: agent.kind, name, retryAt: retryDeadline(text, error.data) } } : {}),
+      } };
     }
     return finishTurn(state, {
       agent: agent.kind,
@@ -2223,7 +2350,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         await saveConversation(state.project.path, []);
         // A restored project starts a fresh conversation, and a new native session, with any agent.
         const agent = await agentOf(state);
-        state.agent = { kind: agent.kind, items: [] };
+        // The skills the person named stay named; the emptied conversation has them given again (skillTurn).
+        state.agent = { kind: agent.kind, items: [], ...withSkills(agent) };
         await saveAgent(state.project.path, state.agent);
       } finally {
         if (working === controller) working = null;
@@ -2264,6 +2392,46 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       pluginInstalls().uninstall(kind, id);
       if (kind === 'mcp') mcpServers().close();
       return listing();
+    });
+    // The person's own skills (ADR 0065): a library in ~/.oms/skills/, named per conversation with / in the composer.
+    handle(CHANNELS.skills, () => listSkills());
+    handle(CHANNELS.skillText, async (_event, name: unknown) => (await openSkill(checkSkillName(name))).fields);
+    handle(CHANNELS.saveSkill, (_event, previous: unknown, fields: unknown) => saveSkill(previous === null ? null : checkSkillName(previous), fields));
+    handle(CHANNELS.agentSkills, () => agentSkills());
+    handle(CHANNELS.previewSkill, async (event, source: unknown) => {
+      if (source && typeof source === 'object' && 'address' in source) {
+        const { address, skill } = source as { address: unknown; skill?: unknown };
+        return previewSkillAddress(readSkillAddress(address, skill));
+      }
+      if (source && typeof source === 'object' && 'agent' in source) return previewAgentSkill((source as { agent: unknown }).agent);
+      if (source !== 'folder' && source !== 'file') throw new Error('Choose a folder or a file.');
+      const tr = await studioTranslator();
+      const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
+      const options: OpenDialogOptions =
+        source === 'folder'
+          ? { title: tr('Install a skill'), properties: ['openDirectory'] }
+          : { title: tr('Install a skill'), properties: ['openFile'], filters: [{ name: tr('Skill file'), extensions: ['md', 'skill', 'zip'] }] };
+      const chosen = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+      const path = chosen.canceled ? undefined : chosen.filePaths[0];
+      return path ? previewSkill(path) : null;
+    });
+    handle(CHANNELS.installSkill, (_event, id: unknown) => installSkill(id, (path) => shell.trashItem(path)));
+    handle(CHANNELS.saveSkillDraft, async (_event, id: unknown, fields: unknown) => {
+      const state = requireOpen();
+      const agent = await agentOf(state);
+      const card = agent.items.find((item) => item.kind === 'skill-draft' && item.draft.id === id);
+      if (card?.kind !== 'skill-draft') throw new Error('This draft is no longer in the conversation: ask the agent for another.');
+      if (card.saved) throw new Error(`This draft was saved already, as ${card.saved}.`);
+      const saved = await saveSkill(card.draft.replaces ?? null, fields);
+      const event: AgentEvent = { type: 'skill-draft-saved', id: card.draft.id, name: saved.name };
+      agent.items = applyEvent(agent.items, event);
+      if (open === state) send(EVENTS.agent, event);
+      if (!working) await saveAgent(state.project.path, agent);
+      return saved;
+    });
+    handle(CHANNELS.uninstallSkill, async (_event, name: unknown) => {
+      await uninstallSkill(checkSkillName(name), (path) => shell.trashItem(path));
+      return listSkills();
     });
     handle(CHANNELS.saveVoice, (_event, input: unknown) => providers().saveVoice(input));
     handle(CHANNELS.removeVoice, (_event, kind: unknown) => providers().removeVoice(kind));
@@ -2476,7 +2644,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       return serviceModels(await providers().draft({ ...(input as Parameters<ProviderStore['draft']>[0]), model: 'any' }));
     });
 
-    handle(CHANNELS.agents, () => agents());
+    handle(CHANNELS.agents, (_event, fresh: unknown) => agents(fresh === true ? 'fresh' : 'opening'));
     handle(CHANNELS.signInAgent, async (_event, kind: unknown) => {
       // Codex alone signs in through the Studio; every other agent signs in with its own command, in a terminal.
       const plugin = agentPlugin(kind);
@@ -2487,31 +2655,26 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const server = runningCodex() ?? (await startCodex(found, app.getPath('home'), app.getVersion()));
       try {
         await signInCodex(server, (url) => void shell.openExternal(url));
-        codexSignedInAt = 0;
+        agentChecks.codexSignedInAt = 0;
       } finally {
         if (server !== runningCodex()) server.close();
       }
       return agents();
     });
+    handle(CHANNELS.grokUsage, async () => {
+      const { found } = await readyAgent('grok');
+      return grokUsage(found);
+    });
     handle(CHANNELS.agentModels, async (_event, kind: unknown) => {
       const plugin = agentPlugin(kind);
       if (!plugin) throw new Error('Choose an agent.');
       if (plugin.models) return plugin.models;
-      if (plugin.protocol === 'acp') return acpModels(plugin);
-      if (codexListed) return codexListed;
-      const found = await findAgent(plugin);
-      if (found.state !== 'found') throw new Error(`${plugin.name} is not ready: Models says what it needs first.`);
-      const server = runningCodex() ?? (await startCodex(found, app.getPath('home'), app.getVersion()));
-      try {
-        return (codexListed = await codexModels(server));
-      } finally {
-        if (server !== runningCodex()) server.close();
-      }
+      return listedAgentModels(plugin);
     });
     handle(CHANNELS.saveAgentSettings, async (_event, kind: unknown, settings: unknown) => {
       if (working) throw new Error('Finish the current turn before changing how the agent runs.');
       await providers().saveAgentSettings(kind, settings);
-      return agents(false);
+      return agents('known');
     });
     handle(CHANNELS.mcpServers, () => providers().mcpServers());
     // A server changed or removed is connected again with what was saved on its next use.
@@ -2542,6 +2705,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const [npx, uvx] = await Promise.all([findRuntime('npx'), findRuntime('uvx')]);
       return { npx: !!npx, uvx: !!uvx };
     });
+    handle(CHANNELS.answerInterview, (_event, id: unknown, answers: unknown) => interviews.answer(id, answers));
     handle(CHANNELS.answerApproval, (_event, id: unknown, answer: unknown) => {
       if (typeof id !== 'string' || (answer !== 'once' && answer !== 'session' && answer !== 'deny')) throw new Error('Not an answer.');
       const waiting = approvals.get(id);
@@ -2553,14 +2717,14 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (typeof kind !== 'string' || (kind !== 'built-in' && !agentPlugin(kind))) throw new Error('Choose an agent.');
       if (working || exporting) throw new Error('Finish the current task before changing the agent.');
       // As the person's last check found it, which is what the menu they chose from shows.
-      const outside = kind === 'built-in' ? undefined : (await agents(false)).harnesses.find((h) => h.kind === kind);
+      const outside = kind === 'built-in' ? undefined : (await agents('known')).harnesses.find((h) => h.kind === kind);
       if (outside && outside.state !== 'ready') throw new Error(`${outside.name} is not ready on this computer. Models says what it needs.`);
       const agent = await agentOf(state);
       if (agent.kind !== kind) {
         // The conversation the person sees stays, marked where the agent changed; the new agent starts with no native
         // session (no thread, an empty built-in session), as does an agent switched back to (ADR 0040).
         const text = kind === 'built-in' ? 'Now talking to the built-in agent.' : `Now talking to ${agentPlugin(kind)!.name}.`;
-        state.agent = { kind, items: applyEvent(agent.items, { type: 'marker', marker: 'switched', text }) };
+        state.agent = { kind, items: applyEvent(agent.items, { type: 'marker', marker: 'switched', text }), ...withSkills(agent) };
         state.messages = [];
         await saveConversation(state.project.path, []);
         state.lastTurn = undefined;
@@ -2572,9 +2736,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         state.allowed.clear();
         await saveAgent(state.project.path, state.agent);
       }
-      return agents(false);
+      await providers().saveLastAgent(kind);
+      return agents('known');
     });
-    handle(CHANNELS.conversation, async () => ({ items: open ? (await agentOf(open)).items : [], running: talking !== null }));
+    handle(CHANNELS.conversation, async () => {
+      const agent = open ? await agentOf(open) : null;
+      return { items: agent?.items ?? [], running: talking !== null, skills: (agent?.skills ?? []).map((skill) => skill.name) };
+    });
     handle(CHANNELS.resetConversation, async () => {
       const state = requireOpen();
       if (working || exporting) throw new Error('Finish the current task before resetting the agent.');
@@ -2584,7 +2752,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const agent = await agentOf(state);
       const last = agent.items.at(-1);
       const items = !last || (last.kind === 'marker' && last.marker === 'reset') ? agent.items : applyEvent(agent.items, RESET);
-      state.agent = { kind: agent.kind, items };
+      state.agent = { kind: agent.kind, items, ...withSkills(agent) };
       state.messages = [];
       state.lastTurn = undefined;
       await saveConversation(state.project.path, []);
@@ -2648,10 +2816,17 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       agent.items = [...agent.items, { kind: 'user', text: text.trim(), at: Date.now(), marks: [], steered: true }];
       return true;
     });
-    handle(CHANNELS.sendMessage, async (_event, text: unknown, rawMarks: unknown, rawRefs: unknown, version: unknown) => {
+    handle(CHANNELS.sendMessage, async (_event, text: unknown, rawMarks: unknown, rawRefs: unknown, version: unknown, rawSkills: unknown) => {
       const state = requireOpen();
       const marks = readMarks(rawMarks);
       const refs = readReferences(rawRefs);
+      // The skills the composer's chips name (ADR 0065), each readable before anything is sent.
+      const chips = readChips(rawSkills);
+      for (const name of chips) {
+        await openSkill(name).catch((error: Error) => {
+          throw new Error(`The skill “${name}” cannot be read: ${error.message} Remove it to send.`);
+        });
+      }
       if (
         (marks.length || refs.some(ofPicture)) &&
         (!state.build?.ok || version !== state.build.version)
@@ -2669,8 +2844,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const dir = state.project.path;
         const history = new ProjectHistory(dir, text.trim());
         const tools: ToolContext = { ...studioTools(state), write: (path, content, expected) => history.write(path, content, expected) };
-        // What the built-in agent's turn shows is kept as the panel's items; an outside turn keeps its own (outsideTurn).
+        // What the built-in agent's turn shows is kept as the panel's items, a picture whole as a file (ADR 0066); an
+        // outside turn keeps its own (outsideTurn).
         const show = (event: AgentEvent) => {
+          event = keptEvent(dir, event);
           agent.items = applyEvent(agent.items, event);
           if (open === state) send(EVENTS.agent, event);
         };
@@ -2696,6 +2873,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         }
         Object.assign(tools, playbookWriters(dir, () => ask, studioTranslator));
         tools.draftPlaybook = (draft) => showDraft(dir, draft, show);
+        tools.draftSkill = (draft) => showSkillDraft(draft, show);
         tools.proposeTitle = (titles, why) => proposeTitle(state, titles, why, show);
         tools.exportFilm = (preset) => exportForAgent(state, preset);
         // Any file the film uses comes in through save_media: a link no server gave only once the person says yes.
@@ -2710,7 +2888,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
             if (!tool) return undefined;
             return (async () => {
               try {
-                return mcpOutcome(
+                return await mcpOutcome(
                   await blenderBinding().use(mcpServers(), { dir, name: state.project.name }, user, tool, input, controller.signal, (servers) =>
                     useMcpTool(servers, user, tool, input, controller.signal),
                   ),
@@ -2746,8 +2924,22 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // agent: nothing when they did nothing, since the agent reads the title in film.md.
         const news = state.titleNews.splice(0);
         if (news.length) content.push({ type: 'text', text: titleNotice(state.project.title, news) });
-        const said: ChatItem = { kind: 'user', text: text.trim(), at: Date.now(), marks: sentMarks(marks, content), ...(refs.length ? { refs, version: sentVersion } : {}) };
-        if (!provider) return await outsideTurn(state, agent, history, { content, said }, controller.signal);
+        // The skills the person named, given where the agent may not hold them, and those they removed (ADR 0065).
+        const skills = await skillTurn({ chips, named: agent.skills ?? [], items: agent.items, read: async (name) => openSkill(name) });
+        for (const block of skills.blocks) content.push({ type: 'text', text: block });
+        if (skills.named.length) agent.skills = skills.named;
+        else delete agent.skills;
+        const said: ChatItem = keptItem(dir, { kind: 'user', text: text.trim(), at: Date.now(), marks: sentMarks(marks, content), ...(refs.length ? { refs, version: sentVersion } : {}), ...(skills.said ? { skills: skills.said } : {}) });
+        // Where the message stands in the conversation: a skill it gave counts as given there once the turn succeeds.
+        const at = agent.items.length;
+        const settle = async (result: { ok: boolean }): Promise<{ ok: boolean }> => {
+          if (result.ok && skills.given.length) {
+            agent.skills = givenAt(agent.skills ?? [], skills.given, at);
+            await saveAgent(dir, agent);
+          }
+          return result;
+        };
+        if (!provider) return await settle(await outsideTurn(state, agent, history, { content, said }, controller.signal));
         const messages = await conversation(state);
         const native = messages.length;
         // The panel's turns the built-in agent's own session does not hold (it was lost, or another agent had them).
@@ -2776,7 +2968,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         );
         // The message is answered once its turn is finished. Where the turn begins is found after it, by the message
         // itself: a compaction at its start moved it.
-        return await finishTurn(state, {
+        return await settle(await finishTurn(state, {
           agent: 'built-in',
           name: 'The agent',
           outcome,
@@ -2790,7 +2982,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           native: Math.max(0, messages.findLastIndex((m) => m.content === sent)),
           kept: agent,
           emit: show,
-        });
+        }));
       } finally {
         // A turn that failed before its end was recorded leaves no render job running either.
         await state.renders.end();

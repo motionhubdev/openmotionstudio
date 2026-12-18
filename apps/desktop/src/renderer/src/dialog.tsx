@@ -1,5 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-/** Native modal focus containment, Escape handling and return to the invoking control. */
+/**
+ * Native modal focus containment, Escape handling and return to the invoking control. showModal moves focus to the
+ * first control, past React's autoFocus, so a field marked data-autofocus is focused again once it is open.
+ */
 export function Dialog({
   label,
   onClose,
@@ -16,6 +19,7 @@ export function Dialog({
     const dialog = ref.current!;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialog.showModal();
+    dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
     return () => {
       dialog.close();
       if (previous?.isConnected) previous.focus({ preventScroll: true });

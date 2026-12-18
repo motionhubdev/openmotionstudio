@@ -186,17 +186,17 @@ interface ListedModel {
   defaultReasoningEffort?: string;
 }
 
-/** The models the person's Codex offers (`model/list`), its default first. */
+/** The models the person's Codex offers (`model/list`), in its order, its default marked. */
 export async function codexModels(server: AppServer): Promise<AgentModel[]> {
   const listed = await server.request<{ data: ListedModel[] }>('model/list', {});
   return listed.data
     .filter((m) => !m.hidden)
-    .sort((a, b) => Number(!!b.isDefault) - Number(!!a.isDefault))
     .map((m) => ({
       id: m.id,
       name: m.displayName || m.id,
       efforts: (m.supportedReasoningEfforts ?? []).map((e) => e.reasoningEffort),
       ...(m.defaultReasoningEffort ? { effort: m.defaultReasoningEffort } : {}),
+      ...(m.isDefault ? { default: true } : {}),
     }));
 }
 
@@ -473,6 +473,11 @@ export async function codexTurn(
     if (method === 'turn/completed') finished(turnEnd(params));
     if (method === 'error' && params.willRetry === false) {
       finished({ text: (params.error as { message?: string } | undefined)?.message ?? 'Codex met an error.', error: true });
+    }
+    // A reply that broke off, which Codex asks for again by itself: the panel says so instead of thinking on.
+    if (method === 'error' && params.willRetry === true) {
+      const why = (params.error as { message?: string } | undefined)?.message;
+      emit({ type: 'retrying', ...(why ? { why } : {}) });
     }
   });
   server.answer = async (method, params) => {

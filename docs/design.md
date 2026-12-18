@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-12-16
+> **Status:** Current · **Updated:** 2026-12-17
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -504,7 +504,10 @@ and marks share one tray over the composer, headed "With the next message" and t
 picker; typing @ at a word's start opens it too): a sheet over the composer, its picks in groups (Scenes, Layers,
 Lines, Assets, Motions) with where each is in muted mono, the first five of each until something is typed, then
 every pick whose words or place hold what was typed; ↑↓ move, Enter or Tab adds, Esc closes, and the @ and what
-followed it leave the draft. A sent message shows each mark with a thumbnail of the frame the model saw. The timeline adds quiet dashed layer
+followed it leave the draft. Typing / at a word's start opens the same sheet on the person's skills (ADR 0065), each
+with its description in muted mono; a pick becomes a chip in a row above the tray, its name in mono after a / and an ×,
+at most three, kept for the conversation; a chip whose skill is gone is drawn in the error colour with its reason. A
+message that named or dropped a skill says so in a muted line under it. A sent message shows each mark with a thumbnail of the frame the model saw. The timeline adds quiet dashed layer
 spans and fit/zoom controls. A panel hides from its head and comes back from its rail, and F enters or leaves focus mode. On compact windows the project tools start folded, can be reopened explicitly,
 and return to their saved visibility on a wider window.
 

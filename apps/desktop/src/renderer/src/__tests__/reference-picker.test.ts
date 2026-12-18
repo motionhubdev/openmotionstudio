@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Asset, ProjectMotion } from '../../../shared/api';
 import type { FilmInfo } from '../../../shared/preview';
-import { matchPicks, mentionAt, pickables } from '../reference-picker';
+import { matchPicks, mentionAt, pickables, skillPicks } from '../reference-picker';
 import { readReferences } from '../../../main/agent/references';
 
 const box = { x: 0, y: 0, w: 10, h: 10, z: 0 };
@@ -82,10 +82,29 @@ describe('the @ picker', () => {
   });
 
   it('opens on an @ at a word’s start, and reads what follows it up to the caret', () => {
-    expect(mentionAt('@', 1)).toEqual({ start: 0, query: '' });
-    expect(mentionAt('make @art', 9)).toEqual({ start: 5, query: 'art' });
-    expect(mentionAt('make @art bigger', 9)).toEqual({ start: 5, query: 'art' });
+    expect(mentionAt('@', 1)).toEqual({ start: 0, query: '', sign: '@' });
+    expect(mentionAt('make @art', 9)).toEqual({ start: 5, query: 'art', sign: '@' });
+    expect(mentionAt('make @art bigger', 9)).toEqual({ start: 5, query: 'art', sign: '@' });
     expect(mentionAt('make @art bigger', 16)).toBeNull();
     expect(mentionAt('mail me@example.com', 19)).toBeNull();
+  });
+
+  it('opens on a / at a word’s start for a skill, and not in a word or a path', () => {
+    expect(mentionAt('/', 1)).toEqual({ start: 0, query: '', sign: '/' });
+    expect(mentionAt('make it /bra', 12)).toEqual({ start: 8, query: 'bra', sign: '/' });
+    expect(mentionAt('either/or', 9)).toBeNull();
+    expect(mentionAt('see /tmp/a', 10)).toBeNull();
+  });
+
+  it('offers the skills that can be named, by name and description, after the rest', () => {
+    const skills = [
+      { name: 'brand-acme', description: 'Acme rules', bytes: 1, origin: null },
+      { name: 'explainer', description: 'Films that explain', bytes: 1, origin: null },
+      { name: 'broken', description: '', bytes: 0, origin: null, broken: 'It holds no SKILL.md.' },
+    ];
+    const picks = skillPicks(skills, ['explainer']);
+    expect(picks).toEqual([{ group: 'Skills', skill: 'brand-acme', label: 'brand-acme', where: 'Acme rules' }]);
+    expect(matchPicks(skillPicks(skills, []), 'explain').map((p) => p.label)).toEqual(['explainer']);
+    expect(matchPicks(skillPicks(skills, []), 'acme rules').map((p) => p.label)).toEqual(['brand-acme']);
   });
 });

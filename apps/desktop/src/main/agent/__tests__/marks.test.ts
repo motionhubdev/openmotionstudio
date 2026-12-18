@@ -81,13 +81,17 @@ describe('describeMarks', () => {
 });
 
 describe('markedMessage', () => {
-  const image = { getSize: () => ({ width: 1920, height: 1080 }), resize: () => image, toJPEG: () => Buffer.from('jpeg') };
+  const image = { getSize: () => ({ width: 1920, height: 1080 }), resize: () => image, crop: vi.fn(() => image), toJPEG: () => Buffer.from('jpeg'), toPNG: () => Buffer.from('png') };
   const stage = (): Stage => ({ film: { seconds: 6, width: 1920, height: 1080, fps: 30, scenes: [{ id: 'all', start: 0, duration: 6, layers: [], lines: [] }], layers: [], sounds: [], captions: false, voice: null, narration: [], speech: {} }, frame: vi.fn(async () => image as never), png: vi.fn(), inspect: vi.fn(), served: new Set(), close: vi.fn() });
 
-  it('sends each marked frame, outlined, and a stretch by its middle, to a model that reads images', async () => {
+  it('sends each marked frame, outlined, a small marked place up close, and a stretch by its middle, to a model that reads images', async () => {
     const opened = stage();
     const blocks = await markedMessage('Make 1 bigger', [title, region, stretch], async () => opened);
-    expect(blocks.map((b) => b.type)).toEqual(['text', 'text', 'text', 'image', 'text', 'image', 'text', 'image']);
+    expect(blocks.map((b) => b.type)).toEqual(['text', 'text', 'text', 'image', 'text', 'image', 'text', 'image', 'text', 'image']);
+    expect(blocks[4]).toEqual({ type: 'text', text: 'Mark 1, the marked place up close:' });
+    // The title's box with a margin of 15% of its size on each side; the quarter-frame region is not sent up close.
+    expect(image.crop).toHaveBeenCalledTimes(1);
+    expect(image.crop).toHaveBeenCalledWith({ x: 336, y: 416, width: 1248, height: 140 });
     expect(opened.frame).toHaveBeenNthCalledWith(1, 2.4, title.box);
     expect(opened.frame).toHaveBeenNthCalledWith(3, 1.75);
     expect(opened.close).toHaveBeenCalled();

@@ -515,7 +515,7 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
             <ExampleStage example={example} problem={exampleProblem} cover={playbook.coverImage} onTime={setAt} />
           ) : (
             <div className="stage playbook-stage">
-              <div className="playbook-picture">{playbook.poster && <img src={playbook.poster} alt="" />}</div>
+              <div className="playbook-picture">{playbook.poster && <img src={playbook.poster} alt="" onError={(event) => { event.currentTarget.hidden = true; }} />}</div>
               <p className="note playbook-poster-note">{t('Download it into My playbooks to play its example.')}</p>
             </div>
           )}

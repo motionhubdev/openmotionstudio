@@ -47,6 +47,8 @@ vi.mock('../providers', async (original) => {
       active: async () => ({ name: 'Anthropic', protocol: 'anthropic', offering: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'claude-sonnet-5-5', key: 'k' }),
       mcpConnections: async () => [],
       agentSettings: async () => ({}),
+      lastAgent: async () => undefined,
+      saveLastAgent: async () => {},
     }),
   };
 });
@@ -183,7 +185,7 @@ it('runs Compress on the built-in agent: a summary in place of the older turns i
   const items = JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8')).items as ChatItem[];
   expect(items.slice(0, before.length)).toEqual(before);
   expect(items.slice(before.length)).toEqual([{ kind: 'marker', marker: 'compacted', text: 'The conversation was compacted to fit the model’s context.' }]);
-  expect(await workspace.handlers.get(CHANNELS.conversation)!({} as never)).toEqual({ items, running: false });
+  expect(await workspace.handlers.get(CHANNELS.conversation)!({} as never)).toEqual({ items, running: false, skills: [] });
   await workspace.close();
 });
 
@@ -252,6 +254,24 @@ describe('one visible conversation for every agent', () => {
     expect((await onDisk('native-session.json')).map((m: MessageParam) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
     await first.close();
     expect(await shown(await opened())).toEqual(items);
+  });
+
+  it('answers a window opening from the agents last checked by any window, and asks them again only when told to', async () => {
+    const { findAgent } = await import('../agent/harness');
+    // Windows with no project open, as Home is: each its own workspace.
+    const window2 = () => {
+      const workspace = createWorkspace(window() as never, vi.fn());
+      workspaces.push(workspace);
+      return workspace;
+    };
+    await call(window2(), CHANNELS.agents, true);
+    const asked = vi.mocked(findAgent).mock.calls.length;
+    // Another window opening: answered at once from the shared check, which is fresh.
+    expect(((await call(window2(), CHANNELS.agents)) as { harnesses: { state: string }[] }).harnesses.every((h) => h.state === 'ready')).toBe(true);
+    expect(vi.mocked(findAgent).mock.calls.length).toBe(asked);
+    // The person's own check asks every agent again.
+    await call(window2(), CHANNELS.agents, true);
+    expect(vi.mocked(findAgent).mock.calls.length).toBeGreaterThan(asked);
   });
 
   it('keeps the conversation across a switch, marks it, and starts the new agent with no native session', async () => {

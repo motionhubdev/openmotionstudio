@@ -46,7 +46,7 @@ describe('a first start', () => {
     expect(installs.listing().find((p) => p.id === 'kimi')).toMatchObject({ kind: 'agent', installed: false, required: false, note: "Moonshot AI's coding agent" });
     expect(installs.listing().find((p) => p.id === 'film')).toMatchObject({ required: true, installed: true });
     // Each kind in its own order, as Settings shows it.
-    expect(installs.listing().filter((p) => p.kind === 'agent').map((p) => p.id)).toEqual(['claude', 'codex', 'kimi', 'antigravity', 'gemini']);
+    expect(installs.listing().filter((p) => p.kind === 'agent').map((p) => p.id)).toEqual(['claude', 'codex', 'kimi', 'antigravity', 'gemini', 'grok']);
     expect(existsSync(join(user, 'voice', 'azure', 'index.ts'))).toBe(true);
     expect(voicePlugins().map((p) => p.id)).toEqual(['azure', 'elevenlabs', 'minimax', 'openai']);
     expect(skill('film')).toContain('# The film');

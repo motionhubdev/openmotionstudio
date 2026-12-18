@@ -17,7 +17,7 @@ import { OMS_EXTENSION, filmFileQueue, filmFilesIn, takeProject } from './oms-fi
 import { createInWorkspace, duplicateProject, filmName, forgetProject, inLibrary, openProject, projectAt, projectLibrary, projectPlaybook, rememberProject, renameProject } from './project';
 import { askCatalogue } from './models/catalogue';
 import { providers, studioTranslator } from './providers';
-import { answerNextSave, createWorkspace, ffmpegPath, saveAgent, type WorkspaceHost } from './workspace';
+import { answerNextSave, createWorkspace, ffmpegPath, onAgentsChanged, saveAgent, type WorkspaceHost } from './workspace';
 import { addReferences, findReference, referenceList } from './references';
 import { usageFile } from './usage';
 import { WebContentsView } from 'electron';
@@ -83,7 +83,7 @@ function taskList(): ProjectTask[] {
       project: shown(entry), kind: 'work' as const, status: 'idle' as const,
       title: 'Ready to create', activity: 'Ready', startedAt: entry.openedAt, updatedAt: entry.openedAt,
     }),
-    background: !entry.host || !entry.host.isVisible(),
+    background: !entry.host || entry.host.isDestroyed() || !entry.host.isVisible(),
     separate: !!entry.window && entry.host === entry.window,
   })).sort((a, b) => b.updatedAt - a.updatedAt);
 }
@@ -92,6 +92,7 @@ function changed(): void {
   if (quitting || taskUpdate) return;
   taskUpdate = setTimeout(() => {
     taskUpdate = undefined;
+    if (quitting || mainWindow.isDestroyed()) return;
     const tasks = taskList();
     for (const id of surfaces.keys()) {
       const contents = id === mainWindow.webContents.id ? mainWindow.webContents
@@ -199,9 +200,11 @@ function showMain(): void {
 function broadcast(event: typeof EVENTS.preferences | typeof EVENTS.settings, from?: number): void {
   for (const id of surfaces.keys()) webContents.fromId(id)?.send(event, ...(from === undefined ? [] : [id !== from]));
 }
+// A check of the agents made behind a window that found them changed: every surface reads them again.
+onAgentsChanged(() => broadcast(EVENTS.settings));
 const SETTINGS_CHANNELS: string[] = [
   CHANNELS.saveProvider, CHANNELS.removeProvider, CHANNELS.activateProvider, CHANNELS.saveAgentSettings, CHANNELS.saveVoice, CHANNELS.removeVoice,
-  CHANNELS.saveMyVoice, CHANNELS.removeMyVoice, CHANNELS.cloneVoice, CHANNELS.forgetClone, CHANNELS.forgetMyVoice, CHANNELS.installPlugin, CHANNELS.uninstallPlugin, CHANNELS.saveMcpServer, CHANNELS.removeMcpServer, CHANNELS.signInMcpServer,
+  CHANNELS.saveMyVoice, CHANNELS.removeMyVoice, CHANNELS.cloneVoice, CHANNELS.forgetClone, CHANNELS.forgetMyVoice, CHANNELS.installPlugin, CHANNELS.uninstallPlugin, CHANNELS.saveSkill, CHANNELS.installSkill, CHANNELS.uninstallSkill, CHANNELS.saveSkillDraft, CHANNELS.saveMcpServer, CHANNELS.removeMcpServer, CHANNELS.signInMcpServer,
 ];
 
 function showHome(): void {
@@ -266,7 +269,7 @@ async function editorFor(project: Project, brief: Editor['brief'] = null): Promi
     window: () => entry?.host ?? mainWindow,
     isDestroyed: () => view.webContents.isDestroyed(),
     isFocused: () => !!entry?.host?.isFocused(),
-    isVisible: () => !!entry?.host?.isVisible(),
+    isVisible: () => !!entry?.host && !entry.host.isDestroyed() && entry.host.isVisible(),
     isMinimized: () => !!entry?.host?.isMinimized(),
     restore: () => entry?.host?.restore(),
     focus: () => entry.host ? entry.host.focus() : openInMain(entry),
@@ -848,7 +851,10 @@ if (!primary) {
               brief.assets = (await importAssets(project.path, files)).filter((asset) => !before.has(asset.path));
             }
             // The agent picked under Home's prompt is the project's from its first message, the brief's.
-            if (agent) await saveAgent(project.path, { kind: agent, items: [] });
+            if (agent) {
+              await saveAgent(project.path, { kind: agent, items: [] });
+              await providers().saveLastAgent(agent);
+            }
             project = projectAt(project.path);
           } else {
             // A folder or a film file. Only macOS's dialog picks either, so elsewhere a folder is picked by its film.tsx.

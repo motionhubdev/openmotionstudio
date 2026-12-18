@@ -1,6 +1,6 @@
 # The creator's workflow
 
-> **Status:** Current · **Updated:** 2026-12-16
+> **Status:** Current · **Updated:** 2026-12-18
 
 How a creator explores a film, points at a change, checks the result and returns to earlier source.
 
@@ -69,8 +69,8 @@ copies it while hashing into `.oms/references/<first 16 hex of its SHA-256>.<ext
 once), finds its cuts once (ffmpeg's scene score over a 320-wide copy) and lists it in
 `.oms/references.json`, written whole and moved in place. The new ones join the next message as references
 (`kind: 'reference'`, by id), and the @ picker lists them under References. The agent looks with `study_reference`
-(also on the Studio's MCP server): no name lists them; a name, a range and up to 12 frames answer one JPEG at most 1280
-wide, frames tiled left to right, with their times and the cuts in the range. A film never reaches a reference: its
+(also on the Studio's MCP server): no name lists them; a name, a range and up to 12 frames answer one JPEG at most 1024
+wide (tiled at 1280, sent fitted: ADR 0066), frames tiled left to right, with their times and the cuts in the range. A film never reaches a reference: its
 build refuses an import inside `.oms/` and any video whose bytes are a reference's (a copy made with a shell),
 and a `.oms` file leaves the `.oms/` folder out. The project's title menu moves every reference's file to the trash.
 The stage's Reference view (R) plays the reference shown (`references.json`'s `shown`, else the last added) beside the

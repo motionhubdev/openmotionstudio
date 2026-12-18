@@ -11,10 +11,13 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
-import type { AgentChoice, AgentEvent, AgentModel, Approval, ApprovalAnswer, NoticeNeed } from '../../shared/api';
+import type { AgentChoice, AgentEvent, AgentModel, Approval, ApprovalAnswer } from '../../shared/api';
 import { NO_TOKENS, type Spent } from '../usage';
 import type { Place } from './codex';
 import { type AgentCaps, AgentProblem, COMPACTED, type Launch, type Opening, type OutsideSession, agentEnv, planStatus, recovered, relayedServers, trustedFolder, withHandoff } from './harness';
+import { GROK_MEDIA } from './grok-media';
+import { isRateLimit, retryDeadline } from '../../shared/rate-limit';
+import type { Interviews } from './interviews';
 import { moment, question, summary } from './loop';
 import { type Params, Refused, RpcChild, RpcError } from './rpc';
 import { RELAY_TOOLS, STUDIO_TOOLS } from './studio-mcp';
@@ -33,7 +36,7 @@ const STOP_MS = 10_000;
 const RESOURCE_NOT_FOUND = -32002;
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
-type Notice = { text: string; error: boolean; need?: NoticeNeed };
+type Notice = import('../../shared/api').Notice;
 
 /** What the Studio does with the files an agent asks it to read or write: inside the project only (`agentFiles`). */
 export interface FileService {
@@ -173,7 +176,7 @@ interface ToolCall {
   name?: string;
   kind?: string;
   status?: string;
-  content?: { type?: string; path?: string; oldText?: string | null; newText?: string; content?: { type?: string; text?: string } }[];
+  content?: { type?: string; path?: string; oldText?: string | null; newText?: string; content?: { type?: string; text?: string; data?: string; mimeType?: string } }[];
   locations?: { path?: string }[];
   rawInput?: unknown;
 }
@@ -183,14 +186,17 @@ interface ToolCall {
  * follows a colon left aside (Kimi Code asks leave for `still: {"time":8}`).
  */
 export function studioTool(call: ToolCall, shown = false): string | undefined {
+  // Grok searches for a tool by its fully qualified name before invoking it.
+  if ((call.rawInput as Params | undefined)?.variant === 'SearchTool' || call.title?.startsWith('Search tools ')) return undefined;
   // Antigravity titles a call to an MCP server's tool `MCP Tool <tool>`, made through its own run_command: named so in
   // the panel (`shown`), never allowed unasked for it, since a command's title is the agent's to write.
   const prefix = shown ? /^(?:Run|MCP Tool) / : /^Run /;
   const words = [call.title, call.name]
     .filter((w): w is string => typeof w === 'string')
     .map((w) => w.replace(prefix, '').split(':')[0]!.trim());
-  return [...STUDIO_TOOLS, ...RELAY_TOOLS].find((tool) =>
-    words.some((w) => w === tool || w.endsWith(`${ACP_STUDIO_SERVER}_${tool}`) || w.endsWith(`${ACP_STUDIO_SERVER}__${tool}`)),
+  // read_file is also what an agent may call its own reading of a file: the Studio's is known only by its server's name.
+  return [...STUDIO_TOOLS, ...RELAY_TOOLS, GROK_MEDIA.name].find((tool) =>
+    words.some((w) => (w === tool && tool !== 'read_file') || w.endsWith(`${ACP_STUDIO_SERVER}_${tool}`) || w.endsWith(`${ACP_STUDIO_SERVER}__${tool}`)),
   );
 }
 
@@ -266,7 +272,7 @@ export function permissionFor(
   const refuse = () => pick('reject_once', 'reject_always');
   const call = (params.toolCall ?? {}) as ToolCall;
   // A relayed server's call is put to the person by the Studio as it runs (ADR 0032): one card, not two.
-  if (studioTool(call) || relayedTool(call, relayed)) return { answer: allow() };
+  if ((!['execute', ...EDITS].includes(kindOf(call) ?? '') && studioTool(call)) || relayedTool(call, relayed)) return { answer: allow() };
   const paths = pathsOf(call);
   const where = paths.map(place);
   const kind = kindOf(call);
@@ -335,11 +341,14 @@ function inputInTitle(call: ToolCall): unknown {
 /** A tool call as the panel names it, so it folds and reads as the built-in agent's. */
 function asStudioTool(call: ToolCall, { place, dir, relayed = [] }: Pick<AcpReading, 'place' | 'dir' | 'relayed'>): { name: string; summary: string; input: unknown } {
   const studio = studioTool(call, true);
-  const input = call.rawInput ?? inputInTitle(call) ?? {};
-  if (studio) return { name: studio, summary: summary(studio, input), input };
+  const raw = call.rawInput as Params | undefined;
+  const input = (raw?.variant === 'MCPTool' ? raw.tool_input : raw) ?? inputInTitle(call) ?? {};
+  if (studio) return { name: studio, summary: studio === GROK_MEDIA.name ? 'Importing generated media' : summary(studio, input), input };
   // Kimi Code says a relayed tool reads, which would show it as reading a file.
   const mcp = relayedTool(call, relayed);
   if (mcp) return { name: `${mcp.server}__${mcp.tool}`, summary: `${mcp.server}: ${mcp.tool}`, input };
+  const generation = /^Generate (image|video):/i.exec(call.title ?? '');
+  if (generation) return { name: 'generate_' + generation[1]!.toLowerCase(), summary: generation[1]!.toLowerCase() === 'image' ? 'Generating an image' : 'Generating a video', input };
   const named = pathsOf(call)[0] ?? '';
   const path = named && dir ? shownPath(dir, named) : named;
   const title = call.title ?? call.name ?? 'a tool';
@@ -428,7 +437,10 @@ export function translateAcp(update: Params, reading: AcpReading): AgentEvent[] 
     const waiting = reading.waiting.get(id);
     if (waiting) {
       if (!ended) {
-        reading.waiting.set(id, merged(waiting, call));
+        const next = merged(waiting, call);
+        // Grok names a deferred use_tool before the server receives the call.
+        if (studioTool(next) === 'ask_person') return showWaiting(id, reading, call);
+        reading.waiting.set(id, next);
         return [];
       }
       return [...showWaiting(id, reading, call), ...resultOf(id, call, reading)];
@@ -439,13 +451,22 @@ export function translateAcp(update: Params, reading: AcpReading): AgentEvent[] 
   return [];
 }
 
-/** A call's end, as the panel's tool result. */
+/** A call's end, as the panel's tool result: its words, and the first picture it answered with, which the panel keeps. */
 function resultOf(id: string, call: ToolCall, reading: AcpReading): AgentEvent[] {
   reading.tools.delete(id);
   const text = (call.content ?? [])
     .flatMap((c) => (c.type === 'content' && c.content?.type === 'text' && c.content.text ? [c.content.text] : c.type === 'diff' && c.path ? [`Changed ${reading.dir ? shownPath(reading.dir, c.path) : c.path}`] : []))
     .join('\n');
-  return [{ type: 'tool-result', id, ok: call.status === 'completed', text: text.slice(0, 2000) }];
+  const picture = (call.content ?? []).find((c) => c.type === 'content' && c.content?.type === 'image' && c.content.data)?.content;
+  return [
+    {
+      type: 'tool-result',
+      id,
+      ok: call.status === 'completed',
+      text: text.slice(0, 2000),
+      ...(picture ? { image: `data:${picture.mimeType ?? 'image/png'};base64,${picture.data}` } : {}),
+    },
+  ];
 }
 
 /** How a turn ended, from its stop reason: nothing to say when it went well. */
@@ -533,12 +554,14 @@ export class AcpAgent {
         await files.write(String(params.path), params.content);
         return null;
       }
+      if (method === '_x.ai/ask_user_question' && this.plugin.id === 'grok') return this.interview(params);
       if (method === 'session/request_permission') return this.ask(params);
       throw new Refused(`The Studio does not answer ${method}.`, -32601);
     };
   }
 
-  /** Answers a permission asked outside a turn: no one is there to answer it, so it is cancelled. */
+  /** Outside a turn there is no one to answer either request. */
+  private interview: (params: Params) => Promise<object> = async () => ({ outcome: 'cancelled' });
   private ask: (params: Params) => Promise<unknown> = async () => ({ outcome: { outcome: 'cancelled' } });
 
   /** Whether the agent appends a system prompt the Studio gives it. */
@@ -572,6 +595,7 @@ export class AcpAgent {
         return thread;
       }
     } catch (error) {
+      if (error instanceof RpcError && isRateLimit(error.message, error.code)) throw error;
       if (error instanceof RpcError && error.code === -32000) throw new AgentProblem(`${this.plugin.name} is not signed in. Run \`${this.plugin.signIn}\` in a terminal, then send again.`, 'sign-in');
       // A session the agent no longer has: a new one, below.
     }
@@ -579,7 +603,7 @@ export class AcpAgent {
     try {
       opened = await this.rpc.request<Params & { sessionId?: unknown }>('session/new', { cwd: dir, mcpServers, ...systemPrompt });
     } catch (error) {
-      if (error instanceof RpcError && error.code === -32000)
+      if (error instanceof RpcError && error.code === -32000 && !isRateLimit(error.message))
         throw new AgentProblem(`${this.plugin.name} cannot start a session: ${error.message} Sign in with \`${this.plugin.signIn}\` in a terminal, then send again.`, 'sign-in');
       throw error;
     }
@@ -618,6 +642,7 @@ export class AcpAgent {
     relayed: RelayedTool[] = [],
     /** The one command of the agent's own the Studio sends this turn, as its Compress does `compact`. */
     allowed?: string,
+    interviews?: Interviews,
   ): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
     const name = this.plugin.name;
     const spent: Spent = { tokens: NO_TOKENS, calls: 0, ...(this.choosing.current.model ? { model: this.choosing.current.model } : {}) };
@@ -629,6 +654,13 @@ export class AcpAgent {
       for (const event of translateAcp(update, reading)) emit(event);
     };
     this.updates.add(listener);
+    const lifetime = new AbortController();
+    const live = AbortSignal.any([signal, lifetime.signal]);
+    this.interview = async (params) => {
+      if (!interviews || params.sessionId !== this.session || live.aborted) return { outcome: 'cancelled' };
+      reading.waiting.delete(String(params.toolCallId));
+      return interviews.request(params.questions, emit, live);
+    };
     this.ask = async (params) => {
       // A call still waiting to be named is shown before what it asks: its request names it in full.
       const call = (params.toolCall ?? {}) as ToolCall;
@@ -667,9 +699,20 @@ export class AcpAgent {
       if (!notice && !reading.heard && !command && result.stopReason !== 'cancelled' && !signal.aborted)
         notice = { text: `${name} ended the turn without a word. If its sign-in has lapsed, run \`${this.plugin.signIn}\` in a terminal, then send again.`, error: true, need: 'sign-in' };
     } catch (error) {
-      notice = signal.aborted ? undefined : { text: error instanceof Error ? error.message : String(error), error: true };
+      const text = error instanceof Error ? error.message : String(error);
+      const rpc = error instanceof RpcError ? error : undefined;
+      const model = spent.model;
+      notice = signal.aborted ? undefined : {
+        text, error: true,
+        ...(isRateLimit(text, rpc?.code) ? { limit: {
+          agent: this.plugin.id, name, model, modelName: this.choosing.models.find(m => m.id === model)?.name,
+          retryAt: retryDeadline(text, rpc?.data),
+        } } : {}),
+      };
     } finally {
       clearTimeout(ending);
+      lifetime.abort();
+      this.interview = async () => ({ outcome: 'cancelled' });
       this.updates.delete(listener);
       this.ask = async () => ({ outcome: { outcome: 'cancelled' } });
       signal.removeEventListener('abort', cancel);
@@ -709,7 +752,7 @@ export async function listAcpModels(plugin: AgentManifest, launch: Launch, dir: 
     const opened = await agent.rpc.request<Params>('session/new', { cwd: dir, mcpServers: [] });
     return choosingOf(opened ?? {}).models;
   } catch (error) {
-    if (error instanceof RpcError && error.code === -32000) throw new AgentProblem(`${plugin.name} is not signed in. Run \`${plugin.signIn}\` in a terminal.`, 'sign-in');
+    if (error instanceof RpcError && error.code === -32000 && !isRateLimit(error.message)) throw new AgentProblem(`${plugin.name} is not signed in. Run \`${plugin.signIn}\` in a terminal.`, 'sign-in');
     throw error;
   } finally {
     agent.close();
@@ -734,6 +777,7 @@ export class AcpAdapter implements OutsideSession {
     private readonly place: (path: string) => Place,
     /** Told the models the agent offers in each session it opens: an agent lists them only in a session. */
     private readonly listed: (models: AgentModel[]) => void,
+    private readonly interviews?: Interviews,
   ) {}
 
   async open(opening: Opening): Promise<string> {
@@ -752,7 +796,8 @@ export class AcpAdapter implements OutsideSession {
     // The project's session, gone on with; a new one when the conversation was cleared or a checkpoint restored.
     const before = opening.thread;
     // An agent that reads no AGENTS.md of its own (Gemini CLI reads GEMINI.md) is given the project's as it opens.
-    const skill = await opening.skill(this.plugin.agentsMd === 'studio');
+    let skill = await opening.skill(this.plugin.agentsMd === 'studio');
+    if (this.plugin.id === 'grok') skill += '\nFor explicitly requested AI-generated image or video assets, use GenerateImage or GenerateVideo. After each generation call open_motion_studio import_grok_media with the actual output basename (often .jpg even for a .png request). Use its returned media/ path, dimensions and duration. Do not use shell commands to copy or probe the files. Report any generation failure. Never substitute a placeholder without asking. For a question use either ask_person or native AskQuestion, never both for the same choice.';
     const thread = await acp.open(this.dir, skill, opening.studioUrl, before, relayedServers(opening.relayed));
     this.listed(acp.choosing.models);
     // A new session is given the handoff with the message; one that replaced a lost session says so (harness.ts Opening).
@@ -770,7 +815,7 @@ export class AcpAdapter implements OutsideSession {
     ask: (approval: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>,
   ): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
     const { agent, relayed, handoff } = this.opened!;
-    return agent.turn(withHandoff(content, handoff), emit, signal, ask, this.place, relayed);
+    return agent.turn(withHandoff(content, handoff), emit, signal, ask, this.place, relayed, undefined, this.interviews);
   }
 
   /**

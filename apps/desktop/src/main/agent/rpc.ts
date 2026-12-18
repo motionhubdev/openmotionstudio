@@ -10,6 +10,7 @@ export class RpcError extends Error {
   constructor(
     message: string,
     readonly code?: number,
+    readonly data?: unknown,
   ) {
     super(message);
   }
@@ -81,7 +82,7 @@ export class RpcChild {
   }
 
   private receive(line: string): void {
-    let message: { id?: number | string; method?: string; params?: Params; result?: unknown; error?: { code?: number; message?: string } };
+    let message: { id?: number | string; method?: string; params?: Params; result?: unknown; error?: { code?: number; message?: string; data?: unknown } };
     try {
       message = JSON.parse(line);
     } catch {
@@ -100,7 +101,7 @@ export class RpcChild {
     } else if (typeof message.id === 'number' && this.pending.has(message.id)) {
       const { done, fail } = this.pending.get(message.id)!;
       this.pending.delete(message.id);
-      if (message.error) fail(new RpcError(message.error.message ?? `${this.name} refused the request.`, message.error.code));
+      if (message.error) fail(new RpcError(message.error.message ?? `${this.name} refused the request.`, message.error.code, message.error.data));
       else done(message.result);
     }
   }

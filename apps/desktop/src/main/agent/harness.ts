@@ -187,12 +187,22 @@ export function atLeast(version: number[], min: string): boolean {
 }
 
 /** What a CLI prints; `anyExit` keeps what it printed when it exits non-zero, as `claude auth status` does signed out. */
-const run = (file: string, args: string[], env: NodeJS.ProcessEnv = process.env, anyExit = false) =>
+const run = (file: string, args: string[], env: NodeJS.ProcessEnv = process.env, anyExit = false, timeout = 15000) =>
   new Promise<string>((done, fail) =>
-    execFile(file, args, { timeout: 15000, windowsHide: true, env }, (error, stdout) =>
+    execFile(file, args, { timeout, windowsHide: true, env }, (error, stdout) =>
       error && !(anyExit && stdout.trim()) ? fail(error) : done(stdout),
     ),
   );
+
+/** Read only plan usage, on demand. Do not relay CLI output or credentials to the renderer. */
+export async function grokUsage(launch: Launch): Promise<import('../../shared/rate-limit').GrokUsage> {
+  const output = await run(launch.command, [...launch.prefix, 'usage', '--json'], agentEnv(), false, 45000);
+  const usage = JSON.parse(output);
+  if (usage?.status !== 'ok' || !Number.isFinite(usage.usedPercent) || typeof usage.period !== 'string')
+    throw new Error('Usage unavailable.');
+  return { usedPercent: usage.usedPercent, period: usage.period,
+    ...(typeof usage.resetsAt === 'string' && Number.isFinite(Date.parse(usage.resetsAt)) ? { resetsAt: usage.resetsAt } : {}) };
+}
 
 /** Studio tools are on loopback. Keep the person's proxy for remote APIs, bypassing it for the local MCP server. */
 export function agentEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {

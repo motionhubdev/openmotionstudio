@@ -41,6 +41,7 @@ import { MyVoiceClones, MyVoiceList, StarVoice } from './my-voice';
 import { MicrophoneCard } from './voice-view';
 import { ServiceMark } from './provider-logo';
 import { Toast } from './toast';
+import { MySkills, useSkillLibrary } from './skill-panel';
 import { pluginText, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
 import { BY_ADDRESS, ServiceFields, ServiceTiles, WayChoice, fromView, fromWay, makerName, makerNote, wayOf } from './model-service';
 
@@ -397,7 +398,7 @@ function AgentPane({
           ? await window.studio.signInAgent(harness.kind)
           : kind === 'saving'
             ? await window.studio.saveAgentSettings(harness.kind, draft)
-            : await window.studio.agents(),
+            : await window.studio.agents(true),
       );
       if (kind === 'saving') { setSaved(true); onSaved(); }
     } catch (e) {
@@ -1389,6 +1390,9 @@ function PluginsPane({ tab, onTab, catalogue, services, harnesses, voices, onSet
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<PluginListing | null>(null);
+  /** The person's own skills (ADR 0065), listed under the Studio's on the Skills tab and counted with them. */
+  const library = useSkillLibrary();
+  const mine = (library.skills ?? []).filter((skill) => !skill.broken).length;
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   /** The arrow keys move between the tabs, Home and End to the first and last, as a tab list's do. */
   function key(event: KeyboardEvent<HTMLButtonElement>, at: number) {
@@ -1455,7 +1459,7 @@ function PluginsPane({ tab, onTab, catalogue, services, harnesses, voices, onSet
                 <span className="count">
                   {kind === 'model'
                     ? `${catalogue.filter((m) => setUpOn(m).length > 0).length}/${catalogue.length}`
-                    : `${plugins.filter((p) => p.kind === kind && p.installed).length}/${plugins.filter((p) => p.kind === kind).length}`}
+                    : `${plugins.filter((p) => p.kind === kind && p.installed).length + (kind === 'skill' ? mine : 0)}/${plugins.filter((p) => p.kind === kind).length + (kind === 'skill' ? mine : 0)}`}
                 </span>
               </button>
             ))}
@@ -1562,6 +1566,7 @@ function PluginsPane({ tab, onTab, catalogue, services, harnesses, voices, onSet
                   );
                 })}
               </ul>
+              {kind === 'skill' && <MySkills skills={library.skills} error={library.error} />}
             </section>
           );
           })}

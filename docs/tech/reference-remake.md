@@ -1,6 +1,6 @@
 # Remaking a reference
 
-> **Status:** Current · **Updated:** 2026-12-05
+> **Status:** Current · **Updated:** 2026-12-18
 
 How a person remakes a video they admire in the Studio, end to end: what they do, what lands on the disk, and what the
 agent and the preview do, on the decisions of [ADR 0027](../adr/0027-a-reference-video-is-studied-never-shown.md).
@@ -140,7 +140,7 @@ the build rather than letting a copy through.
 
 - **`study_reference(name?, from?, to?, frames?)`**, built in and in `STUDIO_TOOLS` for Claude Code and Codex. No name
   lists the references; a name (or id), a range inside the file and 1 to 12 frames (8 by default) answer **one JPEG**
-  at most 1280 wide: frames just after each cut in the range first, then each the time farthest from those chosen,
+  tiled at most 1280 wide and sent at most 1024 (ADR 0066): frames just after each cut in the range first, then each the time farthest from those chosen,
   tiled left to right and top to bottom (`tile`, no `drawtext`, so no face ships for it); with text giving each
   frame's time and the cuts.
 - **References in a message**: `readReferences` takes `kind: 'reference'` only with a 16-hex id.

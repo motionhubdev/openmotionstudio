@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-16
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-18
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -40,6 +40,9 @@ apps/desktop/
                        lessons back, and a .omp packed and installed
     playbook-md.ts     a playbook's PLAYBOOK.md (ADR 0050, 0053): its chapters and lessons read, merged, packed and shared
     playbook-catalog.ts openmotion.studio's playbook catalog: read, cached, and a playbook downloaded and checked
+    skills.ts          the person's skills (ADR 0065): ~/.oms/skills/, SKILL.md read and written, installed from what
+                       `npx skills add` is given (downloaded here), another agent's skills, a folder or a file, and the
+                       blocks a message carries for the skills its conversation names
     browser.ts         the built-in browser (ADR 0051): a project's view in persist:oms-browser, driven over its debugger,
                        its site and click cards, the snapshot, input, shots and takes
     browser-edits.ts   a page's declared edits and the one script that applies them in an isolated world
@@ -129,7 +132,7 @@ apps/cli/
 | Component | Owns | Never does |
 | --- | --- | --- |
 | `workspace` | One project's tasks, conversation, approvals and capture stages; a preview session serving only that project ([ADR 0014](../adr/0014-project-sessions-outlive-editor-windows.md)) | Read another project's files or stop its tasks |
-| `project` | The folder is the truth: files on disk, git if the person uses it. The Studio's own state for a project is `.oms/` (the film's bundle in `build/`, the agent and the conversation the person sees in `agent.json` (ADR 0040), the built-in agent's native session in `native-session.json` (an earlier release's `session.json` is left as it was), an earlier release's past conversations in `conversations/<ms>.json` (left as they were, no longer read), the checkpoints in `history/` (each file's bytes once in `blobs/<sha256>`, the entries naming them in `entries.json`, ADR 0036), the timeline's scene frames in `thumbs/`, each turn's tokens and time in `usage.jsonl` (ADR 0009), each Blender render job's `job.json` and bounded `log.txt` in `jobs/<id>/`, the twenty newest kept, with its frames there only while it runs (ADR 0042), the last final verification in `verified.json` against the film's content revision, its export smoke test in `verify/` only while it runs (ADR 0043), the GitHub repositories agents read in `repos/github.com/<owner>/<name>/` (ADR 0060)), which a new project's `.gitignore` leaves out | Keep a copy of the project elsewhere |
+| `project` | The folder is the truth: files on disk, git if the person uses it. The Studio's own state for a project is `.oms/` (the film's bundle in `build/`, the agent and the conversation the person sees in `agent.json` (ADR 0040), its pictures whole in `pictures/<sha256>.<ext>` (ADR 0066), the built-in agent's native session in `native-session.json` (an earlier release's `session.json` is left as it was), an earlier release's past conversations in `conversations/<ms>.json` (left as they were, no longer read), the checkpoints in `history/` (each file's bytes once in `blobs/<sha256>`, the entries naming them in `entries.json`, ADR 0036), the timeline's scene frames in `thumbs/`, each turn's tokens and time in `usage.jsonl` (ADR 0009), each Blender render job's `job.json` and bounded `log.txt` in `jobs/<id>/`, the twenty newest kept, with its frames there only while it runs (ADR 0042), the last final verification in `verified.json` against the film's content revision, its export smoke test in `verify/` only while it runs (ADR 0043), the GitHub repositories agents read in `repos/github.com/<owner>/<name>/` (ADR 0060)), which a new project's `.gitignore` leaves out | Keep a copy of the project elsewhere |
 | `film/*` | Turning `film.tsx` into a playable preview, a still at a time, and an MP4 | Know about the agent or the UI |
 | `agent` | The conversation, the tools, what the agent may do | Hold a key longer than a turn, or write the Studio's state, a motion from motionhub, dependencies or git |
 | `providers` | The providers and the app's preferences (theme, language, first-run state) in `settings.json` (userData); each key sealed with `safeStorage` in `keys.json`, opened for a call | Put a key in a reply to the renderer, a log, an error or a project |
@@ -464,7 +467,9 @@ conversation and the tools, tool calls are executed in `main`, their results app
   again at the start of each turn, its first 8 KB (the prompt says when it is cut), never through a symbolic link, and
   labelled as the person's instructions, which the skill's rules on what a film may claim, what must be readable and
   flashing come before (ADR 0026). Only the project's file: never one in the home directory. The agent finds the
-  project's files and motions with its tools.
+  project's files and motions with its tools. A skill the person names with `/` ([ADR 0065](../adr/0065-a-skill-is-used-only-when-the-person-names-it.md))
+  is not in the system prompt: its SKILL.md goes in the person's message, once and again only when the session may no
+  longer hold it, for every agent alike ([skills](skills.md)).
 - **Marks** (built): the person picks an element on the picture, drags out a region, or drags along the timeline's
   Marks lane for a stretch of time, at most five for a message (`MAX_MARKS`). A pick or a region opens a box beside it
   that asks what should change there; a pick can step out to the element around it and back in (`oms:pick`'s `depth`,
@@ -478,7 +483,9 @@ conversation and the tools, tool calls are executed in `main`, their results app
   (`agent/references.ts`), at most eight, added from a panel or the composer's @ picker (`reference-picker.tsx`).
   Only a scene, layer or line holds for the build it was taken from (`ofPicture`). What was last selected in a panel goes with the next message unless put aside. A scene, layer or line
   carries where film.tsx writes it (`filmSpans`, by its literal id), so the agent reads those lines first.
-- **Tools** (built): `list_files`, `read_file`, `write_file`, `edit_file`; `check` (builds the film and draws its start,
+- **Tools** (built): `list_files`, `read_file` (a picture of the project shown fitted, as every picture an agent is
+  sent, and on the Studio's MCP server too, so an agent of the person's looks at one without opening its file whole:
+  ADR 0066), `write_file`, `edit_file`; `check` (builds the film and draws its start,
   the middle of each scene and its end, reporting any error, or each scene with its span, its layers' boxes and its
   lines, and for a film with three.js or a `.glb` where this computer draws its WebGL, measured by `drawPath`);
   `verify_film(loop?)`, the final gate after the last edit (the export's review with frames drawn again out of
