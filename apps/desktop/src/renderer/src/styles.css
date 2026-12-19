@@ -40,6 +40,7 @@
   /* The edge inside a plugin's mark: none in light; in dark, so a black mark keeps its shape. */
   --mark-ring: transparent;
   --blank: rgb(43 89 195 / 0.13);
+  --focus-ring: rgb(43 89 195 / 0.22);
 
   --font-ui: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
@@ -81,6 +82,7 @@
     --lift-shadow: 0 10px 28px rgb(0 0 0 / 0.35);
     --mark-ring: rgb(255 255 255 / 0.18);
     --blank: rgb(143 168 255 / 0.2);
+    --focus-ring: rgb(143 168 255 / 0.28);
     color-scheme: dark;
 }
 
@@ -267,6 +269,49 @@ textarea {
   border: 1px solid var(--line);
   border-radius: var(--r-button);
   padding: 7px 10px;
+}
+
+/* A field is sunk into the page where a button is raised from it: every input, text area and Select answers the
+   pointer with its edge and focus with cobalt (docs/design.md, Controls). A field only read answers no hover, so it
+   does not look typed into. Kept at the lowest weight, so a field drawn inside another keeps its own. */
+:where(input:is([type='search'], [type='text'], [type='password'], [type='url'], [type='number']), textarea, .select-trigger):hover:not(:disabled, [readonly]) {
+  border-color: var(--muted);
+}
+
+:where(input:is([type='search'], [type='text'], [type='password'], [type='url'], [type='number']), textarea, .select-trigger):focus-visible {
+  border-color: var(--cobalt);
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 0;
+}
+
+input[readonly] {
+  color: var(--text2);
+}
+
+/* A chip is a suggestion or a filter: a pill on the line, its surface on hover, ink once chosen. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text2);
+  font-size: 12px;
+}
+
+.chip:hover:not(:disabled, [aria-pressed='true']) {
+  border-color: var(--muted);
+  background: var(--s2);
+  color: var(--text);
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
 }
 
 input[type='checkbox'],
@@ -724,15 +769,22 @@ button.status:hover {
 .skill-address-field {
   display: flex;
   align-items: stretch;
-  height: 44px;
+  height: 40px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--r-button);
-  background: var(--sheet);
+  background: var(--bg);
+}
+
+/* A field of parts is still one field: its edge answers the pointer and its focus as every field's does. */
+.skill-address-field:hover {
+  border-color: var(--muted);
 }
 
 .skill-address-field:focus-within {
-  border-color: var(--text);
+  border-color: var(--cobalt);
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 0;
 }
 
 /* The command is the field's fixed start, a segment of its own: what is typed goes after it, on the sheet. */
@@ -765,7 +817,7 @@ button.status:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
+  height: 30px;
   margin: 4px;
   padding: 0 14px;
 }
@@ -1784,19 +1836,6 @@ button.status:hover {
   gap: 6px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--line);
-}
-.library-tags .chip {
-  padding: 4px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--bg);
-  color: var(--text2);
-  font-size: 12px;
-}
-.library-tags .chip[aria-pressed='true'] {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
 }
 .motion-library > .callout {
   margin: 10px 14px 0;
@@ -8421,7 +8460,7 @@ input.switch:disabled {
   gap: 12px;
   width: 100%;
   min-width: 0;
-  min-height: 34px;
+  min-height: 32px;
   padding: 7px 10px;
   border: 1px solid var(--line);
   border-radius: var(--r-button);
@@ -8442,18 +8481,14 @@ input.switch:disabled {
   color: var(--muted);
 }
 
-.select-trigger:hover:not(:disabled) {
-  background: var(--sheet);
-  border-color: var(--muted);
-}
-
+/* Open, it holds the person's attention: cobalt, as a field in focus. Hover and focus are every field's (above). */
 .select-trigger[aria-expanded='true'] {
-  border-color: var(--text2);
+  border-color: var(--cobalt);
 }
 
-.select-trigger:disabled {
-  opacity: .5;
-  cursor: not-allowed;
+/* The suggestions form is an input, which the buttons' faded disabled look does not reach. */
+input.select-trigger:disabled {
+  opacity: 0.45;
 }
 
 .select-popup {
@@ -9217,19 +9252,27 @@ input.switch:disabled {
   align-items: center;
   gap: 6px;
   width: 200px;
-  height: 34px;
+  height: 32px;
   padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: var(--r-button);
-  background: var(--sheet);
+  background: var(--bg);
   color: var(--muted);
   transition: width 0.18s ease-out, border-color 0.15s;
+}
+.page-search:hover {
+  border-color: var(--muted);
 }
 .page-search:focus-within,
 .page-search.filled {
   width: 280px;
   border-color: var(--text);
   color: var(--text);
+}
+.page-search:focus-within {
+  border-color: var(--cobalt);
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 0;
 }
 .page-search input {
   flex: 1;
@@ -9528,12 +9571,14 @@ input.switch:disabled {
   gap: 12px;
 }
 
+/* The folder shown as a field only read, as Settings shows it. */
 .workspace-path {
   overflow-wrap: anywhere;
-  padding: 12px;
+  padding: 7px 10px;
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: var(--r-control);
+  border-radius: var(--r-button);
+  color: var(--text2);
 }
 
 .setup-actions {
@@ -9989,20 +10034,7 @@ input.switch:disabled {
 }
 
 .home-starters .chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px 5px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text2);
-  font-size: 12px;
-}
-
-.home-starters .chip:hover {
-  border-color: var(--muted);
-  color: var(--text);
+  padding-left: 10px;
 }
 
 .home-start-empty,
@@ -10806,18 +10838,6 @@ input.switch:disabled {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-.voice-kinds .chip {
-  padding: 3px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--sheet);
-  font-size: 12px;
-}
-.voice-kinds .chip[aria-pressed='true'] {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
 }
 .voice-search {
   width: 100%;

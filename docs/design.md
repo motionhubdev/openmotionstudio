@@ -60,6 +60,7 @@ choice, or the one chosen in Settings → General, set as `data-theme` on `<html
 | `--on-accent` | `#FBF8F2` | `#0F0D0B` | the label on Export |
 | `--cobalt` | `#2B59C3` | `#8FA8FF` | where the person's attention is: marks, selection, now, focus |
 | `--on-cobalt` | `#FBF8F2` | `#0F0D0B` | a label on cobalt |
+| `--focus-ring` | cobalt at 22% | cobalt at 28% | the halo round a field in focus |
 | `--good` | `#2E7D4F` | `#6CC08B` | built, done |
 | `--bad` | `#B3243F` | `#FF8099` | does not build, failed |
 
@@ -69,13 +70,30 @@ choice, or the one chosen in Settings → General, set as `data-theme` on `<html
   shipped with the app (Fontsource, imported in `main.tsx`); the system's CJK faces follow for Chinese and Japanese.
 - Sizes: 11 and 12 (labels, tool steps), 13 (body), 14 (project name), 16 (card and dialog titles), 20, 26 (the
   title on Home). Times are always `mm:ss.cc` in mono (`timecode()`).
-- Radius: 6 controls, 8 buttons, 12 panels, 16 dialogs. Spacing steps by 4: 4, 8, 12, 16, 24, 32.
+- Radius: 6 quiet buttons and icon buttons, 8 buttons and fields, 12 panels, 16 dialogs. Spacing steps by 4: 4, 8, 12, 16, 24, 32.
 - Whatever a click acts on shows the hand (buttons, disclosures, checkboxes, switches, sliders and a label that toggles
   its box); a field typed into keeps the text cursor, a disabled control none, and the handles, the region tool and
   the marks lane their own (resize, crosshair, text).
 - Panels sit 8 px apart on the ground, separated by a line, not a shadow; only the dialog and toasts float. The film's
   frame carries the one other shadow, on the ink. A button is paper raised by a hairline, a lit top edge and a small
   shadow, sinking a half pixel when pressed, as the website's are.
+
+## Controls
+
+Every control is one of four, each drawn by one rule in `styles.css`; a component sets only its layout, never another
+face, edge or hover.
+
+- **Button** (`.button`; `primary`, `accent`, `ghost`): one action, paper raised (`--raised`, `--hilite`, `--lift`),
+  32 high, `--s2` on hover.
+- **Quiet button** (`button.quiet`): an action at the weight of words (Import project), no edge, muted, 26 high,
+  `--s2` and ink on hover.
+- **Field** (text inputs, text areas, the shared `Select`, a field of parts such as Install a skill's address, a value
+  only read such as the workspace folder): sunk where a button is raised, `--bg` within a `--line` edge, 32 high (40
+  for a field of parts). Its edge turns `--muted` on hover, and focus or an open list is a cobalt edge with
+  `--focus-ring` round it. A field only read is `--text2` and answers no hover.
+- **Chip** (`.chip`): a suggestion or a filter, a pill on the line 26 high, `--s2` on hover, ink once chosen.
+
+Disabled is the same for all four: faded to 45% with no hand.
 
 ## Icons
 

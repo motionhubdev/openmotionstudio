@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-18 — One look for fields, Selects and chips
+
+- **What:** Every text field, Select and field of parts (Install a skill's address, the page search) shares one look: the page's ground within a hairline, its edge darkening on hover and a cobalt edge with a soft ring in focus. Fields only read, such as the workspace folder, no longer look editable. Chips on Home, in the motion library, in MCP categories and in voice kinds share one pill, filled on hover.
+- **Why:** The same kind of control looked and answered the pointer differently from page to page.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/design.md` (Controls).
+
 ## 2026-12-18 — Simplify My projects
 
 - **What:** Projects use a grid, grouped by playbook by default. Grouping sits after sorting. A shortcut beside each card's menu opens a separate editor window. Cards no longer repeat the source playbook.
