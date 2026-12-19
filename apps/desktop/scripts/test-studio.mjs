@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
-import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import electron from 'electron';
 
@@ -26,7 +25,7 @@ const temp = await mkdtemp(join(tmpdir(), 'oms-studio-test-'));
 await mkdir(join(temp, 'user-data'));
 await writeFile(join(temp, 'user-data/settings.json'), JSON.stringify({ providers: [], active: null, workspace: join(temp, 'projects'), preferences: { language: 'zh-CN', theme: 'light' } }));
 await writeFile(join(temp, 'runner.cjs'), `
-const { app, BrowserWindow, webContents } = require('electron');
+const { app, BrowserWindow, webContents, session } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -58,6 +57,18 @@ async function shot(wc,name) {
   await fs.writeFile(path.join(temp,name+'.png'),(await wc.capturePage({},{stayHidden:true})).toPNG());
 }
 function pass(label) { console.log('PASS '+label); }
+// Intercept only the official listing in this isolated app. An inherited staging address must not win.
+app.whenReady().then(() => {
+  const network = session.fromPartition('oms-network', { cache: false });
+  const request = network.fetch.bind(network);
+  let reads = 0;
+  network.fetch = async (url, init) => {
+    if (String(url) !== 'https://openmotion.studio/playbooks/index.json') return request(url, init);
+    if (++reads === 1) return new Response(null, { status: 503 });
+    return Response.json({ playbooks: [{ id: 'recovered', name: 'Recovered playbook', version: 1,
+      url: '/playbooks/recovered.omp', sha256: 'a'.repeat(64), bytes: 100 }] });
+  };
+});
 require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
 (async()=>{
   await app.whenReady();
@@ -261,15 +272,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
 })().catch(error=>{console.error(error);console.error('Artifacts: '+temp);app.exit(1);});
 `);
 // My playbooks live in the person's home folder: the run keeps its own, so it never reads or writes theirs.
-let reads = 0;
-const catalog = createServer((_req, res) => {
-  if (++reads === 1) return res.writeHead(503).end();
-  res.end(JSON.stringify({ playbooks: [{ id: 'recovered', name: 'Recovered playbook', version: 1,
-    url: '/playbooks/recovered.omp', sha256: 'a'.repeat(64), bytes: 100 }] }));
-});
-await new Promise((ready) => catalog.listen(0, '127.0.0.1', ready));
-catalog.unref();
-const env = { ...process.env, OMS_PLAYBOOKS_DIR: join(temp, 'playbooks'), OMS_PLAYBOOKS_INDEX: `http://127.0.0.1:${catalog.address().port}/playbooks/index.json` };
+const env = { ...process.env, OMS_PLAYBOOKS_DIR: join(temp, 'playbooks'), OMS_PLAYBOOKS_INDEX: 'http://localhost:8787/playbooks/index.json' };
 delete env.ELECTRON_RUN_AS_NODE;
 async function run(args = []) {
   return new Promise(resolve => {

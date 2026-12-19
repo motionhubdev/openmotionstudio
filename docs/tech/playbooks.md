@@ -1,6 +1,6 @@
 # Playbooks: the technical plan
 
-> **Status:** Plan · **Updated:** 2026-12-12
+> **Status:** Plan · **Updated:** 2026-12-18
 
 How the [playbooks plan](../prd/playbooks.md) is built on today's playbook files ([playbook files](playbook-files.md), slice 1's rename of templates): what changes on
 disk, in the main process, for the agent, in the windows, in `oms` and on openmotion.studio, in what order, and what
@@ -146,7 +146,7 @@ a path: the playbook lives outside the project, where no agent's own file tools 
   `## House rules` unless `rules`. It refuses a playbook whose `files/` name media they lack (`missingMedia`, outside
   `leave`); the page first offers to fill them from the example film, into the pack only. Built without the
   `buildFilmOnce` check: a playbook whose code is broken shares as it plays here ([ADR 0055](../adr/0055-a-playbooks-example-is-a-whole-film-made-from-it.md)).
-- The catalog moves to `https://openmotion.studio/playbooks/index.json` (`OMS_PLAYBOOKS_INDEX`), `{ playbooks: [...] }`
+- The catalog moves to `https://openmotion.studio/playbooks/index.json`, `{ playbooks: [...] }`
   with the entry fields of today and `needs` in the new form; read and checked as today.
 
 ## The agent

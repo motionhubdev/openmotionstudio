@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-18 — Keep Playbooks on the public site
+
+- **What:** Studio always reads the public playbook listing from openmotion.studio. Desktop tests simulate responses inside their own isolated session.
+- **Why:** A leftover test address in a terminal could make every retry contact a stopped local server while the error named the public site.
+- **Breaking:** The desktop no longer accepts the OMS_PLAYBOOKS_INDEX environment override.
+- **Upgrade:** Restart Studio. Tests can inject a fetch implementation instead of changing the launch environment.
+- **Refs:** `apps/desktop/src/main/playbook-catalog.ts`, `apps/desktop/scripts/test-studio.mjs`.
+
 ## 2026-12-18 — Retry a catalogue without leaving the page
 
 - **What:** Playbooks, model services and motions retry temporary connection failures, refresh when back online and offer **Retry** immediately after a failure. The last successful lists stay visible. The public playbook list also survives a restart. Local diagnostics record the result and preferred proxy type without addresses or credentials.

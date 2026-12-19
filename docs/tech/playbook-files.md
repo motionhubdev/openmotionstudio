@@ -259,12 +259,12 @@ fields only, and drops the `.omp` with a name that does not read. `settlePlayboo
 
 ## The catalog (`main/playbook-catalog.ts`)
 
-`https://openmotion.studio/playbooks/index.json` (`OMS_PLAYBOOKS_INDEX` for a test): `{ playbooks: [{ id, version,
+`https://openmotion.studio/playbooks/index.json`: `{ playbooks: [{ id, version,
 name, name_zh, summary, summary_zh, url, bytes, sha256, poster, minStudio, needs }] }`. It is read the same way
 as the [model catalogue](model-services.md): a 15 s timeout per attempt, no redirects, refreshed after an hour,
 nothing about the person sent. The last valid public listing is kept in `playbook-catalog.json` in the app's user data,
 checked again on startup and refreshed on use. It lets people browse offline, not install without the download.
-Test and staging indexes never read or replace that copy. An entry is dropped if a path is not under `/playbooks/`,
+The desktop ignores inherited test addresses. UI tests intercept the public request in an isolated profile. An entry is dropped if a path is not under `/playbooks/`,
 it is over 24 MiB, or it has no SHA-256. A download is
 read only up to its listed size and installed only if its size and digest match.
 

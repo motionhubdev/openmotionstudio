@@ -13,8 +13,8 @@ import { createHash } from 'node:crypto';
 import type { PlaybookEntry, PlaybookNeed } from '../shared/api';
 import { OMP_MOST, installPlaybook, playbookLibrary, playbookNeeds, tooNew } from './playbooks';
 
-/** The catalog's address; OMS_PLAYBOOKS_INDEX points a test or a staging Studio elsewhere. */
-export const PLAYBOOKS_INDEX = process.env.OMS_PLAYBOOKS_INDEX || 'https://openmotion.studio/playbooks/index.json';
+/** The listing and the packages it authorizes must come from the same public site. */
+export const PLAYBOOKS_INDEX = 'https://openmotion.studio/playbooks/index.json';
 
 /** A playbook the catalog lists, its addresses made absolute on the site. */
 export interface CatalogEntry {
@@ -81,7 +81,6 @@ let catalog = WebCatalog.json(PLAYBOOKS_INDEX, parseIndex);
 
 /** Restore only public listing metadata, never a downloaded package or a development server's index. */
 export async function restorePlaybookCatalog(dir: string): Promise<void> {
-  if (process.env.OMS_PLAYBOOKS_INDEX) return;
   const file = join(dir, 'playbook-catalog.json');
   catalog = WebCatalog.json(PLAYBOOKS_INDEX, parseIndex, async (entries) => {
     const origin = new URL(PLAYBOOKS_INDEX).origin;
