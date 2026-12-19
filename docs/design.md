@@ -60,7 +60,8 @@ choice, or the one chosen in Settings → General, set as `data-theme` on `<html
 | `--on-accent` | `#FBF8F2` | `#0F0D0B` | the label on Export |
 | `--cobalt` | `#2B59C3` | `#8FA8FF` | where the person's attention is: marks, selection, now, focus |
 | `--on-cobalt` | `#FBF8F2` | `#0F0D0B` | a label on cobalt |
-| `--focus-ring` | cobalt at 22% | cobalt at 28% | the halo round a field in focus |
+| `--focus-ring` | cobalt at 50% | cobalt at 55% | the ring round a control reached by the keys |
+| `--focus-halo` | cobalt at 16% | cobalt at 20% | the halo round a field in focus |
 | `--good` | `#2E7D4F` | `#6CC08B` | built, done |
 | `--bad` | `#B3243F` | `#FF8099` | does not build, failed |
 
@@ -89,11 +90,14 @@ face, edge or hover.
   `--s2` and ink on hover.
 - **Field** (text inputs, text areas, the shared `Select`, a field of parts such as Install a skill's address, a value
   only read such as the workspace folder): sunk where a button is raised, `--bg` within a `--line` edge, 32 high (40
-  for a field of parts). Its edge turns `--muted` on hover, and focus or an open list is a cobalt edge with
-  `--focus-ring` round it. A field only read is `--text2` and answers no hover.
+  for a field of parts). Its edge turns `--muted` on hover, and focus or an open list is a cobalt edge with a 2 px
+  `--focus-halo` round it; a field of parts (the composer, an address, a search) takes it on its whole frame. A field only read is `--text2` and answers no hover.
 - **Chip** (`.chip`): a suggestion or a filter, a pill on the line 26 high, `--s2` on hover, ink once chosen.
 
-Disabled is the same for all four: faded to 45% with no hand.
+Disabled is the same for all four: faded to 45% with no hand. Focus is one of two, both cobalt and quiet: a field's
+edge and halo, or, for everything else the keys reach, a 2 px `--focus-ring` 1 px outside it (inside a menu or a
+list, inside the row). Only over the film's ink is the ring white. A row in a list may also take `--s2`; nothing else
+draws its own focus.
 
 ## Icons
 

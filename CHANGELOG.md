@@ -3,9 +3,9 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
-## 2026-12-18 — One look for fields, Selects and chips
+## 2026-12-18 — One look for fields, Selects, chips and focus
 
-- **What:** Every text field, Select and field of parts (Install a skill's address, the page search) shares one look: the page's ground within a hairline, its edge darkening on hover and a cobalt edge with a soft ring in focus. Fields only read, such as the workspace folder, no longer look editable. Chips on Home, in the motion library, in MCP categories and in voice kinds share one pill, filled on hover.
+- **What:** Every text field, Select and field of parts (Install a skill's address, the page search, the composer, the browser's address) shares one look: the page's ground within a hairline, its edge darkening on hover and a cobalt edge with a faint halo in focus. Everything else the keys reach shows one quieter ring, half-strength cobalt hugging the control, in place of the full cobalt ring set apart from it. Fields only read, such as the workspace folder, no longer look editable. Chips on Home, in the motion library, in MCP categories and in voice kinds share one pill, filled on hover.
 - **Why:** The same kind of control looked and answered the pointer differently from page to page.
 - **Breaking:** None.
 - **Upgrade:** Nothing.

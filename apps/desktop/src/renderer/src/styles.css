@@ -40,7 +40,9 @@
   /* The edge inside a plugin's mark: none in light; in dark, so a black mark keeps its shape. */
   --mark-ring: transparent;
   --blank: rgb(43 89 195 / 0.13);
-  --focus-ring: rgb(43 89 195 / 0.22);
+  /* Focus: a ring round a control reached by the keys, and the halo round a field's cobalt edge. */
+  --focus-ring: rgb(43 89 195 / 0.5);
+  --focus-halo: rgb(43 89 195 / 0.16);
 
   --font-ui: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
@@ -82,7 +84,8 @@
     --lift-shadow: 0 10px 28px rgb(0 0 0 / 0.35);
     --mark-ring: rgb(255 255 255 / 0.18);
     --blank: rgb(143 168 255 / 0.2);
-    --focus-ring: rgb(143 168 255 / 0.28);
+    --focus-ring: rgb(143 168 255 / 0.55);
+    --focus-halo: rgb(143 168 255 / 0.2);
     color-scheme: dark;
 }
 
@@ -153,9 +156,11 @@ label:has(input:is([type='checkbox'], [type='radio']):disabled) {
   cursor: default;
 }
 
+/* Focus is cobalt and quiet: a half-strength ring hugging what the keys reached; a field instead takes a cobalt
+   edge and a faint halo, below (docs/design.md, Controls). */
 :focus-visible {
-  outline: 2px solid var(--cobalt);
-  outline-offset: 2px;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
 .button {
@@ -278,9 +283,13 @@ textarea {
   border-color: var(--muted);
 }
 
-:where(input:is([type='search'], [type='text'], [type='password'], [type='url'], [type='number']), textarea, .select-trigger):focus-visible {
+:where(input:is([type='search'], [type='text'], [type='password'], [type='url'], [type='number']), textarea, .select-trigger):focus-visible,
+.skill-address-field:focus-within,
+.page-search:focus-within,
+.home-prompt:focus-within,
+.browser-address:focus-within {
   border-color: var(--cobalt);
-  outline: 3px solid var(--focus-ring);
+  outline: 2px solid var(--focus-halo);
   outline-offset: 0;
 }
 
@@ -779,12 +788,6 @@ button.status:hover {
 /* A field of parts is still one field: its edge answers the pointer and its focus as every field's does. */
 .skill-address-field:hover {
   border-color: var(--muted);
-}
-
-.skill-address-field:focus-within {
-  border-color: var(--cobalt);
-  outline: 3px solid var(--focus-ring);
-  outline-offset: 0;
 }
 
 /* The command is the field's fixed start, a segment of its own: what is typed goes after it, on the sheet. */
@@ -5502,7 +5505,6 @@ kbd {
   user-select: text;
 }
 .code-text:focus-visible {
-  outline: 1px solid var(--muted);
   outline-offset: -2px;
 }
 .code-text code {
@@ -5816,9 +5818,10 @@ kbd {
 }
 
 .mark-tray input:focus {
-  border-color: var(--text);
+  border-color: var(--cobalt);
+  outline: 2px solid var(--focus-halo);
+  outline-offset: 0;
   background: var(--sheet);
-  outline: none;
 }
 
 /* An empty note asks for one: the field drawn until something is written. */
@@ -6210,9 +6213,10 @@ kbd {
   border-color: var(--line);
 }
 .playbook-draft-name:focus {
-  border-color: var(--text);
+  border-color: var(--cobalt);
+  outline: 2px solid var(--focus-halo);
+  outline-offset: 0;
   background: var(--sheet);
-  outline: none;
 }
 .playbook-draft-card .error {
   font-size: 12px;
@@ -6775,8 +6779,6 @@ kbd {
 }
 
 .effort-track:focus-visible {
-  outline: 2px solid var(--cobalt);
-  outline-offset: 2px;
   border-radius: var(--r-control);
 }
 
@@ -9266,13 +9268,10 @@ input.select-trigger:disabled {
 .page-search:focus-within,
 .page-search.filled {
   width: 280px;
-  border-color: var(--text);
   color: var(--text);
 }
-.page-search:focus-within {
-  border-color: var(--cobalt);
-  outline: 3px solid var(--focus-ring);
-  outline-offset: 0;
+.page-search.filled:not(:focus-within) {
+  border-color: var(--text);
 }
 .page-search input {
   flex: 1;
@@ -9850,9 +9849,6 @@ input.select-trigger:disabled {
   transition: border-color 0.15s;
 }
 
-.home-prompt:focus-within {
-  border-color: var(--text);
-}
 
 /* The field and, under it, a copy of its words with only a start's open blanks shown: each a tinted space to fill. */
 .home-prompt-field {
@@ -10912,9 +10908,6 @@ input.select-trigger:disabled {
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: var(--r-button);
-}
-.browser-address:focus-within {
-  border-color: var(--text2);
 }
 .browser-address input[type='text'] {
   flex: 1;
