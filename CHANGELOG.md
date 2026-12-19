@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-18 — Widen the Home composer
+
+- **What:** The Home composer now grows to 840px and still fits narrower windows.
+- **Why:** Give longer briefs more room before they wrap.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/design.md`.
+
 ## 2026-12-18 — Simplify the Playbooks toolbar
 
 - **What:** Import now has a text label to the right of search. My playbooks and Discover open without introductory text.

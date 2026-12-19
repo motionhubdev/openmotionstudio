@@ -219,7 +219,7 @@ shortcuts) and the content.
   with its models, and a coding agent's effort), and the arrow that starts it; with no assistant connected, a setup strip inside the
   prompt says to choose a creative assistant first and that the words will wait, with **Use {agent}** when a coding
   agent was found that needs signing in or updating, **Add an API key** (the first choice when none was found) and,
-  when none was found, **Use a coding agent**. The prompt is at most 760px wide and its field grows with the words,
+  when none was found, **Use a coding agent**. The prompt is at most 840px wide and its field grows with the words,
   never by a handle; the header carries no version (it is on Settings' General page). Under the prompt, three
   starts on the left, each a kind of film by its mark (a knowledge explainer, a product launch, a financial analysis),
   each filling the field with a sentence whose `[blanks]` hold examples (a financial analysis of SpaceX for 2025), so

@@ -9804,10 +9804,10 @@ input.switch:disabled {
   text-wrap: balance;
 }
 
-/* The composer is a line of writing, not the page's width: at most 760 px, the title, the starts and the
+/* The composer is a line of writing, not the page's width: at most 840 px, the title, the starts and the
    assistant's setup centred over it. */
 .home-composer {
-  width: min(100%, 760px);
+  width: min(100%, 840px);
   margin-inline: auto;
 }
 
