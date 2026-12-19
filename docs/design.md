@@ -244,7 +244,7 @@ shortcuts) and the content.
   under it when the window is narrow): a search (`/` goes to it, Escape clears it; it widens while used), a sort (recently opened,
   recently modified, name), then Group by playbook, on by default once any project came from a playbook. Grouped, each playbook is a heading over its own grid (films from none last); the heading
   opens the playbook's page. The grid loses a column at a time as the window narrows. A card is the project's cover (a still of its film from `.oms/cover.jpg`, drawn whole
-  on the stage's dark, so a portrait or square film is not cropped; else its initials), its name, when it was last opened and, for one made from a playbook, From that playbook. A task over it is a badge: a ring filling with its progress (turning
+  on the stage's dark, so a portrait or square film is not cropped; else its initials), its name and when it was last opened. A task over it is a badge: a ring filling with its progress (turning
   while it has none) and Working, or a pulsing cobalt dot and Needs you, and its caption says what the task is doing in
   place of when it was opened; a project open in an editor with nothing at work has a still green dot and Editing. A
   running task with progress also draws a line along the cover's foot. The icon before ⋯ opens it in an editor

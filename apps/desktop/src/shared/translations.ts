@@ -533,7 +533,6 @@ export const zh: Record<string, string> = {
   "For you to confirm": "需要你确认",
   "Confirmed": "已确认",
   "My playbooks": "我的制作手册",
-  "From {0}": "来自 {0}",
   "Version {0} is out": "第 {0} 版已发布",
   "How playbooks work": "制作手册如何运作",
   "Discover": "发现",

@@ -260,10 +260,8 @@ function Onboarding({ workspace, agents, available, disabled, work, onSettings, 
 }
 
 /** A project's card: its cover, name and when it was last opened, and the actions that never touch its files. */
-function ProjectCard({ project, from, task, menuOpen, disabled, work, onOpen, onMenu }: {
+function ProjectCard({ project, task, menuOpen, disabled, work, onOpen, onMenu }: {
   project: LibraryProject;
-  /** The name of the playbook it was made from. */
-  from?: string;
   task: ProjectTask | undefined;
   menuOpen: boolean;
   disabled: boolean;
@@ -311,7 +309,6 @@ function ProjectCard({ project, from, task, menuOpen, disabled, work, onOpen, on
           <small className={task && task.status !== 'idle' ? 'project-activity' : undefined}>
             {project.missing ? t('Project folder not found') : task && task.status !== 'idle' ? <SystemMessage text={task.activity} /> : opened}
           </small>
-          {from && <small className="project-from">{t('From {0}', { 0: from })}</small>}
         </div>
       </button>
       <div className="project-more">
@@ -908,7 +905,6 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     <ProjectCard
       key={project.path}
       project={project}
-      from={originName(project)}
       task={taskOf(project.path)}
       menuOpen={menu === project.path}
       disabled={disabled}

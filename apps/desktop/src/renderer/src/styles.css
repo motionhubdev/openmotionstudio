@@ -8685,10 +8685,6 @@ input.switch:disabled {
   gap: 18px;
 }
 
-.project-from {
-  color: var(--muted);
-}
-
 /* A playbook on its own page: its example and what it is side by side, then what it holds, in tabs. */
 .playbook-page {
   display: flex;

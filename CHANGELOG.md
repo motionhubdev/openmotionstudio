@@ -5,7 +5,7 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 
 ## 2026-12-18 — Simplify My projects
 
-- **What:** Projects use a grid, grouped by playbook by default. Grouping sits after sorting. A shortcut beside each card's menu opens a separate editor window.
+- **What:** Projects use a grid, grouped by playbook by default. Grouping sits after sorting. A shortcut beside each card's menu opens a separate editor window. Cards no longer repeat the source playbook.
 - **Why:** Keep related films together and make opening another window a single click.
 - **Breaking:** None.
 - **Upgrade:** Nothing.
