@@ -1,5 +1,6 @@
 // One tray-backed main window, with project-owned editor views that can move into dedicated windows.
 
+import { studioFetch, useNetwork } from './network';
 import './logging-startup';
 import { StudioUpdates, downloads } from './updates';
 import { createUpdateDownloader } from './installer-update';
@@ -666,6 +667,7 @@ if (!primary) {
     if (!quitting && !installingUpdate) void shutdown(() => app.quit());
   });
   void app.whenReady().then(async () => {
+    useNetwork(session.fromPartition('oms-network', { cache: false }));
     // The plugins, before anything asks for one: the Studio's own made current, the installed ones checked and run with.
     const installs = new PluginInstalls(pluginDir, join(app.getPath('userData'), 'plugins'), log);
     installs.start();
@@ -676,14 +678,14 @@ if (!primary) {
     useStatistics({
       enabled: async () => app.isPackaged && (await providers().preferences()).shareUsageStatistics !== false,
       id: () => providers().statisticsId(),
-      send: (url, init) => session.defaultSession.fetch(url, init),
+      send: studioFetch,
       version: app.getVersion(),
       platform: process.platform,
       arch: process.arch,
       locale: () => app.getLocale(),
     });
     count({ event: 'app_started' });
-    const updates = new StudioUpdates(app.getVersion(), (url, options) => session.defaultSession.fetch(url, options), state => {
+    const updates = new StudioUpdates(app.getVersion(), studioFetch, state => {
       for (const id of surfaces.keys()) webContents.fromId(id)?.send(EVENTS.update, state);
     }, await createUpdateDownloader());
     async function installUpdate(): Promise<string | null> {

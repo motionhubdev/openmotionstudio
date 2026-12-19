@@ -148,8 +148,10 @@ export default function Main() { return null; }
 
 describe("the agent's skill", () => {
   it('asks for the motion spec the Studio checks a project motion against', async () => {
-    const { SPEC } = await import('@motionhub/cli');
-    expect(filmSkill()).toContain(`spec: ${SPEC}`);
+    const { SPECS } = await import('@motionhub/cli');
+    const projectSpec = 'motion/0.5';
+    expect(SPECS).toContain(projectSpec);
+    expect(filmSkill()).toContain(`spec: ${projectSpec}`);
   });
 
   it("is followed by the project's AGENTS.md, labelled as the person's and below the skill's rules on claims and readability", async () => {

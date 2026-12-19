@@ -92,8 +92,8 @@ spans add up to the length asked; the Studio does not parse it.
 
 ### The project motion
 
-A one-file motion: front matter with `spec` (the one `@motionhub/cli`'s checker knows, `motion/0.5` with 0.8.1; a test
-holds the skill to its `SPEC`), `name` and `tokens` (colours quoted, faces, durations as `0.6s`, easings as
+A one-file motion: front matter with `spec` (`motion/0.5`, pinned for project motions and checked against the
+versions `@motionhub/cli` accepts), `name` and `tokens` (colours quoted, faces, durations as `0.6s`, easings as
 `[x1, y1, x2, y2]`), then Essence, Colour, Type, Motion and Avoid. It describes the look, never this film. Driven on
 Claude Code, `checkMotion(dir, {hub: false})` found the agent's motion valid.
 

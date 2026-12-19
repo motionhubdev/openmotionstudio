@@ -10,6 +10,7 @@
 // never sees these blocks (model.ts), and a Chat Completions server never sees another's.
 
 import type Anthropic from '@anthropic-ai/sdk';
+import { studioFetch } from '../network';
 import type { Provider } from '../providers';
 import type { Call, Message, MessageParam } from './model';
 import { chatTokens } from '../usage';
@@ -196,7 +197,7 @@ export function chatCaller(provider: Provider, system: string, tools: Tool[]): C
     function: { name: t.name, description: t.description, parameters: t.input_schema },
   }));
   return async (messages, onText, signal) => {
-    const response = await fetch(`${provider.baseUrl}/chat/completions`, {
+    const response = await studioFetch(`${provider.baseUrl}/chat/completions`, {
       method: 'POST',
       signal,
       headers: {

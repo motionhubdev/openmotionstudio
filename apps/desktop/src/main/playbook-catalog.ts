@@ -4,6 +4,7 @@
 // anywhere but the site's /playbooks/, too large or without a digest is dropped. A download is checked against its
 // entry's size and digest before installPlaybook unpacks it.
 
+import { studioFetch } from './network';
 import { createHash } from 'node:crypto';
 import type { PlaybookEntry, PlaybookNeed } from '../shared/api';
 import { OMP_MOST, installPlaybook, playbookLibrary, playbookNeeds, tooNew } from './playbooks';
@@ -92,13 +93,13 @@ function askCatalog(get: typeof fetch): Promise<void> {
 }
 
 /** What the catalog lists as far as it is known now, without waiting: for the versions My playbooks could update to. */
-export function knownCatalog(get: typeof fetch = fetch): CatalogEntry[] {
+export function knownCatalog(get: typeof fetch = studioFetch): CatalogEntry[] {
   void askCatalog(get);
   return known?.entries ?? [];
 }
 
 /** The catalog's playbooks: a reading with none known waits for an asking at most WAIT_MS, and says why there are none. */
-export async function playbookCatalog(get: typeof fetch = fetch): Promise<{ entries: CatalogEntry[]; error?: string }> {
+export async function playbookCatalog(get: typeof fetch = studioFetch): Promise<{ entries: CatalogEntry[]; error?: string }> {
   const asked = askCatalog(get);
   if (!known) await Promise.race([asked, new Promise((done) => setTimeout(done, WAIT_MS).unref?.())]);
   if (known) return { entries: known.entries };
@@ -154,7 +155,7 @@ async function downloaded(entry: CatalogEntry, get: typeof fetch): Promise<Buffe
  * Downloads catalog playbook `id` and installs it into My playbooks, or updates the copy there, keeping the chapters the person changed and its lessons.
  * A playbook asking for a newer Studio than `studio` is refused.
  */
-export async function downloadPlaybook(id: unknown, studio: string, library = playbookLibrary(), get: typeof fetch = fetch) {
+export async function downloadPlaybook(id: unknown, studio: string, library = playbookLibrary(), get: typeof fetch = studioFetch) {
   const { entries, error } = await playbookCatalog(get);
   const entry = entries.find((e) => e.id === id);
   if (!entry) throw new Error(error ?? 'openmotion.studio no longer lists this playbook.');

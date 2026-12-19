@@ -11,6 +11,7 @@ declare module '@motionhub/cli/hub' {
   /** One row of motionhub.dev's index (/api/motions.json), its paths relative to the site. */
   export interface HubMotion {
     slug: string;
+    private?: boolean;
     scope?: string;
     version: string;
     name: Localized;
@@ -30,9 +31,9 @@ declare module '@motionhub/cli/hub' {
     motions: Record<string, { version: string; sha256: string }>;
   }
 
-  export function index(base?: string): Promise<HubMotion[]>;
+  export function index(base?: string, options?: { fetch: typeof fetch }): Promise<HubMotion[]>;
   export function search(rows: HubMotion[], words: string[]): HubMotion[];
-  export function getMotion(id: string, out: string, base?: string, rows?: HubMotion[]): Promise<HubMotion>;
+  export function getMotion(id: string, out: string, base?: string, rows?: HubMotion[], options?: { fetch: typeof fetch }): Promise<HubMotion>;
   export function motionPath(id: string, root?: string): string;
   /** The regular files of a ustar archive, by path; a link or other special entry is refused. */
   export function untar(tar: Buffer): Map<string, Buffer>;
@@ -40,7 +41,7 @@ declare module '@motionhub/cli/hub' {
   export function writeLock(lock: Lock, root?: string): void;
 }
 
-// The checker (tools/check.mjs): the newest motion spec it checks, which the agent's skill asks for.
+// The checker (tools/check.mjs): motion versions it can read.
 declare module '@motionhub/cli' {
-  export const SPEC: string;
+  export const SPECS: readonly string[];
 }

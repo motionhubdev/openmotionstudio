@@ -2,10 +2,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { askCatalogue, forgetCatalogue } from '../../models/catalogue';
 import { caller, clearing } from '../model';
 import { reasoningMark } from '../openai';
+import { studioFetch } from '../../network';
 
 vi.mock('electron', () => ({}));
+vi.mock('../../network', () => ({ studioFetch: vi.fn() }));
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => vi.resetAllMocks());
 
 // The catalogue as openmotion.studio answers it, for the models' context windows (ADR 0044).
 beforeAll(() =>
@@ -16,7 +18,7 @@ afterAll(() => forgetCatalogue());
 /** Calls a Messages server at `baseUrl` once, and returns the request the SDK sent. */
 async function sent(baseUrl: string, model = 'claude-opus-5-5'): Promise<{ url: string; beta: string | null; body: Record<string, unknown> }> {
   let seen: { url: string; beta: string | null; body: Record<string, unknown> } | undefined;
-  vi.stubGlobal('fetch', async (url: string | URL, init: RequestInit) => {
+  vi.mocked(studioFetch).mockImplementation(async (url, init = {}) => {
     seen = { url: String(url), beta: new Headers(init.headers).get('anthropic-beta'), body: JSON.parse(String(init.body)) };
     const events = [
       ['message_start', { type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model, content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 0 } } }],
@@ -58,6 +60,20 @@ describe('clearing', () => {
     expect(trigger('claude-haiku-4-5')).toBe(100_000);
     expect(trigger('a-model-nobody-lists')).toBe(100_000);
   });
+});
+
+it('streams Chat Completions through the Studio with the provider key and cancellation signal', async () => {
+  const baseUrl = 'https://provider.example/v1';
+  const call = caller({ id: 'p', name: 'P', protocol: 'openai', baseUrl, model: 'chat', key: 'test-key' }, 'System.', []);
+  const signal = new AbortController().signal;
+  const text = vi.fn();
+  vi.mocked(studioFetch).mockResolvedValueOnce(new Response('data: {"choices":[{"delta":{"content":"Hello"}}]}\n\ndata: [DONE]\n\n'));
+  await call([{ role: 'user', content: 'Hi' }], text, signal);
+  const [url, init] = vi.mocked(studioFetch).mock.calls[0]!;
+  expect(url).toBe(`${baseUrl}/chat/completions`);
+  expect(init?.signal).toBe(signal);
+  expect(new Headers(init?.headers).get('authorization')).toBe('Bearer test-key');
+  expect(text).toHaveBeenCalledWith('Hello');
 });
 
 describe('a Messages call', () => {

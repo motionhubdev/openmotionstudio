@@ -5,6 +5,7 @@
 // automatic prompt caching of the conversation and the clearing of old tool results.
 
 import Anthropic from '@anthropic-ai/sdk';
+import { studioFetch } from '../network';
 import type { Provider } from '../providers';
 import { contextWindow } from '../models/catalogue';
 import { ProviderError, chatCaller, isChatReasoning } from './openai';
@@ -63,7 +64,7 @@ export function forMessages(messages: MessageParam[]): MessageParam[] {
 
 function messagesCaller(provider: Provider, system: string, tools: Anthropic.Beta.BetaTool[]): Call {
   // Only the provider's own key: nothing the SDK would read from the environment or a profile.
-  const client = new Anthropic({ apiKey: provider.key, authToken: null, baseURL: provider.baseUrl, maxRetries: 2 });
+  const client = new Anthropic({ apiKey: provider.key, authToken: null, baseURL: provider.baseUrl, maxRetries: 2, fetch: studioFetch });
   const anthropic = new URL(provider.baseUrl).hostname === 'api.anthropic.com';
   return async (messages, onText, signal) => {
     const stream = client.beta.messages.stream(

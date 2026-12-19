@@ -2,6 +2,7 @@
 // each maker's mark, shipped with the app; each way in's address, protocol and models, asked of openmotion.studio,
 // which reads them from models.dev.
 
+import { studioFetch } from '../network';
 import type { CatalogueModel, Maker, Offering, PluginMark, Protocol } from '../../shared/api';
 import overlay from './overlay.json';
 import anthropic from './marks/anthropic.svg?raw';
@@ -129,7 +130,7 @@ async function ask(get: typeof fetch): Promise<void> {
 }
 
 /** Starts asking the site, unless an answer is fresh, an asking is under way or one just failed. */
-export function askCatalogue(get: typeof fetch = fetch): Promise<void> {
+export function askCatalogue(get: typeof fetch = studioFetch): Promise<void> {
   const now = Date.now();
   if (!asking && (!known || now - known.at > FRESH_MS) && !(failed && now - failed.at < FAILED_MS)) {
     asking = ask(get).finally(() => (asking = undefined));
@@ -141,7 +142,7 @@ export function askCatalogue(get: typeof fetch = fetch): Promise<void> {
  * The makers in the catalogue's order, with their ways in's models where the site has answered: a reading with none
  * known waits for an asking at most WAIT_MS, and says why there are none.
  */
-export async function catalogue(get: typeof fetch = fetch): Promise<{ makers: Maker[]; error?: string }> {
+export async function catalogue(get: typeof fetch = studioFetch): Promise<{ makers: Maker[]; error?: string }> {
   const asking = askCatalogue(get);
   if (!known) await Promise.race([asking, new Promise((done) => setTimeout(done, WAIT_MS).unref?.())]);
   if (known) return { makers: makers() };
