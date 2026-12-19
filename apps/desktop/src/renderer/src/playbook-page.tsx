@@ -6,12 +6,12 @@
 // starts where the last one left the playbook.
 
 import { ArrowLeft, ArrowRight, Image as ImageIcon, Pause, Pencil, Play, Volume2, VolumeX, X } from 'lucide-react';
-import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { CoverSource, PlaybookMdChapter, PlaybookMdLesson, LibraryProject, PlaybookEntry, PlaybookExample, PlaybookNeed, PlaybookSource, PlaybookTexts, ShareInfo } from '../../shared/api';
 import { Dialog } from './dialog';
 import { Markdown } from './markdown';
 import { SystemMessage, usePreferences } from './preferences';
-import { timecode, usePlayer } from './preview';
+import { onSilence, silence, timecode, usePlayer } from './preview';
 import { reason } from './reason';
 
 /** Whether the person asked the system for less motion: the example then waits to be played. */
@@ -46,9 +46,11 @@ function ExampleStage({ example, problem, cover, onTime }: { example: PlaybookEx
   const player = usePlayer(build);
   const { film, playing, muted } = player;
   useEffect(() => player.setLoop(true), []);
-  // A film that has drawn its first frame starts by itself, unless the person asked for less motion.
+  // Home stays mounted behind an editor. A late first frame or rebuild must not restart its example.
+  const autoplay = useRef(true);
+  useEffect(() => onSilence(() => { autoplay.current = false; }), []);
   useEffect(() => {
-    if (film && !reducedMotion()) player.tell({ type: 'oms:play' });
+    if (film && autoplay.current && !reducedMotion()) player.tell({ type: 'oms:play' });
   }, [film]);
   useEffect(() => onTime(player.t), [player.t]);
   const failed = problem || (example && !example.build.ok ? example.build.errors[0] ?? t('The example did not build.') : '') || player.error || '';
@@ -562,7 +564,7 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
             </p>
           )}
           <div className="playbook-page-actions">
-            <button className="button primary" disabled={disabled || playbook.tooNew} onClick={onUse}>
+            <button className="button primary" disabled={disabled || playbook.tooNew} onClick={() => { silence(); onUse(); }}>
               {t(mine ? 'New film' : 'Use this playbook')}
               <ArrowRight size={16} />
             </button>
@@ -640,7 +642,7 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
                           <button className="quiet" disabled={disabled || busy || !film.cover} onClick={() => void setCover({ film: film.path })}>
                             {t('Use its cover')}
                           </button>
-                          <button className="quiet" disabled={disabled} onClick={() => onOpenFilm(film.path)}>
+                          <button className="quiet" disabled={disabled} onClick={() => { silence(); onOpenFilm(film.path); }}>
                             {t('Open')}
                             <ArrowRight size={14} />
                           </button>

@@ -135,9 +135,15 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await shot(home,'playbook-small');
   assert(await has(home,'.playbook-page-actions button:not(:disabled)'), 'playbook has no action to use it');
   pass('playbook preview does not create project');
+  const playingExample = '.playbook-stage .play[aria-label="暂停"]';
+  if (!(await has(home,playingExample))) await click(home,'.playbook-stage .play');
+  await until(()=>has(home,playingExample),'example playing before opening a film');
   await button(home,'使用此制作手册');
+  await until(()=>has(home,'.playbook-stage .play[aria-label="播放"]'),'example paused while opening the editor');
   const editor=await until(()=>webContents.getAllWebContents().find(w=>w.id!==home.id&&w.getURL()===home.getURL()),'editor');
   await until(()=>js(editor,'!!document.querySelector('+JSON.stringify('[aria-label="键盘快捷键"]')+')'),'editor loaded');
+  assert(!(await has(home,playingExample)) && !home.isCurrentlyAudible(),'the playbook kept playing behind the editor');
+  pass('playbook playback and sound stop on entering the editor');
   const project=await js(editor,'window.studio.currentProject()'); assert(project?.path);
   assert((await fs.readdir(project.path)).includes('film.tsx')); pass('playbook creates real independent project');
   // A recorded clip: the Studio's own stage photographs each frame of an export at the clip's own frame, on a frame's boundary too.

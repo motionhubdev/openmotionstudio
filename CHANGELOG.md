@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-18 — Pause playbook examples when opening a film
+
+- **What:** Starting or opening a film from a playbook pauses its example immediately, including sound.
+- **Why:** The playbook page can stay open behind the editor, and a late preview could start playing there.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/playbook-page.tsx`.
+
 ## 2026-12-18 — Put General first in Settings
 
 - **What:** General comes first on Home and in the editor. Tools is now MCP Tools in English.
