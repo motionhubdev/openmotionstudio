@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-18 — Put General first in Settings
+
+- **What:** General comes first on Home and in the editor. Tools is now MCP Tools in English.
+- **Why:** Make common preferences easier to find and clarify which tools the section manages.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/design.md`.
+
 ## 2026-12-18 — Lower the Home heading and composer
 
 - **What:** On taller windows, the Home heading and composer sit lower with more space between them.

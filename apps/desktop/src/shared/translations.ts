@@ -1418,7 +1418,7 @@ export const zh: Record<string, string> = {
   "It still writes only in the project, but reaches the web and programs on this computer, such as Blender, which runs any Python sent to it.": "它仍然只能写入项目内的文件，但可以访问网络和本机上的程序，例如会运行收到的任何 Python 代码的 Blender。",
   "It could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it.": "它可以修改您的任何文件，并访问网络和本机上的程序，例如会运行收到的任何 Python 代码的 Blender。",
   "This computer has no sandbox the Studio can use, so the command could change any of your files and reach the web and programs on this computer, such as Blender, which runs any Python sent to it. Install bubblewrap and the Studio stops asking before each command.": "此电脑没有 Studio 可用的沙箱，因此该命令可以修改您的任何文件，并访问网络和本机上的程序，例如会运行收到的任何 Python 代码的 Blender。安装 bubblewrap 后，Studio 就不会在每条命令前询问。",
-  "Tools": "MCP 工具",
+  "MCP Tools": "MCP 工具",
   "Allow": "允许",
   "Ask": "询问",
   "Off": "关闭",

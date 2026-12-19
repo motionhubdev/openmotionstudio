@@ -950,14 +950,14 @@ function McpPane() {
       {(form || paste) && (
         <nav className="settings-crumb" aria-label={tr('Back')}>
           <button type="button" className="quiet" data-action="back-to-list" aria-keyshortcuts="Escape" onClick={() => { setForm(null); setPaste(null); }}>
-            <ArrowLeft size={14} /> {tr('Tools')}
+            <ArrowLeft size={14} /> {tr('MCP Tools')}
           </button>
         </nav>
       )}
       {!form && !paste && (
         <>
           <div className="panel-head local-agent-heading">
-            <h2 className="page-title"><Translated text="Tools" /></h2>
+            <h2 className="page-title"><Translated text="MCP Tools" /></h2>
             <span className="mcp-head-actions">
               <button type="button" className="button" onClick={() => { setError(null); setPaste({ text: '' }); }}>
                 <ClipboardPaste size={14} /> <Translated text="Paste a configuration" />
@@ -1173,8 +1173,8 @@ function McpPane() {
               </label>
             </div>
           )}
-          <section className="mcp-tools" aria-label={tr('Tools')}>
-            <h3><Translated text="Tools" /></h3>
+          <section className="mcp-tools" aria-label={tr('MCP Tools')}>
+            <h3><Translated text="MCP Tools" /></h3>
             <p className="note"><Translated text="Allow runs a tool without asking; Ask shows a card before each call; Off keeps it from every agent. A tool its server says only reads is allowed unless you choose otherwise." /></p>
             {!form.id || form.unlisted ? (
               <p className="note"><Translated text="Save the server to list its tools here." /></p>
@@ -1518,11 +1518,11 @@ function RemoveFromStudio({ lead, kept, after, busy, onRemove }: { lead: string;
 
 /** Settings' sections, in the order a sidebar lists them: by what the person comes to do (ADR 0067). */
 export const settingsSections = (chinese: boolean) => [
+  ['general', 'General', SlidersHorizontal],
   ['assistants', 'Assistants', Sparkles],
   ['voices', chinese ? 'Voice services' : 'Voice', Mic],
-  ['tools', 'Tools', Wrench],
+  ['tools', 'MCP Tools', Wrench],
   ['skills', 'Skills', BookOpen],
-  ['general', 'General', SlidersHorizontal],
 ] as const;
 export type SettingsSection = ReturnType<typeof settingsSections>[number][0];
 
