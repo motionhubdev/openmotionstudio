@@ -1517,14 +1517,14 @@ function RemoveFromStudio({ lead, kept, after, busy, onRemove }: { lead: string;
 }
 
 /** Settings' sections, in the order a sidebar lists them: by what the person comes to do (ADR 0067). */
-export const SETTINGS_SECTIONS = [
+export const settingsSections = (chinese: boolean) => [
   ['assistants', 'Assistants', Sparkles],
-  ['voices', 'Voice', Mic],
+  ['voices', chinese ? 'Voice services' : 'Voice', Mic],
   ['tools', 'Tools', Wrench],
   ['skills', 'Skills', BookOpen],
   ['general', 'General', SlidersHorizontal],
 ] as const;
-export type SettingsSection = (typeof SETTINGS_SECTIONS)[number][0];
+export type SettingsSection = ReturnType<typeof settingsSections>[number][0];
 
 /**
  * What Settings opens on: a section, or one coding agent, voice or model service (a provider's id) in it, or a new
@@ -1846,7 +1846,7 @@ export function Settings({
       ? { ...draft, model: way.models[0]!.id, baseUrl: draft.baseUrl || way.baseUrl, protocol: draft.baseUrl ? draft.protocol : way.protocol }
       : draft);
   }, [current?.way, form.id, form.model]);
-  const sections = SETTINGS_SECTIONS;
+  const sections = settingsSections(chinese);
 
   function open(id: SettingsSection) {
     setSection(id);
@@ -2131,7 +2131,7 @@ export function Settings({
           )}
           </>}
           {section === 'voices' && <>
-          <h2 className="page-title"><Translated text="Voice" /></h2>
+          <h2 className="page-title">{chinese ? t('Voice services') : t('Voice')}</h2>
           <p className="note"><Translated text="Speaks a film’s lines, with each word’s time for its captions." /></p>
           {/* The providers first: a voice of the person's own is cloned on one of them. */}
           <ul>
@@ -2207,7 +2207,7 @@ export function Settings({
         {!cameFrom && (
           <nav className="settings-crumb" aria-label={tr("Back")}>
             <button type="button" className="quiet" data-action="back-to-list" aria-keyshortcuts="Escape" onClick={() => setOpened(false)}>
-              <ArrowLeft size={14} /> {tr(SETTINGS_SECTIONS.find(([id]) => id === section)?.[1] ?? 'Settings')}
+              <ArrowLeft size={14} /> {tr(sections.find(([id]) => id === section)?.[1] ?? 'Settings')}
             </button>
           </nav>
         )}

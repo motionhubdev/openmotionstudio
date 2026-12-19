@@ -131,12 +131,12 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await action(() => document.querySelector<HTMLButtonElement>('.way-choice [data-value="plan"]')!.click());
   assert(text().includes('请使用 Coding Plan 订阅生成的密钥') && text().includes('由订阅支付'), 'A plan says to use its own key');
   assert(!text().includes('模型支持图像'), 'The images setting is still asked');
-  await nav('配音');
+  await nav('配音服务');
   await action(() => document.querySelector<HTMLButtonElement>('.settings-services [data-voice="azure"]')!.click());
   assert(text().includes('在 Azure 门户创建语音资源') && text().includes('获取音色列表'), 'Voice help not localized');
   // Its page ends with taking it out of the Studio, which says where it comes back from.
   assert(text().includes('从 Studio 移除') && text().includes('添加配音服务'), 'A voice service cannot be removed');
-  await nav('技能');
+  await nav('Skill 技能');
   assert(text().includes('我的技能') && text().includes('Studio 内置') && text().includes('使用中'), 'Skills page not localized');
   await nav('创作助手');
   await action(() => document.querySelector<HTMLButtonElement>('.settings-services [data-agent]')!.click());

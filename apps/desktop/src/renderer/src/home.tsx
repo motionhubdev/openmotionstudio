@@ -37,7 +37,7 @@ import { fromView } from './model-service';
 import type { AgentKind, Agents, LibraryProject, Project, ProjectTask, Providers, PlaybookEntry, WorkspaceSettings } from '../../shared/api';
 import { Logo, Wordmark } from './logo';
 import { HelpPage } from './help';
-import { SETTINGS_SECTIONS, Settings, type SettingsSection, type SettingsTarget, sectionOf } from './settings';
+import { settingsSections, Settings, type SettingsSection, type SettingsTarget, sectionOf } from './settings';
 import { Select } from './select';
 import { SystemMessage, usePreferences } from './preferences';
 import { reason } from './reason';
@@ -1278,7 +1278,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
         {/* Settings are Home's pages too, at the sidebar's foot, apart from the pages of work above. */}
         <nav aria-label={t('Settings')}>
           <span className="home-nav-label">{t('Settings')}</span>
-          {SETTINGS_SECTIONS.map(([id, label, Icon]) => {
+          {settingsSections(chinese).map(([id, label, Icon]) => {
             return (
               <button
                 key={id}

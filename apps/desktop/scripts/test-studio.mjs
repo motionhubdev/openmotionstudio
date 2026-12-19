@@ -197,7 +197,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert.match(await js(home,'window.studio.createProject("Another", "someone").then(()=>"made",e=>String(e))'),/Choose an agent/);
   pass('home prompt carries the assistant picked into the new project');
   await button(home,'通用','.home-nav ');
-  const settingsPages = ['通用','创作助手','配音','工具','技能'];
+  const settingsPages = ['通用','创作助手','配音服务','MCP 工具','Skill 技能'];
   for(const [index,label] of settingsPages.entries()) {
     await button(home,label,'.home-nav ');
     assert(await js(home,'document.documentElement.scrollWidth <= innerWidth'),label+' overflow');
@@ -254,7 +254,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await until(async()=>!(await has(home,'.add-plugins')) && await has(home,'[data-action="remove-plugin"]'),'Kimi Code added');
   assert((await js(home,'window.studio.agents()')).harnesses.some(h=>h.kind==='kimi'),'an added agent is not offered');
   // A voice service taken out of the Studio on its own page comes back only through Add a voice service.
-  await button(home,'配音','.home-nav ');
+  await button(home,'配音服务','.home-nav ');
   await until(()=>has(home,'.provider-row .avatar.marked'),'voice marks');
   await shot(home,'voices');
   await click(home,'.settings-services [data-voice="azure"]');
@@ -266,7 +266,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await until(()=>has(home,'.add-plugins [data-plugin="voice/azure"] [data-action="add"]'),'a removed voice offered again');
   await click(home,'dialog:modal [data-action="close-dialog"]');
   // Skills lists the Studio's own, which is part of it and offers nothing to do.
-  await button(home,'技能','.home-nav ');
+  await button(home,'Skill 技能','.home-nav ');
   await until(()=>has(home,'[data-plugin="skill/film"]'),'the built-in skill');
   assert(!(await has(home,'[data-plugin="skill/film"] button')),'the required skill offers an action');
   await fs.access(path.join(temp,'user-data','plugins','agent','kimi','oms.json'));
