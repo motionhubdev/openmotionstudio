@@ -270,16 +270,16 @@ function ProjectCard({ project, task, menuOpen, disabled, work, onOpen, onMenu }
   onMenu(open: boolean): void;
 }) {
   const { t, chinese } = usePreferences();
-  const opened = project.lastOpened
-    ? t('Last opened {0}', {
-        0: new Date(project.lastOpened).toLocaleString(chinese ? 'zh-CN' : 'en', {
-          month: 'short',
-          day: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
-      })
-    : t('Previously opened');
+  const date = project.lastOpened ? new Date(project.lastOpened) : null;
+  const stamp = date?.toLocaleString(chinese ? 'zh-CN' : 'en', {
+    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  });
+  const label = stamp ? t('Last opened {0}', { 0: stamp }) : t('Previously opened');
+  const opened = date && stamp ? (
+    <time className="project-opened" dateTime={date.toISOString()} title={label} aria-label={label}>
+      <span>{label}</span><span>{stamp}</span>
+    </time>
+  ) : label;
   const locate = () => void work(() => window.studio.libraryAction(project.path, 'locate'));
   // The menu opens where it fits in what the page shows: up when there is no room below, rightward at its left edge.
   const menu = useRef<HTMLDivElement>(null);

@@ -9120,9 +9120,21 @@ input.switch:disabled {
 }
 
 .project-caption small {
+  container-type: inline-size;
   padding-right: 64px;
   color: var(--muted);
   font-size: 11px;
+}
+
+.project-opened {
+  white-space: nowrap;
+}
+.project-opened span:last-child {
+  display: none;
+}
+@container (max-width: 146px) {
+  .project-opened span:first-child { display: none; }
+  .project-opened span:last-child { display: inline; }
 }
 
 .project-more {
