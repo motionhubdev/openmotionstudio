@@ -50,6 +50,7 @@ beforeAll(async () => {
   const index = {
     spec: 'motion/0.1',
     motions: [
+      { slug: '@someone/private', private: true, version: '1.0.0', tags: ['private'] },
       {
         slug: ID,
         version: '1.2.0',
@@ -109,6 +110,11 @@ describe('useMotion', () => {
     const lock = JSON.parse(await readFile(join(project, 'motions.lock.json'), 'utf8'));
     expect(lock.motions[ID].version).toBe('1.2.0');
     expect(await projectMotions(project)).toEqual([used]);
+  });
+
+  it('does not offer private rows to the CLI download path that uses its own credentials', async () => {
+    expect(await searchMotions('private', base)).toEqual([]);
+    await expect(useMotion(project, '@someone/private', base)).rejects.toThrow('no motion');
   });
 
   it('never replaces a copy the project already holds', async () => {
