@@ -9704,6 +9704,13 @@ input.switch:disabled {
   width: 100%;
 }
 
+.playbook-stage:fullscreen .playbook-picture {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  border-radius: 0;
+}
+
 .playbook-picture {
   position: relative;
   margin: 16px 16px 4px;

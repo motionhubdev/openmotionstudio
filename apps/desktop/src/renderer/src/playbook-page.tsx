@@ -11,7 +11,7 @@ import type { CoverSource, PlaybookMdChapter, PlaybookMdLesson, LibraryProject, 
 import { Dialog } from './dialog';
 import { Markdown } from './markdown';
 import { SystemMessage, usePreferences } from './preferences';
-import { onSilence, silence, timecode, usePlayer } from './preview';
+import { FullscreenButton, onSilence, silence, timecode, usePlayer } from './preview';
 import { reason } from './reason';
 
 /** Whether the person asked the system for less motion: the example then waits to be played. */
@@ -45,12 +45,13 @@ function ExampleStage({ example, problem, cover, onTime }: { example: PlaybookEx
   const build = example ? { ...example.build, version: example.key } : null;
   const player = usePlayer(build);
   const { film, playing, muted } = player;
-  useEffect(() => player.setLoop(true), []);
   // Home stays mounted behind an editor. A late first frame or rebuild must not restart its example.
   const autoplay = useRef(true);
   useEffect(() => onSilence(() => { autoplay.current = false; }), []);
   useEffect(() => {
-    if (film && autoplay.current && !reducedMotion()) player.tell({ type: 'oms:play' });
+    if (!film || !autoplay.current) return;
+    autoplay.current = false;
+    if (!reducedMotion()) player.tell({ type: 'oms:play' });
   }, [film]);
   useEffect(() => onTime(player.t), [player.t]);
   const failed = problem || (example && !example.build.ok ? example.build.errors[0] ?? t('The example did not build.') : '') || player.error || '';
@@ -109,6 +110,7 @@ function ExampleStage({ example, problem, cover, onTime }: { example: PlaybookEx
         <span className="timecode mono">
           {timecode(player.t)} <span>/ {timecode(seconds)}</span>
         </span>
+        <FullscreenButton disabled={!film || !!failed} />
       </div>
     </div>
   );

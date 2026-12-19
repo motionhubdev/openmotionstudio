@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-18 — Watch playbook examples once or in full screen
+
+- **What:** Examples stop at the end. Play replays them, and the full-screen button keeps playback controls available. Escape returns to the page.
+- **Why:** Watch an example at full size without its music and picture starting over automatically.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/playbook-page.tsx`.
+
 ## 2026-12-18 — Pause playbook examples when opening a film
 
 - **What:** Starting or opening a film from a playbook pauses its example immediately, including sound.
