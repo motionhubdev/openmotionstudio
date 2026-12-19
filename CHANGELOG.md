@@ -5,7 +5,7 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 
 ## 2026-12-18 — Simplify the Playbooks toolbar
 
-- **What:** Import now has a text label to the left of search. My playbooks and Discover open without introductory text.
+- **What:** Import now has a text label to the right of search. My playbooks and Discover open without introductory text.
 - **Why:** Make importing easier to find and give the cards more room.
 - **Breaking:** None.
 - **Upgrade:** Nothing.

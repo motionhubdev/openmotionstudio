@@ -1019,10 +1019,10 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     ] as const;
     return (
       <>
+        <PageSearch field={search} label={t('Search playbooks')} value={playbookQuery} onChange={setPlaybookQuery} />
         <button className="button" aria-label={t('Import a playbook…')} disabled={disabled} onClick={() => void importPlaybook()}>
           <FileInput size={16} /> {t('Import')}
         </button>
-        <PageSearch field={search} label={t('Search playbooks')} value={playbookQuery} onChange={setPlaybookQuery} />
         <div className="segmented" role="tablist" aria-label={t('Playbooks')}>
           {tabs.map(([id, label, count]) => (
             <button
