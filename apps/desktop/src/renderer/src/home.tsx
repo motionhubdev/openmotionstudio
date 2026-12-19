@@ -65,7 +65,7 @@ function Cover({ src, initials }: { src?: string; initials: string }) {
 }
 
 /** A playbook's card: its cover, its name and summary, where it comes from. Its page plays its example. */
-function PlaybookCard({ example, onOpen }: { example: PlaybookEntry; onOpen(): void }) {
+function PlaybookCard({ example, installed, onOpen }: { example: PlaybookEntry; installed: boolean; onOpen(): void }) {
   const { t, chinese } = usePreferences();
   const { name, summary } = described(example, chinese);
   const poster = posterOf(example);
@@ -81,6 +81,7 @@ function PlaybookCard({ example, onOpen }: { example: PlaybookEntry; onOpen(): v
       <span className="note">{summary}</span>
       <small>
         <span className={`playbook-tag ${example.place}`}>{example.place === 'catalog' ? 'openmotion.studio' : t('Built in')}</span>
+        {installed && t('Installed')}
         {example.seconds ? t('{0} seconds', { 0: example.seconds }) : null}
       </small>
     </button>
@@ -772,6 +773,12 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   const catalog = playbooks.data;
   const builtin = entries.filter((playbook) => playbook.place === 'builtin');
   const mine = entries.filter((playbook) => playbook.place === 'mine');
+  const installed = new Map(mine.filter((m) => m.origin.from === 'catalog').map((m) => [m.origin.id, m.folder]));
+  function openListing(entry: PlaybookEntry) {
+    const folder = entry.place === 'catalog' && installed.get(entry.id);
+    if (folder) openPlaybook(folder);
+    else setPreview(entry);
+  }
   /** The playbook library's tab: the person's playbooks, or those to discover; theirs first once they have some. */
   const [libraryTab, setLibraryTab] = useState<'mine' | 'discover' | null>(null);
   /** The folder of the one of My playbooks shown on its own page. */
@@ -885,7 +892,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     if (mine.some((m) => m.folder === key)) return () => openPlaybook(key);
     const [from, id] = key.split(':');
     const playbook = from === 'builtin' ? builtin.find((b) => b.id === id) : catalog?.entries.find((c) => c.id === id);
-    return playbook ? () => setPreview(playbook) : null;
+    return playbook ? () => openListing(playbook) : null;
   };
   const filmsFrom = (folder: string) => recent.filter((p) => p.origin?.folder === folder);
   const origins = [...new Map(recent.filter((p) => p.origin).map((p) => [originKey(p), originName(p)!])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
@@ -964,7 +971,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   function matches(playbook: PlaybookEntry) {
     const { name, summary } = described(playbook, chinese);
     const words = playbookQuery.trim().toLocaleLowerCase();
-    return !words || `${name} ${summary} ${playbook.name}`.toLocaleLowerCase().includes(words);
+    return !words || `${name} ${summary} ${playbook.name} ${playbook.id}`.toLocaleLowerCase().includes(words);
   }
 
   /** My projects' tools, at the right of its title: the search, grouping, the order and the view. */
@@ -1060,7 +1067,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
         <RetryNotice busy={playbooks.busy} loading={t('Loading playbooks from openmotion.studio…')} error={playbooks.error} retry={() => void playbooks.load(true)} />
         <div className="home-playbooks">
           {listed.map((example) => (
-            <PlaybookCard key={`${example.place}:${example.id}`} example={example} onOpen={() => setPreview(example)} />
+            <PlaybookCard key={`${example.place}:${example.id}`} example={example} installed={example.place === 'catalog' && installed.has(example.id)} onOpen={() => openListing(example)} />
           ))}
         </div>
         {playbookQuery && !listed.length && !playbooks.busy && !playbooks.error && <p className="home-empty">{t('No playbooks match your search.')}</p>}

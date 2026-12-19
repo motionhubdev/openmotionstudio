@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-18 — Keep installed playbooks in Discover
+
+- **What:** Discover shows installed site playbooks with an Installed label. Opening one uses its local copy. Search also matches the site ID.
+- **Why:** Downloading a playbook made its public listing disappear, even when the catalogue loaded correctly.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/home.tsx`.
+
 ## 2026-12-18 — Keep Playbooks on the public site
 
 - **What:** Studio always reads the public playbook listing from openmotion.studio. Desktop tests simulate responses inside their own isolated session.

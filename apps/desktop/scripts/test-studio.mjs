@@ -115,9 +115,19 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await until(()=>has(home,'button.home-playbook'),'built-in playbooks listed');
   await until(()=>has(home,'.catalogue-notice button'),'catalogue retry available');
   assert((await text(home)).includes('503'));
+  // The site listing must remain discoverable even after a copy has been installed and renamed.
+  await click(home,'.segmented [role="tab"]:last-child');
+  const installedDir = path.join(temp,'playbooks','local-copy');
+  await fs.mkdir(installedDir,{recursive:true});
+  await fs.writeFile(path.join(installedDir,'playbook.json'),JSON.stringify({id:'recovered',name:'Local edits',version:1,origin:{from:'catalog',id:'recovered',version:1}}));
+  await fs.writeFile(path.join(installedDir,'PLAYBOOK.md'),'# Local edits');
   await button(home,'重试','.catalogue-notice ');
   await until(async()=>(await text(home)).includes('Recovered playbook') && !(await has(home,'.catalogue-notice')),'catalogue restored without leaving the page');
-  pass('manual catalogue retry bypasses the failure cache and keeps built-ins accessible');
+  await until(()=>js(home,'[...document.querySelectorAll("button.home-playbook")].some(b=>b.innerText.includes("Recovered playbook") && b.innerText.includes("已安装"))'),'installed listing remains in Discover');
+  await js(home,'[...document.querySelectorAll("button.home-playbook")].find(b=>b.innerText.includes("Recovered playbook")).click()');
+  await until(()=>js(home,'document.querySelector(".playbook-page")?.innerText.includes("Local edits")'),'open the installed copy from Discover');
+  await click(home,'.playbook-back');
+  pass('manual catalogue retry shows installed listings and opens local edits');
   await click(home,'button.home-playbook');
   assert.equal((await fs.readdir(path.join(temp,'projects'))).length,0,'preview created project');
   // Its example builds into the player, above what the playbook is and its action.

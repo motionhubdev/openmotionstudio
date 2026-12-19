@@ -1245,14 +1245,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
 
   const catalogRead = (retry: unknown) => retry === 'wait' ? 'wait' : retry === true;
 
-  /** The catalog's playbooks that My playbooks do not have yet, each with what it needs that is missing. */
+  /** All published playbooks, each with what it needs that is missing. */
   async function catalogEntries(retry?: boolean | 'wait') {
-    const [{ entries, error, refreshing }, mine] = await Promise.all([playbookCatalog(undefined, retry), listPlaybooks()]);
-    const have = new Set(mine.filter((t) => t.origin.from === 'catalog').map((t) => t.origin.id));
+    const { entries, error, refreshing } = await playbookCatalog(undefined, retry);
     const listed = await Promise.all(
-      entries
-        .filter((entry) => !have.has(entry.id))
-        .map(async (entry) => ({ ...catalogListing(entry), missing: await missingNeeds(entry.needs), tooNew: tooNew(entry.minStudio, app.getVersion()) })),
+      entries.map(async (entry) => ({ ...catalogListing(entry), missing: await missingNeeds(entry.needs), tooNew: tooNew(entry.minStudio, app.getVersion()) })),
     );
     return { entries: listed, ...(refreshing ? { refreshing: true } : {}), ...(error ? { error } : {}) };
   }
