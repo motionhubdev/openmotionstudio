@@ -42,7 +42,7 @@ Window, for their keys (Quit, New Window, copy and paste in text, minimise).
 ## Colour
 
 Every colour is a custom property on `:root` in `apps/desktop/src/renderer/src/styles.css`, light and dark (the system's
-choice, or the one chosen in Settings → General, set as `data-theme` on `<html>`); nothing else in the stylesheet or a component names a colour.
+choice, or the one chosen in Settings → General, set as `data-theme` on `<html>` and, by the main process, as every page's `prefers-color-scheme`, so a window opens in it from its first frame); nothing else in the stylesheet or a component names a colour.
 
 | Token | Light | Dark | Used for |
 | --- | --- | --- | --- |

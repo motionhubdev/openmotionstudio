@@ -12,6 +12,10 @@ import './styles.css';
 // A Mac draws its window buttons over the top bar, which leaves room for them (styles.css).
 if (navigator.userAgent.includes('Macintosh')) document.documentElement.dataset.platform = 'mac';
 
+// The main process answers prefers-color-scheme with the theme chosen, so the first frame is already in it;
+// PreferencesProvider keeps it from there.
+document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+
 // A surface left for another window, hidden or closed stops what it plays.
 window.studio.onViewVisibility((visible) => {
   if (!visible) silence();

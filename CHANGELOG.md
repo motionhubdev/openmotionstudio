@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-18 — Windows open in the theme chosen
+
+- **What:** An editor window, or any other, paints in the theme chosen in Settings from its first frame, instead of showing the system's dark theme for a moment before a light one. The chosen theme is also what web pages in the built-in browser and a film's `prefers-color-scheme` see.
+- **Why:** Opening an editor flashed dark when the app was set to light on a dark system.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/design.md` (Colour).
+
 ## 2026-12-18 — One look for fields, Selects, chips and focus
 
 - **What:** Every text field, Select and field of parts (Install a skill's address, the page search, the composer, the browser's address) shares one look: the page's ground within a hairline, its edge darkening on hover and a cobalt edge with a faint halo in focus. Everything else the keys reach shows one quieter ring, half-strength cobalt hugging the control, in place of the full cobalt ring set apart from it. Fields only read, such as the workspace folder, no longer look editable. Chips on Home, in the motion library, in MCP categories and in voice kinds share one pill, filled on hover.

@@ -4,7 +4,7 @@ import { studioFetch, useNetwork } from './network';
 import './logging-startup';
 import { StudioUpdates, downloads } from './updates';
 import { createUpdateDownloader } from './installer-update';
-import { BaseWindow, BrowserWindow, Menu, Tray, app, dialog, ipcMain, nativeImage, webContents, session, shell, type WebContents } from 'electron';
+import { BaseWindow, BrowserWindow, Menu, Tray, app, dialog, ipcMain, nativeImage, nativeTheme, webContents, session, shell, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, realpath, open as openFile, rm } from 'node:fs/promises';
 import { basename, isAbsolute, join } from 'node:path';
@@ -774,6 +774,7 @@ if (!primary) {
         if (channel === CHANNELS.preferences) return await providers().preferences();
         if (channel === CHANNELS.savePreferences) {
           const next = await providers().savePreferences(args[0]);
+          nativeTheme.themeSource = next.theme;
           broadcast(EVENTS.preferences);
           changed(); // the tray speaks the interface's language
           return next;
@@ -893,6 +894,9 @@ if (!primary) {
       { label: 'File', submenu: [{ label: 'Open in Editor Window', accelerator: 'CmdOrCtrl+Shift+N', click: () => { if (activeEditor && !installingUpdate && !quitting) openSeparate(activeEditor); } }] },
       { role: 'editMenu' }, { role: 'windowMenu' },
     ]) : null);
+    // The theme chosen is the one every page's prefers-color-scheme answers, so a window opening paints in it from
+    // its first frame instead of the system's until its preferences arrive. Unread, the system's stands.
+    try { nativeTheme.themeSource = (await providers().preferences()).theme; } catch (error) { logFailure('theme.read', error); }
     await createMain();
     filmFiles.start();
     // A dev build's control (ADR 0023): absent from the bundle a released Studio ships (electron.vite.config.mts).
