@@ -9114,7 +9114,7 @@ input.switch:disabled {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 16px 44px 16px 16px;
+  padding: 16px;
 }
 
 .project-caption strong {
@@ -9124,13 +9124,16 @@ input.switch:disabled {
 }
 
 .project-caption small {
+  padding-right: 64px;
   color: var(--muted);
   font-size: 11px;
 }
 
 .project-more {
   position: absolute;
-  bottom: 22px;
+  display: flex;
+  align-items: center;
+  bottom: 8px;
   right: 10px;
 }
 
@@ -9177,26 +9180,7 @@ input.switch:disabled {
   color: var(--muted);
 }
 
-.home-projects.list {
-  grid-template-columns: 1fr;
-  gap: 10px;
-}
-
-.home-projects.list .project-open {
-  display: flex;
-  align-items: center;
-}
-
-.home-projects.list .project-art {
-  width: 110px;
-  flex-shrink: 0;
-}
-
-.home-projects.list .project-caption {
-  padding: 14px 52px 14px 18px;
-}
-
-/* A page's title, with its tools at the far right of the same row: search, filters, order and view. */
+/* A page's title with search, sorting and grouping on the right. */
 .page-head {
   display: flex;
   align-items: center;
@@ -9324,21 +9308,6 @@ input.switch:disabled {
 .segmented [role='tab']:hover {
   color: var(--text);
 }
-.segmented.icons button {
-  display: inline-grid;
-  place-items: center;
-  width: 30px;
-  height: 26px;
-  padding: 0;
-  border: none;
-  border-radius: var(--r-control);
-  background: none;
-  color: var(--muted);
-}
-.segmented.icons button:hover {
-  color: var(--text);
-}
-.segmented.icons button[aria-pressed='true'],
 .segmented [role='tab'][aria-selected='true'] {
   background: var(--sheet);
   color: var(--text);

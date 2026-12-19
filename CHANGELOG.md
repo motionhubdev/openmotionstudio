@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-18 — Simplify My projects
+
+- **What:** Projects use a grid, grouped by playbook by default. Grouping sits after sorting. A shortcut beside each card's menu opens a separate editor window.
+- **Why:** Keep related films together and make opening another window a single click.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/design.md`.
+
 ## 2026-12-18 — Watch playbook examples once or in full screen
 
 - **What:** Examples stop at the end. Play replays them, and the full-screen button keeps playback controls available. Escape returns to the page.

@@ -15,8 +15,7 @@ import {
   FolderOpen,
   Home as HomeIcon,
   Languages,
-  LayoutGrid,
-  List,
+  ExternalLink,
   Moon,
   MoreHorizontal,
   Play,
@@ -316,6 +315,18 @@ function ProjectCard({ project, from, task, menuOpen, disabled, work, onOpen, on
         </div>
       </button>
       <div className="project-more">
+        {!project.missing && (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t('Open in editor window')}
+            data-tip={t('Open in editor window')}
+            disabled={disabled}
+            onClick={() => void work(() => window.studio.openTask(project.path, true))}
+          >
+            <ExternalLink size={16} />
+          </button>
+        )}
         <button
           className="icon-button"
           aria-label={t('Project actions')}
@@ -334,14 +345,9 @@ function ProjectCard({ project, from, task, menuOpen, disabled, work, onOpen, on
                 {t('Locate project folder')}
               </button>
             ) : (
-              <>
-                <button role="menuitem" disabled={disabled} onClick={() => void work(() => window.studio.openTask(project.path, true))}>
-                  {t('Open in editor window')}
-                </button>
-                <button role="menuitem" disabled={disabled} onClick={() => void work(() => window.studio.libraryAction(project.path, 'show'))}>
-                  {t('Show in folder')}
-                </button>
-              </>
+              <button role="menuitem" disabled={disabled} onClick={() => void work(() => window.studio.libraryAction(project.path, 'show'))}>
+                {t('Show in folder')}
+              </button>
             )}
             <button role="menuitem" disabled={disabled} onClick={() => void work(() => window.studio.libraryAction(project.path, 'remove'))}>
               {t('Remove from list')}
@@ -765,7 +771,6 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   /** The playbook library's search, over both tabs' names and summaries. */
   const [playbookQuery, setPlaybookQuery] = useState('');
   const [sort, setSort] = useState('opened');
-  const [view, setView] = useState('grid');
   const [menu, setMenu] = useState<string | null>(null);
   const [preview, setPreview] = useState<PlaybookEntry | null>(null);
   const [entries, setEntries] = useState<PlaybookEntry[]>([]);
@@ -784,7 +789,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   /** The folder of the one of My playbooks shown on its own page. */
   const [opened, setOpened] = useState<string | null>(null);
   /** Whether My projects groups its films by the playbook each came from. */
-  const [grouped, setGrouped] = useState(false);
+  const [grouped, setGrouped] = useState(true);
   const prompt = useRef<HTMLTextAreaElement>(null);
   const search = useRef<HTMLInputElement>(null);
 
@@ -974,17 +979,11 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     return !words || `${name} ${summary} ${playbook.name} ${playbook.id}`.toLocaleLowerCase().includes(words);
   }
 
-  /** My projects' tools, at the right of its title: the search, grouping, the order and the view. */
+  /** My projects' tools, at the right of its title: search, sort and grouping. */
   function projectTools() {
     return (
       <>
         <PageSearch field={search} label={t('Search projects')} value={query} onChange={setQuery} />
-        {origins.length > 0 && (
-          <button className="tool-toggle" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
-            <Layers size={15} />
-            {t('Group by playbook')}
-          </button>
-        )}
         <Select
           aria-label={t('Sort projects')}
           value={sort}
@@ -995,14 +994,12 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
             { value: 'name', label: t('Name') },
           ]}
         />
-        <div className="segmented icons" role="group" aria-label={t('View')}>
-          <button type="button" aria-label={t('Grid view')} data-tip={t('Grid view')} aria-pressed={view === 'grid'} onClick={() => setView('grid')}>
-            <LayoutGrid size={16} />
+        {origins.length > 0 && (
+          <button className="tool-toggle" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
+            <Layers size={15} />
+            {t('Group by playbook')}
           </button>
-          <button type="button" aria-label={t('List view')} data-tip={t('List view')} aria-pressed={view === 'list'} onClick={() => setView('list')}>
-            <List size={16} />
-          </button>
-        </div>
+        )}
       </>
     );
   }
@@ -1213,12 +1210,12 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
                         )}
                         <span className="count">{films.length}</span>
                       </h2>
-                      <div className={`home-projects ${view}`}>{films.map((project) => card(project))}</div>
+                      <div className="home-projects grid">{films.map((project) => card(project))}</div>
                     </section>
                   );
                 })
               ) : (
-                <div className={`home-projects ${view}`}>{found.map((project) => card(project))}</div>
+                <div className="home-projects grid">{found.map((project) => card(project))}</div>
               )
             ) : (
               <p className="home-empty">{t('Projects you create or open appear here.')}</p>
