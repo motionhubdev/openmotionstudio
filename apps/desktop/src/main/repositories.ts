@@ -2,6 +2,7 @@
 // isomorphic-git, into .oms/repos/github.com/<owner>/<name>/, where the agent and a sandboxed command read it, nothing
 // of the agent's writes it, and a film cannot import it. A private one is read with the token the person gave
 // GitHub's recommended MCP server, which goes only to github.com and its API, opened at the moment of the call.
+import { studioFetch } from './network';
 import git, { type HttpClient } from 'isomorphic-git';
 import { randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
@@ -179,7 +180,7 @@ export async function getRepository(
 ): Promise<string> {
   const { owner, name } = repositoryOf(repo);
   const asked = ref === undefined ? undefined : refOf(ref);
-  const get = deps.get ?? fetch;
+  const get = deps.get ?? studioFetch;
   const t = deps.t ?? english;
   const token = (await user.token()) || undefined;
   const signal = user.signal ? AbortSignal.any([user.signal, AbortSignal.timeout(CLONE_TIMEOUT)]) : AbortSignal.timeout(CLONE_TIMEOUT);

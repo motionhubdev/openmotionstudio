@@ -5,6 +5,7 @@
 // shows the model a picture of one colour and asks which (ADR 0031): the agent sees its stills
 // and the person's marks as pictures, and runs on no model that cannot.
 
+import { studioFetch } from '../network';
 import { deflateSync } from 'node:zlib';
 import type { ProviderTest } from '../../shared/api';
 import type { Provider } from '../providers';
@@ -98,7 +99,7 @@ const usable = (m: Listed) => m.images !== false && m.tools !== false;
 /** JSON from a server, or null for one that does not answer it. */
 async function json(url: string, init: RequestInit = {}): Promise<unknown> {
   try {
-    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(5_000) });
+    const response = await studioFetch(url, { ...init, signal: AbortSignal.timeout(5_000) });
     return response.ok ? await response.json() : null;
   } catch {
     return null;
@@ -123,7 +124,7 @@ export async function serviceModels(provider: Provider): Promise<string[]> {
       : {};
   let response: Response;
   try {
-    response = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
+    response = await studioFetch(url, { headers, signal: AbortSignal.timeout(15_000) });
   } catch {
     throw new Error(`${provider.name} could not be reached.`);
   }

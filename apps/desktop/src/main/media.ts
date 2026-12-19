@@ -5,6 +5,7 @@
 // `use_media` asks the source again for the licence of what it takes, so a candidate's licence is the source's word, not
 // the agent's. A clip is cut to the seconds the film needs and made H.264 without sound; a sound is cut and made AAC.
 
+import { studioFetch } from './network';
 import { execFile } from 'node:child_process';
 import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -60,7 +61,7 @@ type Get = (url: string) => Promise<Response>;
 
 const AGENT = 'OpenMotionStudio (https://openmotion.studio)';
 /** An answer from a source's API within 30 s; a file, which may be large and far away, within five minutes. */
-const fetchOnce: Get = (url) => fetch(url, { headers: { 'User-Agent': AGENT, 'Api-User-Agent': AGENT }, signal: AbortSignal.timeout(/\/(api\.php|v1\/)/.test(url) ? 30_000 : 300_000) });
+const fetchOnce: Get = (url) => studioFetch(url, { headers: { 'User-Agent': AGENT, 'Api-User-Agent': AGENT }, signal: AbortSignal.timeout(/\/(api\.php|v1\/)/.test(url) ? 30_000 : 300_000) });
 /** The most a search offers, and the largest file it fetches. */
 const MOST = 10;
 const LARGEST = 400 * 1024 * 1024;

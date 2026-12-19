@@ -4,6 +4,7 @@
 // and one of the project's own in motions/<name>/ (motionhub's SPEC.md §13). The Studio
 // never changes a copy taken from the hub.
 
+import { studioFetch } from './network';
 import type { HubMotion } from '@motionhub/cli/hub';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -25,7 +26,7 @@ let cached: { base: string; at: number; rows: HubMotion[] } | null = null;
 
 async function rows(base: string): Promise<HubMotion[]> {
   if (cached && cached.base === base && Date.now() - cached.at < INDEX_MS) return cached.rows;
-  const fetched = await (await hub()).index(base);
+  const fetched = (await (await hub()).index(base, { fetch: studioFetch })).filter((motion) => !motion.private);
   cached = { base, at: Date.now(), rows: fetched };
   return fetched;
 }
@@ -74,7 +75,7 @@ export async function useMotion(dir: string, id: unknown, base = HUB): Promise<P
   const out = motionPath(id, dir);
   if (existsSync(out)) throw new Error(`The project already holds ${id}.`);
   const lock = readLock(dir);
-  const taken = await getMotion(id, out, base, await rows(base));
+  const taken = await getMotion(id, out, base, await rows(base), { fetch: studioFetch });
   lock.motions[id] = { version: taken.version, sha256: taken.package.sha256 };
   writeLock(lock, dir);
   return described(dir, id, taken.version, '');
@@ -285,7 +286,7 @@ async function readReelCache(file: string): Promise<Buffer | null> {
 }
 
 async function downloadReel(url: URL): Promise<{ body: Buffer; type: string }> {
-  const response = await fetch(url, { signal: AbortSignal.timeout(30_000), redirect: 'error' });
+  const response = await studioFetch(url, { signal: AbortSignal.timeout(30_000), redirect: 'error' });
   if (!response.ok || !response.body) throw new Error(`The reel could not be loaded (${response.status}).`);
   const type = response.headers.get('content-type')?.split(';')[0]?.trim() ?? '';
   const chunks: Buffer[] = [];

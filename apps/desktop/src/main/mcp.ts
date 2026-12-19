@@ -19,6 +19,7 @@ import type { ToolOutcome } from './agent/tools';
 import { app } from 'electron';
 import { DOWNLOAD_LABEL, TOOL_LABEL, downloadScope, forSession, mcpScope, siteOf } from './approvals';
 import { log, logFailure } from './log';
+import { studioFetch } from './network';
 import { bytesForAgent } from './pictures';
 import { SignInNeeded, signedIn } from './mcp-oauth';
 import { RUNTIME_PAGES, findRuntime, stdioTransport } from './mcp-stdio';
@@ -215,7 +216,7 @@ ${said.slice(-600)}` : ''}`);
   const url = new URL(c.url);
   // A server signed in to sends its token, refreshed by the client package when the server refuses it.
   const authProvider = c.signIn && (await signedIn(c.url, c.signIn));
-  const options = { requestInit: { headers: c.headers }, ...(authProvider ? { authProvider } : {}) };
+  const options = { fetch: studioFetch, requestInit: { headers: c.headers }, ...(authProvider ? { authProvider } : {}) };
   let connected = client();
   try {
     await connected.connect(new StreamableHTTPClientTransport(url, options));
@@ -480,7 +481,7 @@ export async function saveLink(
   deps: { get?: typeof fetch; ffmpeg?: () => Promise<string> | string; t?: Words } = {},
 ): Promise<string[]> {
   const { url, name, source } = input;
-  const get = deps.get ?? fetch;
+  const get = deps.get ?? studioFetch;
   const t = deps.t ?? english;
   if (!/^[a-z0-9][a-z0-9-]{0,47}$/.test(name)) throw new Error(`name is the file's name in media/, lower case with digits and hyphens, as hero-shot (got ${name}).`);
   if (isAbsolute(url)) {

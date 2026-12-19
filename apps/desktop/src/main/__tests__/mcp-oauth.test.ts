@@ -2,8 +2,11 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { createHash } from 'node:crypto';
 import { type IncomingMessage, type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { studioFetch } from '../network';
 import { type McpSignIn, type SignInStore, signIn, signInPage, signedIn } from '../mcp-oauth';
+
+vi.mock('../network', () => ({ studioFetch: vi.fn(fetch) }));
 
 /**
  * A stand-in for a vendor's MCP server and its authorization server, as the MCP specification has them: protected
@@ -129,6 +132,7 @@ describe('signing in to a remote MCP server in the browser (ADR 0034)', () => {
     const seen: string[] = [];
     await signIn(`${v.base}/mcp`, store, browser(seen), page);
     expect(v.registered).toHaveLength(1);
+    expect(vi.mocked(studioFetch).mock.calls.map(([url]) => url instanceof Request ? url.url : String(url))).toEqual(expect.arrayContaining([`${v.base}/register`, `${v.base}/token`]));
     expect(v.registered[0]).toMatchObject({ client_name: 'OpenMotionStudio', token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'] });
     expect(String((v.registered[0]!.redirect_uris as string[])[0])).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/);
     expect(v.asked?.get('code_challenge_method')).toBe('S256');

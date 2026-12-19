@@ -1,7 +1,7 @@
 {
   "name": "open-motion-studio",
   "productName": "OpenMotionStudio",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "An open-source desktop IDE for making motion video with an agent.",
   "license": "Apache-2.0",
@@ -40,7 +40,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "1.7.0",
     "@modelcontextprotocol/client": "2.4.0",
-    "@motionhub/cli": "0.8.1",
+    "@motionhub/cli": "0.19.0",
     "@puppeteer/browsers": "3.2.7",
     "electron-updater": "6.8.3",
     "esbuild": "0.28.2",

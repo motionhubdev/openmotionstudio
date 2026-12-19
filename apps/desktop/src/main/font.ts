@@ -7,6 +7,7 @@
 
 import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { studioFetch } from './network';
 import { STATE_DIR } from './project';
 
 /** Where a project's text is: its sources, not its media, packages or the Studio's state. */
@@ -100,7 +101,7 @@ export async function takeFont(
   weights: Weight[],
   ofl: string,
   sources: string[] = [],
-  get: (url: string) => Promise<Response> = (url) => fetch(url, { signal: AbortSignal.timeout(60_000) }),
+  get: (url: string) => Promise<Response> = (url) => studioFetch(url, { signal: AbortSignal.timeout(60_000) }),
 ): Promise<{ files: string[]; characters: number; licence: string }> {
   const asked = weights.map(face);
   if (!family.trim() || !asked.length || asked.some(({ weight: w }) => !Number.isInteger(w) || w < 1 || w > 1000))

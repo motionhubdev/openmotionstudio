@@ -1,5 +1,6 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { studioFetch } from '../network';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Approval, ApprovalAnswer } from '../../shared/api';
 import { keeping } from '../approvals';
 
+vi.mock('../network', () => ({ studioFetch: vi.fn(fetch) }));
 vi.mock('electron', () => ({ app: { getVersion: () => '0.0.0' }, safeStorage: {}, nativeImage: { createFromBuffer: () => ({ isEmpty: () => true }) } }));
 
 const { DENIED, McpServers, defaultChoice, mayUse, mcpOutcome, mediaTypeOf, modelName, modelTools, saveLink, useMcpTool } = await import('../mcp');
@@ -269,6 +271,7 @@ describe('a remote server that asks for a sign-in (ADR 0034)', () => {
         new McpServers(async () => [{ id: 'notes', name: 'Notes', transport: 'http' as const, url, headers, tools: {}, defaults: {}, costs: false, secrets: [] }], '0.0.0').test('notes');
       await expect(reach({})).rejects.toThrow('Notes asks you to sign in: open Set up and choose Sign in.');
       await expect(reach({ Authorization: 'Bearer wrong' })).rejects.not.toThrow('sign in');
+      expect(vi.mocked(studioFetch).mock.calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['POST', 'POST', 'GET']);
     } finally {
       server.close();
     }

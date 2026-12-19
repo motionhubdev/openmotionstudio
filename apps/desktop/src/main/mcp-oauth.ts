@@ -8,6 +8,7 @@ import { auth, type OAuthClientMetadata, type OAuthClientProvider, type OAuthDis
 import { randomBytes } from 'node:crypto';
 import { type ServerResponse, type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { studioFetch } from './network';
 
 /** A server's sign-in as it is kept, sealed: never sent to an address other than its own. */
 export interface McpSignIn {
@@ -182,13 +183,13 @@ export async function signIn(url: string, store: SignInStore, open: (page: URL) 
     });
     returned.catch(() => {});
     // A fresh authorization even when a refresh token is kept: the person may be signing in as someone else.
-    if ((await auth(provider, { serverUrl: url, forceReauthorization: true })) === 'AUTHORIZED') return;
+    if ((await auth(provider, { serverUrl: url, fetchFn: studioFetch, forceReauthorization: true })) === 'AUTHORIZED') return;
     const { query, answer } = await returned;
     const done = (error?: string) => answer.writeHead(error ? 400 : 200, { 'content-type': 'text/html; charset=utf-8', connection: 'close' }).end(page(error));
     try {
       const code = query.get('code');
       if (!code) throw new Error(`The sign-in did not finish: ${query.get('error_description') ?? query.get('error') ?? 'no code came back'}`);
-      await auth(provider, { serverUrl: url, authorizationCode: code, ...(query.get('iss') ? { iss: query.get('iss')! } : {}) });
+      await auth(provider, { serverUrl: url, fetchFn: studioFetch, authorizationCode: code, ...(query.get('iss') ? { iss: query.get('iss')! } : {}) });
       done();
     } catch (error) {
       done(error instanceof Error ? error.message : String(error));

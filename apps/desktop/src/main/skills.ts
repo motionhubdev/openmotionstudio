@@ -6,6 +6,7 @@
 // trash. library.json records how each came in, for the page alone. Nothing here runs a skill's scripts or reads its
 // other files.
 
+import { studioFetch } from './network';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -471,7 +472,7 @@ async function download(url: string, most: number, get: typeof fetch, what: stri
  * The skill at an address, downloaded and shown whole before anything is written; or, when a repository holds more
  * than one and none was named, the skills it holds to choose from. Only a SKILL.md is read out of what is downloaded.
  */
-export async function previewSkillAddress(address: SkillAddress, get: typeof fetch = fetch): Promise<SkillPreview | SkillChoices> {
+export async function previewSkillAddress(address: SkillAddress, get: typeof fetch = studioFetch): Promise<SkillPreview | SkillChoices> {
   const from = addressText(address);
   if (address.kind === 'link') {
     if (!address.archive) {

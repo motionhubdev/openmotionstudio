@@ -36,8 +36,8 @@ importers:
         specifier: 2.4.0
         version: 2.4.0
       '@motionhub/cli':
-        specifier: 0.8.1
-        version: 0.8.1
+        specifier: 0.19.0
+        version: 0.19.0
       '@puppeteer/browsers':
         specifier: 3.2.7
         version: 3.2.7
@@ -458,6 +458,11 @@ packages:
   '@modelcontextprotocol/core@2.4.0':
     resolution: {integrity: sha512-z8QBKqdfXLPzkLQuG4xp8hrVEMm1PZ1IgxMN2sMbJiFiAKOWXnAzogXn2W4aqIBlP1ea6U5yiqVquvUNM1Cj6Q==}
     engines: {node: '>=20'}
+
+  '@motionhub/cli@0.19.0':
+    resolution: {integrity: sha512-q31rrRvZu3tZWyYN7xSsed48WFb/1dYu6cUd5Qz0GYg4KQYb755320/pW8gtKREMrMAu8A+jyAKK8DZ70P35rw==}
+    engines: {node: '>=20'}
+    hasBin: true
 
   '@motionhub/cli@0.8.1':
     resolution: {integrity: sha512-dzuw3BKlLmfvEXVmnH81F40sNCapXwP4riIDgmbps5ZcHt6cfkyz0e0In5OjpFRrb0S0/kByAbE6CYTDMwDy9w==}
@@ -2548,6 +2553,8 @@ snapshots:
   '@modelcontextprotocol/core@2.4.0':
     dependencies:
       zod: 4.6.7
+
+  '@motionhub/cli@0.19.0': {}
 
   '@motionhub/cli@0.8.1': {}
 

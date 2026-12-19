@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-18 — Studio requests follow the system proxy
+
+- **What:** Playbooks, motion downloads, model services, remote MCP connections, fonts, media, skills and GitHub imports use the computer's network settings without sharing the browser's sign-in cookies. Local agents still manage their own connections.
+- **Why:** A catalogue could fail to load even when the same site opened in the browser.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/network.ts`.
+
 ## 2026-12-18 — Settings no longer loses an added agent, a key-less save or a microphone error
 
 - **What:** An agent added from **Add an assistant** opens on its page and joins the list at once (it showed "No coding
