@@ -5,7 +5,10 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { studioFetch } from '../network';
+
+vi.mock('../network', () => ({ studioFetch: vi.fn(fetch) }));
 import { catalogueResource, motionDetail, motionFaces, motionReel, motionWords, projectMotions, removeMotion, searchMotions, useMotion } from '../motions';
 
 const ID = '@someone/paper-cut';
@@ -115,6 +118,14 @@ describe('useMotion', () => {
   it('does not offer private rows to the CLI download path that uses its own credentials', async () => {
     expect(await searchMotions('private', base)).toEqual([]);
     await expect(useMotion(project, '@someone/private', base)).rejects.toThrow('no motion');
+  });
+
+  it('uses the Studio transport for both a fresh catalogue and its package', async () => {
+    const send = vi.mocked(studioFetch);
+    send.mockClear();
+    // A distinct base bypasses the catalogue cache but resolves to the same test server.
+    await useMotion(project, ID, `${base}/.`);
+    expect(send.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual(['/api/motions.json', `/m/${ID}/1.2.0.tgz`]);
   });
 
   it('never replaces a copy the project already holds', async () => {
