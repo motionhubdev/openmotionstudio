@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-18 — Retry a catalogue without leaving the page
+
+- **What:** Playbooks, model services and motions retry temporary connection failures, refresh when back online and offer **Retry** immediately after a failure. The last successful lists stay visible. The public playbook list also survives a restart. Local diagnostics record the result and preferred proxy type without addresses or credentials.
+- **Why:** A short connection refusal could leave the page showing an error even after the connection recovered.
+- **Breaking:** None.
+- **Upgrade:** Nothing. Browsing a previously loaded playbook list offline does not download the playbooks.
+- **Refs:** `apps/desktop/src/main/web-catalog.ts`, `docs/tech/playbook-files.md`, `docs/tech/model-services.md`.
+
 ## 2026-12-18 — Studio requests follow the system proxy
 
 - **What:** Playbooks, motion downloads, model services, remote MCP connections, fonts, media, skills and GitHub imports use the computer's network settings without sharing the browser's sign-in cookies. Local agents still manage their own connections.

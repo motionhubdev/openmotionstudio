@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import electron from 'electron';
 
@@ -101,6 +102,11 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert.equal(await firstRun(home),null,'onboarding shown after it was finished');
   // With no playbook of the person's yet, the library opens on the built-in ones.
   await until(()=>has(home,'button.home-playbook'),'built-in playbooks listed');
+  await until(()=>has(home,'.catalogue-notice button'),'catalogue retry available');
+  assert((await text(home)).includes('503'));
+  await button(home,'重试','.catalogue-notice ');
+  await until(async()=>(await text(home)).includes('Recovered playbook') && !(await has(home,'.catalogue-notice')),'catalogue restored without leaving the page');
+  pass('manual catalogue retry bypasses the failure cache and keeps built-ins accessible');
   await click(home,'button.home-playbook');
   assert.equal((await fs.readdir(path.join(temp,'projects'))).length,0,'preview created project');
   // Its example builds into the player, above what the playbook is and its action.
@@ -255,7 +261,15 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
 })().catch(error=>{console.error(error);console.error('Artifacts: '+temp);app.exit(1);});
 `);
 // My playbooks live in the person's home folder: the run keeps its own, so it never reads or writes theirs.
-const env = { ...process.env, OMS_PLAYBOOKS_DIR: join(temp, 'playbooks') };
+let reads = 0;
+const catalog = createServer((_req, res) => {
+  if (++reads === 1) return res.writeHead(503).end();
+  res.end(JSON.stringify({ playbooks: [{ id: 'recovered', name: 'Recovered playbook', version: 1,
+    url: '/playbooks/recovered.omp', sha256: 'a'.repeat(64), bytes: 100 }] }));
+});
+await new Promise((ready) => catalog.listen(0, '127.0.0.1', ready));
+catalog.unref();
+const env = { ...process.env, OMS_PLAYBOOKS_DIR: join(temp, 'playbooks'), OMS_PLAYBOOKS_INDEX: `http://127.0.0.1:${catalog.address().port}/playbooks/index.json` };
 delete env.ELECTRON_RUN_AS_NODE;
 async function run(args = []) {
   return new Promise(resolve => {

@@ -34,8 +34,12 @@ motionhubdev/openmotionstudio-web: site/worker.js   GET /api/models?ways=a,b, re
 `{ taken, ways: { <id>: { name, baseUrl, protocol, models: [{ id, name, context?, cost?, released? }] } }, missing }`,
 newest model first. The Worker reads models.dev with an hour's edge cache and the answer is cached five minutes; an
 Anthropic address ends before `/v1`, which the client adds. The main process asks for every way in off this machine
-as the app starts and again when an answer is an hour old; a reading with nothing known waits for the asking at most
-five seconds, and a failure is kept 30 seconds and said (`Providers.catalogueError`) under the model select. Where the
+as the app starts and again when a reading finds the answer an hour old. A first read waits up to five seconds;
+the view then follows any outstanding refresh without holding up the rest of Settings. The last valid models stay in
+memory on failure. The model, playbook and motion catalogues retry temporary connection failures after one second
+and then three seconds. Background reads keep a failure for 30 seconds; **Retry** and getting back online bypass
+that delay and share any pending request. Local diagnostics record the public endpoint, preferred proxy type, attempt,
+duration and result, not query strings, proxy addresses or credentials. Where the
 overlay gives an address or protocol, it wins over the site's. `OMS_MODELS_API` points a development build at a local
 copy of the site (`npm run dev` in openmotionstudio-web).
 

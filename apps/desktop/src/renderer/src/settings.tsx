@@ -8,7 +8,8 @@ import { flushSync } from 'react-dom';
 import { Dialog } from './dialog';
 import { Select } from './select';
 import { ArrowLeft, BookOpen, Check, ChevronRight, ClipboardPaste, ExternalLink, Folder, KeyRound, Loader, LogIn, Mic, Plus, RefreshCw, SlidersHorizontal, Sparkles, Volume2, Wrench, X } from 'lucide-react';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useContext, useEffect, useRef, useState } from 'react';
+import { ModelCatalogue, ModelCatalogueNotice } from './catalogue';
 import type {
   Maker,
   Marked,
@@ -1701,6 +1702,7 @@ export function Settings({
    * Skills lists the Studio's own.
    */
   const [plugins, setPlugins] = useState<PluginListing[] | null>(null);
+  const models = useContext(ModelCatalogue);
   const [adding, setAdding] = useState<'assistant' | 'voice' | null>(null);
   const [pluginBusy, setPluginBusy] = useState<string | null>(null);
   const [pluginError, setPluginError] = useState<string | null>(null);
@@ -1748,7 +1750,7 @@ export function Settings({
     try {
       setPlugins(await (add ? window.studio.installPlugin(plugin.kind, plugin.id) : window.studio.uninstallPlugin(plugin.kind, plugin.id)));
       setReload((n) => n + 1);
-      void window.studio.providers().then(onChange, () => {});
+      void models?.load();
       return true;
     } catch (e) {
       setPluginError(reason(e));
@@ -1836,6 +1838,14 @@ export function Settings({
   const stored = providers.providers.find((p) => p.id === form.id);
   /** The maker and way in the form is on; none for a service by its address. */
   const current = wayOf(providers.catalogue, form);
+  // A service can be chosen before its defaults arrive. Keep the key and all edits made while waiting.
+  useEffect(() => {
+    if (form.id || form.model || !current || current.maker.local || !current.way.models.length) return;
+    const way = current.way;
+    setForm((draft) => draft.offering === way.id && !draft.id && !draft.model
+      ? { ...draft, model: way.models[0]!.id, baseUrl: draft.baseUrl || way.baseUrl, protocol: draft.baseUrl ? draft.protocol : way.protocol }
+      : draft);
+  }, [current?.way, form.id, form.model]);
   const sections = SETTINGS_SECTIONS;
 
   function open(id: SettingsSection) {
@@ -2042,6 +2052,7 @@ export function Settings({
           </section>
           <section className="assistant-group" aria-labelledby="model-services-head">
           <h3 id="model-services-head"><Translated text="Model services" /> <span className="note"><Translated text="An API key runs the built-in agent, paid by use." /></span></h3>
+          {adding !== 'assistant' && <ModelCatalogueNotice />}
           {providers.providers.length ? (
             <ul>
               {providers.providers.map((p) => (
@@ -2103,6 +2114,7 @@ export function Settings({
                 )}
                 <section aria-labelledby="add-services-head">
                   <h3 id="add-services-head"><Translated text="Model services" /> <span className="note"><Translated text="Choose a service, then paste its key. Keys stay in this computer's keychain." /></span></h3>
+                  <ModelCatalogueNotice />
                   <ServiceTiles
                     catalogue={providers.catalogue}
                     chosen=""
@@ -2289,9 +2301,10 @@ export function Settings({
               onChoose={(maker) => select(maker?.offerings[0] ? fromWay(maker, maker.offerings[0], chinese) : BY_ADDRESS)}
             />
           )}
+          {(unchosen || (current && !current.maker.local)) && <ModelCatalogueNotice />}
           {!unchosen && <>
           {!form.id && current && <WayChoice maker={current.maker} way={current.way} onWay={(way) => select({ ...fromWay(current.maker, way, chinese), key: form.key })} />}
-          <ServiceFields key={form.id ?? form.offering ?? 'address'} form={form} edit={edit} stored={stored} maker={current?.maker ?? null} way={current?.way ?? null} catalogueError={providers.catalogueError} />
+          <ServiceFields key={form.id ?? form.offering ?? 'address'} form={form} edit={edit} stored={stored} maker={current?.maker ?? null} way={current?.way ?? null} />
 
           {/* The test's answer stays under the form, where the key was typed, until the form changes. */}
           {test && (

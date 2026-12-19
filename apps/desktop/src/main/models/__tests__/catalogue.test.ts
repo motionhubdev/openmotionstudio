@@ -78,6 +78,16 @@ describe('the catalogue of model services (ADR 0031, 0044)', () => {
     expect(asked).toBe(1);
   });
 
+  it('keeps the previous models through a failed refresh and immediately accepts a retry', async () => {
+    await catalogue(site().get);
+    const failed = await catalogue(async () => new Response('', { status: 503 }), true);
+    expect(failed.error).toContain('503');
+    expect(offering('anthropic')?.offering.models[0]?.id).toBe('anthropic-model');
+    const updated = await catalogue(site(() => [{ id: 'updated', name: 'New' }]).get, true);
+    expect(updated.error).toBeUndefined();
+    expect(offering('anthropic')?.offering.models[0]?.id).toBe('updated');
+  });
+
   it('says a model’s context window by its way in', async () => {
     await catalogue(site().get);
     expect(contextWindow({ offering: 'anthropic', model: 'anthropic-model' })).toBe(200000);

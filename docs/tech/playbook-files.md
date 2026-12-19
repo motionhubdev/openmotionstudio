@@ -1,6 +1,6 @@
 # Playbook files
 
-> **Status:** Current · **Updated:** 2026-12-16
+> **Status:** Current · **Updated:** 2026-12-18
 
 How playbooks are built ([ADR 0047](../adr/0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md),
 [ADR 0048](../adr/0048-templates-travel-as-omt-from-openmotion-studios-catalog.md),
@@ -261,8 +261,11 @@ fields only, and drops the `.omp` with a name that does not read. `settlePlayboo
 
 `https://openmotion.studio/playbooks/index.json` (`OMS_PLAYBOOKS_INDEX` for a test): `{ playbooks: [{ id, version,
 name, name_zh, summary, summary_zh, url, bytes, sha256, poster, minStudio, needs }] }`. It is read the same way
-as the model catalogue: a 15 s timeout, no redirects, kept an hour, a failure kept 30 s, nothing about the person
-sent. An entry is dropped if a path is not under `/playbooks/`, it is over 24 MiB, or it has no SHA-256. A download is
+as the [model catalogue](model-services.md): a 15 s timeout per attempt, no redirects, refreshed after an hour,
+nothing about the person sent. The last valid public listing is kept in `playbook-catalog.json` in the app's user data,
+checked again on startup and refreshed on use. It lets people browse offline, not install without the download.
+Test and staging indexes never read or replace that copy. An entry is dropped if a path is not under `/playbooks/`,
+it is over 24 MiB, or it has no SHA-256. A download is
 read only up to its listed size and installed only if its size and digest match.
 
 Home's playbooks page lists My playbooks and, under **Discover**, the built-in playbooks and the catalog's not yet in

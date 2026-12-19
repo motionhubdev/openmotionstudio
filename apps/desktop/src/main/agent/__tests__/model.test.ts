@@ -5,7 +5,7 @@ import { reasoningMark } from '../openai';
 import { studioFetch } from '../../network';
 
 vi.mock('electron', () => ({}));
-vi.mock('../../network', () => ({ studioFetch: vi.fn() }));
+vi.mock('../../network', () => ({ studioFetch: vi.fn(), catalogDiagnostic: vi.fn() }));
 
 afterEach(() => vi.resetAllMocks());
 

@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { BRIEF_FILES, MAX_BRIEF, projectTitle } from '../../shared/api';
 import { AgentChip } from './assistant';
+import { RetryNotice, useCatalogue } from './catalogue';
 import { fromView } from './model-service';
 import type { AgentKind, Agents, LibraryProject, Project, ProjectTask, Providers, PlaybookEntry, WorkspaceSettings } from '../../shared/api';
 import { Logo, Wordmark } from './logo';
@@ -767,7 +768,8 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   const [menu, setMenu] = useState<string | null>(null);
   const [preview, setPreview] = useState<PlaybookEntry | null>(null);
   const [entries, setEntries] = useState<PlaybookEntry[]>([]);
-  const [catalog, setCatalog] = useState<{ entries: PlaybookEntry[]; error?: string } | null>(null);
+  const playbooks = useCatalogue(window.studio.playbookCatalog, page === 'playbooks');
+  const catalog = playbooks.data;
   const builtin = entries.filter((playbook) => playbook.place === 'builtin');
   const mine = entries.filter((playbook) => playbook.place === 'mine');
   /** The playbook library's tab: the person's playbooks, or those to discover; theirs first once they have some. */
@@ -780,16 +782,12 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   const search = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (page !== 'playbooks') return;
-    window.studio.playbookCatalog().then(
-      (found) => {
-        setCatalog(found);
-        // What the catalog offers may be a newer version of one of My playbooks.
-        window.studio.playbooks().then(setEntries, () => undefined);
-      },
-      (e) => setCatalog({ entries: [], error: reason(e) }),
-    );
-  }, [page]);
+    if (page !== 'playbooks' || !catalog || catalog.refreshing) return;
+    // What the catalog offers may be a newer version of one of My playbooks.
+    let live = true;
+    window.studio.playbooks().then((found) => live && setEntries(found), (e) => live && setProblem(reason(e)));
+    return () => { live = false; };
+  }, [page, catalog]);
   const refresh = () => {
     window.studio.projectLibrary().then(setLibrary, (e) => setProblem(reason(e)));
     window.studio.agents().then(setAgents, (e) => setProblem(reason(e)));
@@ -1059,21 +1057,13 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     return (
       <section>
         <p className="note library-note">{t('Playbooks to start from: built into the Studio, or reviewed on openmotion.studio. Using one creates a project and keeps the playbook in My playbooks, where every film takes its playbook from.')}</p>
+        <RetryNotice busy={playbooks.busy} loading={t('Loading playbooks from openmotion.studio…')} error={playbooks.error} retry={() => void playbooks.load(true)} />
         <div className="home-playbooks">
           {listed.map((example) => (
             <PlaybookCard key={`${example.place}:${example.id}`} example={example} onOpen={() => setPreview(example)} />
           ))}
         </div>
-        {playbookQuery && !listed.length && <p className="home-empty">{t('No playbooks match your search.')}</p>}
-        {catalog === null ? (
-          <p className="note">{t('Loading playbooks from openmotion.studio…')}</p>
-        ) : (
-          catalog.error && (
-            <p className="note">
-              <SystemMessage text={catalog.error} error={false} />
-            </p>
-          )
-        )}
+        {playbookQuery && !listed.length && !playbooks.busy && !playbooks.error && <p className="home-empty">{t('No playbooks match your search.')}</p>}
       </section>
     );
   }

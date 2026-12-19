@@ -61,7 +61,8 @@ import { type Pickable, ReferencePicker, matchPicks, mentionAt, pickables, skill
 import { SkillDraftCard, useSkillLibrary } from './skill-panel';
 import { useAgentModels } from './settings';
 import { ServiceMark } from './provider-logo';
-import { ModelList, useServiceModels } from './model-service';
+import { ModelList, useServiceModels, wayOf } from './model-service';
+import { ModelCatalogueNotice } from './catalogue';
 import { Marker, PlanCard, TitleCard, TitleMarker } from './plan';
 import { DraftCard } from './playbook-draft';
 
@@ -654,6 +655,7 @@ export function AgentChip({
       : tr("Set up a model in Settings");
 
   const serviceModels = useServiceModels(picking ? service : undefined, catalogue);
+  const serviceWay = service && wayOf(catalogue, service);
   const settings = harness && agents ? (agents.settings[harness.kind] ?? { model: '', effort: '' }) : null;
   /** A service's model by its name in the catalogue, where its way in lists it. */
   const serviceModelName = (p: ProviderView) => {
@@ -696,12 +698,10 @@ export function AgentChip({
   }, [picking, detail, agents, providers, agentModels, serviceModels]);
 
   /** A service as its way in names it: its billing (the plan's name, or pay as you go), else nothing. */
-  const serviceKind = (p: ProviderView) => {
-    for (const maker of catalogue) {
-      const way = maker.offerings.find((o) => o.id === p.offering);
-      if (way) return way.billing === 'plan' ? (maker.plan ?? tr('Plan')) : maker.local ? tr('On this computer') : tr('Pay as you go');
-    }
-    return '';
+  const serviceKind = () => {
+    if (!serviceWay) return '';
+    const { maker, way } = serviceWay;
+    return way.billing === 'plan' ? (maker.plan ?? tr('Plan')) : maker.local ? tr('On this computer') : tr('Pay as you go');
   };
 
   /**
@@ -827,7 +827,7 @@ export function AgentChip({
                 </button>
                 <ServiceMark mark={harness?.mark ?? service?.mark} name={harness?.name ?? service?.name ?? ''} />
                 <strong>{harness?.name ?? service?.name}</strong>
-                <span className="agent-menu-what">{harness ? (harness.version ? `v${harness.version}` : '') : service ? serviceKind(service) : ''}</span>
+                <span className="agent-menu-what">{harness ? (harness.version ? `v${harness.version}` : '') : serviceKind()}</span>
                 <button
                   type="button"
                   className="icon-button"
@@ -865,14 +865,17 @@ export function AgentChip({
                   })()}
                 </>
               ) : service ? (
-                <ModelList
-                  models={serviceModels}
-                  current={current === 'built-in' && service.id === active?.id ? service.model : null}
-                  onPick={(model) => {
-                    open(false);
-                    onPickModel(service.id, model);
-                  }}
-                />
+                <>
+                  {serviceWay && !serviceWay.maker.local && <ModelCatalogueNotice compact />}
+                  <ModelList
+                    models={serviceModels}
+                    current={current === 'built-in' && service.id === active?.id ? service.model : null}
+                    onPick={(model) => {
+                      open(false);
+                      onPickModel(service.id, model);
+                    }}
+                  />
+                </>
               ) : null}
             </>
           )}

@@ -8,7 +8,7 @@ import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { studioFetch } from '../network';
 
-vi.mock('../network', () => ({ studioFetch: vi.fn(fetch) }));
+vi.mock('../network', () => ({ studioFetch: vi.fn(fetch), catalogDiagnostic: vi.fn() }));
 import { catalogueResource, motionDetail, motionFaces, motionReel, motionWords, projectMotions, removeMotion, searchMotions, useMotion } from '../motions';
 
 const ID = '@someone/paper-cut';

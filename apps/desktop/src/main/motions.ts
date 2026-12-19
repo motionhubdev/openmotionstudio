@@ -4,6 +4,7 @@
 // and one of the project's own in motions/<name>/ (motionhub's SPEC.md §13). The Studio
 // never changes a copy taken from the hub.
 
+import { WebCatalog } from './web-catalog';
 import { studioFetch } from './network';
 import type { HubMotion } from '@motionhub/cli/hub';
 import { createHash, randomUUID } from 'node:crypto';
@@ -22,13 +23,25 @@ const MOTIONS = 'motions';
 /** How long the catalogue's index is kept before it is fetched again. */
 const INDEX_MS = 5 * 60_000;
 
-let cached: { base: string; at: number; rows: HubMotion[] } | null = null;
+let cached: { base: string; catalog: WebCatalog<HubMotion[]> } | undefined;
+
+function hubCatalog(base: string) {
+  if (cached?.base !== base) {
+    const catalog = new WebCatalog(async (get) => {
+      const index = await (await hub()).index(base, { fetch: get });
+      return index.filter((motion) => !motion.private);
+    }, INDEX_MS);
+    cached = { base, catalog };
+  }
+  return cached.catalog;
+}
 
 async function rows(base: string): Promise<HubMotion[]> {
-  if (cached && cached.base === base && Date.now() - cached.at < INDEX_MS) return cached.rows;
-  const fetched = (await (await hub()).index(base, { fetch: studioFetch })).filter((motion) => !motion.private);
-  cached = { base, at: Date.now(), rows: fetched };
-  return fetched;
+  const catalog = hubCatalog(base);
+  await catalog.refresh(studioFetch);
+  const { value, reason } = await catalog.read(studioFetch, 'wait');
+  if (!value) throw new Error(reason);
+  return value;
 }
 
 const english = (text: Record<string, string> | undefined): string => (text ? (text.en ?? Object.values(text)[0] ?? '') : '');
@@ -52,8 +65,16 @@ function row(motion: HubMotion, base: string): CatalogueMotion {
  * them. A search for every word at once found nothing for "chart data" where a motion had "data" alone.
  */
 export async function searchMotions(words: string, base = HUB): Promise<CatalogueMotion[]> {
+  return matching(await rows(base), words, base);
+}
+
+export async function motionCatalogue(words: string, retry?: boolean | 'wait', base = HUB) {
+  const { value, reason, refreshing } = await hubCatalog(base).read(studioFetch, retry);
+  return { entries: await matching(value ?? [], words, base), error: reason, refreshing };
+}
+
+async function matching(all: HubMotion[], words: string, base: string) {
   const { search } = await hub();
-  const all = await rows(base);
   const wanted = [...new Set(words.toLowerCase().split(/\s+/).filter(Boolean))];
   if (!wanted.length) return all.map((motion) => row(motion, base));
   const matched = new Map<HubMotion, number>();
