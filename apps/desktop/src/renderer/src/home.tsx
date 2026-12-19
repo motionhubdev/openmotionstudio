@@ -770,11 +770,11 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   const [sort, setSort] = useState('opened');
   const [menu, setMenu] = useState<string | null>(null);
   const [preview, setPreview] = useState<PlaybookEntry | null>(null);
-  const [entries, setEntries] = useState<PlaybookEntry[]>([]);
+  const [entries, setEntries] = useState<PlaybookEntry[] | null>(null);
   const playbooks = useCatalogue(window.studio.playbookCatalog, page === 'playbooks');
   const catalog = playbooks.data;
-  const builtin = entries.filter((playbook) => playbook.place === 'builtin');
-  const mine = entries.filter((playbook) => playbook.place === 'mine');
+  const builtin = (entries ?? []).filter((playbook) => playbook.place === 'builtin');
+  const mine = (entries ?? []).filter((playbook) => playbook.place === 'mine');
   const installed = new Map(mine.filter((m) => m.origin.from === 'catalog').map((m) => [m.origin.id, m.folder]));
   function openListing(entry: PlaybookEntry) {
     const folder = entry.place === 'catalog' && installed.get(entry.id);
@@ -800,7 +800,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   const refresh = () => {
     window.studio.projectLibrary().then(setLibrary, (e) => setProblem(reason(e)));
     window.studio.agents().then(setAgents, (e) => setProblem(reason(e)));
-    window.studio.playbooks().then(setEntries, (e) => setProblem(reason(e)));
+    window.studio.playbooks().then(setEntries, (e) => { setEntries((last) => last ?? []); setProblem(reason(e)); });
   };
   useEffect(() => {
     refresh();
@@ -1081,22 +1081,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
 
   function body() {
     if (page === 'help') return <HelpPage />;
-    if (library === null || !ready) {
-      // The page's shape while the library is read, so nothing jumps when it arrives.
-      return (
-        <div className="home-skeleton" role="status" aria-label={t('Loading…')}>
-          <div className="skeleton skeleton-title" />
-          <div className="skeleton skeleton-prompt" />
-          <div className="home-recent">
-            <div className="home-projects recent">
-              {[0, 1, 2, 3].map((index) => (
-                <div key={index} className="skeleton skeleton-card" />
-              ))}
-            </div>
-          </div>
-        </div>
-      );
-    }
+    const loading = !ready || library === null;
     const shown = page === 'playbooks' && opened ? mine.find((m) => m.folder === opened) : undefined;
     const detail = preview ?? shown;
     if (detail) {
@@ -1138,14 +1123,14 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     if (page === 'home') {
       // Home fills the screen: the hero takes what the latest films leave, above and below its composer.
       return (
-        <div className="home-start">
+        <div className="home-start" aria-busy={loading} aria-label={loading ? t('Loading…') : undefined} inert={loading}>
           <section className="home-hero">
             <h1>
-              {t('What do you want ')}<em>{t(library.length ? 'to make next?' : 'to make?')}</em>
+              {t('What do you want ')}<em>{t(library?.length !== 0 ? 'to make next?' : 'to make?')}</em>
             </h1>
             <Prompt
               field={prompt}
-              available={available}
+              available={available || loading}
               agents={agents}
               providers={providers}
               disabled={disabled}
@@ -1158,7 +1143,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
             />
           </section>
           {/* With films, one row of the latest, as many as the width holds: Home fits in one screen. */}
-          {library.length > 0 && (
+          {library?.length !== 0 && (
             <section className="home-recent">
               <div className="section-heading">
                 <h2>{t('Continue creating')}</h2>
@@ -1168,7 +1153,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
               </div>
               {/* Open projects first, each with its state, and every one open shown even past the row's four. */}
               <div className="home-projects recent">
-                {[...recent]
+                {loading ? <LoadingCards /> : [...recent]
                   .sort((a, b) => urgency(a.path) - urgency(b.path))
                   .slice(0, Math.max(4, recent.filter((p) => urgency(p.path) < 3).length))
                   .map((project) => card(project))}
@@ -1184,10 +1169,14 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
           <h1 className="home-title">{t(page === 'projects' ? 'My projects' : 'Playbooks')}</h1>
           <div className="page-tools">{page === 'playbooks' ? libraryTools() : projectTools()}</div>
         </div>
-        {page === 'playbooks' && libraryBody()}
+        {page === 'playbooks' && (entries === null ? (
+          <div className="home-playbooks" role="status" aria-label={t('Loading…')}><LoadingCards playbooks /></div>
+        ) : libraryBody())}
         {page === 'projects' && (
           <>
-            {library.length ? (
+            {loading ? (
+              <div className="home-projects grid" role="status" aria-label={t('Loading…')}><LoadingCards /></div>
+            ) : library.length ? (
               grouped && origins.length ? (
                 // A group a playbook, in the order its films were last opened; then the films from none.
                 [...origins.sort((a, b) => found.findIndex((p) => originKey(p) === a[0]) - found.findIndex((p) => originKey(p) === b[0])), ['', t('Not from a playbook')] as const].map(([key, label]) => {
@@ -1216,7 +1205,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
             ) : (
               <p className="home-empty">{t('Projects you create or open appear here.')}</p>
             )}
-            {library.length > 0 && !found.length && <p className="home-empty">{t('No projects match your search.')}</p>}
+            {!!library?.length && !found.length && <p className="home-empty">{t('No projects match your search.')}</p>}
           </>
         )}
       </>
@@ -1345,4 +1334,19 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
       </div>
     </main>
   );
+}
+
+/** Use the card's own cover ratio, caption metrics and grid breakpoints while its data is pending. */
+function LoadingCards({ playbooks = false }: { playbooks?: boolean }) {
+  return <>{[0, 1, 2, 3].map((index) => playbooks ? (
+    <div key={index} className="home-playbook" aria-hidden="true">
+      <div className="playbook-art skeleton" />
+      <strong className="skeleton" /><span className="skeleton" /><small className="skeleton" />
+    </div>
+  ) : (
+    <div key={index} className="home-project" aria-hidden="true">
+      <div className="project-art skeleton" />
+      <div className="project-caption"><strong className="skeleton" /><small className="skeleton" /></div>
+    </div>
+  ))}</>;
 }

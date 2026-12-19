@@ -89,7 +89,30 @@ const button = (name: string) => {
 const switchLanguage = async (next: string) => { await action(() => {language = next; listeners.forEach(callback => callback());}); };
 const nav = async (label: string) => action(() => { const found = Array.from(document.querySelectorAll<HTMLButtonElement>('.settings-nav button, .home-nav button')).find(node => node.textContent === label || node.getAttribute('aria-label') === label); if (!found) throw Error('Missing settings category ' + label); found.click(); });
 (window as any).runTests = async () => {
+  const readLibrary = api.projectLibrary;
+  const readPlaybooks = api.playbooks;
+  let finish!: (projects: any[]) => void;
+  const pending = new Promise<any[]>((resolve) => { finish = resolve; });
+  api.projectLibrary = () => pending;
+  api.playbooks = async () => { await pending; return readPlaybooks(); };
   await action(() => root.render(<PreferencesProvider><App /></PreferencesProvider>));
+  assert(document.querySelector('.home-start[inert] .home-composer'), 'Missing Home loading layout');
+  await nav('我的项目');
+  assert(document.querySelector('.home-projects.grid .skeleton') && !document.querySelector('.home-hero'), 'Projects borrowed the Home skeleton');
+  await nav('制作手册');
+  assert(document.querySelector('.home-playbooks .skeleton') && !document.querySelector('.home-hero'), 'Playbooks borrowed the Home skeleton');
+  await nav('首页');
+  const layout = () => ['.home-hero h1', '.home-prompt', '.home-prompt-after', '.home-recent .section-heading', '.home-project .project-art', '.home-project .project-caption'].map((selector) => {
+    const node = document.querySelector<HTMLElement>(selector)!;
+    return [node.offsetTop, node.offsetWidth, node.offsetHeight];
+  });
+  const before = layout();
+  await action(() => finish([{ name: 'Test', path: '/test', lastOpened: Date.now() }]));
+  const after = layout();
+  assert(JSON.stringify(before) === JSON.stringify(after), 'Home layout changed after loading: ' + JSON.stringify({ before, after }));
+  api.projectLibrary = readLibrary;
+  api.playbooks = readPlaybooks;
+  await action(() => root.render(<PreferencesProvider key="empty"><App /></PreferencesProvider>));
   assert(document.documentElement.lang === 'zh-CN', 'Document language not applied');
   assert(text().includes('导入项目') && text().includes('做一个什么样的视频'), 'Home not localized');
   // With no projects Home is its title and composer alone.

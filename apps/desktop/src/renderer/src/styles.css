@@ -9334,7 +9334,7 @@ input.select-trigger:disabled {
   color: var(--muted);
 }
 
-/* A segmented switch: the playbook library's two tabs, My projects' grid and list. */
+/* The playbook library's two tabs. */
 .segmented {
   display: inline-flex;
   gap: 2px;
@@ -10324,32 +10324,43 @@ input.select-trigger:disabled {
   transition: width 0.3s;
 }
 
-/* Home while its library is read: the page's blocks, drawn quietly. */
-.home-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
+/* Mask the real Home controls, so wrapping, language and window size determine the loading layout too. */
+.home-start[aria-busy='true'] :is(h1, .home-prompt-bar > *, .home-prompt-after button, .section-heading > *),
 .skeleton {
-  border-radius: var(--r-panel);
-  background: linear-gradient(90deg, var(--s2) 0%, var(--sheet) 50%, var(--s2) 100%) 0 0 / 200% 100%;
+  border-radius: var(--r-control);
+  background: linear-gradient(90deg, var(--line), var(--s2), var(--line)) 0 0 / 200% 100%;
   animation: shimmer 1.4s linear infinite;
 }
-
-.skeleton-title {
-  width: 320px;
-  max-width: 60%;
-  height: 34px;
+.home-start[aria-busy='true'] :is(h1, .home-prompt-bar > *, .home-prompt-after button, .section-heading > *) {
+  color: transparent;
+  border-color: transparent;
 }
-
-.skeleton-prompt {
-  height: 150px;
+.home-start[aria-busy='true'] :is(h1, .home-prompt-bar > *, .home-prompt-after button, .section-heading > *) *,
+.home-start[aria-busy='true'] textarea {
+  visibility: hidden;
 }
-
-.skeleton-card {
-  aspect-ratio: 16 / 12;
+.home-start .home-hero h1 {
+  align-self: center;
 }
+.home-start[aria-busy='true'] .home-prompt-field::before {
+  content: '';
+  position: absolute;
+  inset: 22px auto auto 20px;
+  width: 58%;
+  height: 16px;
+  border-radius: var(--r-control);
+  background: var(--s2);
+}
+.home-start[aria-busy='true'] .home-prompt-gap {
+  background: none;
+}
+.skeleton:is(.project-art, .playbook-art) { border-radius: var(--r-panel) var(--r-panel) 0 0; }
+strong.skeleton, small.skeleton, span.skeleton {
+  height: 1lh;
+  width: 64%;
+}
+small.skeleton { width: 43%; }
+span.skeleton { width: 80%; }
 
 @keyframes shimmer {
   to {
@@ -10362,6 +10373,7 @@ input.select-trigger:disabled {
   .studio-settings,
   .workspace,
   .skeleton,
+  .home-start[aria-busy='true'] :is(h1, .home-prompt-bar > *, .home-prompt-after button, .section-heading > *),
   .task-ring.turning,
   .task-dot,
   .rail-working {

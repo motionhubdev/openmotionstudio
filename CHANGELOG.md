@@ -19,6 +19,14 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 - **Upgrade:** Nothing.
 - **Refs:** `docs/design.md` (Controls).
 
+## 2026-12-19 — Match loading layouts to their pages
+
+- **What:** Home reserves the actual heading, composer, shortcuts and recent card layout. My projects and Playbooks use their own grids while loading. Editor windows wait for their project identity before rendering Home.
+- **Why:** Avoid misplaced placeholders and visible jumps as a window loads.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/home.tsx`.
+
 ## 2026-12-18 — Simplify My projects
 
 - **What:** Projects use a grid, grouped by playbook by default. Grouping sits after sorting. A shortcut beside each card's menu opens a separate editor window. Cards no longer repeat the source playbook.

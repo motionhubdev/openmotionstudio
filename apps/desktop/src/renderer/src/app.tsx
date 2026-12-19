@@ -20,7 +20,7 @@ export function App() {
 }
 
 function WorkspaceApp() {
-  const [project, setProject] = useState<Project | null>(null);
+  const [project, setProject] = useState<Project | null>();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { data: providers, load: setProviders, error: catalogueError } = useContext(ModelCatalogue)!;
@@ -34,7 +34,7 @@ function WorkspaceApp() {
   const [modelsClosed, setModelsClosed] = useState(0);
   const [tasks, setTasks] = useState<ProjectTask[]>([]);
   useEffect(() => {
-    window.studio.currentProject().then(setProject, (e) => setError(reason(e)));
+    window.studio.currentProject().then(setProject, (e) => { setError(reason(e)); setProject(null); });
     const stop = window.studio.onTasks(setTasks);
     window.studio.tasks().then(setTasks, (e) => setError(reason(e)));
     // The open project's title, film.md's first heading, as the Studio or an agent changed it, or as another editor did
@@ -116,6 +116,8 @@ function WorkspaceApp() {
     />
   );
 
+  // An editor and Home load the same document. Do not paint Home until the window identifies itself.
+  if (project === undefined) return null;
   if (project) {
     return (
       <>

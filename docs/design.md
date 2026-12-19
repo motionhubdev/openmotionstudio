@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-12-18
+> **Status:** Current · **Updated:** 2026-12-19
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -233,6 +233,8 @@ shortcuts) and the content.
   person was doing (a setup step, the prompt's setup strip, Ctrl/⌘ ,), it has a back arrow to it, and the page beneath
   keeps its state. Leaving with unsaved edits, by Home's sidebar or header, asks first, as Settings' own sidebar
   does in the editor, where Settings is still a page of its own over the project.
+- **Loading** follows each page's layout. Home keeps the heading, composer, shortcuts and recent projects in place;
+  My projects and Playbooks use their own card grids. A project window never opens on a placeholder for Home.
 - **Home** asks what the person wants to make next, over a prompt shaped as the editor's composer: the files that go
   with the words as chips above them (picked with **+**, dropped or pasted: images, fonts and sounds, up to eight), the
   field for the film in their own words, and a bar under it. On the bar's left, **+** and three pills that each read
