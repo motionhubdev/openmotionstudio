@@ -1019,6 +1019,9 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     ] as const;
     return (
       <>
+        <button className="button" aria-label={t('Import a playbook…')} disabled={disabled} onClick={() => void importPlaybook()}>
+          <FileInput size={16} /> {t('Import')}
+        </button>
         <PageSearch field={search} label={t('Search playbooks')} value={playbookQuery} onChange={setPlaybookQuery} />
         <div className="segmented" role="tablist" aria-label={t('Playbooks')}>
           {tabs.map(([id, label, count]) => (
@@ -1039,23 +1042,13 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
             </button>
           ))}
         </div>
-        <button className="icon-button" aria-label={t('Import a playbook…')} data-tip={t('Import a playbook…')} disabled={disabled} onClick={() => void importPlaybook()}>
-          <FileInput size={17} />
-        </button>
       </>
     );
   }
 
   /** The playbook library's open tab, filtered by its search. */
   function libraryBody() {
-    return libraryTabNow === 'mine' ? (
-      <>
-        <p className="note library-note">{t('Each is a series: every film made from it follows its method and your rules as they are now.')}</p>
-        {mineSection()}
-      </>
-    ) : (
-      discover()
-    );
+    return libraryTabNow === 'mine' ? mineSection() : discover();
   }
 
   /** The playbooks page's: everything there is to start from, built in or reviewed on openmotion.studio. */
@@ -1063,7 +1056,6 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     const listed = [...builtin, ...(catalog?.entries ?? [])].filter(matches);
     return (
       <section>
-        <p className="note library-note">{t('Playbooks to start from: built into the Studio, or reviewed on openmotion.studio. Using one creates a project and keeps the playbook in My playbooks, where every film takes its playbook from.')}</p>
         <RetryNotice busy={playbooks.busy} loading={t('Loading playbooks from openmotion.studio…')} error={playbooks.error} retry={() => void playbooks.load(true)} />
         <div className="home-playbooks">
           {listed.map((example) => (

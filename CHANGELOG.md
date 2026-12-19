@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-18 — Simplify the Playbooks toolbar
+
+- **What:** Import now has a text label to the left of search. My playbooks and Discover open without introductory text.
+- **Why:** Make importing easier to find and give the cards more room.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/home.tsx`.
+
 ## 2026-12-18 — Keep installed playbooks in Discover
 
 - **What:** Discover shows installed site playbooks with an Installed label. Opening one uses its local copy. Search also matches the site ID.
