@@ -48,9 +48,20 @@ describe('a first start', () => {
     expect(installs.listing().filter((p) => p.kind === 'agent').map((p) => p.id)).toEqual(['claude', 'codex', 'kimi', 'antigravity', 'gemini', 'grok']);
     expect(existsSync(join(user, 'voice', 'azure', 'index.ts'))).toBe(true);
     expect(voicePlugins().map((p) => p.id)).toEqual(['azure', 'elevenlabs', 'minimax', 'openai']);
-    expect(installs.listing()).toContainEqual(expect.objectContaining({ id: 'video-breakdown', command: '/video-breakdown', required: true, installed: true }));
+    expect(installs.listing().filter(p => p.kind === 'skill').map(p => p.id)).toEqual(['film']);
     expect(skill('film')).toContain('# The film');
   });
+});
+
+it('leaves previously bundled commands on disk without registering them on upgrade', () => {
+  const folder = join(user, 'skill', 'video-breakdown');
+  mkdirSync(folder, { recursive: true });
+  cpSync(new URL('../../../../../../skills/oms-video-breakdown/oms.json', import.meta.url), join(folder, 'oms.json'));
+  writeFileSync(join(folder, 'SKILL.md'), 'Earlier instructions');
+  const installs = started();
+  expect(installed(installs)).not.toContain('skill/video-breakdown');
+  expect(() => skill('video-breakdown')).toThrow('no skill video-breakdown');
+  expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe('Earlier instructions');
 });
 
 describe('a start after model presets stopped being plugins (ADR 0031)', () => {

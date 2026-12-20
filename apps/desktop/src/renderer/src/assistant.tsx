@@ -2126,7 +2126,7 @@ export function Assistant({
             {...(mention.sign === '/'
               ? {
                   label: tr('Name a skill'),
-                  empty: chips.length >= 3 ? tr('At most three skills at once.') : library.skills?.length ? tr('Nothing here by that name.') : tr('No skills yet. Make or install one in Settings → Skills.'),
+                  empty: chips.length >= 3 ? tr('At most three skills at once.') : commands.length || library.skills?.length ? tr('Nothing here by that name.') : tr('No skills installed. Go to Settings → Skills to install one.'),
                 }
               : {})}
           />

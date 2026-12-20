@@ -1,17 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpCircle, Check, Copy, Download, Loader, Search, Sparkles, X } from 'lucide-react';
-import type { OfficialSkill, SkillExample } from '../../shared/api';
+import type { OfficialSkill } from '../../shared/api';
 import { Dialog } from './dialog';
 import { usePreferences } from './preferences';
 import { reason } from './reason';
 import { MySkills, InstallSkillButton, useSkillLibrary } from './skill-panel';
-import samples from '../../../../../scripts/skill-site/catalogue.json';
 import breakdownArt from './skill-art/video-breakdown.svg';
 import recreateArt from './skill-art/video-recreate.svg';
 import motionArt from './skill-art/motion-extract.svg';
 
 const covers = new Map([['video-breakdown', breakdownArt], ['video-recreate', recreateArt], ['motion-extract', motionArt]]);
-const examples = new Map<string, SkillExample>(Object.entries(samples));
 const update = (s: OfficialSkill) => !!s.current && !!s.latest && s.latest !== s.current;
 const shortcut = (s: OfficialSkill) => '/' + s.id;
 type Catalog = { items: OfficialSkill[]; offline: boolean };
@@ -48,10 +46,9 @@ function Preview({ item, action, busy, close, remove, message }: {
   const [confirm, setConfirm] = useState(false);
   const [copied, setCopied] = useState('');
   const name = chinese ? item.nameZh : item.name;
-  const sample = item.sample ?? examples.get('oms-' + item.id);
+  const { sample } = item;
   const prompt = sample && (chinese ? sample.example : sample.exampleEn);
   const use = shortcut(item) + ' ' + (prompt ?? '');
-  const undo = item.bundled ? t('Restore built-in') : t('Uninstall');
   return <Dialog label={name} onClose={close} dismissible={!busy}>
     <div className="skill-preview">
       <header>
@@ -71,17 +68,17 @@ function Preview({ item, action, busy, close, remove, message }: {
             () => setCopied(t('Copied')), () => setCopied(t('Copy failed. Select the example and copy it manually.')))}>
             <Copy size={14}/>{t('Copy')}</button></div>
         {copied && <p role="status">{copied}</p>}
+        {item.current && <p className="note">{t('To customize it, select /{0} in chat and ask the assistant to save your changes as a personal skill. Review the draft before saving.', {0: item.id})}</p>}
         {sample && <><h3>{t('Sample output')}</h3>
           <ol>{(chinese ? sample.output : sample.outputEn).map((line, i) => <li key={i}>{line}</li>)}</ol></>}
         {item.current && <Instructions key={'local-' + item.current} id={item.id} label={t('Current instructions')} />}
         {item.digest && <Instructions key={item.digest} id={item.id} digest={item.digest} label={t('Preview instructions for v{0}', {0: item.latest!})} />}
       </div>
       {message}
-      {confirm && <p>{item.bundled ? t('Remove the downloaded copy and return to v{0}?', {0: item.builtinVersion!}) :
-        t('Remove this command from all projects?')}</p>}
+      {confirm && <p>{t('Remove this command from all projects?')}</p>}
       <footer>
-        {item.installed && <button className={confirm ? 'button danger' : 'quiet'} disabled={busy}
-          onClick={() => confirm ? remove() : setConfirm(true)}>{undo}</button>}
+        {item.current && <button className={confirm ? 'button danger' : 'quiet'} disabled={busy}
+          onClick={() => confirm ? remove() : setConfirm(true)}>{t('Uninstall')}</button>}
         <span className="spacer" />
         {confirm ? <button className="button" disabled={busy} onClick={() => setConfirm(false)}>{t('Cancel')}</button> : action}
       </footer>
@@ -103,14 +100,13 @@ export function OfficialSkills() {
   const search = useRef<HTMLInputElement>(null);
   const generation = useRef(0);
 
-  async function read(refresh = false) {
+  async function read(refresh: boolean | 'local' = false) {
     const n = ++generation.current;
     setChecking(true);
     try {
       const next = await window.studio.officialSkills(refresh);
       if (generation.current !== n) return;
       setCatalog(next);
-      if (refresh && !next.offline && !next.items.some(update)) setNotice(t('All available skills are up to date.'));
     } catch (e) {
       if (generation.current === n) setError(reason(e));
     } finally {
@@ -144,10 +140,12 @@ export function OfficialSkills() {
 
   const items = catalog?.items ?? [];
   const mine = items.filter(s => s.current);
-  const tabs = [['mine', 'My skills', mine.length + (library.skills?.length ?? 0)], ['discover', 'Discover', items.length]] as const;
+  const discover = items.filter(s => s.listed);
+  const tabs = [['mine', 'My skills', catalog && library.skills ? mine.length + library.skills.length : null],
+    ['discover', 'Discover', !catalog || catalog.offline || checking ? null : discover.length]] as const;
   const needle = query.trim().toLowerCase();
   const personal = library.skills?.filter(s => ('/' + s.name + ' ' + s.description).toLowerCase().includes(needle)) ?? null;
-  const shown = (tab === 'mine' ? mine : items)
+  const shown = (tab === 'mine' ? mine : discover)
     .filter(s => [shortcut(s), s.name, s.nameZh, s.description, s.descriptionZh, ...s.keywords].join(' ').toLowerCase().includes(needle));
   const opened = items.find(s => s.id === selected);
   const clear = () => { setNotice(''); setError(''); };
@@ -156,9 +154,9 @@ export function OfficialSkills() {
     setPending(item.id);
     try {
       await window.studio.changeOfficialSkill(item.id, remove ? null : item.digest!);
-      await read();
+      await read(catalog?.offline ? 'local' : false);
       if (remove) setSelected('');
-      setNotice(remove ? t('Removed the downloaded copy of {0}.', {0: shortcut(item)}) :
+      setNotice(remove ? t('Uninstalled {0}.', {0: shortcut(item)}) :
         t('{0} v{1} is ready. Type / in a project chat to use it.', {0: shortcut(item), 1: item.latest!}));
     } catch (e) { setError(reason(e)); }
     finally { setPending(''); }
@@ -184,11 +182,11 @@ export function OfficialSkills() {
               const next = 1 - i;
               event.currentTarget.parentElement!.querySelectorAll('button')[next]!.focus();
               setTab(tabs[next]![0]); clear();
-            }}>{t(label)}<span className="count">{count}</span></button>)}
+            }}>{t(label)}{count !== null && <span className="count">{count}</span>}</button>)}
         </div>
       </div>
     </div>
-    {catalog?.offline && <p role="status" className="note">{t('Catalog unavailable. Local commands still work.')}
+    {catalog?.offline && <p role="status" className="note">{t('The catalog is unavailable. Installed skills still work offline.')}
       <button className="quiet" disabled={checking || !!pending} onClick={() => { clear(); void read(true); }}>{t('Retry')}</button>
     </p>}
     {!opened && message}
@@ -205,7 +203,7 @@ export function OfficialSkills() {
         </button>
         <div className="skill-card-actions">
           <small>
-            {s.installed && s.installed === s.current ? t('Installed') : s.bundled ? t('Built in') : 'openmotion.studio'}
+            {s.current ? t('Installed') : 'openmotion.studio'}
             {s.current && ' · v' + s.current}
           </small>
           {action(s)}
@@ -213,7 +211,14 @@ export function OfficialSkills() {
       </article>)}
       {tab === 'mine' && <MySkills skills={personal} error={library.error} />}
     </div>
-    {!shown.length && !(tab === 'mine' && personal?.length) && <p className="note">{checking ? t('Loading…') : t('No matches')}</p>}
+    {!shown.length && !error && (tab === 'mine' ? personal && !personal.length && catalog : !catalog?.offline) && (
+      tab === 'discover' && checking ? <p className="note">{t('Loading…')}</p> :
+      needle ? <p className="note">{t('No matches')}</p> :
+      tab === 'mine' ? <div className="skill-empty">
+        <p className="note">{t('No skills installed yet.')}</p>
+        {!catalog?.offline && <button className="button" onClick={() => { clear(); setTab('discover'); }}>{t('Discover skills')}</button>}
+      </div> : <p className="note">{t('No skills available yet.')}</p>
+    )}
     {opened && <Preview key={opened.id} item={opened} message={message} busy={!!pending}
       close={() => setSelected('')} action={action(opened)} remove={() => void change(opened, true)} />}
   </div>;

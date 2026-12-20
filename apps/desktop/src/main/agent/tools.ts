@@ -474,7 +474,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'draft_skill',
     description:
-      "Drafts a skill of the person's, only when they ask to keep a way of working as one: knowledge reused across films, as a brand's rules, a way of explaining a subject, or how to use a tool. The draft goes to a card they open to change and save; nothing is saved until they do, and a saved skill acts only when the person names it with / in a later message. To change one of their skills, give its name as replaces.",
+      "Draft a personal skill only when asked to save or change a reusable workflow. To customize an official skill, use its guide from the current turn (if missing, ask the person to select the installed /command), choose a new unused name and omit replaces. Use replaces only to revise an existing personal skill. The person reviews, edits and saves the card; nothing is written until they save it. A saved skill acts only when they select it with / in a later message.",
     input_schema: {
       type: 'object',
       properties: {

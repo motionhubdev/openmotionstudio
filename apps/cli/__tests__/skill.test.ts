@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import { readFile, readdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { skill } from '../../desktop/src/main/plugins/registry';
 
@@ -11,6 +13,8 @@ it('builds Film from the same format an agent installs', async () => {
 });
 
 it('ships independent skill packages with working relative links and shared workflows', async () => {
+  const exporter = fileURLToPath(new URL('../scripts/skill-site/studio.mjs', root));
+  const guides = JSON.parse(execFileSync(process.execPath, [exporter], { encoding: 'utf8' }));
   const folders = (await readdir(root, { withFileTypes: true })).filter((d) => d.isDirectory());
   expect(folders.map((d) => d.name).sort()).toEqual(['oms', 'oms-motion-extract', 'oms-video-breakdown', 'oms-video-recreate']);
   for (const { name } of folders) {
@@ -22,7 +26,7 @@ it('ships independent skill packages with working relative links and shared work
       expect((await at(name + '/' + path)).trim()).toBeTruthy();
     }
     if (name === 'oms') continue;
-    const guide = skill(name.slice(4));
+    const guide = guides[name.slice(4)];
     expect(guide).toContain(md.split('\n## Workflow\n')[1]!.trim());
     expect(guide).toContain('study_reference');
     expect(guide).not.toContain('references/cli.md');

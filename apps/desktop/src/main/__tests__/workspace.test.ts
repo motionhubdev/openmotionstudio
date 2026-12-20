@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { CHANNELS, EVENTS } from '../../shared/api';
 import { createWorkspace } from '../workspace';
+import { officialSkills } from '../skill-catalog';
 import { BuiltInAdapter, NATIVE_SESSION } from '../agent/builtin';
 import { rememberProject, projectAt } from '../project';
 import { BLENDER, blenderBinding } from '../blender';
@@ -361,6 +362,43 @@ it('refuses a message naming too many skills or one that cannot be read, before 
   await expect(call(state, CHANNELS.sendMessage, 'x', [], [], 1, ['gone'])).rejects.toThrow('cannot be read');
   expect(mocks.turns).toHaveLength(0);
   delete process.env.OMS_SKILLS_DIR;
+});
+
+it('uses an installed command as a draft source and activates the edited personal copy independently', async () => {
+  await skillLibrary();
+  const guide = vi.spyOn(officialSkills(), 'guide').mockImplementation(id => id === 'shot-study' ? 'Inspect each shot.' : undefined);
+  try {
+    const { state } = await seeded([]);
+    const sent = call(state, CHANNELS.sendMessage, 'Customize this skill to cover sound', [], [], 1, [], 'shot-study');
+    await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
+    const { context, done } = mocks.turns[0];
+    const instruction = texts(context.content).at(-1);
+    expect(instruction).toContain('Do not run its workflow');
+    expect(instruction).toContain('draft_skill');
+    expect(instruction).toContain('Inspect each shot.');
+    const draft = { name: 'sound-study', description: 'Study sound.', markdown: 'Inspect shots and sound.' };
+    for (const name of ['shot-study', 'brand-acme']) {
+      await expect(context.tools.draftSkill({ ...draft, name })).rejects.toThrow('already');
+    }
+    await context.tools.draftSkill(draft);
+    done({ ok: true });
+    await sent;
+    const { id } = (await agentFile()).items.find((item: { kind: string }) => item.kind === 'skill-draft').draft;
+    await expect(call(state, CHANNELS.skillText, draft.name)).rejects.toThrow('no skill');
+    const edited = { name: draft.name, description: draft.description, body: 'Inspect shots, sound and tempo.' };
+    await expect(call(state, CHANNELS.saveSkillDraft, id, { ...edited, name: 'shot-study' })).rejects.toThrow('already');
+    await call(state, CHANNELS.saveSkillDraft, id, edited);
+    guide.mockReturnValue(undefined);
+    await expect(call(state, CHANNELS.sendMessage, 'Analyze', [], [], 1, [], 'shot-study')).rejects.toThrow('Unknown Studio command');
+    const next = call(state, CHANNELS.sendMessage, 'Analyze', [], [], 1, [draft.name]);
+    await vi.waitFor(() => expect(mocks.turns).toHaveLength(2));
+    expect(texts(mocks.turns[1].context.content).at(-1)).toContain(edited.body);
+    mocks.turns[1].done({ ok: true });
+    await next;
+  } finally {
+    guide.mockRestore();
+    delete process.env.OMS_SKILLS_DIR;
+  }
 });
 
 it('puts a drafted skill on a card, writes nothing until the person saves it, and saves it once', async () => {

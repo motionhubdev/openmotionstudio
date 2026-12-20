@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-18
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-20
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -128,7 +128,7 @@ apps/cli/
   font.ts              a face from Google Fonts cut to the project's characters, with its licence (oms font)
   web.ts, player.ts    a film as a folder a browser plays without a render: the player's page, the frame's document,
                        its clips, the soundtrack, the preview server; the player's clock and controls (ADR 0018, 0024)
-skills/                public agent packages, compiled into the desktop skill plugins and copied to CLI dist/skills
+skills/                public packages for the Film plugin, online command catalog and CLI dist/skills
 ```
 
 | Component | Owns | Never does |

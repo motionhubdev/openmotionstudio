@@ -69,7 +69,7 @@ describe('the manifests', () => {
   });
 
   it('read a skill with its text, and refuse one whose text is not there or not Markdown', () => {
-    expect(skillPlugins().map((p) => p.id)).toEqual(['film', 'motion-extract', 'video-breakdown', 'video-recreate']);
+    expect(skillPlugins().map((p) => p.id)).toEqual(['film']);
     expect(skill('film')).toContain('# The film');
     expect(() => skill('explainer')).toThrow('no skill explainer');
     expect(() => readManifest({ manifest: 0, kind: 'skill', id: 'x', version: '1.0.0', name: 'X', file: '../film/SKILL.md' }, 'skill/x')).toThrow('file must be a .md file inside');

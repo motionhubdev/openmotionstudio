@@ -1,4 +1,4 @@
-// Export exactly the guides the desktop build would bundle, without loading Electron.
+// Export the command guides for on-demand installation in Studio, without loading Electron.
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

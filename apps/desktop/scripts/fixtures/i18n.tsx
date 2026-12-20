@@ -5,6 +5,7 @@ import { App } from '../../src/renderer/src/app';
 import { PreferencesProvider } from '../../src/renderer/src/preferences';
 import '../../src/renderer/src/styles.css';
 // The voice plugins' own manifests, as the main process reads them (docs/tech/plugins.md).
+import samples from '../../../../scripts/skill-site/catalogue.json';
 import breakdown from '../../../../skills/oms-video-breakdown/oms.json';
 import remake from '../../../../skills/oms-video-recreate/oms.json';
 import extract from '../../../../skills/oms-motion-extract/oms.json';
@@ -44,34 +45,32 @@ function publishUpdate(change: Partial<StudioUpdate>) {
   updateListeners.forEach(listener => listener(update));
 }
 let agentEvent = (_event: unknown) => {};
-let catalogCopy = false;
-let showExtra = false;
+const installed = new Map<string, string>();
+let personal = false;
 let offline = false;
 let attempts = 0;
 const sentSkills: (string | undefined)[] = [];
 const api = {
   references: async () => ({ references: [] }), takeBrief: async () => null,
-  skills: async () => editor ? [] : [
+  skills: async () => editor || !personal ? [] : [
     { name: 'brand-intro', description: '按品牌配色制作片头，保留标志和标题动画。', bytes: 180, origin: { kind: 'made' } },
     { name: 'caption-style', description: '为访谈视频统一字幕样式与重点词标注。', bytes: 200, origin: { kind: 'installed', from: 'studio/captions' } },
   ],
   skillText: async (name: string) => ({ name, description: 'Example', body: 'Example' }),
   previewOfficialSkill: async (_id: string, digest?: string) => digest ? 'New guide' : 'Current guide',
-  officialSkills: async (refresh?: boolean | 'local') => offline && refresh !== true
-    ? { items: [breakdown, remake, extract].map(p => ({ ...p, current: p.version, bundled: true })), offline: true }
-    : ({ items: [...[breakdown, remake, extract].map(p => ({ ...p, current: catalogCopy && p === breakdown ? '1.2.0' : p.version, bundled: true, builtinVersion: p.version,
-    ...(p === breakdown ? catalogCopy ? { installed: '1.2.0' } : { latest: '1.2.0', digest: 'fixture' } : {})  })),
-    ...(showExtra ? [{ ...breakdown, id: 'cut-list', bundled: false, nameZh: '剪辑清单',
-      ...(attempts > 1 ? { current: '1.0.0', installed: '1.0.0' } : { latest: '1.0.0', digest: 'extra' }) }] : [])], offline: false }),
+  officialSkills: async () => ({ offline, items: [breakdown, remake, extract].flatMap(p => {
+    const current = installed.get(p.id);
+    const latest = p === breakdown ? '1.2.0' : p.version;
+    if (offline && !current) return [];
+    return [{ ...p, current, listed: !offline, sample: p === breakdown ? samples['oms-video-breakdown'] : undefined,
+      ...(!offline && latest !== current && { latest, digest: latest }) }];
+  }) }),
   changeOfficialSkill: async (id: string, digest: string | null) => {
-    if (id === 'cut-list' && digest === 'extra') {
-      if (++attempts === 1) throw new Error('Download interrupted');
-      return;
-    }
-    if (id !== breakdown.id || (digest && digest !== 'fixture')) throw new Error('Wrong catalog selection');
-    catalogCopy = !!digest;
+    if (!digest) { installed.delete(id); return; }
+    if (id === remake.id && ++attempts === 1) throw new Error('Download interrupted');
+    installed.set(id, digest);
   },
-  skillCommands: async () => [breakdown, remake, extract],
+  skillCommands: async () => [breakdown, remake, extract].filter(p => installed.has(p.id)),
   onAgentEvent: (listen: typeof agentEvent) => { agentEvent = listen; return () => {}; },
   sendMessage: async (_text: string, _marks: unknown, _refs: unknown, _version: number, _chips: string[], skill?: string) => {
     sentSkills.push(skill);
@@ -200,8 +199,14 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   // Its page ends with taking it out of the Studio, which says where it comes back from.
   assert(text().includes('从 Studio 移除') && text().includes('添加配音服务'), 'A voice service cannot be removed');
   assert(document.querySelector('nav[aria-label="设置"] [aria-label="MCP 工具"] + [aria-label="Skill 技能"]'), 'Skills belongs below Tools in Settings');
+  await nav('Skill 技能');
+  assert(!document.querySelector('[data-skill-id]') && text().includes('还没有安装技能'), 'A fresh library must not preinstall commands');
+  await action(() => button('发现技能').click());
+  assert(document.querySelectorAll('[data-skill-id] .primary').length === 3, 'Discover must offer each command for installation');
+  await nav('通用');
   offline = true;
-  showExtra = true;
+  personal = true;
+  installed.set(breakdown.id, breakdown.version);
   await nav('Skill 技能');
   assert(text().includes('我的技能') && text().includes('/video-breakdown'), 'Skills page not localized');
   const tabs = document.querySelectorAll<HTMLButtonElement>('.skill-browser [role=tab]');
@@ -231,27 +236,32 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   checkSkillToolbar();
   assert(!hasFilm(), 'Always-on context must not appear in Discover');
   assert(!document.querySelector('.skill-grid [data-skill]'), 'Personal cards belong in My skills');
-  assert(!document.querySelector('[data-skill-id="cut-list"]'), 'Remote command should be unavailable offline');
-  await action(() => window.dispatchEvent(new Event('online')));
-  assert(document.querySelector('[data-skill-id="cut-list"]'), 'Reconnecting must refresh the index');
+  assert(!document.querySelector('[data-skill-id]') && !tabs[1]!.querySelector('.count') && text().includes('仍可离线使用'), 'Offline Discover must not invent available skills');
   offline = false;
-  const install = () => action(() => document.querySelector<HTMLButtonElement>('[data-skill-id="cut-list"] .primary')!.click());
+  await action(() => window.dispatchEvent(new Event('online')));
+  assert(document.querySelectorAll('[data-skill-id]').length === 3 && tabs[1]!.querySelector('.count')?.textContent === '3', 'Reconnecting must refresh the index');
+  const install = () => action(() => document.querySelector<HTMLButtonElement>('[data-skill-id="video-recreate"] .primary')!.click());
   await install();
   assert(document.querySelector('.skill-browser [role=alert]'), 'Failed download must be visible');
   await install();
   await skillTab(0);
-  assert(document.querySelector('[data-skill-id="cut-list"]'), 'Retry did not install');
-  showExtra = false;
+  assert(document.querySelector('[data-skill-id="video-recreate"]'), 'Retry did not install');
   await action(() => document.querySelector<HTMLButtonElement>('[data-skill-id="video-breakdown"] .skill-open')!.click());
   assert(text().includes('输出示例') && text().includes('reference.mp4'), 'Missing sample');
   await action(() => document.querySelectorAll('dialog summary')[1]!.click());
-  assert(text().includes('New guide') && !catalogCopy, 'Preview must not install');
+  assert(text().includes('New guide') && installed.get(breakdown.id) === breakdown.version, 'Preview must not install');
+  assert(text().includes('另存为个人技能') && text().includes('选中 /video-breakdown'), 'Installed command should explain customization');
+  offline = true;
   await action(() => document.querySelector<HTMLButtonElement>('dialog footer .primary')!.click());
-  assert(catalogCopy && text().includes('恢复内置版'), 'Catalog update failed');
-  await action(() => button('恢复内置版').click());
-  assert(catalogCopy && text().includes('v1.0.0'), 'Confirmation missing');
-  await action(() => button('恢复内置版').click());
-  assert(!catalogCopy && text().includes('更新 v1.2.0'), 'Catalog restore failed');
+  assert(installed.get(breakdown.id) === '1.2.0' && text().includes('已安装 · v1.2.0'), 'Catalog update failed');
+  await action(() => document.querySelector<HTMLElement>('dialog summary')!.click());
+  assert(text().includes('Current guide'), 'Installed instructions unavailable offline');
+  const uninstall = () => action(() => document.querySelector<HTMLButtonElement>('dialog footer button')!.click());
+  await uninstall();
+  assert(installed.has(breakdown.id) && text().includes('从所有项目中移除此命令'), 'Confirmation missing');
+  await uninstall();
+  assert(!installed.has(breakdown.id) && !document.querySelector('[data-skill-id="video-breakdown"]') && text().includes('已卸载 /video-breakdown'), 'Offline uninstall failed');
+  offline = false;
   await nav('创作助手');
   await action(() => document.querySelector<HTMLButtonElement>('.settings-services [data-agent]')!.click());
   assert(text().includes('浏览器会打开它的登录页面'), 'Agent help not localized');
@@ -282,10 +292,10 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   assert(text().includes('想让这个视频表达什么') && text().includes('解释一个概念'), 'Assistant labels not localized');
   assert(document.querySelector('[aria-label="添加到消息"]') || document.querySelector('[data-tip="添加文件、素材或动效"]'), 'Composer hint not localized');
   await action(() => button('技能命令').click());
-  assert(document.querySelectorAll('.reference-picker [role=option]').length === 3 && text().includes('视频拆解'), 'Slash menu missing');
-  await action(() => document.querySelector<HTMLButtonElement>('#skill-video-breakdown')!.click());
-  assert(document.querySelector('.command-chip')?.textContent?.includes('/video-breakdown'), 'Skill chip missing');
-  await action(() => button('移除命令 video-breakdown').click());
+  assert(document.querySelectorAll('.reference-picker [role=option]').length === 1 && document.querySelector('#skill-video-recreate'), 'Slash menu should only offer installed commands');
+  await action(() => document.querySelector<HTMLButtonElement>('#skill-video-recreate')!.click());
+  assert(document.querySelector('.command-chip')?.textContent?.includes('/video-recreate'), 'Skill chip missing');
+  await action(() => button('移除命令 video-recreate').click());
   assert(!document.querySelector('.command-chip'), 'Removing a skill failed');
   await action(() => button('键盘快捷键').click());
   assert(text().includes('显示或隐藏助手') && text().includes('播放或暂停'), 'Shortcut help not localized');

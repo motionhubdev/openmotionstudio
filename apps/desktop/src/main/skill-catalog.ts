@@ -4,9 +4,9 @@ import { readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
+import type { SkillManifest } from '../../../../plugins/sdk/plugin';
 import type { OfficialSkill, SkillCommand, SkillExample } from '../shared/api';
 import { readManifest } from './plugins/manifest';
-import { skill, skillPlugins } from './plugins/registry';
 import { WebCatalog } from './web-catalog';
 import { studioFetch } from './network';
 
@@ -22,7 +22,7 @@ function sample(raw: unknown): SkillExample | undefined {
 type Entry = { sample?: SkillExample; command: SkillCommand; version: string; url: string; bytes: number; sha256: string };
 const hash = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 const compare = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true });
-const command = (p: ReturnType<typeof skillPlugins>[number]): SkillCommand => ({
+const command = (p: SkillManifest): SkillCommand => ({
   id: p.id, name: p.name, nameZh: p.nameZh ?? p.name, keywords: p.keywords ?? [],
   description: p.description ?? '', descriptionZh: p.descriptionZh ?? p.description ?? '',
 });
@@ -94,27 +94,20 @@ export class SkillCatalog {
         const entry = parse(raw);
         if (file === entry.command.id + '.json' && typeof text === 'string')
           this.copies.set(entry.command.id, { entry, text: verify(entry, Buffer.from(text)) });
-      } catch { /* A broken copy never hides the bundled version. */ }
+      } catch { /* Never activate a damaged copy. Leave it on disk for inspection. */ }
     }
   }
 
-  private local() {
-    const map = new Map<string, { command: SkillCommand; version: string; text?: string }>();
-    for (const p of skillPlugins()) if (p.activation === 'command') map.set(p.id, { command: command(p), version: p.version });
-    for (const [id, { entry, text }] of this.copies)
-      if (compare(entry.version, map.get(id)?.version ?? '0') >= 0) map.set(id, { ...entry, text });
-    return map;
-  }
-
-  commands() { return [...this.local().values()].map(v => v.command); }
-  guide(id: string) { return this.local().get(id)?.text; }
+  commands() { return [...this.copies.values()].map(({ entry }) => entry.command); }
+  guide(id: string) { return this.copies.get(id)?.text; }
 
   // A preview cannot install, activate a command, or request an arbitrary URL.
   async preview(id: unknown, digest: unknown) {
     if (typeof id !== 'string') throw new Error('Unknown Studio command.');
     if (digest === undefined) {
-      if (id !== 'film' && !this.local().has(id)) throw new Error('Unknown Studio command.');
-      return this.guide(id) ?? skill(id);
+      const text = this.guide(id);
+      if (!text) throw new Error('Unknown Studio command.');
+      return text;
     }
     const entry = this.remote.get(id)?.entry;
     if (!entry || !this.catalog.fresh || digest !== entry.sha256) throw new Error('Refresh the Skills catalog.');
@@ -123,18 +116,16 @@ export class SkillCatalog {
 
   async list(force: boolean | 'local' = false) {
     if (force !== 'local') await this.catalog.refresh(studioFetch, force);
-    const local = this.local();
     const items: OfficialSkill[] = [];
-    for (const id of new Set([...local.keys(), ...this.remote.keys()])) {
-      const here = local.get(id);
-      const there = this.remote.get(id)?.entry;
-      const installed = this.copies.get(id)?.entry.version;
-      const builtinVersion = skillPlugins().find(p => p.id === id)?.version;
-      if (!here && !this.catalog.fresh) continue;
-      const available = this.catalog.fresh && there && (!here || compare(there.version, here.version) > 0) ? there : undefined;
-      items.push({ ...(available ?? here)!.command, current: here?.version, installed, builtinVersion,
-        sample: there?.sample ?? this.copies.get(id)?.entry.sample,
-        latest: available?.version, digest: available?.sha256, bundled: !!builtinVersion });
+    const remote = this.catalog.fresh ? this.remote : undefined;
+    for (const [id, { entry }] of remote ?? []) {
+      const current = this.copies.get(id)?.entry.version;
+      const available = !current || compare(entry.version, current) > 0;
+      items.push({ ...entry.command, listed: true, current, sample: entry.sample,
+        latest: available ? entry.version : undefined, digest: available ? entry.sha256 : undefined });
+    }
+    for (const [id, { entry }] of this.copies) {
+      if (!remote?.has(id)) items.push({ ...entry.command, listed: false, current: entry.version, sample: entry.sample });
     }
     return { items, offline: this.catalog.failed };
   }
@@ -153,9 +144,8 @@ export class SkillCatalog {
       const choice = this.remote.get(id);
       if (!choice || choice.entry.sha256 !== digest || !this.catalog.fresh) throw new Error('Refresh the Skills catalog.');
       const { entry, raw } = choice;
-      const current = this.local().get(id);
-      if (current && (compare(entry.version, current.version) < 0 || (this.copies.has(id) && entry.version === current.version)))
-        throw new Error('Older or duplicate skill.');
+      const current = this.copies.get(id)?.entry;
+      if (current && compare(entry.version, current.version) <= 0) throw new Error('Older or duplicate skill.');
       const text = verify(entry, await download(new URL(entry.url, this.index).href, entry.bytes));
       if (!this.catalog.fresh || this.remote.get(id)?.entry.sha256 !== digest) throw new Error('Refresh the Skills catalog.');
       await mkdir(this.dir, { recursive: true });

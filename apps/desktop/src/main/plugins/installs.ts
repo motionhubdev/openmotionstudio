@@ -93,7 +93,6 @@ export class PluginInstalls {
       id: manifest.id,
       name: manifest.name,
       note: manifest.note ?? (manifest.kind === 'skill' ? manifest.description ?? null : null),
-      ...(manifest.kind === 'skill' && manifest.activation === 'command' ? { command: '/' + manifest.id } : {}),
       version: manifest.version,
       installed: running.has(key(manifest)),
       required,

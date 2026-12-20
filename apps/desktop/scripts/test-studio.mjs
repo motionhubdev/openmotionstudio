@@ -297,8 +297,9 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await until(()=>has(home,'.add-plugins [data-plugin="voice/azure"] [data-action="add"]'),'a removed voice offered again');
   await click(home,'dialog:modal [data-action="close-dialog"]');
   await button(home,'Skill 技能','.home-nav ');
-  await until(()=>has(home,'[data-skill-id="video-breakdown"]'),'the built-in commands');
-  assert(!(await has(home,'[data-skill-id="film"]')),'Film belongs in project context, not Skills');
+  await until(()=>has(home,'.skill-empty'),'an empty skills library');
+  assert(!(await has(home,'[data-skill-id]')),'No commands should be preinstalled');
+  assert.deepEqual(await js(home,'window.studio.skillCommands()'),[],'The composer should start without commands');
   await fs.access(path.join(temp,'user-data','plugins','agent','kimi','oms.json'));
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(temp,'user-data','plugins','removed.json'),'utf8')),['voice/azure']);
   pass('Settings adds an agent and removes a voice into userData');
@@ -311,8 +312,9 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   console.log('Artifacts: '+temp); app.exit(0);
 })().catch(error=>{console.error(error);console.error('Artifacts: '+temp);app.exit(1);});
 `);
-// My playbooks live in the person's home folder: the run keeps its own, so it never reads or writes theirs.
-const env = { ...process.env, OMS_PLAYBOOKS_DIR: join(temp, 'playbooks'), OMS_PLAYBOOKS_INDEX: 'http://localhost:8787/playbooks/index.json' };
+// Keep the run isolated from personal playbooks and skills, including downloaded commands.
+const env = { ...process.env, OMS_SKILLS_DIR: join(temp, 'skills'), OMS_COMMANDS_DIR: join(temp, 'commands'),
+  OMS_PLAYBOOKS_DIR: join(temp, 'playbooks'), OMS_PLAYBOOKS_INDEX: 'http://localhost:8787/playbooks/index.json' };
 delete env.ELECTRON_RUN_AS_NODE;
 async function run(args = []) {
   return new Promise(resolve => {

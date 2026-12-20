@@ -11,6 +11,14 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 - **Upgrade:** Nothing
 - **Refs:** Install a skill
 
+## 2026-12-20 — Install official skills when you need them
+
+- **What:** Install, update or uninstall official skills in Skills → Discover or My skills. Select an installed command with `/` and ask the agent to adapt it. Review and save the draft under a different name to keep an independent personal copy.
+- **Why:** Official skills can ship independently of Studio, and updates cannot overwrite your personal changes.
+- **Breaking:** Shot breakdown, Recreate a video and Extract motion are no longer preinstalled. Studio ignores old bundled plugin copies without deleting them. Previously downloaded commands, personal skills and the always-on Film instructions are unaffected.
+- **Upgrade:** Install any missing commands from Discover while online. Installed guides remain available offline. Uninstalling removes the command instead of restoring a bundled version.
+- **Refs:** [Skills](docs/tech/skills.md), [Distribution](docs/tech/skill-distribution.md)
+
 ## 2026-12-20 — Simplify the Skills toolbar
 
 - **What:** Removed Create a skill and its blank editor. You can still install skills, edit existing ones and save drafts from a conversation.

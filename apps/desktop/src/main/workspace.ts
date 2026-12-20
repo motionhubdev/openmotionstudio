@@ -89,7 +89,7 @@ import { catalogListing, downloadPlaybook, knownCatalog, playbookCatalog } from 
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
 import { currentVerification, isLive3d, verifyFilm } from './film/verify';
-import { agentSkills, checkSkillName, givenAt, skillFileOf, installSkill, listSkills, namedSkillsOf, openSkill, previewAgentSkill, previewSkill, previewSkillAddress, readChips, readSkillAddress, saveSkill, skillTurn, uninstallSkill, type NamedSkill } from './skills';
+import { agentSkills, checkSkillDestination, checkSkillName, givenAt, skillFileOf, installSkill, listSkills, namedSkillsOf, openSkill, previewAgentSkill, previewSkill, previewSkillAddress, readChips, readSkillAddress, saveSkill, skillTurn, uninstallSkill, type NamedSkill } from './skills';
 import { FILM, FILM_MD, type PlaybookForAgent, buildDir, buildFilmOnce, filmSkill, handoff, playbookNotice, playbookSection, titleNotice, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
 import { seriesInventory } from './film/series';
 import { INPUTS, chapterOf, chaptersSince } from './playbook-md';
@@ -607,6 +607,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     if (!emit) throw new Error('No turn is running to show the person the draft.');
     const { fields } = skillFileOf({ name: raw.name, description: raw.description, body: raw.markdown });
     const replaces = typeof raw.replaces === 'string' && raw.replaces.trim() ? checkSkillName(raw.replaces.trim()) : undefined;
+    await checkSkillDestination(fields.name, replaces ?? null);
     const previous = replaces ? (await openSkill(replaces)).fields.body : undefined;
     emit({ type: 'skill-draft', draft: { id: randomUUID(), ...fields, ...(replaces ? { replaces, previous } : {}) } });
     return `The draft of the skill "${fields.name}" is on a card in the conversation: the person opens it, changes what they like and saves it. Nothing is saved until they do, and once saved it acts only when they name it with /. Say so in a sentence and stop.`;

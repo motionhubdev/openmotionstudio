@@ -197,8 +197,6 @@ export interface AgentSkill {
 export interface PluginListing {
   kind: 'voice' | 'skill' | 'agent' | 'mcp';
   id: string;
-  /** Present on slash commands only. */
-  command?: string;
   /** A product name, never translated. */
   name: string;
   /** What it is for, in English; the manifest's Chinese is the renderer's to show (pluginText). */
@@ -762,13 +760,11 @@ export interface SkillExample {
 }
 
 export interface OfficialSkill extends SkillCommand {
+  listed: boolean;
   sample?: SkillExample;
-  builtinVersion?: string;
   current?: string;
-  installed?: string;
   latest?: string;
   digest?: string;
-  bundled: boolean;
 }
 
 export interface SkillCommand {

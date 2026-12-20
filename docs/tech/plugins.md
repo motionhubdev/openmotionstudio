@@ -288,8 +288,8 @@ own. A new protocol is a release of the Studio.
 
 ### Skill (slice 4, built)
 
-The [root skills](skill-distribution.md) are compiled into the same checked plugin layout. Film reads its shared film-format.md and Studio adapter. The three command plugins combine a shared workflow with a Studio adapter. The public folders remain directly installable. The registry refuses missing, empty or escaping Markdown files.
-Film is always active. Other built-in skills use `activation: "command"` and a description, with optional nameZh, descriptionZh and keywords. The [slash picker](slash-skills.md) sends the selected id separately from message text.
+Only Film from the [root skills](skill-distribution.md) is compiled into the desktop plugin layout. It reads its shared film-format.md and Studio adapter. The site compiles the optional commands from their workflows and Studio adapters. The public folders remain directly installable. The registry refuses missing, empty or escaping Markdown files.
+Film is always active. Downloaded command manifests use `activation: "command"` and a description, with optional nameZh, descriptionZh and keywords. The [slash picker](slash-skills.md) sends the selected id separately from message text.
 
 ### Agent (slice 5, built)
 
@@ -364,7 +364,7 @@ Blender, with its makers' usage records turned off).
 ## Installing and uninstalling (ADR 0029)
 
 The Studio's own plugins in `resources/plugins/` are its **catalogue**: what can be installed, inside the signed app.
-`plugins/catalogue.json`, copied there by the build, says which are **required** (Film and the three command skills) and which are
+`plugins/catalogue.json`, copied there by the build, says which are **required** (Film is the only required skill) and which are
 **optional**, offered but not installed by default (the Kimi Code, Antigravity CLI and Gemini CLI agents); the rest
 are what v0.1 had built in, and Claude Code and Codex. A plugin's **digest** is the SHA-256 over each of its files' path and SHA-256, in order of path (`digestOf`).
 

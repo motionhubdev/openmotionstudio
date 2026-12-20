@@ -116,7 +116,7 @@ def build(site, published):
         command = remote if published else local
         prompt = f'请检查项目中是否已有 {chosen}。如缺少，先审阅来源并在当前项目运行 {command}。检查运行依赖（{dependencies}），缺少时告诉我。使用 {name} 完成任务。{example} 未经允许不要上传视频。'
         prompt_en = f'Check whether {chosen} is installed. If missing, review the source and run {command} in this project. Check for {deps_en} and tell me what is missing. Use {name}. {item["exampleEn"]} Ask before uploading video.'
-        studio = label('设置 → Skills → 官方目录，安装或更新后，在对话框输入 / 选择命令。', 'Open Settings → Skills → Official catalog. Install or update, then type / in the composer.') if item['command'] else label('随 Studio 启动，无需安装。', 'Included with Studio and active by default.')
+        studio = label('在「技能 → 发现」中安装或更新，再在对话框输入 / 选择命令。', 'Open Skills → Discover. Install or update, then type / in the composer.') if item['command'] else label('随 Studio 启动，无需安装。', 'Included with Studio and active by default.')
         raw = escape((ROOT / 'skills' / name / 'SKILL.md').read_text())
         emit(dest / slug / 'index.html', escape(item['titleEn']), f'''
 <a class="back" href="../index.html">← {label('所有 Skills', 'All skills')}</a><h1>{title}</h1><code>{name} · v{item["version"]}</code>

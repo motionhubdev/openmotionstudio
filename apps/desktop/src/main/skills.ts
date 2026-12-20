@@ -7,6 +7,7 @@
 // other files.
 
 import { studioFetch } from './network';
+import { officialSkills } from './skill-catalog';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -228,12 +229,20 @@ export async function openSkill(name: string): Promise<{ fields: SkillFields; re
   return { fields, rest, text, digest: digestOf(text) };
 }
 
+/** Check before offering a draft and again after the person edits it. Existing personal skills stay editable. */
+export async function checkSkillDestination(name: string, previous: string | null): Promise<void> {
+  if (name === previous) return;
+  if ((previous === null && officialSkills().guide(name) !== undefined) || (await stat(join(skillLibrary(), name)).catch(() => null))) {
+    throw new Error(`You have a skill named “${name}” already.`);
+  }
+}
+
 /** A new skill (`previous` null) or a changed one, renamed with its folder when its name changes. */
 export async function saveSkill(previous: string | null, raw: unknown): Promise<SkillView> {
   const rest = previous === null ? '' : (await openSkill(checkSkillName(previous))).rest;
   const { fields, text } = skillFileOf(raw, rest);
   const folder = join(skillLibrary(), fields.name);
-  if (fields.name !== previous && (await stat(folder).catch(() => null))) throw new Error(`You have a skill named “${fields.name}” already.`);
+  await checkSkillDestination(fields.name, previous);
   await mkdir(skillLibrary(), { recursive: true });
   if (previous !== null && previous !== fields.name) await rename(join(skillLibrary(), previous), folder);
   else await mkdir(folder, { recursive: true });

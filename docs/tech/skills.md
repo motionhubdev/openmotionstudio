@@ -8,17 +8,18 @@ the Skills page, and what the tests pin.
 
 ## Official catalog
 
-Settings → Skills sits directly below MCP Tools on Home and in the editor. Both views share the [official catalog](skill-distribution.md). The site and the desktop compile the same
-guides from the repository's root skills directory. Studio downloads only command text, storing verified copies
+Settings → Skills sits directly below MCP Tools on Home and in the editor. Both views share the [official catalog](skill-distribution.md). The site compiles command guides from the repository’s root skills directory. No optional commands ship with Studio. Studio downloads only command text, storing verified copies
 under `~/.oms/commands/`. Film remains part of the base instructions. Official [slash commands](slash-skills.md)
 share the personal skill picker, with one command per task. Their optional sixth argument to sendMessage is
 separate from the conversation's list of up to three personal skills. An update takes effect at the next send.
+
+To customize an installed command, select it with `/` and ask the agent to adapt it. The guide is source material for a new, separately named personal draft, not a request to run the workflow. Review the card and save it to keep it. Updating or uninstalling the official command does not change the personal copy.
 
 | Where | What |
 |---|---|
 | `src/main/skill-catalog.ts` | Loads local copies, fetches the official index and validates updates. |
 | `src/main/agent/commands.ts` | Resolves the explicit command and its guide for a turn. |
-| `src/renderer/src/official-skills.tsx` | Search, install, update, remove or restore the bundled command. |
+| `src/renderer/src/official-skills.tsx` | Search, preview, install, update or uninstall official commands. |
 | `officialSkills(refresh)` | Returns display metadata, versions, update digests and offline status. |
 | `changeOfficialSkill(id, digest)` | Saves a verified copy or removes the copy when digest is null. |
 

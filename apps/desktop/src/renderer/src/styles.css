@@ -11068,6 +11068,8 @@ label[data-invalid]::after {
 /* Skills use the library toolbar and a full-height cover on the left. */
 .settings-content > .skill-browser { max-width: none; }
 .skill-browser .page-tools { margin-left: auto; }
+.skill-empty { display: grid; justify-items: center; gap: 12px; padding: 48px 0; }
+.skill-empty .note { margin: 0; }
 .skill-browser .segmented { max-width: 100%; flex-wrap: wrap; }
 .skill-browser .page-search input::-webkit-search-cancel-button { display: block; }
 .skill-browser .segmented [role='tab'] { padding-inline: 10px; }
