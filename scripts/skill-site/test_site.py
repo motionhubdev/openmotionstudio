@@ -20,7 +20,7 @@ class CatalogueTest(unittest.TestCase):
             for entry in index['skills']:
                 archive = site / entry['url'].lstrip('/')
                 page = (archive.parent / 'index.html').read_text()
-                self.assertIn(entry['id'] + '/index.html', cards)
+                self.assertEqual(entry['id'] + '/index.html' in cards, bool(entry['command']))
                 self.assertIn(archive.name, page)
                 self.assertIn('解压后', page)
                 self.assertEqual(archive.stat().st_size, entry['bytes'])

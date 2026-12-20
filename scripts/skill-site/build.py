@@ -92,13 +92,16 @@ def build(site, published):
 <footer>{label('安装由本地 Agent 执行。请先审阅文件和依赖，确认外部模型的数据处理方式。', 'Your local agent installs the skill. Review its files, dependencies and model data policies first.')}</footer></main></body></html>''', encoding='utf8')
 
     cards = ''
-    for i, item in enumerate(records, 1):
+    count = 0
+    for item in records:
         name, slug = item['name'], item['id']
         title = label(item['title'], item['titleEn'])
         summary = label(item['summary'], item['summaryEn'])
         example = escape(item['example'])
         shortcut = item['command'] or label('Film · 默认', 'Film · Default')
-        cards += f'''<a class="card" href="{slug}/index.html"><small>0{i}　 /　{shortcut}</small>
+        if item['command']:
+            count += 1
+            cards += f'''<a class="card" href="{slug}/index.html"><small>{count:02d}　 /　{shortcut}</small>
 <h2>{title} ↗</h2><p>{summary}</p><code>{name}</code></a>'''
         steps = ''.join(label(zh, en) for zh, en in zip(item['output'], item['outputEn'], strict=True))
         dependencies = escape(' · '.join(item['needs']))
