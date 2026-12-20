@@ -11155,6 +11155,13 @@ label[data-invalid]::after {
   text-align: left;
   overflow-wrap: anywhere;
 }
+.skill-open:enabled::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+.skill-card-actions button { position: relative; }
 .skill-open:focus-visible { outline-offset: -3px; }
 .skill-open .playbook-art {
   position: absolute;

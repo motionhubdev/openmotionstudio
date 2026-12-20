@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-20 — Open skill details from the whole card
+
+- **What:** Click anywhere on a skill card to open its details. Action buttons still work independently.
+- **Why:** Clicking the status or empty space used to do nothing.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** Skills page
+
 ## 2026-12-18 — Windows open in the theme chosen
 
 - **What:** An editor window, or any other, paints in the theme chosen in Settings from its first frame, instead of showing the system's dark theme for a moment before a light one. The chosen theme is also what web pages in the built-in browser and a film's `prefers-color-scheme` see.
