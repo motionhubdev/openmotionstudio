@@ -25,7 +25,7 @@ const temp = await mkdtemp(join(tmpdir(), 'oms-studio-test-'));
 await mkdir(join(temp, 'user-data'));
 await writeFile(join(temp, 'user-data/settings.json'), JSON.stringify({ providers: [], active: null, workspace: join(temp, 'projects'), preferences: { language: 'zh-CN', theme: 'light' } }));
 await writeFile(join(temp, 'runner.cjs'), `
-const { app, BrowserWindow, webContents } = require('electron');
+const { app, BrowserWindow, webContents, session } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -57,6 +57,18 @@ async function shot(wc,name) {
   await fs.writeFile(path.join(temp,name+'.png'),(await wc.capturePage({},{stayHidden:true})).toPNG());
 }
 function pass(label) { console.log('PASS '+label); }
+// Intercept only the official listing in this isolated app. An inherited staging address must not win.
+app.whenReady().then(() => {
+  const network = session.fromPartition('oms-network', { cache: false });
+  const request = network.fetch.bind(network);
+  let reads = 0;
+  network.fetch = async (url, init) => {
+    if (String(url) !== 'https://openmotion.studio/playbooks/index.json') return request(url, init);
+    if (++reads === 1) return new Response(null, { status: 503 });
+    return Response.json({ playbooks: [{ id: 'recovered', name: 'Recovered playbook', version: 1,
+      url: '/playbooks/recovered.omp', sha256: 'a'.repeat(64), bytes: 100 }] });
+  };
+});
 require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
 (async()=>{
   await app.whenReady();
@@ -67,6 +79,9 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
     assert.equal(await firstRun(home),null,'onboarding repeated after restart');
     assert((await text(home)).includes('继续创作'),'library missing after restart');
     assert.equal(await js(home,'document.documentElement.dataset.theme'),'dark');
+    // A window paints in the theme chosen from its first frame: the pages' colour scheme is it from launch.
+    assert.equal(require('electron').nativeTheme.themeSource,'dark','the chosen theme is not the colour scheme at launch');
+    assert.equal(await js(home,'matchMedia("(prefers-color-scheme: dark)").matches'),true);
     assert((await js(home,'window.studio.providers()')).providers.some(p=>p.offering==='deepseek'));
     pass('restart preserves completed onboarding, library, preferences and providers');
     assert((await js(home,'window.studio.agents()')).harnesses.some(h=>h.kind==='kimi'),'an installed agent was not kept');
@@ -78,7 +93,9 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await choice(home,'语言','English'); assert.equal(await firstRun(home),'Make room for your first film.');
   await choice(home,'Language','简体中文');
   await choice(home,'主题','深色'); assert.equal(await js(home,'document.documentElement.dataset.theme'),'dark');
-  await choice(home,'主题','浅色'); pass('live language and theme');
+  assert.equal(require('electron').nativeTheme.themeSource,'dark','the theme chosen is not the colour scheme');
+  await choice(home,'主题','浅色'); assert.equal(require('electron').nativeTheme.themeSource,'light');
+  pass('live language and theme');
   win.setSize(960,600); await sleep(200); await shot(home,'onboarding-small');
   assert(await js(home,'document.documentElement.scrollWidth <= innerWidth'), 'onboarding overflow');
   assert(await js(home,'document.querySelector(".setup-actions").getBoundingClientRect().bottom <= innerHeight'), 'onboarding primary action is below fold');
@@ -101,6 +118,21 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert.equal(await firstRun(home),null,'onboarding shown after it was finished');
   // With no playbook of the person's yet, the library opens on the built-in ones.
   await until(()=>has(home,'button.home-playbook'),'built-in playbooks listed');
+  await until(()=>has(home,'.catalogue-notice button'),'catalogue retry available');
+  assert((await text(home)).includes('503'));
+  // The site listing must remain discoverable even after a copy has been installed and renamed.
+  await click(home,'.segmented [role="tab"]:last-child');
+  const installedDir = path.join(temp,'playbooks','local-copy');
+  await fs.mkdir(installedDir,{recursive:true});
+  await fs.writeFile(path.join(installedDir,'playbook.json'),JSON.stringify({id:'recovered',name:'Local edits',version:1,origin:{from:'catalog',id:'recovered',version:1}}));
+  await fs.writeFile(path.join(installedDir,'PLAYBOOK.md'),'# Local edits');
+  await button(home,'重试','.catalogue-notice ');
+  await until(async()=>(await text(home)).includes('Recovered playbook') && !(await has(home,'.catalogue-notice')),'catalogue restored without leaving the page');
+  await until(()=>js(home,'[...document.querySelectorAll("button.home-playbook")].some(b=>b.innerText.includes("Recovered playbook") && b.innerText.includes("已安装"))'),'installed listing remains in Discover');
+  await js(home,'[...document.querySelectorAll("button.home-playbook")].find(b=>b.innerText.includes("Recovered playbook")).click()');
+  await until(()=>js(home,'document.querySelector(".playbook-page")?.innerText.includes("Local edits")'),'open the installed copy from Discover');
+  await click(home,'.playbook-back');
+  pass('manual catalogue retry shows installed listings and opens local edits');
   await click(home,'button.home-playbook');
   assert.equal((await fs.readdir(path.join(temp,'projects'))).length,0,'preview created project');
   // Its example builds into the player, above what the playbook is and its action.
@@ -108,9 +140,26 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await shot(home,'playbook-small');
   assert(await has(home,'.playbook-page-actions button:not(:disabled)'), 'playbook has no action to use it');
   pass('playbook preview does not create project');
+  const playingExample = '.playbook-stage .play[aria-label="暂停"]';
+  if (!(await has(home,playingExample))) await click(home,'.playbook-stage .play');
+  await until(()=>has(home,playingExample),'example playing before opening a film');
+  await button(home,'全屏','.playbook-stage ');
+  await until(()=>has(home,'.playbook-stage:fullscreen [aria-label="退出全屏"]'),'full-screen playbook controls');
+  await button(home,'退出全屏','.playbook-stage ');
+  await until(()=>js(home,'!document.fullscreenElement'),'leave full screen');
+  await js(home,'(()=>{const bar=document.querySelector(".playbook-stage .stage-seek"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(bar,Number(bar.max)-0.6);bar.dispatchEvent(new Event("input",{bubbles:true}))})()');
+  await until(()=>has(home,'.playbook-stage [aria-label="播放"]'),'paused after seeking');
+  await click(home,'.playbook-stage .play');
+  await until(()=>js(home,'(()=>{const bar=document.querySelector(".playbook-stage .stage-seek");return Number(bar.value)>=Number(bar.max)-0.1 && document.querySelector(".playbook-stage .play").ariaLabel==="播放"})()'),'example stops at the end');
+  await click(home,'.playbook-stage .play');
+  await until(()=>has(home,playingExample),'manual replay');
+  pass('full-screen example stops after one play and can replay');
   await button(home,'使用此制作手册');
+  await until(()=>has(home,'.playbook-stage .play[aria-label="播放"]'),'example paused while opening the editor');
   const editor=await until(()=>webContents.getAllWebContents().find(w=>w.id!==home.id&&w.getURL()===home.getURL()),'editor');
   await until(()=>js(editor,'!!document.querySelector('+JSON.stringify('[aria-label="键盘快捷键"]')+')'),'editor loaded');
+  assert(!(await has(home,playingExample)) && !home.isCurrentlyAudible(),'the playbook kept playing behind the editor');
+  pass('playbook playback and sound stop on entering the editor');
   const project=await js(editor,'window.studio.currentProject()'); assert(project?.path);
   assert((await fs.readdir(project.path)).includes('film.tsx')); pass('playbook creates real independent project');
   // A recorded clip: the Studio's own stage photographs each frame of an export at the clip's own frame, on a frame's boundary too.
@@ -141,13 +190,22 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert((await text(home)).includes('继续创作'), 'returned home has stale library: '+await text(home));
   const firstOpened=(await js(home,'window.studio.projectLibrary()'))[0].lastOpened;
   await button(home,'我的项目','.home-nav ');
-  await button(home,'列表视图');
+  await until(()=>has(home,'.page-tools > .tool-toggle:last-child[aria-pressed="true"]'),'projects grouped by default');
+  assert(await has(home,'.home-projects.grid .project-more > button[aria-label="在编辑窗口打开"] + button[aria-expanded]'),'editor shortcut before project actions');
+  const windows = () => require('electron').BaseWindow.getAllWindows().length;
+  const beforeOpen = windows();
+  await button(home,'在编辑窗口打开','.project-more ');
+  await until(()=>windows()>beforeOpen,'project opens in its own editor window');
+  await js(editor,'window.studio.closeProject()');
+  await until(()=>windows()===beforeOpen,'separate editor closed');
+  await button(home,'按制作手册分组');
+  assert(await has(home,'.page-tools .tool-toggle[aria-pressed="false"]'),'ungroup projects');
   await input(home,'input[type="search"]','no-match'); assert((await text(home)).includes('没有找到匹配的项目'));
   await input(home,'input[type="search"]','');
   await click(home,'.project-open'); await sleep(250);
   assert((await js(home,'window.studio.projectLibrary()'))[0].lastOpened>firstOpened, 'reopening must update last opened');
   await js(editor,'window.studio.closeProject()'); await sleep(250);
-  pass('home refresh, library search/list and last-opened ordering');
+  pass('home refresh, library search and grouping and last-opened ordering');
   await button(home,'首页','.home-nav ');
   const brief='Reading app launch teaser: calm, warm, 15 seconds';
   await js(home,'('+((value)=>{ const el=document.querySelector('.home-prompt textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true})); }).toString()+')('+JSON.stringify(brief)+')'); await sleep(100);
@@ -170,7 +228,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert.match(await js(home,'window.studio.createProject("Another", "someone").then(()=>"made",e=>String(e))'),/Choose an agent/);
   pass('home prompt carries the assistant picked into the new project');
   await button(home,'通用','.home-nav ');
-  const settingsPages = ['通用','创作助手','配音','工具','技能'];
+  const settingsPages = ['通用','创作助手','配音服务','MCP 工具','Skill 技能'];
   for(const [index,label] of settingsPages.entries()) {
     await button(home,label,'.home-nav ');
     assert(await js(home,'document.documentElement.scrollWidth <= innerWidth'),label+' overflow');
@@ -227,7 +285,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await until(async()=>!(await has(home,'.add-plugins')) && await has(home,'[data-action="remove-plugin"]'),'Kimi Code added');
   assert((await js(home,'window.studio.agents()')).harnesses.some(h=>h.kind==='kimi'),'an added agent is not offered');
   // A voice service taken out of the Studio on its own page comes back only through Add a voice service.
-  await button(home,'配音','.home-nav ');
+  await button(home,'配音服务','.home-nav ');
   await until(()=>has(home,'.provider-row .avatar.marked'),'voice marks');
   await shot(home,'voices');
   await click(home,'.settings-services [data-voice="azure"]');
@@ -239,7 +297,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await until(()=>has(home,'.add-plugins [data-plugin="voice/azure"] [data-action="add"]'),'a removed voice offered again');
   await click(home,'dialog:modal [data-action="close-dialog"]');
   // Skills lists the Studio's own, which is part of it and offers nothing to do.
-  await button(home,'技能','.home-nav ');
+  await button(home,'Skill 技能','.home-nav ');
   await until(()=>has(home,'[data-plugin="skill/film"]'),'the built-in skill');
   assert(!(await has(home,'[data-plugin="skill/film"] button')),'the required skill offers an action');
   await fs.access(path.join(temp,'user-data','plugins','agent','kimi','oms.json'));
@@ -247,7 +305,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   pass('Settings adds an agent and removes a voice into userData');
   pass('all settings pages at minimum window size');
   win.setSize(1440,900); await button(home,'首页','.home-nav ');
-  assert(await js(home,'!!document.querySelector(".home-projects.recent .home-project") && !document.querySelector(".home-projects.list")'),'library layout leaked into home');
+  assert(await js(home,'!!document.querySelector(".home-projects.recent .home-project") && !document.querySelector(".project-group")'),'library layout leaked into home');
   // Home fits in one screen: the hero, the composer and one row of the latest films.
   assert(await js(home,'(e=>e.scrollHeight<=e.clientHeight+1)(document.querySelector(".home-content")) && new Set([...document.querySelectorAll(".home-projects.recent .home-project")].filter(e=>e.offsetParent).map(e=>e.offsetTop)).size===1'),'home needs no scrolling');
   await shot(home,'home');
@@ -255,7 +313,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
 })().catch(error=>{console.error(error);console.error('Artifacts: '+temp);app.exit(1);});
 `);
 // My playbooks live in the person's home folder: the run keeps its own, so it never reads or writes theirs.
-const env = { ...process.env, OMS_PLAYBOOKS_DIR: join(temp, 'playbooks') };
+const env = { ...process.env, OMS_PLAYBOOKS_DIR: join(temp, 'playbooks'), OMS_PLAYBOOKS_INDEX: 'http://localhost:8787/playbooks/index.json' };
 delete env.ELECTRON_RUN_AS_NODE;
 async function run(args = []) {
   return new Promise(resolve => {

@@ -45,13 +45,29 @@ function publishUpdate(change: Partial<StudioUpdate>) {
 }
 let agentEvent = (_event: unknown) => {};
 let catalogCopy = false;
+let showExtra = false;
+let offline = false;
+let attempts = 0;
 const sentSkills: (string | undefined)[] = [];
 const api = {
   references: async () => ({ references: [] }), takeBrief: async () => null,
-  skills: async () => [],
-  officialSkills: async () => ({ items: [breakdown, remake, extract].map(p => ({ ...p, current: catalogCopy && p === breakdown ? '1.2.0' : p.version, bundled: true,
-    ...(p === breakdown ? catalogCopy ? { installed: '1.2.0' } : { latest: '1.2.0', digest: 'fixture' } : {}) })), offline: false }),
+  skills: async () => editor ? [] : [
+    { name: 'brand-intro', description: '按品牌配色制作片头，保留标志和标题动画。', bytes: 180, origin: { kind: 'made' } },
+    { name: 'caption-style', description: '为访谈视频统一字幕样式与重点词标注。', bytes: 200, origin: { kind: 'installed', from: 'studio/captions' } },
+  ],
+  skillText: async (name: string) => ({ name, description: 'Example', body: 'Example' }),
+  previewOfficialSkill: async (_id: string, digest?: string) => digest ? 'New guide' : 'Current guide',
+  officialSkills: async (refresh?: boolean | 'local') => offline && refresh !== true
+    ? { items: [breakdown, remake, extract].map(p => ({ ...p, current: p.version, bundled: true })), offline: true }
+    : ({ items: [...[breakdown, remake, extract].map(p => ({ ...p, current: catalogCopy && p === breakdown ? '1.2.0' : p.version, bundled: true, builtinVersion: p.version,
+    ...(p === breakdown ? catalogCopy ? { installed: '1.2.0' } : { latest: '1.2.0', digest: 'fixture' } : {})  })),
+    ...(showExtra ? [{ ...breakdown, id: 'cut-list', bundled: false, nameZh: '剪辑清单',
+      ...(attempts > 1 ? { current: '1.0.0', installed: '1.0.0' } : { latest: '1.0.0', digest: 'extra' }) }] : [])], offline: false }),
   changeOfficialSkill: async (id: string, digest: string | null) => {
+    if (id === 'cut-list' && digest === 'extra') {
+      if (++attempts === 1) throw new Error('Download interrupted');
+      return;
+    }
     if (id !== breakdown.id || (digest && digest !== 'fixture')) throw new Error('Wrong catalog selection');
     catalogCopy = !!digest;
   },
@@ -114,7 +130,30 @@ const button = (name: string) => {
 const switchLanguage = async (next: string) => { await action(() => {language = next; listeners.forEach(callback => callback());}); };
 const nav = async (label: string) => action(() => { const found = Array.from(document.querySelectorAll<HTMLButtonElement>('.settings-nav button, .home-nav button')).find(node => node.textContent === label || node.getAttribute('aria-label') === label); if (!found) throw Error('Missing settings category ' + label); found.click(); });
 (window as any).runTests = async () => {
+  const readLibrary = api.projectLibrary;
+  const readPlaybooks = api.playbooks;
+  let finish!: (projects: any[]) => void;
+  const pending = new Promise<any[]>((resolve) => { finish = resolve; });
+  api.projectLibrary = () => pending;
+  api.playbooks = async () => { await pending; return readPlaybooks(); };
   await action(() => root.render(<PreferencesProvider><App /></PreferencesProvider>));
+  assert(document.querySelector('.home-start[inert] .home-composer'), 'Missing Home loading layout');
+  await nav('我的项目');
+  assert(document.querySelector('.home-projects.grid .skeleton') && !document.querySelector('.home-hero'), 'Projects borrowed the Home skeleton');
+  await nav('制作手册');
+  assert(document.querySelector('.home-playbooks .skeleton') && !document.querySelector('.home-hero'), 'Playbooks borrowed the Home skeleton');
+  await nav('首页');
+  const layout = () => ['.home-hero h1', '.home-prompt', '.home-prompt-after', '.home-recent .section-heading', '.home-project .project-art', '.home-project .project-caption'].map((selector) => {
+    const node = document.querySelector<HTMLElement>(selector)!;
+    return [node.offsetTop, node.offsetWidth, node.offsetHeight];
+  });
+  const before = layout();
+  await action(() => finish([{ name: 'Test', path: '/test', lastOpened: Date.now() }]));
+  const after = layout();
+  assert(JSON.stringify(before) === JSON.stringify(after), 'Home layout changed after loading: ' + JSON.stringify({ before, after }));
+  api.projectLibrary = readLibrary;
+  api.playbooks = readPlaybooks;
+  await action(() => root.render(<PreferencesProvider key="empty"><App /></PreferencesProvider>));
   assert(document.documentElement.lang === 'zh-CN', 'Document language not applied');
   assert(text().includes('导入项目') && text().includes('做一个什么样的视频'), 'Home not localized');
   // With no projects Home is its title and composer alone.
@@ -156,18 +195,46 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await action(() => document.querySelector<HTMLButtonElement>('.way-choice [data-value="plan"]')!.click());
   assert(text().includes('请使用 Coding Plan 订阅生成的密钥') && text().includes('由订阅支付'), 'A plan says to use its own key');
   assert(!text().includes('模型支持图像'), 'The images setting is still asked');
-  await nav('配音');
+  await nav('配音服务');
   await action(() => document.querySelector<HTMLButtonElement>('.settings-services [data-voice="azure"]')!.click());
   assert(text().includes('在 Azure 门户创建语音资源') && text().includes('获取音色列表'), 'Voice help not localized');
   // Its page ends with taking it out of the Studio, which says where it comes back from.
   assert(text().includes('从 Studio 移除') && text().includes('添加配音服务'), 'A voice service cannot be removed');
-  await nav('技能');
-  assert(text().includes('我的技能') && text().includes('Studio 内置') && text().includes('使用中'), 'Skills page not localized');
-  assert(text().includes('官方目录') && text().includes('/video-breakdown'), 'Catalog missing');
-  await action(() => button('更新 v1.2.0').click());
+  assert(document.querySelector('nav[aria-label="设置"] [aria-label="MCP 工具"] + [aria-label="Skill 技能"]'), 'Skills belongs below Tools in Settings');
+  offline = true;
+  showExtra = true;
+  await nav('Skill 技能');
+  assert(text().includes('我的技能') && text().includes('默认启用') && text().includes('/video-breakdown'), 'Skills page not localized');
+  const tabs = document.querySelectorAll<HTMLButtonElement>('.skill-browser [role=tab]');
+  assert(tabs.length === 2 && tabs[0]!.textContent?.startsWith('我的技能') && tabs[0]!.ariaSelected === 'true' &&
+    tabs[1]!.textContent?.startsWith('发现'), 'Expected My skills before Discover');
+  const skillTab = (i: number) => action(() => tabs[i]!.click());
+  assert(document.querySelector('.skill-grid [data-skill="brand-intro"] .skill-open'), 'Missing personal card');
+  assert(document.querySelector('.page-search + [data-action="install-skill"] + [data-action="create-skill"]'), 'Skill toolbar order');
+  await skillTab(1);
+  assert(!document.querySelector('.skill-grid [data-skill]'), 'Personal cards belong in My skills');
+  assert(!document.querySelector('[data-skill-id="cut-list"]'), 'Remote command should be unavailable offline');
+  await action(() => window.dispatchEvent(new Event('online')));
+  assert(document.querySelector('[data-skill-id="cut-list"]'), 'Reconnecting must refresh the index');
+  offline = false;
+  const install = () => action(() => document.querySelector<HTMLButtonElement>('[data-skill-id="cut-list"] .primary')!.click());
+  await install();
+  assert(document.querySelector('.skill-browser [role=alert]'), 'Failed download must be visible');
+  await install();
+  await skillTab(0);
+  assert(document.querySelector('[data-skill-id="cut-list"]'), 'Retry did not install');
+  showExtra = false;
+  await action(() => document.querySelector<HTMLButtonElement>('[data-skill-id="video-breakdown"] .skill-open')!.click());
+  assert(text().includes('输出示例') && text().includes('reference.mp4'), 'Missing sample');
+  await action(() => document.querySelectorAll('dialog summary')[1]!.click());
+  assert(text().includes('New guide') && !catalogCopy, 'Preview must not install');
+  await action(() => document.querySelector<HTMLButtonElement>('dialog footer .primary')!.click());
   assert(catalogCopy && text().includes('恢复内置版'), 'Catalog update failed');
   await action(() => button('恢复内置版').click());
+  assert(catalogCopy && text().includes('v1.0.0'), 'Confirmation missing');
+  await action(() => button('恢复内置版').click());
   assert(!catalogCopy && text().includes('更新 v1.2.0'), 'Catalog restore failed');
+  assert(document.querySelector('[data-action="install-skill"]') && document.querySelector('[data-action="create-skill"]'), 'Personal skill actions missing');
   await nav('创作助手');
   await action(() => document.querySelector<HTMLButtonElement>('.settings-services [data-agent]')!.click());
   assert(text().includes('浏览器会打开它的登录页面'), 'Agent help not localized');

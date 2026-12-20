@@ -8,9 +8,12 @@ import { SystemMessage, Translated, usePreferences } from './preferences';
 import { ArrowLeft, Loader, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogueMotion, MotionDetail, ProjectMotion } from '../../shared/api';
+import { RetryNotice, useCatalogue } from './catalogue';
 import { Dialog } from './dialog';
 import { Markdown } from './markdown';
 import { reason } from './reason';
+
+const readMotions = (retry?: boolean | 'wait') => window.studio.searchMotions('', retry);
 
 /** A file of the open project, as the renderer may show it. */
 const projectFile = (path: string) => `oms-preview://film/project/${path.split('/').map(encodeURIComponent).join('/')}`;
@@ -90,7 +93,8 @@ export function MotionLibrary({
 }) {
   const { t: tr } = usePreferences();
   const [held, setHeld] = useState<ProjectMotion[]>([]);
-  const [catalogue, setCatalogue] = useState<CatalogueMotion[] | null>(null);
+  const library = useCatalogue(readMotions);
+  const catalogue = library.data?.entries ?? null;
   const [words, setWords] = useState('');
   const [tag, setTag] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -104,12 +108,6 @@ export function MotionLibrary({
 
   const refresh = () => window.studio.projectMotions().then(setHeld, (e) => setError(reason(e)));
   useEffect(() => void refresh(), [revision]);
-  useEffect(() => {
-    window.studio.searchMotions('').then(setCatalogue, (e) => {
-      setCatalogue([]);
-      setError(reason(e));
-    });
-  }, []);
   // Esc closes the drawer, then the library; not while a dialog is open over them.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -285,11 +283,8 @@ export function MotionLibrary({
               {tr("From motionhub")}
               {catalogue && <span className="note"> · {found.length}</span>}
             </h3>
-            {catalogue === null ? (
-              <p className="note">
-                <Loader size={14} className="spin" /> {tr("Loading motionhub…")}
-              </p>
-            ) : found.length === 0 ? (
+            <RetryNotice error={library.error ? tr('Could not refresh the motion library.') : null} busy={library.busy} loading={tr('Loading motionhub…')} retry={() => void library.load(true)} />
+            {catalogue === null || (!found.length && (library.busy || library.error)) ? null : found.length === 0 ? (
               <p className="note">{tr("No motion has any of those words.")}</p>
             ) : (
               <ul className="library-grid">{found.map((m) => card(shown(m.id)!))}</ul>

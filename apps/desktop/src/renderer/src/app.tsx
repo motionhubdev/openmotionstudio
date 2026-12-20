@@ -7,21 +7,26 @@ import { StudioUpdateProvider } from './updates';
 import { Home } from './home';
 import { type SettingsTarget } from './settings';
 import { SystemMessage, usePreferences } from './preferences';
-import { useEffect, useState } from 'react';
-import type { HarnessView, Project, ProjectTask, Providers, VoiceKind, WorkspaceSettings } from '../../shared/api';
+import { useContext, useEffect, useState } from 'react';
+import type { HarnessView, Project, ProjectTask, VoiceKind, WorkspaceSettings } from '../../shared/api';
+import { ModelCatalogue, useCatalogue } from './catalogue';
 import { ProjectView } from './project-view';
 import { reason } from './reason';
 import { Settings } from './settings';
 
 export function App() {
-  return <StudioUpdateProvider><WorkspaceApp /></StudioUpdateProvider>;
+  const models = useCatalogue(window.studio.providers);
+  return <StudioUpdateProvider><ModelCatalogue.Provider value={models}><WorkspaceApp /></ModelCatalogue.Provider></StudioUpdateProvider>;
 }
 
 function WorkspaceApp() {
-  const [project, setProject] = useState<Project | null>(null);
+  const [project, setProject] = useState<Project | null>();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [providers, setProviders] = useState<Providers | null>(null);
+  const { data: providers, load: setProviders, error: catalogueError } = useContext(ModelCatalogue)!;
+  useEffect(() => {
+    if (!providers && catalogueError) setError(catalogueError);
+  }, [providers, catalogueError]);
   /** Models, when open: on the providers, or on one of the person's own coding agents. */
   const [settings, setSettings] = useState<false | SettingsTarget>(false);
   const [workspace, setWorkspace] = useState<WorkspaceSettings | null>(null);
@@ -29,7 +34,7 @@ function WorkspaceApp() {
   const [modelsClosed, setModelsClosed] = useState(0);
   const [tasks, setTasks] = useState<ProjectTask[]>([]);
   useEffect(() => {
-    window.studio.currentProject().then(setProject, (e) => setError(reason(e)));
+    window.studio.currentProject().then(setProject, (e) => { setError(reason(e)); setProject(null); });
     const stop = window.studio.onTasks(setTasks);
     window.studio.tasks().then(setTasks, (e) => setError(reason(e)));
     // The open project's title, film.md's first heading, as the Studio or an agent changed it, or as another editor did
@@ -71,15 +76,16 @@ function WorkspaceApp() {
   }, []);
 
   useEffect(() => {
+    const workspace = () => window.studio.workspace().then(setWorkspace, (e) => setError(reason(e)));
     const refresh = () => {
-      window.studio.providers().then(setProviders, (e) => setError(reason(e)));
-      window.studio.workspace().then(setWorkspace, (e) => setError(reason(e)));
+      void setProviders();
+      void workspace();
     };
-    refresh();
+    void workspace();
     const stop = window.studio.onSettingsChanged(() => { refresh(); setModelsClosed(n => n + 1); });
     window.addEventListener('focus', refresh);
     return () => { stop(); window.removeEventListener('focus', refresh); };
-  }, []);
+  }, [setProviders]);
 
 
   /** Runs a Home or shortcut action, showing what went wrong; whether it went. */
@@ -110,6 +116,8 @@ function WorkspaceApp() {
     />
   );
 
+  // An editor and Home load the same document. Do not paint Home until the window identifies itself.
+  if (project === undefined) return null;
   if (project) {
     return (
       <>

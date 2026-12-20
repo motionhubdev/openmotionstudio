@@ -40,6 +40,9 @@
   /* The edge inside a plugin's mark: none in light; in dark, so a black mark keeps its shape. */
   --mark-ring: transparent;
   --blank: rgb(43 89 195 / 0.13);
+  /* Focus: a ring round a control reached by the keys, and the halo round a field's cobalt edge. */
+  --focus-ring: rgb(43 89 195 / 0.5);
+  --focus-halo: rgb(43 89 195 / 0.16);
 
   --font-ui: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
@@ -81,6 +84,8 @@
     --lift-shadow: 0 10px 28px rgb(0 0 0 / 0.35);
     --mark-ring: rgb(255 255 255 / 0.18);
     --blank: rgb(143 168 255 / 0.2);
+    --focus-ring: rgb(143 168 255 / 0.55);
+    --focus-halo: rgb(143 168 255 / 0.2);
     color-scheme: dark;
 }
 
@@ -151,9 +156,11 @@ label:has(input:is([type='checkbox'], [type='radio']):disabled) {
   cursor: default;
 }
 
+/* Focus is cobalt and quiet: a half-strength ring hugging what the keys reached; a field instead takes a cobalt
+   edge and a faint halo, below (docs/design.md, Controls). */
 :focus-visible {
-  outline: 2px solid var(--cobalt);
-  outline-offset: 2px;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
 .button {
@@ -269,6 +276,53 @@ textarea {
   padding: 7px 10px;
 }
 
+/* A field is sunk into the page where a button is raised from it: every input, text area and Select answers the
+   pointer with its edge and focus with cobalt (docs/design.md, Controls). A field only read answers no hover, so it
+   does not look typed into. Kept at the lowest weight, so a field drawn inside another keeps its own. */
+:where(input:is([type='search'], [type='text'], [type='password'], [type='url'], [type='number']), textarea, .select-trigger):hover:not(:disabled, [readonly]) {
+  border-color: var(--muted);
+}
+
+:where(input:is([type='search'], [type='text'], [type='password'], [type='url'], [type='number']), textarea, .select-trigger):focus-visible,
+.skill-address-field:focus-within,
+.page-search:focus-within,
+.home-prompt:focus-within,
+.browser-address:focus-within {
+  border-color: var(--cobalt);
+  outline: 2px solid var(--focus-halo);
+  outline-offset: 0;
+}
+
+input[readonly] {
+  color: var(--text2);
+}
+
+/* A chip is a suggestion or a filter: a pill on the line, its surface on hover, ink once chosen. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text2);
+  font-size: 12px;
+}
+
+.chip:hover:not(:disabled, [aria-pressed='true']) {
+  border-color: var(--muted);
+  background: var(--s2);
+  color: var(--text);
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+
 input[type='checkbox'],
 input[type='radio'] {
   accent-color: var(--text);
@@ -340,6 +394,20 @@ button.status:hover {
 .note {
   color: var(--muted);
   font-size: 12px;
+}
+
+.catalogue-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  grid-column: 1 / -1;
+  margin-block: 8px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.catalogue-notice > :is(button, svg) {
+  flex-shrink: 0;
 }
 
 .error {
@@ -461,25 +529,6 @@ button.status:hover {
 
 .assistant-group h3 + ul {
   margin-top: 0;
-}
-
-/* Skills: the page's heading with Install and Create beside it, then the person's own and the Studio's, each a sheet
-   of rows: the name as it is typed after /, what it does, where it came from. */
-/* As Tools' head: the title and its two actions on one line, what a skill is under them at the page's width. */
-.skills-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.skills-head h2 {
-  flex: 1;
-  min-width: 0;
-}
-
-.skills-pane .my-skills,
-.skills-pane .built-in-skills {
-  margin-top: 24px;
 }
 
 .skills-pane ul {
@@ -710,15 +759,16 @@ button.status:hover {
 .skill-address-field {
   display: flex;
   align-items: stretch;
-  height: 44px;
+  height: 40px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--r-button);
-  background: var(--sheet);
+  background: var(--bg);
 }
 
-.skill-address-field:focus-within {
-  border-color: var(--text);
+/* A field of parts is still one field: its edge answers the pointer and its focus as every field's does. */
+.skill-address-field:hover {
+  border-color: var(--muted);
 }
 
 /* The command is the field's fixed start, a segment of its own: what is typed goes after it, on the sheet. */
@@ -751,7 +801,7 @@ button.status:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
+  height: 30px;
   margin: 4px;
   padding: 0 14px;
 }
@@ -1770,19 +1820,6 @@ button.status:hover {
   gap: 6px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--line);
-}
-.library-tags .chip {
-  padding: 4px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--bg);
-  color: var(--text2);
-  font-size: 12px;
-}
-.library-tags .chip[aria-pressed='true'] {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
 }
 .motion-library > .callout {
   margin: 10px 14px 0;
@@ -5449,7 +5486,6 @@ kbd {
   user-select: text;
 }
 .code-text:focus-visible {
-  outline: 1px solid var(--muted);
   outline-offset: -2px;
 }
 .code-text code {
@@ -5763,9 +5799,10 @@ kbd {
 }
 
 .mark-tray input:focus {
-  border-color: var(--text);
+  border-color: var(--cobalt);
+  outline: 2px solid var(--focus-halo);
+  outline-offset: 0;
   background: var(--sheet);
-  outline: none;
 }
 
 /* An empty note asks for one: the field drawn until something is written. */
@@ -6157,9 +6194,10 @@ kbd {
   border-color: var(--line);
 }
 .playbook-draft-name:focus {
-  border-color: var(--text);
+  border-color: var(--cobalt);
+  outline: 2px solid var(--focus-halo);
+  outline-offset: 0;
   background: var(--sheet);
-  outline: none;
 }
 .playbook-draft-card .error {
   font-size: 12px;
@@ -6722,8 +6760,6 @@ kbd {
 }
 
 .effort-track:focus-visible {
-  outline: 2px solid var(--cobalt);
-  outline-offset: 2px;
   border-radius: var(--r-control);
 }
 
@@ -8407,7 +8443,7 @@ input.switch:disabled {
   gap: 12px;
   width: 100%;
   min-width: 0;
-  min-height: 34px;
+  min-height: 32px;
   padding: 7px 10px;
   border: 1px solid var(--line);
   border-radius: var(--r-button);
@@ -8428,18 +8464,14 @@ input.switch:disabled {
   color: var(--muted);
 }
 
-.select-trigger:hover:not(:disabled) {
-  background: var(--sheet);
-  border-color: var(--muted);
-}
-
+/* Open, it holds the person's attention: cobalt, as a field in focus. Hover and focus are every field's (above). */
 .select-trigger[aria-expanded='true'] {
-  border-color: var(--text2);
+  border-color: var(--cobalt);
 }
 
-.select-trigger:disabled {
-  opacity: .5;
-  cursor: not-allowed;
+/* The suggestions form is an input, which the buttons' faded disabled look does not reach. */
+input.select-trigger:disabled {
+  opacity: 0.45;
 }
 
 .select-popup {
@@ -8669,10 +8701,6 @@ input.switch:disabled {
 .home-projects {
   display: grid;
   gap: 18px;
-}
-
-.project-from {
-  color: var(--muted);
 }
 
 /* A playbook on its own page: its example and what it is side by side, then what it holds, in tabs. */
@@ -9100,7 +9128,7 @@ input.switch:disabled {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 16px 44px 16px 16px;
+  padding: 16px;
 }
 
 .project-caption strong {
@@ -9110,13 +9138,28 @@ input.switch:disabled {
 }
 
 .project-caption small {
+  container-type: inline-size;
+  padding-right: 64px;
   color: var(--muted);
   font-size: 11px;
 }
 
+.project-opened {
+  white-space: nowrap;
+}
+.project-opened span:last-child {
+  display: none;
+}
+@container (max-width: 146px) {
+  .project-opened span:first-child { display: none; }
+  .project-opened span:last-child { display: inline; }
+}
+
 .project-more {
   position: absolute;
-  bottom: 22px;
+  display: flex;
+  align-items: center;
+  bottom: 8px;
   right: 10px;
 }
 
@@ -9163,26 +9206,7 @@ input.switch:disabled {
   color: var(--muted);
 }
 
-.home-projects.list {
-  grid-template-columns: 1fr;
-  gap: 10px;
-}
-
-.home-projects.list .project-open {
-  display: flex;
-  align-items: center;
-}
-
-.home-projects.list .project-art {
-  width: 110px;
-  flex-shrink: 0;
-}
-
-.home-projects.list .project-caption {
-  padding: 14px 52px 14px 18px;
-}
-
-/* A page's title, with its tools at the far right of the same row: search, filters, order and view. */
+/* A page's title with search, sorting and grouping on the right. */
 .page-head {
   display: flex;
   align-items: center;
@@ -9211,19 +9235,24 @@ input.switch:disabled {
   align-items: center;
   gap: 6px;
   width: 200px;
-  height: 34px;
+  height: 32px;
   padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: var(--r-button);
-  background: var(--sheet);
+  background: var(--bg);
   color: var(--muted);
   transition: width 0.18s ease-out, border-color 0.15s;
+}
+.page-search:hover {
+  border-color: var(--muted);
 }
 .page-search:focus-within,
 .page-search.filled {
   width: 280px;
-  border-color: var(--text);
   color: var(--text);
+}
+.page-search.filled:not(:focus-within) {
+  border-color: var(--text);
 }
 .page-search input {
   flex: 1;
@@ -9286,7 +9315,7 @@ input.switch:disabled {
   color: var(--muted);
 }
 
-/* A segmented switch: the playbook library's two tabs, My projects' grid and list. */
+/* The playbook library's two tabs. */
 .segmented {
   display: inline-flex;
   gap: 2px;
@@ -9310,21 +9339,6 @@ input.switch:disabled {
 .segmented [role='tab']:hover {
   color: var(--text);
 }
-.segmented.icons button {
-  display: inline-grid;
-  place-items: center;
-  width: 30px;
-  height: 26px;
-  padding: 0;
-  border: none;
-  border-radius: var(--r-control);
-  background: none;
-  color: var(--muted);
-}
-.segmented.icons button:hover {
-  color: var(--text);
-}
-.segmented.icons button[aria-pressed='true'],
 .segmented [role='tab'][aria-selected='true'] {
   background: var(--sheet);
   color: var(--text);
@@ -9340,10 +9354,6 @@ input.switch:disabled {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
-.library-note {
-  margin: 0 0 18px;
-}
-
 /* Where a playbook is from, a pill before its length. */
 .home-playbook > small {
   display: flex;
@@ -9541,12 +9551,14 @@ input.switch:disabled {
   gap: 12px;
 }
 
+/* The folder shown as a field only read, as Settings shows it. */
 .workspace-path {
   overflow-wrap: anywhere;
-  padding: 12px;
+  padding: 7px 10px;
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: var(--r-control);
+  border-radius: var(--r-button);
+  color: var(--text2);
 }
 
 .setup-actions {
@@ -9694,6 +9706,13 @@ input.switch:disabled {
   width: 100%;
 }
 
+.playbook-stage:fullscreen .playbook-picture {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  border-radius: 0;
+}
+
 .playbook-picture {
   position: relative;
   margin: 16px 16px 4px;
@@ -9785,7 +9804,7 @@ input.switch:disabled {
 
 /* Home's prompt: what to make, in the person's words, as the first thing on Home. */
 .home-hero h1 {
-  margin: 0 0 clamp(20px, 5vh - 4px, 44px);
+  margin: 0 0 clamp(20px, 9vh - 36px, 52px);
   font-size: 44px;
   font-weight: 650;
   line-height: 1.1;
@@ -9794,10 +9813,10 @@ input.switch:disabled {
   text-wrap: balance;
 }
 
-/* The composer is a line of writing, not the page's width: at most 760 px, the title, the starts and the
+/* The composer is a line of writing, not the page's width: at most 840 px, the title, the starts and the
    assistant's setup centred over it. */
 .home-composer {
-  width: min(100%, 760px);
+  width: min(100%, 840px);
   margin-inline: auto;
 }
 
@@ -9811,9 +9830,6 @@ input.switch:disabled {
   transition: border-color 0.15s;
 }
 
-.home-prompt:focus-within {
-  border-color: var(--text);
-}
 
 /* The field and, under it, a copy of its words with only a start's open blanks shown: each a tinted space to fill. */
 .home-prompt-field {
@@ -9995,20 +10011,7 @@ input.switch:disabled {
 }
 
 .home-starters .chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px 5px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text2);
-  font-size: 12px;
-}
-
-.home-starters .chip:hover {
-  border-color: var(--muted);
-  color: var(--text);
+  padding-left: 10px;
 }
 
 .home-start-empty,
@@ -10092,7 +10095,7 @@ input.switch:disabled {
 }
 .home-start:has(.home-recent) .home-hero {
   flex: none;
-  padding-top: clamp(8px, 10vh - 40px, 64px);
+  padding-top: clamp(8px, 28vh - 184px, 96px);
 }
 .home-start:has(.home-recent) .home-hero::before,
 .home-start:has(.home-recent) .home-hero::after {
@@ -10100,7 +10103,7 @@ input.switch:disabled {
 }
 /* With no films it is alone on Home, a little above the middle. */
 .home-start:not(:has(.home-recent)) .home-hero::before {
-  flex: 2;
+  flex: 2.5;
 }
 .home-start:not(:has(.home-recent)) .home-hero::after {
   flex: 3;
@@ -10302,32 +10305,43 @@ input.switch:disabled {
   transition: width 0.3s;
 }
 
-/* Home while its library is read: the page's blocks, drawn quietly. */
-.home-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
+/* Mask the real Home controls, so wrapping, language and window size determine the loading layout too. */
+.home-start[aria-busy='true'] :is(h1, .home-prompt-bar > *, .home-prompt-after button, .section-heading > *),
 .skeleton {
-  border-radius: var(--r-panel);
-  background: linear-gradient(90deg, var(--s2) 0%, var(--sheet) 50%, var(--s2) 100%) 0 0 / 200% 100%;
+  border-radius: var(--r-control);
+  background: linear-gradient(90deg, var(--line), var(--s2), var(--line)) 0 0 / 200% 100%;
   animation: shimmer 1.4s linear infinite;
 }
-
-.skeleton-title {
-  width: 320px;
-  max-width: 60%;
-  height: 34px;
+.home-start[aria-busy='true'] :is(h1, .home-prompt-bar > *, .home-prompt-after button, .section-heading > *) {
+  color: transparent;
+  border-color: transparent;
 }
-
-.skeleton-prompt {
-  height: 150px;
+.home-start[aria-busy='true'] :is(h1, .home-prompt-bar > *, .home-prompt-after button, .section-heading > *) *,
+.home-start[aria-busy='true'] textarea {
+  visibility: hidden;
 }
-
-.skeleton-card {
-  aspect-ratio: 16 / 12;
+.home-start .home-hero h1 {
+  align-self: center;
 }
+.home-start[aria-busy='true'] .home-prompt-field::before {
+  content: '';
+  position: absolute;
+  inset: 22px auto auto 20px;
+  width: 58%;
+  height: 16px;
+  border-radius: var(--r-control);
+  background: var(--s2);
+}
+.home-start[aria-busy='true'] .home-prompt-gap {
+  background: none;
+}
+.skeleton:is(.project-art, .playbook-art) { border-radius: var(--r-panel) var(--r-panel) 0 0; }
+strong.skeleton, small.skeleton, span.skeleton {
+  height: 1lh;
+  width: 64%;
+}
+small.skeleton { width: 43%; }
+span.skeleton { width: 80%; }
 
 @keyframes shimmer {
   to {
@@ -10340,6 +10354,7 @@ input.switch:disabled {
   .studio-settings,
   .workspace,
   .skeleton,
+  .home-start[aria-busy='true'] :is(h1, .home-prompt-bar > *, .home-prompt-after button, .section-heading > *),
   .task-ring.turning,
   .task-dot,
   .rail-working {
@@ -10813,18 +10828,6 @@ input.switch:disabled {
   flex-wrap: wrap;
   gap: 6px;
 }
-.voice-kinds .chip {
-  padding: 3px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--sheet);
-  font-size: 12px;
-}
-.voice-kinds .chip[aria-pressed='true'] {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
-}
 .voice-search {
   width: 100%;
 }
@@ -10917,9 +10920,6 @@ input.switch:disabled {
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: var(--r-button);
-}
-.browser-address:focus-within {
-  border-color: var(--text2);
 }
 .browser-address input[type='text'] {
   flex: 1;
@@ -11127,11 +11127,98 @@ label[data-invalid]::after {
   font-weight: 400;
 }
 
-.official-skills { margin-top: 24px; }
-.official-skills .skills-head { flex-wrap: wrap; }
-.official-skills h3 { flex: 1; }
-.official-skills input { max-width: 180px; }
-.official-skills .skill-row { cursor: default; flex-wrap: wrap; }
-.official-skills .skill-text { flex: 1 1 200px; white-space: normal; line-height: 1.65; }
-.official-skills code { color: var(--cobalt); }
-.official-skills small { color: var(--muted); }
+/* Skills use the library toolbar and a full-height cover on the left. */
+.settings-content > .skill-browser { max-width: none; }
+.skill-browser .page-tools { margin-left: auto; }
+.skill-browser .segmented { max-width: 100%; flex-wrap: wrap; }
+.skill-browser .page-search input::-webkit-search-cancel-button { display: block; }
+.skill-browser .segmented [role='tab'] { padding-inline: 10px; }
+.skill-browser .skill-grid { grid-template-columns: repeat(auto-fill, minmax(min(400px, 100%), 1fr)); }
+.skill-grid .home-playbook {
+  --cover: min(32%, 176px);
+  position: relative;
+  padding: 10px 12px 8px calc(var(--cover) + 12px);
+  gap: 4px;
+  min-width: 0;
+}
+.skill-open {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(54%);
+  align-items: baseline;
+  align-content: start;
+  gap: 4px 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.skill-open:focus-visible { outline-offset: -3px; }
+.skill-open .playbook-art {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: grid;
+  place-items: center;
+  width: var(--cover);
+  margin: 0;
+  overflow: hidden;
+  background: var(--s2);
+  color: var(--cobalt);
+}
+.skill-open .playbook-art img { position: absolute; inset: 0; height: 100%; object-fit: cover; }
+.skill-open .personal-cover {
+  background: radial-gradient(#6267a52b 1px, transparent 1px) 0 0 / 10px 10px, #dedff6;
+  color: #544393;
+}
+.skill-open .personal-cover:has(.lucide-scroll-text) { background-color: #f3dfc7; color: #984129; }
+.skill-grid [data-skill] small { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.skill-open .playbook-tag.newer { top: 6px; left: 6px; max-width: calc(100% - 12px); }
+.skill-open > strong, .skill-open > code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.skill-open > strong { font-size: 15px; }
+.skill-open > span:not(.playbook-art) { grid-column: 1 / -1; }
+.skill-open > code { text-align: right; font: 12px var(--font-mono); color: var(--cobalt); }
+.skill-open > span:not(.playbook-art, .error) { color: var(--text2); font-size: 13px; line-height: 1.55; }
+.skill-card-actions, .skill-preview footer, .skill-preview header, .skill-versions, .skill-example, .skill-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.skill-card-actions {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+}
+.skill-card-actions small { color: var(--muted); font-size: 12px; }
+.skill-card-actions button { font-size: 12px; padding: 5px 9px; min-height: 28px; }
+.skill-notice { color: var(--cobalt); font-size: 13px; }
+.studio-settings .modal-shell > .dialog:has(.skill-preview) { width: min(660px, calc(100vw - 56px)); }
+.skill-preview { display: flex; flex-direction: column; gap: 16px; max-height: calc(100vh - 120px); }
+.skill-preview header { align-items: flex-start; gap: 16px; }
+.skill-preview header img { width: 26%; border-radius: var(--r-button); }
+.skill-preview header h2 { font-size: 20px; margin: 0 0 4px; }
+.skill-preview header .icon-button { margin-left: auto; }
+.skill-preview header code { color: var(--cobalt); overflow-wrap: anywhere; }
+.skill-preview p { margin: 6px 0; line-height: 1.55; }
+.skill-preview .skill-preview-body {
+  overflow: auto;
+  border-block: 1px solid var(--line);
+  padding: 14px 4px 14px 0;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.skill-preview .skill-versions { font: 12px var(--font-mono); color: var(--muted); flex-wrap: wrap; gap: 18px; }
+.skill-preview h3 { margin: 18px 0 6px; font-size: 14px; }
+.skill-example, .skill-preview pre { background: var(--s2); padding: 12px; border-radius: var(--r-control); line-height: 1.6; }
+.skill-example span { flex: 1; white-space: pre-wrap; }
+.skill-example .button { flex: none; }
+.skill-preview ol { margin: 6px 0; padding-left: 20px; line-height: 1.8; }
+.skill-preview summary { margin-top: 14px; color: var(--cobalt); cursor: pointer; }
+.skill-preview pre { font-size: 12px; white-space: pre-wrap; }
+.skill-preview footer .spacer { flex: 1; }

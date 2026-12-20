@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { tarOf } from '../oms-file';
-import { PLAYBOOKS_INDEX, catalogEntry, downloadPlaybook, forgetPlaybookCatalog, knownCatalog, playbookCatalog } from '../playbook-catalog';
+import { PLAYBOOKS_INDEX, catalogEntry, downloadPlaybook, forgetPlaybookCatalog, knownCatalog, playbookCatalog, restorePlaybookCatalog } from '../playbook-catalog';
 
 let library: string;
 beforeEach(async () => {
@@ -78,6 +78,25 @@ it('says why there are no playbooks when the site cannot be read, and keeps the 
   await playbookCatalog(down);
   expect(calls).toEqual(['asked']);
   expect(knownCatalog(down)).toEqual([]);
+});
+
+it('restores only validated public metadata across restarts and preserves it until a valid refresh', async () => {
+  await restorePlaybookCatalog(library);
+  const first = entry(omp(1), { url: '/playbooks/data-story-1.omp?v=1', other: 'not cached' });
+  const answer = await playbookCatalog(site({ playbooks: [first] }));
+  const file = join(library, 'playbook-catalog.json');
+  const saved = await readFile(file, 'utf8');
+  expect(saved).not.toContain('not cached');
+  forgetPlaybookCatalog();
+  await restorePlaybookCatalog(library);
+  const broken = site({ playbooks: [{ ...first, url: 'https://elsewhere.example/package' }] });
+  expect((await playbookCatalog(broken)).entries).toEqual(answer.entries);
+  const stale = await playbookCatalog(broken, 'wait');
+  expect(stale.entries).toEqual(answer.entries);
+  expect(stale.error).toContain('Invalid playbook catalog');
+  expect(await readFile(file, 'utf8')).toBe(saved);
+  expect(await playbookCatalog(site({ playbooks: [] }), true)).toEqual({ entries: [] });
+  expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ playbooks: [] });
 });
 
 it('downloads a playbook checked against its size and digest, and updates it in place keeping the lessons', async () => {

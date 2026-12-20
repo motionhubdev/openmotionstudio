@@ -610,8 +610,9 @@ export interface Providers {
   weakKeyStorage: boolean;
   /** What a provider can be made from: the catalogue's makers, in its order (ADR 0031), their models from openmotion.studio. */
   catalogue: Maker[];
-  /** Why the makers have no models: openmotion.studio could not be asked (ADR 0044). */
+  /** The last refresh failed. Previously loaded models can still be shown. */
   catalogueError?: string;
+  catalogueRefreshing?: boolean;
 }
 
 /**
@@ -753,7 +754,16 @@ export interface Notice {
   need?: NoticeNeed;
 }
 
+export interface SkillExample {
+  example: string;
+  exampleEn: string;
+  output: string[];
+  outputEn: string[];
+}
+
 export interface OfficialSkill extends SkillCommand {
+  sample?: SkillExample;
+  builtinVersion?: string;
   current?: string;
   installed?: string;
   latest?: string;
@@ -1576,8 +1586,8 @@ export interface StudioApi {
   writePlaybookMdChapter(folder: string, heading: string, text: string): Promise<PlaybookTexts>;
   /** Promotes or dismisses a new lesson in the PLAYBOOK.md of one of My playbooks. */
   decideLesson(folder: string, lesson: string, decision: LessonDecision): Promise<PlaybookTexts>;
-  /** openmotion.studio's playbooks not yet in My playbooks; waits a few seconds at most, and says why there are none. */
-  playbookCatalog(): Promise<{ entries: PlaybookEntry[]; error?: string }>;
+  /** Read the catalogue, retry immediately (true), or await its pending refresh ('wait'). */
+  playbookCatalog(retry?: boolean | 'wait'): Promise<{ entries: PlaybookEntry[]; error?: string; refreshing?: boolean }>;
   /** Downloads a catalog playbook into My playbooks, checked against the catalog's size and digest. */
   downloadPlaybook(id: string): Promise<Playbook>;
   /** Updates one of My playbooks to the newer version its source offers, once the person agrees to what it replaces. */
@@ -1676,7 +1686,7 @@ export interface StudioApi {
   /** The motions the open project holds. */
   projectMotions(): Promise<ProjectMotion[]>;
   /** The catalogue's motions that contain every word ('' for all). */
-  searchMotions(words: string): Promise<CatalogueMotion[]>;
+  searchMotions(words: string, retry?: boolean | 'wait'): Promise<{ entries: CatalogueMotion[]; error?: string; refreshing?: boolean }>;
   /** Takes a motion from the catalogue into the open project. */
   useMotion(id: string): Promise<ProjectMotion>;
   /** Takes a motion from motionhub out of the open project, when the film no longer uses it. */
@@ -1686,7 +1696,7 @@ export interface StudioApi {
   motionReel(id: string): Promise<string | null>;
 
   /** The model providers and which one is active. */
-  providers(): Promise<Providers>;
+  providers(retry?: boolean | 'wait'): Promise<Providers>;
   /**
    * The open project's agent and the coding agents this machine has: as last checked, at once, checked again behind it
    * (`onSettingsChanged` tells of a change); `fresh` waits for a check made now, as the person's Check again does.
@@ -1716,7 +1726,8 @@ export interface StudioApi {
   /** The models a service lists itself (`/models`), for one added by its address or on this machine; empty when it lists none. */
   serviceModels(input: ProviderInput): Promise<string[]>;
 
-  officialSkills(refresh?: boolean): Promise<{ items: OfficialSkill[]; offline: boolean }>;
+  previewOfficialSkill(id: string, digest?: string): Promise<string>;
+  officialSkills(refresh?: boolean | 'local'): Promise<{ items: OfficialSkill[]; offline: boolean }>;
   changeOfficialSkill(id: string, digest: string | null): Promise<void>;
   skillCommands(): Promise<SkillCommand[]>;
   /**
@@ -2049,6 +2060,7 @@ export const CHANNELS = {
   testProvider: 'providers:test',
   serviceModels: 'providers:models',
   conversation: 'agent:conversation',
+  previewOfficialSkill: 'skills:preview-official',
   officialSkills: 'skills:official',
   changeOfficialSkill: 'skills:change-official',
   skillCommands: 'agent:skills',

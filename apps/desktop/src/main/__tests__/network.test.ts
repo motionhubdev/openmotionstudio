@@ -1,11 +1,47 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { studioFetch, useNetwork } from '../network';
+import { log } from '../log';
+import { catalogDiagnostic, studioFetch, useNetwork } from '../network';
+
+vi.mock('../log', () => ({ log: vi.fn() }));
+
+it('skips proxy diagnostics without a desktop session', async () => {
+  vi.resetModules();
+  const network = await import('../network');
+  vi.mocked(log).mockClear();
+  await network.catalogDiagnostic('https://openmotion.studio/api/models', { attempt: 1, elapsedMs: 1, result: '200' });
+  expect(log).not.toHaveBeenCalled();
+});
+
+it('records only fixed public endpoints, the preferred proxy type and safe outcomes', async () => {
+  const resolveProxy = vi.fn().mockResolvedValueOnce('PROXY user:secret@internal:7890; DIRECT')
+    .mockResolvedValueOnce('DIRECT').mockResolvedValueOnce('SOCKS5 private:8080');
+  useNetwork({ fetch: vi.fn(), resolveProxy });
+  for (const [target, proxy, result] of [
+    ['openmotion.studio/playbooks/index.json', 'PROXY', 'ERR_CONNECTION_REFUSED'],
+    ['openmotion.studio/api/models', 'DIRECT', '200'],
+    ['motionhub.dev/api/motions.json', 'SOCKS5', 'TimeoutError'],
+  ] as const) {
+    const event = { attempt: 2, elapsedMs: 123, result };
+    await catalogDiagnostic(`https://user:secret@${target}?token=private#secret`, event);
+    expect(resolveProxy).toHaveBeenLastCalledWith(`https://${target}`);
+    expect(log).toHaveBeenLastCalledWith('catalog.request', { target, proxy, ...event });
+  }
+});
+
+it('does not expose custom URLs, proxy failures or arbitrary result text', async () => {
+  const resolveProxy = vi.fn().mockRejectedValueOnce(new Error('private address')).mockResolvedValue('PRIVATE secret');
+  useNetwork({ fetch: vi.fn(), resolveProxy });
+  for (const url of ['https://internal.invalid/private?secret', 'https://openmotion.studio/private', 'malformed']) {
+    await catalogDiagnostic(url, { attempt: 1, elapsedMs: 4, result: 'ERR_PRIVATE_SECRET' });
+    expect(log).toHaveBeenLastCalledWith('catalog.request', { target: 'custom', proxy: 'unknown', attempt: 1, elapsedMs: 4, result: 'unknown' });
+  }
+});
 
 it('uses the desktop session without ambient credentials and never retries directly', async () => {
   const send = vi.fn().mockRejectedValue(new Error('net::ERR_PROXY_CONNECTION_FAILED'));
-  useNetwork({ fetch: send });
+  useNetwork({ fetch: send, resolveProxy: vi.fn() });
   const url = new URL('https://example.invalid/catalog');
   const signal = new AbortController().signal;
   await expect(studioFetch(url, { signal, redirect: 'error', credentials: 'include' })).rejects.toThrow('ERR_PROXY_CONNECTION_FAILED');

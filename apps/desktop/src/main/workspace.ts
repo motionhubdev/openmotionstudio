@@ -94,7 +94,7 @@ import { FILM, FILM_MD, type PlaybookForAgent, buildDir, buildFilmOnce, filmSkil
 import { seriesInventory } from './film/series';
 import { INPUTS, chapterOf, chaptersSince } from './playbook-md';
 import { type ExportedSpeech, exportedSpeech, writeRemotionProject } from './film/remotion-export';
-import { motionDetail, motionReel, projectMotions, searchMotions, useMotion, removeMotion } from './motions';
+import { motionCatalogue, motionDetail, motionReel, projectMotions, searchMotions, useMotion, removeMotion } from './motions';
 import { COVER, STATE_DIR, checkTitle, fileNameOf, inLibrary, projectAt, projectLibrary, proposedTitles, readTitle, rememberProject, titleIn, titled, withTitle } from './project';
 import { describeReferences, readReferences } from './agent/references';
 import { filmSpans } from '../shared/spans';
@@ -1245,16 +1245,15 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     );
   }
 
-  /** The catalog's playbooks that My playbooks do not have yet, each with what it needs that is missing. */
-  async function catalogEntries(): Promise<{ entries: PlaybookEntry[]; error?: string }> {
-    const [{ entries, error }, mine] = await Promise.all([playbookCatalog(), listPlaybooks()]);
-    const have = new Set(mine.filter((t) => t.origin.from === 'catalog').map((t) => t.origin.id));
+  const catalogRead = (retry: unknown) => retry === 'wait' ? 'wait' : retry === true;
+
+  /** All published playbooks, each with what it needs that is missing. */
+  async function catalogEntries(retry?: boolean | 'wait') {
+    const { entries, error, refreshing } = await playbookCatalog(undefined, retry);
     const listed = await Promise.all(
-      entries
-        .filter((entry) => !have.has(entry.id))
-        .map(async (entry) => ({ ...catalogListing(entry), missing: await missingNeeds(entry.needs), tooNew: tooNew(entry.minStudio, app.getVersion()) })),
+      entries.map(async (entry) => ({ ...catalogListing(entry), missing: await missingNeeds(entry.needs), tooNew: tooNew(entry.minStudio, app.getVersion()) })),
     );
-    return { entries: listed, ...(error ? { error } : {}) };
+    return { entries: listed, ...(refreshing ? { refreshing: true } : {}), ...(error ? { error } : {}) };
   }
 
   /** How a turn puts a card to the person, through what they allowed for the session (ADR 0062). */
@@ -2186,7 +2185,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     });
     handle(CHANNELS.writePlaybookMdChapter, (_event, folder: unknown, heading: unknown, text: unknown) => writePlaybookChapter(playbookSource({ folder }), heading, text));
     handle(CHANNELS.decideLesson, (_event, folder: unknown, lesson: unknown, decision: unknown) => decidePlaybookLesson(playbookSource({ folder }), lesson, decision));
-    handle(CHANNELS.playbookCatalog, () => catalogEntries());
+    handle(CHANNELS.playbookCatalog, (_event, retry: unknown) => catalogEntries(catalogRead(retry)));
     handle(CHANNELS.downloadPlaybook, (_event, id: unknown) => downloadPlaybook(id, app.getVersion()));
     // An update is offered, never forced: the person sees what it replaces, and that their rules and lessons stay (ADR 0050).
     handle(CHANNELS.updatePlaybookFrom, async (event, folder: unknown) => {
@@ -2601,7 +2600,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     });
 
     handle(CHANNELS.projectMotions, () => projectMotions(requireOpen().project.path));
-    handle(CHANNELS.searchMotions, (_event, words: unknown) => searchMotions(typeof words === 'string' ? words : ''));
+    handle(CHANNELS.searchMotions, (_event, words: unknown, retry: unknown) => motionCatalogue(typeof words === 'string' ? words : '', catalogRead(retry)));
     handle(CHANNELS.useMotion, async (_event, id: unknown) => {
       const state = requireOpen();
       if (working || exporting) throw new Error('Finish the current task before adding a motion.');
@@ -2623,7 +2622,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.motionReel, (_event, id: unknown) => motionReel(requireOpen().project.path, id));
     handle(CHANNELS.motionDetail, (_event, id: unknown) => motionDetail(requireOpen().project.path, id));
 
-    handle(CHANNELS.providers, () => providers().list());
+    handle(CHANNELS.providers, (_event, retry: unknown) => providers().list(catalogRead(retry)));
     handle(CHANNELS.saveProvider, async (_event, input: unknown) => {
       if (!input || typeof input !== 'object') throw new Error('Not a provider.');
       const given = input as Parameters<ProviderStore['save']>[0];
@@ -2825,7 +2824,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       agent.items = [...agent.items, { kind: 'user', text: text.trim(), at: Date.now(), marks: [], steered: true }];
       return true;
     });
-    handle(CHANNELS.officialSkills, (_event, refresh) => officialSkills().list(refresh === true));
+    handle(CHANNELS.previewOfficialSkill, (_event, id, digest) => officialSkills().preview(id, digest));
+    handle(CHANNELS.officialSkills, (_event, refresh) => officialSkills().list(refresh === 'local' ? 'local' : refresh === true));
     handle(CHANNELS.changeOfficialSkill, (_event, id, digest) => officialSkills().change(id, digest));
     handle(CHANNELS.skillCommands, () => skillCommands());
     handle(CHANNELS.sendMessage, async (_event, text: unknown, rawMarks: unknown, rawRefs: unknown, version: unknown, rawSkills: unknown, skillId: unknown) => {

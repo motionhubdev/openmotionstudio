@@ -466,24 +466,6 @@ export function Stage({
 }) {
   const { t: tr } = usePreferences();
   const stage = useRef<HTMLDivElement>(null);
-  /** The stage with its controls, which fills the screen in full screen. */
-  const root = useRef<HTMLDivElement>(null);
-  const [fullscreen, setFullscreen] = useState(false);
-  useEffect(() => {
-    const change = () => setFullscreen(document.fullscreenElement === root.current);
-    document.addEventListener('fullscreenchange', change);
-    return () => document.removeEventListener('fullscreenchange', change);
-  }, []);
-  // Esc leaves full screen, as in a browser (Electron leaves it to the page), once no mark is being asked about.
-  useEffect(() => {
-    if (!fullscreen) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (document.querySelector('.studio-settings')) return;
-      if (event.key === 'Escape' && !document.querySelector('.mark-ask')) void document.exitFullscreen().catch((e: unknown) => console.error('Leaving full screen failed:', e));
-    };
-    addEventListener('keydown', onKey);
-    return () => removeEventListener('keydown', onKey);
-  }, [fullscreen]);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [drag, setDrag] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -660,7 +642,7 @@ export function Stage({
   }
 
   return (
-    <div className="stage" ref={root} style={hidden ? { display: 'none' } : undefined}>
+    <div className="stage" style={hidden ? { display: 'none' } : undefined}>
       {/* With the Reference view on, the reference and the film share the stage's width, side by side. */}
       <div className={reference ? 'stage-split' : 'stage-film'}>
       {reference}
@@ -946,12 +928,6 @@ export function Stage({
         onReference={onReference}
         canAsk={canApply}
         onAsk={onAsk}
-        fullscreen={fullscreen}
-        onFullscreen={() => {
-          const done = fullscreen ? document.exitFullscreen() : root.current?.requestFullscreen();
-          // Refused only when the window cannot go full screen; the stage stays as it was, and the reason is logged.
-          done?.catch((e: unknown) => console.error('Full screen was refused:', e));
-        }}
       />
     </div>
   );
@@ -972,8 +948,6 @@ function Controls({
   onReference,
   canAsk,
   onAsk,
-  fullscreen,
-  onFullscreen,
 }: {
   player: Player;
   tool: Tool;
@@ -985,8 +959,6 @@ function Controls({
   onReference?(): void;
   canAsk: boolean;
   onAsk(text: string): void;
-  fullscreen: boolean;
-  onFullscreen(): void;
 }) {
   const { t: tr } = usePreferences();
   const { film, t, playing } = player;
@@ -1106,16 +1078,7 @@ function Controls({
         )}
       </span>
       {film && <SpecMenu film={film} canAsk={canAsk} onAsk={onAsk} />}
-      <button
-        type="button"
-        className="icon-button"
-        aria-label={fullscreen ? tr("Leave full screen") : tr("Full screen")}
-        data-tip={fullscreen ? tr("Leave full screen") : tr("Full screen")}
-        data-key={fullscreen ? 'Esc' : undefined}
-        onClick={onFullscreen}
-      >
-        {fullscreen ? <Minimize size={15} /> : <Maximize size={15} />}
-      </button>
+      <FullscreenButton />
     </div>
   );
 }
@@ -1236,5 +1199,44 @@ function SpecMenu({ film, canAsk, onAsk }: { film: FilmInfo; canAsk: boolean; on
         </span>
       )}
     </span>
+  );
+}
+
+/** Full screen includes the controls for both the editor and playbook examples. */
+export function FullscreenButton({ disabled = false }: { disabled?: boolean }) {
+  const { t: tr } = usePreferences();
+  const button = useRef<HTMLButtonElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    const change = () => setFullscreen(document.fullscreenElement === button.current?.closest('.stage'));
+    document.addEventListener('fullscreenchange', change);
+    return () => document.removeEventListener('fullscreenchange', change);
+  }, []);
+  // Esc leaves full screen, as in a browser (Electron leaves it to the page), once no mark is being asked about.
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (document.querySelector('.studio-settings')) return;
+      if (event.key === 'Escape' && !document.querySelector('.mark-ask')) void document.exitFullscreen().catch((e: unknown) => console.error('Leaving full screen failed:', e));
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [fullscreen]);
+  return (
+    <button
+      ref={button}
+      type="button"
+      disabled={disabled}
+      className="icon-button"
+      aria-label={fullscreen ? tr("Leave full screen") : tr("Full screen")}
+      data-tip={fullscreen ? tr("Leave full screen") : tr("Full screen")}
+      data-key={fullscreen ? 'Esc' : undefined}
+      onClick={() => {
+        const done = fullscreen ? document.exitFullscreen() : button.current?.closest('.stage')?.requestFullscreen();
+        done?.catch((e: unknown) => console.error('Full screen was refused:', e));
+      }}
+    >
+      {fullscreen ? <Minimize size={15} /> : <Maximize size={15} />}
+    </button>
   );
 }

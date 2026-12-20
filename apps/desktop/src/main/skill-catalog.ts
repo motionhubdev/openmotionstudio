@@ -4,13 +4,22 @@ import { readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import type { OfficialSkill, SkillCommand } from '../shared/api';
+import type { OfficialSkill, SkillCommand, SkillExample } from '../shared/api';
 import { readManifest } from './plugins/manifest';
-import { skillPlugins } from './plugins/registry';
+import { skill, skillPlugins } from './plugins/registry';
+import { WebCatalog } from './web-catalog';
 import { studioFetch } from './network';
 
 const INDEX = process.env.OMS_SKILLS_INDEX || 'https://openmotion.studio/skills/index.json';
-type Entry = { command: SkillCommand; version: string; url: string; bytes: number; sha256: string };
+// Only the four display fields cross IPC. The catalog may contain unrelated or malformed metadata.
+function sample(raw: unknown): SkillExample | undefined {
+  const { example, exampleEn, output, outputEn } = raw as Partial<SkillExample>;
+  const brief = (v: unknown): v is string => typeof v === 'string' && v.length <= 1000;
+  const lines = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 10 && v.every(brief);
+  if (brief(example) && brief(exampleEn) && lines(output) && lines(outputEn)) return { example, exampleEn, output, outputEn };
+}
+
+type Entry = { sample?: SkillExample; command: SkillCommand; version: string; url: string; bytes: number; sha256: string };
 const hash = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 const compare = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true });
 const command = (p: ReturnType<typeof skillPlugins>[number]): SkillCommand => ({
@@ -28,7 +37,7 @@ function parse(raw: unknown): Entry {
       !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(m.id) || /^(con|prn|aux|nul|com\d|lpt\d)$/.test(m.id) ||
       typeof bytes !== 'number' || !Number.isInteger(bytes) || bytes < 1 || bytes > 32768 || typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(sha256) ||
       url !== '/skills/' + m.id + '/guide-' + m.version + '-' + sha256.slice(0, 12) + '.md') throw new Error('Invalid command package.');
-  return { command: command(m), version: m.version, url, bytes, sha256 };
+  return { sample: sample(raw), command: command(m), version: m.version, url, bytes, sha256 };
 }
 
 function verify(entry: Entry, data: Buffer) {
@@ -38,8 +47,8 @@ function verify(entry: Entry, data: Buffer) {
   return text;
 }
 
-async function download(url: string, limit: number) {
-  const response = await studioFetch(url, { signal: AbortSignal.timeout(8000), redirect: 'error', credentials: 'omit' });
+async function download(url: string, limit: number, get = studioFetch) {
+  const response = await get(url, { signal: AbortSignal.timeout(8000), redirect: 'error', credentials: 'omit' });
   if (!response.ok || !response.body || response.redirected) throw new Error('Skills HTTP ' + response.status);
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -56,11 +65,20 @@ async function download(url: string, limit: number) {
 }
 
 export class SkillCatalog {
-  private remote = new Map<string, { entry: Entry; raw: unknown }>();
+  private readonly catalog = new WebCatalog(async get => {
+    const data = JSON.parse((await download(this.index, 512 * 1024, get)).toString());
+    if (data.schema !== 1 || !Array.isArray(data.skills)) throw new Error('Unknown Skills index.');
+    const found = new Map<string, { entry: Entry; raw: unknown }>();
+    for (const raw of data.skills) {
+      if (!raw?.studio) continue;
+      const entry = parse(raw);
+      if (found.has(entry.command.id)) throw new Error('Duplicate command.');
+      found.set(entry.command.id, { entry, raw });
+    }
+    return found;
+  }, 3600000);
+  private get remote() { return this.catalog.value ?? new Map<string, { entry: Entry; raw: unknown }>(); }
   private copies = new Map<string, { entry: Entry; text: string }>();
-  private next = 0;
-  private pending?: Promise<void>;
-  private offline = false;
   private busy = new Set<string>();
 
   constructor(private dir: string, private index = INDEX) {
@@ -91,42 +109,34 @@ export class SkillCatalog {
   commands() { return [...this.local().values()].map(v => v.command); }
   guide(id: string) { return this.local().get(id)?.text; }
 
-  private async refresh() {
-    try {
-      const data = JSON.parse((await download(this.index, 512 * 1024)).toString());
-      if (data.schema !== 1 || !Array.isArray(data.skills)) throw new Error('Unknown Skills index.');
-      const found = new Map<string, { entry: Entry; raw: unknown }>();
-      for (const raw of data.skills) {
-        if (!raw?.studio) continue;
-        const entry = parse(raw);
-        if (found.has(entry.command.id)) throw new Error('Duplicate command.');
-        found.set(entry.command.id, { entry, raw });
-      }
-      this.remote = found;
-      this.offline = false;
-      this.next = Date.now() + 3600000;
-    } catch {
-      this.offline = true;
-      this.next = Date.now() + 30000;
+  // A preview cannot install, activate a command, or request an arbitrary URL.
+  async preview(id: unknown, digest: unknown) {
+    if (typeof id !== 'string') throw new Error('Unknown Studio command.');
+    if (digest === undefined) {
+      if (id !== 'film' && !this.local().has(id)) throw new Error('Unknown Studio command.');
+      return this.guide(id) ?? skill(id);
     }
+    const entry = this.remote.get(id)?.entry;
+    if (!entry || !this.catalog.fresh || digest !== entry.sha256) throw new Error('Refresh the Skills catalog.');
+    return verify(entry, await download(new URL(entry.url, this.index).href, entry.bytes));
   }
 
-  async list(force = false) {
-    if (force || Date.now() >= this.next) {
-      this.pending ??= this.refresh().finally(() => { this.pending = undefined; });
-      await this.pending;
-    }
+  async list(force: boolean | 'local' = false) {
+    if (force !== 'local') await this.catalog.refresh(studioFetch, force);
     const local = this.local();
     const items: OfficialSkill[] = [];
     for (const id of new Set([...local.keys(), ...this.remote.keys()])) {
       const here = local.get(id);
       const there = this.remote.get(id)?.entry;
       const installed = this.copies.get(id)?.entry.version;
-      const available = !this.offline && there && (!here || compare(there.version, here.version) > 0 || (!installed && there.version === here.version)) ? there : undefined;
-      items.push({ ...(available ?? here)!.command, current: here?.version, installed,
-        latest: available?.version, digest: available?.sha256, bundled: skillPlugins().some(p => p.id === id) });
+      const builtinVersion = skillPlugins().find(p => p.id === id)?.version;
+      if (!here && !this.catalog.fresh) continue;
+      const available = this.catalog.fresh && there && (!here || compare(there.version, here.version) > 0) ? there : undefined;
+      items.push({ ...(available ?? here)!.command, current: here?.version, installed, builtinVersion,
+        sample: there?.sample ?? this.copies.get(id)?.entry.sample,
+        latest: available?.version, digest: available?.sha256, bundled: !!builtinVersion });
     }
-    return { items, offline: this.offline };
+    return { items, offline: this.catalog.failed };
   }
 
   async change(id: unknown, digest: unknown) {
@@ -141,13 +151,13 @@ export class SkillCatalog {
         return;
       }
       const choice = this.remote.get(id);
-      if (!choice || choice.entry.sha256 !== digest || this.offline || Date.now() >= this.next) throw new Error('Refresh the Skills catalog.');
+      if (!choice || choice.entry.sha256 !== digest || !this.catalog.fresh) throw new Error('Refresh the Skills catalog.');
       const { entry, raw } = choice;
       const current = this.local().get(id);
       if (current && (compare(entry.version, current.version) < 0 || (this.copies.has(id) && entry.version === current.version)))
         throw new Error('Older or duplicate skill.');
       const text = verify(entry, await download(new URL(entry.url, this.index).href, entry.bytes));
-      if (this.offline || this.remote.get(id)?.entry.sha256 !== digest) throw new Error('Refresh the Skills catalog.');
+      if (!this.catalog.fresh || this.remote.get(id)?.entry.sha256 !== digest) throw new Error('Refresh the Skills catalog.');
       await mkdir(this.dir, { recursive: true });
       const tmp = path + '.' + randomUUID();
       try {

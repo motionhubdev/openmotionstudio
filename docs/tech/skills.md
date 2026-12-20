@@ -8,7 +8,7 @@ the Skills page, and what the tests pin.
 
 ## Official catalog
 
-Settings → Skills also lists the [official catalog](skill-distribution.md). The site and the desktop compile the same
+Settings → Skills sits directly below MCP Tools on Home and in the editor. Both views share the [official catalog](skill-distribution.md). The site and the desktop compile the same
 guides from the repository's root skills directory. Studio downloads only command text, storing verified copies
 under `~/.oms/commands/`. Film remains part of the base instructions. Official [slash commands](slash-skills.md)
 share the personal skill picker, with one command per task. Their optional sixth argument to sendMessage is
@@ -238,8 +238,8 @@ between messages.
   `sendMessage`'s fifth argument; a fourth is refused in the picker; a broken chip in the error colour, with its reason,
   and sending stops until it is removed. A person's message that named or removed one shows `Using {0}` or
   `Stopped {0}` under it. An item `skill-draft` renders `SkillDraftCard`.
-- **Settings → Skills** (`settings.tsx`, `skill-panel.tsx`, [ADR 0067](../adr/0067-settings-is-organised-by-what-the-person-comes-to-do.md)): **My skills** first, followed by the official catalog and Film; My skills has Create a skill
-  and Install a skill at its head; a row per skill with its description and origin (or its reason, broken), Edit and
+- **Skills** (`settings.tsx`, `official-skills.tsx`, `skill-panel.tsx`, [ADR 0067](../adr/0067-settings-is-organised-by-what-the-person-comes-to-do.md)): **Discover** shows Film and the official catalog. Both tabs offer updates directly on cards, with verified previews alongside current instructions. **My skills** opens by default and shows local commands and personal skills together as horizontal cards.
+  Both tabs put Install a skill and Create a skill beside search. Personal cards show the description and origin (or the reason a skill is broken), Edit and
   Uninstall. Uninstall asks first and says the folder goes to the trash. **`CreateSkill`** says how a skill is made, in
   three numbered steps: once a film looks right, ask its agent to keep what was settled (the words quoted, with Copy);
   read the draft's card and save it; name it with `/`. Write one yourself opens `SkillPanel` empty. **`InstallSkill`**

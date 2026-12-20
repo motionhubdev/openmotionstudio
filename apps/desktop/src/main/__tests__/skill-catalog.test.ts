@@ -89,3 +89,45 @@ it('rejects foreign URLs, Film, traversal and corrupt local data', async () => {
   await writeFile(join(dir, 'video-breakdown.json'), '{');
   expect(new SkillCatalog(dir, index).guide('video-breakdown')).toBeUndefined();
 });
+
+it('opens local guides without a request and skips redundant same-version installs', async () => {
+  const catalog = new SkillCatalog(dir, index);
+  const { serve } = release();
+  await catalog.list('local');
+  expect(await catalog.preview('film', undefined)).toBeTruthy();
+  expect(await catalog.preview('video-breakdown', undefined)).toContain('study_reference');
+  await expect(catalog.preview('../x', undefined)).rejects.toThrow();
+  expect(serve).not.toHaveBeenCalled();
+  const result = await catalog.list();
+  expect(result.offline).toBe(false);
+  expect(result.items.find(item => item.id === 'video-breakdown')?.digest).toBeUndefined();
+});
+
+it('verifies remote previews without installing and drops unavailable listings offline', async () => {
+  const catalog = new SkillCatalog(dir, index);
+  const id = 'storyboard';
+  const { serve, studio, text } = release('1.2.0', id);
+  await catalog.list();
+  expect(await catalog.preview(id, studio.sha256)).toBe(text);
+  await expect(catalog.preview(id, 'stale')).rejects.toThrow('Refresh');
+  serve.mockResolvedValueOnce(new Response(text.replace('1', '2')));
+  await expect(catalog.preview(id, studio.sha256)).rejects.toThrow();
+  expect(catalog.commands().some(item => item.id === id)).toBe(false);
+  serve.mockRejectedValueOnce(new Error('offline'));
+  expect((await catalog.list(true)).items.some(item => item.id === id)).toBe(false);
+  await catalog.list(true);
+  await catalog.change(id, studio.sha256);
+  expect(await new SkillCatalog(dir, index).preview(id, undefined)).toBe(text);
+});
+
+it('recovers a shared index read after a transient failure without replaying a download', async () => {
+  const catalog = new SkillCatalog(dir, index);
+  const { serve, studio } = release('1.2.0');
+  serve.mockRejectedValueOnce(new Error('net::ERR_CONNECTION_RESET'));
+  const results = await Promise.all([catalog.list(), catalog.list(true)]);
+  expect(results.every(result => !result.offline)).toBe(true);
+  expect(serve).toHaveBeenCalledTimes(2);
+  serve.mockRejectedValueOnce(new Error('net::ERR_CONNECTION_RESET'));
+  await expect(catalog.change('video-breakdown', studio.sha256)).rejects.toThrow('ERR_CONNECTION_RESET');
+  expect(serve).toHaveBeenCalledTimes(3);
+});
