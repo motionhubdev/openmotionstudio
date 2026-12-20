@@ -53,15 +53,26 @@ function originText(skill: SkillView, tr: ReturnType<typeof usePreferences>['t']
   return skill.origin.kind === 'made' ? tr('Made by you') : tr('Installed from {0}', { 0: skill.origin.from });
 }
 
-/**
- * Settings' Skills page down to the person's own: its heading with Install and Create, then My skills, a row each with
- * Edit and Uninstall. The skills built into the Studio follow it on the page (settings.tsx).
- */
+export function SkillActions() {
+  const { t: tr } = usePreferences();
+  const [action, setAction] = useState<'install' | 'create' | 'write' | null>(null);
+  const close = () => setAction(null);
+  return <>
+    <button type="button" className="button" data-action="install-skill" onClick={() => setAction('install')}>
+      <Download size={16} /> {tr('Install a skill')}
+    </button>
+    <button type="button" className="button" data-action="create-skill" onClick={() => setAction('create')}>
+      <Sparkles size={16} /> {tr('Create a skill')}
+    </button>
+    {action === 'install' && <InstallSkill onClose={close} />}
+    {action === 'create' && <CreateSkill onClose={close} onWrite={() => setAction('write')} />}
+    {action === 'write' && <SkillPanel name={null} onClose={close} save={fields => window.studio.saveSkill(null, fields)} />}
+  </>;
+}
+
 export function MySkills({ skills, error }: { skills: SkillView[] | null; error: string | null }) {
   const { t: tr } = usePreferences();
-  const [editing, setEditing] = useState<{ name: string | null } | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [installing, setInstalling] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
   const [uninstalling, setUninstalling] = useState<SkillView | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -78,58 +89,35 @@ export function MySkills({ skills, error }: { skills: SkillView[] | null; error:
   }
   return (
     <>
-    <div className="skills-head">
-      <h2 className="page-title"><Translated text="Skills" /></h2>
-      <button type="button" className="button" data-action="install-skill" onClick={() => setInstalling(true)}>
-        <Download size={14} /> {tr('Install a skill')}
-      </button>
-      <button type="button" className="button primary" data-action="create-skill" onClick={() => setCreating(true)}>
-        <Sparkles size={14} /> {tr('Create a skill')}
-      </button>
-    </div>
-    <p className="note"><Translated text="A skill is what you learnt making a film, kept for the next. Name it with / in any film's conversation, and the agent follows it there." /></p>
-    <section className="my-skills" aria-labelledby="my-skills-head">
-      <h3 id="my-skills-head">{tr('My skills')} <span className="note"><Translated text="Kept in ~/.oms/skills, shared by every project." /></span></h3>
       {(failed || error) && <p className="error" role="alert"><SystemMessage text={(failed || error)!} error /></p>}
-      {!skills ? (
-        !error && <p className="note"><Loader size={12} className="spin" /> <Translated text="Loading skills…" /></p>
-      ) : !skills.length ? (
-        <p className="note"><Translated text="No skills of your own yet." /></p>
-      ) : (
-        <ul>
-          {skills.map((skill) => (
-            <li key={skill.name} className="skill-row" data-skill={skill.name}>
-              <span className="skill-name">/{skill.name}</span>
-              {skill.broken ? (
-                <span className="skill-text error"><SystemMessage text={skill.broken} error /></span>
-              ) : (
-                <span className="skill-text" title={skill.description}>{skill.description}</span>
-              )}
-              {!skill.broken && <span className="skill-origin">{originText(skill, tr)}</span>}
-              {!skill.broken && (
-                <button type="button" className="quiet" data-action="edit-skill" onClick={() => setEditing({ name: skill.name })}>
-                  <Pencil size={14} /> {tr('Edit')}
-                </button>
-              )}
-              <button type="button" className="quiet" data-action="uninstall-skill" disabled={busy !== null} onClick={() => setUninstalling(skill)}>
-                {busy === skill.name && <Loader size={14} className="spin" />}
-                {tr('Uninstall')}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {creating && (
-        <CreateSkill
-          onClose={() => setCreating(false)}
-          onWrite={() => {
-            setCreating(false);
-            setEditing({ name: null });
-          }}
-        />
-      )}
-      {editing && <SkillPanel name={editing.name} onClose={() => setEditing(null)} save={(fields) => window.studio.saveSkill(editing.name, fields)} />}
-      {installing && <InstallSkill onClose={() => setInstalling(false)} />}
+      {!skills && !error && <p className="note"><Loader size={12} className="spin" /> <Translated text="Loading skills…" /></p>}
+      {skills?.map(skill => {
+        const installed = skill.origin?.kind === 'installed';
+        const origin = originText(skill, tr) || tr('Personal skills');
+        const title = skill.name.replace(/[-_]+/g, ' ').replace(/^./, c => c.toUpperCase());
+        return <article key={skill.name} className="home-playbook" data-skill={skill.name}>
+          <button className="skill-open" type="button" disabled={!!skill.broken} onClick={() => setEditing(skill.name)}>
+            <span className="playbook-art personal-cover" aria-hidden="true">
+              {installed ? <ScrollText size={42} /> : <Sparkles size={42} />}
+            </span>
+            <strong title={title}>{title}</strong>
+            <code title={'/' + skill.name}>/{skill.name}</code>
+            {skill.broken ? <span className="error"><SystemMessage text={skill.broken} error /></span>
+              : <span title={skill.description}>{skill.description}</span>}
+          </button>
+          <div className="skill-card-actions">
+            <small title={origin}>{origin}</small>
+            {!skill.broken && <button type="button" className="quiet" data-action="edit-skill" onClick={() => setEditing(skill.name)}>
+              <Pencil size={14} /> {tr('Edit')}
+            </button>}
+            <button type="button" className="quiet" data-action="uninstall-skill" disabled={busy !== null} onClick={() => setUninstalling(skill)}>
+              {busy === skill.name && <Loader size={14} className="spin" />}
+              {tr('Uninstall')}
+            </button>
+          </div>
+        </article>;
+      })}
+      {editing && <SkillPanel name={editing} onClose={() => setEditing(null)} save={fields => window.studio.saveSkill(editing, fields)} />}
       {uninstalling && (
         <Dialog label={tr('Uninstall {0}?', { 0: uninstalling.name })} onClose={() => setUninstalling(null)}>
           <h2>{tr('Uninstall {0}?', { 0: uninstalling.name })}</h2>
@@ -151,7 +139,6 @@ export function MySkills({ skills, error }: { skills: SkillView[] | null; error:
           </div>
         </Dialog>
       )}
-    </section>
     </>
   );
 }

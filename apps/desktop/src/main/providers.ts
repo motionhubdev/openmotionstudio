@@ -475,8 +475,8 @@ export class ProviderStore {
     });
   }
 
-  async list(): Promise<Providers> {
-    const [settings, keys, known] = await Promise.all([this.settings(), this.keys(), catalogue()]);
+  async list(retry?: boolean | 'wait'): Promise<Providers> {
+    const [settings, keys, known] = await Promise.all([this.settings(), this.keys(), catalogue(undefined, retry)]);
     const providers: ProviderView[] = settings.providers.map((p) => {
       const needs = needsModel(p);
       return {
@@ -492,7 +492,7 @@ export class ProviderStore {
         mark: wayOf(p)?.maker.mark ?? null,
       };
     });
-    return { providers, active: settings.active, weakKeyStorage: weakKeyStorage(), catalogue: known.makers, ...(known.error ? { catalogueError: known.error } : {}) };
+    return { providers, active: settings.active, weakKeyStorage: weakKeyStorage(), catalogue: known.makers, ...(known.refreshing ? { catalogueRefreshing: true } : {}), ...(known.error ? { catalogueError: known.error } : {}) };
   }
 
   /**

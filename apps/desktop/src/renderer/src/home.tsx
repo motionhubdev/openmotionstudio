@@ -15,8 +15,7 @@ import {
   FolderOpen,
   Home as HomeIcon,
   Languages,
-  LayoutGrid,
-  List,
+  ExternalLink,
   Moon,
   MoreHorizontal,
   Play,
@@ -32,11 +31,12 @@ import {
 } from 'lucide-react';
 import { BRIEF_FILES, MAX_BRIEF, projectTitle } from '../../shared/api';
 import { AgentChip } from './assistant';
+import { RetryNotice, useCatalogue } from './catalogue';
 import { fromView } from './model-service';
 import type { AgentKind, Agents, LibraryProject, Project, ProjectTask, Providers, PlaybookEntry, WorkspaceSettings } from '../../shared/api';
 import { Logo, Wordmark } from './logo';
 import { HelpPage } from './help';
-import { SETTINGS_SECTIONS, Settings, type SettingsSection, type SettingsTarget, sectionOf } from './settings';
+import { settingsSections, Settings, type SettingsSection, type SettingsTarget, sectionOf } from './settings';
 import { Select } from './select';
 import { SystemMessage, usePreferences } from './preferences';
 import { reason } from './reason';
@@ -64,7 +64,7 @@ function Cover({ src, initials }: { src?: string; initials: string }) {
 }
 
 /** A playbook's card: its cover, its name and summary, where it comes from. Its page plays its example. */
-function PlaybookCard({ example, onOpen }: { example: PlaybookEntry; onOpen(): void }) {
+function PlaybookCard({ example, installed, onOpen }: { example: PlaybookEntry; installed: boolean; onOpen(): void }) {
   const { t, chinese } = usePreferences();
   const { name, summary } = described(example, chinese);
   const poster = posterOf(example);
@@ -80,6 +80,7 @@ function PlaybookCard({ example, onOpen }: { example: PlaybookEntry; onOpen(): v
       <span className="note">{summary}</span>
       <small>
         <span className={`playbook-tag ${example.place}`}>{example.place === 'catalog' ? 'openmotion.studio' : t('Built in')}</span>
+        {installed && t('Installed')}
         {example.seconds ? t('{0} seconds', { 0: example.seconds }) : null}
       </small>
     </button>
@@ -259,10 +260,8 @@ function Onboarding({ workspace, agents, available, disabled, work, onSettings, 
 }
 
 /** A project's card: its cover, name and when it was last opened, and the actions that never touch its files. */
-function ProjectCard({ project, from, task, menuOpen, disabled, work, onOpen, onMenu }: {
+function ProjectCard({ project, task, menuOpen, disabled, work, onOpen, onMenu }: {
   project: LibraryProject;
-  /** The name of the playbook it was made from. */
-  from?: string;
   task: ProjectTask | undefined;
   menuOpen: boolean;
   disabled: boolean;
@@ -271,16 +270,16 @@ function ProjectCard({ project, from, task, menuOpen, disabled, work, onOpen, on
   onMenu(open: boolean): void;
 }) {
   const { t, chinese } = usePreferences();
-  const opened = project.lastOpened
-    ? t('Last opened {0}', {
-        0: new Date(project.lastOpened).toLocaleString(chinese ? 'zh-CN' : 'en', {
-          month: 'short',
-          day: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
-      })
-    : t('Previously opened');
+  const date = project.lastOpened ? new Date(project.lastOpened) : null;
+  const stamp = date?.toLocaleString(chinese ? 'zh-CN' : 'en', {
+    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  });
+  const label = stamp ? t('Last opened {0}', { 0: stamp }) : t('Previously opened');
+  const opened = date && stamp ? (
+    <time className="project-opened" dateTime={date.toISOString()} title={label} aria-label={label}>
+      <span>{label}</span><span>{stamp}</span>
+    </time>
+  ) : label;
   const locate = () => void work(() => window.studio.libraryAction(project.path, 'locate'));
   // The menu opens where it fits in what the page shows: up when there is no room below, rightward at its left edge.
   const menu = useRef<HTMLDivElement>(null);
@@ -310,10 +309,21 @@ function ProjectCard({ project, from, task, menuOpen, disabled, work, onOpen, on
           <small className={task && task.status !== 'idle' ? 'project-activity' : undefined}>
             {project.missing ? t('Project folder not found') : task && task.status !== 'idle' ? <SystemMessage text={task.activity} /> : opened}
           </small>
-          {from && <small className="project-from">{t('From {0}', { 0: from })}</small>}
         </div>
       </button>
       <div className="project-more">
+        {!project.missing && (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t('Open in editor window')}
+            data-tip={t('Open in editor window')}
+            disabled={disabled}
+            onClick={() => void work(() => window.studio.openTask(project.path, true))}
+          >
+            <ExternalLink size={16} />
+          </button>
+        )}
         <button
           className="icon-button"
           aria-label={t('Project actions')}
@@ -332,14 +342,9 @@ function ProjectCard({ project, from, task, menuOpen, disabled, work, onOpen, on
                 {t('Locate project folder')}
               </button>
             ) : (
-              <>
-                <button role="menuitem" disabled={disabled} onClick={() => void work(() => window.studio.openTask(project.path, true))}>
-                  {t('Open in editor window')}
-                </button>
-                <button role="menuitem" disabled={disabled} onClick={() => void work(() => window.studio.libraryAction(project.path, 'show'))}>
-                  {t('Show in folder')}
-                </button>
-              </>
+              <button role="menuitem" disabled={disabled} onClick={() => void work(() => window.studio.libraryAction(project.path, 'show'))}>
+                {t('Show in folder')}
+              </button>
             )}
             <button role="menuitem" disabled={disabled} onClick={() => void work(() => window.studio.libraryAction(project.path, 'remove'))}>
               {t('Remove from list')}
@@ -763,37 +768,39 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   /** The playbook library's search, over both tabs' names and summaries. */
   const [playbookQuery, setPlaybookQuery] = useState('');
   const [sort, setSort] = useState('opened');
-  const [view, setView] = useState('grid');
   const [menu, setMenu] = useState<string | null>(null);
   const [preview, setPreview] = useState<PlaybookEntry | null>(null);
-  const [entries, setEntries] = useState<PlaybookEntry[]>([]);
-  const [catalog, setCatalog] = useState<{ entries: PlaybookEntry[]; error?: string } | null>(null);
-  const builtin = entries.filter((playbook) => playbook.place === 'builtin');
-  const mine = entries.filter((playbook) => playbook.place === 'mine');
+  const [entries, setEntries] = useState<PlaybookEntry[] | null>(null);
+  const playbooks = useCatalogue(window.studio.playbookCatalog, page === 'playbooks');
+  const catalog = playbooks.data;
+  const builtin = (entries ?? []).filter((playbook) => playbook.place === 'builtin');
+  const mine = (entries ?? []).filter((playbook) => playbook.place === 'mine');
+  const installed = new Map(mine.filter((m) => m.origin.from === 'catalog').map((m) => [m.origin.id, m.folder]));
+  function openListing(entry: PlaybookEntry) {
+    const folder = entry.place === 'catalog' && installed.get(entry.id);
+    if (folder) openPlaybook(folder);
+    else setPreview(entry);
+  }
   /** The playbook library's tab: the person's playbooks, or those to discover; theirs first once they have some. */
   const [libraryTab, setLibraryTab] = useState<'mine' | 'discover' | null>(null);
   /** The folder of the one of My playbooks shown on its own page. */
   const [opened, setOpened] = useState<string | null>(null);
   /** Whether My projects groups its films by the playbook each came from. */
-  const [grouped, setGrouped] = useState(false);
+  const [grouped, setGrouped] = useState(true);
   const prompt = useRef<HTMLTextAreaElement>(null);
   const search = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (page !== 'playbooks') return;
-    window.studio.playbookCatalog().then(
-      (found) => {
-        setCatalog(found);
-        // What the catalog offers may be a newer version of one of My playbooks.
-        window.studio.playbooks().then(setEntries, () => undefined);
-      },
-      (e) => setCatalog({ entries: [], error: reason(e) }),
-    );
-  }, [page]);
+    if (page !== 'playbooks' || !catalog || catalog.refreshing) return;
+    // What the catalog offers may be a newer version of one of My playbooks.
+    let live = true;
+    window.studio.playbooks().then((found) => live && setEntries(found), (e) => live && setProblem(reason(e)));
+    return () => { live = false; };
+  }, [page, catalog]);
   const refresh = () => {
     window.studio.projectLibrary().then(setLibrary, (e) => setProblem(reason(e)));
     window.studio.agents().then(setAgents, (e) => setProblem(reason(e)));
-    window.studio.playbooks().then(setEntries, (e) => setProblem(reason(e)));
+    window.studio.playbooks().then(setEntries, (e) => { setEntries((last) => last ?? []); setProblem(reason(e)); });
   };
   useEffect(() => {
     refresh();
@@ -887,7 +894,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     if (mine.some((m) => m.folder === key)) return () => openPlaybook(key);
     const [from, id] = key.split(':');
     const playbook = from === 'builtin' ? builtin.find((b) => b.id === id) : catalog?.entries.find((c) => c.id === id);
-    return playbook ? () => setPreview(playbook) : null;
+    return playbook ? () => openListing(playbook) : null;
   };
   const filmsFrom = (folder: string) => recent.filter((p) => p.origin?.folder === folder);
   const origins = [...new Map(recent.filter((p) => p.origin).map((p) => [originKey(p), originName(p)!])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
@@ -898,7 +905,6 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     <ProjectCard
       key={project.path}
       project={project}
-      from={originName(project)}
       task={taskOf(project.path)}
       menuOpen={menu === project.path}
       disabled={disabled}
@@ -966,20 +972,14 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   function matches(playbook: PlaybookEntry) {
     const { name, summary } = described(playbook, chinese);
     const words = playbookQuery.trim().toLocaleLowerCase();
-    return !words || `${name} ${summary} ${playbook.name}`.toLocaleLowerCase().includes(words);
+    return !words || `${name} ${summary} ${playbook.name} ${playbook.id}`.toLocaleLowerCase().includes(words);
   }
 
-  /** My projects' tools, at the right of its title: the search, grouping, the order and the view. */
+  /** My projects' tools, at the right of its title: search, sort and grouping. */
   function projectTools() {
     return (
       <>
         <PageSearch field={search} label={t('Search projects')} value={query} onChange={setQuery} />
-        {origins.length > 0 && (
-          <button className="tool-toggle" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
-            <Layers size={15} />
-            {t('Group by playbook')}
-          </button>
-        )}
         <Select
           aria-label={t('Sort projects')}
           value={sort}
@@ -990,14 +990,12 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
             { value: 'name', label: t('Name') },
           ]}
         />
-        <div className="segmented icons" role="group" aria-label={t('View')}>
-          <button type="button" aria-label={t('Grid view')} data-tip={t('Grid view')} aria-pressed={view === 'grid'} onClick={() => setView('grid')}>
-            <LayoutGrid size={16} />
+        {origins.length > 0 && (
+          <button className="tool-toggle" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
+            <Layers size={15} />
+            {t('Group by playbook')}
           </button>
-          <button type="button" aria-label={t('List view')} data-tip={t('List view')} aria-pressed={view === 'list'} onClick={() => setView('list')}>
-            <List size={16} />
-          </button>
-        </div>
+        )}
       </>
     );
   }
@@ -1015,6 +1013,9 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     return (
       <>
         <PageSearch field={search} label={t('Search playbooks')} value={playbookQuery} onChange={setPlaybookQuery} />
+        <button className="button" aria-label={t('Import a playbook…')} disabled={disabled} onClick={() => void importPlaybook()}>
+          <FileInput size={16} /> {t('Import')}
+        </button>
         <div className="segmented" role="tablist" aria-label={t('Playbooks')}>
           {tabs.map(([id, label, count]) => (
             <button
@@ -1034,23 +1035,13 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
             </button>
           ))}
         </div>
-        <button className="icon-button" aria-label={t('Import a playbook…')} data-tip={t('Import a playbook…')} disabled={disabled} onClick={() => void importPlaybook()}>
-          <FileInput size={17} />
-        </button>
       </>
     );
   }
 
   /** The playbook library's open tab, filtered by its search. */
   function libraryBody() {
-    return libraryTabNow === 'mine' ? (
-      <>
-        <p className="note library-note">{t('Each is a series: every film made from it follows its method and your rules as they are now.')}</p>
-        {mineSection()}
-      </>
-    ) : (
-      discover()
-    );
+    return libraryTabNow === 'mine' ? mineSection() : discover();
   }
 
   /** The playbooks page's: everything there is to start from, built in or reviewed on openmotion.studio. */
@@ -1058,22 +1049,13 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     const listed = [...builtin, ...(catalog?.entries ?? [])].filter(matches);
     return (
       <section>
-        <p className="note library-note">{t('Playbooks to start from: built into the Studio, or reviewed on openmotion.studio. Using one creates a project and keeps the playbook in My playbooks, where every film takes its playbook from.')}</p>
+        <RetryNotice busy={playbooks.busy} loading={t('Loading playbooks from openmotion.studio…')} error={playbooks.error} retry={() => void playbooks.load(true)} />
         <div className="home-playbooks">
           {listed.map((example) => (
-            <PlaybookCard key={`${example.place}:${example.id}`} example={example} onOpen={() => setPreview(example)} />
+            <PlaybookCard key={`${example.place}:${example.id}`} example={example} installed={example.place === 'catalog' && installed.has(example.id)} onOpen={() => openListing(example)} />
           ))}
         </div>
-        {playbookQuery && !listed.length && <p className="home-empty">{t('No playbooks match your search.')}</p>}
-        {catalog === null ? (
-          <p className="note">{t('Loading playbooks from openmotion.studio…')}</p>
-        ) : (
-          catalog.error && (
-            <p className="note">
-              <SystemMessage text={catalog.error} error={false} />
-            </p>
-          )
-        )}
+        {playbookQuery && !listed.length && !playbooks.busy && !playbooks.error && <p className="home-empty">{t('No playbooks match your search.')}</p>}
       </section>
     );
   }
@@ -1099,22 +1081,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
 
   function body() {
     if (page === 'help') return <HelpPage />;
-    if (library === null || !ready) {
-      // The page's shape while the library is read, so nothing jumps when it arrives.
-      return (
-        <div className="home-skeleton" role="status" aria-label={t('Loading…')}>
-          <div className="skeleton skeleton-title" />
-          <div className="skeleton skeleton-prompt" />
-          <div className="home-recent">
-            <div className="home-projects recent">
-              {[0, 1, 2, 3].map((index) => (
-                <div key={index} className="skeleton skeleton-card" />
-              ))}
-            </div>
-          </div>
-        </div>
-      );
-    }
+    const loading = !ready || library === null;
     const shown = page === 'playbooks' && opened ? mine.find((m) => m.folder === opened) : undefined;
     const detail = preview ?? shown;
     if (detail) {
@@ -1156,14 +1123,14 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
     if (page === 'home') {
       // Home fills the screen: the hero takes what the latest films leave, above and below its composer.
       return (
-        <div className="home-start">
+        <div className="home-start" aria-busy={loading} aria-label={loading ? t('Loading…') : undefined} inert={loading}>
           <section className="home-hero">
             <h1>
-              {t('What do you want ')}<em>{t(library.length ? 'to make next?' : 'to make?')}</em>
+              {t('What do you want ')}<em>{t(library?.length !== 0 ? 'to make next?' : 'to make?')}</em>
             </h1>
             <Prompt
               field={prompt}
-              available={available}
+              available={available || loading}
               agents={agents}
               providers={providers}
               disabled={disabled}
@@ -1176,7 +1143,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
             />
           </section>
           {/* With films, one row of the latest, as many as the width holds: Home fits in one screen. */}
-          {library.length > 0 && (
+          {library?.length !== 0 && (
             <section className="home-recent">
               <div className="section-heading">
                 <h2>{t('Continue creating')}</h2>
@@ -1186,7 +1153,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
               </div>
               {/* Open projects first, each with its state, and every one open shown even past the row's four. */}
               <div className="home-projects recent">
-                {[...recent]
+                {loading ? <LoadingCards /> : [...recent]
                   .sort((a, b) => urgency(a.path) - urgency(b.path))
                   .slice(0, Math.max(4, recent.filter((p) => urgency(p.path) < 3).length))
                   .map((project) => card(project))}
@@ -1202,10 +1169,14 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
           <h1 className="home-title">{t(page === 'projects' ? 'My projects' : 'Playbooks')}</h1>
           <div className="page-tools">{page === 'playbooks' ? libraryTools() : projectTools()}</div>
         </div>
-        {page === 'playbooks' && libraryBody()}
+        {page === 'playbooks' && (entries === null ? (
+          <div className="home-playbooks" role="status" aria-label={t('Loading…')}><LoadingCards playbooks /></div>
+        ) : libraryBody())}
         {page === 'projects' && (
           <>
-            {library.length ? (
+            {loading ? (
+              <div className="home-projects grid" role="status" aria-label={t('Loading…')}><LoadingCards /></div>
+            ) : library.length ? (
               grouped && origins.length ? (
                 // A group a playbook, in the order its films were last opened; then the films from none.
                 [...origins.sort((a, b) => found.findIndex((p) => originKey(p) === a[0]) - found.findIndex((p) => originKey(p) === b[0])), ['', t('Not from a playbook')] as const].map(([key, label]) => {
@@ -1224,17 +1195,17 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
                         )}
                         <span className="count">{films.length}</span>
                       </h2>
-                      <div className={`home-projects ${view}`}>{films.map((project) => card(project))}</div>
+                      <div className="home-projects grid">{films.map((project) => card(project))}</div>
                     </section>
                   );
                 })
               ) : (
-                <div className={`home-projects ${view}`}>{found.map((project) => card(project))}</div>
+                <div className="home-projects grid">{found.map((project) => card(project))}</div>
               )
             ) : (
               <p className="home-empty">{t('Projects you create or open appear here.')}</p>
             )}
-            {library.length > 0 && !found.length && <p className="home-empty">{t('No projects match your search.')}</p>}
+            {!!library?.length && !found.length && <p className="home-empty">{t('No projects match your search.')}</p>}
           </>
         )}
       </>
@@ -1289,7 +1260,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
         {/* Settings are Home's pages too, at the sidebar's foot, apart from the pages of work above. */}
         <nav aria-label={t('Settings')}>
           <span className="home-nav-label">{t('Settings')}</span>
-          {SETTINGS_SECTIONS.map(([id, label, Icon]) => {
+          {settingsSections(chinese).map(([id, label, Icon]) => {
             return (
               <button
                 key={id}
@@ -1363,4 +1334,19 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
       </div>
     </main>
   );
+}
+
+/** Use the card's own cover ratio, caption metrics and grid breakpoints while its data is pending. */
+function LoadingCards({ playbooks = false }: { playbooks?: boolean }) {
+  return <>{[0, 1, 2, 3].map((index) => playbooks ? (
+    <div key={index} className="home-playbook" aria-hidden="true">
+      <div className="playbook-art skeleton" />
+      <strong className="skeleton" /><span className="skeleton" /><small className="skeleton" />
+    </div>
+  ) : (
+    <div key={index} className="home-project" aria-hidden="true">
+      <div className="project-art skeleton" />
+      <div className="project-caption"><strong className="skeleton" /><small className="skeleton" /></div>
+    </div>
+  ))}</>;
 }

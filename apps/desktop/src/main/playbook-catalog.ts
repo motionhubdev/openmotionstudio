@@ -1,19 +1,20 @@
 // openmotion.studio's playbook catalog (ADR 0048): a static index.json of playbooks the project reviewed, each a .omp
-// with its size and SHA-256 and a poster (its cover; a playbook's example is its own film, played once downloaded). Read like the model catalogue (models/catalogue.ts): asked of the
-// site, kept an hour, a failure kept 30 seconds; nothing about the person goes with a request. An entry pointing
+// with its size and SHA-256 and a poster (its cover; a playbook's example is its own film, played once downloaded).
+// WebCatalog handles refreshes. Nothing about the person goes with a request. An entry pointing
 // anywhere but the site's /playbooks/, too large or without a digest is dropped. A download is checked against its
 // entry's size and digest before installPlaybook unpacks it.
 
+import { readFile, rename, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { logFailure } from './log';
+import { WebCatalog } from './web-catalog';
 import { studioFetch } from './network';
 import { createHash } from 'node:crypto';
 import type { PlaybookEntry, PlaybookNeed } from '../shared/api';
 import { OMP_MOST, installPlaybook, playbookLibrary, playbookNeeds, tooNew } from './playbooks';
 
-/** The catalog's address; OMS_PLAYBOOKS_INDEX points a test or a staging Studio elsewhere. */
-export const PLAYBOOKS_INDEX = process.env.OMS_PLAYBOOKS_INDEX || 'https://openmotion.studio/playbooks/index.json';
-const FRESH_MS = 60 * 60_000;
-const FAILED_MS = 30_000;
-const WAIT_MS = 5_000;
+/** The listing and the packages it authorizes must come from the same public site. */
+export const PLAYBOOKS_INDEX = 'https://openmotion.studio/playbooks/index.json';
 
 /** A playbook the catalog lists, its addresses made absolute on the site. */
 export interface CatalogEntry {
@@ -30,10 +31,6 @@ export interface CatalogEntry {
   minStudio?: string;
   needs: PlaybookNeed[];
 }
-
-let known: { at: number; entries: CatalogEntry[] } | undefined;
-let failed: { at: number; reason: string } | undefined;
-let asking: Promise<void> | undefined;
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value : undefined);
 
@@ -72,38 +69,48 @@ export function catalogEntry(value: unknown, index = PLAYBOOKS_INDEX): CatalogEn
   };
 }
 
-async function ask(get: typeof fetch): Promise<void> {
+function parseIndex(body: unknown): CatalogEntry[] {
+  const rows = (body as { playbooks?: unknown } | null)?.playbooks;
+  if (!Array.isArray(rows)) throw new Error('Invalid playbook catalog.');
+  const entries = rows.map((row) => catalogEntry(row)).filter((entry): entry is CatalogEntry => !!entry);
+  if (rows.length && !entries.length) throw new Error('Invalid playbook catalog.');
+  return entries;
+}
+
+let catalog = WebCatalog.json(PLAYBOOKS_INDEX, parseIndex);
+
+/** Restore only public listing metadata, never a downloaded package or a development server's index. */
+export async function restorePlaybookCatalog(dir: string): Promise<void> {
+  const file = join(dir, 'playbook-catalog.json');
+  catalog = WebCatalog.json(PLAYBOOKS_INDEX, parseIndex, async (entries) => {
+    const origin = new URL(PLAYBOOKS_INDEX).origin;
+    const playbooks = entries.map(({ url, poster, ...rest }) => ({
+      ...rest, url: url.slice(origin.length), ...(poster ? { poster: poster.slice(origin.length) } : {}),
+    }));
+    try {
+      await writeFile(file + '.tmp', JSON.stringify({ playbooks }));
+      await rename(file + '.tmp', file);
+    } catch (error) {
+      logFailure('playbook.catalog.write', error);
+    }
+  });
   try {
-    const response = await get(PLAYBOOKS_INDEX, { signal: AbortSignal.timeout(15_000), redirect: 'error' });
-    if (!response.ok) throw new Error(`openmotion.studio answered ${response.status}.`);
-    const answer = (await response.json()) as { playbooks?: unknown };
-    const entries = (Array.isArray(answer.playbooks) ? answer.playbooks : []).map((value) => catalogEntry(value)).filter((e): e is CatalogEntry => !!e);
-    known = { at: Date.now(), entries };
-    failed = undefined;
+    catalog.value = parseIndex(JSON.parse(await readFile(file, 'utf8')));
   } catch (error) {
-    failed = { at: Date.now(), reason: error instanceof Error ? error.message : String(error) };
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') logFailure('playbook.catalog.read', error);
   }
 }
 
-/** Starts asking the site, unless an answer is fresh, an asking is under way or one just failed. */
-function askCatalog(get: typeof fetch): Promise<void> {
-  const now = Date.now();
-  if (!asking && (!known || now - known.at > FRESH_MS) && !(failed && now - failed.at < FAILED_MS)) asking = ask(get).finally(() => (asking = undefined));
-  return asking ?? Promise.resolve();
-}
-
-/** What the catalog lists as far as it is known now, without waiting: for the versions My playbooks could update to. */
+/** Installed playbooks can check for updates without waiting on the network. */
 export function knownCatalog(get: typeof fetch = studioFetch): CatalogEntry[] {
-  void askCatalog(get);
-  return known?.entries ?? [];
+  void catalog.refresh(get);
+  return catalog.value ?? [];
 }
 
-/** The catalog's playbooks: a reading with none known waits for an asking at most WAIT_MS, and says why there are none. */
-export async function playbookCatalog(get: typeof fetch = studioFetch): Promise<{ entries: CatalogEntry[]; error?: string }> {
-  const asked = askCatalog(get);
-  if (!known) await Promise.race([asked, new Promise((done) => setTimeout(done, WAIT_MS).unref?.())]);
-  if (known) return { entries: known.entries };
-  return { entries: [], error: `The Studio could not get the playbooks from openmotion.studio: ${(failed?.reason ?? 'it is slow to answer').replace(/\.?$/, '.')} Check the connection, then try again.` };
+export async function playbookCatalog(get: typeof fetch = studioFetch, retry?: boolean | 'wait') {
+  const { value, reason, refreshing } = await catalog.read(get, retry);
+  const error = reason && `The Studio could not get the playbooks from openmotion.studio: ${reason.replace(/\.?$/, '.')} Check the connection, then try again.`;
+  return { entries: value ?? [], ...(error ? { error } : {}), ...(refreshing ? { refreshing } : {}) };
 }
 
 /** A catalog entry as the playbooks page lists one it can download. */
@@ -165,7 +172,5 @@ export async function downloadPlaybook(id: unknown, studio: string, library = pl
 
 /** Forgets what the site answered: for tests. */
 export function forgetPlaybookCatalog(): void {
-  known = undefined;
-  failed = undefined;
-  asking = undefined;
+  catalog = WebCatalog.json(PLAYBOOKS_INDEX, parseIndex);
 }

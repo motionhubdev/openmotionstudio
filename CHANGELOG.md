@@ -3,6 +3,110 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-18 — Windows open in the theme chosen
+
+- **What:** An editor window, or any other, paints in the theme chosen in Settings from its first frame, instead of showing the system's dark theme for a moment before a light one. The chosen theme is also what web pages in the built-in browser and a film's `prefers-color-scheme` see.
+- **Why:** Opening an editor flashed dark when the app was set to light on a dark system.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/design.md` (Colour).
+
+## 2026-12-18 — One look for fields, Selects, chips and focus
+
+- **What:** Every text field, Select and field of parts (Install a skill's address, the page search, the composer, the browser's address) shares one look: the page's ground within a hairline, its edge darkening on hover and a cobalt edge with a faint halo in focus. Everything else the keys reach shows one quieter ring, half-strength cobalt hugging the control, in place of the full cobalt ring set apart from it. Fields only read, such as the workspace folder, no longer look editable. Chips on Home, in the motion library, in MCP categories and in voice kinds share one pill, filled on hover.
+- **Why:** The same kind of control looked and answered the pointer differently from page to page.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/design.md` (Controls).
+
+## 2026-12-19 — Match loading layouts to their pages
+
+- **What:** Home reserves the actual heading, composer, shortcuts and recent card layout. My projects and Playbooks use their own grids while loading. Editor windows wait for their project identity before rendering Home.
+- **Why:** Avoid misplaced placeholders and visible jumps as a window loads.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/home.tsx`.
+
+## 2026-12-18 — Simplify My projects
+
+- **What:** Projects use a grid, grouped by playbook by default. Grouping sits after sorting. A shortcut beside each card's menu opens a separate editor window. Cards no longer repeat the source playbook.
+- **Why:** Keep related films together and make opening another window a single click.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/design.md`.
+
+## 2026-12-18 — Watch playbook examples once or in full screen
+
+- **What:** Examples stop at the end. Play replays them, and the full-screen button keeps playback controls available. Escape returns to the page.
+- **Why:** Watch an example at full size without its music and picture starting over automatically.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/playbook-page.tsx`.
+
+## 2026-12-18 — Pause playbook examples when opening a film
+
+- **What:** Starting or opening a film from a playbook pauses its example immediately, including sound.
+- **Why:** The playbook page can stay open behind the editor, and a late preview could start playing there.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/playbook-page.tsx`.
+
+## 2026-12-18 — Put General first in Settings
+
+- **What:** General comes first on Home and in the editor. Tools is now MCP Tools in English.
+- **Why:** Make common preferences easier to find and clarify which tools the section manages.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/design.md`.
+
+## 2026-12-18 — Lower the Home heading and composer
+
+- **What:** On taller windows, the Home heading and composer sit lower with more space between them.
+- **Why:** Balance the space above the heading and below the latest projects.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/styles.css`.
+
+## 2026-12-18 — Widen the Home composer
+
+- **What:** The Home composer now grows to 840px and still fits narrower windows.
+- **Why:** Give longer briefs more room before they wrap.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/design.md`.
+
+## 2026-12-18 — Simplify the Playbooks toolbar
+
+- **What:** Import now has a text label to the right of search. My playbooks and Discover open without introductory text.
+- **Why:** Make importing easier to find and give the cards more room.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/home.tsx`.
+
+## 2026-12-18 — Keep installed playbooks in Discover
+
+- **What:** Discover shows installed site playbooks with an Installed label. Opening one uses its local copy. Search also matches the site ID.
+- **Why:** Downloading a playbook made its public listing disappear, even when the catalogue loaded correctly.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/renderer/src/home.tsx`.
+
+## 2026-12-18 — Keep Playbooks on the public site
+
+- **What:** Studio always reads the public playbook listing from openmotion.studio. Desktop tests simulate responses inside their own isolated session.
+- **Why:** A leftover test address in a terminal could make every retry contact a stopped local server while the error named the public site.
+- **Breaking:** The desktop no longer accepts the OMS_PLAYBOOKS_INDEX environment override.
+- **Upgrade:** Restart Studio. Tests can inject a fetch implementation instead of changing the launch environment.
+- **Refs:** `apps/desktop/src/main/playbook-catalog.ts`, `apps/desktop/scripts/test-studio.mjs`.
+
+## 2026-12-18 — Retry a catalogue without leaving the page
+
+- **What:** Playbooks, model services and motions retry temporary connection failures, refresh when back online and offer **Retry** immediately after a failure. The last successful lists stay visible. The public playbook list also survives a restart. Local diagnostics record the result and preferred proxy type without addresses or credentials.
+- **Why:** A short connection refusal could leave the page showing an error even after the connection recovered.
+- **Breaking:** None.
+- **Upgrade:** Nothing. Browsing a previously loaded playbook list offline does not download the playbooks.
+- **Refs:** `apps/desktop/src/main/web-catalog.ts`, `docs/tech/playbook-files.md`, `docs/tech/model-services.md`.
+
 ## 2026-12-18 — Studio requests follow the system proxy
 
 - **What:** Playbooks, motion downloads, model services, remote MCP connections, fonts, media, skills and GitHub imports use the computer's network settings without sharing the browser's sign-in cookies. Local agents still manage their own connections.

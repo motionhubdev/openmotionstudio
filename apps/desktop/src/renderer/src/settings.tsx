@@ -8,7 +8,8 @@ import { flushSync } from 'react-dom';
 import { Dialog } from './dialog';
 import { Select } from './select';
 import { ArrowLeft, BookOpen, Check, ChevronRight, ClipboardPaste, ExternalLink, Folder, KeyRound, Loader, LogIn, Mic, Plus, RefreshCw, SlidersHorizontal, Sparkles, Volume2, Wrench, X } from 'lucide-react';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useContext, useEffect, useRef, useState } from 'react';
+import { ModelCatalogue, ModelCatalogueNotice } from './catalogue';
 import type {
   Maker,
   Marked,
@@ -42,7 +43,6 @@ import { MicrophoneCard } from './voice-view';
 import { ServiceMark } from './provider-logo';
 import { Toast } from './toast';
 import { OfficialSkills } from './official-skills';
-import { MySkills, useSkillLibrary } from './skill-panel';
 import { pluginText, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
 import { BY_ADDRESS, ServiceFields, ServiceTiles, WayChoice, fromView, fromWay, wayOf } from './model-service';
 
@@ -950,14 +950,14 @@ function McpPane() {
       {(form || paste) && (
         <nav className="settings-crumb" aria-label={tr('Back')}>
           <button type="button" className="quiet" data-action="back-to-list" aria-keyshortcuts="Escape" onClick={() => { setForm(null); setPaste(null); }}>
-            <ArrowLeft size={14} /> {tr('Tools')}
+            <ArrowLeft size={14} /> {tr('MCP Tools')}
           </button>
         </nav>
       )}
       {!form && !paste && (
         <>
           <div className="panel-head local-agent-heading">
-            <h2 className="page-title"><Translated text="Tools" /></h2>
+            <h2 className="page-title"><Translated text="MCP Tools" /></h2>
             <span className="mcp-head-actions">
               <button type="button" className="button" onClick={() => { setError(null); setPaste({ text: '' }); }}>
                 <ClipboardPaste size={14} /> <Translated text="Paste a configuration" />
@@ -1173,8 +1173,8 @@ function McpPane() {
               </label>
             </div>
           )}
-          <section className="mcp-tools" aria-label={tr('Tools')}>
-            <h3><Translated text="Tools" /></h3>
+          <section className="mcp-tools" aria-label={tr('MCP Tools')}>
+            <h3><Translated text="MCP Tools" /></h3>
             <p className="note"><Translated text="Allow runs a tool without asking; Ask shows a card before each call; Off keeps it from every agent. A tool its server says only reads is allowed unless you choose otherwise." /></p>
             {!form.id || form.unlisted ? (
               <p className="note"><Translated text="Save the server to list its tools here." /></p>
@@ -1448,33 +1448,6 @@ function GeneralPane() {
   );
 }
 
-/** Skills (ADR 0065): the person's own, then the Studio's, which every agent is given without being named. */
-function SkillsPane({ plugins }: { plugins: PluginListing[] | null }) {
-  const { t: tr, chinese } = usePreferences();
-  const library = useSkillLibrary();
-  const builtIn = (plugins ?? []).filter((p) => p.kind === 'skill' && p.id === 'film' && p.installed);
-  return (
-    <div className="provider-form agent-pane skills-pane">
-      <MySkills skills={library.skills} error={library.error} />
-      <OfficialSkills />
-      {builtIn.length > 0 && (
-        <section className="built-in-skills" aria-labelledby="built-in-skills-head">
-          <h3 id="built-in-skills-head">{tr('Built into the Studio')} <span className="note">{tr('Given to every agent as it starts, without being named.')}</span></h3>
-          <ul>
-            {builtIn.map((plugin) => (
-              <li key={plugin.id} className="skill-row" data-plugin={`skill/${plugin.id}`}>
-                <span className="skill-name">{plugin.id}</span>
-                <span className="skill-text">{plugin.note && ((chinese && plugin.translations[plugin.note]) || plugin.note)}</span>
-                <StatusTag tone="quiet">{tr('In use')}</StatusTag>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </div>
-  );
-}
-
 /**
  * The Studio's plugins of one kind not yet added (ADR 0029), each with Add: the same install a plugin downloaded will
  * use. Settings offers them where the kind is listed, in its Add dialog (ADR 0067).
@@ -1518,14 +1491,14 @@ function RemoveFromStudio({ lead, kept, after, busy, onRemove }: { lead: string;
 }
 
 /** Settings' sections, in the order a sidebar lists them: by what the person comes to do (ADR 0067). */
-export const SETTINGS_SECTIONS = [
-  ['assistants', 'Assistants', Sparkles],
-  ['voices', 'Voice', Mic],
-  ['tools', 'Tools', Wrench],
-  ['skills', 'Skills', BookOpen],
+export const settingsSections = (chinese: boolean) => [
   ['general', 'General', SlidersHorizontal],
+  ['assistants', 'Assistants', Sparkles],
+  ['voices', chinese ? 'Voice services' : 'Voice', Mic],
+  ['tools', 'MCP Tools', Wrench],
+  ['skills', 'Skills', BookOpen],
 ] as const;
-export type SettingsSection = (typeof SETTINGS_SECTIONS)[number][0];
+export type SettingsSection = ReturnType<typeof settingsSections>[number][0];
 
 /**
  * What Settings opens on: a section, or one coding agent, voice or model service (a provider's id) in it, or a new
@@ -1703,6 +1676,7 @@ export function Settings({
    * Skills lists the Studio's own.
    */
   const [plugins, setPlugins] = useState<PluginListing[] | null>(null);
+  const models = useContext(ModelCatalogue);
   const [adding, setAdding] = useState<'assistant' | 'voice' | null>(null);
   const [pluginBusy, setPluginBusy] = useState<string | null>(null);
   const [pluginError, setPluginError] = useState<string | null>(null);
@@ -1750,7 +1724,7 @@ export function Settings({
     try {
       setPlugins(await (add ? window.studio.installPlugin(plugin.kind, plugin.id) : window.studio.uninstallPlugin(plugin.kind, plugin.id)));
       setReload((n) => n + 1);
-      void window.studio.providers().then(onChange, () => {});
+      void models?.load();
       return true;
     } catch (e) {
       setPluginError(reason(e));
@@ -1838,7 +1812,15 @@ export function Settings({
   const stored = providers.providers.find((p) => p.id === form.id);
   /** The maker and way in the form is on; none for a service by its address. */
   const current = wayOf(providers.catalogue, form);
-  const sections = SETTINGS_SECTIONS;
+  // A service can be chosen before its defaults arrive. Keep the key and all edits made while waiting.
+  useEffect(() => {
+    if (form.id || form.model || !current || current.maker.local || !current.way.models.length) return;
+    const way = current.way;
+    setForm((draft) => draft.offering === way.id && !draft.id && !draft.model
+      ? { ...draft, model: way.models[0]!.id, baseUrl: draft.baseUrl || way.baseUrl, protocol: draft.baseUrl ? draft.protocol : way.protocol }
+      : draft);
+  }, [current?.way, form.id, form.model]);
+  const sections = settingsSections(chinese);
 
   function open(id: SettingsSection) {
     setSection(id);
@@ -1993,7 +1975,7 @@ export function Settings({
         ) : section === 'tools' ? (
           <McpPane />
         ) : section === 'skills' ? (
-          <SkillsPane plugins={plugins} />
+          <OfficialSkills film={plugins?.find(p => p.kind === 'skill' && p.id === 'film' && p.installed)} />
         ) : <>
         {!opened ? (
         <div className="settings-services">
@@ -2044,6 +2026,7 @@ export function Settings({
           </section>
           <section className="assistant-group" aria-labelledby="model-services-head">
           <h3 id="model-services-head"><Translated text="Model services" /> <span className="note"><Translated text="An API key runs the built-in agent, paid by use." /></span></h3>
+          {adding !== 'assistant' && <ModelCatalogueNotice />}
           {providers.providers.length ? (
             <ul>
               {providers.providers.map((p) => (
@@ -2105,6 +2088,7 @@ export function Settings({
                 )}
                 <section aria-labelledby="add-services-head">
                   <h3 id="add-services-head"><Translated text="Model services" /> <span className="note"><Translated text="Choose a service, then paste its key. Keys stay in this computer's keychain." /></span></h3>
+                  <ModelCatalogueNotice />
                   <ServiceTiles
                     catalogue={providers.catalogue}
                     chosen=""
@@ -2121,7 +2105,7 @@ export function Settings({
           )}
           </>}
           {section === 'voices' && <>
-          <h2 className="page-title"><Translated text="Voice" /></h2>
+          <h2 className="page-title">{chinese ? t('Voice services') : t('Voice')}</h2>
           <p className="note"><Translated text="Speaks a film’s lines, with each word’s time for its captions." /></p>
           {/* The providers first: a voice of the person's own is cloned on one of them. */}
           <ul>
@@ -2197,7 +2181,7 @@ export function Settings({
         {!cameFrom && (
           <nav className="settings-crumb" aria-label={tr("Back")}>
             <button type="button" className="quiet" data-action="back-to-list" aria-keyshortcuts="Escape" onClick={() => setOpened(false)}>
-              <ArrowLeft size={14} /> {tr(SETTINGS_SECTIONS.find(([id]) => id === section)?.[1] ?? 'Settings')}
+              <ArrowLeft size={14} /> {tr(sections.find(([id]) => id === section)?.[1] ?? 'Settings')}
             </button>
           </nav>
         )}
@@ -2291,9 +2275,10 @@ export function Settings({
               onChoose={(maker) => select(maker?.offerings[0] ? fromWay(maker, maker.offerings[0], chinese) : BY_ADDRESS)}
             />
           )}
+          {(unchosen || (current && !current.maker.local)) && <ModelCatalogueNotice />}
           {!unchosen && <>
           {!form.id && current && <WayChoice maker={current.maker} way={current.way} onWay={(way) => select({ ...fromWay(current.maker, way, chinese), key: form.key })} />}
-          <ServiceFields key={form.id ?? form.offering ?? 'address'} form={form} edit={edit} stored={stored} maker={current?.maker ?? null} way={current?.way ?? null} catalogueError={providers.catalogueError} />
+          <ServiceFields key={form.id ?? form.offering ?? 'address'} form={form} edit={edit} stored={stored} maker={current?.maker ?? null} way={current?.way ?? null} />
 
           {/* The test's answer stays under the form, where the key was typed, until the form changes. */}
           {test && (

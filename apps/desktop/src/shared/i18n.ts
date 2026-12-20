@@ -39,6 +39,7 @@ const systemTemplates = [
   'This film has lessons the template “{0}” does not have yet.',
   '{0} offers no model by that name that reads images and calls tools.',
   "The Studio could not get {0}'s models from openmotion.studio. Check the connection, then try again.",
+  'The Studio could not get the playbooks from openmotion.studio: {0} Check the connection, then try again.',
   'The Studio could not get the models from openmotion.studio: {0} Check the connection, then try again.',
   '{0} needs a model that reads images and calls tools: choose one in Settings, under Assistants.',
   '{0} could not say what colour a picture is. The Studio needs a model that reads images.',

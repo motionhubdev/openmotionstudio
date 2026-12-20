@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-12-18
+> **Status:** Current · **Updated:** 2026-12-19
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -42,7 +42,7 @@ Window, for their keys (Quit, New Window, copy and paste in text, minimise).
 ## Colour
 
 Every colour is a custom property on `:root` in `apps/desktop/src/renderer/src/styles.css`, light and dark (the system's
-choice, or the one chosen in Settings → General, set as `data-theme` on `<html>`); nothing else in the stylesheet or a component names a colour.
+choice, or the one chosen in Settings → General, set as `data-theme` on `<html>` and, by the main process, as every page's `prefers-color-scheme`, so a window opens in it from its first frame); nothing else in the stylesheet or a component names a colour.
 
 | Token | Light | Dark | Used for |
 | --- | --- | --- | --- |
@@ -60,6 +60,8 @@ choice, or the one chosen in Settings → General, set as `data-theme` on `<html
 | `--on-accent` | `#FBF8F2` | `#0F0D0B` | the label on Export |
 | `--cobalt` | `#2B59C3` | `#8FA8FF` | where the person's attention is: marks, selection, now, focus |
 | `--on-cobalt` | `#FBF8F2` | `#0F0D0B` | a label on cobalt |
+| `--focus-ring` | cobalt at 50% | cobalt at 55% | the ring round a control reached by the keys |
+| `--focus-halo` | cobalt at 16% | cobalt at 20% | the halo round a field in focus |
 | `--good` | `#2E7D4F` | `#6CC08B` | built, done |
 | `--bad` | `#B3243F` | `#FF8099` | does not build, failed |
 
@@ -69,13 +71,33 @@ choice, or the one chosen in Settings → General, set as `data-theme` on `<html
   shipped with the app (Fontsource, imported in `main.tsx`); the system's CJK faces follow for Chinese and Japanese.
 - Sizes: 11 and 12 (labels, tool steps), 13 (body), 14 (project name), 16 (card and dialog titles), 20, 26 (the
   title on Home). Times are always `mm:ss.cc` in mono (`timecode()`).
-- Radius: 6 controls, 8 buttons, 12 panels, 16 dialogs. Spacing steps by 4: 4, 8, 12, 16, 24, 32.
+- Radius: 6 quiet buttons and icon buttons, 8 buttons and fields, 12 panels, 16 dialogs. Spacing steps by 4: 4, 8, 12, 16, 24, 32.
 - Whatever a click acts on shows the hand (buttons, disclosures, checkboxes, switches, sliders and a label that toggles
   its box); a field typed into keeps the text cursor, a disabled control none, and the handles, the region tool and
   the marks lane their own (resize, crosshair, text).
 - Panels sit 8 px apart on the ground, separated by a line, not a shadow; only the dialog and toasts float. The film's
   frame carries the one other shadow, on the ink. A button is paper raised by a hairline, a lit top edge and a small
   shadow, sinking a half pixel when pressed, as the website's are.
+
+## Controls
+
+Every control is one of four, each drawn by one rule in `styles.css`; a component sets only its layout, never another
+face, edge or hover.
+
+- **Button** (`.button`; `primary`, `accent`, `ghost`): one action, paper raised (`--raised`, `--hilite`, `--lift`),
+  32 high, `--s2` on hover.
+- **Quiet button** (`button.quiet`): an action at the weight of words (Import project), no edge, muted, 26 high,
+  `--s2` and ink on hover.
+- **Field** (text inputs, text areas, the shared `Select`, a field of parts such as Install a skill's address, a value
+  only read such as the workspace folder): sunk where a button is raised, `--bg` within a `--line` edge, 32 high (40
+  for a field of parts). Its edge turns `--muted` on hover, and focus or an open list is a cobalt edge with a 2 px
+  `--focus-halo` round it; a field of parts (the composer, an address, a search) takes it on its whole frame. A field only read is `--text2` and answers no hover.
+- **Chip** (`.chip`): a suggestion or a filter, a pill on the line 26 high, `--s2` on hover, ink once chosen.
+
+Disabled is the same for all four: faded to 45% with no hand. Focus is one of two, both cobalt and quiet: a field's
+edge and halo, or, for everything else the keys reach, a 2 px `--focus-ring` 1 px outside it (inside a menu or a
+list, inside the row). Only over the film's ink is the ring white. A row in a list may also take `--s2`; nothing else
+draws its own focus.
 
 ## Icons
 
@@ -211,6 +233,8 @@ shortcuts) and the content.
   person was doing (a setup step, the prompt's setup strip, Ctrl/⌘ ,), it has a back arrow to it, and the page beneath
   keeps its state. Leaving with unsaved edits, by Home's sidebar or header, asks first, as Settings' own sidebar
   does in the editor, where Settings is still a page of its own over the project.
+- **Loading** follows each page's layout. Home keeps the heading, composer, shortcuts and recent projects in place;
+  My projects and Playbooks use their own card grids. A project window never opens on a placeholder for Home.
 - **Home** asks what the person wants to make next, over a prompt shaped as the editor's composer: the files that go
   with the words as chips above them (picked with **+**, dropped or pasted: images, fonts and sounds, up to eight), the
   field for the film in their own words, and a bar under it. On the bar's left, **+** and three pills that each read
@@ -219,7 +243,7 @@ shortcuts) and the content.
   with its models, and a coding agent's effort), and the arrow that starts it; with no assistant connected, a setup strip inside the
   prompt says to choose a creative assistant first and that the words will wait, with **Use {agent}** when a coding
   agent was found that needs signing in or updating, **Add an API key** (the first choice when none was found) and,
-  when none was found, **Use a coding agent**. The prompt is at most 760px wide and its field grows with the words,
+  when none was found, **Use a coding agent**. The prompt is at most 840px wide and its field grows with the words,
   never by a handle; the header carries no version (it is on Settings' General page). Under the prompt, three
   starts on the left, each a kind of film by its mark (a knowledge explainer, a product launch, a financial analysis),
   each filling the field with a sentence whose `[blanks]` hold examples (a financial analysis of SpaceX for 2025), so
@@ -241,15 +265,14 @@ shortcuts) and the content.
   their own page. A card's menu opens where it fits: above its button near the bottom of the page, rightward near its
   left edge.
 - **My projects** is every project in the library. Its tools sit at the right of its title, on the same row (wrapping
-  under it when the window is narrow): a search (`/` goes to it, Escape clears it; it widens while used), Group by
-  playbook once any project came from a playbook, a sort (recently opened, recently modified, name), and grid or list
-  on one segmented switch. Grouped, each playbook is a heading over its own grid (films from none last); the heading
+  under it when the window is narrow): a search (`/` goes to it, Escape clears it; it widens while used), a sort (recently opened,
+  recently modified, name), then Group by playbook, on by default once any project came from a playbook. Grouped, each playbook is a heading over its own grid (films from none last); the heading
   opens the playbook's page. The grid loses a column at a time as the window narrows. A card is the project's cover (a still of its film from `.oms/cover.jpg`, drawn whole
-  on the stage's dark, so a portrait or square film is not cropped; else its initials), its name, when it was last opened and, for one made from a playbook, From that playbook. A task over it is a badge: a ring filling with its progress (turning
+  on the stage's dark, so a portrait or square film is not cropped; else its initials), its name and when it was last opened. A task over it is a badge: a ring filling with its progress (turning
   while it has none) and Working, or a pulsing cobalt dot and Needs you, and its caption says what the task is doing in
   place of when it was opened; a project open in an editor with nothing at work has a still green dot and Editing. A
-  running task with progress also draws a line along the cover's foot. Its ⋯ menu opens it in an editor
-  window, shows its folder, or removes it from the list, saying that the files stay. A project whose folder is gone
+  running task with progress also draws a line along the cover's foot. The icon before ⋯ opens it in an editor
+  window. The menu shows its folder or removes it from the list, saying that the files stay. A project whose folder is gone
   stays in the list, marked, with Locate project folder.
 - **The playbook library** (制作手册 in Chinese) has its tools at the right of its title as My projects does: a search
   over both tabs' names and summaries, the two tabs on a segmented switch, **My playbooks** (first once the person has
@@ -303,7 +326,7 @@ the film's own picture, and with reduced motion nothing animates or plays by its
 ## Settings
 
 Settings (`settings.tsx`) is a page over Home or the editor, which stays mounted under it (what it played stopped): a back
-arrow and **Settings**, then a rail of five sections (Assistants, Voice, Tools, Skills, General: [ADR
+arrow and **Settings**, then a rail of five sections (General, Assistants, Voice, MCP Tools, Skills: [ADR
 0067](adr/0067-settings-is-organised-by-what-the-person-comes-to-do.md)) beside the open one; on Home they stay
 expanded at the foot of its sidebar. General's choices (theme, language, launch at login) save as they are made and reach
 every window, with no toast for a success (only a failure is shown), and launch at login is listed only where the
@@ -321,7 +344,7 @@ is cobalt); saving a key tests the connection at once and says how it went under
 agent's page opens with its mark, its name over what it is, and its state as a tag; not ready yet, it is three numbered
 steps (install or update, sign in, come back), each a title over a note with its action as a button, and the Studio
 checks again by itself when its window regains focus; once a check made from the page answers, the last step says what it found (not found yet, not signed in yet, still the old version). A field a save needs (a model service's or a voice's key until one is stored, an MCP server's name and address) is said empty under it in the Studio's language, its edge in `--bad`, the first one focused, never in the browser's bubble. A voice's and a saved model service's page are headed as an agent's: mark, name over what it is, state as a tag; Settings' microphone card is headed as its groups are, not as an eyebrow. Voice lists the services before the person's own voices, then **Add a voice service** when the catalogue offers one
-not added. Tools is the MCP servers' page; adding a server and pasting a configuration are pages of their own, each under its title (Add an MCP server, Paste a configuration, or the server's name) with the way back to Tools above it. An installed server that cannot connect says why as a red tag (Needs its key, Needs a sign-in); a server is removed at the foot of its page like a plugin, and leaving its form with edits asks first. A server saved before its tools were listed stays open and lists them, so what each tool may do is chosen in one go. Skills has Install a skill and Create a skill (primary) on its
+not added. MCP Tools is the MCP servers' page; adding a server and pasting a configuration are pages of their own, each under its title (Add an MCP server, Paste a configuration, or the server's name) with the way back to MCP Tools above it. An installed server that cannot connect says why as a red tag (Needs its key, Needs a sign-in); a server is removed at the foot of its page like a plugin, and leaving its form with edits asks first. A server saved before its tools were listed stays open and lists them, so what each tool may do is chosen in one go. Skills has Install a skill and Create a skill (primary) on its
 title's line, what a skill is under them, then the person's own as rows of their `/name` in cobalt mono, what each does and where it came from, then
 those built into the Studio, quiet In use. Updates keeps the installed version, the check or
 download result and the next action together in one quiet card, with automatic checks as a switch below it. A provider's form is saved explicitly; leaving it with edits holds the click and offers Save and continue,

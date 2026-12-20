@@ -6,7 +6,7 @@
 import { Check, KeyRound, ListRestart, Loader, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CatalogueModel, Maker, Offering, ProviderInput, ProviderView } from '../../shared/api';
-import { Translated, usePreferences, SystemMessage } from './preferences';
+import { Translated, usePreferences } from './preferences';
 import { ServiceMark } from './provider-logo';
 import { reason } from './reason';
 import { Select } from './select';
@@ -44,7 +44,7 @@ export const fromView = (p: ProviderView): ProviderInput => ({
 });
 
 /** The maker and way in a form is on, or null for a service added by its address. */
-export function wayOf(catalogue: Maker[], form: ProviderInput): { maker: Maker; way: Offering } | null {
+export function wayOf(catalogue: Maker[], form: Pick<ProviderInput, 'offering'>): { maker: Maker; way: Offering } | null {
   for (const maker of catalogue) {
     const way = maker.offerings.find((o) => o.id === form.offering);
     if (way) return { maker, way };
@@ -284,15 +284,12 @@ export function ServiceFields({
   stored,
   maker,
   way,
-  catalogueError,
 }: {
   form: ProviderInput;
   edit(change: Partial<ProviderInput>): void;
   stored: ProviderView | undefined;
   maker: Maker | null;
   way: Offering | null;
-  /** Why the ways in have no models: openmotion.studio could not be asked (ADR 0044). */
-  catalogueError?: string;
 }) {
   const { t, t: tr } = usePreferences();
   const local = !!maker?.local;
@@ -346,11 +343,6 @@ export function ServiceFields({
           ...(form.model && !way.models.some((m) => m.id === form.model) ? [{ value: form.model, label: form.model, disabled: true }] : []),
         ]}
       />
-      {!way.models.length && catalogueError && (
-        <span className="hint error">
-          <SystemMessage text={catalogueError} error />
-        </span>
-      )}
       <span className="hint">
         {plan ? tr('Paid by the subscription. Each reads images and calls tools.') : tr('Price in US$ per million tokens in and out. Each reads images and calls tools.')}{' '}
         {tr('Switch to another of its models at any time at the top of the assistant.')}
