@@ -4,7 +4,11 @@
 import { inject } from 'vitest';
 import { loadPlugins } from '../registry';
 
-loadPlugins(inject('pluginSource'));
+export function loadSourcePlugins() {
+  loadPlugins(inject('pluginSource'));
+}
+
+loadSourcePlugins();
 
 declare module 'vitest' {
   interface ProvidedContext {

@@ -1,10 +1,10 @@
-import { inject, describe, expect, it } from 'vitest';
-import { loadPlugins } from '../../desktop/src/main/plugins/registry';
+import { describe, expect, it } from 'vitest';
+import { loadSourcePlugins } from '../../desktop/src/main/plugins/__tests__/setup';
 import { recordingReport, renderStages, takesReport, voiceSetup } from '../worker';
 
 // The worker reads its packed plugins (dist/resources/plugins/) when it loads, which a test has none of: the setup's
 // copy, read from source, again.
-loadPlugins(inject('pluginSource'));
+loadSourcePlugins();
 
 describe('renderStages', () => {
   it('draws with a Chrome a core, as memory allows, and at most eight', () => {
