@@ -1,10 +1,6 @@
-// The person's own skills (ADR 0065) on Settings → Skills: each skill installed or edited there, uninstalled to the
-// trash. Create a skill says how one is made, by asking a film's agent to keep what was learnt (draft_skill); writing
-// one by hand is its quiet way out. A skill is installed from what `npx skills add` is given, another agent's skills, a
-// folder or a file, and shown whole before anything is written. The panel that edits one is also the one an agent's
-// draft opens in.
+// Personal skills can be installed after preview. Existing skills and conversation drafts share an editor.
 
-import { ArrowLeft, Bot, Check, ChevronRight, Copy, Download, FileArchive, FolderOpen, Loader, Pencil, ScrollText, Search, Sparkles, Terminal } from 'lucide-react';
+import { ArrowLeft, Bot, Check, ChevronRight, Download, FileArchive, FolderOpen, Loader, Pencil, ScrollText, Search, Sparkles, Terminal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { AgentSkill, ChatItem, SkillChoices, SkillFields, SkillPreview, SkillSource, SkillView } from '../../shared/api';
 import { Dialog } from './dialog';
@@ -53,20 +49,14 @@ function originText(skill: SkillView, tr: ReturnType<typeof usePreferences>['t']
   return skill.origin.kind === 'made' ? tr('Made by you') : tr('Installed from {0}', { 0: skill.origin.from });
 }
 
-export function SkillActions() {
+export function InstallSkillButton() {
   const { t: tr } = usePreferences();
-  const [action, setAction] = useState<'install' | 'create' | 'write' | null>(null);
-  const close = () => setAction(null);
+  const [open, setOpen] = useState(false);
   return <>
-    <button type="button" className="button" data-action="install-skill" onClick={() => setAction('install')}>
+    <button type="button" className="button" data-action="install-skill" onClick={() => setOpen(true)}>
       <Download size={16} /> {tr('Install a skill')}
     </button>
-    <button type="button" className="button" data-action="create-skill" onClick={() => setAction('create')}>
-      <Sparkles size={16} /> {tr('Create a skill')}
-    </button>
-    {action === 'install' && <InstallSkill onClose={close} />}
-    {action === 'create' && <CreateSkill onClose={close} onWrite={() => setAction('write')} />}
-    {action === 'write' && <SkillPanel name={null} onClose={close} save={fields => window.studio.saveSkill(null, fields)} />}
+    {open && <InstallSkill onClose={() => setOpen(false)} />}
   </>;
 }
 
@@ -140,69 +130,6 @@ export function MySkills({ skills, error }: { skills: SkillView[] | null; error:
         </Dialog>
       )}
     </>
-  );
-}
-
-/**
- * How a skill is made: from what was learnt making a film, by asking the agent there to keep it as one (draft_skill),
- * whose card the person reads and saves. Writing one by hand is the quiet way out.
- */
-function CreateSkill({ onClose, onWrite }: { onClose(): void; onWrite(): void }) {
-  const { t: tr } = usePreferences();
-  const [copied, setCopied] = useState(false);
-  const ask = tr('Keep what we settled in this film (its colours, type and pace) as a skill, for films like it.');
-  return (
-    <Dialog label={tr('Create a skill')} onClose={onClose}>
-      <div className="create-skill">
-        <h2>{tr('Create a skill')}</h2>
-        <p className="lead">{tr('A skill is what you learnt making a film, kept for the next. Make it where you learnt it: in the film, ask the agent to keep it.')}</p>
-        <ol className="create-skill-steps">
-          <li>
-            <span className="step-number" aria-hidden="true">1</span>
-            <div>
-              <strong>{tr('Once a film looks right, ask its agent')}</strong>
-              <div className="create-skill-ask">
-                <q>{ask}</q>
-                <button
-                  type="button"
-                  className="quiet"
-                  data-action="copy-skill-ask"
-                  onClick={() =>
-                    void navigator.clipboard.writeText(ask).then(
-                      () => setCopied(true),
-                      () => setCopied(false),
-                    )
-                  }
-                >
-                  {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? tr('Copied') : tr('Copy')}
-                </button>
-              </div>
-            </div>
-          </li>
-          <li>
-            <span className="step-number" aria-hidden="true">2</span>
-            <div>
-              <strong>{tr('Read its draft, then save it')}</strong>
-              <p>{tr('The agent puts the skill on a card in the conversation. Nothing is kept until you save it, and you can change it first.')}</p>
-            </div>
-          </li>
-          <li>
-            <span className="step-number" aria-hidden="true">3</span>
-            <div>
-              <strong>{tr('Name it with / when you need it')}</strong>
-              <p>{tr('In any film, type / in a message and pick it: the agent follows it for that conversation.')}</p>
-            </div>
-          </li>
-        </ol>
-        <div className="actions">
-          <button type="button" className="quiet" data-action="write-skill" onClick={onWrite}>
-            <Pencil size={14} /> {tr('Write one yourself')}
-          </button>
-          <span className="spacer" />
-          <button type="button" className="button primary" data-autofocus onClick={onClose}>{tr('Got it')}</button>
-        </div>
-      </div>
-    </Dialog>
   );
 }
 
@@ -483,17 +410,16 @@ function InstallPreview({ preview, onBack, onDone }: { preview: SkillPreview; on
   );
 }
 
-/**
- * A skill's name, description and instructions, as fields: one of the person's (`name`) read first, a new one empty, or
- * an agent's draft (`draft`). Saving is the caller's (`save`); its refusal shows here.
- */
-export function SkillPanel({ name = null, draft, previous, save, onClose, onSaved }: { name?: string | null; draft?: SkillFields; /** The instructions a draft changes, to read beside it. */ previous?: { name: string; body: string }; save(fields: SkillFields): Promise<unknown>; onClose(): void; onSaved?(): void }) {
+function SkillPanel({ name, draft, previous, save, onClose, onSaved }: (
+  | { name: string; draft?: never; previous?: never }
+  | { name?: never; draft: SkillFields; previous?: { name: string; body: string } }
+) & { save(fields: SkillFields): Promise<unknown>; onClose(): void; onSaved?(): void }) {
   const { t: tr } = usePreferences();
-  const [fields, setFields] = useState<SkillFields | null>(draft ?? (name === null ? { name: '', description: '', body: '' } : null));
+  const [fields, setFields] = useState<SkillFields | null>(draft ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    if (name === null || draft) return;
+    if (name === undefined) return;
     let live = true;
     window.studio.skillText(name).then(
       (read) => live && setFields(read),
@@ -502,7 +428,7 @@ export function SkillPanel({ name = null, draft, previous, save, onClose, onSave
     return () => {
       live = false;
     };
-  }, [name, draft]);
+  }, [name]);
   async function submit() {
     if (!fields) return;
     setBusy(true);
@@ -517,7 +443,7 @@ export function SkillPanel({ name = null, draft, previous, save, onClose, onSave
     }
   }
   const set = (change: Partial<SkillFields>) => setFields((current) => (current ? { ...current, ...change } : current));
-  const title = name === null && !draft ? tr('New skill') : tr('Edit {0}', { 0: fields?.name || name || '' });
+  const title = tr('Edit {0}', { 0: fields?.name || name || '' });
   return (
     <Dialog label={title} onClose={onClose} dismissible={!busy}>
       <form

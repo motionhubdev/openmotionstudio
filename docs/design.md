@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-12-19
+> **Status:** Current · **Updated:** 2026-12-20
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -344,9 +344,7 @@ is cobalt); saving a key tests the connection at once and says how it went under
 agent's page opens with its mark, its name over what it is, and its state as a tag; not ready yet, it is three numbered
 steps (install or update, sign in, come back), each a title over a note with its action as a button, and the Studio
 checks again by itself when its window regains focus; once a check made from the page answers, the last step says what it found (not found yet, not signed in yet, still the old version). A field a save needs (a model service's or a voice's key until one is stored, an MCP server's name and address) is said empty under it in the Studio's language, its edge in `--bad`, the first one focused, never in the browser's bubble. A voice's and a saved model service's page are headed as an agent's: mark, name over what it is, state as a tag; Settings' microphone card is headed as its groups are, not as an eyebrow. Voice lists the services before the person's own voices, then **Add a voice service** when the catalogue offers one
-not added. MCP Tools is the MCP servers' page; adding a server and pasting a configuration are pages of their own, each under its title (Add an MCP server, Paste a configuration, or the server's name) with the way back to MCP Tools above it. An installed server that cannot connect says why as a red tag (Needs its key, Needs a sign-in); a server is removed at the foot of its page like a plugin, and leaving its form with edits asks first. A server saved before its tools were listed stays open and lists them, so what each tool may do is chosen in one go. Skills has Install a skill and Create a skill (primary) on its
-title's line, what a skill is under them, then the person's own as rows of their `/name` in cobalt mono, what each does and where it came from, then
-those built into the Studio, quiet In use. Updates keeps the installed version, the check or
+not added. MCP Tools is the MCP servers' page; adding a server and pasting a configuration are pages of their own, each under its title (Add an MCP server, Paste a configuration, or the server's name) with the way back to MCP Tools above it. An installed server that cannot connect says why as a red tag (Needs its key, Needs a sign-in); a server is removed at the foot of its page like a plugin, and leaving its form with edits asks first. A server saved before its tools were listed stays open and lists them, so what each tool may do is chosen in one go. Skills puts Install a skill between search and the My skills and Discover tabs. Both tabs show skills as cards. Updates keeps the installed version, the check or
 download result and the next action together in one quiet card, with automatic checks as a switch below it. A provider's form is saved explicitly; leaving it with edits holds the click and offers Save and continue,
 Discard changes or Keep editing. A change made in another window is announced, never applied over the person's input.
 Workspace shows the default folder (the operating system's Documents folder plus `OpenMotionStudio`); Change folder

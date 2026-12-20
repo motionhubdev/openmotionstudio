@@ -4,7 +4,7 @@ import type { OfficialSkill, SkillExample } from '../../shared/api';
 import { Dialog } from './dialog';
 import { usePreferences } from './preferences';
 import { reason } from './reason';
-import { MySkills, SkillActions, useSkillLibrary } from './skill-panel';
+import { MySkills, InstallSkillButton, useSkillLibrary } from './skill-panel';
 import samples from '../../../../../scripts/skill-site/catalogue.json';
 import breakdownArt from './skill-art/video-breakdown.svg';
 import recreateArt from './skill-art/video-recreate.svg';
@@ -175,7 +175,7 @@ export function OfficialSkills() {
       <div className="page-tools">
         <label className="page-search"><Search size={15}/><input type="search" aria-label={t('Search skills')} placeholder={t('Search skills')}
           ref={search} value={query} onChange={event => setQuery(event.target.value)} />{!query && <kbd>/</kbd>}</label>
-        <SkillActions />
+        <InstallSkillButton />
         <div className="segmented" role="tablist" aria-label={t('Skills')}>
           {tabs.map(([id, label, count], i) => <button key={id} role="tab" aria-selected={id === tab} tabIndex={id === tab ? 0 : -1}
             onClick={() => { setTab(id); clear(); }} onKeyDown={event => {

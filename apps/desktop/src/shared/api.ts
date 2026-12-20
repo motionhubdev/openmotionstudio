@@ -1784,8 +1784,8 @@ export interface StudioApi {
   skills(): Promise<SkillView[]>;
   /** One of the person's skills, for the panel that edits it. */
   skillText(name: string): Promise<SkillFields>;
-  /** Saves a new skill (`previous` null) or a changed one, renamed with its folder when its name changes. */
-  saveSkill(previous: string | null, fields: SkillFields): Promise<SkillView>;
+  /** Edits an existing skill, renaming its folder when the name changes. */
+  saveSkill(previous: string, fields: SkillFields): Promise<SkillView>;
   /** Reads a skill from a folder or a .skill or .zip file the person chooses, to show before installing it; null when they cancel. */
   previewSkill(source: SkillSource): Promise<SkillPreview | SkillChoices | null>;
   /** The skills other agents keep in the home folder, to import one. */

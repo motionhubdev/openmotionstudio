@@ -2404,7 +2404,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     // The person's own skills (ADR 0065): a library in ~/.oms/skills/, named per conversation with / in the composer.
     handle(CHANNELS.skills, () => listSkills());
     handle(CHANNELS.skillText, async (_event, name: unknown) => (await openSkill(checkSkillName(name))).fields);
-    handle(CHANNELS.saveSkill, (_event, previous: unknown, fields: unknown) => saveSkill(previous === null ? null : checkSkillName(previous), fields));
+    handle(CHANNELS.saveSkill, (_event, previous: unknown, fields: unknown) => saveSkill(checkSkillName(previous), fields));
     handle(CHANNELS.agentSkills, () => agentSkills());
     handle(CHANNELS.previewSkill, async (event, source: unknown) => {
       if (source && typeof source === 'object' && 'address' in source) {

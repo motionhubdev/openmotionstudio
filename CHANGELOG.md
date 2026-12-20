@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-20 — Simplify the Skills toolbar
+
+- **What:** Removed Create a skill and its blank editor. You can still install skills, edit existing ones and save drafts from a conversation.
+- **Why:** The rarely used creation flow took space beside search on both tabs.
+- **Breaking:** You can no longer write a new skill from scratch in Settings. Existing skills are unchanged.
+- **Upgrade:** Nothing. To add a handwritten skill, install its SKILL.md file.
+- **Refs:** Skills page
+
 ## 2026-12-20 — Keep Film out of the Skills list
 
 - **What:** My skills and Discover no longer list Film. Film creation still works in every project.

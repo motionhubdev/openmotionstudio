@@ -195,7 +195,7 @@ renderer names a skill only by `name`, a preview only by `id`, and never holds a
 |---|---|---|
 | `skills()` | `SkillView[]` | — |
 | `skillText(name)` | `{ fields, text }` for the panel | the name rule; in the library; not broken |
-| `saveSkill(previous, fields)` | `SkillView` | `previous` null or in the library; the fields as a file; a new name free |
+| `saveSkill(previous, fields)` | `SkillView` | `previous` must be in the library; the fields as a file; a new name free |
 | `previewSkill(source)` | `SkillPreview \| SkillChoices \| null` (cancelled) | `'folder'` or `'file'`: the dialog's choice only (`Skill file`: `.md`, `.skill`, `.zip`); `{ address, skill? }`: `readSkillAddress`; `{ agent }`: a key `agentSkills` gave |
 | `agentSkills()` | `AgentSkill[]`: `{ key, name, description, where, installed }` | — |
 | `installSkill(id)` | `SkillView` | the preview waiting, by its id |
@@ -239,10 +239,8 @@ between messages.
   and sending stops until it is removed. A person's message that named or removed one shows `Using {0}` or
   `Stopped {0}` under it. An item `skill-draft` renders `SkillDraftCard`.
 - **Skills** (`settings.tsx`, `official-skills.tsx`, `skill-panel.tsx`, [ADR 0067](../adr/0067-settings-is-organised-by-what-the-person-comes-to-do.md)): **Discover** shows the official command catalog. Both tabs offer updates directly on cards, with verified previews alongside current instructions. **My skills** opens by default and shows local commands and personal skills together as horizontal cards.
-  Both tabs put Install a skill and Create a skill beside search. Personal cards show the description and origin (or the reason a skill is broken), Edit and
-  Uninstall. Uninstall asks first and says the folder goes to the trash. **`CreateSkill`** says how a skill is made, in
-  three numbered steps: once a film looks right, ask its agent to keep what was settled (the words quoted, with Copy);
-  read the draft's card and save it; name it with `/`. Write one yourself opens `SkillPanel` empty. **`InstallSkill`**
+  Both tabs put Install a skill beside search. Personal cards show the description and origin (or the reason a skill is broken), Edit and
+  Uninstall. Uninstall asks first and says the folder goes to the trash. **`InstallSkill`**
   is a dialog of two steps, wider than the others (780px). First where the skill comes from, on a segmented switch:
   From the web, a field whose fixed start, a prompt and `npx skills add` in muted mono, is a grey segment of its own before
   where the person types (a pasted line that starts with
@@ -252,8 +250,7 @@ between messages.
   file, as two cards. Then **`InstallPreview`** in the same dialog, Back returning to where it was picked: its name and
   description, where it came from and what is left behind, the SKILL.md whole, and, when a skill of that name exists,
   that it goes to the trash (the button reads Replace). **`SkillPanel`** is the dialog with Name, Description (counting
-  to 1024) and Instructions, used for writing one, Edit and a draft's card. The tab's count adds the library's skills
-  that are not broken.
+  to 1024) and Instructions, used for editing an existing skill or a conversation draft. My skills counts local commands and personal skills.
 - Chips, rows and the card use existing tokens only (`docs/design.md`). Every label goes through `t()`, every refusal
   through `translateSystem` (the templates with a placeholder in `systemTemplates`), each with its Chinese in
   `src/shared/translations.ts`.

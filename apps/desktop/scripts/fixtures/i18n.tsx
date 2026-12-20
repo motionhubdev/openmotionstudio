@@ -209,7 +209,9 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
     tabs[1]!.textContent?.startsWith('发现'), 'Expected My skills before Discover');
   const skillTab = (i: number) => action(() => tabs[i]!.click());
   assert(document.querySelector('.skill-grid [data-skill="brand-intro"] .skill-open'), 'Missing personal card');
-  assert(document.querySelector('.page-search + [data-action="install-skill"] + [data-action="create-skill"]'), 'Skill toolbar order');
+  const checkSkillToolbar = () => assert(document.querySelector('.page-search + [data-action="install-skill"] + [role="tablist"]') &&
+    !document.querySelector('[data-action="create-skill"]'), 'Only Install belongs between search and the skill tabs');
+  checkSkillToolbar();
   const command = document.querySelector<HTMLElement>('[data-skill-id="video-breakdown"]')!;
   assert(!command.querySelector('.skill-card-actions .quiet'), 'Open details from the card, not a Preview button');
   const opener = command.querySelector<HTMLButtonElement>('.skill-open')!;
@@ -226,6 +228,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   const hasFilm = () => document.querySelector('[data-skill-id="film"]');
   assert(!hasFilm(), 'Always-on context must not appear in My skills');
   await skillTab(1);
+  checkSkillToolbar();
   assert(!hasFilm(), 'Always-on context must not appear in Discover');
   assert(!document.querySelector('.skill-grid [data-skill]'), 'Personal cards belong in My skills');
   assert(!document.querySelector('[data-skill-id="cut-list"]'), 'Remote command should be unavailable offline');
@@ -249,7 +252,6 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   assert(catalogCopy && text().includes('v1.0.0'), 'Confirmation missing');
   await action(() => button('恢复内置版').click());
   assert(!catalogCopy && text().includes('更新 v1.2.0'), 'Catalog restore failed');
-  assert(document.querySelector('[data-action="install-skill"]') && document.querySelector('[data-action="create-skill"]'), 'Personal skill actions missing');
   await nav('创作助手');
   await action(() => document.querySelector<HTMLButtonElement>('.settings-services [data-agent]')!.click());
   assert(text().includes('浏览器会打开它的登录页面'), 'Agent help not localized');

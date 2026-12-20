@@ -700,19 +700,13 @@ button.status:hover {
   width: min(780px, calc(100vw - 48px));
 }
 
-.modal-shell > .dialog:has(.create-skill),
-.studio-settings .modal-shell > .dialog:has(.create-skill) {
-  width: min(600px, calc(100vw - 48px));
-}
-
 .install-skill {
   display: grid;
   gap: 16px;
   padding-top: 14px;
 }
 
-.install-skill h2,
-.create-skill h2 {
+.install-skill h2 {
   margin: 0;
 }
 
@@ -1011,15 +1005,13 @@ button.status:hover {
   font-size: 12px;
 }
 
-.install-skill > .actions,
-.create-skill .actions {
+.install-skill > .actions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.install-skill .actions .spacer,
-.create-skill .actions .spacer {
+.install-skill .actions .spacer {
   flex: 1;
 }
 
@@ -1034,8 +1026,7 @@ button.status:hover {
   margin-left: -8px;
 }
 
-.skill-preview .lead,
-.create-skill .lead {
+.skill-preview .lead {
   margin: 0;
   color: var(--muted);
 }
@@ -1074,65 +1065,6 @@ button.status:hover {
 
 .skill-preview .skill-text {
   margin: 0;
-}
-
-/* Creating a skill: how, in three numbered steps, the words to ask the agent quoted with Copy. */
-.create-skill {
-  display: grid;
-  gap: 16px;
-  padding-top: 14px;
-}
-
-.create-skill-steps {
-  display: grid;
-  gap: 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.create-skill-steps li {
-  display: grid;
-  grid-template-columns: 24px 1fr;
-  gap: 12px;
-}
-
-.create-skill-steps .step-number {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 999px;
-  background: var(--s2);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.create-skill-steps p {
-  margin: 2px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.create-skill-ask {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-button);
-  background: var(--bg);
-}
-
-.create-skill-ask q {
-  flex: 1;
-  font-size: 13px;
-  quotes: '“' '”';
-}
-
-.create-skill-ask button {
-  flex: none;
 }
 
 /* The workspace: panels on the ground, the film on ink. */
