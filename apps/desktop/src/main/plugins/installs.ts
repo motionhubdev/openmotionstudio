@@ -92,11 +92,14 @@ export class PluginInstalls {
       kind: manifest.kind,
       id: manifest.id,
       name: manifest.name,
-      note: ('note' in manifest && manifest.note) || null,
+      note: manifest.note ?? (manifest.kind === 'skill' ? manifest.description ?? null : null),
+      ...(manifest.kind === 'skill' && manifest.activation === 'command' ? { command: '/' + manifest.id } : {}),
       version: manifest.version,
       installed: running.has(key(manifest)),
       required,
-      translations: ('translations' in manifest && manifest.translations?.zh) || {},
+      translations: manifest.translations ? manifest.translations.zh
+        : manifest.kind === 'skill' && manifest.description && manifest.descriptionZh
+          ? { [manifest.description]: manifest.descriptionZh } : {},
       // Drawn from the catalogue's copy: a plugin not installed shows its mark too.
       mark: markOf(manifest, files),
       ...(manifest.kind === 'mcp'

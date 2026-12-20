@@ -1,7 +1,7 @@
 // Package the same player, starter and build/review implementation as this Studio.
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
@@ -45,11 +45,8 @@ await cp(join(desktop, 'resources/plugins'), join(dist, 'resources/plugins'), { 
 // The built-in playbooks, so `oms playbook new kinetic` makes a film as the Studio does (ADR 0047).
 await cp(join(desktop, 'resources/playbooks'), join(dist, 'resources/playbooks'), { recursive: true });
 await cp(join(desktop, 'src/main/film/starter.tsx.txt'), join(dist, 'starter.tsx'));
-// The film format as the Studio's agent has it, written into the skill, so the skill is whole however it is installed
-// (`oms install`, or `npx skills add`, which copies the folder from the repository); the skill says which oms command
-// stands for each of its tools. A test keeps the committed copy the Studio's (apps/cli/__tests__/skill.test.ts).
-const guide = await readFile(join(desktop, '../../plugins/skill/film/SKILL.md'), 'utf8');
-await writeFile(join(cli, 'skills/oms/film-format.md'), guide.slice(guide.indexOf('# The film'), guide.indexOf('# How you work')));
+// Package the same self-contained folders discovered by npx skills add.
+await cp(join(desktop, '../../skills'), join(dist, 'skills'), { recursive: true });
 await cp(join(desktop, '../../LICENSE'), join(dist, 'LICENSE'));
 await cp(join(desktop, 'src/main/ofl.txt'), join(dist, 'OFL.txt'));
 

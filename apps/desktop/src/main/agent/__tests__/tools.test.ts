@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STUDIO_TOOLS } from '../studio-mcp';
-import { TOOLS, type ToolContext, placeIn, projectPath, runTool, writablePath } from '../tools';
+import { TOOLS, comparisonTimes, type ToolContext, placeIn, projectPath, runTool, writablePath } from '../tools';
 import { addReferences } from '../../references';
 
 // A picture the Studio cannot read is sent as it is (pictures.ts): no Electron to decode one here.
@@ -370,8 +370,48 @@ describe('study_reference', () => {
     expect((await runTool('study_reference', { name: 'launch.mp4', frames: 13 }, ctx)).ok).toBe(false);
     const studied = await runTool('study_reference', { name: 'launch.mp4', from: 0.5, to: 2.5, frames: 3 }, ctx);
     expect(studied.ok).toBe(true);
+    const name = 'launch.mp4';
+    const seek = await runTool('study_reference', { name, times: [0.4, 1.8] }, ctx);
+    expect(seek.ok).toBe(true);
+    expect(seek.text).toContain('0.4 s, 1.8 s');
+    for (const times of [[], [3], [0, -1], [NaN], Array(13).fill(1)]) {
+      expect((await runTool('study_reference', { name, times }, ctx)).ok).toBe(false);
+    }
+    const notes = (args = {}) => runTool('reference_notes', { name, ...args }, ctx);
+    expect(JSON.parse((await notes()).text).revision).toBe(0);
+    expect((await notes({ revision: 0, observations: 'At 0.4 s: reveal' })).ok).toBe(true);
+    expect((await notes({ revision: 0, observations: 'stale' })).ok).toBe(false);
+    expect(JSON.parse((await notes()).text)).toMatchObject({ revision: 1, observations: 'At 0.4 s: reveal' });
+    const close = vi.fn();
+    const frame = vi.fn(async () => ({ toJPEG: () => Buffer.from(seek.image!.split(',')[1]!, 'base64') }));
+    ctx.build = vi.fn().mockResolvedValue({ ok: true, version: 3, errors: [] });
+    ctx.stage = vi.fn().mockResolvedValue({ film: { seconds: 2, fps: 30 }, frame, close });
+    const paired = await runTool('compare_reference', { name, from: 0, to: 3, start: 0, end: 2 }, ctx);
+    expect(paired.ok, paired.text).toBe(true);
+    expect(paired.image).toMatch(/^data:image\/jpeg;base64,/);
+    expect(frame).toHaveBeenNthCalledWith(2, 1);
+    expect(close).toHaveBeenCalledOnce();
     expect(studied.image).toMatch(/^data:image\/jpeg;base64,/);
     expect(studied.content).toEqual([expect.objectContaining({ type: 'image' }), expect.objectContaining({ type: 'text' })]);
     expect(studied.text).toContain('Frames, left to right and top to bottom: 0.5 s,');
   }, 60_000);
+});
+
+it('maps retimed shots using frame boundaries and deduplicates short shots', () => {
+  expect(comparisonTimes(14, 18, 2, 5, 30, 25)[1]).toEqual({ source: 16, target: 3.5 });
+  expect(comparisonTimes(0, 1, 0, 1 / 30, 30, 24)).toHaveLength(1);
+  expect(() => comparisonTimes(0, 1, 0, 0.001, 30, 24)).toThrow('at least one frame');
+});
+
+it('checks local one-file motions, expands tokens and refuses nonlocal slugs', async () => {
+  const folder = join(dir, 'motions', 'rise');
+  await mkdir(folder, { recursive: true });
+  for (const slug of ['@scope/rise', '../rise', 'rise']) {
+    expect((await runTool('check_motion', { slug }, ctx)).ok).toBe(false);
+  }
+  const body = ['Essence', 'Colour', 'Type', 'Motion', 'Avoid'].map((h) => '## ' + h + '\nKeep one strong anchor.').join('\n\n');
+  await writeFile(join(folder, 'MOTION.md'), '---\nspec: motion/0.5\nname: Rise\ntokens:\n  color:\n    ink: "#123456"\n  font:\n    title: "Inter"\n---\n' + body);
+  const result = await runTool('check_motion', { slug: 'rise' }, ctx);
+  expect(result.ok, result.text).toBe(true);
+  expect(JSON.parse(result.text).tokens.color.ink.$value.hex).toBe('#123456');
 });

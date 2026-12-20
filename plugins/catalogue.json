@@ -1,6 +1,9 @@
 {
   "required": [
-    "skill/film"
+    "skill/film",
+    "skill/video-breakdown",
+    "skill/video-recreate",
+    "skill/motion-extract"
   ],
   "optional": [
     "agent/kimi",

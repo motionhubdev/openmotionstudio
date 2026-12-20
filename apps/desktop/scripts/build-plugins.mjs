@@ -2,6 +2,7 @@
 // is, its code bundled into one ES module for a browser page, and the Studio's own page script (host.js) beside them.
 // A plugin's code that reaches for Node fails the build: it only ever runs in a page. Run before `dev` and `build`.
 
+import { writeStudioSkills } from './skills.mjs';
 import { build } from 'esbuild';
 import { builtinModules } from 'node:module';
 import { cp, mkdir, readdir, readFile, rm } from 'node:fs/promises';
@@ -24,6 +25,7 @@ const noNode = {
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
+await writeStudioSkills(out);
 await build({ ...page, entryPoints: ['src/plugin-page/host.ts'], outfile: join(out, 'host.js'), plugins: [noNode] });
 // What the catalogue says of its plugins: which are required, which wait to be installed (ADR 0029).
 await cp(join(source, 'catalogue.json'), join(out, 'catalogue.json'));

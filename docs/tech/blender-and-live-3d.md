@@ -389,7 +389,7 @@ and Blender, and the viewer inside the Electron window.
 
 ## Reusable agent workflow
 
-The film skill ships a Blender example beside its text (`plugins/skill/film/blender/`), and the Studio tool
+The film skill ships a Blender example beside its text (`skills/oms/blender/`), and the Studio tool
 `blender_example`, offered with the render tools while MCP for Blender's code tool is on, copies it into the project,
 never over a file the project has, and says how to run it. The skill tells the agent to start a scene from it rather
 than a script of its own. The skill itself is one text in the agent's instructions, so the example's files reach the agent through the tool,

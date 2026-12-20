@@ -44,4 +44,7 @@ declare module '@motionhub/cli/hub' {
 // The checker (tools/check.mjs): motion versions it can read.
 declare module '@motionhub/cli' {
   export const SPECS: readonly string[];
+  export function checkMotion(dir: string, options: { hub: boolean }): { code: string; at: string; message: string }[];
+  export function parseFrontMatter(raw: string): { data: { tokens?: unknown } } | null;
+  export function expandTokens(short: unknown): Record<string, unknown>;
 }

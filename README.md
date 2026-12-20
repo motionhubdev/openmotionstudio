@@ -104,4 +104,11 @@ Licensed under the [Apache License 2.0](LICENSE). Windows releases are signed un
 
 ## Make films with Claude Code or Codex
 
+[Browse the four skills](skills/README.md) for authoring, video breakdown, reference-based creation and motion extraction.
+
+```sh
+npx skills add motionhubdev/openmotionstudio --list
+npx skills add motionhubdev/openmotionstudio --skill oms-video-breakdown
+```
+
 `oms` and its skill let an agent in your terminal, or on a server, make a film end to end: write it, check it, capture frames and render an MP4 with your own ffmpeg. The folder opens in the Studio as it is, if you want to refine it there. [Installation and commands](apps/cli/README.md)

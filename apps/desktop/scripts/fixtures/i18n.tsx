@@ -5,6 +5,9 @@ import { App } from '../../src/renderer/src/app';
 import { PreferencesProvider } from '../../src/renderer/src/preferences';
 import '../../src/renderer/src/styles.css';
 // The voice plugins' own manifests, as the main process reads them (docs/tech/plugins.md).
+import breakdown from '../../../../skills/oms-video-breakdown/oms.json';
+import remake from '../../../../skills/oms-video-recreate/oms.json';
+import extract from '../../../../skills/oms-motion-extract/oms.json';
 import azure from '../../../../plugins/voice/azure/oms.json';
 import elevenlabs from '../../../../plugins/voice/elevenlabs/oms.json';
 import minimax from '../../../../plugins/voice/minimax/oms.json';
@@ -40,7 +43,29 @@ function publishUpdate(change: Partial<StudioUpdate>) {
   update = { ...update, ...change };
   updateListeners.forEach(listener => listener(update));
 }
+let agentEvent = (_event: unknown) => {};
+let catalogCopy = false;
+const sentSkills: (string | undefined)[] = [];
 const api = {
+  references: async () => ({ references: [] }), takeBrief: async () => null,
+  skills: async () => [],
+  officialSkills: async () => ({ items: [breakdown, remake, extract].map(p => ({ ...p, current: catalogCopy && p === breakdown ? '1.2.0' : p.version, bundled: true,
+    ...(p === breakdown ? catalogCopy ? { installed: '1.2.0' } : { latest: '1.2.0', digest: 'fixture' } : {}) })), offline: false }),
+  changeOfficialSkill: async (id: string, digest: string | null) => {
+    if (id !== breakdown.id || (digest && digest !== 'fixture')) throw new Error('Wrong catalog selection');
+    catalogCopy = !!digest;
+  },
+  skillCommands: async () => [breakdown, remake, extract],
+  onAgentEvent: (listen: typeof agentEvent) => { agentEvent = listen; return () => {}; },
+  sendMessage: async (_text: string, _marks: unknown, _refs: unknown, _version: number, _chips: string[], skill?: string) => {
+    sentSkills.push(skill);
+    if (sentSkills.length === 1) {
+      agentEvent({ type: 'tool', id: 'shot-plan', name: 'ask_person', summary: 'Confirm', ask: { question: '确认分镜？', options: ['按此制作'] } });
+      agentEvent({ type: 'tool-result', id: 'shot-plan', ok: true, text: 'Waiting' });
+    } else agentEvent({ type: 'text', text: 'Done' });
+    agentEvent({ type: 'end' });
+    return { ok: true };
+  },
   updateStatus: async () => update,
   onUpdateChanged: (listener: (state: StudioUpdate) => void) => {
     updateListeners.add(listener);
@@ -138,6 +163,11 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   assert(text().includes('从 Studio 移除') && text().includes('添加配音服务'), 'A voice service cannot be removed');
   await nav('技能');
   assert(text().includes('我的技能') && text().includes('Studio 内置') && text().includes('使用中'), 'Skills page not localized');
+  assert(text().includes('官方目录') && text().includes('/video-breakdown'), 'Catalog missing');
+  await action(() => button('更新 v1.2.0').click());
+  assert(catalogCopy && text().includes('恢复内置版'), 'Catalog update failed');
+  await action(() => button('恢复内置版').click());
+  assert(!catalogCopy && text().includes('更新 v1.2.0'), 'Catalog restore failed');
   await nav('创作助手');
   await action(() => document.querySelector<HTMLButtonElement>('.settings-services [data-agent]')!.click());
   assert(text().includes('浏览器会打开它的登录页面'), 'Agent help not localized');
@@ -167,15 +197,38 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   assert(text().includes('English project name'), 'Project name was rewritten');
   assert(text().includes('想让这个视频表达什么') && text().includes('解释一个概念'), 'Assistant labels not localized');
   assert(document.querySelector('[aria-label="添加到消息"]') || document.querySelector('[data-tip="添加文件、素材或动效"]'), 'Composer hint not localized');
+  await action(() => button('技能命令').click());
+  assert(document.querySelectorAll('.reference-picker [role=option]').length === 3 && text().includes('视频拆解'), 'Slash menu missing');
+  await action(() => document.querySelector<HTMLButtonElement>('#skill-video-breakdown')!.click());
+  assert(document.querySelector('.command-chip')?.textContent?.includes('/video-breakdown'), 'Skill chip missing');
+  await action(() => button('移除命令 video-breakdown').click());
+  assert(!document.querySelector('.command-chip'), 'Removing a skill failed');
   await action(() => button('键盘快捷键').click());
   assert(text().includes('显示或隐藏助手') && text().includes('播放或暂停'), 'Shortcut help not localized');
   await action(() => button('关闭').click());
+  if (document.querySelector('.rail-side')) await action(() => button('显示项目工具').click());
   await action(() => button('素材').click());
   assert(text().includes('图片、字体与声音') && text().includes('原始文件保持不变'), 'Assets help not localized');
   await action(() => button('动效库').click());
   assert(text().includes('动效来自 motionhub'), 'Motions intro not localized');
   await switchLanguage('en');
   assert(text().includes('What should this film do?') && text().includes('English project name'), 'Editor did not switch back live');
+  const field = document.querySelector<HTMLTextAreaElement>('.composer textarea')!;
+  const type = (value: string) => action(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const enter = () => action(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+  await type('/复刻');
+  await enter();
+  assert(document.querySelector('.command-chip')?.textContent?.includes('video-recreate'), 'Keyboard selection failed');
+  await type('My product');
+  await enter();
+  assert(text().includes('确认分镜？'), 'Question missing');
+  await action(() => document.querySelector<HTMLButtonElement>('.question-options button')!.click());
+  await type('One more ordinary change');
+  await enter();
+  assert(sentSkills.length === 3 && sentSkills[0] === 'video-recreate' && sentSkills[1] === 'video-recreate' && sentSkills[2] === undefined, 'Command lifetime was not one task');
   await action(() => root.render(<></>));
   editor = false; language = 'zh-CN'; complete = false;
   await action(() => root.render(<PreferencesProvider><App /></PreferencesProvider>));

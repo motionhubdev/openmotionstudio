@@ -285,7 +285,7 @@ stays on the computer.
 - `check`: on a recording film, from its takes and clips (`recordingNotes` in `recording.ts`), names the lines not yet
   recorded, those reworded since their take, and those a clone filled; the person records them, or `voice_lines` fills
   them with their chosen clone.
-- The film skill (`plugins/skill/film/SKILL.md`): a film the person narrates is `voice="recording:me"`; rewording a
+- The film skill (`skills/oms/references/studio.md`): a film the person narrates is `voice="recording:me"`; rewording a
   recorded line means recording it again or a fill, so the agent asks first.
 - No agent tool records or clones; it fills only through `voice_lines`, with the clone the person chose.
 - `oms`: `oms voice` speaks in a clone like any voice (the provider's key in its environment); `--recording` and

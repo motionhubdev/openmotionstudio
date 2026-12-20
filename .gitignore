@@ -7,3 +7,5 @@ dist/
 apps/desktop/resources/preview/
 apps/desktop/resources/plugins/
 apps/desktop/resources/chrome/
+
+__pycache__/

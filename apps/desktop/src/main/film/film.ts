@@ -32,7 +32,7 @@ log('bundler.load', { entry: bundlerEntry });
 const { build, context, formatMessages } = require(bundlerEntry) as typeof import('esbuild');
 
 /**
- * What the agent is told about making a film: the film skill plugin (plugins/skill/film/SKILL.md, ADR 0028), read with
+ * What the agent is told about making a film: the film skill plugin (skills/oms/references/studio.md, ADR 0028), read with
  * the plugins at start.
  */
 export const filmSkill = (): string => skill('film');

@@ -1,0 +1,85 @@
+{
+  "oms": {
+    "title": "制作影片",
+    "summary": "用脚本和素材制作可编辑影片，检查画面并导出 MP4。",
+    "needs": [
+      "Node.js ≥ 22.12",
+      "@motionhub/oms",
+      "FFmpeg"
+    ],
+    "example": "用我提供的三张产品截图制作 15 秒竖屏介绍片，最后两秒停留在行动提示。",
+    "output": [
+      "film.md · 创作方案",
+      "film.tsx · 画面与动效",
+      "MP4 · 交付成片"
+    ],
+    "exampleEn": "Make a 15-second vertical launch video from three screenshots. Hold the call to action for the last two seconds.",
+    "outputEn": [
+      "film.md · Brief",
+      "film.tsx · Editable film",
+      "MP4 · Final cut"
+    ]
+  },
+  "oms-video-breakdown": {
+    "needs": [
+      "FFmpeg",
+      "ffprobe",
+      "图像理解"
+    ],
+    "example": "逐镜拆解 reference.mp4 的前 15 秒，解释转场如何接住视线，标注证据时间。",
+    "output": [
+      "00:00 · 标题定住视线",
+      "00:02 · 主体向前推进",
+      "00:04 · 卡片沿同一轴展开"
+    ],
+    "exampleEn": "Break down the first 15 seconds of reference.mp4 shot by shot. Show how transitions direct attention and cite timestamps.",
+    "outputEn": [
+      "00:00 · Title holds the eye",
+      "00:02 · Subject pushes in",
+      "00:04 · Cards open on the same axis"
+    ]
+  },
+  "oms-video-recreate": {
+    "needs": [
+      "Node.js ≥ 22.12",
+      "@motionhub/oms",
+      "FFmpeg",
+      "ffprobe",
+      "图像理解"
+    ],
+    "companion": "oms",
+    "example": "沿用 reference.mp4 的节奏和构图，用自己的素材做 15 秒产品片。先确认分镜，再制作。",
+    "output": [
+      "shots.md · 目标分镜",
+      "film.tsx · 可编辑图层",
+      "对照检查 · 说明剩余差异"
+    ],
+    "exampleEn": "Use the timing and composition of reference.mp4 for a 15-second product film with my own assets. Ask me to approve the shot plan first.",
+    "outputEn": [
+      "shots.md · Shot plan",
+      "film.tsx · Editable layers",
+      "Comparison · Remaining differences"
+    ]
+  },
+  "oms-motion-extract": {
+    "needs": [
+      "Node.js ≥ 22.12",
+      "FFmpeg",
+      "ffprobe",
+      "@motionhub/cli",
+      "图像理解"
+    ],
+    "example": "提取 reference.mp4 的标题入场和转场规律，保留我的品牌颜色，保存并校验 MOTION.md。",
+    "output": [
+      "位移 · 0.35 倍行高",
+      "入场 · 400 ms",
+      "错开 · 100 ms"
+    ],
+    "exampleEn": "Study the title entrance and transitions in reference.mp4. Keep my brand colors, save MOTION.md and validate it.",
+    "outputEn": [
+      "Offset · 0.35 line heights",
+      "Entrance · 400 ms",
+      "Stagger · 100 ms"
+    ]
+  }
+}

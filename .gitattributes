@@ -1,3 +1,5 @@
 # A built-in playbook is hashed byte for byte (render-playbooks.mjs, builtin-playbooks.test.ts) and copied into
 # projects as it is: keep its files exactly as committed on every platform.
 apps/desktop/resources/playbooks/** -text
+# Stable Markdown sections and byte-identical downloadable skills on all platforms.
+skills/** text eol=lf

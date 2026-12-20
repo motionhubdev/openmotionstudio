@@ -1,0 +1,20 @@
+{
+  "manifest": 0,
+  "kind": "skill",
+  "id": "video-breakdown",
+  "version": "1.0.0",
+  "name": "Video Breakdown",
+  "activation": "command",
+  "description": "Study shots, timing and visual storytelling",
+  "nameZh": "视频拆解",
+  "descriptionZh": "分析分镜、节奏与动效设计",
+  "keywords": [
+    "拉片",
+    "分镜",
+    "节奏",
+    "analysis",
+    "shots",
+    "storyboard"
+  ],
+  "file": "SKILL.md"
+}

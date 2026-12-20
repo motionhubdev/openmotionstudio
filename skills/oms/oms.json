@@ -2,6 +2,7 @@
   "manifest": 0,
   "kind": "skill",
   "id": "film",
+  "activation": "always",
   "version": "1.0.0",
   "name": "Film",
   "note": "How the Studio makes a film, from film.tsx to screen takes.",

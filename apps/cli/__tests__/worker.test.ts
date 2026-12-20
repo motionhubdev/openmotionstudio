@@ -1,11 +1,10 @@
-import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { inject, describe, expect, it } from 'vitest';
 import { loadPlugins } from '../../desktop/src/main/plugins/registry';
 import { recordingReport, renderStages, takesReport, voiceSetup } from '../worker';
 
 // The worker reads its packed plugins (dist/resources/plugins/) when it loads, which a test has none of: the setup's
 // copy, read from source, again.
-loadPlugins(fileURLToPath(new URL('../../../plugins/', import.meta.url)));
+loadPlugins(inject('pluginSource'));
 
 describe('renderStages', () => {
   it('draws with a Chrome a core, as memory allows, and at most eight', () => {

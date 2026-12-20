@@ -120,12 +120,27 @@ function checkSkill(m: Record<string, unknown>): SkillManifest {
   const file = text(m.file, 'file');
   if (!/^[\w.-]+(\/[\w.-]+)*\.md$/.test(file) || file.split('/').includes('..')) throw new Refusal('file must be a .md file inside the plugin');
   const mark = icon(m.icon);
-  if (m.note === undefined) return { manifest: MANIFEST_VERSION, kind: 'skill', id: m.id, version: m.version, name, ...(mark ? { icon: mark } : {}), file };
+  if (m.activation !== undefined && m.activation !== 'command' && !(m.activation === 'always' && m.id === 'film'))
+    throw new Refusal('only Film may be always active');
+  if (m.note === undefined || m.activation === 'command') {
+    const base = { manifest: MANIFEST_VERSION, kind: 'skill', id: m.id, version: m.version, name, ...(mark ? { icon: mark } : {}), file } as const;
+    // Older, non-command plugins stay out of the picker.
+    if (m.activation === undefined) return base;
+    if (m.activation === 'always' && m.id === 'film') return { ...base, activation: 'always' };
+    if (m.activation !== 'command' || m.id === 'film') throw new Refusal('only Film may be always active, other skills use command');
+    const keywords = m.keywords ?? [];
+    if (!Array.isArray(keywords) || keywords.length > 32) throw new Refusal('keywords must be a list of up to 32 words');
+    return {
+      ...base, activation: 'command', description: text(m.description, 'description'),
+      nameZh: text(m.nameZh ?? name, 'nameZh', 60), descriptionZh: text(m.descriptionZh ?? m.description, 'descriptionZh'),
+      keywords: keywords.map((word) => text(word, 'keyword', 60)),
+    };
+  }
   const note = text(m.note, 'note', 120);
   const zh = (m.translations as { zh?: unknown } | undefined)?.zh;
   if (!zh || typeof zh !== 'object' || Array.isArray(zh) || Object.values(zh).some((v) => typeof v !== 'string')) throw new Refusal('translations.zh must map English to Chinese');
   if (!Object.hasOwn(zh, note)) throw new Refusal(`note "${note}" has no Chinese in translations.zh`);
-  return { manifest: MANIFEST_VERSION, kind: 'skill', id: m.id, version: m.version, name, ...(mark ? { icon: mark } : {}), note, translations: { zh: zh as Record<string, string> }, file };
+  return { manifest: MANIFEST_VERSION, kind: 'skill', id: m.id, version: m.version, name, ...(mark ? { icon: mark } : {}), ...(m.id === 'film' ? { activation: 'always' as const } : {}), note, translations: { zh: zh as Record<string, string> }, file };
 }
 
 

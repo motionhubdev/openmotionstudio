@@ -6,7 +6,23 @@ How a person's own skills are built ([ADR 0065](../adr/0065-a-skill-is-used-only
 reaches the disk and where, the main process's module, the IPC surface, the words every agent reads, the composer and
 the Skills page, and what the tests pin.
 
-## Conclusion
+## Official catalog
+
+Settings → Skills also lists the [official catalog](skill-distribution.md). The site and the desktop compile the same
+guides from the repository's root skills directory. Studio downloads only command text, storing verified copies
+under `~/.oms/commands/`. Film remains part of the base instructions. Official [slash commands](slash-skills.md)
+share the personal skill picker, with one command per task. Their optional sixth argument to sendMessage is
+separate from the conversation's list of up to three personal skills. An update takes effect at the next send.
+
+| Where | What |
+|---|---|
+| `src/main/skill-catalog.ts` | Loads local copies, fetches the official index and validates updates. |
+| `src/main/agent/commands.ts` | Resolves the explicit command and its guide for a turn. |
+| `src/renderer/src/official-skills.tsx` | Search, install, update, remove or restore the bundled command. |
+| `officialSkills(refresh)` | Returns display metadata, versions, update digests and offline status. |
+| `changeOfficialSkill(id, digest)` | Saves a verified copy or removes the copy when digest is null. |
+
+## Personal skills
 
 A person keeps skills in a library beside their playbooks, `~/.oms/skills/<name>/SKILL.md`, listed in Settings → Skills,
 where they make, edit, install and uninstall them: installed from what `npx skills add` is given (downloaded by the
@@ -153,7 +169,7 @@ harmless, a gap is not).
 
 ## The workspace: `src/main/workspace.ts`
 
-- **`sendMessage(text, marks, refs, version, skills)`**: `readChips`, then each chip opened before anything else; one
+- **`sendMessage(text, marks, refs, version, skills, skillId?)`**: `readChips`, then each chip opened before anything else; one
   that cannot be refuses the message, `The skill “{0}” cannot be read: {1} Remove it to send.` After the title's news,
   `skillTurn`'s blocks join the message's content and `agent.skills` is set (absent when none). The built-in turn's
   `finishTurn` and `outsideTurn` are wrapped by `settle`, which applies `givenAt` and saves the agent when the outcome
@@ -185,7 +201,7 @@ renderer names a skill only by `name`, a preview only by `id`, and never holds a
 | `installSkill(id)` | `SkillView` | the preview waiting, by its id |
 | `uninstallSkill(name)` | — | in the library |
 | `saveSkillDraft(id, fields)` | `SkillView` | the card is in the conversation and not saved |
-| `sendMessage(…, skills)` | as before | `readChips`, each chip opened |
+| `sendMessage(…, skills, skillId?)` | as before | `readChips`, each chip opened |
 | `conversation()` | gains `skills: string[]` | — |
 
 `saveSkill`, `installSkill`, `uninstallSkill` and `saveSkillDraft` broadcast a settings change, so every window's list
@@ -222,7 +238,7 @@ between messages.
   `sendMessage`'s fifth argument; a fourth is refused in the picker; a broken chip in the error colour, with its reason,
   and sending stops until it is removed. A person's message that named or removed one shows `Using {0}` or
   `Stopped {0}` under it. An item `skill-draft` renders `SkillDraftCard`.
-- **Settings → Skills** (`settings.tsx`, `skill-panel.tsx`, [ADR 0067](../adr/0067-settings-is-organised-by-what-the-person-comes-to-do.md)): **My skills** first, then the skills built into the Studio (the film skill, in use); My skills has Create a skill
+- **Settings → Skills** (`settings.tsx`, `skill-panel.tsx`, [ADR 0067](../adr/0067-settings-is-organised-by-what-the-person-comes-to-do.md)): **My skills** first, followed by the official catalog and Film; My skills has Create a skill
   and Install a skill at its head; a row per skill with its description and origin (or its reason, broken), Edit and
   Uninstall. Uninstall asks first and says the folder goes to the trash. **`CreateSkill`** says how a skill is made, in
   three numbered steps: once a film looks right, ask its agent to keep what was settled (the words quoted, with Copy);
@@ -264,7 +280,7 @@ between messages.
 
 ## Not built
 
-A recommended catalogue on openmotion.studio (as playbooks' is, ADR 0048); a private repository, GitLab or another git
+A private repository, GitLab or another git
 host, a `.tar.gz`, several skills at once, pinning or updating an installed skill from its address; a skill's
 files beyond `SKILL.md`; scripts; a skill inside a project; an agent choosing or suggesting a skill; a skill named by
 default for every conversation; `oms` naming a skill in a terminal.

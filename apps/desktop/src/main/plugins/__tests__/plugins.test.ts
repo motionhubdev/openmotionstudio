@@ -4,15 +4,14 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { inject, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fromBase64, pack, toBase64, unpack, type HostMessage } from '../../../../../../plugins/sdk/plugin';
 import { Bridge, type HostSocket } from '../bridge';
 import { Gate } from '../gate';
 import { checkSettings, readManifest } from '../manifest';
 import { loadPlugins, agentPlugins, mcpPlugins, pluginBytes, pluginMark, skill, skillPlugins, voicePlugin, voicePlugins } from '../registry';
 
-const source = fileURLToPath(new URL('../../../../../../plugins/', import.meta.url));
+const source = inject('pluginSource');
 const agentJson = () => JSON.parse(readFileSync(`${source}agent/kimi/oms.json`, 'utf8')) as Record<string, unknown>;
 const falJson = () => JSON.parse(readFileSync(`${source}mcp/fal/oms.json`, 'utf8')) as Record<string, unknown>;
 const minimaxJson = () => JSON.parse(readFileSync(`${source}voice/minimax/oms.json`, 'utf8')) as Record<string, unknown>;
@@ -70,7 +69,7 @@ describe('the manifests', () => {
   });
 
   it('read a skill with its text, and refuse one whose text is not there or not Markdown', () => {
-    expect(skillPlugins().map((p) => p.id)).toEqual(['film']);
+    expect(skillPlugins().map((p) => p.id)).toEqual(['film', 'motion-extract', 'video-breakdown', 'video-recreate']);
     expect(skill('film')).toContain('# The film');
     expect(() => skill('explainer')).toThrow('no skill explainer');
     expect(() => readManifest({ manifest: 0, kind: 'skill', id: 'x', version: '1.0.0', name: 'X', file: '../film/SKILL.md' }, 'skill/x')).toThrow('file must be a .md file inside');

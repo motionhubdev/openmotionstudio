@@ -1,0 +1,17 @@
+// Export exactly the guides the desktop build would bundle, without loading Electron.
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { writeStudioSkills } from '../../apps/desktop/scripts/skills.mjs';
+
+const temp = await mkdtemp(join(tmpdir(), 'oms-guides-'));
+try {
+  await writeStudioSkills(temp, { includeOnline: true });
+  const guides = {};
+  for (const id of await readdir(join(temp, 'skill'))) {
+    if (id !== 'film') guides[id] = await readFile(join(temp, 'skill', id, 'SKILL.md'), 'utf8');
+  }
+  process.stdout.write(JSON.stringify(guides));
+} finally {
+  await rm(temp, { recursive: true, force: true });
+}

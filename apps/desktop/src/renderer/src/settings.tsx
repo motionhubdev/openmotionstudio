@@ -41,6 +41,7 @@ import { MyVoiceClones, MyVoiceList, StarVoice } from './my-voice';
 import { MicrophoneCard } from './voice-view';
 import { ServiceMark } from './provider-logo';
 import { Toast } from './toast';
+import { OfficialSkills } from './official-skills';
 import { MySkills, useSkillLibrary } from './skill-panel';
 import { pluginText, type VoiceManifest } from '../../../../../plugins/sdk/plugin';
 import { BY_ADDRESS, ServiceFields, ServiceTiles, WayChoice, fromView, fromWay, wayOf } from './model-service';
@@ -1451,10 +1452,11 @@ function GeneralPane() {
 function SkillsPane({ plugins }: { plugins: PluginListing[] | null }) {
   const { t: tr, chinese } = usePreferences();
   const library = useSkillLibrary();
-  const builtIn = (plugins ?? []).filter((p) => p.kind === 'skill' && p.installed);
+  const builtIn = (plugins ?? []).filter((p) => p.kind === 'skill' && p.id === 'film' && p.installed);
   return (
     <div className="provider-form agent-pane skills-pane">
       <MySkills skills={library.skills} error={library.error} />
+      <OfficialSkills />
       {builtIn.length > 0 && (
         <section className="built-in-skills" aria-labelledby="built-in-skills-head">
           <h3 id="built-in-skills-head">{tr('Built into the Studio')} <span className="note">{tr('Given to every agent as it starts, without being named.')}</span></h3>

@@ -40,6 +40,8 @@ apps/desktop/
                        lessons back, and a .omp packed and installed
     playbook-md.ts     a playbook's PLAYBOOK.md (ADR 0050, 0053): its chapters and lessons read, merged, packed and shared
     playbook-catalog.ts openmotion.studio's playbook catalog: read, cached, and a playbook downloaded and checked
+    skill-catalog.ts   official slash commands, verified against openmotion.studio/skills/index.json and stored
+                       in ~/.oms/commands/ independently of personal skills
     skills.ts          the person's skills (ADR 0065): ~/.oms/skills/, SKILL.md read and written, installed from what
                        `npx skills add` is given (downloaded here), another agent's skills, a folder or a file, and the
                        blocks a message carries for the skills its conversation names
@@ -55,7 +57,7 @@ apps/desktop/
                        Blender held for the project, in the scene the binding settled (blender.ts)
     film/
       film.ts          film.tsx: start one, bundle it with esbuild on every change; the agent's skill, read from
-                       the film skill plugin (plugins/skill/film/SKILL.md)
+                       the film skill plugin (skills/oms/references/studio.md + skills/oms/film-format.md)
       preview.ts       the oms-preview: scheme the film's page, the Studio's preview scripts, the film's bundle and
                        the project's own files are served on
       serve.ts         those files and their policy, without Electron, for the scheme and for the stills' Chrome
@@ -113,7 +115,7 @@ apps/desktop/
                        messages in Chinese (i18n.ts, translations.ts)
   src/renderer/        React UI
 plugins/               the Studio's plugins, by kind (ADR 0028, [plugins](plugins.md)), apart from the Studio: voice/, an
-                       oms.json and code each; agent/, a coding agent's oms.json each; skill/film/, the agent's skill; and
+                       oms.json and code each; agent/, a coding agent's oms.json each; and
                        sdk/, what they and their hosts share; built into apps/desktop/resources/plugins/ by
                        scripts/build-plugins.mjs
 apps/cli/
@@ -126,7 +128,7 @@ apps/cli/
   font.ts              a face from Google Fonts cut to the project's characters, with its licence (oms font)
   web.ts, player.ts    a film as a folder a browser plays without a render: the player's page, the frame's document,
                        its clips, the soundtrack, the preview server; the player's clock and controls (ADR 0018, 0024)
-  skills/oms/          the skill Claude Code or Codex reads
+skills/                public agent packages, compiled into the desktop skill plugins and copied to CLI dist/skills
 ```
 
 | Component | Owns | Never does |
@@ -462,14 +464,15 @@ left out.
 A loop of our own ([ADR 0003](../adr/0003-a-built-in-agent-on-the-persons-own-model.md)): the model is called with the
 conversation and the tools, tool calls are executed in `main`, their results appended, until the model ends its turn.
 
-- **Context** (built): the skill (the film skill plugin, `plugins/skill/film/SKILL.md`: the film's format, how to draw in a motion, how to work) as the system
+- **Context** (built): the skill (the film skill plugin, `skills/oms/references/studio.md`: the film's format, how to draw in a motion, how to work) as the system
   prompt, followed by the project's own `AGENTS.md` when its root has one (`skillWithProject` in `film/film.ts`): read
   again at the start of each turn, its first 8 KB (the prompt says when it is cut), never through a symbolic link, and
   labelled as the person's instructions, which the skill's rules on what a film may claim, what must be readable and
   flashing come before (ADR 0026). Only the project's file: never one in the home directory. The agent finds the
   project's files and motions with its tools. A skill the person names with `/` ([ADR 0065](../adr/0065-a-skill-is-used-only-when-the-person-names-it.md))
   is not in the system prompt: its SKILL.md goes in the person's message, once and again only when the session may no
-  longer hold it, for every agent alike ([skills](skills.md)).
+  longer hold it, for every agent alike ([skills](skills.md)). An [official command](slash-skills.md) uses a
+  separate command ID and sends the selected guide in the current message, without adding a conversation skill.
 - **Marks** (built): the person picks an element on the picture, drags out a region, or drags along the timeline's
   Marks lane for a stretch of time, at most five for a message (`MAX_MARKS`). A pick or a region opens a box beside it
   that asks what should change there; a pick can step out to the element around it and back in (`oms:pick`'s `depth`,

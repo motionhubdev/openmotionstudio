@@ -5,12 +5,11 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { inject, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PluginInstalls, digestOf } from '../installs';
 import { loadPlugins, agentPlugins, pluginBytes, skill, voicePlugin, voicePlugins } from '../registry';
 
-const source = fileURLToPath(new URL('../../../../../../plugins/', import.meta.url));
+const source = inject('pluginSource');
 let dir: string;
 let bundle: string;
 let user: string;
@@ -49,6 +48,7 @@ describe('a first start', () => {
     expect(installs.listing().filter((p) => p.kind === 'agent').map((p) => p.id)).toEqual(['claude', 'codex', 'kimi', 'antigravity', 'gemini', 'grok']);
     expect(existsSync(join(user, 'voice', 'azure', 'index.ts'))).toBe(true);
     expect(voicePlugins().map((p) => p.id)).toEqual(['azure', 'elevenlabs', 'minimax', 'openai']);
+    expect(installs.listing()).toContainEqual(expect.objectContaining({ id: 'video-breakdown', command: '/video-breakdown', required: true, installed: true }));
     expect(skill('film')).toContain('# The film');
   });
 });

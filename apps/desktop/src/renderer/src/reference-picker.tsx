@@ -22,7 +22,7 @@ interface PickWords {
 /** A pick after an @: the reference it adds to the tray. */
 export type ReferencePick = PickWords & { group: Exclude<PickGroup, 'Skills'>; ref: Reference };
 /** A pick after a /: the skill it names for the conversation (ADR 0065). */
-export type SkillPick = PickWords & { group: 'Skills'; skill: string };
+export type SkillPick = PickWords & { group: 'Skills'; skill: string; command?: boolean };
 /** One thing the picker offers. */
 export type Pickable = ReferencePick | SkillPick;
 
@@ -141,6 +141,7 @@ export function ReferencePicker({
           {(i === 0 || matches[i - 1]!.group !== pick.group) && <div className="label picker-group">{tr(pick.group)}</div>}
           <button
             type="button"
+            id={'skill' in pick && pick.command ? 'skill-' + pick.skill : undefined}
             role="option"
             aria-selected={i === active}
             className={i === active ? 'active' : undefined}

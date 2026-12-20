@@ -112,7 +112,7 @@ in the app with the run-desktop skill; A and C each end with a real export liste
 
 | Slice | Runtime (motions) | Main | Renderer | Docs |
 | --- | --- | --- | --- | --- |
-| A | `<Sound>` | `assets.ts`, `film/capture.ts`, `film/remotion-export.ts`, `agent/tools.ts`, `plugins/skill/film/SKILL.md` | `preview/core.tsx`, `timeline.tsx` | ADR 0010, `architecture.md`, `design.md`, CHANGELOG |
+| A | `<Sound>` | `assets.ts`, `film/capture.ts`, `film/remotion-export.ts`, `agent/tools.ts`, `skills/oms/film-format.md` | `preview/core.tsx`, `timeline.tsx` | ADR 0010, `architecture.md`, `design.md`, CHANGELOG |
 | B | `<Line at dur>`, `<Film captions>`, `<Caption line>` | `film/capture.ts` | `timeline.tsx`, `export-dialog.tsx` | `design.md`, CHANGELOG |
 | C | `<Film voice>`, `useLine` | new `voice.ts`, `providers.ts`, `agent/tools.ts`, `usage.ts` | `settings.tsx`, stage bar | ADR 0011, `architecture.md`, `design.md`, CHANGELOG |
 

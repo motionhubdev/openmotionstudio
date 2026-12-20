@@ -22,6 +22,13 @@ function oms(...args) {
 try {
   for (const host of ['claude', 'codex']) {
     oms('install', host);
+    for (const name of ['oms-video-breakdown', 'oms-video-recreate', 'oms-motion-extract']) {
+      oms('install', host, '--skill', name);
+      const folder = join(scratch, host, 'skills', name);
+      assert.ok((await readFile(join(folder, 'SKILL.md'), 'utf8')).includes('name: ' + name + '\n'));
+      assert.match(await readFile(join(folder, 'references/cli.md'), 'utf8'), /ffprobe/);
+    }
+    assert.throws(() => oms('install', host, '--skill', '../outside'));
     const skill = join(scratch, host, 'skills/oms');
     assert.match(await readFile(join(skill, 'SKILL.md'), 'utf8'), /^name: oms$/m);
     assert.match(await readFile(join(skill, 'film-format.md'), 'utf8'), /@motionhub\/runtime/);
@@ -103,7 +110,7 @@ export default function Main() {
   assert.match(faces[0].text, /^Characters the faces it loads lack fall to this machine's own sans-serif face: layer “title” \(“天空”\)/);
 
   const project = join(scratch, '影片 Sample');
-  await cp(join(installed, 'skills/oms/example'), project, { recursive: true });
+  await cp(join(installed, 'dist/skills/oms/example'), project, { recursive: true });
   const report = JSON.parse(oms('check', project, '--json'));
   assert.equal(report.film.seconds, 20);
   assert.equal(report.checkedFrames, 12); // its start, three scenes half a second in and at their middles, four lines at 85 %, its end

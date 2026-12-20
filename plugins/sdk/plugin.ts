@@ -85,6 +85,11 @@ export interface VoiceManifest {
 export interface SkillManifest {
   manifest: typeof MANIFEST_VERSION;
   kind: 'skill';
+  activation?: 'always' | 'command';
+  description?: string;
+  nameZh?: string;
+  descriptionZh?: string;
+  keywords?: string[];
   id: string;
   version: string;
   name: string;

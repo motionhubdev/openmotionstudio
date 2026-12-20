@@ -27,7 +27,7 @@ import SCRIPT from './blender-render.py?raw';
  */
 export const RENDER_TOOLS = ['blender_example', 'render_start', 'render_status', 'render_cancel'];
 
-/** The film skill's Blender example (plugins/skill/film/blender/): each file, and where a project keeps it. */
+/** The film skill's Blender example (skills/oms/blender/): each file, and where a project keeps it. */
 export const EXAMPLE_FILES = [
   { from: 'blender/scene.py', to: 'blender/scripts/scene.py' },
   { from: 'blender/beat.json', to: 'parts/beat.json' },

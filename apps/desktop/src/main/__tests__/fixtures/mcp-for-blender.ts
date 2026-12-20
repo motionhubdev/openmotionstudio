@@ -217,7 +217,7 @@ export function glb(seconds = 1, colour: [number, number, number] = [1, 0.4, 0.1
   return Buffer.concat([header, body]);
 }
 
-/** The project folder and step a call of the film skill's example (plugins/skill/film/blender/scene.py) was given. */
+/** The project folder and step a call of the film skill's example (skills/oms/blender/scene.py) was given. */
 export function exampleCall(code: string): { root: string; step: string; script: string } | null {
   const found = /^OMS_ROOT = ("(?:[^"\\]|\\.)*")\nOMS_STEP = "(\w+)"\n([\s\S]*)$/.exec(code);
   return found ? { root: JSON.parse(found[1]!), step: found[2]!, script: found[3]! } : null;

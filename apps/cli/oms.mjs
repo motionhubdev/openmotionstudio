@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const usage = 'oms install <claude|codex> | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | playbook list | playbook new <playbook> <folder> | playbook save <folder> --name <name> [--description <text>] [--leave <folder,…>] [--markdown <PLAYBOOK.md>] | playbook rule <folder> --rule <text> [--because <text>] | playbook pack <playbook|folder> [--out <file.omp>] [--rules] [--lessons] [--fill <film folder>] | playbook import <file.omp> --yes [--update | --keep-both] | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] [--with-playbook [--rules] [--lessons]] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] [--no-pauses] [--no-fillers] [--denoise] | voice --list <minimax|elevenlabs|openai|azure>';
+const usage = 'oms install <claude|codex> [--skill <name>] | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | playbook list | playbook new <playbook> <folder> | playbook save <folder> --name <name> [--description <text>] [--leave <folder,…>] [--markdown <PLAYBOOK.md>] | playbook rule <folder> --rule <text> [--because <text>] | playbook pack <playbook|folder> [--out <file.omp>] [--rules] [--lessons] [--fill <film folder>] | playbook import <file.omp> --yes [--update | --keep-both] | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] [--with-playbook [--rules] [--lessons]] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] [--no-pauses] [--no-fillers] [--denoise] | voice --list <minimax|elevenlabs|openai|azure>';
 
 /** `oms motion search <words…> [--json]` and `oms motion use <@scope/slug> <folder>`: motions from motionhub, on demand. */
 async function motion(args) {
@@ -258,7 +258,8 @@ async function run() {
     await worker.confirmReminder(resolve(args[0]), args[1]);
     return console.log(`Confirmed ${args[1]}: check leaves it out until what it is about changes.`);
   }
-  const options = command === 'still' ? { at: { type: 'string' }, out: { type: 'string' } }
+  const options = command === 'install' ? { skill: { type: 'string' } }
+    : command === 'still' ? { at: { type: 'string' }, out: { type: 'string' } }
     : command === 'render' ? { out: { type: 'string' }, preset: { type: 'string' } }
     : command === 'player' ? { out: { type: 'string' } }
     : command === 'pack' ? { out: { type: 'string' }, 'with-playbook': { type: 'boolean' }, rules: { type: 'boolean' }, lessons: { type: 'boolean' } }
@@ -272,7 +273,11 @@ async function run() {
       codex: process.env.CODEX_HOME || join(homedir(), '.codex') };
     if (!Object.hasOwn(homes, target)) throw new Error(usage);
     const skills = join(homes[target], 'skills');
-    const dest = join(skills, 'oms');
+    const name = values.skill ?? 'oms';
+    const source = existsSync(join(root, 'worker.ts'))
+      ? join(root, '../../skills') : join(root, 'dist/skills');
+    if (!/^oms(?:-[a-z0-9]+)*$/.test(name) || !existsSync(join(source, name, 'SKILL.md'))) throw new Error('Unknown OMS skill.');
+    const dest = join(skills, name);
     await mkdir(skills, { recursive: true });
     await mkdir(dest).catch(error => {
       if (error.code === 'EEXIST') throw new Error(`OMS is already installed in ${dest}. To install this version, move that folder aside and run this again.`);
@@ -280,7 +285,7 @@ async function run() {
     });
     try {
       // The skill folder is whole as it is: its film format and example film are in it, as `npx skills add` takes it.
-      await cp(join(root, 'skills/oms'), dest, { recursive: true });
+      await cp(join(source, name), dest, { recursive: true });
     } catch (error) {
       await rm(dest, { recursive: true, force: true });
       throw error;

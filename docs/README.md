@@ -11,6 +11,8 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 
 ## Technical
 
+- [Skills and distribution](tech/skill-distribution.md) · [Slash commands](tech/slash-skills.md) · [Install from GitHub](../skills/README.md)
+
 - [Architecture](tech/architecture.md) — the components, the film, the agent, and the order of work.
 
 - [The creator’s workflow](tech/creator-workflow.md) — examples, structure, references, recovery, assets and checks.

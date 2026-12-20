@@ -1,0 +1,18 @@
+{
+  "manifest": 0,
+  "kind": "skill",
+  "id": "video-recreate",
+  "version": "1.0.0",
+  "name": "Video Recreate",
+  "activation": "command",
+  "description": "Rebuild a reference as an editable film",
+  "nameZh": "视频复刻",
+  "descriptionZh": "用自己的素材重建可编辑视频",
+  "keywords": [
+    "复刻",
+    "重建",
+    "remake",
+    "replicate"
+  ],
+  "file": "SKILL.md"
+}

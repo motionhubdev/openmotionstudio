@@ -144,6 +144,23 @@ it('keeps a motion the Studio takes during the turn, and puts back what the agen
   expect(await readFile(join(project, 'motions', '@hub', 'kept', 'MOTION.md'), 'utf8')).toBe('as published');
 });
 
+it('scopes slash instructions to explicit turns on an existing coding thread', async () => {
+  mocks.turn = async () => {};
+  const window = { webContents: { send: vi.fn() }, isDestroyed: () => false, isFocused: () => true, isMinimized: () => false, isVisible: () => true, focus: vi.fn(), setTitle: vi.fn() };
+  const state = createWorkspace(window as never, vi.fn());
+  workspaces.push(state);
+  await state.open(projectAt(project));
+  const send = state.handlers.get(CHANNELS.sendMessage)!;
+  const input = () => JSON.stringify(mocks.sent.at(-1));
+  await send({} as never, '/video-breakdown', [], [], 1, [], 'video-breakdown');
+  expect(input()).toContain('Studio activates /video-breakdown');
+  expect(input()).toContain('Analyze only');
+  await send({} as never, 'Discuss /video-breakdown', [], [], 1);
+  expect(input()).not.toContain('Studio activates');
+  expect(JSON.stringify(await state.handlers.get(CHANNELS.conversation)!({} as never))).not.toContain('Analyze only');
+  await expect(send({} as never, 'Try this', [], [], 1, [], 'film')).rejects.toThrow('Unknown Studio command');
+});
+
 it('keeps a finished turn ok when History cannot record it, and says Undo is unavailable for it', async () => {
   const window = windowStub();
   const state = createWorkspace(window as never, vi.fn());

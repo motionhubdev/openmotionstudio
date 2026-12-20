@@ -139,13 +139,26 @@ function metaString(source: string, member: string): string {
   return new RegExp(`${member}:\\s*(['"\`])((?:(?!\\1).)*)\\1`).exec(meta)?.[2] ?? '';
 }
 
+export async function localTokens(folder: string): Promise<Record<string, unknown>> {
+  const json = await read(join(folder, 'tokens.json'));
+  if (json) return JSON.parse(json);
+  const { parseFrontMatter, expandTokens } = await import('@motionhub/cli');
+  try {
+    const short = parseFrontMatter(await read(join(folder, 'MOTION.md')))?.data.tokens;
+    return short ? expandTokens(short) : {};
+  } catch {
+    // A motion being drafted can still be inspected while its front matter is incomplete.
+    return {};
+  }
+}
+
 /** What a motion the project holds says and has: its MOTION.md, its colours and its components. */
 export async function motionDetail(dir: string, id: unknown): Promise<MotionDetail> {
   const motion = (await projectMotions(dir)).find((m) => m.id === id);
   if (!motion) throw new Error(`The project holds no motion ${String(id)}.`);
   const folder = join(dir, motion.path);
   const tokens =
-    (JSON.parse((await read(join(folder, 'tokens.json'))) || '{}') as { color?: Record<string, { $value?: { hex?: string } | string }> })
+    (await localTokens(folder) as { color?: Record<string, { $value?: { hex?: string } | string }> })
       .color ?? {};
   const colors = Object.entries(tokens).flatMap(([name, token]) => {
     const value = typeof token?.$value === 'string' ? token.$value : token?.$value?.hex;

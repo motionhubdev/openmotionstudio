@@ -73,6 +73,8 @@ import { studioScripts } from './film/preview';
 import ffmpegStatic from 'ffmpeg-static';
 import { filePeaks, soundPeaks } from './film/mix';
 import { voiceFilm } from './narration';
+import { officialSkills } from './skill-catalog';
+import { commandGuide, skillCommands } from './agent/commands';
 import { type CleanOptions, IMPORT_TYPES, discardTake, fillLines, readFill, lineTakes, measureRoom, readCleaning, recordFilmTake, recordTake, restoreCut, setCleaning, takeAudio, takeFile, transcribed, takeSeconds, useTake, voiceClips, voiceRecording } from './recording';
 import { type VoiceSetup, cloneId, cloneVoice, forgetClone, speak, voicesOf } from './voice';
 import { checkCloneInput, cloneHeld, importSample, readSamples, recordSample, removeSample, removeSamples, sampleAudio, sampleFile, sampleForClone } from './my-voice';
@@ -2823,7 +2825,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       agent.items = [...agent.items, { kind: 'user', text: text.trim(), at: Date.now(), marks: [], steered: true }];
       return true;
     });
-    handle(CHANNELS.sendMessage, async (_event, text: unknown, rawMarks: unknown, rawRefs: unknown, version: unknown, rawSkills: unknown) => {
+    handle(CHANNELS.officialSkills, (_event, refresh) => officialSkills().list(refresh === true));
+    handle(CHANNELS.changeOfficialSkill, (_event, id, digest) => officialSkills().change(id, digest));
+    handle(CHANNELS.skillCommands, () => skillCommands());
+    handle(CHANNELS.sendMessage, async (_event, text: unknown, rawMarks: unknown, rawRefs: unknown, version: unknown, rawSkills: unknown, skillId: unknown) => {
+      const guide = commandGuide(skillId);
       const state = requireOpen();
       const marks = readMarks(rawMarks);
       const refs = readReferences(rawRefs);
@@ -2946,6 +2952,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           }
           return result;
         };
+        if (guide) content.push({ type: 'text', text: guide });
         if (!provider) return await settle(await outsideTurn(state, agent, history, { content, said }, controller.signal));
         const messages = await conversation(state);
         const native = messages.length;

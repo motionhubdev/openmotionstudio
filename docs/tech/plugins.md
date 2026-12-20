@@ -45,7 +45,7 @@ plugins/
   sdk/plugin.ts                                  the manifest, a voice's calls, the bridge's messages, bytes as base64
   sdk/words.ts                                   what the voices share: word grouping, rounding, a provider's JSON answer
   voice/{azure,elevenlabs,minimax,openai}/       oms.json, index.ts
-  skill/film/                                    oms.json, SKILL.md: the agent's skill, read at start; blender/: its example
+  (generated) skill/<id>/                        oms.json, SKILL.md from root skills/
 apps/desktop/src/main/plugins/
   manifest.ts      reads and checks one oms.json, and a person's settings against it; pure
   registry.ts      the plugins run with, each a manifest and its files held in memory, as they were read and checked
@@ -288,19 +288,8 @@ own. A new protocol is a release of the Studio.
 
 ### Skill (slice 4, built)
 
-`skill/film/` holds `SKILL.md` (moved from `src/main/film/film.md` with its history) and
-`{ "kind": "skill", "id": "film", "file": "SKILL.md" }`. The registry reads a skill's text with its manifest, and
-refuses one whose file is missing, empty or outside its folder. A skill may carry a `note`, what it teaches, shown on
-Settings' Skills; it is read only with its Chinese in `translations.zh`. `filmSkill()` (`film/film.ts`) is `skill('film')`,
-given to the built-in agent, Claude Code and Codex as `FILM_SKILL` was. `oms`'s own skill (`apps/cli/skills/oms/`)
-stays where it is; its `film-format.md` is cut from `SKILL.md` when `oms` is packed, as it was from `film.md`.
-`skill/film/blender/` holds the Blender example (a scene script, a beat grid and a three.js layer): files of the
-plugin, never in the prompt, which the Studio tool `blender_example` copies into a project
-([Blender and live 3D](blender-and-live-3d.md), "Reusable agent workflow").
-A person's own skills are not plugins: they live in their library and act when the person names them
-([ADR 0065](../adr/0065-a-skill-is-used-only-when-the-person-names-it.md), [skills](skills.md)). Settings' Skills lists
-My skills, where the person makes, edits, installs (from what `npx skills add` is given, another agent's skills, a folder
-or a file) and uninstalls their own, then the film skill as built into the Studio and in use.
+The [root skills](skill-distribution.md) are compiled into the same checked plugin layout. Film reads its shared film-format.md and Studio adapter. The three command plugins combine a shared workflow with a Studio adapter. The public folders remain directly installable. The registry refuses missing, empty or escaping Markdown files.
+Film is always active. Other built-in skills use `activation: "command"` and a description, with optional nameZh, descriptionZh and keywords. The [slash picker](slash-skills.md) sends the selected id separately from message text.
 
 ### Agent (slice 5, built)
 
@@ -375,7 +364,7 @@ Blender, with its makers' usage records turned off).
 ## Installing and uninstalling (ADR 0029)
 
 The Studio's own plugins in `resources/plugins/` are its **catalogue**: what can be installed, inside the signed app.
-`plugins/catalogue.json`, copied there by the build, says which are **required** (the film skill) and which are
+`plugins/catalogue.json`, copied there by the build, says which are **required** (Film and the three command skills) and which are
 **optional**, offered but not installed by default (the Kimi Code, Antigravity CLI and Gemini CLI agents); the rest
 are what v0.1 had built in, and Claude Code and Codex. A plugin's **digest** is the SHA-256 over each of its files' path and SHA-256, in order of path (`digestOf`).
 
@@ -394,7 +383,7 @@ are what v0.1 had built in, and Claude Code and Codex. A plugin's **digest** is 
   agent and voice plugins not yet installed, each with Add; adding an agent opens its page. A plugin installed and not
   required is removed at the foot of its own page with **Remove from the Studio**, which says the program on the
   computer is not uninstalled; removing a voice the person set up asks first, then removes its settings and key with it
-  (`workspace.ts`). The skill plugins, given to every agent, are listed on Skills as built into the Studio and in use.
+  (`workspace.ts`). Skills lists Film as always active. The [official catalog](skill-distribution.md) manages optional downloads for slash commands.
   Model providers are not plugins (ADR 0031): the Add dialog offers the catalogue's service tiles beside the agents.
   An agent installed or removed changes Settings' coding agents and the agent menu at once.
   The IPC methods are `plugins()`, `installPlugin()` and `uninstallPlugin()`; the last two broadcast a settings

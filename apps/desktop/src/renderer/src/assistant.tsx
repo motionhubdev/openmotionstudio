@@ -29,6 +29,7 @@ import {
   type Reference,
   type ProviderView,
   type SentMark,
+  type SkillCommand,
   type UsageTotals,
   applyEvent,
   turnStart,
@@ -52,6 +53,7 @@ import {
   turnFacts,
   turnLine,
 } from './activity';
+import { commandDraft, matchCommands } from '../../shared/skill-commands';
 import { Brief } from './brief';
 import { Markdown } from './markdown';
 import { elementName, timecode } from './preview';
@@ -1023,12 +1025,12 @@ export function Assistant({
   title,
   folder,
 }: Props) {
-  const { t: tr, system } = usePreferences();
+  const { t: tr, chinese, system } = usePreferences();
   const [items, setItems] = useState<Row[]>([]);
   const current: AgentKind = agents?.current ?? 'built-in';
   const currentProtocol = agents?.harnesses.find((h) => h.kind === current)?.protocol;
   /** A message waiting for the turn to end; `steer` stopped the turn for it. */
-  const [queued, setQueued] = useState<{ text: string; steer: boolean } | null>(null);
+  const [queued, setQueued] = useState<{ text: string; steer: boolean; skill?: string } | null>(null);
   const [undoing, setUndoing] = useState(false);
   /** Whether the person asked to see the turns before the last few, by the button or by scrolling to the top. */
   const [showEarlier, setShowEarlier] = useState(false);
@@ -1070,6 +1072,15 @@ export function Assistant({
     window.studio.projectUsage().then(setUsage, (e) => setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }]));
   useEffect(() => void refreshUsage(), []);
   const [draft, setDraft] = useState(kept);
+  const [commands, setCommands] = useState<SkillCommand[]>([]);
+  const [taskSkill, setTaskSkill] = useState<string>();
+  useEffect(() => {
+    const read = () => window.studio.skillCommands().then(setCommands, (error) =>
+      setItems((rows) => [...rows, { kind: 'notice', text: reason(error), error: true }]));
+    void read();
+    return window.studio.onSettingsChanged(() => void read());
+  }, []);
+  const slash = commandDraft(draft, commands);
   useEffect(() => {
     onDraft(draft);
   }, [draft]);
@@ -1090,12 +1101,24 @@ export function Assistant({
   const matches = !mention
     ? []
     : mention.sign === '/'
-      ? chips.length >= 3 ? [] : matchPicks(skillPicks(library.skills ?? [], chips), mention.query)
+      ? [
+          ...(!slash.prefix ? matchCommands(commands, mention.query).map((c) => ({
+            group: 'Skills' as const, command: true, skill: c.id, label: '/' + c.id,
+            where: chinese ? c.nameZh + ' · 本次任务' : c.name + ' · This task',
+          })) : []),
+          ...(chips.length >= 3 ? [] : matchPicks(skillPicks(library.skills ?? [], chips), mention.query)),
+        ]
       : matchPicks(pickables(film, files.assets, files.motions, files.references), mention.query);
   /** Takes the @ or / and what follows it out of the draft, and adds the pick to the tray, or the skill to the chips. */
   function pick(chosen: Pickable) {
     if (!mention) return;
-    setDraft((current) => current.slice(0, mention.start) + current.slice(mention.start + 1 + mention.query.length));
+    if ('skill' in chosen && chosen.command) {
+      setDraft('/' + chosen.skill + ' ' + slash.body.slice(0, mention.start) + slash.body.slice(mention.start + 1 + mention.query.length));
+      setMention(null);
+      composer.current?.focus();
+      return;
+    }
+    setDraft((current) => current.slice(0, slash.prefix.length + mention.start) + current.slice(slash.prefix.length + mention.start + 1 + mention.query.length));
     setMention(null);
     if ('ref' in chosen) onReference(chosen.ref);
     else setChips((current) => (current.includes(chosen.skill) || current.length >= 3 ? current : [...current, chosen.skill]));
@@ -1109,10 +1132,11 @@ export function Assistant({
   /** Opens the picker from its button: an @ where the caret is, as if typed. */
   function startMention() {
     const field = composer.current;
+    const draft = slash.body;
     const at = field?.selectionStart ?? draft.length;
     const spaced = at > 0 && !/\s/.test(draft[at - 1]!) ? ' @' : '@';
     const next = draft.slice(0, at) + spaced + draft.slice(at);
-    setDraft(next);
+    setDraft(slash.prefix + next);
     setMention({ start: at + spaced.length - 1, query: '', sign: '@' });
     setPickAt(0);
     requestAnimationFrame(() => {
@@ -1251,7 +1275,7 @@ export function Assistant({
   useEffect(() => {
     if (!working && queued) {
       setQueued(null);
-      void sendText(queued.text, [], []);
+      void sendText(queued.text, [], [], queued.skill);
     }
   }, [working]);
 
@@ -1263,7 +1287,7 @@ export function Assistant({
       if (!text || marks.length || sending.length || queued) return;
       setDraft('');
       // An agent that takes words mid-turn has them at once; with one that does not, or a turn just ended, they wait.
-      if (!steer) {
+      if (!steer && !slash.id) {
         try {
           if (await window.studio.steerAgent(text)) {
             setItems((items) => [...items, { kind: 'user', text, at: Date.now(), marks: [], steered: true }]);
@@ -1275,19 +1299,20 @@ export function Assistant({
           return;
         }
       }
-      setQueued({ text, steer });
+      setQueued({ text, steer, skill: slash.id });
       if (steer) window.studio.stopAgent().catch((e) => setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }]));
       return;
     }
     if (!text && !marks.length && !sending.length) return;
-    await sendText(text, marks, sending);
+    await sendText(text, marks, sending, slash.id ?? continuing);
   }
 
-  async function sendText(text: string, sent: Mark[], refsSent: Reference[]) {
+  async function sendText(text: string, sent: Mark[], refsSent: Reference[], skill?: string) {
     if (working || !ready || disabled) return;
     // Whatever goes first, the brief has had its turn: it is in the composer for the person to send, or it is this.
     if (brief) onBriefTaken();
     const shown: SentMark[] = sent.map(({ t, end, note }) => ({ t, ...(end !== undefined ? { end } : {}), note }));
+    setTaskSkill(skill);
     filmAtSend.current = film;
     setFollowing(true);
     setWorking(true);
@@ -1301,9 +1326,12 @@ export function Assistant({
     setItems((current) => [...current, { kind: 'user', text, at: Date.now(), marks: shown, refs: refsSent, version, ...skillsSaid }]);
     // The composer is free for the next message while the turn runs; a message that fails comes back to it.
     setDraft((current) => (current.trim() === text ? '' : current));
-    const giveBack = () => setDraft((current) => current || text);
+    const giveBack = () => {
+      setTaskSkill(undefined);
+      setDraft((current) => current || text);
+    };
     try {
-      const outcome = await window.studio.sendMessage(text, sent, refsSent, version, sentChips);
+      const outcome = await window.studio.sendMessage(text, sent, refsSent, version, sentChips, skill);
       setHeldSkills(sentChips);
       setWorking(false);
       void refreshUsage();
@@ -1479,6 +1507,7 @@ export function Assistant({
   const unanswered = working ? undefined : openQuestion(items)?.id;
   const pendingAsk = (unanswered && drawn.find((block): block is Extract<typeof block, { kind: 'ask' }> => block.kind === 'ask' && block.tool.id === unanswered)) || null;
   /** Whether the person chose to write their own answer to it, which brings the composer back. */
+  const continuing = pendingAsk ? taskSkill : undefined;
   const ownAnswer = !!pendingAsk && answeringOwn === pendingAsk.tool.id;
   /** The question's options stand in the composer's place, the conversation dimmed behind them. */
   const asking = !!pendingAsk && pendingAsk.tool.ask.options.length > 0 && !ownAnswer;
@@ -2023,6 +2052,15 @@ export function Assistant({
           </button>
         </div>
       )}
+      {taskSkill && (working || pendingAsk) && (
+        <div className="command-status" role="status">
+          <span>/{taskSkill}</span>
+          {!working && <button type="button" onClick={() => {
+            setTaskSkill(undefined);
+            if (pendingAsk) setAnsweringOwn(pendingAsk.tool.id);
+          }}>{chinese ? '退出技能' : 'Exit skill'}</button>}
+        </div>
+      )}
       {liveQuestion && <InterviewCard key={liveQuestion.id} id={liveQuestion.id} questions={liveQuestion.interview!} />}
       {asking && pendingAsk && (
         <div className="question-sheet" role="group" aria-label={tr("The agent asks")}>
@@ -2030,7 +2068,7 @@ export function Assistant({
           <p>{pendingAsk.tool.ask.question}</p>
           <div className="question-options">
             {pendingAsk.tool.ask.options.map((option, n) => (
-              <button key={option} type="button" disabled={!ready || disabled} onClick={() => void sendText(option, [], [])}>
+              <button key={option} type="button" disabled={!ready || disabled} onClick={() => void sendText(option, [], [], continuing)}>
                 <span>{option}</span>
                 {n === 0 && <small>{tr("Recommended")}</small>}
               </button>
@@ -2070,6 +2108,10 @@ export function Assistant({
           onDropAsset(assetReference(asset));
         }}
       >
+        {slash.prefix && <button type="button" className="command-chip" onClick={() => {
+          setDraft(slash.body);
+          composer.current?.focus();
+        }} aria-label={(chinese ? '移除命令 ' : 'Remove command ') + slash.id}>/{slash.id} <X size={12} /></button>}
         {mention && (
           <ReferencePicker
             matches={matches}
@@ -2088,7 +2130,7 @@ export function Assistant({
         )}
         <textarea
           ref={composer}
-          value={draft}
+          value={slash.body}
           rows={1}
           className={offered ? 'suggesting' : undefined}
           placeholder={
@@ -2103,11 +2145,11 @@ export function Assistant({
           }
           aria-label={tr("Message")}
           onChange={(e) => {
-            setDraft(e.target.value);
+            setDraft(slash.prefix + e.target.value);
             setMention(mentionAt(e.target.value, e.target.selectionStart));
             setPickAt(0);
           }}
-          onBlur={() => setMention(null)}
+          onBlur={() => { setMention(null); }}
           onKeyDown={onKey}
           onPaste={(event) => {
             // Words paste as words; files alone (copied from the computer, or a screenshot) go to the next message.
@@ -2124,6 +2166,9 @@ export function Assistant({
         )}
         <div className="composer-actions">
           {/* What can go with a message: a file from the computer, one of the project's, or a look from the library. */}
+          <button type="button" className="icon-button mono" disabled={!!slash.prefix || !!draft || disabled}
+            aria-label={chinese ? '技能命令' : 'Skill commands'} data-tip={chinese ? '技能命令 (/)' : 'Skill commands (/)'}
+            onClick={() => { setDraft('/'); setPickAt(0); setMention({ start: 0, query: '', sign: '/' }); composer.current?.focus(); }}>/</button>
           <span className="add-picker">
             <button
               type="button"

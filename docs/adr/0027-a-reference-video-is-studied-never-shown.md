@@ -1,5 +1,7 @@
 # 27. A reference video is studied, never shown
 
+> Update: [Slash skills](../tech/slash-skills.md) now separate study, extraction and explicit recreation. The isolation decision still applies.
+
 > **Status:** Accepted · **Date:** 2026-11-30
 
 How a person remakes a video they admire: the Studio keeps the reference beside the project as something the agent

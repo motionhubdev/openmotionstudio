@@ -180,6 +180,14 @@ export function summary(name: string, input: unknown): string {
       return 'Verifying the film';
     case 'still':
       return typeof i.time === 'number' ? `Looking at ${i.time.toFixed(1)} s` : 'Looking at a still';
+    case 'study_reference':
+      return 'Studying reference frames';
+    case 'compare_reference':
+      return 'Comparing reference and film';
+    case 'reference_notes':
+      return i.observations === undefined ? 'Reading reference notes' : 'Saving reference notes';
+    case 'check_motion':
+      return 'Checking the project motion';
     case 'search_motions':
       return `Searching motionhub for "${typeof i.words === 'string' ? i.words : ''}"`;
     case 'use_motion':

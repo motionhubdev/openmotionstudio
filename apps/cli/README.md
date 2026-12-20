@@ -13,6 +13,8 @@ keeps the two the same version.
     npx skills add motionhubdev/openmotionstudio --skill oms -g
     npm install -g @motionhub/oms
 
+The [root skills directory](https://github.com/motionhubdev/openmotionstudio/tree/main/skills) also offers video breakdown, reference recreation and motion extraction. The default install remains `oms`. Install one more with `oms install codex --skill oms-video-recreate` or `oms install claude --skill oms-motion-extract`. For recreation, keep the base skill installed too.
+
 To try this repository's own version, pack it instead: `pnpm install`, then `cd apps/cli && npm pack`, and install
 the `motionhub-oms-<version>.tgz` it writes.
 

@@ -197,6 +197,8 @@ export interface AgentSkill {
 export interface PluginListing {
   kind: 'voice' | 'skill' | 'agent' | 'mcp';
   id: string;
+  /** Present on slash commands only. */
+  command?: string;
   /** A product name, never translated. */
   name: string;
   /** What it is for, in English; the manifest's Chinese is the renderer's to show (pluginText). */
@@ -749,6 +751,23 @@ export interface Notice {
   text: string;
   error: boolean;
   need?: NoticeNeed;
+}
+
+export interface OfficialSkill extends SkillCommand {
+  current?: string;
+  installed?: string;
+  latest?: string;
+  digest?: string;
+  bundled: boolean;
+}
+
+export interface SkillCommand {
+  id: string;
+  name: string;
+  nameZh: string;
+  description: string;
+  descriptionZh: string;
+  keywords: string[];
 }
 
 /** One entry of the conversation, as the assistant panel shows it. */
@@ -1346,6 +1365,8 @@ export interface ReferenceVideo {
   height: number;
   fps: number;
   audio: boolean;
+  /** Bounded text observations, discarded with this reference. Never interpreted as project code. */
+  notes?: { revision: number; observations: string };
   /** Where one shot cuts to the next, in seconds, found once when it was added. */
   cuts: number[];
   /** The reference's time at the film's start, for comparing them. */
@@ -1695,6 +1716,9 @@ export interface StudioApi {
   /** The models a service lists itself (`/models`), for one added by its address or on this machine; empty when it lists none. */
   serviceModels(input: ProviderInput): Promise<string[]>;
 
+  officialSkills(refresh?: boolean): Promise<{ items: OfficialSkill[]; offline: boolean }>;
+  changeOfficialSkill(id: string, digest: string | null): Promise<void>;
+  skillCommands(): Promise<SkillCommand[]>;
   /**
    * The open project's conversation with the agent, and whether a turn of it runs now: a panel drawn again while one
    * runs (a reload) takes it up there, its open cards still to answer, until the turn's end event.
@@ -1702,7 +1726,7 @@ export interface StudioApi {
   conversation(): Promise<{ items: ChatItem[]; running: boolean; /** The skills the conversation names, in order (ADR 0065). */ skills: string[] }>;
   /** Sends a message, with the places marked on the picture, to the agent; resolves when its turn ends. */
   /** Sends the person's message with the skills its chips name (ADR 0065). */
-  sendMessage(text: string, marks: Mark[], refs: Reference[], version: number, skills: string[]): Promise<{ ok: boolean }>;
+  sendMessage(text: string, marks: Mark[], refs: Reference[], version: number, skills: string[], skillId?: string): Promise<{ ok: boolean }>;
   /** Stops the agent's turn. */
   stopAgent(): Promise<void>;
   /**
@@ -2025,6 +2049,9 @@ export const CHANNELS = {
   testProvider: 'providers:test',
   serviceModels: 'providers:models',
   conversation: 'agent:conversation',
+  officialSkills: 'skills:official',
+  changeOfficialSkill: 'skills:change-official',
+  skillCommands: 'agent:skills',
   sendMessage: 'agent:send',
   stopAgent: 'agent:stop',
   steerAgent: 'agent:steer',

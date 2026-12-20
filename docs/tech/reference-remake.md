@@ -23,10 +23,10 @@ reference: its build refuses the Studio's folder and any copy of a reference, th
    video is a reference; other dropped files still import as assets). Each one taken, new or already held, joins the
    next message as a reference chip and is @-able under **References**. A file is refused with why: longer than 10
    minutes, larger than 2 GB, not a video ffmpeg can read, or an eleventh reference.
-2. **Ask.** "Make a 15-second launch film for my product in the rhythm of this, from 0:12 to 0:27." The reference
+2. **Ask.** "/video-recreate Make a 15-second launch film for my product in the rhythm of this, from 0:12 to 0:27." The reference
    rides with the message as `kind: 'reference'`, by its id.
 3. **The agent studies, then proposes.** Its turn shows each `study_reference` call with its contact sheet, as a still
-   is shown. The first time a reference is given it writes `motions/<name>/MOTION.md` and `shots.md`, lists the shots
+   is shown. When /video-recreate starts it proposes `motions/<name>/MOTION.md` and `shots.md`, lists the shots
    and asks the person (`ask_person`) to confirm them before it touches `film.tsx`; later messages with the reference
    study the moment asked and change the film directly.
 4. **Compare.** The stage foot's **Reference** (key `R`), beside Pick, Region and Guides, appears once the project has
@@ -138,18 +138,18 @@ the build rather than letting a copy through.
 
 ## The agent
 
-- **`study_reference(name?, from?, to?, frames?)`**, built in and in `STUDIO_TOOLS` for Claude Code and Codex. No name
+- **`study_reference(name?, from?, to?, frames?, times?)`**, built in and in `STUDIO_TOOLS` for Claude Code and Codex. No name
   lists the references; a name (or id), a range inside the file and 1 to 12 frames (8 by default) answer **one JPEG**
   tiled at most 1280 wide and sent at most 1024 (ADR 0066): frames just after each cut in the range first, then each the time farthest from those chosen,
   tiled left to right and top to bottom (`tile`, no `drawtext`, so no face ships for it); with text giving each
   frame's time and the cuts.
 - **References in a message**: `readReferences` takes `kind: 'reference'` only with a 16-hex id.
-- **The skill** (the film skill, `plugins/skill/film/SKILL.md`, every agent's): *How you work* sends a first message with a reference to "Remaking a
-  reference video": study cut by cut, write the motion and `shots.md`, ask before `film.tsx`, keep timing, moves and
-  the look and replace every picture, word, mark, person and piece of music, compare each shot's still with the middle
-  of its reference span. Driven on Claude Code: with the section placed only after the steps, the agent skipped it;
-  pointed to first, it studied, wrote both files, left `film.tsx` alone and asked. `craft.md` says a remake shows the
-  person's own product. `oms`'s `film-format.md` is unchanged: `study_reference` is the Studio's alone.
+- **The workflow** starts with an explicit [slash command](slash-skills.md). Film remains active. Only
+  `/video-recreate` calls for a target shot plan and confirmation before editing the film. Use a project motion
+  when the person wants the reference look. The other commands stop at an analysis or a reusable local motion.
+- **Evidence** can be revisited by requesting specific seek times instead of a frame count. `reference_notes`
+  shares revisioned observations in the reference list. `compare_reference` compares two spans at their first,
+  middle and last target frames, using the source times at those fractions. Seek times are approximate.
 - **Dev control**: `reference --project --file` adds one; `say --reference <name>` sends it with a message.
 
 ## The renderer

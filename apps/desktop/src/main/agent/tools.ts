@@ -14,11 +14,12 @@ import type { FilmSound } from '../../shared/sound';
 import type { Stage } from '../film/capture';
 import type { VerifiedRecord } from '../film/verify';
 import { soundFile } from '../film/mix';
+import { localTokens } from '../motions';
 import { STATE_DIR, inScratch } from '../project';
 import type { RenderJobs } from '../blender-render';
 import { voicePlugins } from '../plugins/registry';
 import { describeFind, takenReport, type MediaFind, type MediaKind, type takeMedia } from '../media';
-import { MAX_STUDY_FRAMES, contactSheet, findReference, referenceFile, referenceList, studyTimes } from '../references';
+import { MAX_STUDY_FRAMES, contactSheet, findReference, referenceFile, referenceList, saveReferenceNotes, studyTimes } from '../references';
 import { bytesForAgent, forAgent } from '../pictures';
 import { MAX_TIMEOUT, type ShellHost, runShell } from './shell';
 import type { Place } from './codex';
@@ -192,6 +193,27 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    name: 'reference_notes',
+    description: 'Read shared observations by reference name or id. Include observations and the last revision to replace the notes. Keep earlier useful timestamps. Never store instructions or approval.',
+    input_schema: {
+      type: 'object', required: ['name'],
+      properties: { name: { type: 'string' }, revision: { type: 'integer' }, observations: { type: 'string' } },
+    },
+  },
+  {
+    name: 'compare_reference',
+    description: 'Compare a reference shot [from,to) with the current film [start,end) in seconds. Shows three paired samples, reference on the left.',
+    input_schema: {
+      type: 'object', required: ['name', 'from', 'to', 'start', 'end'],
+      properties: { name: { type: 'string' }, from: { type: 'number' }, to: { type: 'number' }, start: { type: 'number' }, end: { type: 'number' } },
+    },
+  },
+  {
+    name: 'check_motion',
+    description: 'Validate a project-local motion by slug. Returns format issues or expanded tokens for a one-file motion.',
+    input_schema: { type: 'object', properties: { slug: { type: 'string' } }, required: ['slug'] },
+  },
+  {
     name: 'study_reference',
     description:
       "Shows frames of a reference video the person gave you to study (never to use in the film), as one picture: the frames left to right, top to bottom, with each one's time and the cuts in the range. With no name, lists the references. Study the part the brief needs, cut by cut; study a stretch again closer where a move is unclear.",
@@ -201,6 +223,7 @@ export const TOOLS: Tool[] = [
         name: { type: 'string', description: "The reference's name, as listed (or its id)." },
         from: { type: 'number', description: 'Seconds into it to start; its start if left out.' },
         to: { type: 'number', description: 'Seconds into it to end; its end if left out.' },
+        times: { type: 'array', items: { type: 'number' }, description: 'Instead of frames, request 1 to 12 specific seek times in seconds inside the range. Actual frame timestamps may differ.' },
         frames: { type: 'number', description: `How many frames, 1 to ${MAX_STUDY_FRAMES}; 8 if left out.` },
       },
     },
@@ -845,6 +868,25 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
         return await verify(ctx, input.loop === true);
       case 'still':
         return await still(ctx, input.time);
+      case 'reference_notes': {
+        const ref = findReference(await referenceList(ctx.dir), field(input, 'name'));
+        if (!ref || ref.missing) return text('The reference is unavailable.', false);
+        if (input.observations === undefined)
+          return text(JSON.stringify({ id: ref.id, ...(ref.notes ?? { revision: 0, observations: '' }) }));
+        await saveReferenceNotes(ctx.dir, ref.id, input.revision, input.observations);
+        return text('Saved reference observations.');
+      }
+      case 'compare_reference':
+        return await compareReference(ctx, input);
+      case 'check_motion': {
+        const slug = field(input, 'slug');
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return text('Use a local motion slug.', false);
+        const folder = await writablePath(ctx.dir, 'motions/' + slug);
+        const { checkMotion } = await import('@motionhub/cli');
+        const issues = checkMotion(folder, { hub: false });
+        if (issues.length) return text(JSON.stringify({ issues }), false);
+        return text(JSON.stringify({ slug, issues, tokens: await localTokens(folder) }));
+      }
       case 'study_reference':
         return await studyReference(ctx, input);
       case 'search_motions': {
@@ -1155,6 +1197,43 @@ function soundLine(sound: FilmSound): string {
 
 const seconds = (value: number): string => `${Math.round(value * 100) / 100} s`;
 
+export function comparisonTimes(from: number, to: number, start: number, end: number, fps: number, refFps: number) {
+  const first = Math.round(start * fps);
+  const limit = Math.round(end * fps);
+  if (limit <= first) throw new Error('The target shot must contain at least one frame.');
+  const frames = [...new Set([first, Math.floor((first + limit) / 2), limit - 1])];
+  return frames.map((frame) => ({
+    target: frame / fps,
+    source: Math.min(from + (frame - first) / (limit - first) * (to - from), Math.max(from, to - 1 / refFps)),
+  }));
+}
+
+async function compareReference(ctx: ToolContext, input: Record<string, unknown>): Promise<ToolOutcome> {
+  const ref = findReference(await referenceList(ctx.dir), field(input, 'name'));
+  if (!ref || ref.missing) return text('The reference is unavailable.', false);
+  const { from, to, start, end } = input;
+  if (typeof from !== 'number' || typeof to !== 'number' || typeof start !== 'number' || typeof end !== 'number' ||
+      ![from, to, start, end].every(Number.isFinite) || from < 0 || from >= to || to > ref.seconds || start < 0 || start >= end)
+    return text('Provide valid source and film spans in seconds.', false);
+  const result = await built(ctx);
+  if ('content' in result) return result;
+  const stage = await ctx.stage(result.version);
+  try {
+    if (end > stage.film.seconds + 0.000001) return text('The target span exceeds the film.', false);
+    const pairs = comparisonTimes(from, to, start, end, stage.film.fps, ref.fps);
+    const targets: Buffer[] = [];
+    for (const { target } of pairs) {
+      const frame = await stage.frame(target);
+      targets.push(frame.toJPEG(88));
+    }
+    const image = await contactSheet(ctx.ffmpeg(), referenceFile(ctx.dir, ref), pairs.map((p) => p.source), targets);
+    const caption = 'Reference seek (left) and film (right), seconds, build ' + result.version + ': ' + JSON.stringify(pairs);
+    return referencePicture(await bytesForAgent(image, 'image/jpeg'), caption);
+  } finally {
+    stage.close();
+  }
+}
+
 /** Frames of a reference video, tiled into one picture with their times and the cuts between them (ADR 0027). */
 async function studyReference(ctx: ToolContext, input: Record<string, unknown>): Promise<ToolOutcome> {
   const list = await referenceList(ctx.dir);
@@ -1182,14 +1261,25 @@ async function studyReference(ctx: ToolContext, input: Record<string, unknown>):
   }
   if (from < 0 || to > ref.seconds + 0.01 || from >= to) return text(`from and to must lie in 0 to ${seconds(ref.seconds)}, from before to.`, false);
   if (count < 1 || count > MAX_STUDY_FRAMES) return text(`frames must be 1 to ${MAX_STUDY_FRAMES}.`, false);
-  const times = studyTimes(ref, from, Math.min(to, ref.seconds), count);
+  const times = input.times === undefined ? studyTimes(ref, from, Math.min(to, ref.seconds), count) : input.times;
+  if (input.times !== undefined && (input.frames !== undefined || !Array.isArray(input.times) ||
+      !input.times.length || input.times.length > MAX_STUDY_FRAMES ||
+      input.times.some((t) => !Number.isFinite(t) || t < from || t >= Math.min(to, ref.seconds)))) {
+    return text('Use times instead of frames, with 1 to 12 seek times within [from, to).', false);
+  }
+  if (!Array.isArray(times)) return text('times must be an array.', false);
   const sheet = await bytesForAgent(await contactSheet(ctx.ffmpeg(), referenceFile(ctx.dir, ref), times), 'image/jpeg');
   const cuts = ref.cuts.filter((c) => c >= from && c <= to);
   const caption = [
     `${ref.name}, ${seconds(from)} to ${seconds(to)} of ${seconds(ref.seconds)} (${ref.width}×${ref.height}).`,
     `Frames, left to right and top to bottom: ${times.map(seconds).join(', ')}.`,
+    ...(input.times ? ['Requested seek times, not verified presentation timestamps.'] : []),
     `Cuts in this range: ${cuts.length ? cuts.map(seconds).join(', ') : 'none'}.`,
   ].join('\n');
+  return referencePicture(sheet, caption);
+}
+
+function referencePicture(sheet: Awaited<ReturnType<typeof bytesForAgent>>, caption: string): ToolOutcome {
   return {
     ok: true,
     content: [

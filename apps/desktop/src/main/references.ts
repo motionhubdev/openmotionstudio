@@ -209,6 +209,18 @@ const changeReference = (dir: string, id: unknown, change: (list: ReferenceList,
   return referenceList(dir);
   });
 
+/** Recheck the revision inside the serialized list edit, including for two concurrent tool calls. */
+export async function saveReferenceNotes(dir: string, id: string, revision: unknown, observations: unknown) {
+  if (typeof observations !== 'string' || !observations.trim() || observations.length > 16000)
+    throw new Error('Use 1 to 16000 characters of reference observations.');
+  await changeReference(dir, id, (_, ref) => {
+    if (ref.missing) throw new Error('The reference is missing.');
+    if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || (ref.notes?.revision ?? 0) !== revision)
+      throw new Error('Read reference_notes again and merge with the current revision.');
+    ref.notes = { revision: revision + 1, observations };
+  });
+}
+
 /** Sets which reference the Reference view shows. */
 export const showReference = (dir: string, id: unknown): Promise<ReferenceList> =>
   changeReference(dir, id, (list, ref) => {
@@ -300,7 +312,8 @@ export function studyTimes(ref: Pick<ReferenceVideo, 'seconds' | 'cuts'>, from: 
 }
 
 /** One picture of the frames at `times`, tiled left to right and top to bottom, at most SHEET_WIDTH wide, as JPEG. */
-export async function contactSheet(ffmpeg: string, file: string, times: number[]): Promise<Buffer> {
+export async function contactSheet(ffmpeg: string, file: string, times: number[], paired?: Buffer[]): Promise<Buffer> {
+  if (paired && paired.length !== times.length) throw new Error('Each reference frame needs one film frame.');
   const columns = Math.min(4, times.length);
   const rows = Math.ceil(times.length / columns);
   const width = Math.min(480, Math.floor(SHEET_WIDTH / columns / 2) * 2);
@@ -310,6 +323,23 @@ export async function contactSheet(ffmpeg: string, file: string, times: number[]
       const out = join(scratch, `f${String(i).padStart(2, '0')}.jpg`);
       await run(ffmpeg, ['-loglevel', 'error', '-ss', String(time), '-i', file, '-frames:v', '1', '-vf', `scale=${width}:-2`, '-q:v', '3', '-y', out], 60_000);
       if (!(await stat(out).then(() => true, () => false))) throw new Error(`No frame could be read at ${time} s.`);
+    }
+    if (paired) {
+      // Normalize each side before stacking so a changed aspect ratio never distorts the comparison.
+      const args: string[] = [];
+      for (const [i, bytes] of paired.entries()) {
+        const target = join(scratch, 'target' + i + '.jpg');
+        await writeFile(target, bytes);
+        args.push('-i', join(scratch, 'f' + String(i).padStart(2, '0') + '.jpg'), '-i', target);
+      }
+      const cells = paired.length * 2;
+      const fit = Array.from({ length: cells }, (_, i) =>
+        `[${i}:v]scale=512:384:force_original_aspect_ratio=decrease,pad=512:384:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuvj420p[v${i}]`);
+      const inputs = fit.map((_, i) => `[v${i}]`).join('');
+      const out = join(scratch, 'pairs.jpg');
+      const filter = [...fit, inputs + `xstack=inputs=${cells}:grid=2x${paired.length}`].join(';');
+      await run(ffmpeg, ['-loglevel', 'error', ...args, '-filter_complex', filter, '-frames:v', '1', '-y', out], 60000);
+      return await readFile(out);
     }
     // A short last row is filled by repeating nothing: the tile is exactly as large as the frames it holds.
     const sheet = join(scratch, 'sheet.jpg');
