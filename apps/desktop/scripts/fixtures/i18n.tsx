@@ -211,6 +211,13 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   const skillTab = (i: number) => action(() => tabs[i]!.click());
   assert(document.querySelector('.skill-grid [data-skill="brand-intro"] .skill-open'), 'Missing personal card');
   assert(document.querySelector('.page-search + [data-action="install-skill"] + [data-action="create-skill"]'), 'Skill toolbar order');
+  const film = document.querySelector<HTMLElement>('[data-skill-id="film"]')!;
+  assert(!film.querySelector('.skill-card-actions .quiet'), 'Open details from the card, not a Preview button');
+  const opener = film.querySelector<HTMLButtonElement>('.skill-open')!;
+  film.scrollIntoView({ block: 'center' });
+  const bounds = film.getBoundingClientRect();
+  assert(document.elementFromPoint(bounds.right - 6, bounds.bottom - 6) === opener,
+    'Keep the card padding clickable without a Preview button');
   await skillTab(1);
   assert(!document.querySelector('.skill-grid [data-skill]'), 'Personal cards belong in My skills');
   assert(!document.querySelector('[data-skill-id="cut-list"]'), 'Remote command should be unavailable offline');

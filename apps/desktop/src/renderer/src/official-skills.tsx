@@ -214,7 +214,7 @@ export function OfficialSkills({ film }: { film?: PluginListing }) {
             {s.id === 'film' ? t('Always active') : s.installed && s.installed === s.current ? t('Installed') : s.bundled ? t('Built in') : 'openmotion.studio'}
             {s.current && ' · v' + s.current}
           </small>
-          {action(s) || <button className="quiet" onClick={() => { clear(); setSelected(s.id); }}>{t('Preview')}</button>}
+          {action(s)}
         </div>
       </article>)}
       {tab === 'mine' && <MySkills skills={personal} error={library.error} />}

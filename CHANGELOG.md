@@ -5,7 +5,7 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 
 ## 2026-12-20 — Open skill details from the whole card
 
-- **What:** Click anywhere on a skill card to open its details. Action buttons still work independently.
+- **What:** Click anywhere on a skill card to open its details. The card replaces the Preview button and shows keyboard focus around the whole card instead of the title. Other actions still work independently.
 - **Why:** Clicking the status or empty space used to do nothing.
 - **Breaking:** None
 - **Upgrade:** Nothing

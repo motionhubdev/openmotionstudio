@@ -11162,7 +11162,11 @@ label[data-invalid]::after {
   cursor: pointer;
 }
 .skill-card-actions button { position: relative; }
-.skill-open:focus-visible { outline-offset: -3px; }
+.skill-open:focus-visible { outline: none; }
+.skill-grid .home-playbook:has(> .skill-open:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
 .skill-open .playbook-art {
   position: absolute;
   inset: 0 auto 0 0;
