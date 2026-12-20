@@ -296,10 +296,9 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await click(home,'[data-action="add-voice"]');
   await until(()=>has(home,'.add-plugins [data-plugin="voice/azure"] [data-action="add"]'),'a removed voice offered again');
   await click(home,'dialog:modal [data-action="close-dialog"]');
-  // Skills lists the Studio's own, which is part of it and offers nothing to do.
   await button(home,'Skill 技能','.home-nav ');
-  await until(()=>has(home,'[data-plugin="skill/film"]'),'the built-in skill');
-  assert(!(await has(home,'[data-plugin="skill/film"] button')),'the required skill offers an action');
+  await until(()=>has(home,'[data-skill-id="video-breakdown"]'),'the built-in commands');
+  assert(!(await has(home,'[data-skill-id="film"]')),'Film belongs in project context, not Skills');
   await fs.access(path.join(temp,'user-data','plugins','agent','kimi','oms.json'));
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(temp,'user-data','plugins','removed.json'),'utf8')),['voice/azure']);
   pass('Settings adds an agent and removes a voice into userData');

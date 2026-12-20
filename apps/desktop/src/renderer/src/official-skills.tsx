@@ -1,21 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpCircle, Check, Copy, Download, Loader, Search, Sparkles, X } from 'lucide-react';
 import type { OfficialSkill, SkillExample } from '../../shared/api';
-import film from '../../../resources/plugins/skill/film/oms.json';
 import { Dialog } from './dialog';
 import { usePreferences } from './preferences';
 import { reason } from './reason';
 import { MySkills, SkillActions, useSkillLibrary } from './skill-panel';
 import samples from '../../../../../scripts/skill-site/catalogue.json';
-import filmArt from './skill-art/oms.svg';
 import breakdownArt from './skill-art/video-breakdown.svg';
 import recreateArt from './skill-art/video-recreate.svg';
 import motionArt from './skill-art/motion-extract.svg';
 
-const covers = new Map([['film', filmArt], ['video-breakdown', breakdownArt], ['video-recreate', recreateArt], ['motion-extract', motionArt]]);
+const covers = new Map([['video-breakdown', breakdownArt], ['video-recreate', recreateArt], ['motion-extract', motionArt]]);
 const examples = new Map<string, SkillExample>(Object.entries(samples));
 const update = (s: OfficialSkill) => !!s.current && !!s.latest && s.latest !== s.current;
-const shortcut = (s: OfficialSkill) => s.id === 'film' ? 'Film' : '/' + s.id;
+const shortcut = (s: OfficialSkill) => '/' + s.id;
 type Catalog = { items: OfficialSkill[]; offline: boolean };
 type Tab = 'discover' | 'mine';
 
@@ -50,9 +48,9 @@ function Preview({ item, action, busy, close, remove, message }: {
   const [confirm, setConfirm] = useState(false);
   const [copied, setCopied] = useState('');
   const name = chinese ? item.nameZh : item.name;
-  const sample = item.sample ?? examples.get(item.id === 'film' ? 'oms' : 'oms-' + item.id);
+  const sample = item.sample ?? examples.get('oms-' + item.id);
   const prompt = sample && (chinese ? sample.example : sample.exampleEn);
-  const use = (item.id === 'film' ? '' : '/' + item.id + ' ') + (prompt ?? '');
+  const use = shortcut(item) + ' ' + (prompt ?? '');
   const undo = item.bundled ? t('Restore built-in') : t('Uninstall');
   return <Dialog label={name} onClose={close} dismissible={!busy}>
     <div className="skill-preview">
@@ -67,8 +65,7 @@ function Preview({ item, action, busy, close, remove, message }: {
           {item.latest && <span>{t('On openmotion.studio')} · {'v' + item.latest}</span>}
         </div>
         <h3>{t('How to use')}</h3>
-        <p>{item.id === 'film' ? t('Film is active in every project. Describe the film you want in the chat.') :
-          t('Type / in a project chat and select this command for one task.')}</p>
+        <p>{t('Type / in a project chat and select this command for one task.')}</p>
         <div className="skill-example"><span>{use}</span>
           <button className="button" disabled={!item.current} onClick={() => void navigator.clipboard.writeText(use.trim()).then(
             () => setCopied(t('Copied')), () => setCopied(t('Copy failed. Select the example and copy it manually.')))}>
@@ -145,10 +142,7 @@ export function OfficialSkills() {
     return () => window.removeEventListener('online', online);
   }, [catalog?.offline, checking, pending]);
 
-  const items: OfficialSkill[] = [{
-    id: film.id, name: film.name, nameZh: '制作影片', keywords: ['oms'], bundled: true, current: film.version,
-    description: 'Create an editable film from a brief and assets, check the frames and export an MP4.', descriptionZh: samples.oms.summary,
-  }, ...(catalog?.items ?? [])];
+  const items = catalog?.items ?? [];
   const mine = items.filter(s => s.current);
   const tabs = [['mine', 'My skills', mine.length + (library.skills?.length ?? 0)], ['discover', 'Discover', items.length]] as const;
   const needle = query.trim().toLowerCase();
@@ -210,8 +204,8 @@ export function OfficialSkills() {
           <span>{chinese ? s.descriptionZh : s.description}</span>
         </button>
         <div className="skill-card-actions">
-          <small data-plugin={s.id === 'film' ? 'skill/film' : undefined}>
-            {s.id === 'film' ? t('Always active') : s.installed && s.installed === s.current ? t('Installed') : s.bundled ? t('Built in') : 'openmotion.studio'}
+          <small>
+            {s.installed && s.installed === s.current ? t('Installed') : s.bundled ? t('Built in') : 'openmotion.studio'}
             {s.current && ' · v' + s.current}
           </small>
           {action(s)}

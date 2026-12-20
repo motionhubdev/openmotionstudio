@@ -203,30 +203,30 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   offline = true;
   showExtra = true;
   await nav('Skill 技能');
-  assert(text().includes('我的技能') && text().includes('默认启用') && text().includes('/video-breakdown'), 'Skills page not localized');
+  assert(text().includes('我的技能') && text().includes('/video-breakdown'), 'Skills page not localized');
   const tabs = document.querySelectorAll<HTMLButtonElement>('.skill-browser [role=tab]');
   assert(tabs.length === 2 && tabs[0]!.textContent?.startsWith('我的技能') && tabs[0]!.ariaSelected === 'true' &&
     tabs[1]!.textContent?.startsWith('发现'), 'Expected My skills before Discover');
   const skillTab = (i: number) => action(() => tabs[i]!.click());
   assert(document.querySelector('.skill-grid [data-skill="brand-intro"] .skill-open'), 'Missing personal card');
   assert(document.querySelector('.page-search + [data-action="install-skill"] + [data-action="create-skill"]'), 'Skill toolbar order');
-  const film = document.querySelector<HTMLElement>('[data-skill-id="film"]')!;
-  assert(!film.querySelector('.skill-card-actions .quiet'), 'Open details from the card, not a Preview button');
-  const opener = film.querySelector<HTMLButtonElement>('.skill-open')!;
-  for (const card of [film, document.querySelector<HTMLElement>('[data-skill="brand-intro"]')!]) {
+  const command = document.querySelector<HTMLElement>('[data-skill-id="video-breakdown"]')!;
+  assert(!command.querySelector('.skill-card-actions .quiet'), 'Open details from the card, not a Preview button');
+  const opener = command.querySelector<HTMLButtonElement>('.skill-open')!;
+  for (const card of [command, document.querySelector<HTMLElement>('[data-skill="brand-intro"]')!]) {
     const trigger = card.querySelector<HTMLButtonElement>('.skill-open')!;
     trigger.focus();
     assert(document.activeElement === trigger && getComputedStyle(trigger).outlineStyle === 'none' &&
       getComputedStyle(card).outlineStyle === 'solid', 'Focus must outline the entire skill card, not its title');
   }
-  film.scrollIntoView({ block: 'center' });
-  const bounds = film.getBoundingClientRect();
+  command.scrollIntoView({ block: 'center' });
+  const bounds = command.getBoundingClientRect();
   assert(document.elementFromPoint(bounds.right - 6, bounds.bottom - 6) === opener,
     'Keep the card padding clickable without a Preview button');
-  const filmFirst = () => document.querySelector('.skill-grid > :first-child strong')?.textContent === '制作影片';
-  assert(filmFirst(), 'Film should lead My skills without a plugin listing');
+  const hasFilm = () => document.querySelector('[data-skill-id="film"]');
+  assert(!hasFilm(), 'Always-on context must not appear in My skills');
   await skillTab(1);
-  assert(filmFirst(), 'Film should lead Discover offline');
+  assert(!hasFilm(), 'Always-on context must not appear in Discover');
   assert(!document.querySelector('.skill-grid [data-skill]'), 'Personal cards belong in My skills');
   assert(!document.querySelector('[data-skill-id="cut-list"]'), 'Remote command should be unavailable offline');
   await action(() => window.dispatchEvent(new Event('online')));

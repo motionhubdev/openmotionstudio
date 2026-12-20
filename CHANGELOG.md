@@ -3,10 +3,10 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
-## 2026-12-20 — Show Film as soon as Skills opens
+## 2026-12-20 — Keep Film out of the Skills list
 
-- **What:** Film appears first in My skills and Discover, even before the plugin list loads.
-- **Why:** This always-active skill should be visible immediately.
+- **What:** My skills and Discover no longer list Film. Film creation still works in every project.
+- **Why:** Film instructions are always in context, not a command to select.
 - **Breaking:** None
 - **Upgrade:** Nothing
 - **Refs:** Skills page

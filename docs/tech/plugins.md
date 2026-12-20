@@ -1,6 +1,6 @@
 # Plugins
 
-> **Status:** Current · **Updated:** 2026-12-18
+> **Status:** Current · **Updated:** 2026-12-20
 
 How the Studio's voices, coding agents and skill run as its own plugins, and why its model protocols do not
 ([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)): the design, each kind, what the
@@ -383,7 +383,7 @@ are what v0.1 had built in, and Claude Code and Codex. A plugin's **digest** is 
   agent and voice plugins not yet installed, each with Add; adding an agent opens its page. A plugin installed and not
   required is removed at the foot of its own page with **Remove from the Studio**, which says the program on the
   computer is not uninstalled; removing a voice the person set up asks first, then removes its settings and key with it
-  (`workspace.ts`). Skills lists Film as always active. The [official catalog](skill-distribution.md) manages optional downloads for slash commands.
+  (`workspace.ts`). Film is always part of project context and is not listed in Skills. The [official catalog](skill-distribution.md) manages optional downloads for slash commands.
   Model providers are not plugins (ADR 0031): the Add dialog offers the catalogue's service tiles beside the agents.
   An agent installed or removed changes Settings' coding agents and the agent menu at once.
   The IPC methods are `plugins()`, `installPlugin()` and `uninstallPlugin()`; the last two broadcast a settings
