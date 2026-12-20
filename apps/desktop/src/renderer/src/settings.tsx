@@ -1975,7 +1975,7 @@ export function Settings({
         ) : section === 'tools' ? (
           <McpPane />
         ) : section === 'skills' ? (
-          <OfficialSkills film={plugins?.find(p => p.kind === 'skill' && p.id === 'film' && p.installed)} />
+          <OfficialSkills />
         ) : <>
         {!opened ? (
         <div className="settings-services">

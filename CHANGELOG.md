@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-20 — Show Film as soon as Skills opens
+
+- **What:** Film appears first in My skills and Discover, even before the plugin list loads.
+- **Why:** This always-active skill should be visible immediately.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** Skills page
+
 ## 2026-12-20 — Open skill details from the whole card
 
 - **What:** Click anywhere on a skill card to open its details. The card replaces the Preview button and shows focus around the whole card instead of the title. Other actions still work independently.

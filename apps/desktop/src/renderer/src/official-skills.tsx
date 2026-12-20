@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpCircle, Check, Copy, Download, Loader, Search, Sparkles, X } from 'lucide-react';
-import type { OfficialSkill, PluginListing, SkillExample } from '../../shared/api';
+import type { OfficialSkill, SkillExample } from '../../shared/api';
+import film from '../../../resources/plugins/skill/film/oms.json';
 import { Dialog } from './dialog';
 import { usePreferences } from './preferences';
 import { reason } from './reason';
@@ -91,7 +92,7 @@ function Preview({ item, action, busy, close, remove, message }: {
   </Dialog>;
 }
 
-export function OfficialSkills({ film }: { film?: PluginListing }) {
+export function OfficialSkills() {
   const { chinese, t } = usePreferences();
   const library = useSkillLibrary();
   const [catalog, setCatalog] = useState<Catalog>();
@@ -144,11 +145,10 @@ export function OfficialSkills({ film }: { film?: PluginListing }) {
     return () => window.removeEventListener('online', online);
   }, [catalog?.offline, checking, pending]);
 
-  const items: OfficialSkill[] = [...(catalog?.items ?? [])];
-  if (film) items.unshift({
-    id: 'film', name: 'Film', nameZh: '制作影片', keywords: ['oms'], bundled: true, current: film.version,
+  const items: OfficialSkill[] = [{
+    id: film.id, name: film.name, nameZh: '制作影片', keywords: ['oms'], bundled: true, current: film.version,
     description: 'Create an editable film from a brief and assets, check the frames and export an MP4.', descriptionZh: samples.oms.summary,
-  });
+  }, ...(catalog?.items ?? [])];
   const mine = items.filter(s => s.current);
   const tabs = [['mine', 'My skills', mine.length + (library.skills?.length ?? 0)], ['discover', 'Discover', items.length]] as const;
   const needle = query.trim().toLowerCase();

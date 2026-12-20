@@ -104,7 +104,6 @@ const api = {
   plugins: async () => [
     ...[azure, elevenlabs, minimax, openai].map((p) => ({ kind: 'voice', id: p.id, name: p.name, note: p.note, version: p.version, installed: true, required: false, setUp: false, translations: p.translations.zh })),
     { kind: 'agent', id: 'kimi', name: 'Kimi Code', note: "Moonshot AI's coding agent", version: '1.0.0', installed: false, required: false, setUp: false, translations: { "Moonshot AI's coding agent": '月之暗面的编程智能体' } },
-    { kind: 'skill', id: 'film', name: 'Film', note: null, version: '1.0.0', installed: true, required: true, setUp: false, translations: {} },
   ], systemStartup: async () => ({supported: false, enabled: false}),
   tasks: async () => [],
   playbooks: async () => [{place:'builtin', folder:'data', id:'data', name:'A story in numbers', name_zh:'用数字讲故事', summary:'Turn a change into a clear visual.', summary_zh:'把变化讲成清楚的画面。', version:1, needs:[], seconds:7, origin:{from:'builtin', id:'data', version:1}, updated:'', history:[], leave:[], missing:[], tooNew:false}],
@@ -224,7 +223,10 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   const bounds = film.getBoundingClientRect();
   assert(document.elementFromPoint(bounds.right - 6, bounds.bottom - 6) === opener,
     'Keep the card padding clickable without a Preview button');
+  const filmFirst = () => document.querySelector('.skill-grid > :first-child strong')?.textContent === '制作影片';
+  assert(filmFirst(), 'Film should lead My skills without a plugin listing');
   await skillTab(1);
+  assert(filmFirst(), 'Film should lead Discover offline');
   assert(!document.querySelector('.skill-grid [data-skill]'), 'Personal cards belong in My skills');
   assert(!document.querySelector('[data-skill-id="cut-list"]'), 'Remote command should be unavailable offline');
   await action(() => window.dispatchEvent(new Event('online')));
