@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-20 — Align the Skills and My projects grids
+
+- **What:** The first row of skills now starts at the same height as the ungrouped project grid.
+- **Why:** Cards shifted upward when switching to Skills.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** Home → Skills
+
 ## 2026-12-20 — Make skill address examples easier to read
 
 - **What:** Installation examples and descriptions line up in padded rows and stack in narrow dialogs.
