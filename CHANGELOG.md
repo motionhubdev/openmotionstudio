@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-20 — Make skill address examples easier to read
+
+- **What:** Installation examples and descriptions line up in padded rows and stack in narrow dialogs.
+- **Why:** Long addresses were cut off and the text touched the border.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** Install a skill
+
 ## 2026-12-20 — Simplify the Skills toolbar
 
 - **What:** Removed Create a skill and its blank editor. You can still install skills, edit existing ones and save drafts from a conversation.

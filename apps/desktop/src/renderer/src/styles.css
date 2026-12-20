@@ -801,35 +801,41 @@ button.status:hover {
 }
 
 .skill-address-help {
+  container-type: inline-size;
   display: grid;
   gap: 8px;
 }
 
 .skill-address-help ul {
   display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 24px;
 }
 
 .skill-address-help li {
   display: grid;
-  grid-template-columns: minmax(0, 22em) 1fr;
-  gap: 12px;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: baseline;
-  font-size: 12px;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text2);
+}
+
+.skill-address-help li + li {
+  border-top: 1px solid var(--line);
 }
 
 .skill-address-help code {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font: 12px/1.5 var(--font-mono);
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 
-.skill-address-help li span {
-  color: var(--muted);
+@container (width < 560px) {
+  .skill-address-help ul { grid-template-columns: minmax(0, 1fr); }
+  .skill-address-help li { row-gap: 3px; }
 }
 
 .install-skill-status {
