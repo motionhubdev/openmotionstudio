@@ -214,6 +214,12 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   const film = document.querySelector<HTMLElement>('[data-skill-id="film"]')!;
   assert(!film.querySelector('.skill-card-actions .quiet'), 'Open details from the card, not a Preview button');
   const opener = film.querySelector<HTMLButtonElement>('.skill-open')!;
+  for (const card of [film, document.querySelector<HTMLElement>('[data-skill="brand-intro"]')!]) {
+    const trigger = card.querySelector<HTMLButtonElement>('.skill-open')!;
+    trigger.focus();
+    assert(document.activeElement === trigger && getComputedStyle(trigger).outlineStyle === 'none' &&
+      getComputedStyle(card).outlineStyle === 'solid', 'Focus must outline the entire skill card, not its title');
+  }
   film.scrollIntoView({ block: 'center' });
   const bounds = film.getBoundingClientRect();
   assert(document.elementFromPoint(bounds.right - 6, bounds.bottom - 6) === opener,

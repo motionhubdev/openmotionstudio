@@ -22,6 +22,9 @@ await writeFile(join(temp, 'runner.cjs'), `
     const win = new BrowserWindow({ show: false, width: 1280, height: 850, webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false, offscreen: !!process.env.UI_SCREENSHOT } });
     try {
       await win.loadFile(${JSON.stringify(join(temp, 'index.html'))});
+      // A hidden window needs focus emulation for Chromium to apply :focus styles.
+      win.webContents.debugger.attach();
+      await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
       console.log(await win.webContents.executeJavaScript('window.runTests()'));
       if (process.env.UI_SCREENSHOT) {
         await win.webContents.executeJavaScript('window.previewHome()');
