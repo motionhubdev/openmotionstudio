@@ -1046,6 +1046,7 @@ export const zh: Record<string, string> = {
   "paragraph": "段落",
   "No key": "未配置密钥",
   "My projects": "我的作品",
+  "Open projects": "已打开的作品",
   "Playbooks": "制作手册",
   "Import project": "导入作品",
   "Frame": "画幅",

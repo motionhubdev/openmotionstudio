@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-20 — Return to open editors from Home
+
+- **What:** My projects now lists open editors and their live status. Click a title to return to its window or collapse the list with the arrow.
+- **Why:** Switch between active projects without searching the library or moving a separate editor into Home.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/renderer/src/home.tsx`, `docs/design.md`
+
 ## 2026-12-20 — Call editable projects 作品 in Chinese
 
 - **What:** The Chinese interface uses 作品 for editable projects, 作品文件 for shareable archives and 视频 for video exports. English labels and Remotion terminology stay unchanged.

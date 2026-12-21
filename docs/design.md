@@ -227,6 +227,7 @@ its icon; at its foot, apart from them, Settings' sections under a small Setting
 Help, which lists the
 shortcuts) and the content.
 
+- **Open editors** appear under My projects with their live status. The chevron collapses the list, while the parent still opens the library. Each row returns to its existing main or separate editor. With no editors, the list and chevron disappear.
 - **Settings on Home** are Home's pages: a section chosen in the sidebar shows in Home's content under its own
   heading, lined up with Home's other pages, with no page or back button of its own. Opened from something the
   person was doing (a setup step, the prompt's setup strip, Ctrl/⌘ ,), it has a back arrow to it, and the page beneath

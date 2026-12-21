@@ -8620,6 +8620,8 @@ input.select-trigger:disabled {
 }
 
 .home-nav {
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -8649,6 +8651,59 @@ input.select-trigger:disabled {
   color: var(--text2);
   text-align: left;
 }
+
+.open-projects-head {
+  position: relative;
+}
+
+.home-nav nav .open-projects-head > button:first-child {
+  padding-right: 30px;
+}
+
+.home-nav nav button.open-projects-toggle {
+  position: absolute;
+  inset: 50% 3px auto auto;
+  transform: translateY(-50%);
+  width: 26px;
+  min-height: 26px;
+  padding: 6px;
+}
+
+.open-projects-toggle[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+
+.open-projects-list {
+  margin: 4px 0 0 18px;
+  border-left: 1px solid var(--line);
+  padding-left: 4px;
+  max-height: min(30vh, 240px);
+  overflow-y: auto;
+}
+
+.home-nav nav .open-projects-list button {
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 6px 6px 6px 10px;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.open-projects-list span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.open-projects-list small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.open-projects-list .running { color: var(--good); }
+.open-projects-list .waiting { color: var(--cobalt); }
+.open-projects-list .failed { color: var(--bad); }
 
 .home-nav :is(nav, .home-nav-foot) button > svg,
 .settings-nav button > svg {

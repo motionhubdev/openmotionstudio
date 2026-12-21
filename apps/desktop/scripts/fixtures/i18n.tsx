@@ -116,6 +116,8 @@ const api = {
     { kind: 'agent', id: 'kimi', name: 'Kimi Code', note: "Moonshot AI's coding agent", version: '1.0.0', installed: false, required: false, setUp: false, translations: { "Moonshot AI's coding agent": '月之暗面的编程智能体' } },
   ], systemStartup: async () => ({supported: false, enabled: false}),
   tasks: async () => [],
+  onTasks: (listener: typeof updateTasks) => { updateTasks = listener; return () => {}; },
+  openTask: async (path: string, separate: boolean) => { openedTasks.push([path, separate]); },
   playbooks: async () => [{place:'builtin', folder:'data', id:'data', name:'A story in numbers', name_zh:'用数字讲故事', summary:'Turn a change into a clear visual.', summary_zh:'把变化讲成清楚的画面。', version:1, needs:[], seconds:7, origin:{from:'builtin', id:'data', version:1}, updated:'', history:[], leave:[], missing:[], tooNew:false}],
   lastBuild: async () => null, projectUsage: async () => null,
   conversation: async () => ({ items: [], running: false, skills: [] }), projectAssets: async () => [], projectMotions: async () => [], history: async () => [],
@@ -125,6 +127,8 @@ window.studio = new Proxy(api, {get(target, key: string) {
   if (key.startsWith('on')) return () => () => {};
   return () => Promise.reject(new Error('Unmocked API: ' + key));
 }}) as any;
+let updateTasks: (tasks: Pick<import('../../src/shared/api').ProjectTask, 'project' | 'status' | 'separate'>[]) => void;
+const openedTasks: [string, boolean][] = [];
 const root = createRoot(document.getElementById('root')!);
 const action = async (work: () => void) => { await act(async () => { work(); await new Promise(resolve => setTimeout(resolve, 20)); }); };
 const assert = (value: unknown, description: string) => { if (!value) throw new Error(description); };
@@ -159,6 +163,21 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   const before = layout();
   await action(() => finish([{ name: 'Test', path: '/test', lastOpened: Date.now() }]));
   const after = layout();
+  const rows = () => Array.from(document.querySelectorAll<HTMLButtonElement>('.open-projects-list button'));
+  const film = (path: string) => ({ name: 'Long title '.repeat(20), path, display: path, film: true });
+  await action(() => updateTasks([{ project: film('/a'), status: 'waiting', separate: true }, { project: film('/b'), status: 'running', separate: false }]));
+  assert(rows().length === 2 && rows()[0].innerText.includes('等待操作') && rows()[1].innerText.includes('进行中'), 'Open projects need live status');
+  assert(rows().every(row => row.scrollWidth <= row.clientWidth), 'Long names must leave room for status');
+  await action(() => rows()[0].click());
+  await action(() => rows()[1].click());
+  assert(JSON.stringify(openedTasks) === JSON.stringify([['/a', true], ['/b', false]]), 'Switch to the existing editor by path and window');
+  await nav('已打开的作品');
+  assert(!rows().length, 'Open projects did not collapse');
+  await nav('已打开的作品');
+  await action(() => updateTasks([{ project: film('/b'), status: 'done', separate: false }]));
+  assert(rows().length === 1 && rows()[0].innerText.includes('已完成'), 'Closed projects and stale status must disappear');
+  await action(() => updateTasks([]));
+  assert(!document.querySelector('.open-projects'), 'Empty list should leave the original navigation');
   assert(JSON.stringify(before) === JSON.stringify(after), 'Home layout changed after loading: ' + JSON.stringify({ before, after }));
   api.projectLibrary = readLibrary;
   api.playbooks = readPlaybooks;
@@ -523,4 +542,5 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   library = ['品牌发布影片', '阅读应用介绍', '季度数据回顾'].map((name, index) => ({name,path:'/demo/'+index,display:'/demo/'+index,film:true,lastOpened:Date.now()-index*86400000,modified:Date.now(),missing:false}));
   const previewRoot = createRoot(document.getElementById('root')!);
   await action(() => previewRoot.render(<PreferencesProvider><App /></PreferencesProvider>));
+  await action(() => updateTasks(library.map((project, i) => ({ project, separate: true, status: (['running', 'waiting', 'idle'] as const)[i] }))));
 };

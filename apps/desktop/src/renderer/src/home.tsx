@@ -7,6 +7,7 @@ import {
   ArrowRight,
   ArrowUp,
   Check,
+  ChevronDown,
   CircleHelp,
   Clapperboard,
   FileInput,
@@ -359,6 +360,40 @@ function ProjectCard({ project, task, menuOpen, disabled, work, onOpen, onMenu }
         </button>
       )}
     </article>
+  );
+}
+
+function OpenProjects({ tasks, disabled, onOpen, children }: {
+  tasks: ProjectTask[];
+  disabled: boolean;
+  onOpen: (task: ProjectTask) => void;
+  children: ReactNode;
+}) {
+  const { t } = usePreferences();
+  const [expanded, setExpanded] = useState(true);
+  // Activity updates reorder the tray. Keep sidebar targets still while work progresses.
+  const ordered = [...tasks].sort((a, b) => projectTitle(a.project).localeCompare(projectTitle(b.project)) || a.project.path.localeCompare(b.project.path));
+  const labels = { idle: t('Editing'), running: t('Working'), waiting: t('Needs you'), done: t('Completed'), failed: t('Failed'), stopped: t('Stopped') };
+  return (
+    <div className="open-projects">
+      <div className="open-projects-head">
+        {children}
+        <button className="open-projects-toggle" aria-label={t('Open projects')} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          <ChevronDown size={14} aria-hidden="true" />
+        </button>
+      </div>
+      {expanded && <div className="open-projects-list">
+        {ordered.map((task) => {
+          const title = projectTitle(task.project);
+          return (
+            <button key={task.project.path} disabled={disabled} title={`${title}\n${task.project.path}`} onClick={() => onOpen(task)}>
+              <span>{title}</span>
+              <small className={task.status}>{labels[task.status]}</small>
+            </button>
+          );
+        })}
+      </div>}
+    </div>
   );
 }
 
@@ -1260,12 +1295,21 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
       </header>
       <aside className="home-nav">
         <nav aria-label={t('Main navigation')}>
-          {pages.map(([id, label, Icon]) => (
-            <button key={id} aria-current={!setting && page === id ? 'page' : undefined} onClick={() => visit(id)}>
-              <Icon size={17} aria-hidden="true" />
-              {t(label)}
-            </button>
-          ))}
+          {pages.map(([id, label, Icon]) => {
+            const item = (
+              <button key={id} aria-current={!setting && page === id ? 'page' : undefined} onClick={() => visit(id)}>
+                <Icon size={17} aria-hidden="true" />
+                {t(label)}
+              </button>
+            );
+            if (id !== 'projects' || !tasks.length) return item;
+            return (
+              <OpenProjects key={id} tasks={tasks} disabled={disabled}
+                onOpen={({ project, separate }) => void work(() => window.studio.openTask(project.path, separate))}>
+                {item}
+              </OpenProjects>
+            );
+          })}
         </nav>
         <span className="spacer" />
         {/* Settings are Home's pages too, at the sidebar's foot, apart from the pages of work above. */}
