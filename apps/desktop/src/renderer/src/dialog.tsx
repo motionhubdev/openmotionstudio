@@ -31,6 +31,7 @@ export function Dialog({
       className="modal-shell"
       aria-label={label}
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return; // Escape belongs to the innermost dialog.
         e.preventDefault();
         if (dismissible) onClose();
       }}

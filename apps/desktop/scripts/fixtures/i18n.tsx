@@ -272,6 +272,13 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await skillTab(0);
   assert(document.querySelector('[data-skill-id="video-recreate"]'), 'Retry did not install');
   await action(() => document.querySelector<HTMLButtonElement>('[data-skill-id="video-breakdown"] .skill-open')!.click());
+  const story = document.querySelector('.skill-story')!;
+  assert(story.textContent?.includes('跟着一条弧线逛香港') &&
+    story.querySelector('img')?.getAttribute('src')?.endsWith('/skills/demos/city.gif?v=1'), 'Missing illustrated breakdown');
+  await action(() => story.querySelector<HTMLButtonElement>('.story-frames button')!.click());
+  const enlarged = story.querySelector('dialog[open]')!;
+  await action(() => enlarged.dispatchEvent(new Event('cancel', { cancelable: true })));
+  assert(!story.querySelector('dialog[open]') && story.closest('dialog[open]'), 'Escape must only close the enlarged frame');
   assert(text().includes('输出示例') && text().includes('reference.mp4'), 'Missing sample');
   await action(() => document.querySelectorAll('dialog summary')[1]!.click());
   assert(text().includes('New guide') && installed.get(breakdown.id) === breakdown.version, 'Preview must not install');
