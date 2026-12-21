@@ -8,7 +8,12 @@ import {
   ArrowUp,
   Check,
   ChevronDown,
+  CircleAlert,
+  CircleCheck,
   CircleHelp,
+  CircleStop,
+  CircleX,
+  Pencil,
   Clapperboard,
   FileInput,
   FilePlus2,
@@ -299,7 +304,7 @@ function ProjectCard({ project, task, menuOpen, disabled, work, onOpen, onMenu }
       <button className="project-open" disabled={disabled || project.missing} onClick={onOpen}>
         <div className="project-art">
           {project.cover ? <img src={project.cover} alt="" decoding="async" /> : <span>{[...projectTitle(project)].slice(0, 2).join('').toUpperCase()}</span>}
-          {task && <TaskBadge task={task} />}
+          {task && <TaskIcon task={task} />}
           {task?.status === 'running' && task.progress !== undefined && (
             <span className="task-progress" style={{ width: `${Math.round(task.progress * 100)}%` }} aria-hidden="true" />
           )}
@@ -373,7 +378,6 @@ function OpenProjects({ tasks, disabled, onOpen, children }: {
   const [expanded, setExpanded] = useState(true);
   // Activity updates reorder the tray. Keep sidebar targets still while work progresses.
   const ordered = [...tasks].sort((a, b) => projectTitle(a.project).localeCompare(projectTitle(b.project)) || a.project.path.localeCompare(b.project.path));
-  const labels = { idle: t('Editing'), running: t('Working'), waiting: t('Needs you'), done: t('Completed'), failed: t('Failed'), stopped: t('Stopped') };
   return (
     <div className="open-projects">
       <div className="open-projects-head">
@@ -387,8 +391,8 @@ function OpenProjects({ tasks, disabled, onOpen, children }: {
           const title = projectTitle(task.project);
           return (
             <button key={task.project.path} disabled={disabled} title={`${title}\n${task.project.path}`} onClick={() => onOpen(task)}>
-              <span>{title}</span>
-              <small className={task.status}>{labels[task.status]}</small>
+              <TaskIcon task={task} />
+              <span className="open-project-title">{title}</span>
             </button>
           );
         })}
@@ -397,33 +401,26 @@ function OpenProjects({ tasks, disabled, onOpen, children }: {
   );
 }
 
-/**
- * Where an open project stands, over its cover: a ring filling with its progress (turning while it has none) while
- * its task runs, a dot when it needs the person, a quiet dot while it is only open in an editor.
- */
-function TaskBadge({ task }: { task: ProjectTask }) {
+function TaskIcon({ task: { status, progress } }: { task: ProjectTask }) {
   const { t } = usePreferences();
-  const waiting = task.status === 'waiting';
-  const progress = task.progress;
-  if (task.status !== 'running' && !waiting)
-    return (
-      <span className="badge task-badge open">
-        <span className="task-dot" aria-hidden="true" />
-        {t('Editing')}
-      </span>
-    );
+  const [Icon, label] = ({
+    idle: [Pencil, t('Editing')],
+    running: [null, t('Working')],
+    waiting: [CircleAlert, t('Needs you')],
+    done: [CircleCheck, t('Completed')],
+    failed: [CircleX, t('Failed')],
+    stopped: [CircleStop, t('Stopped')],
+  } as const)[status];
+  const percent = status === 'running' && progress !== undefined ? Math.round(progress * 100) : undefined;
+  const description = percent === undefined ? label : label + ' ' + percent + '%';
   return (
-    <span className={`badge task-badge ${task.status}`}>
-      {waiting ? (
-        <span className="task-dot" aria-hidden="true" />
-      ) : (
-        <svg className={`task-ring${progress === undefined ? ' turning' : ''}`} viewBox="0 0 16 16" aria-hidden="true">
+    <span className={`task-icon ${status}`} role="img" title={description} aria-label={description}>
+      {Icon ? <Icon size={16} strokeWidth={2.25} aria-hidden="true" /> : (
+        <svg className={percent === undefined ? 'task-ring turning' : 'task-ring'} viewBox="0 0 16 16" aria-hidden="true">
           <circle cx="8" cy="8" r="6" pathLength="100" />
-          <circle cx="8" cy="8" r="6" pathLength="100" strokeDasharray={`${progress === undefined ? 30 : Math.round(progress * 100)} 100`} />
+          <circle cx="8" cy="8" r="6" pathLength="100" strokeDasharray={`${percent ?? 30} 100`} />
         </svg>
       )}
-      {t(waiting ? 'Needs you' : 'Working')}
-      {!waiting && progress !== undefined && <span className="mono">{Math.round(progress * 100)}%</span>}
     </span>
   );
 }

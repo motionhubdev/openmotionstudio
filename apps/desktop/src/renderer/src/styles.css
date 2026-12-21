@@ -8674,36 +8674,36 @@ input.select-trigger:disabled {
 }
 
 .open-projects-list {
-  margin: 4px 0 0 18px;
-  border-left: 1px solid var(--line);
-  padding-left: 4px;
+  margin-top: 3px;
   max-height: min(30vh, 240px);
   overflow-y: auto;
 }
 
 .home-nav nav .open-projects-list button {
-  flex-direction: column;
-  align-items: flex-start;
-  padding: 6px 6px 6px 10px;
-  gap: 2px;
+  position: relative;
+  min-height: 34px;
+  padding: 6px 6px 6px 8px;
+  gap: 8px;
   font-size: 13px;
 }
 
-.open-projects-list span {
-  max-width: 100%;
+.open-projects-list button::before {
+  content: '';
+  position: absolute;
+  left: 18px;
+  inset-block: 0;
+  width: 1px;
+  background: var(--line);
+}
+
+.open-projects-list button:last-child::before { bottom: 50%; }
+.open-projects-list button:hover .task-icon { background: inherit; }
+
+.open-project-title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.open-projects-list small {
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.open-projects-list .running { color: var(--good); }
-.open-projects-list .waiting { color: var(--cobalt); }
-.open-projects-list .failed { color: var(--bad); }
 
 .home-nav :is(nav, .home-nav-foot) button > svg,
 .settings-nav button > svg {
@@ -9178,7 +9178,7 @@ input.select-trigger:disabled {
   overflow: hidden;
 }
 
-.project-art > span:not(.badge) {
+.project-art > span:not(.task-icon, .task-progress) {
   font-size: 32px;
   color: var(--muted);
 }
@@ -9194,7 +9194,10 @@ input.select-trigger:disabled {
   object-fit: contain;
 }
 
-.project-art .badge {
+.project-art .task-icon {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
   position: absolute;
   bottom: 10px;
   left: 10px;
@@ -10306,32 +10309,26 @@ input.select-trigger:disabled {
   transform: scale(1.03);
 }
 
-/* A task over its project's cover: its state with a ring or a dot, and its progress along the cover's foot. */
-.task-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--text);
+.task-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--muted);
 }
+
+.task-icon.waiting { color: color-mix(in srgb, var(--changed) 75%, var(--text)); }
+.task-icon.done { color: var(--good); }
+.task-icon.failed { color: var(--bad); }
 
 /* Something waits on the person: the attention colour, wherever a task says so. */
 .state-dot.waiting {
   border-color: var(--cobalt);
   background: var(--cobalt);
-}
-
-.task-badge.waiting {
-  border-color: var(--cobalt);
-  color: var(--cobalt);
-}
-
-/* Only open in an editor: a quiet green dot, nothing at work. */
-.task-badge.open .task-dot {
-  background: var(--good);
-  animation: none;
 }
 
 /* An open project's caption, what its task is doing, on one line. */
@@ -10342,8 +10339,8 @@ input.select-trigger:disabled {
 }
 
 .task-ring {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   transform: rotate(-90deg);
 }
 
@@ -10364,14 +10361,6 @@ input.select-trigger:disabled {
 
 .task-ring.turning {
   animation: spin 1s linear infinite;
-}
-
-.task-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--cobalt);
-  animation: task-pulse 1.6s ease-in-out infinite;
 }
 
 @keyframes task-pulse {
@@ -10440,7 +10429,6 @@ span.skeleton { width: 80%; }
   .skeleton,
   .home-start[aria-busy='true'] :is(h1, .home-prompt-bar > *, .home-prompt-after button, .section-heading > *),
   .task-ring.turning,
-  .task-dot,
   .rail-working {
     animation: none;
   }

@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-20 — Match project status icons on the sidebar and covers
+
+- **What:** Open projects now show one of six icons on the sidebar line and the same icon on their cover. Hover for status and progress.
+- **Why:** Keep titles on one line and distinguish finished, failed and stopped work from editing.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/renderer/src/home.tsx`, `docs/design.md`
+
 ## 2026-12-20 — Return to open editors from Home
 
 - **What:** My projects now lists open editors and their live status. Click a title to return to its window or collapse the list with the arrow.

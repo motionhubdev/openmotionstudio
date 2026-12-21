@@ -127,7 +127,7 @@ window.studio = new Proxy(api, {get(target, key: string) {
   if (key.startsWith('on')) return () => () => {};
   return () => Promise.reject(new Error('Unmocked API: ' + key));
 }}) as any;
-let updateTasks: (tasks: Pick<import('../../src/shared/api').ProjectTask, 'project' | 'status' | 'separate'>[]) => void;
+let updateTasks: (tasks: Pick<import('../../src/shared/api').ProjectTask, 'project' | 'status' | 'separate' | 'progress'>[]) => void;
 const openedTasks: [string, boolean][] = [];
 const root = createRoot(document.getElementById('root')!);
 const action = async (work: () => void) => { await act(async () => { work(); await new Promise(resolve => setTimeout(resolve, 20)); }); };
@@ -165,8 +165,8 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   const after = layout();
   const rows = () => Array.from(document.querySelectorAll<HTMLButtonElement>('.open-projects-list button'));
   const film = (path: string) => ({ name: 'Long title '.repeat(20), path, display: path, film: true });
-  await action(() => updateTasks([{ project: film('/a'), status: 'waiting', separate: true }, { project: film('/b'), status: 'running', separate: false }]));
-  assert(rows().length === 2 && rows()[0].innerText.includes('等待操作') && rows()[1].innerText.includes('进行中'), 'Open projects need live status');
+  await action(() => updateTasks([{ project: film('/a'), status: 'waiting', separate: true }, { project: film('/b'), status: 'running', progress: 0.42, separate: false }]));
+  assert(rows().length === 2 && rows()[0].querySelector('[aria-label="等待操作"]') && rows()[1].querySelector('[title="进行中 42%"]'), 'Open projects need live status');
   assert(rows().every(row => row.scrollWidth <= row.clientWidth), 'Long names must leave room for status');
   await action(() => rows()[0].click());
   await action(() => rows()[1].click());
@@ -175,7 +175,17 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   assert(!rows().length, 'Open projects did not collapse');
   await nav('已打开的作品');
   await action(() => updateTasks([{ project: film('/b'), status: 'done', separate: false }]));
-  assert(rows().length === 1 && rows()[0].innerText.includes('已完成'), 'Closed projects and stale status must disappear');
+  assert(rows().length === 1 && rows()[0].querySelector('[aria-label="已完成"]'), 'Closed projects and stale status must disappear');
+  for (const status of ['idle', 'running', 'waiting', 'done', 'failed', 'stopped'] as const) {
+    const task = { project: film('/test'), status, separate: true, activity: 'Ready' };
+    await action(() => updateTasks([task]));
+    const icon = rows()[0].querySelector<HTMLElement>('.task-icon');
+    const card = document.querySelector('.project-art .task-icon');
+    assert(icon?.title && !icon.innerText && icon.classList.contains(status) && icon.isEqualNode(card), 'Sidebar and card need the same accessible icon: ' + status);
+    const rect = icon!.getBoundingClientRect();
+    const rail = rows()[0].getBoundingClientRect().left + parseFloat(getComputedStyle(rows()[0], '::before').left) + 0.5;
+    assert(Math.abs(rect.left + rect.width / 2 - rail) < 1, 'Status must sit on the sidebar line');
+  }
   await action(() => updateTasks([]));
   assert(!document.querySelector('.open-projects'), 'Empty list should leave the original navigation');
   assert(JSON.stringify(before) === JSON.stringify(after), 'Home layout changed after loading: ' + JSON.stringify({ before, after }));
