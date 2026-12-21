@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-20 — Use small status dots instead of button-like symbols
+
+- **What:** A small dot on the sidebar line and cover shows project status. Running work has a blue halo and requests for attention pulse amber. Reduced motion keeps both still.
+- **Why:** Distinguish status from actions while keeping progress available on hover.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/renderer/src/home.tsx`, `docs/design.md`
+
 ## 2026-12-20 — Match project status icons on the sidebar and covers
 
 - **What:** Open projects now show one of six icons on the sidebar line and the same icon on their cover. Hover for status and progress.

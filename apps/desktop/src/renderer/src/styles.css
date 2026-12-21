@@ -8697,7 +8697,7 @@ input.select-trigger:disabled {
 }
 
 .open-projects-list button:last-child::before { bottom: 50%; }
-.open-projects-list button:hover .task-icon { background: inherit; }
+.open-projects-list .task-dot { margin-inline: 7px; }
 
 .open-project-title {
   overflow: hidden;
@@ -9178,7 +9178,7 @@ input.select-trigger:disabled {
   overflow: hidden;
 }
 
-.project-art > span:not(.task-icon, .task-progress) {
+.project-art > span:not(.task-dot, .task-progress) {
   font-size: 32px;
   color: var(--muted);
 }
@@ -9194,14 +9194,11 @@ input.select-trigger:disabled {
   object-fit: contain;
 }
 
-.project-art .task-icon {
-  width: 26px;
-  height: 26px;
-  border: 1px solid var(--line);
+.project-art .task-dot {
   position: absolute;
-  bottom: 10px;
-  left: 10px;
-  background: var(--sheet);
+  bottom: 14px;
+  left: 14px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sheet) 75%, transparent);
 }
 
 .project-caption {
@@ -10309,21 +10306,49 @@ input.select-trigger:disabled {
   transform: scale(1.03);
 }
 
-.task-icon {
+.task-dot {
   position: relative;
-  display: inline-grid;
-  place-items: center;
   flex: none;
-  width: 21px;
-  height: 21px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: var(--bg);
+  background: currentColor;
   color: var(--muted);
 }
 
-.task-icon.waiting { color: color-mix(in srgb, var(--changed) 75%, var(--text)); }
-.task-icon.done { color: var(--good); }
-.task-icon.failed { color: var(--bad); }
+/* Keep the hover target larger than the visible dot. */
+.task-dot::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+.task-dot.running { color: var(--cobalt); }
+.task-dot.waiting { color: var(--changed); }
+.task-dot.done { color: var(--good); }
+.task-dot.failed { color: var(--bad); }
+.task-dot.stopped {
+  background: var(--bg);
+  border: 1.5px solid currentColor;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .task-dot.running::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: currentColor;
+    animation: task-breathe 1.8s ease-in-out infinite;
+  }
+
+  .task-dot.waiting { animation: task-pulse 1.3s ease-in-out infinite; }
+}
+
+@keyframes task-breathe {
+  from, to { transform: scale(1); opacity: 0; }
+  50% { transform: scale(1.95); opacity: 0.2; }
+}
 
 /* Something waits on the person: the attention colour, wherever a task says so. */
 .state-dot.waiting {
@@ -10336,31 +10361,6 @@ input.select-trigger:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.task-ring {
-  width: 16px;
-  height: 16px;
-  transform: rotate(-90deg);
-}
-
-.task-ring circle {
-  fill: none;
-  stroke-width: 2.5;
-}
-
-.task-ring circle:first-child {
-  stroke: var(--line);
-}
-
-.task-ring circle:last-child {
-  stroke: var(--cobalt);
-  stroke-linecap: round;
-  transition: stroke-dasharray 0.3s;
-}
-
-.task-ring.turning {
-  animation: spin 1s linear infinite;
 }
 
 @keyframes task-pulse {
@@ -10428,7 +10428,6 @@ span.skeleton { width: 80%; }
   .workspace,
   .skeleton,
   .home-start[aria-busy='true'] :is(h1, .home-prompt-bar > *, .home-prompt-after button, .section-heading > *),
-  .task-ring.turning,
   .rail-working {
     animation: none;
   }
@@ -10436,7 +10435,6 @@ span.skeleton { width: 80%; }
   .home-project,
   .home-playbook,
   .project-art img,
-  .task-ring circle:last-child,
   .task-progress {
     transition: none;
   }

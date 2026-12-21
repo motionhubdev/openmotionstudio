@@ -179,10 +179,14 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   for (const status of ['idle', 'running', 'waiting', 'done', 'failed', 'stopped'] as const) {
     const task = { project: film('/test'), status, separate: true, activity: 'Ready' };
     await action(() => updateTasks([task]));
-    const icon = rows()[0].querySelector<HTMLElement>('.task-icon');
-    const card = document.querySelector('.project-art .task-icon');
-    assert(icon?.title && !icon.innerText && icon.classList.contains(status) && icon.isEqualNode(card), 'Sidebar and card need the same accessible icon: ' + status);
-    const rect = icon!.getBoundingClientRect();
+    const dot = rows()[0].querySelector<HTMLElement>('.task-dot');
+    const card = document.querySelector('.project-art .task-dot');
+    assert(dot?.title && !dot.childElementCount && !dot.innerText && dot.classList.contains(status) && dot.isEqualNode(card), 'Sidebar and card need the same accessible dot: ' + status);
+    const rect = dot!.getBoundingClientRect();
+    for (const marker of [dot!, card!]) {
+      const { width, height, borderRadius } = getComputedStyle(marker);
+      assert(parseFloat(width) > 0 && parseFloat(width) <= 8 && height === width && borderRadius === '50%', `Use a small circular marker without a badge: ${status} ${width} × ${height}, radius ${borderRadius}`);
+    }
     const rail = rows()[0].getBoundingClientRect().left + parseFloat(getComputedStyle(rows()[0], '::before').left) + 0.5;
     assert(Math.abs(rect.left + rect.width / 2 - rail) < 1, 'Status must sit on the sidebar line');
   }
