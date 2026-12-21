@@ -10,7 +10,7 @@ import { Dialog } from './dialog';
 import { SystemMessage, usePreferences } from './preferences';
 import { type Capture, type OpenMicrophone, capture, meterFill, microphoneTrouble, openMicrophone } from './recorder';
 import { reason } from './reason';
-import { Toast } from './toast';
+import { Toast, useToast } from './toast';
 
 /** What each source is called as a tag. */
 export const SOURCE_LABEL: Record<MyVoice['source'], string> = { recording: 'Recording', clone: 'Clone', ai: 'AI voice' };
@@ -470,7 +470,7 @@ export function MyVoiceClones({ plugins, voices, mine, onMine }: {
   const [asking, setAsking] = useState<'sample' | 'all' | null>(null);
   const [doomed, setDoomed] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { notify, toast } = useToast();
   const audio = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
     window.studio.voiceSamples().then(setSamples, (e) => setError(reason(e)));
@@ -513,7 +513,7 @@ export function MyVoiceClones({ plugins, voices, mine, onMine }: {
                   <Volume2 size={14} />
                 </button>
                 <button type="button" className="quiet" onClick={() => void run(async () => {
-                  if (await window.studio.saveSampleCopy(s.hash)) setNotice(tr("Saved a copy of the sample."));
+                  if (await window.studio.saveSampleCopy(s.hash)) notify(tr("Saved a copy of the sample."));
                 })}>{tr("Save a copy")}</button>
                 <button type="button" className="quiet" onClick={() => (usedBy(s.hash) ? (setDoomed(s.hash), setAsking('sample')) : void remove(s.hash, false))}>{tr("Delete")}</button>
               </li>
@@ -545,13 +545,13 @@ export function MyVoiceClones({ plugins, voices, mine, onMine }: {
                 setSamples(await window.studio.voiceSamples());
                 onMine(await window.studio.myVoices());
                 if (failed.length) setError(failed.map((f) => `${f.voice}: ${f.reason}`).join('\n'));
-                else setNotice(tr("Every clone and sample is deleted."));
+                else notify(tr("Every clone and sample is deleted."));
               });
             }}>{tr("Delete everything")}</button>
           </div>
         </Dialog>
       )}
-      {notice && <Toast onClose={() => setNotice(null)}>{notice}</Toast>}
+      {toast}
       {error && (
         <Toast tone="error" onClose={() => setError(null)}>
           <SystemMessage text={error} error />

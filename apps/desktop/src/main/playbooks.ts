@@ -905,7 +905,7 @@ async function builds(files: string, missing: string[]): Promise<void> {
 }
 
 /** Media a film brings of its own: pictures, clips and sounds new to its playbook stay with the film. Fonts are form. */
-const FILMS_OWN = /\.(png|jpe?g|gif|webp|avif|svg|mp4|mov|webm|mkv|mp3|wav|m4a|aac|ogg|flac)$/i;
+const FILMS_OWN = /\.(png|jpe?g|gif|webp|avif|svg|mp4|m4v|mov|webm|mkv|mp3|wav|m4a|aac|ogg|flac)$/i;
 
 /** What taking the film in `dir`'s form would do to its playbook's files/, the files sorted as `takeForm` takes them. */
 async function formOf(dir: string, library: string): Promise<{ folder: string; playbook: Playbook; changes: FormChanges; take: string[] } | null> {
@@ -1420,7 +1420,7 @@ export async function readPlaybookFile(folder: string, films: EarlierFilm[], inp
 }
 
 /** A file read_playbook names by its kind and size rather than read. */
-const MEDIA = /\.(png|jpe?g|gif|webp|avif|svg|mp4|mov|webm|mkv|mp3|wav|m4a|aac|ogg|flac|ttf|otf|woff2?|glb|gltf|blend|zip|pdf)$/i;
+const MEDIA = /\.(png|jpe?g|gif|webp|avif|svg|mp4|m4v|mov|webm|mkv|mp3|wav|m4a|aac|ogg|flac|ttf|otf|woff2?|glb|gltf|blend|zip|pdf)$/i;
 
 /** What start_from_film wrote, and what it left. */
 export interface StartedFrom {

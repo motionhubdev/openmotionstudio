@@ -9,6 +9,8 @@ import { SystemMessage, Translated, usePreferences } from './preferences';
 import { translate } from '../../shared/i18n';
 import {
   ArrowLeft,
+  FilePlus2,
+  CircleAlert,
   ChevronDown,
   ChevronRight,
   CircleHelp,
@@ -31,7 +33,7 @@ import {
   Clapperboard,
   Layers,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type AgentKind,
   type VoiceKind,
@@ -39,12 +41,11 @@ import {
   type Agents,
   type BuildResult,
   fileKind,
+  BRIEF_FILES,
   MAX_MARKS,
-  isReferenceVideo,
   ofPicture,
   projectTitle,
   referenceVideo,
-  type Asset,
   type Mark,
   type Project,
   type ProjectTask,
@@ -92,7 +93,7 @@ const SHORTCUTS: [group: string, keys: string[], what: string][] = [
   ['Playing', ['Home', 'End'], 'The start or the end'],
   ['Pointing', ['C'], 'Pick an element, then mark a region, then put the tool down'],
   ['Pointing', ['G'], 'Show or hide the safe-area guides'],
-  ['Pointing', ['R'], 'Compare the film with its reference video'],
+  ['Pointing', ['R'], 'Show or hide references'],
   ['Pointing', ['Esc'], 'Let a mark go, then put the tool down, then clear the selection'],
   ['Timeline', ['+', '−'], 'Zoom in or out (Ctrl and the wheel, about the pointer)'],
   ['Timeline', ['Shift', 'Z'], 'Fit the whole film'],
@@ -181,7 +182,7 @@ function ProjectMenu({ project, onError, onVersions, onReferences }: { project: 
   /** What is being renamed, the film's title or its folder, and the name typed so far. */
   const [naming, setNaming] = useState<{ what: 'title' | 'folder'; text: string } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-  /** How many reference videos the project holds, read as the menu opens. */
+  /** How many reference files the project holds, read as the menu opens. */
   const [references, setReferences] = useState(0);
   useEffect(() => {
     if (open) window.studio.references().then((list) => setReferences(list.references.length), onError);
@@ -296,7 +297,7 @@ function ProjectMenu({ project, onError, onVersions, onReferences }: { project: 
           {references > 0 && (
             <button type="button" role="menuitem" className="icon-item" onClick={() => act(() => window.studio.removeReferences().then(onReferences))}>
               <Clapperboard size={15} aria-hidden="true" />
-              {tr("Move the {0} reference videos to the trash", { 0: references })}
+              {tr("Move the {0} reference files to the trash", { 0: references })}
             </button>
           )}
           <hr />
@@ -448,10 +449,11 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   const [hovered, setHovered] = useState<Hovered>(null);
   /** Whether the stage shows the safe-area guides. */
   const [guides, setGuides] = useState(false);
-  /** The project's reference videos, and whether the stage shows the one shown beside the film (reference-view.tsx). */
+  /** The project's reference files, and whether the stage shows the one shown beside the film (reference-view.tsx). */
   const [references, setReferences] = useState<ReferenceList | null>(null);
   const [referenceOn, setReferenceOn] = useState(false);
   const shown = shownReference(references);
+  const shownVideo = shown && (shown.kind ?? 'clip') === 'clip' ? shown : null;
   // with no reference left the view goes, so a reference added later does not open it unasked
   useEffect(() => {
     if (!shown) setReferenceOn(false);
@@ -462,16 +464,16 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     window.studio.references().then(setReferences, (e) => setToast({ text: reason(e), error: true }));
   }, [project.path]);
   useEffect(() => {
-    if (!referenceOn || !shown || referencePeaks?.id === shown.id) return;
+    if (!referenceOn || !shownVideo || referencePeaks?.id === shownVideo.id) return;
     let live = true;
-    window.studio.referencePeaks(shown.id).then(
-      (wave) => live && setReferencePeaks({ id: shown.id, peaks: wave.peaks }),
-      () => live && setReferencePeaks({ id: shown.id, peaks: [] }),
+    window.studio.referencePeaks(shownVideo.id).then(
+      (wave) => live && setReferencePeaks({ id: shownVideo.id, peaks: wave.peaks }),
+      () => live && setReferencePeaks({ id: shownVideo.id, peaks: [] }),
     );
     return () => {
       live = false;
     };
-  }, [referenceOn, shown?.id]);
+  }, [referenceOn, shownVideo?.id]);
   /** What was last selected in a panel, which goes with the next message unless it is put aside. */
   const [selection, setSelection] = useState<Reference | null>(null);
   const [refs, setRefs] = useState<Reference[]>([]);
@@ -480,6 +482,12 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   const [brief, setBrief] = useState<string | null>(null);
   /** The files that came with the brief, kept in the tray through the film's first builds until the brief goes. */
   const briefRefs = useRef<Reference[]>([]);
+  function refreshReferences(list: ReferenceList) {
+    setReferences(list);
+    const kept = (ref: Reference) => ref.kind !== 'reference' || list.references.some(file => file.id === ref.path && !file.missing);
+    briefRefs.current = briefRefs.current.filter(kept);
+    setRefs(current => current.filter(kept));
+  }
   useEffect(() => {
     // Taken once: a second read (an effect run twice, as React's StrictMode does) answers null, which must not
     // overwrite the brief the first read took before it is sent.
@@ -488,7 +496,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
         if (!taken) return;
         setBrief(taken.text);
         // The files that came with it wait in the message's tray, and go with it.
-        briefRefs.current = taken.assets.map(assetReference);
+        briefRefs.current = taken.references.map(referenceVideo);
         if (briefRefs.current.length) setRefs(briefRefs.current);
       },
       (e) => setToast({ text: reason(e), error: true }),
@@ -552,9 +560,25 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
       `Generate narration for this film. ${voice ? `Use my selected voice ${JSON.stringify(voice)}; do not choose a different voice.` : 'Choose a suitable voice from my configured voice providers, matching the script’s language and tone.'} Keep the existing script, adding narration lines only if needed. Apply the voice, generate the speech and check the result.`,
     );
   }
-  /** Opens one of the project tools, showing them if they are hidden. */
-  /** Files from the computer are being dragged over the workspace, which says it will import them. */
   const [fileDrop, setFileDrop] = useState(false);
+  const [addingFiles, setAddingFiles] = useState<string[] | null>(null);
+  const dropBlocked = busy || importing || checking || progress !== null;
+  useEffect(() => {
+    if (!fileDrop) return;
+    const cancel = () => setFileDrop(false);
+    window.addEventListener('blur', cancel);
+    window.addEventListener('dragend', cancel);
+    return () => {
+      window.removeEventListener('blur', cancel);
+      window.removeEventListener('dragend', cancel);
+    };
+  }, [fileDrop]);
+  function overFiles(event: DragEvent<HTMLElement>) {
+    if (!project.film || settingsOpen || !event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = dropBlocked ? 'none' : 'copy';
+    setFileDrop(true);
+  }
   /** How many assets and motions the project holds, for their tabs; counted again when either may have changed. */
   const [counts, setCounts] = useState<{ assets: number; motions: number } | null>(null);
   useEffect(() => {
@@ -981,7 +1005,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
       setToast({ text: "Fix the current build before referencing the picture.", error: true });
       return;
     }
-    if (refs.length >= 8) {
+    if (refs.length >= BRIEF_FILES) {
       setToast({ text: "A message carries up to eight references. Remove one to add another.", error: false });
       return;
     }
@@ -989,52 +1013,33 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     setRefs((current) => (current.some((r) => JSON.stringify(r) === JSON.stringify(ref)) ? current : [...current, ref]));
     setFocusRequest((n) => n + 1);
   }
-  /**
-   * Imports images, fonts or sounds into the project's assets (picked, dropped on the window or pasted, by `take`), and
-   * puts the new ones in the next message's tray.
-   */
-  async function importForMessage(take: () => Promise<Asset[]> = () => window.studio.importAssets()) {
-    if (busy || importing || checking || progress !== null) return;
+  /** External files enter the project as references. Only the Assets panel imports directly into media/. */
+  async function addReferencesForMessage(take: () => ReturnType<typeof window.studio.addReferences>, files?: File[]) {
+    if (dropBlocked) return;
+    if (files) setLayout({ assistant: true });
+    setAddingFiles(files?.map(file => file.name) ?? []);
     setImporting(true);
     try {
-      const before = new Set((await window.studio.projectAssets()).map((a) => a.path));
       const after = await take();
-      const added = after.filter((a) => !before.has(a.path));
-      if (!added.length) return;
-      const room = 8 - refs.length;
-      setRefs((current) => [
-        ...current,
-        ...added.slice(0, room).map(assetReference),
-      ]);
-      if (added.length > room) {
-        setToast({ text: translate("Imported {0} files; a message carries up to eight references, so {1} wait in Assets.", false, {0: added.length, 1: added.length - room}), error: false });
-      }
-      setFocusRequest((n) => n + 1);
-    } catch (e) {
-      setToast({ text: reason(e), error: true });
-    } finally {
-      setImporting(false);
-    }
-  }
-
-  /** Adds videos to study (picked, or dropped on the window) to the project's references and the next message's tray. */
-  async function addReferencesForMessage(dropped?: File[]) {
-    if (busy || importing || checking || progress !== null) return;
-    setImporting(true);
-    try {
-      const after = dropped ? await window.studio.addDroppedReferences(dropped) : await window.studio.addReferences();
       setReferences(after);
-      // the videos just given, new or already held, each once in the tray
-      const given = after.references.filter((r) => after.taken.includes(r.id));
-      if (!given.length) return;
-      setRefs((current) => {
-        const fresh = given.filter((r) => !current.some((ref) => ref.kind === 'reference' && ref.path === r.id));
-        return [...current, ...fresh.slice(0, 8 - current.length).map(referenceVideo)];
-      });
+      const fresh = after.taken.flatMap(id => refs.some(ref => ref.kind === 'reference' && ref.path === id)
+        ? [] : after.references.filter(file => file.id === id && !file.missing));
+      if (!after.taken.length) return;
+      setLayout({ assistant: true });
+      if (!fresh.length) {
+        setToast({ text: 'Already attached to this message.', error: false });
+        setFocusRequest(n => n + 1);
+        return;
+      }
+      if (fresh.length > BRIEF_FILES - refs.length) {
+        setToast({ text: "A message carries up to eight references. Use @ to attach the remaining files later.", error: false });
+      }
+      setRefs(current => [...current, ...fresh.slice(0, BRIEF_FILES - current.length).map(referenceVideo)]);
       setFocusRequest((n) => n + 1);
     } catch (e) {
       setToast({ text: reason(e), error: true });
     } finally {
+      setAddingFiles(null);
       setImporting(false);
     }
   }
@@ -1044,7 +1049,25 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   const rows = layout.folded ? `minmax(0, 1fr) ${FOLDED}px` : `minmax(${STAGE_LEAST}px, 1fr) minmax(0, ${layout.bottom}px)`;
 
   return (
-    <main className="project">
+    <main className="project" onDragEnterCapture={overFiles} onDragOverCapture={overFiles}
+      onDragLeave={event => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFileDrop(false);
+      }}
+      onDropCapture={event => {
+        setFileDrop(false);
+        if (!project.film || settingsOpen || !event.dataTransfer.files.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const files = [...event.dataTransfer.files];
+        void addReferencesForMessage(() => window.studio.addDroppedReferences(files), files);
+      }}>
+      {fileDrop && <div className="project-drop" role="status" data-blocked={dropBlocked}>
+        <div>
+          {dropBlocked ? <CircleAlert size={36} /> : <FilePlus2 size={36} strokeWidth={1.6} />}
+          <strong>{dropBlocked ? tr('Wait for the current task to finish') : tr('Drop to attach reference files')}</strong>
+          {!dropBlocked && <span>{tr('Videos, images, audio and fonts')}</span>}
+        </div>
+      </div>}
       <header className="topbar">
         <button
           type="button"
@@ -1056,7 +1079,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
           <Home size={18} />
         </button>
         <ChevronRight size={14} className="muted" aria-hidden="true" />
-        <ProjectMenu project={project} onError={(e) => setToast({ text: reason(e), error: true })} onVersions={() => openSide('history')} onReferences={setReferences} />
+        <ProjectMenu project={project} onError={(e) => setToast({ text: reason(e), error: true })} onVersions={() => openSide('history')} onReferences={refreshReferences} />
         {project.film && series && playbookChip(series)}
         {project.film && status}
         <span className="spacer" />
@@ -1165,29 +1188,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
 
       {project.film ? (
         <div
-          className={`workspace${fileDrop ? ' file-drop' : ''}`}
-          onDragOver={(event) => {
-            if (!event.dataTransfer.types.includes('Files')) return;
-            event.preventDefault();
-            event.dataTransfer.dropEffect = busy || importing || checking || progress !== null ? 'none' : 'copy';
-            setFileDrop(true);
-          }}
-          onDragLeave={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFileDrop(false);
-          }}
-          onDrop={(event) => {
-            setFileDrop(false);
-            if (!event.dataTransfer.files.length) return;
-            event.preventDefault();
-            // A video is a reference to study (assets are pictures, faces and sounds); the rest are assets.
-            const files = [...event.dataTransfer.files];
-            const videos = files.filter((file) => isReferenceVideo(file.name));
-            const others = files.filter((file) => !isReferenceVideo(file.name));
-            void (async () => {
-              if (others.length) await importForMessage(() => window.studio.importDroppedAssets(others));
-              if (videos.length) await addReferencesForMessage(videos);
-            })();
-          }}
+          className="workspace"
           style={{
             // A panel put away keeps a rail in its column, as the folded timeline keeps its head.
             gridTemplateColumns: `${layout.assistant ? layout.left : RAIL}px minmax(0, 1fr) ${showSide ? layout.right : RAIL}px`,
@@ -1225,6 +1226,15 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
               disabled={savingModel || importing || checking || progress !== null}
               onWorking={setBusy}
               refs={refs}
+              referenceFiles={references?.references ?? []}
+              addingFiles={addingFiles}
+              onPreviewFile={id => {
+                void window.studio.showReference(id).then(list => {
+                  setReferences(list);
+                  closeCentre();
+                  setReferenceOn(true);
+                }, e => setToast({ text: reason(e), error: true }));
+              }}
               version={build?.version ?? 0}
               focusRequest={focusRequest}
               brief={brief}
@@ -1240,17 +1250,9 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
               title={project.title}
               folder={project.name}
               onReference={reference}
-              onImport={() => void importForMessage()}
-              onPasteFiles={(files) => {
-                // As a drop: a video is a reference to study, the rest assets; a screenshot comes from the clipboard.
-                const videos = files.filter((file) => isReferenceVideo(file.name));
-                const others = files.filter((file) => !isReferenceVideo(file.name));
-                void (async () => {
-                  if (others.length) await importForMessage(() => window.studio.pasteAssets(others));
-                  if (videos.length) await addReferencesForMessage(videos);
-                })();
-              }}
-              onAddReference={() => void addReferencesForMessage()}
+              onPasteFiles={files => void addReferencesForMessage(() => window.studio.pathsOf(files).length
+                ? window.studio.addDroppedReferences(files) : window.studio.pasteReference(), files)}
+              onAddReference={() => void addReferencesForMessage(() => window.studio.addReferences())}
               onOpenPanel={(panel) => (panel === 'motions' ? setCentre({ kind: 'motions' }) : openSide(panel))}
               onRemoveRef={(i) => {
                 const gone = refs[i];
@@ -1352,10 +1354,11 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
             reference={
               referenceOn && references && shown ? (
                 <ReferencePane
+                  key={shown.id}
                   list={references}
                   t={player.t}
                   playing={player.playing}
-                  onList={setReferences}
+                  onList={refreshReferences}
                   onError={(text) => setToast({ text, error: true })}
                 />
               ) : null
@@ -1503,7 +1506,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
           >
             {player.film && !layout.folded ? (
               <Timeline
-                reference={referenceOn && shown ? { ...shown, peaks: referencePeaks?.id === shown.id ? referencePeaks.peaks : [] } : null}
+                reference={referenceOn && shownVideo ? { ...shownVideo, peaks: referencePeaks?.id === shownVideo.id ? referencePeaks.peaks : [] } : null}
                 film={player.film}
                 t={player.t}
                 playing={player.playing}

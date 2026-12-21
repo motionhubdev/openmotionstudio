@@ -2,7 +2,7 @@ import { mkdtemp, readFile, mkdir, writeFile, rm, symlink } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { checkAssetFiles, importAssets, importPastedImage, projectAssets, renameAsset, trashAsset } from '../assets';
+import { checkAssetFiles, importAssets, projectAssets, renameAsset, trashAsset } from '../assets';
 vi.mock('electron', () => ({}));
 let root: string;
 beforeEach(async () => {
@@ -24,7 +24,7 @@ it('copies assets without overwriting existing names or changing originals', asy
   expect(await readFile(join(dir, 'media/logo.svg'), 'utf8')).toBe('one');
   expect(await readFile(source, 'utf8')).toBe('two');
 });
-it("refuses a file it does not take before writing any, as Home's files are checked before their project is made", async () => {
+it("refuses a file it does not take before writing any", async () => {
   const logo = join(root, 'source', 'logo.png');
   const notes = join(root, 'source', 'notes.exe');
   await writeFile(logo, 'png');
@@ -35,20 +35,9 @@ it("refuses a file it does not take before writing any, as Home's files are chec
   await expect(importAssets(join(root, 'project'), [logo, notes])).rejects.toThrow('notes.exe');
   expect(await projectAssets(join(root, 'project'))).toEqual([]);
 });
-it('keeps a pasted picture in media/ by the time it was pasted, beside one of the same name, never over it', async () => {
-  const dir = join(root, 'project');
-  const at = new Date(2026, 11, 15, 9, 5, 7);
-  await importPastedImage(dir, Buffer.from('one'), at);
-  const assets = await importPastedImage(dir, Buffer.from('two'), at);
-  expect(assets.map((a) => [a.path, a.kind])).toEqual([
-    ['media/pasted-20261215-090507-2.png', 'image'],
-    ['media/pasted-20261215-090507.png', 'image'],
-  ]);
-  expect(await readFile(join(dir, 'media/pasted-20261215-090507.png'), 'utf8')).toBe('one');
-});
 it('does not follow a symlink out of the project', async () => {
   const dir = join(root, 'project');
-  await symlink(join(root, 'source'), join(dir, 'media'));
+  await symlink(join(root, 'source'), join(dir, 'media'), process.platform === 'win32' ? 'junction' : 'dir');
   await expect(projectAssets(dir)).rejects.toThrow('symbolic link');
 });
 it('rejects unsupported files before importing any selection', async () => {

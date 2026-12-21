@@ -105,11 +105,20 @@ export function audioEvidence(pcm: Buffer, from: number, detailed=false) {
   return { micro, ...spectrumEvidence(pcm, from, detailed), levels, onsets: onsets.slice(0, 96), omitted: Math.max(0, onsets.length - 96), tempoCandidates };
 }
 
-async function decode(ffmpeg: string, file: string, from: number, to: number, hasAudio: boolean, seed?: [number,number], detailed=false) {
+function sourceWindow(file: string, from: number, to: number) {
+  if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || from >= to || to - from > SCAN_SECONDS + 1e-6)
+    throw new Error('Scan a positive interval of at most 30 seconds.');
   // Keep input timestamps relative to the container start, including a delayed audio stream.
   const seek = Math.max(0, from - .5); // pre-roll for packets that straddle the requested start
-  const args = ['-nostdin', '-hide_banner', '-nostats', '-protocol_whitelist', 'file,pipe', '-copyts', '-start_at_zero',
+  return ['-nostdin', '-hide_banner', '-nostats', '-protocol_whitelist', 'file,pipe', '-copyts', '-start_at_zero',
     '-ss', String(seek), '-t', String(to - seek), '-i', file];
+}
+
+export function scanAudioReference(ffmpeg: string, file: string, from: number, to: number, detailed = false) {
+  return audioWindow(ffmpeg, sourceWindow(file, from, to), from, to, from, detailed);
+}
+
+async function decode(ffmpeg: string, args: string[], from: number, to: number, hasAudio: boolean, seed?: [number,number], detailed=false) {
   const options = { encoding: 'buffer' as const, timeout: 60000, maxBuffer: 24 * 1024 * 1024, windowsHide: true };
   async function frames(width: number, height: number) {
     const { stdout, stderr } = await run(ffmpeg, [...args, '-map', '0:V:0', '-vf',
@@ -134,14 +143,13 @@ export function forgetScan(file: string) {
 export async function scanReference(ffmpeg: string, file: string, from: number, to: number, hasAudio: boolean, track?: unknown, detailed=false) {
   const seed = track === undefined ? undefined : trackSeed(track);
   if (seed && to - from > 6.000001) throw new Error('Track one shot of up to 6 seconds.');
-  if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || from >= to || to - from > SCAN_SECONDS + 1e-6)
-    throw new Error('Scan a positive interval of at most 30 seconds.');
+  const args = sourceWindow(file, from, to);
   const info = await stat(file);
   const key = JSON.stringify([ffmpeg, file, info.size, info.mtimeMs, from, to, hasAudio, seed, detailed]);
   const existing = cache.get(key);
   if (existing) return existing.scan;
   if (cache.size >= 24) cache.delete(cache.keys().next().value!);
-  const scan = decode(ffmpeg, file, from, to, hasAudio, seed, detailed).catch(() => {
+  const scan = decode(ffmpeg, args, from, to, hasAudio, seed, detailed).catch(() => {
     if (cache.get(key)?.scan === scan) cache.delete(key);
     throw new Error('Reference scan failed. Check the streams or try a shorter interval.');
   });

@@ -137,7 +137,7 @@ export async function reminders(dir: string, film: Pick<FilmInfo, 'scenes'>, tex
 /** The smallest file left unused that a check names: a big one weighs on every copy, pack and playbook of the project. */
 const IDLE_BYTES = 1024 * 1024;
 /** A picture, clip or sound, by its name. */
-const MEDIA_FILE = /\.(png|jpe?g|webp|gif|mp4|mov|webm|mkv|mp3|m4a|wav|ogg|aac)$/i;
+const MEDIA_FILE = /\.(png|jpe?g|webp|gif|mp4|m4v|mov|webm|mkv|mp3|m4a|wav|ogg|aac)$/i;
 
 /**
  * Media the film does not use, which weighs on the project: a file of 1 MB or more in media/ no source names (a whole clip

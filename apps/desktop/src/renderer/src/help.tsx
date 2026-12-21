@@ -1,5 +1,10 @@
 import { useState } from 'react';
-import { Folder } from 'lucide-react';
+import { BUILTIN_COMMANDS, BUILTIN_GROUPS } from '../../shared/builtin-commands';
+import { matchCommands } from '../../shared/skill-commands';
+import { Example, SkillNotice } from './skill-panel';
+import { useToast } from './toast';
+import { Dialog } from './dialog';
+import { Folder, Search, X, BookOpen, Clapperboard, ClipboardCheck, Download, Images, Mic, Orbit } from 'lucide-react';
 import { SystemMessage, usePreferences } from './preferences';
 import { reason } from './reason';
 
@@ -12,6 +17,56 @@ const shortcuts = [
   ['Play or pause', ['Space']],
   ['Show editor shortcuts', ['?']],
 ] as const;
+
+const groupIcons = { Film: Clapperboard, Playbook: BookOpen, Motion: Orbit, Voice: Mic, Media: Images, Review: ClipboardCheck, Export: Download };
+const groups = BUILTIN_GROUPS.map(group => ({ ...group, Icon: groupIcons[group.name],
+  commands: BUILTIN_COMMANDS.filter(c => c.group === group.name) }));
+
+function BuiltinDirectory() {
+  const { notify, toast } = useToast();
+  const [query, setQuery] = useState('');
+  const { chinese, t } = usePreferences();
+  const [selected, select] = useState<typeof groups[number]>();
+  const needle = query.trim().toLowerCase().replace(/^\//, '');
+  const shown = groups.filter(group => [group.name, group.nameZh, group.description, group.descriptionZh]
+    .some(text => text.toLowerCase().includes(needle)) || matchCommands(group.commands, needle).length);
+  return <SkillNotice.Provider value={notify}>
+    <section className="command-help" aria-labelledby="help-commands">
+    {toast}
+    <header className="command-help-head">
+      <h2 id="help-commands">{t('Built-in commands')}</h2>
+      <label className="page-search"><Search size={15}/><input type="search" aria-label={t('Search commands')} placeholder={t('Search commands')} value={query} onChange={e => setQuery(e.target.value)} /></label>
+    </header>
+    <div className="home-playbooks skill-grid">
+      {shown.map(group => <article className="home-playbook" key={group.name} data-builtin={group.name}>
+        <button type="button" className="skill-open" onClick={() => select(group)}>
+          <span className="playbook-art"><group.Icon size={40} strokeWidth={1.5} aria-hidden /></span>
+          <strong>{chinese ? group.nameZh : group.name}</strong>
+          <span>{chinese ? group.descriptionZh : group.description}</span>
+          <small>{group.commands.map(c => chinese ? c.nameZh : c.name).join(' · ')}</small>
+        </button>
+      </article>)}
+    </div>
+    {!shown.length && <p className="note">{t('No matches')}</p>}
+    {selected && <Dialog label={chinese ? selected.nameZh : selected.name} onClose={() => select(undefined)}>
+      <div className="skill-preview">
+        <header>
+          <div><h2>{chinese ? selected.nameZh : selected.name}</h2>
+            <p>{t('In project chat, choose a command or ask in your own words.')}</p></div>
+          <button className="icon-button" aria-label={t('Close')} onClick={() => select(undefined)}><X size={17} /></button>
+        </header>
+        <div className="skill-preview-body">
+          {selected.commands.map(c => <article key={c.id} className="builtin-action">
+            <h3>{chinese ? c.nameZh : c.name}<code>{'/' + c.id}</code></h3>
+            <p>{chinese ? c.descriptionZh : c.description}</p>
+            <Example text={chinese ? c.exampleZh : c.example} />
+          </article>)}
+        </div>
+      </div>
+    </Dialog>}
+    </section>
+  </SkillNotice.Provider>;
+}
 
 export function HelpPage() {
   const { t } = usePreferences();
@@ -29,6 +84,7 @@ export function HelpPage() {
         </ol>
         <p>{t('Projects are stored in folders on your computer. Active tasks can keep running in the tray after you close a project window.')}</p>
       </section>
+      <BuiltinDirectory />
       <section aria-labelledby="help-troubleshooting">
         <h2 id="help-troubleshooting">{t('Troubleshooting')}</h2>
         <details>

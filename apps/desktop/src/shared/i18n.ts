@@ -15,7 +15,10 @@ const systemTemplates = [
   // The person's skills (skills.ts, ADR 0065), and a draft's card.
   "This draft was saved already, as {0}.", "{0} could not be reached: {1}", "{0} was not found. A private repository cannot be installed here.", "{0} answered {1}.", "{0} is larger than the Studio reads for a skill.", "{0} holds no SKILL.md.", "There is no skill “{0}” in {1}.", "{0} holds no SKILL.md the Studio can read.", "The front matter of SKILL.md cannot be read at line {0}.", "Its name, {0}, is not its folder's name.", "There is no skill “{0}” in your skills.", "You have a skill named “{0}” already.", "This folder is not a skill: {0}", "The skill “{0}” cannot be read: {1} Remove it to send.",
   'Codex asks for {0}', 'Exported {0}', 'Exported a Remotion project to {0}',
-  'Imported {0} files; a message carries up to eight references, so {1} wait in Assets.',
+  'Add up to {0} files from your computer.', 'A project holds at most {0} reference videos. Remove one before adding {1}.',
+  '{0} is not a video, image, font or sound the Studio takes.', '{0} is not a file.', '{0} is not a sound the Studio can read.',
+  '{0} must be a file smaller than 50 MB.', '{0} is larger than 2 GB.', '{0} is not a video the Studio can read.',
+  '{0} is longer than 10 minutes: cut the part you want to study first.',
   'A film started from this playbook would not build, so it was not saved: it imports {0}, which a playbook cannot keep.',
   'A film started from this playbook would not build, so it was not saved:\n{0}',
   'Opening {0}', 'Pressing {0}', 'Keeping {0} from the page', 'Switching to the tab {0}', 'Recording the take {0}',

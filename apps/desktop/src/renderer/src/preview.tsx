@@ -1067,8 +1067,8 @@ function Controls({
           <button
             type="button"
             aria-pressed={referenceOn}
-            aria-label={tr("Compare with the reference video")}
-            data-tip={tr("Compare with the reference video")}
+            aria-label={tr("Show or hide references")}
+            data-tip={tr("Show or hide references")}
             data-key="R"
             onClick={onReference}
           >

@@ -152,7 +152,7 @@ A top bar over a grid of panels (`project-view.tsx`):
 - The **stage** is the film's height where there is room: its picture takes the film's shape with 16 px of ink around
   the frame, and its foot is the controls (previous frame, play, next frame, the time, loop, and sound on or off for a
   film with sounds; then Pick, Region and
-  Guides, and Reference for a project with a reference video, as one labelled group, the film's size and rate, and full
+  Guides, and Reference for a project with a reference file, as one labelled group, the film's size and rate, and full
   screen). Reference (R) splits the stage: the reference on the left, the film on the right, a hairline between, each
   contained in its half. The reference's head is its name (with more than one, a select of them, each with its length),
   its own time, its sound off or on (muted until turned on) and an × that moves it to the trash; under its picture,
@@ -166,8 +166,7 @@ A top bar over a grid of panels (`project-view.tsx`):
   every scene out again; the scenes keep their lengths in seconds. It waits while the agent is not ready or is working.
   Full screen is the stage alone, picture and foot, with no corners; Esc or the button leaves it.
 - The **project tools** are three tabs, Outline, Assets (with how many it holds) and Code. The motion library opens
-  from the top bar across the workspace, in place of the stage, the timeline and the project tools. Files from the computer dropped anywhere on the workspace (dashed while they are over it) are imported and go
-  with the next message; Start from a look, on an empty conversation, opens the motion library. Versions (the turns'
+  from the top bar across the workspace, in place of the stage, the timeline and the project tools. Dragging external files covers the editor with a tinted drop target above the preview. Dropping opens the assistant, shows preparation beside the composer and attaches references without sending; Start from a look, on an empty conversation, opens the motion library. Versions (the turns'
   checkpoints) opens from the project's title menu and Checks from the status; either shows its title with a way back to
   the tabs.
 - The assistant's width (280 to 560 px) and the right panel's (280 to 480 px) are dragged at their edges, and the
@@ -236,7 +235,7 @@ shortcuts) and the content.
 - **Loading** follows each page's layout. Home keeps the heading, composer, shortcuts and recent projects in place;
   My projects and Playbooks use their own card grids. A project window never opens on a placeholder for Home.
 - **Home** asks what the person wants to make next, over a prompt shaped as the editor's composer: the files that go
-  with the words as chips above them (picked with **+**, dropped or pasted: images, fonts and sounds, up to eight), the
+  with the words as chips above them (picked with **+**, dropped or pasted: videos, images, fonts and sounds, up to eight), the
   field for the film in their own words, and a bar under it. On the bar's left, **+** and three pills that each read
   *any* until picked: the length (15 s to 2 min), the frame (16:9, 9:16, 1:1) and the language of the film's words
   (each by its own name); on its right the editor's agent chip and menu (every coding agent and model service, each
@@ -428,9 +427,7 @@ window, a window hidden, minimised or closed; going to another application does 
   messages of the conversation the person sent, and ↓ on its last goes to its end and from there forward to what they
   were writing; when a turn ends with the agent's
   `suggest_next`, the empty composer shows it as its placeholder in `--muted` with a Tab key at its right, and Tab or →
-  takes it in to be read and sent (Escape sets it aside; it is kept nowhere and goes with the next turn); + and @ at its start (+ opens, upward, Import files…, From the assets and From
-  the motion library, each with a line saying what it does; files or a screenshot pasted with Ctrl+V join the message as
-  Import files… does, a screenshot kept as `media/pasted-<date>-<time>.png`), and at its end its agent as a quiet chip and Send (or
+  takes it in to be read and sent (Escape sets it aside; it is kept nowhere and goes with the next turn); + and @ at its start (+ opens, upward, Add reference files, From the assets and From the motion library; external files and pasted screenshots join the reference library, not media/), and at its end its agent as a quiet chip and Send (or
   Stop): what the message goes to sits beside the button that sends it. The assistant's head is hide, then the context
   meter (a 36 px bar, muted, `--accent` from four fifths full, and the tokens used over the model's window in mono; the
   exact count on hover), shown only where the agent says its window, kept until the next turn reports one or the
@@ -539,14 +536,14 @@ window, a window hidden, minimised or closed; going to another application does 
 The tabs select one panel, keeping the picture large as capabilities grow. A selected layer has a cobalt
 dashed declared-bounds box, distinct from solid picture marks. References are small paper cards with a cobalt edge,
 a type label and a time where applicable; clicking locates without sending. The selection's card is dashed and labelled
-Selected. In the tray over the composer each reference and each mark is one line with no frame: a reference its kind,
+Selected. File attachments show a thumbnail or type icon, filename, format, duration when available and size. Click to preview; × detaches without removing the project file. Other references and marks each use one line: a reference its kind,
 its name cut short and its time; a mark its number, its time over what it is in small muted type, and the field for
 its note taking the rest of the line (drawn while empty, borderless once written until hovered or focused); a line's
 remove shows with its hover or focus. References
 and marks share one tray over the composer, headed "With the next message" and their count, and Send then reads
-"Send 3". The composer's foot has + (import images or fonts into the project, each joining the tray) and @ (the
+"Send 3". The composer's foot has + (attach reference files or choose existing assets and motions) and @ (the
 picker; typing @ at a word's start opens it too): a sheet over the composer, its picks in groups (Scenes, Layers,
-Lines, Assets, Motions) with where each is in muted mono, the first five of each until something is typed, then
+Lines, Assets, Motions, References) with where each is in muted mono, the first five of each until something is typed, then
 every pick whose words or place hold what was typed; ↑↓ move, Enter or Tab adds, Esc closes, and the @ and what
 followed it leave the draft. Typing / at a word's start opens the same sheet on the person's skills (ADR 0065), each
 with its description in muted mono; a pick becomes a chip in a row above the tray, its name in mono after a / and an ×,

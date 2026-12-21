@@ -412,9 +412,60 @@ describe('voices', () => {
   });
 });
 
+describe('reference files', () => {
+  it('studies attachments by ID without importing, and takes only explicitly requested assets', async () => {
+    const logo = join(dir, 'logo.png');
+    const font = join(dir, 'brand.woff2');
+    const music = join(dir, 'music.wav');
+    await writeFile(logo, 'logo bytes');
+    await writeFile(font, 'font bytes');
+    await new Promise<void>((done, fail) => execFile(ffmpegStatic!, ['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=d=2', music], e => e ? fail(e) : done()));
+    const { taken } = await addReferences(dir, ctx.ffmpeg(), [logo, font, music]);
+    const list = (await runTool('study_reference', {}, ctx)).text;
+    for (const id of taken) expect(list).toContain(id);
+    const name = taken[0];
+    expect((await runTool('study_reference', { name }, ctx)).image).toMatch(/^data:image\/png/);
+    expect((await runTool('study_reference', { name: taken[1] }, ctx)).text).toContain('brand.woff2');
+    const beat = await runTool('study_reference', { name: taken[2], from: 0.5, to: 1.5 }, ctx);
+    expect(JSON.parse(beat.text)).toMatchObject({ from: 0.5, to: 1.5, audio: { levels: expect.any(Array) } });
+    expect((await runTool('study_reference', { name: taken[2], frames: 1 }, ctx)).ok).toBe(false);
+    expect((await runTool('compare_reference', { name: taken[2] }, ctx)).ok).toBe(false);
+    const intent = 'Place the logo at the end.';
+    const use = (extra = {}) => runTool('use_reference', { name, intent, ...extra }, ctx);
+    expect((await use()).ok).toBe(false);
+    ctx.requestText = () => intent;
+    expect((await use({ intent: 'Insert the music' })).ok).toBe(false);
+    expect((await use({ from: 0, to: 1 })).ok).toBe(false);
+    ctx.officialSkill = () => 'video-recreate';
+    expect((await use()).ok).toBe(false);
+    delete ctx.officialSkill;
+    ctx.builtinId = () => 'review';
+    expect((await use()).ok).toBe(false);
+    delete ctx.builtinId;
+    await expect(readFile(join(dir, 'media', 'logo.png'))).rejects.toMatchObject({ code: 'ENOENT' });
+    const asset = JSON.parse((await use()).text);
+    expect(asset).toMatchObject({ kind: 'image', path: expect.stringMatching(/^media\//) });
+    expect(await readFile(join(dir, asset.path), 'utf8')).toBe('logo bytes');
+  });
+
+  it('requires a complete interval to take an excerpt and never falls back to a whole video', async () => {
+    const clip = join(dir, 'launch.mp4');
+    await new Promise<void>((done, fail) => execFile(ffmpegStatic!, ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=s=160x90:r=25:d=3', '-pix_fmt', 'yuv420p', clip], e => e ? fail(e) : done()));
+    const { taken } = await addReferences(dir, ctx.ffmpeg(), [clip]);
+    const intent = 'Use seconds one to two in the intro.';
+    ctx.requestText = () => intent;
+    const use = (extra: object) => runTool('use_reference', { name: taken[0], intent, ...extra }, ctx);
+    for (const bad of [{ from: 1 }, { to: 2 }, { from: 2, to: 1 }, { from: 0, to: 4 }, { seconds: 1 }])
+      expect((await use(bad)).ok).toBe(false);
+    const result = await use({ from: 1, to: 2 });
+    expect(result.ok, result.text).toBe(true);
+    expect(JSON.parse(result.text)).toMatchObject({ kind: 'clip', path: expect.stringMatching(/^media\/.*\.mp4$/) });
+  });
+});
+
 describe('study_reference', () => {
   it('lists the references, refuses a range outside one, and answers frames as one picture with their times', async () => {
-    expect((await runTool('study_reference', {}, ctx)).text).toContain('no reference video');
+    expect((await runTool('study_reference', {}, ctx)).text).toContain('no reference files');
     const clip = join(dir, 'launch.mp4');
     await new Promise<void>((done, fail) =>
       execFile(ffmpegStatic!, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=s=160x90:r=25:d=3', '-pix_fmt', 'yuv420p', clip], (e) => (e ? fail(e) : done())),

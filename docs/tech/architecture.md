@@ -49,7 +49,7 @@ apps/desktop/
                        its site and click cards, the snapshot, input, shots and takes
     browser-edits.ts   a page's declared edits and the one script that applies them in an isolated world
     browser-take.ts    a take's encoder (screencast frames through ffmpeg) and its media/takes/<name>.json
-    assets.ts          images, fonts and sounds the person picks, copied into the project's media/ without
+    assets.ts          images, fonts and sounds imported in Assets, copied into the project's media/ without
                        overwriting, and the list of what media/ holds
     blender-render.ts  a render in the person's Blender as a job (ADR 0042): frame by frame through their MCP for
                        Blender's execute_blender_code with blender-render.py, the frames in .oms/jobs/<id>/, the MP4
@@ -178,9 +178,7 @@ A project made from Home's prompt is created with the person's brief: the main p
 `MAX_BRIEF` characters), names the folder from its first line (`filmName`: no character a folder cannot hold, at
 most 40 characters, no Windows device name) and keeps it on the new editor until that editor's renderer takes it,
 once (`takeBrief`). The brief is never written to disk by the Studio; it reaches the project as the first message.
-The files that go with it (paths the person picked in the main process's dialog, `chooseFiles`, or dropped, at most
-`BRIEF_FILES`) are checked as assets before the project is made (`checkAssetFiles`), so a file it cannot take leaves no
-empty project, then copied into its `media/`; the editor takes them with the brief and sends them as its references.
+Home checks up to BRIEF_FILES local video, image, audio and font inputs (including pasted screenshots) before creating a project. The first turn receives the resulting reference IDs, not external paths or media imports.
 
 The project library is `projects.json` in userData: `[{path, lastOpened}]`, most recently opened first, every
 project ever opened until the person removes it. It is the only list of paths the renderer may name itself
@@ -235,8 +233,7 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   `.oms/build/film.js` on every change of a file it imports, leaving React and the runtime to the preview core,
   which provides them to the bundle as `require`. An import that resolves inside the project's `.oms/`
   (its history, conversations, build and reference videos) fails the build, in the Studio and in `oms` alike, and so
-  does a video whose bytes are one of the project's reference videos (a copy taken out with a shell), so no export or
-  web player carries the Studio's state or a reference
+  does an arbitrary copy of a listed reference video. Direct use requires the exact media path recorded by use_reference; the original remains private
   ([ADR 0027](../adr/0027-a-reference-video-is-studied-never-shown.md)). three.js, which motionhub's spec lets a motion's parts import with
   its subpaths, is the Studio's own copy at the version motionhub's player pins (0.187.0), bundled into a film that
   imports it; a project's `node_modules/three` does not replace it, and a Remotion export pins the same version. A film

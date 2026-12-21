@@ -19,7 +19,7 @@ import { type BuildResult, type ChatItem, type PlaybookNeed, openQuestion } from
 import { motionFaces } from '../motions';
 import { STATE_DIR } from '../project';
 import { fileId, referenceList } from '../references';
-import { isReferenceVideo } from '../../shared/api';
+import { isReferenceVideo, REFERENCE_EXTENSIONS } from '../../shared/api';
 import STARTER from './starter.tsx.txt?raw';
 import { log, logFailure } from '../log';
 import { BRIEF, CHECKLIST, CRAFT, HOUSE_RULES, INPUTS, PLAYBOOK_MD, STRUCTURE, playbookMdShare } from '../playbook-md';
@@ -274,7 +274,7 @@ const studioThree: Plugin = {
  * The Studio's own state (`.oms/`: history, conversations, the build, reference videos) is never part of a film: an
  * import that resolves inside it fails the build, so no export or web player can carry it (ADR 0027).
  */
-const STUDY_ONLY = 'A reference video is for study only: draw the shot instead.';
+const STUDY_ONLY = 'Study the reference without importing it. For requested source footage, use the media path returned by use_reference.';
 export const STATE_IMPORT_ERROR = `A film cannot use the Studio's own files in .oms/. ${STUDY_ONLY}`;
 function stateGuard(dir: string): Plugin {
   return {
@@ -285,7 +285,7 @@ function stateGuard(dir: string): Plugin {
       const fold = (path: string) => (process.platform === 'win32' || process.platform === 'darwin' ? path.toLowerCase() : path);
       let state = '';
       /** The project's references by size: a video of the same size is hashed to tell a copy from another clip. */
-      let bySize = new Map<number, { id: string; name: string }[]>();
+      let bySize = new Map<number, { id: string; name: string; mediaPath?: string }[]>();
       build.onStart(async () => {
         state = fold(join(await realpath(dir).catch(() => resolve(dir)), STATE_DIR));
         bySize = new Map();
@@ -296,7 +296,9 @@ function stateGuard(dir: string): Plugin {
           // a list it cannot read would let a copied reference through: the film waits until it reads again
           return { errors: [{ text: `${(error as Error).message}. Fix or delete that file to build the film again.` }] };
         }
-        for (const ref of list.references) bySize.set(ref.bytes, [...(bySize.get(ref.bytes) ?? []), ref]);
+        for (const ref of list.references) {
+          if (!ref.kind || ref.kind === 'clip') bySize.set(ref.bytes, [...(bySize.get(ref.bytes) ?? []), ref]);
+        }
         return undefined;
       });
       build.onLoad({ filter: /.*/ }, async (args) => {
@@ -309,6 +311,9 @@ function stateGuard(dir: string): Plugin {
         if (!same) return undefined;
         const id = await fileId(args.path);
         const copied = same.find((ref) => ref.id === id);
+        // Only the exact materialized file may stand in for the original, never a second arbitrary copy.
+        const into = relative(dirname(state), path).split(sep).join('/');
+        if (copied?.mediaPath && into.startsWith('media/') && into === fold(copied.mediaPath)) return undefined;
         return copied ? { errors: [{ text: `This file is a copy of the reference video ${copied.name}. ${STUDY_ONLY}` }] } : undefined;
       });
     },
@@ -331,9 +336,7 @@ const ASSETS = [
   '.woff2',
   '.ttf',
   '.otf',
-  '.mp4',
-  '.mov',
-  '.webm',
+  ...REFERENCE_EXTENSIONS.map(extension => '.' + extension),
   '.mp3',
   '.wav',
   '.ogg',

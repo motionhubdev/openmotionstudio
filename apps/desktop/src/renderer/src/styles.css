@@ -2069,6 +2069,14 @@ button.status:hover {
   min-height: 0;
 }
 
+.reference-picture audio {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  max-width: calc(100% - 16px);
+}
+
+.reference-picture img,
 .reference-picture video {
   position: absolute;
   inset: 16px;
@@ -2078,6 +2086,9 @@ button.status:hover {
 }
 
 .reference-outside {
+  overflow-wrap: anywhere;
+  text-align: center;
+  padding: 8px;
   position: absolute;
   inset: 0;
   margin: 0;
@@ -5340,11 +5351,70 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
-/* Files from the computer over the workspace: it says it will import them. */
-.workspace.file-drop {
-  outline: 2px dashed var(--cobalt);
-  outline-offset: -6px;
+/* The drop surface sits above the preview iframe, including the title bar and panel edges. */
+.project-drop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  -webkit-app-region: no-drag;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  backdrop-filter: blur(5px);
+  color: var(--cobalt);
 }
+.project-drop::before {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  border: 2px dashed currentColor;
+  border-radius: var(--r-panel);
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  pointer-events: none;
+}
+.project-drop[data-blocked='true'] { color: var(--muted); }
+.project-drop > div {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  pointer-events: none;
+}
+.project-drop strong { margin-top: 8px; color: var(--text); font-size: 20px; font-weight: 600; }
+.project-drop span { color: var(--text2); font-size: 14px; }
+.attachment-progress, .attachment {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.attachment-progress { padding: 10px 14px; color: var(--cobalt); font-size: 12px; }
+.attachment-progress svg { flex: none; }
+.reference-cards > li.attachment-card {
+  flex: none;
+  padding: 4px 6px 4px 4px;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: var(--r-button);
+}
+.reference-cards > li.attachment-card:is(:hover, :focus-within) { border-color: var(--cobalt); }
+.attachment { flex: 1; padding: 2px; border: 0; color: var(--text); background: none; text-align: left; }
+.attachment-art {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 36px;
+  overflow: hidden;
+  background: var(--s2);
+  border-radius: var(--r-control);
+  color: var(--cobalt);
+}
+.attachment-art :is(img, video) { width: 44px; height: 36px; object-fit: cover; pointer-events: none; }
+.attachment > span:last-child { display: grid; gap: 2px; min-width: 0; }
+.attachment-progress span, .attachment strong, .attachment small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attachment strong { font-size: 12px; font-weight: 500; }
+.attachment small { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 
 /* The code view, across the stage in place of the picture: light like the panels, its type the code's own. */
 .workspace > .code-view {
@@ -7706,8 +7776,8 @@ kbd {
 }
 .reference-picker .picker-back:hover { color: var(--text); }
 .reference-picker [data-domain] svg { margin-left: auto; align-self: center; color: var(--muted); }
-.reference-picker [id^='builtin-'] small,
-.reference-picker [id^='skill-'] small { max-width: 60%; }
+.reference-picker .picker-label.mono { flex: none; max-width: 65%; }
+.reference-picker .picker-label.mono + small { flex: 0 1 auto; min-width: 0; max-width: 58%; text-align: right; font-size: 12px; }
 .reference-picker [role='option'] {
   display: flex;
   align-items: baseline;
@@ -9565,6 +9635,12 @@ input.select-trigger:disabled {
   font-weight: 500;
 }
 
+.command-help-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.command-help-head h2 { margin: 0; }
+.command-help .skill-grid { grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr)); gap: 12px; }
+.command-help .skill-grid .home-playbook { --cover: 64px; }
+.command-help .builtin-action p { margin: 8px 0; }
+
 .home-help dl > div {
   display: flex;
   align-items: center;
@@ -11087,12 +11163,12 @@ label[data-invalid]::after {
 .skill-browser .page-tools { margin-left: auto; flex: 1 1 auto; min-width: 0; }
 .skill-browser .page-search { width: clamp(148px, 16vw, 200px); }
 .skill-browser .page-search:focus-within { width: clamp(168px, 19vw, 280px); }
-.skill-browser [data-builtin] .skill-open { grid-template-columns: minmax(0, 1fr); gap: 6px; grid-template-rows: auto 1fr auto; align-content: stretch; }
-.skill-browser [data-builtin] .playbook-art { background: color-mix(in srgb, var(--cobalt) 8%, var(--sheet)); }
-.skill-browser [data-builtin] small { font-size: 12px; color: var(--cobalt); line-height: 1.5; }
-.skill-browser .builtin-action + .builtin-action { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
-.skill-browser .builtin-action h3 { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin: 0; }
-.skill-browser .builtin-action code { font: 12px var(--font-mono); color: var(--cobalt); }
+.command-help [data-builtin] .skill-open { grid-template-columns: minmax(0, 1fr); gap: 6px; grid-template-rows: auto 1fr auto; align-content: stretch; }
+.command-help [data-builtin] .playbook-art { background: color-mix(in srgb, var(--cobalt) 8%, var(--sheet)); }
+.command-help [data-builtin] small { font-size: 12px; color: var(--cobalt); line-height: 1.5; }
+.command-help .builtin-action + .builtin-action { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
+.command-help .builtin-action h3 { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin: 0; }
+.command-help .builtin-action code { font: 12px var(--font-mono); color: var(--cobalt); }
 .skill-empty { display: grid; justify-items: center; gap: 12px; padding: 48px 0; }
 .skill-empty .note { margin: 0; }
 .skill-browser .segmented { max-width: 100%; flex-wrap: wrap; }
@@ -11161,7 +11237,7 @@ label[data-invalid]::after {
 .skill-open > span:not(.playbook-art) { grid-column: 1 / -1; }
 .skill-open > code { text-align: right; font: 12px var(--font-mono); color: var(--cobalt); }
 .skill-open > span:not(.playbook-art, .error) { color: var(--text2); font-size: 13px; line-height: 1.55; }
-.skill-card-actions, .skill-preview footer, .skill-preview header, .skill-versions, .skill-example, .skill-notice {
+.skill-card-actions, .skill-preview footer, .skill-preview header, .skill-versions, .skill-example {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -11173,7 +11249,20 @@ label[data-invalid]::after {
 }
 .skill-card-actions small { color: var(--muted); font-size: 12px; }
 .skill-card-actions button { font-size: 12px; padding: 5px 9px; min-height: 28px; }
-.skill-notice { color: var(--cobalt); font-size: 13px; }
+.skill-grid:has(> [data-skill-id]) { grid-auto-rows: 1fr; }
+[data-skill-id] .skill-card-actions { min-height: 32px; flex-wrap: nowrap; }
+[data-skill-id] .skill-card-actions > small:not(.skill-installed) { overflow: hidden; text-overflow: ellipsis; }
+[data-skill-id] .skill-card-actions button { flex: none; margin-left: auto; }
+[data-skill-id] .skill-card-actions:has(.skill-installed + button) { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+[data-skill-id] .skill-installed + button { margin-left: 0; }
+.skill-card-actions .skill-installed {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--text2);
+}
 .studio-settings .modal-shell > .dialog:has(.skill-preview) { width: min(660px, calc(100vw - 56px)); }
 .skill-preview { display: flex; flex-direction: column; gap: 16px; max-height: calc(100vh - 120px); }
 .skill-preview header { align-items: flex-start; gap: 16px; }

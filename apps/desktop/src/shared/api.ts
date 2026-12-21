@@ -655,6 +655,8 @@ export interface MarkChange {
 
 /** The most files that go with a brief from Home (createProject): as many references as a message carries. */
 export const BRIEF_FILES = 8;
+/** Maximum size of a non-video input, including a clipboard PNG. */
+export const MAX_ASSET_BYTES = 50 * 1024 * 1024;
 /** The longest brief a project is created with (createProject): a description, not a document. */
 export const MAX_BRIEF = 4000;
 
@@ -1357,10 +1359,13 @@ export interface FormChanges {
 }
 
 /**
- * A video the person gave the agent to study and to compare against (ADR 0027): kept in .oms/references/
- * under its hash, never part of a film.
+ * A project input. Its original stays private; only explicitly selected material enters media/.
  */
 export interface ReferenceVideo {
+  /** Entries written before mixed attachments are videos. */
+  kind?: 'image' | 'font' | 'audio' | 'clip';
+  /** Project-relative copy explicitly selected for direct use. */
+  mediaPath?: string;
   /** The first 16 hex of the file's SHA-256. */
   id: string;
   /** The file's own name, as the person and the agent see it. */
@@ -1384,14 +1389,14 @@ export interface ReferenceVideo {
 }
 /** What a reference video may be: the containers Chromium plays. */
 export const REFERENCE_EXTENSIONS = ['mp4', 'mov', 'webm', 'm4v'];
-/** Whether a file's name makes it a reference video rather than an asset. */
+/** Whether a file's name is a supported video. */
 export const isReferenceVideo = (name: string): boolean => REFERENCE_EXTENSIONS.includes(name.slice(name.lastIndexOf('.') + 1).toLowerCase());
-/** A reference video as the next message carries it: by its id, for study_reference. */
+/** A reference carried by ID, independent of its original location. */
 export const referenceVideo = (video: ReferenceVideo): Reference => ({
   kind: 'reference',
   label: video.name,
   path: video.id,
-  detail: `A reference video to study, never to put in the film: ${video.name}, ${Math.round(video.seconds * 10) / 10} s, ${video.width}×${video.height}. Look at it with study_reference.`,
+  detail: `Reference (${video.kind ?? 'clip'}): ${video.name}${!video.kind || video.kind === 'clip' ? `, ${Math.round(video.seconds * 10) / 10} s, ${video.width}×${video.height}` : ''}. Study by default; use_reference only when the request calls for the original material.`,
 });
 export interface ReferenceList {
   /** The reference the Reference view shows; absent, the last added. */
@@ -1600,21 +1605,12 @@ export interface StudioApi {
   openProjectFile(path: string): Promise<void>;
   /** Shows a file of the open project in the system's file manager. */
   showProjectFile(path: string): Promise<void>;
-  /**
-   * Imports files the person dropped on the window. The preload reads each path from the dropped File itself (a File
-   * the page made has none), so the renderer never names a path.
-   */
-  importDroppedAssets(files: File[]): Promise<Asset[]>;
-  /**
-   * Imports what the person pasted: files copied from their computer as importDroppedAssets does, or, where the pasted
-   * files have no path (a screenshot), the picture the system clipboard holds, read by the main process as a PNG.
-   */
-  pasteAssets(files: File[]): Promise<Asset[]>;
-  /** The open project's reference videos (ADR 0027). */
+  /** Original inputs kept separately from the film's media. */
   references(): Promise<ReferenceList>;
-  /** Picks videos to study and takes them into the project's references; resolves with the list as it now is. */
+  pasteReference(): Promise<ReferenceList & { taken: string[] }>;
+  /** Picks input files and takes them into the project's references; resolves with the list as it now is. */
   addReferences(): Promise<ReferenceList & { taken: string[] }>;
-  /** Takes dropped videos into the project's references, reading their paths as importDroppedAssets does. */
+  /** The preload reads paths only from actual dropped files. */
   addDroppedReferences(files: File[]): Promise<ReferenceList & { taken: string[] }>;
   /** Moves every reference's file to the system's trash. */
   removeReferences(): Promise<ReferenceList>;
@@ -1649,13 +1645,13 @@ export interface StudioApi {
    * Creates a fresh film folder in the configured workspace and opens it. With a brief (what the person wants to make,
    * in their words), the folder is named from it and the brief waits for the new editor (`takeBrief`); with an agent
    * (the one picked under Home's prompt), the project talks to it from its first message. `files` (absolute paths the
-   * person chose with chooseFiles or dropped, at most BRIEF_FILES) are imported into the new project as its media and
+   * person chose with chooseFiles or dropped, at most BRIEF_FILES) and pasted PNG images become references and
    * go with the brief.
    */
-  createProject(brief?: string, agent?: AgentKind, files?: string[]): Promise<Project | null>;
+  createProject(brief?: string, agent?: AgentKind, files?: (string | Uint8Array)[]): Promise<Project | null>;
   /** The brief this editor's project was created with, and the files imported with it, once: a second call answers null. */
-  takeBrief(): Promise<{ text: string; assets: Asset[] } | null>;
-  /** Asks for images, fonts and sounds to go with a brief on Home: their paths and names, none when the person cancels. */
+  takeBrief(): Promise<{ text: string; references: ReferenceVideo[] } | null>;
+  /** Asks for videos, images, fonts and sounds to go with a brief on Home: their paths and names, none when the person cancels. */
   chooseFiles(): Promise<{ path: string; name: string }[]>;
   /** The paths on this computer of files dropped or pasted into a page, for those that have one (a screenshot has none). */
   pathsOf(files: File[]): string[];
@@ -1967,8 +1963,7 @@ export const CHANNELS = {
   readProjectFile: 'files:read',
   openProjectFile: 'files:open',
   showProjectFile: 'files:show',
-  importDroppedAssets: 'assets:import-dropped',
-  pasteImage: 'assets:paste-image',
+  pasteReference: 'references:paste',
   renameAsset: 'assets:rename',
   trashAsset: 'assets:trash',
   reviewFilm: 'film:review',

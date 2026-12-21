@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ReferenceVideo } from '../../../shared/api';
-import { referenceTime, shownReference } from '../reference-view';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ReferencePane, referenceTime, shownReference } from '../reference-view';
 import { referenceLane } from '../timeline';
 
 const video = (id: string, more: Partial<ReferenceVideo> = {}): ReferenceVideo => ({
@@ -16,6 +18,26 @@ describe('the Reference view', () => {
     expect(shownReference({ references: [a, { ...b, missing: true }] })).toBe(a);
     expect(shownReference({ references: [] })).toBeNull();
     expect(shownReference(null)).toBeNull();
+  });
+
+  it('previews each input by type and reserves film timing controls for video, including legacy entries', () => {
+    const pane = (entry: ReferenceVideo) => renderToStaticMarkup(createElement(ReferencePane, {
+      list: { references: [entry] }, t: 1, playing: false, onList() {}, onError() {},
+    }));
+    const clip = video('e'.repeat(16));
+    for (const kind of [undefined, 'clip'] as const) {
+      const html = pane({ ...clip, kind });
+      expect(html).toContain('<video');
+      expect(html).toContain('reference-offset');
+      expect(html).toContain('Hear the reference');
+    }
+    for (const [kind, ext, tag] of [['image', 'png', '<img'], ['audio', 'wav', '<audio'], ['font', 'woff2', 'WOFF2']] as const) {
+      const html = pane({ ...clip, kind, file: `${clip.id}.${ext}`, name: `sample.${ext}`, seconds: 0 });
+      expect(html).toContain(tag);
+      expect(html).not.toMatch(/<video|reference-offset|Hear the reference|reference has ended/);
+      if (kind === 'font') expect(html).not.toContain('oms-preview:');
+      else expect(html).toContain(`oms-preview://reference/${clip.id}`);
+    }
   });
 
   it("holds the reference to the film's time at its offset, and says when it has no frame there", () => {

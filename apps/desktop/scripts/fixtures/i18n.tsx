@@ -59,6 +59,11 @@ const api = {
     { name: 'caption-style', description: '为访谈视频统一字幕样式与重点词标注。', bytes: 200, origin: { kind: 'installed', from: 'studio/captions' } },
   ],
   skillText: async (name: string) => ({ name, description: 'Example', body: 'Example' }),
+  agentSkills: async () => [],
+  previewSkill: async () => ({ id: 'local', fields: { name: 'my-intro', description: 'My intro', body: 'Example' }, from: 'local', text: 'Example', left: [] }),
+  installSkill: async () => {},
+  uninstallSkill: async () => {},
+  saveSkill: async () => {},
   previewOfficialSkill: async (_id: string, digest?: string) => digest ? 'New guide' : 'Current guide',
   officialSkills: async () => ({ offline, items: [breakdown, remake, extract].flatMap(p => {
     const current = installed.get(p.id);
@@ -216,8 +221,8 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await nav('技能');
   assert(text().includes('我的技能') && text().includes('/video-breakdown'), 'Skills page not localized');
   const tabs = document.querySelectorAll<HTMLButtonElement>('.skill-browser [role=tab]');
-  assert(tabs.length === 3 && tabs[0]!.textContent?.startsWith('我的技能') && tabs[0]!.ariaSelected === 'true' &&
-    tabs[1]!.textContent?.startsWith('内置命令') && tabs[2]!.textContent?.startsWith('发现'), 'Expected My skills, Built-in commands and Discover');
+  assert(tabs.length === 2 && tabs[0]!.textContent?.startsWith('我的技能') && tabs[0]!.ariaSelected === 'true' &&
+    tabs[1]!.textContent?.startsWith('发现') && !text().includes('内置命令'), 'Only My skills and Discover belong in Skills');
   const skillTab = (i: number) => action(() => tabs[i]!.click());
   assert(document.querySelector('.skill-grid [data-skill="brand-intro"] .skill-open'), 'Missing personal card');
   const checkSkillToolbar = () => assert(document.querySelector('.page-search + [data-action="install-skill"] + [role="tablist"]') &&
@@ -239,48 +244,31 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   const hasFilm = () => document.querySelector('[data-skill-id="film"]');
   assert(!hasFilm(), 'Always-on context must not appear in My skills');
   await action(() => tabs[0]!.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight', bubbles:true})));
-  assert(tabs[1]!.ariaSelected === 'true' && document.activeElement === tabs[1] && tabs[1]!.querySelector('.count')?.textContent === '7', 'Keyboard navigation or group count failed');
-  assert(document.querySelectorAll('[data-builtin]').length === 7 && !document.querySelector('[data-action="install-skill"], [data-skill], [data-skill-id]') &&
-    !text().includes('仍可离线使用'), 'Built-in groups should work offline without installation controls');
-  const filterCommands = (value: string) => action(() => {
-    const field = document.querySelector<HTMLInputElement>('.skill-browser input[type="search"]')!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await filterCommands('/playbook-query');
-  const showPlaybook = document.querySelector<HTMLButtonElement>('[data-builtin="Playbook"] .skill-open')!;
-  assert(showPlaybook && document.querySelectorAll('[data-builtin]').length === 1, 'Slash search should find a group by a member command');
-  await action(() => {showPlaybook.focus(); showPlaybook.click();});
-  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
-  assert(dialog.querySelectorAll('.builtin-action').length === 3 && dialog.textContent?.includes('/playbook-update') &&
-    dialog.textContent.includes('查询制作手册') && !dialog.querySelector('.skill-versions, footer'), 'Expected localized read-only command examples');
-  let example = '';
-  const write = navigator.clipboard.writeText;
-  try {
-    navigator.clipboard.writeText = async value => {example = value;};
-    await action(() => dialog.querySelector<HTMLButtonElement>('.skill-example button')!.click());
-    assert(example && !example.startsWith('/') && example === dialog.querySelector('.skill-example span')!.textContent && dialog.querySelector('[role=status]'), 'Copy the natural-language example only');
-  } finally {navigator.clipboard.writeText = write;}
-  await switchLanguage('en');
-  assert(dialog.textContent?.includes('Consult a playbook') && tabs[1]!.textContent?.startsWith('Built-in commands'), 'English command labels missing');
-  await action(() => dialog.dispatchEvent(new Event('cancel', {cancelable:true})));
-  assert(document.activeElement === showPlaybook && !dialog.isConnected, 'Closing an example must restore focus to its card');
-  await filterCommands('音色');
-  assert(document.querySelector('[data-builtin="Voice"]'), 'Chinese keywords should work in English');
-  await filterCommands('');
-  await switchLanguage('zh-CN');
-  await skillTab(2);
+  assert(tabs[1]!.ariaSelected === 'true' && document.activeElement === tabs[1], 'Keyboard navigation failed');
+  const feedback = (part: string) => {
+    const messages = document.querySelectorAll<HTMLElement>('.toast[role="status"]');
+    const toast = messages[0]!;
+    assert(messages.length === 1 && toast.textContent?.includes(part) && getComputedStyle(toast).position === 'fixed',
+      'Expected one floating success message: ' + part);
+    return toast;
+  };
   checkSkillToolbar();
   assert(!hasFilm(), 'Always-on context must not appear in Discover');
   assert(!document.querySelector('.skill-grid [data-skill]'), 'Personal cards belong in My skills');
-  assert(!document.querySelector('[data-skill-id]') && !tabs[2]!.querySelector('.count') && text().includes('仍可离线使用'), 'Offline Discover must not invent available skills');
+  assert(!document.querySelector('[data-skill-id]') && !tabs[1]!.querySelector('.count') && text().includes('仍可离线使用'), 'Offline Discover must not invent available skills');
   offline = false;
   await action(() => window.dispatchEvent(new Event('online')));
-  assert(document.querySelectorAll('[data-skill-id]').length === 3 && tabs[2]!.querySelector('.count')?.textContent === '3', 'Reconnecting must refresh the index');
+  assert(document.querySelectorAll('[data-skill-id]').length === 3 && tabs[1]!.querySelector('.count')?.textContent === '3', 'Reconnecting must refresh the index');
   const install = () => action(() => document.querySelector<HTMLButtonElement>('[data-skill-id="video-recreate"] .primary')!.click());
   await install();
   assert(document.querySelector('.skill-browser [role=alert]'), 'Failed download must be visible');
   await install();
+  assert(document.body === feedback('/video-recreate').parentElement, 'An installation must not push the grid down');
+  const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-skill-id]'));
+  assert(cards.length === 3 && new Set(cards.map(card => card.offsetHeight)).size === 1, 'Installed, available and updatable cards must stay equally tall');
+  const status = document.querySelector<HTMLElement>('[data-skill-id="video-recreate"] .skill-installed')!;
+  assert(status.textContent?.includes('已安装') && Math.abs(status.getBoundingClientRect().right - status.parentElement!.getBoundingClientRect().right) < 1,
+    'Keep the installed status at the right edge of the action row');
   await skillTab(0);
   assert(document.querySelector('[data-skill-id="video-recreate"]'), 'Retry did not install');
   await action(() => document.querySelector<HTMLButtonElement>('[data-skill-id="video-breakdown"] .skill-open')!.click());
@@ -291,13 +279,27 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   offline = true;
   await action(() => document.querySelector<HTMLButtonElement>('dialog footer .primary')!.click());
   assert(installed.get(breakdown.id) === '1.2.0' && text().includes('已安装 · v1.2.0'), 'Catalog update failed');
+  assert(feedback('/video-breakdown v1.2.0').closest('dialog[open]'), 'Update feedback must remain visible above the preview');
   await action(() => document.querySelector<HTMLElement>('dialog summary')!.click());
   assert(text().includes('Current guide'), 'Installed instructions unavailable offline');
   const uninstall = () => action(() => document.querySelector<HTMLButtonElement>('dialog footer button')!.click());
   await uninstall();
   assert(installed.has(breakdown.id) && text().includes('从所有项目中移除此命令'), 'Confirmation missing');
   await uninstall();
-  assert(!installed.has(breakdown.id) && !document.querySelector('[data-skill-id="video-breakdown"]') && text().includes('已卸载 /video-breakdown'), 'Offline uninstall failed');
+  assert(!installed.has(breakdown.id) && !document.querySelector('[data-skill-id="video-breakdown"]') &&
+    feedback('已卸载 /video-breakdown').parentElement === document.body, 'Offline uninstall failed');
+  const skillAction = (id: string) => action(() => document.querySelector<HTMLButtonElement>(`[data-action="${id}"]`)!.click());
+  await skillAction('install-skill');
+  await action(() => document.querySelector<HTMLButtonElement>('[data-install-tab="files"]')!.click());
+  await skillAction('install-skill-file');
+  await skillAction('confirm-install-skill');
+  feedback('已安装 /my-intro');
+  await skillAction('edit-skill');
+  await skillAction('save-skill');
+  feedback('已保存 /brand-intro');
+  await skillAction('uninstall-skill');
+  await skillAction('confirm-uninstall-skill');
+  feedback('已卸载 /brand-intro');
   offline = false;
   await nav('创作助手');
   await action(() => document.querySelector<HTMLButtonElement>('.settings-services [data-agent]')!.click());
@@ -315,7 +317,42 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await nav('通用');
   assert(text().includes('已有项目仍保留在原位置'), 'Workspace help not localized');
   assert(!document.querySelector('.home-nav button[aria-label="诊断"]'), 'Diagnostics still has a sidebar entry');
+  offline = true;
   await nav('帮助');
+  assert(document.querySelectorAll('[data-builtin]').length === 7 && !document.querySelector('[data-action="install-skill"], [data-skill], [data-skill-id]') &&
+    !text().includes('仍可离线使用'), 'Built-in groups should work offline without installation controls');
+  const filterCommands = (value: string) => action(() => {
+    const field = document.querySelector<HTMLInputElement>('.command-help input[type="search"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await filterCommands('/playbook-query');
+  const showPlaybook = document.querySelector<HTMLButtonElement>('[data-builtin="Playbook"] .skill-open')!;
+  assert(showPlaybook && document.querySelectorAll('[data-builtin]').length === 1, 'Slash search should find a group by a member command');
+  await action(() => {showPlaybook.focus(); showPlaybook.click();});
+  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+  assert(dialog.querySelectorAll('.builtin-action').length === 3 && dialog.textContent?.includes('/playbook-update') &&
+    dialog.textContent.includes('查询制作手册') && !dialog.querySelector('.skill-versions, footer'), 'Expected localized read-only command examples');
+  let example = '';
+  const write = navigator.clipboard.writeText;
+  try {
+    navigator.clipboard.writeText = async value => {example = value;};
+    await action(() => dialog.querySelector<HTMLButtonElement>('.skill-example button')!.click());
+    assert(example && !example.startsWith('/') && example === dialog.querySelector('.skill-example span')!.textContent, 'Copy the natural-language example only');
+    const first = feedback('复制');
+    assert(dialog.contains(first), 'Feedback must be accessible above the modal backdrop');
+    await action(() => dialog.querySelector<HTMLButtonElement>('.skill-example button')!.click());
+    assert(first !== feedback('复制'), 'Repeated feedback must restart the toast timer');
+  } finally {navigator.clipboard.writeText = write;}
+  await switchLanguage('en');
+  assert(dialog.textContent?.includes('Consult a playbook') && text().includes('Built-in commands'), 'English command labels missing');
+  await action(() => dialog.dispatchEvent(new Event('cancel', {cancelable:true})));
+  assert(document.activeElement === showPlaybook && !dialog.isConnected, 'Closing an example must restore focus to its card');
+  await filterCommands('音色');
+  assert(document.querySelector('[data-builtin="Voice"]'), 'Chinese keywords should work in English');
+  await filterCommands('');
+  await switchLanguage('zh-CN');
+  offline = false;
   assert(text().includes('快速上手') && text().includes('常见问题排查') && text().includes('诊断'), 'Help content not localized');
   await action(() => button('打开日志文件夹').click());
   assert(openedLogs === 1, 'Help did not open the logs folder');
@@ -328,9 +365,59 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   assert(text().includes('English project name'), 'Project name was rewritten');
   assert(text().includes('想让这个视频表达什么') && text().includes('解释一个概念'), 'Assistant labels not localized');
   assert(document.querySelector('[aria-label="添加到消息"]') || document.querySelector('[data-tip="添加文件、素材或动效"]'), 'Composer hint not localized');
-  await action(() => button('命令和技能').click());
+  const field = document.querySelector<HTMLTextAreaElement>('.composer textarea')!;
+  const type = (value: string) => action(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const transfer = new DataTransfer();
+  transfer.items.add(new File(['example'], 'intro.mp4', { type: 'video/mp4' }));
+  const drag = (selector: string, event: string, dataTransfer = transfer) => action(() => {
+    document.querySelector(selector)!.dispatchEvent(new DragEvent(event, { bubbles: true, cancelable: true, dataTransfer }));
+  });
+  await drag('.workspace', 'dragover', new DataTransfer());
+  assert(!document.querySelector('.project-drop'), 'Internal drags must not activate file intake');
+  for (const theme of ['dark', 'light']) {
+    document.documentElement.dataset.theme = theme;
+    await drag('.topbar', 'dragenter');
+    const overlay = document.querySelector<HTMLElement>('.project-drop')!;
+    const box = overlay.getBoundingClientRect();
+    assert(Math.round(box.width) === innerWidth && Math.round(box.height) === innerHeight && document.elementFromPoint(24, 24) === overlay &&
+      document.elementFromPoint(innerWidth / 2, innerHeight / 2) === overlay, `Expected a window-sized drop surface; got ${JSON.stringify(box)} in ${innerWidth}x${innerHeight}, hit ${document.elementFromPoint(24, 24)?.className} / ${document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.className}`);
+    await drag('.project-drop', 'dragleave');
+    assert(!document.querySelector('.project-drop'), 'Leaving must clear the drop overlay');
+  }
+  const clip = { id: '123456789abcdef0', kind: 'clip', name: 'intro.mp4', file: '123456789abcdef0.mp4', bytes: 1536, seconds: 5, width: 320, height: 180 };
+  const added = { references: [clip], taken: [clip.id] };
+  let finishDrop!: () => void;
+  Object.assign(api, { addDroppedReferences: () => new Promise(resolve => { finishDrop = () => resolve(added); }), showReference: async () => added });
+  await drag('.workspace', 'dragover');
+  await drag('.project-drop', 'drop');
+  assert(!document.querySelector('.project-drop') && document.querySelector('.attachment-progress')?.textContent?.includes(clip.name), 'Show the file being prepared without blocking the window');
+  await action(finishDrop);
+  assert(!document.querySelector('.attachment-progress') && document.activeElement === field && document.querySelector('.attachment-card')?.textContent?.includes('MP4'), 'Focus the composer with a ready file card');
+  Object.assign(api, { addDroppedReferences: async () => added });
+  await drag('.workspace', 'drop');
+  assert(document.querySelectorAll('.attachment-card').length === 1 && text().includes('文件已在本条消息中'), 'Do not attach duplicates');
+  await action(() => button('预览 intro.mp4').click());
+  await action(() => button('移除引用 intro.mp4').click());
+  assert(!document.querySelector('.attachment-card'), 'Remove should detach the file');
+  Object.assign(api, { addDroppedReferences: async () => { throw new Error('The reference is missing.'); } });
+  await drag('.workspace', 'drop');
+  assert(document.querySelector('.toast.bad') && !document.querySelector('.attachment-progress, .attachment-card, .project-drop'), 'A failed drop must release the editor and explain the error');
+  await action(() => document.querySelector<HTMLButtonElement>('.toast.bad .toast-close')!.click());
+  assert(!document.querySelector('.composer-actions [aria-label="命令和技能"]'), 'Only typing / should open the command picker');
+  await type('/');
+  const checkCommand = (id: string) => {
+    const command = Array.from(document.querySelectorAll<HTMLElement>('.reference-picker .picker-label')).find(el => el.textContent === '/' + id);
+    const description = command?.nextElementSibling;
+    assert(command && description?.textContent && !description.textContent.startsWith('/') && command.getBoundingClientRect().right <= description.getBoundingClientRect().left, 'Expected command on left and description on right: ' + id);
+  };
+  checkCommand('video-recreate');
+  checkCommand('export');
   assert(document.querySelectorAll('.reference-picker [data-domain]').length === 7 && document.querySelectorAll('.reference-picker [id^="skill-"]').length === 1 && document.querySelector('#skill-video-recreate'), 'Group built-ins separately from installed commands');
   await action(() => document.querySelector<HTMLButtonElement>('.reference-picker [data-domain="Playbook"]')!.click());
+  checkCommand('playbook-create');
   assert(document.querySelector('#builtin-playbook-create') && !document.querySelector('#builtin-playbook-update, #builtin-playbook-query'), 'Unlinked project must only offer playbook creation');
   await action(() => document.querySelector<HTMLButtonElement>('.reference-picker .picker-back')!.click());
   assert(document.querySelector('.reference-picker [data-domain="Playbook"].active'), 'Back must restore the highlighted domain');
@@ -348,11 +435,6 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   assert(text().includes('动效来自 motionhub'), 'Motions intro not localized');
   await switchLanguage('en');
   assert(text().includes('What should this film do?') && text().includes('English project name'), 'Editor did not switch back live');
-  const field = document.querySelector<HTMLTextAreaElement>('.composer textarea')!;
-  const type = (value: string) => action(() => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, value);
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-  });
   const enter = () => action(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
   await type('/export retain my words');
   await enter();

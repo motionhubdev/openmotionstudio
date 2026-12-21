@@ -15,16 +15,14 @@ in `.oms/references/`, finds its cuts once, and attaches it to the next message.
 the look as a project motion and the shots as `shots.md` and asks the person to confirm the shots, then writes
 `film.tsx` as usual. The stage's Reference view plays the reference beside the film on the same playhead, at an offset
 the person types, and the timeline draws its cuts and waveform on a lane of its own. The film can never reach the
-reference: its build refuses the Studio's folder and any copy of a reference, the film's frame cannot load it, and a
+reference: its build refuses the Studio's folder and unauthorized video copies, the film's frame cannot load it, and a
 `.oms` leaves it out.
 
 ## The person's path
 
-1. **Add a reference.** The composer's + menu, **Add a reference video…**, opens the system picker (MP4, MOV, WebM,
-   M4V); a video dropped on the workspace is taken the same way (assets are pictures, faces and sounds, so a dropped
-   video is a reference; other dropped files still import as assets). Each one taken, new or already held, joins the
+1. **Add a reference.** **Add reference files** accepts videos (MP4, MOV, WebM, M4V), pictures, fonts and sounds. Home and the editor also accept drops, pasted files and PNG screenshots. Each one taken, new or already held, joins the
    next message as a reference chip and is @-able under **References**. A file is refused with why: longer than 10
-   minutes, larger than 2 GB, not a video ffmpeg can read, or an eleventh reference.
+   minutes, larger than 2 GB, not a video ffmpeg can read, or an eleventh video. Other files have a 50 MB limit.
 2. **Ask.** "/video-recreate Make a 15-second launch film for my product in the rhythm of this, from 0:12 to 0:27." The reference
    rides with the message as `kind: 'reference'`, by its id.
 3. **The agent studies, then proposes.** Its turn shows each `study_reference` call with its contact sheet, as a still
@@ -77,11 +75,11 @@ my-film/
 }
 ```
 
-- Up to 10 references, in the order added. `shown` is the one the Reference view shows; absent, the last added.
+- Up to 10 video references plus non-video files, in the order added. `shown` is the one the Reference view shows; absent, the last added.
 - `id` is the hash: the same file is taken once. `offset` is the reference's time at the film's start, kept for each
   reference and clamped to its length either way.
 - **The list trusts no path.** It sits in a folder that can arrive from anywhere, so an entry whose `file` is not
-  `<its id>.<mp4|mov|webm|m4v>` is dropped: never read, trashed or served. A missing list is no references; a list
+  `<its id>.<supported extension>` is dropped: never read, trashed or served. A missing list is no references; a list
   that cannot be read is an error with its path. A reference whose file has gone is listed as `missing`.
 - Every change to a project's list waits for the one before it, so the last asked is the one kept.
 - `shots.md` and the project motion are the agent's ordinary writes, with checkpoints and Undo this turn.
@@ -103,8 +101,8 @@ Claude Code, `checkMotion(dir, {hub: false})` found the agent's motion valid.
 
 ### `references.ts`
 
-- **Paths come only from the picker or a drop** (`webUtils.getPathForFile` in the preload), absolute, at most 5 a drop.
-- **Every file is checked before any is copied**: its extension, size and what `ffmpeg -i` says (duration, the picture's
+- **Paths come from the picker or actual dropped or pasted files** (webUtils.getPathForFile in the preload), up to eight inputs. A pasted screenshot supplies PNG bytes.
+- **Every file is checked before any is copied**: its extension, size and, for video, what `ffmpeg -i` says (duration, the picture's
   stream, skipping a cover picture, its rate, whether it has sound; the app ships no ffprobe). A WebM a browser
   recorded says `Duration: N/A`, so its length is measured from a stream copy.
 - **Copied while hashing**; a copy cut short leaves nothing behind. The list is saved as each file is taken, so one
@@ -118,7 +116,8 @@ Claude Code, `checkMotion(dir, {hub: false})` found the agent's motion valid.
 | --- | --- |
 | `references()` | The open project's list |
 | `addReferences()` | Opens the picker; the list and the ids taken |
-| `addDroppedReferences(files)` | The same for dropped videos |
+| `addDroppedReferences(files)` | The same for dropped files |
+| `pasteReference()` | Adds a clipboard PNG |
 | `showReference(id)` | Sets `shown` |
 | `setReferenceOffset(id, seconds)` | Sets an offset |
 | `referencePeaks(id)` | Its sound's peaks through `filePeaks`, kept in `.oms/peaks/` like a sound's; none without sound |
@@ -135,10 +134,12 @@ own host alone, and a test holds it so.
 
 An esbuild plugin in `filmOptions` (`film/film.ts`, shared by `oms`) fails a module whose real path lies inside the
 project's `.oms/` (both sides resolved, so a Windows 8.3 short name matches; case folded on macOS and Windows
-only), and a video whose size and hash are a listed reference's: a copy made with a shell. A list it cannot read stops
+only), and a video whose size and hash are a listed reference's: a copy made with a shell. The sole exception is the specific media path recorded for direct use. A list it cannot read stops
 the build rather than letting a copy through.
 
 ## The agent
+
+- **use_reference** copies a requested original into media/ or extracts a specified video span without modifying the reference. Reuse matching files. Ask first when the requested use is ambiguous. Analysis, style matching and the optional reference workflows do not need a copy. Explicit imports via Assets still go straight to media/.
 
 - **`study_reference(name?, from?, to?, frames?, times?)`**, built in and in `STUDIO_TOOLS` for Claude Code and Codex. No name
   lists the references; a name (or id), a range inside the file and 1 to 12 frames (8 by default) answer **one JPEG**
@@ -168,9 +169,8 @@ the build rather than letting a copy through.
 ## Limits
 
 - The offset is typed: there is no *Set from here*, and a mark's sheet has no *Like the reference here*.
-- The chip shows no poster, and removing every reference asks no confirmation (they go to the trash).
+- Removing every reference sends the files to the trash. Detaching a card from a message leaves the files in the reference library.
 - Only Claude Code was driven through the remake; the built-in agent (no key on the machine it was built on) and
   Codex were not.
 - The Studio cannot judge how close a remake is to its reference; the skill's rules and the person's confirmation are
-  the guard, and an export can never contain the reference itself.
-- If a person's own footage becomes an asset to import, a dropped video will need to ask which it is.
+  the guard. Only material intentionally brought into the film as media should appear in an export.

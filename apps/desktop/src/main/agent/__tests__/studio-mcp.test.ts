@@ -41,6 +41,14 @@ describe('the Studio tools an outside agent gets', () => {
     expect(await answer({ method: 'notifications/initialized' }, tools, '1.0.0')).toBeUndefined();
   });
 
+  it('refuses an outside request to import a reference during a study-only workflow', async () => {
+    const intent = 'Use my footage.';
+    const request = { id: 1, method: 'tools/call', params: { name: 'use_reference', arguments: { name: 'clip.mov', intent } } };
+    const scoped = { ...tools, requestText: () => intent, officialSkill: () => 'video-breakdown' };
+    expect(await answer(request, scoped, '1.0.0')).toMatchObject({ result: { isError: true,
+      content: [{ text: expect.stringContaining('study only') }] } });
+  });
+
   it('gives a still’s picture as MCP image content', () => {
     expect(
       mcpContent({

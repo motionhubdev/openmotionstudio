@@ -13,6 +13,7 @@ import type { FilmInfo } from '../../shared/preview';
 import { sceneTitle } from './outline';
 import { timecode } from './preview';
 import { reason } from './reason';
+import { referenceInfo } from './reference-view';
 
 export type PickGroup = 'Scenes' | 'Layers' | 'Lines' | 'Assets' | 'Motions' | 'References' | 'Skills';
 
@@ -98,7 +99,7 @@ export function pickables(film: FilmInfo | null, assets: Asset[], motions: Proje
       ref: { kind: 'motion', label: motion.name, path: motion.path, detail: `The project's motion ${motion.id}, in ${motion.path}: ${motion.line}` },
     });
   }
-  for (const video of references) if (!video.missing) picks.push({ group: 'References', label: video.name, where: `${Math.round(video.seconds)} s`, ref: referenceVideo(video) });
+  for (const file of references) if (!file.missing) picks.push({ group: 'References', label: file.name, where: referenceInfo(file), ref: referenceVideo(file) });
   return picks;
 }
 
@@ -192,9 +193,14 @@ export function ReferencePicker({
             onPointerEnter={() => onHover(i)}
             onClick={() => onPick(pick)}
           >
-            <span className="picker-label">{pick.label}</span>
-            {'domain' in pick && <ChevronRight size={14} aria-hidden="true" />}
-            {pick.where && <small className="mono">{'ref' in pick && pick.ref.kind === 'layer' && !pick.ref.scene && pick.where === 'the whole film' ? tr(pick.where) : pick.where}</small>}
+            {'skill' in pick ? <>
+              <span className="picker-label mono" title={'/' + pick.skill}>/{pick.skill}</span>
+              <small title={'task' in pick ? pick.label : pick.where}>{'task' in pick ? pick.label : pick.where}</small>
+            </> : <>
+              <span className="picker-label">{pick.label}</span>
+              {'domain' in pick && <ChevronRight size={14} aria-hidden="true" />}
+              {pick.where && <small className="mono">{'ref' in pick && pick.ref.kind === 'layer' && !pick.ref.scene && pick.where === 'the whole film' ? tr(pick.where) : pick.where}</small>}
+            </>}
           </button>
         </div>
       ))}
@@ -204,7 +210,7 @@ export function ReferencePicker({
   );
 }
 
-/** The project's assets, motions and reference videos, asked for while the picker is open. */
+/** The project's assets, motions and reference files, asked for while the picker is open. */
 export function useProjectFiles(open: boolean): { assets: Asset[]; motions: ProjectMotion[]; references: ReferenceVideo[]; loading: boolean; error: string | null } {
   const [files, setFiles] = useState<{ assets: Asset[]; motions: ProjectMotion[]; references: ReferenceVideo[]; error: string | null } | null>(null);
   useEffect(() => {

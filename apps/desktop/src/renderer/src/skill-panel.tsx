@@ -1,11 +1,22 @@
 // Personal skills can be installed after preview. Existing skills and conversation drafts share an editor.
 
-import { ArrowLeft, Bot, Check, ChevronRight, Download, FileArchive, FolderOpen, Loader, Pencil, ScrollText, Search, Sparkles, Terminal } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ArrowLeft, Bot, Check, Copy, ChevronRight, Download, FileArchive, FolderOpen, Loader, Pencil, ScrollText, Search, Sparkles, Terminal } from 'lucide-react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import type { AgentSkill, ChatItem, SkillChoices, SkillFields, SkillPreview, SkillSource, SkillView } from '../../shared/api';
 import { Dialog } from './dialog';
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { reason } from './reason';
+
+export const SkillNotice = createContext<(text: string, tone?: 'info' | 'error') => void>(() => {});
+
+export function Example({ text, disabled }: { text: string; disabled?: boolean }) {
+  const { t } = usePreferences();
+  const notify = useContext(SkillNotice);
+  return <div className="skill-example"><span>{text}</span>
+    <button className="button" disabled={disabled} onClick={() => void navigator.clipboard.writeText(text.trim()).then(
+      () => notify(t('Copied')), () => notify(t('Copy failed. Select the example and copy it manually.'), 'error'))}>
+      <Copy size={14}/>{t('Copy')}</button></div>;
+}
 
 /** A skill's name as the name field suggests one: an identifier, never translated. */
 const EXAMPLE_NAME = 'brand-acme';
@@ -62,6 +73,7 @@ export function InstallSkillButton() {
 
 export function MySkills({ skills, error }: { skills: SkillView[] | null; error: string | null }) {
   const { t: tr } = usePreferences();
+  const notify = useContext(SkillNotice);
   const [editing, setEditing] = useState<string | null>(null);
   const [uninstalling, setUninstalling] = useState<SkillView | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -107,7 +119,10 @@ export function MySkills({ skills, error }: { skills: SkillView[] | null; error:
           </div>
         </article>;
       })}
-      {editing && <SkillPanel name={editing} onClose={() => setEditing(null)} save={fields => window.studio.saveSkill(editing, fields)} />}
+      {editing && <SkillPanel name={editing} onClose={() => setEditing(null)} save={async fields => {
+        await window.studio.saveSkill(editing, fields);
+        notify(tr('Saved {0}.', { 0: '/' + fields.name }));
+      }} />}
       {uninstalling && (
         <Dialog label={tr('Uninstall {0}?', { 0: uninstalling.name })} onClose={() => setUninstalling(null)}>
           <h2>{tr('Uninstall {0}?', { 0: uninstalling.name })}</h2>
@@ -121,7 +136,10 @@ export function MySkills({ skills, error }: { skills: SkillView[] | null; error:
               onClick={() => {
                 const skill = uninstalling;
                 setUninstalling(null);
-                void run(skill.name, () => window.studio.uninstallSkill(skill.name));
+                void run(skill.name, async () => {
+                  await window.studio.uninstallSkill(skill.name);
+                  notify(tr('Uninstalled {0}.', { 0: '/' + skill.name }));
+                });
               }}
             >
               {tr('Uninstall')}
@@ -366,12 +384,14 @@ function InstallPreview({ preview, onBack, onDone }: { preview: SkillPreview; on
   const { t: tr } = usePreferences();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const notify = useContext(SkillNotice);
   async function install() {
     setBusy(true);
     setError(null);
     try {
       await window.studio.installSkill(preview.id);
       onDone();
+      notify(tr('Installed {0}.', { 0: '/' + preview.fields.name }));
     } catch (e) {
       setError(reason(e));
       setBusy(false);
