@@ -620,6 +620,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await type('second queued');
   await enter();
   assert(!hasDraft() && queue.items.length === 2 && !steered.length, 'Enter must queue multiple messages, not steer or block closing');
+  assert(document.querySelector('[data-action="send-queued"]'), 'Each pending item should have its own send action');
   await queueClick('toggle-queue');
   assert(!document.querySelector('[data-queue-item]'), 'Collapse must hide the pending list');
   await queueClick('toggle-queue');

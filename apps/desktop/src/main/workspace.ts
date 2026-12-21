@@ -24,6 +24,7 @@ import {
   type Project,
   projectTitle,
   openQuestion,
+  canAppendMessage,
   type ProjectTask,
   type MessageDraft,
   type QueuedMessage,
@@ -170,6 +171,7 @@ function messageDraft(raw: unknown): MessageDraft {
 function queueAction(raw: unknown): QueueAction {
   const action = raw as QueueAction;
   switch (action?.type) {
+    case 'sendNow': if (typeof action.id === 'string' && ['send', 'steer', 'interrupt'].includes(action.mode)) return { type: 'sendNow', id: action.id, mode: action.mode }; break;
     case 'pause': if (action.id === undefined || typeof action.id === 'string') return { type: 'pause', id: action.id }; break;
     case 'resume': return { type: 'resume', onlyManual: action.onlyManual === true };
     case 'add': case 'interrupt': return { type: action.type, message: messageDraft(action.message) };
@@ -2980,11 +2982,21 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const current = task;
       queueEdits++;
       try {
-        await agentOf(state);
+        const agent = await agentOf(state);
         if (action.type === 'resume' && unanswered() && !action.onlyManual) throw new Error('Answer the question to continue.');
-        await messages.change(action);
+        if (action.type === 'sendNow') {
+          const turn = talking;
+          await messages.sendNow(action.id, item => {
+            if (unanswered() || task?.status === 'waiting') throw new Error('Answer the question to continue.');
+            if (action.mode === 'send' ? (inFlight || dispatching || working || exporting) :
+              (!turn || turn !== talking || turn.signal.aborted || current !== task || task?.status !== 'running')) throw new Error('The task changed. Check the queue before sending.');
+            if (frameChanged(item)) throw new Error('The preview changed. Remove this message and select the frame again.');
+            if (item.task && !commandAvailable(item.task, BUILTIN_COMMANDS, skillCommands())) throw new Error('The queued command changed. Remove it and select it again.');
+            if (action.mode === 'steer' && !canAppendMessage(item, (agent.skills ?? []).map(skill => skill.name))) throw new Error('The task changed. Check the queue before sending.');
+          }, action.mode === 'steer' ? text => steerAgent(text, turn) : undefined);
+        } else await messages.change(action);
         queueError = undefined;
-        if (action.type === 'interrupt' && current && current === task && inFlight && current.kind === 'agent') {
+        if ((action.type === 'interrupt' || (action.type === 'sendNow' && action.mode === 'interrupt')) && current && current === task && inFlight && current.kind === 'agent') {
           interrupting = current;
           current.status = 'stopped';
           talking?.abort();
@@ -3111,18 +3123,18 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     });
     handle(CHANNELS.projectUsage, async () => totals(await readUsage(requireOpen().project.path)));
     // Words into the turn that runs, for an agent that takes a message mid-turn (`caps.steer`); else they wait for its end.
-    handle(CHANNELS.steerAgent, async (_event, text: unknown) => {
+    handle(CHANNELS.steerAgent, (_event, text) => steerAgent(text, talking));
+    async function steerAgent(text: unknown, turn: AbortController | null) {
       const state = requireOpen();
       if (typeof text !== 'string' || !text.trim()) throw new Error('Write a message first.');
-      const turn = talking;
-      if (!turn || turn.signal.aborted || !state.session?.caps.steer || !state.agent) return false;
+      if (!turn || turn !== talking || turn.signal.aborted || !state.session?.caps.steer || !state.agent) return false;
       const agent = state.agent;
       const accepted = await state.session.steer([{ type: 'text', text: text.trim() }]);
       if (!accepted) { publishQueue(); return false; }
       // Taken into the turn that runs: the turn's plan, its work and its Undo stay the turn's.
       agent.items = [...agent.items, { kind: 'user', text: text.trim(), at: Date.now(), marks: [], steered: true }];
       return true;
-    });
+    }
     handle(CHANNELS.previewOfficialSkill, (_event, id, digest) => officialSkills().preview(id, digest));
     handle(CHANNELS.officialSkills, (_event, refresh) => officialSkills().list(refresh === 'local' ? 'local' : refresh === true));
     handle(CHANNELS.changeOfficialSkill, (_event, id, digest) => officialSkills().change(id, digest));

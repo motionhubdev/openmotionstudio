@@ -1420,6 +1420,11 @@ export function Assistant({
   useEffect(() => { if (!hasMessage) setMode('queue'); }, [hasMessage]);
   const canSubmit = ready && !disabled && !submitting && !editingQueue && hasMessage;
 
+  function showSteered(text: string) {
+    setItems(rows => [...rows, { kind: 'user', text, at: Date.now(), marks: [], steered: true }]);
+    setFollowing(true);
+  }
+
   async function send(event?: FormEvent, interrupt = false, retry = false) {
     event?.preventDefault();
     if (typed?.task === 'ambiguous') {
@@ -1443,8 +1448,7 @@ export function Assistant({
     setSubmitting(true);
     try {
       if (action === 'steer' && await window.studio.steerAgent(text)) {
-        setItems(rows => [...rows, { kind: 'user', text, at: Date.now(), marks: [], steered: true }]);
-        setFollowing(true);
+        showSteered(text);
       } else {
         if (action === 'interrupt') interrupting.current = true;
         await window.studio.changeQueue({ type: action === 'interrupt' ? 'interrupt' : 'add', message });
@@ -2204,7 +2208,8 @@ export function Assistant({
       {!queue.items.length && queue.error && <SystemMessage text={queue.error} error />}
       {queue.items.length > 0 && (
         <MessageQueue queue={queue} stale={stale} onEditing={setEditingQueue}
-          canResume={ready && !disabled && !pendingAsk}
+          working={working} heldSkills={heldSkills} onSteered={showSteered} onInterrupt={value => { interrupting.current = value; }}
+          canResume={ready && !disabled && !pendingAsk && !submitting}
           agent={agents?.harnesses.find(h => h.kind === current)?.name ?? tr('Built-in agent')}
           takeBack={draft || tray || submitting ? undefined : item => {
             setEntry({ text: item.text, task: item.task, literal: item.literal });

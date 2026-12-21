@@ -70,7 +70,7 @@ work block is red only when its last call failed, since a turn that fixed what f
   Stop stays separate. During a turn, Send and its dropdown appear together only for a nonempty draft.
   Outside a turn, Send is a single button. The [message queue](creator-workflow.md#sending-while-the-agent-works) above the
   composer shows pending instructions, not copies of messages already accepted by the agent. Editing a queued
-  message temporarily pauses dispatch. An unfinished edit is a draft, unlike the saved queue. The fixed
+  message temporarily pauses dispatch. A row can send its own message without changing the order of the others. An unfinished edit is a draft, unlike the saved queue. The fixed
   row of phases this slice built was replaced by these in phase 3 of [the agent harness](agent-harness.md).
 - **Pictures** (ADR 0066): a tool's picture and a marked frame are shown whole, from `.oms/pictures/<sha256>.<ext>` on
   the preview scheme (`oms-preview://picture/<name>`), whatever size the agent was sent; an earlier release's inline

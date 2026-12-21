@@ -135,6 +135,8 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await click(ed,'[data-mode="queue"]');
   await click(ed,'.composer .send');
   await until(()=>has(ed,'[data-queue-item]'),'queued follow-up for local agent');
+  assert.equal(await js(ed,'document.querySelector("[data-action=send-queued]").textContent'),'停止并发送');
+  assert.equal(await js(ed,'getComputedStyle(document.querySelector("[data-action=pause-queue]")).borderTopStyle'),'solid');
   assert.equal((await attempts()).length,4,'sent a second prompt before the local agent finished');
   local.stdout.resume();
   await until(async()=>(await attempts()).length===5 && !await has(ed,'.composer .stop') && !await has(ed,'[data-queue-item]'),'queued local turn finished');

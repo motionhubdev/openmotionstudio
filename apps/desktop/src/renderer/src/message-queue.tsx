@@ -1,6 +1,6 @@
-import { ArrowUpToLine, Check, ChevronDown, ChevronRight, GripVertical, ListEnd, Plus, Pause, Pencil, Play, RotateCcw, X } from 'lucide-react';
+import { ArrowUp, ArrowUpToLine, Check, ChevronDown, ChevronRight, GripVertical, ListEnd, Plus, Pause, Pencil, Play, RotateCcw, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { MessageQueueState, QueueAction, QueuedMessage } from '../../shared/api';
+import { canAppendMessage, type MessageQueueState, type QueueAction, type QueuedMessage } from '../../shared/api';
 import { commandId } from '../../shared/skill-commands';
 import { SystemMessage, usePreferences } from './preferences';
 import { reason } from './reason';
@@ -54,12 +54,16 @@ interface Props {
   queue: MessageQueueState;
   agent: string;
   canResume: boolean;
+  working: boolean;
+  heldSkills: string[];
+  onSteered(text: string): void;
+  onInterrupt(value: boolean): void;
   stale(item: QueuedMessage): boolean;
   takeBack?: (item: QueuedMessage) => void;
   onEditing(editing: boolean): void;
 }
 
-export function MessageQueue({ queue, agent, canResume, stale, takeBack, onEditing }: Props) {
+export function MessageQueue({ queue, agent, canResume, working, heldSkills, onSteered, onInterrupt, stale, takeBack, onEditing }: Props) {
   const { t } = usePreferences();
   const { items, paused } = queue;
   const [folded, setFolded] = useState(false);
@@ -79,9 +83,13 @@ export function MessageQueue({ queue, agent, canResume, stale, takeBack, onEditi
     setBusy(true);
     setError('');
     try {
+      if (action.type === 'sendNow' && action.mode === 'interrupt') onInterrupt(true);
       await window.studio.changeQueue(action);
       after?.();
-    } catch (e) { setError(reason(e)); }
+    } catch (e) {
+      if (action.type === 'sendNow' && action.mode === 'interrupt') onInterrupt(false);
+      setError(reason(e));
+    }
     finally { setBusy(false); }
   }
 
@@ -135,6 +143,8 @@ export function MessageQueue({ queue, agent, canResume, stale, takeBack, onEditi
           const { id, text, marks, refs } = item;
           const unavailable = stale(item);
           const blocked = unavailable || item.staleFrame;
+          const mode = !working ? 'send' : queue.canSteer && canAppendMessage(item, heldSkills) ? 'steer' : 'interrupt';
+          const label = t(mode === 'send' ? 'Send now' : sendModes[mode]);
           const attachments = [...refs.map(ref => ref.label), ...marks.map((mark, i) => `${i + 1}. ${mark.note || mark.t + 's'}`)].join(' · ');
           if (edit?.id === id) return (
             <li key={id} data-queue-item={id} className="queue-edit">
@@ -178,6 +188,11 @@ export function MessageQueue({ queue, agent, canResume, stale, takeBack, onEditi
                 {attachments && <small aria-label={t('Message attachments')}>{attachments}</small>}
                 {unavailable && <small>{t('This command changed or is unavailable. Select a command again.')}</small>}
               </span>
+              {!blocked && <button type="button" className={mode === 'interrupt' ? 'quiet queue-interrupt' : 'icon-button'}
+                disabled={locked || !canResume || paused === 'waiting'} data-action="send-queued" aria-label={label} data-tip={label}
+                onClick={() => void change({ type: 'sendNow', id, mode }, () => { if (mode === 'steer') onSteered(text.trim()); })}>
+                {mode === 'interrupt' ? label : <ArrowUp size={15} />}
+              </button>}
               {index > 0 && <button type="button" className="icon-button" data-action="prioritize-queued" disabled={locked}
                 aria-label={t('Send next')} data-tip={t('Send next')} onClick={() => void change({ type: 'first', id })}><ArrowUpToLine size={14} /></button>}
               {blocked ? (

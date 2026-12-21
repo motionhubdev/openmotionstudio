@@ -65,6 +65,18 @@ describe('a project message queue', () => {
     await expect(queue.change({ type: 'pause', id })).rejects.toThrow('no longer available');
   });
 
+  it('keeps refused corrections in place and pauses uncertain deliveries', async () => {
+    const queue = await open();
+    await add(queue, 'first');
+    await add(queue, 'second');
+    const id = queue.items[1]!.id;
+    await expect(queue.sendNow(id, () => {}, async () => false)).rejects.toThrow('remains queued');
+    expect(texts(queue)).toEqual(['first', 'second']);
+    await expect(queue.sendNow(id, () => {}, async () => { throw new Error('Unconfirmed'); })).rejects.toThrow('Unconfirmed');
+    expect(queue.paused).toBe('failed');
+    expect(texts(await open())).toEqual(['first', 'second']);
+  });
+
   it('serializes edits and moves against dispatch and never takes the wrong head twice', async () => {
     const queue = await open();
     await Promise.all(['a', 'b', 'c'].map(text => add(queue, text)));

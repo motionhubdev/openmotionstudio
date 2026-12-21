@@ -137,7 +137,10 @@ While the agent works, type or attach something to reveal Send beside Stop. Pres
 
 - **Another edit for later:** queue it for this project. Each request runs in its own
   turn, in order, even if you close the editor. Edit the text, remove a request, drag to reorder or move it to the
-  front. Moving it to the front does not interrupt the current task. Pausing the queue also lets the current task finish.
+  front. Moving it to the front does not interrupt the current task.
+  To send a queued item now, use its arrow. While busy, the arrow adds compatible plain text to the current turn.
+  When that is not possible, **Stop and send** explicitly interrupts the current turn before running the item.
+  Sending one item from a paused queue leaves the others paused. Pausing the queue also lets the current task finish.
 - **A correction to this task:** choose **Add to this turn** for plain text. For example, “Use a dark
   background instead” can change the next step, not a step already completed. This is available with the built-in
   agent, Claude Code and supported Codex sessions. Queue a new command, skill change, attachment, mark or reference

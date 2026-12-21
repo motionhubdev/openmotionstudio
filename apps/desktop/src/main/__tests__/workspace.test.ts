@@ -281,6 +281,44 @@ it('waits for cancellation to settle before the priority turn, without losing su
   await vi.waitFor(() => expect(state.canRelease()).toBe(true));
 });
 
+it('sends one selected message from a paused queue without releasing the backlog', async () => {
+  const { state, current, add, change, queue } = await runningQueue();
+  await add('Later');
+  await add('Now');
+  await change({ type: 'pause' });
+  mocks.turns[0].done({ ok: true });
+  await current;
+  const { items } = await queue() as { items: { id: string }[] };
+  await change({ type: 'sendNow', id: items[1]!.id, mode: 'send' });
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(2));
+  expect(state.task()?.title).toBe('Now');
+  mocks.turns[1].done({ ok: true });
+  await vi.waitFor(() => expect(state.canRelease()).toBe(true));
+  expect(await queue()).toMatchObject({ paused: 'manual', items: [{ text: 'Later' }] });
+});
+
+it('appends a queued correction once and interrupts only on an explicit interrupt action', async () => {
+  const { state, current, add, change, queue } = await runningQueue();
+  await add('Correction');
+  await add('Replacement');
+  const { items } = await queue() as { items: { id: string }[] };
+  const steer = vi.spyOn(BuiltInAdapter.prototype, 'steer').mockReturnValue(true);
+  try {
+    const correction = { type: 'sendNow', id: items[0]!.id, mode: 'steer' };
+    await change(correction);
+    await expect(change(correction)).rejects.toThrow('no longer available');
+    expect(steer).toHaveBeenCalledTimes(1);
+    expect(mocks.turns[0].context.signal.aborted).toBe(false);
+    await change({ type: 'sendNow', id: items[1]!.id, mode: 'interrupt' });
+    await current;
+    await vi.waitFor(() => expect(mocks.turns).toHaveLength(2));
+    expect(state.task()?.title).toBe('Replacement');
+    expect(await queue()).toMatchObject({ items: [] });
+    mocks.turns[1].done({ ok: true });
+    await vi.waitFor(() => expect(state.canRelease()).toBe(true));
+  } finally { steer.mockRestore(); }
+});
+
 it('rejects malformed queue input and does not send stale frame references or reuse version numbers after reopening', async () => {
   const { state, change, current, queue } = await runningQueue();
   await expect(change({ type: 'deleteAll' })).rejects.toThrow('Invalid queue action');

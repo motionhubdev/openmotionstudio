@@ -1441,7 +1441,11 @@ export interface MessageQueueState {
   error?: string;
   canSteer: boolean;
 }
+export function canAppendMessage(item: MessageDraft, held: string[]) {
+  return !item.task && !item.marks.length && !item.refs.length && item.skills.length === held.length && item.skills.every((name, i) => name === held[i]);
+}
 export type QueueAction =
+  | { type: 'sendNow'; id: string; mode: 'send' | 'steer' | 'interrupt' }
   | { type: 'add' | 'interrupt'; message: MessageDraft }
   | { type: 'edit'; id: string; text: string }
   | { type: 'remove' | 'first'; id: string }

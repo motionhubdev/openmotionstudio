@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-21 — Send a selected queued message
+
+- **What:** Send a pending message from its row. Pause and Resume have an outline.
+- **Why:** Act on one request without retyping it or resuming other paused work.
+- **Breaking:** None. Interrupting a turn requires the explicit Stop and send action.
+- **Upgrade:** Nothing.
+- **Refs:** [Sending while the agent works](docs/tech/creator-workflow.md#sending-while-the-agent-works)
+
 ## 2026-12-21 — Show sending options only when needed
 
 - **What:** During a turn, Stop stays visible. Type or attach something to see Send and its dropdown together.

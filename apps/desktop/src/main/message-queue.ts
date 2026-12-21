@@ -104,7 +104,34 @@ export class MessageQueue {
     });
   }
 
-  change(input: QueueAction): Promise<void> {
+  /** Claim one existing message without granting permission for the paused backlog. */
+  sendNow(id: string, check: (item: QueuedMessage) => void, append?: (text: string) => Promise<boolean>): Promise<void> {
+    return this.serial(async () => {
+      const item = this.messages.find(message => message.id === id);
+      if (!item) throw new Error('This queued message is no longer available.');
+      check(item);
+      const rest = this.messages.filter(message => message !== item);
+      if (!append) {
+        await this.replace([item, ...rest], this.reason);
+        if (this.reason) this.authorized = item;
+        return;
+      }
+      // Persist the claim before an external agent can accept it. Never replay an uncertain delivery.
+      const before = this.messages;
+      const reason = this.reason;
+      await this.replace(rest, reason);
+      try {
+        if (await append(item.text)) return;
+      } catch (error) {
+        await this.replace(before, 'failed');
+        throw error;
+      }
+      await this.replace(before, reason);
+      throw new Error('The agent could not take this message. It remains queued.');
+    });
+  }
+
+  change(input: Exclude<QueueAction, { type: 'sendNow' }>): Promise<void> {
     const action = structuredClone(input);
     return this.serial(async () => {
       const items = this.messages.slice();
