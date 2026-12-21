@@ -7,6 +7,7 @@ import { createWorkspace } from '../workspace';
 import { officialSkills } from '../skill-catalog';
 import { BuiltInAdapter, NATIVE_SESSION } from '../agent/builtin';
 import { runTool } from '../agent/tools';
+import { askCatalogue, forgetCatalogue } from '../models/catalogue';
 import { builtinGuide } from '../agent/builtin-guides';
 import { rememberProject, projectAt } from '../project';
 import { BLENDER, blenderBinding } from '../blender';
@@ -70,8 +71,15 @@ const call = (state: ReturnType<typeof createWorkspace>, channel: string, ...arg
 
 let a: string;
 let b: string;
-beforeAll(async () => { mocks.root = await mkdtemp(join(tmpdir(), 'oms-windows-')); });
-afterAll(async () => { await rm(mocks.root, { recursive: true, force: true }); });
+beforeAll(async () => {
+  mocks.root = await mkdtemp(join(tmpdir(), 'oms-windows-'));
+  // Saving the local test provider must not wait on the public model directory.
+  await askCatalogue(vi.fn(async () => Response.json({ ways: {} })));
+});
+afterAll(async () => {
+  forgetCatalogue();
+  await rm(mocks.root, { recursive: true, force: true });
+});
 beforeEach(async () => {
   const folder = await mkdtemp(join(mocks.root, 'case-'));
   mocks.turns.length = 0;
