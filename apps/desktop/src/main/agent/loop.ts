@@ -39,10 +39,6 @@ function placeholder(name: string, input: unknown): string {
 /** What opens the message a compaction's summary is kept in, so what reads the native session knows it. */
 export const SUMMARY_TAG = '<oms-summary>';
 
-/** Whether a message is the summary a compaction left. */
-export const isSummary = (message: MessageParam | undefined): boolean =>
-  Array.isArray(message?.content) && message.content[0]?.type === 'text' && message.content[0].text.startsWith(SUMMARY_TAG);
-
 /** What the model is asked for when its older turns are compacted. */
 const SUMMARY_ASK = `The conversation above is about to be replaced by a summary of it, to save room in your context. Write that summary now, for yourself to go on from: what the person asked for and decided, the film's state (its scenes, files and assets by their paths), what you changed and checked, what failed and why, and what is still open or was promised. Keep exact names, paths, times and numbers. Write only the summary, in plain text, and call no tool.`;
 

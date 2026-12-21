@@ -21,7 +21,11 @@ film's tools; Teamwork keeps rows many processes share, for a team, with permiss
   does next (`nextAction`) from the records a host reads.
 - **A tool may wait for the person without holding the turn** (`WAITING`): the turn ends, and a later one goes on from the
   answer the host put in the conversation. The Studio does not use it: its cards hold the turn, in one process on the
-  person's computer. A service whose process may be replaced at any time has to.
+  person's computer. A service whose process may be replaced at any time has to. The calls the model asked for beside
+  it still run. While a turn waits another may run: the host then answers the waiting calls as still waiting, and brings
+  the decision back in a turn of its own, since a call takes one result.
+- **A call whose result was never kept is not said to have been skipped.** It may have run before the process ended, so
+  the model reads that it may or may not have, and is told to check.
 - **It holds nothing a product owns**: no disk, database, window, tool, permission or word the person reads. It says how
   a turn ended (`TurnEnd`), and the host says it to the person. A host gives it `fetch`, the tools and what keeps the
   conversation.

@@ -9,7 +9,7 @@ export interface SessionState {
   turns: { id: string; state: TurnState; waitingSince?: number }[];
   /** Messages the person queued, in their order; `at` is when each was sent. */
   queue: { id: string; at: number }[];
-  /** The person, or a turn that failed or was stopped, holds the queue until they let it go on. */
+  /** The person, or a turn that failed or was stopped, holds the queue, and the goal behind it, until they let it go on. */
   paused: boolean;
   /** Scheduled runs that are due. */
   due: string[];
@@ -28,11 +28,11 @@ export function nextAction({ turns, queue, paused, due, goal }: SessionState): N
   if (turns.some((turn) => turn.state === 'running')) return undefined;
   const ready = turns.find((turn) => turn.state === 'ready');
   if (ready) return { do: 'resume', turn: ready.id };
-  const waits = turns.flatMap((turn) => (turn.state === 'waiting' ? [turn.waitingSince ?? 0] : []));
+  const waits = turns.flatMap((turn) => (turn.state === 'waiting' ? [turn.waitingSince ?? Infinity] : []));
   const head = paused ? undefined : queue.find((message) => waits.every((since) => message.at > since));
   if (head) return { do: 'message', id: head.id };
   if (due.length) return { do: 'scheduled', id: due[0]! };
-  if (goal && !waits.length && !queue.length) return { do: 'round' };
+  if (goal && !paused && !waits.length && !queue.length) return { do: 'round' };
   return undefined;
 }
 

@@ -95,7 +95,8 @@ export function stepCut(messages: MessageParam[]): Cut | undefined {
   const start = turnStart(messages, 1);
   const steps = messages.flatMap((message, m) => (m > start && message.role === 'assistant' ? [m] : []));
   if (steps.length < KEEP_STEPS + WORTH_STEPS) return turnCut(messages, 1);
-  // What the person asked is every message before the turn's first step, less a summary that opens the run.
+  // What the person asked last stays in full. What came before it in the same run, a summary or words that came too
+  // late for the turn before, goes into the new summary.
   const asked = messages.slice(start, steps[0]);
   return { at: steps.at(-KEEP_STEPS)!, kept: asked.length > 1 ? asked.slice(-1) : asked };
 }
@@ -138,8 +139,8 @@ export async function compact(
   return { tokens, calls: 1 };
 }
 
-/** What answers a tool call never run because its host closed while the call waited or ran. */
-const NOT_RUN = 'Not run: the app closed before it ran.';
+/** What answers a tool call whose host closed before its result was kept: it may have run, so the model must look. */
+const NO_RESULT = 'No result was recorded: this may or may not have run. Check before you do it again.';
 
 /**
  * Answers, in place, every tool call in `messages` left without its result: the assistant's message is
@@ -157,7 +158,7 @@ export function answerUnanswered(messages: MessageParam[]): void {
     const answered = new Set(following?.flatMap((block) => (block.type === 'tool_result' ? [block.tool_use_id] : [])));
     const missing = ids
       .filter((id) => !answered.has(id))
-      .map((id) => ({ type: 'tool_result' as const, tool_use_id: id, is_error: true, content: NOT_RUN }));
+      .map((id) => ({ type: 'tool_result' as const, tool_use_id: id, is_error: true, content: NO_RESULT }));
     if (!missing.length) continue;
     if (!following) {
       messages.splice(at + 1, 0, { role: 'user', content: missing });

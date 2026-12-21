@@ -61,13 +61,17 @@ export class BuiltInAdapter implements AgentSession {
     const { model, failure, ...context } = opening;
     this.steered = [];
     let first = true;
+    let folded = false;
     const compacting: Compacting = { tokens: NO_TOKENS, calls: 0 };
     const step = async (messages: MessageParam[]) => {
       // At the turn's first step the person's message is in and nothing of the turn has run; later, the turn itself may
       // have filled the window. One that failed is not tried again at every step, and a turn whose answer is written
       // leaves it to the next.
-      if (isFull(this.used, context.window) && !compacting.failed && messages.at(-1)?.role === 'user')
-        await this.compactAt(messages, first ? turnCut(messages, KEEP_AT_START) : stepCut(messages), emit, signal, compacting);
+      if (isFull(this.used, context.window) && !compacting.failed && messages.at(-1)?.role === 'user') {
+        const cut = first ? turnCut(messages, KEEP_AT_START) : stepCut(messages);
+        const within = !!cut && cut.at > messages.findLastIndex((m) => m.content === content);
+        if ((await this.compactAt(messages, cut, emit, signal, compacting)) === 'compacted') folded ||= within;
+      }
       first = false;
       return this.step(messages, context.save);
     };
@@ -98,6 +102,7 @@ export class BuiltInAdapter implements AgentSession {
       ok: ok && (kept === notice || !kept?.error),
       notice: kept,
       ...(compaction ? { compaction } : {}),
+      ...(folded ? { folded } : {}),
       spent: { tokens: addTokens({ input, cacheRead, cacheWrite, output, reasoning }, compacting.tokens), calls: calls + compacting.calls, model },
     };
   }

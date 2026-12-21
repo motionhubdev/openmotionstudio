@@ -999,6 +999,7 @@ export const zh: Record<string, string> = {
   "Stopped after {0} attempts in a row that failed. Say what to change and send it again.": "连续 {0} 次尝试都失败，已停止。请说明要改什么，然后重新发送。",
   "{0} stopped before its answer was finished. Send the message again.": "{0} 在回答完成前中断了。请重新发送消息。",
   "The files are back as they were. {0} still remembers the turn you undid.": "文件已恢复原状，但 {0} 仍保留被撤销任务的对话记忆。",
+  "The files are back as they were. The agent still remembers the turn you undid.": "文件已恢复原状，但 Agent 仍保留被撤销任务的对话记忆。",
   "Now talking to {0}.": "现在与 {0} 对话。",
   "Now talking to the built-in agent.": "现在与内置 Agent 对话。",
   "Started afresh: the agent no longer remembers what is above.": "已重新开始：Agent 不再记得上方的内容。",

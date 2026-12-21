@@ -15,7 +15,17 @@
     "./plan": "./src/plan.ts",
     "./tokens": "./src/tokens.ts"
   },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+      "./plan": { "types": "./dist/plan.d.ts", "default": "./dist/plan.js" },
+      "./tokens": { "types": "./dist/tokens.d.ts", "default": "./dist/tokens.js" }
+    }
+  },
+  "files": ["dist", "!dist/__tests__"],
   "scripts": {
+    "prepack": "rm -rf dist && esbuild src/index.ts src/plan.ts src/tokens.ts --bundle --splitting --format=esm --platform=neutral --packages=external --outdir=dist && tsc --noEmit false --declaration --emitDeclarationOnly --rootDir src --outDir dist",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -23,6 +33,7 @@
     "@anthropic-ai/sdk": "1.7.0"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "typescript": "6.0.3",
     "vitest": "5.1.0"
   }

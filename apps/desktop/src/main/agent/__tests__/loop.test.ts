@@ -418,10 +418,10 @@ describe('a tool call left without its result', () => {
     expect(call).toHaveBeenCalledTimes(1);
     expect(messages[2]!.content).toEqual([
       { type: 'tool_result', tool_use_id: 's1', content: 'ok' },
-      { type: 'tool_result', tool_use_id: 's2', is_error: true, content: 'Not run: the app closed before it ran.' },
+      { type: 'tool_result', tool_use_id: 's2', is_error: true, content: 'No result was recorded: this may or may not have run. Check before you do it again.' },
     ]);
     expect(messages[4]!.content).toEqual([
-      { type: 'tool_result', tool_use_id: 's3', is_error: true, content: 'Not run: the app closed before it ran.' },
+      { type: 'tool_result', tool_use_id: 's3', is_error: true, content: 'No result was recorded: this may or may not have run. Check before you do it again.' },
       { type: 'text', text: 'Any notes?' },
     ]);
     expect(messages.slice(5).map((m) => m.role)).toEqual(['user', 'assistant']);
@@ -433,7 +433,7 @@ describe('a tool call left without its result', () => {
       { role: 'assistant', content: [use('s1', 'shell', { command: 'ls' })] },
     ];
     answerUnanswered(messages);
-    expect(messages[2]).toEqual({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 's1', is_error: true, content: 'Not run: the app closed before it ran.' }] });
+    expect(messages[2]).toEqual({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 's1', is_error: true, content: 'No result was recorded: this may or may not have run. Check before you do it again.' }] });
     const whole = structuredClone(messages);
     answerUnanswered(messages);
     expect(messages).toEqual(whole);

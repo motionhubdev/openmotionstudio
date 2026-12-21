@@ -65,7 +65,6 @@ import { keeping } from './approvals';
 import { AcpAdapter, agentFiles, listAcpModels } from './agent/acp';
 import type { AgentManifest } from '../../../../plugins/sdk/plugin';
 import { BuiltInAdapter, NATIVE_SESSION } from './agent/builtin';
-import { isSummary } from './agent/loop';
 import { contextWindow } from './models/catalogue';
 import { markedMessage, readMarks, sentMarks } from './agent/marks';
 import { keptEvent, keptItem } from './pictures';
@@ -3306,7 +3305,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           },
           controller.signal,
         );
-        const from = Math.max(0, messages.findLastIndex((m) => m.content === sent));
+        const from = messages.findLastIndex((m) => m.content === sent);
         // The message is answered once its turn is finished.
         return await settle(await finishTurn(state, {
           agent: 'built-in',
@@ -3318,9 +3317,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           history,
           start,
           // Where the turn begins in the native session, found after it by the message itself: a compaction at its
-          // start moved it. One made later in the turn put the turn's own steps in the summary before the message, so
-          // an undo leaves the session as it is and says so.
-          ...(isSummary(messages[from - 1]) ? {} : { native: from }),
+          // start moved it. One that took in part of the turn itself leaves nothing to go back to, so an undo leaves
+          // the session as it is and says so.
+          ...(outcome.folded || from < 0 ? {} : { native: from }),
           kept: agent,
           emit: show,
         }));

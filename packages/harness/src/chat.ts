@@ -48,6 +48,8 @@ export function toChat(system: string, messages: MessageParam[], baseUrl: string
       );
       // Only the reasoning this server wrote goes back, as it came: '' included, where it reasoned nothing aloud.
       const reasoning = blocks.flatMap((b) => (b.type === 'thinking' && b.signature === mark ? [b.thinking] : []));
+      // A reply that said and called nothing: servers refuse a message with neither.
+      if (!text && !calls.length) continue;
       out.push({
         role: 'assistant',
         content: text || null,
@@ -174,9 +176,7 @@ export async function readStream(
     for (const choice of chunk.choices ?? []) {
       const delta = choice.delta ?? {};
       if (typeof delta.reasoning_content === 'string') reasoning = (reasoning ?? '') + delta.reasoning_content;
-      if (delta.content) {
-        say(answer(delta.content));
-      }
+      if (delta.content) say(answer(delta.content));
       for (const [i, call] of (delta.tool_calls ?? []).entries()) {
         const index = call.index ?? i;
         const known = calls.get(index) ?? { id: '', name: '', args: '' };
@@ -198,7 +198,12 @@ export async function readStream(
     pending = lines.pop() ?? '';
     lines.forEach(take);
   }
-  take(pending);
+  try {
+    take(pending);
+  } catch (error) {
+    // Half a line, where the connection closed: whether the answer was whole is decided below.
+    if (!(error instanceof SyntaxError)) throw error;
+  }
   if (!ended && !finish) throw new AnswerLost();
   say(answer('', true));
 
@@ -221,7 +226,13 @@ export async function readStream(
   return { id: 'chat', type: 'message', role: 'assistant', model, content, stop_reason: stop, usage } as unknown as Message;
 }
 
-export function chatCaller(provider: Endpoint, system: string, tools: Tool[]): Call {
+/** What a host asks of each answer: the most it may write, and how hard the model reasons. The server's own without them. */
+export interface ChatOptions {
+  maxTokens?: number;
+  effort?: string;
+}
+
+export function chatCaller(provider: Endpoint, system: string, tools: Tool[], { maxTokens, effort }: ChatOptions = {}): Call {
   const functions = tools.map((t) => ({
     type: 'function' as const,
     function: { name: t.name, description: t.description, parameters: t.input_schema },
@@ -237,7 +248,9 @@ export function chatCaller(provider: Endpoint, system: string, tools: Tool[]): C
       body: JSON.stringify({
         model: provider.model,
         messages: toChat(system, messages, provider.baseUrl),
-        tools: functions,
+        ...(functions.length ? { tools: functions } : {}),
+        ...(maxTokens ? { max_tokens: maxTokens } : {}),
+        ...(effort ? { reasoning_effort: effort } : {}),
         stream: true,
         stream_options: { include_usage: true },
       }),

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { answerUnanswered, compact, stepCut, turnCut } from '../context';
+import { answerUnanswered, compact, joinSteered, stepCut, turnCut } from '../context';
 import { MAX_FAILURES, type ToolResult, type Turn, WAITING, runTurn } from '../loop';
 import type { Message, MessageParam } from '../message';
 
@@ -45,6 +45,18 @@ describe('a tool that waits for the person', () => {
     expect(messages).toHaveLength(kept.length + 1);
   });
 
+  it('takes another turn while it waits, and the decision as a turn of its own', async () => {
+    const { messages, turn } = turning([reply([use('b', 'publish')])], async () => WAITING);
+    await runTurn(turn);
+    // Still waiting, as the host says it, so the other turn's model neither repeats the call nor thinks it was lost.
+    messages.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 'b', content: 'Waiting for the person.' }] });
+    await runTurn(turning([reply([say('Noted.')])], async () => ok, { messages, content: 'Something else' }).turn);
+    await runTurn(turning([reply([say('Published.')])], async () => ok, { messages, content: 'The person confirmed: it is published.' }).turn);
+    const answers = messages.flatMap((m) => (Array.isArray(m.content) ? m.content.filter((b) => b.type === 'tool_result') : []));
+    expect(answers).toHaveLength(1);
+    expect(messages.at(-1)!.content).toMatchObject([{ text: 'Published.' }]);
+  });
+
   it('ends once every call of the step waits, without an empty message', async () => {
     const { messages, turn } = turning([reply([use('a'), use('b')])], async () => WAITING);
     expect((await runTurn(turn)).end).toEqual({ why: 'waiting' });
@@ -69,7 +81,7 @@ describe('a turn that gets nowhere', () => {
     let step = 0;
     const { turn } = turning([...Array.from({ length: 7 }, (_, i) => reply([use(`t${i}`)])), reply([say('Done.')])], async () => bad, {
       step: async (m) => {
-        if (step++ === 4) m.push({ role: 'user', content: 'Try the other one' });
+        if (step++ === 4) joinSteered(m, [{ type: 'text', text: 'Try the other one' }]);
         return m;
       },
     });
@@ -94,6 +106,41 @@ describe('a reply its length limit cut', () => {
   it('ends the turn when it is cut again', async () => {
     const { turn } = turning([reply([use('a')], 'max_tokens'), reply([use('b')], 'max_tokens'), reply([say('Never.')])], async () => ok);
     expect(await runTurn(turn)).toMatchObject({ end: { why: 'cut' }, calls: 2 });
+  });
+});
+
+describe('a turn a crash or a fault cuts short', () => {
+  it('keeps the results of the calls that ran beside one that threw, and says the other may have run', async () => {
+    const { messages, turn } = turning([reply([use('a', 'send'), use('b')])], async (u) => {
+      if (u.id === 'b') throw new Error('gone');
+      return ok;
+    });
+    expect((await runTurn(turn)).end).toMatchObject({ why: 'failed', error: new Error('gone') });
+    answerUnanswered(messages);
+    expect(messages.at(-1)!.content).toMatchObject([
+      { tool_use_id: 'a', content: 'ok' },
+      { tool_use_id: 'b', is_error: true, content: expect.stringContaining('may or may not have run') },
+    ]);
+  });
+
+  it('ends as failed when the person’s message cannot be kept', async () => {
+    const { turn } = turning([], async () => ok, { save: async () => Promise.reject(new Error('full')) });
+    expect((await runTurn(turn)).end).toMatchObject({ why: 'failed' });
+  });
+});
+
+describe('a reply that says nothing', () => {
+  it('is not kept, and words steered in as it came are still answered', async () => {
+    let step = 0;
+    const { messages, turn } = turning([reply([use('a')]), reply([]), reply([say('Yes.')])], async () => ok, {
+      step: async (m) => {
+        if (step++ === 2) joinSteered(m, [{ type: 'text', text: 'And this?' }]);
+        return m;
+      },
+    });
+    expect(await runTurn(turn)).toMatchObject({ end: { why: 'done' }, calls: 3 });
+    expect(messages.every((m) => m.content?.length)).toBe(true);
+    expect(messages.at(-1)!.content).toMatchObject([{ text: 'Yes.' }]);
   });
 });
 

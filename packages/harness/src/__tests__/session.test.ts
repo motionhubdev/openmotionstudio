@@ -5,6 +5,11 @@ const next = (state: Partial<SessionState>) => nextAction({ turns: [], queue: []
 const waiting = { id: 'w', state: 'waiting' as const, waitingSince: 10 };
 
 describe('what a conversation does next', () => {
+  it('holds the goal with the queue, and a queued message behind a wait whose start is not known', () => {
+    expect(next({ paused: true, goal: true })).toBeUndefined();
+    expect(next({ turns: [{ id: 'w', state: 'waiting' }], queue: [{ id: 'q', at: 1 }] })).toBeUndefined();
+  });
+
   it('runs one turn at a time', () => {
     expect(next({ turns: [{ id: 'a', state: 'running' }, { id: 'b', state: 'ready' }], queue: [{ id: 'q', at: 1 }], due: ['d'], goal: true })).toBeUndefined();
   });

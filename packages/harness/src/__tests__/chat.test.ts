@@ -328,6 +328,29 @@ describe('chatCaller', () => {
     expect(bodies[1]!.messages[2]).toMatchObject({ role: 'assistant', reasoning_content: 'Check it.' });
   });
 
+  it('asks for the output and the effort the host names, and names no tools where there are none', async () => {
+    let asked: Record<string, unknown> = {};
+    const base = await serve(async (request, response) => {
+      const parts: Buffer[] = [];
+      for await (const part of request) parts.push(part as Buffer);
+      asked = JSON.parse(Buffer.concat(parts).toString()) as Record<string, unknown>;
+      response.end('data: {"choices":[{"delta":{"content":"Hi."},"finish_reason":"stop"}]}\n\n');
+    });
+    await chatCaller(provider(base, 'k'), 'S', [], { maxTokens: 900, effort: 'high' })([{ role: 'user', content: 'Hi' }], () => {}, new AbortController().signal);
+    expect(asked).toMatchObject({ max_tokens: 900, reasoning_effort: 'high' });
+    expect(asked).not.toHaveProperty('tools');
+  });
+
+  it('leaves out a reply that said nothing, and reads an answer whose stream closed inside a later line', async () => {
+    expect(toChat('S', [{ role: 'user', content: 'Hi' }, { role: 'assistant', content: [] }, { role: 'user', content: 'Hello?' }], 'http://h')).toHaveLength(3);
+    const ends = async (last: string) => {
+      const base = await serve((_request, response) => response.end(last));
+      return chatCaller(provider(base, ''), 'S', [])([{ role: 'user', content: 'Hi' }], () => {}, new AbortController().signal);
+    };
+    await expect(ends('data: {"choices":[{"delta":{"content":"Hi."},"finish_reason":"stop"}]}\n\ndata: {"usa')).resolves.toMatchObject({ content: [{ text: 'Hi.' }] });
+    await expect(ends('data: {"choices":[{"delta":{"content":"Hi."}}]}\n\ndata: {"cho')).rejects.toBeInstanceOf(AnswerLost);
+  });
+
   it('sends no authorization to a server that needs no key, and reports a refusal with its status', async () => {
     let auth: string | undefined = 'unset';
     const base = await serve((request, response) => {

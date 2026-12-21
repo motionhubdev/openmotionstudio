@@ -183,6 +183,7 @@ pending by its id until answered, stopped or reset.
 | `update_plan` | emits `plan`, its revision rising from 1 in the turn |
 | Getting nowhere | five steps in a row in which every call failed (`MAX_FAILURES`), or two replies in a row cut at their length limit, end the turn and say so; a word from the person starts the count again. A cut reply's calls are not run |
 | A stream that stops | a Chat Completions answer with neither a `finish_reason` nor `[DONE]` fails the turn (`AnswerLost`), so half an answer is never kept as a whole one |
+| A reply that says nothing | is not kept in the conversation, since no server takes an empty message back |
 | `<think>` in the text | thinking a server puts at the start of the reply's text is left out of the answer (`withoutThinking`) |
 | `context` | after each model call |
 | `shell` | ADR 0037 |

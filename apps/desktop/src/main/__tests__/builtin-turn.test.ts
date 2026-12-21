@@ -380,6 +380,32 @@ describe('one visible conversation for every agent', () => {
     expect((await shown(workspace)).at(-1)).toMatchObject({ kind: 'notice', text: 'The files are back as they were. The agent still remembers the turn you undid.' });
   });
 
+  it('keeps what the agent remembers when an undone turn’s message went into a summary', async () => {
+    let calls = 0;
+    const w = window();
+    const workspace = createWorkspace(w as never, vi.fn());
+    workspaces.push(workspace);
+    mocks.calling = async () => {
+      calls++;
+      if (calls === 1) return reply([{ type: 'text', text: 'Hello.' }]);
+      if (calls === 2) {
+        await workspace.handlers.get(CHANNELS.steerAgent)!({} as never, 'And a second one');
+        return reply([{ type: 'text', text: 'Written.' }]);
+      }
+      if (calls === 3) return { ...reply([{ type: 'tool_use', id: 'w3', name: 'write_file', input: { path: 'note.txt', content: 'hi' } }], 'tool_use'), usage: { input_tokens: 990_000 } } as unknown as Message;
+      return reply([{ type: 'text', text: calls === 4 ? 'Earlier: notes were asked for.' : 'Both written.' }]);
+    };
+    await workspace.open(projectAt(dir));
+    await call(workspace, CHANNELS.sendMessage, 'Hello', [], [], 1);
+    await call(workspace, CHANNELS.sendMessage, 'Write notes', [], [], 2);
+    expect(calls).toBe(5);
+    const end = w.webContents.send.mock.calls.map(([, e]) => e as AgentEvent).findLast((e) => e.type === 'end') as Extract<AgentEvent, { type: 'end' }>;
+    const native = await onDisk('native-session.json');
+    expect(JSON.stringify(native)).toContain('Earlier: notes were asked for.');
+    await call(workspace, CHANNELS.undoTurn, end.checkpoint);
+    expect(await onDisk('native-session.json')).toEqual(native);
+  });
+
   it('keeps a turn’s one plan updating in place across words steered into it, and undoes the turn whole', async () => {
     const w = window();
     const workspace = createWorkspace(w as never, vi.fn());

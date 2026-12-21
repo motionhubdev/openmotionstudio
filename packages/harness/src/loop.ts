@@ -31,11 +31,15 @@ export interface Turn {
   messages: MessageParam[];
   /**
    * The person's message: their words, and anything that goes with them. None goes on with a turn that waited, whose
-   * calls the host has answered in `messages`.
+   * calls the host has answered in `messages`. A host that runs another turn while one waits answers the waiting calls
+   * first, as still waiting, and brings the decision back as a turn of its own, in its `content`.
    */
   content?: string | Block[];
   call: Call;
-  /** Runs one tool; a tool that fails says so in its result and never throws. */
+  /**
+   * Runs one tool; a tool that fails says so in its result. One that throws ends the turn as failed, once the results of
+   * the calls beside it are kept.
+   */
   run(use: ToolUse): Promise<ToolResult | typeof WAITING>;
   /** Whether a call only reads, so it may run beside the calls next to it that do; none run together without it. */
   reads?(use: ToolUse): boolean;
@@ -86,23 +90,23 @@ export async function runTurn(turn: Turn): Promise<{ end: TurnEnd; tokens: Token
   let next: MessageParam[] | undefined;
   // After words that came too late for the last turn, this follows another user message: the Messages API combines
   // consecutive user turns into one, and Chat Completions takes them as two.
-  answerUnanswered(messages);
-  if (turn.content !== undefined) {
-    messages.push({ role: 'user', content: turn.content });
-    await turn.save(messages);
-  }
   let failures = 0;
   let cuts = 0;
   try {
+    answerUnanswered(messages);
+    if (turn.content !== undefined) {
+      messages.push({ role: 'user', content: turn.content });
+      await turn.save(messages);
+    }
     for (let calls = 0; ; calls++) {
       if (calls === (turn.maxCalls ?? MAX_CALLS)) {
         end = { why: 'limit' };
         break;
       }
-      const before = messages.length;
+      const last = messages.at(-1);
       const sent = next ?? (await step(messages));
-      // The person said something new, so what failed before may not now.
-      if (next || messages.length > before) failures = 0;
+      // The person said something new, in a message of its own or joined to the last, so what failed before may not now.
+      if (next || messages.at(-1) !== last) failures = 0;
       next = undefined;
       const reply = await turn.call(sent, turn.onText, signal);
       const spent = messageTokens(reply.usage);
@@ -110,12 +114,16 @@ export async function runTurn(turn: Turn): Promise<{ end: TurnEnd; tokens: Token
       made++;
       // What this call read: its whole prompt, cached or not.
       turn.onContext?.(spent.input + spent.cacheRead + spent.cacheWrite);
-      messages.push({ role: 'assistant', content: reply.content });
-      await turn.save(messages);
+      // A reply that says nothing is not kept: no protocol takes an empty message back.
+      if (reply.content.length) {
+        messages.push({ role: 'assistant', content: reply.content });
+        await turn.save(messages);
+      }
 
+      const cut = reply.stop_reason === 'max_tokens' || reply.stop_reason === 'model_context_window_exceeded';
       const uses = reply.content.filter((block) => block.type === 'tool_use');
       if (reply.stop_reason === 'refusal') end = { why: 'refused' };
-      else if (reply.stop_reason === 'max_tokens' && !uses.length) end = { why: 'cut' };
+      else if (cut && !uses.length) end = { why: 'cut' };
       if (uses.length === 0 || end) {
         // A tool call the model never finished is answered, so the conversation stays valid.
         if (uses.length) {
@@ -127,23 +135,28 @@ export async function runTurn(turn: Turn): Promise<{ end: TurnEnd; tokens: Token
         }
         if (end || signal.aborted) break;
         // A message the person sent while the model wrote its answer joins now, and the model answers it.
-        const length = messages.length;
+        const answered = messages.at(-1);
         const grown = await step(messages);
-        if (messages.length === length) break;
+        if (messages.at(-1) === answered) break;
         next = grown;
+        cuts = 0;
         continue;
       }
 
-      const cut = reply.stop_reason === 'max_tokens';
       const run = async (use: ToolUse): Promise<ToolResult | typeof WAITING> => {
         if (cut) return { ok: false, content: CUT_SHORT };
         return signal.aborted ? { ok: false, content: 'Stopped by the person.' } : turn.run(use);
       };
       const results: { use: ToolUse; result: ToolResult | typeof WAITING }[] = [];
-      for (let at = 0; at < uses.length; ) {
+      let thrown: { error: unknown } | undefined;
+      for (let at = 0; at < uses.length && !thrown; ) {
         let to = at + 1;
         if (turn.reads?.(uses[at]!)) while (to < uses.length && turn.reads(uses[to]!)) to++;
-        results.push(...(await Promise.all(uses.slice(at, to).map(async (use) => ({ use, result: await run(use) })))));
+        const ran = await Promise.allSettled(uses.slice(at, to).map(async (use) => ({ use, result: await run(use) })));
+        for (const one of ran) {
+          if (one.status === 'fulfilled') results.push(one.value);
+          else thrown ??= { error: one.reason };
+        }
         at = to;
       }
       const content = results.flatMap(({ use, result }) =>
@@ -153,7 +166,9 @@ export async function runTurn(turn: Turn): Promise<{ end: TurnEnd; tokens: Token
         messages.push({ role: 'user', content });
         await turn.save(messages);
       }
+      if (thrown) throw thrown.error;
       if (signal.aborted) break;
+      // The calls beside a waiting one have run: the model asked for them together, not on the person's answer.
       if (results.some(({ result }) => result === WAITING)) {
         end = { why: 'waiting' };
         break;
