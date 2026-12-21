@@ -1,0 +1,26 @@
+import { Film, Scene, Layer, Line, useTime } from '@motionhub/runtime';
+export const film = { width: 640, height: 360, fps: 24 };
+const curves = __DATA__;
+
+function Title({ i }: { i: number }) {
+  const t = useTime();
+  const light = curves[i][Math.min(143,Math.round(t*24))];
+  return <div style={{width:640,height:360,color:'#adc2d1',background:'linear-gradient(#163044,#101b26 64%,#416378)',fontFamily:'sans-serif'}}>
+    <svg width="640" height="360" style={{position:'absolute'}}>
+      <circle cx="523" cy="91" r="45" fill="#dcad7e"/>
+      <path fill="#203b50" d="M0 194 Q120 85 242 200 T640 127 V360 H0Z"/>
+      <path fill="#102335" d="M0 130 Q230 290 403 218 T640 142 V360 H0Z"/>
+      <path fill="#071620" d="M0 230 Q180 193 290 268 T640 240 V360 H0Z"/>
+    </svg>
+    <div style={{position:'absolute',top:26,left:32,fontSize:10,letterSpacing:3}}>FIELD NOTES    /    0{1+Math.floor(i/2)}</div>
+    <div style={{position:'absolute',inset:0,display:'grid',placeItems:'center',fontSize:86,letterSpacing:-4,fontFamily:'serif',color:'white',opacity:light}}>Northline</div>
+    <div style={{position:'absolute',bottom:24,left:32,fontSize:11,letterSpacing:2}}>OMS    /    {i%2 ? 'V3    ·    FRAME PROBE' : 'V2    ·    TWELVE STILLS'}</div>
+  </div>;
+}
+
+export default function Main() {
+  return <Film>{curves.map((_,i)=><Scene id={'rise'+i} key={i} duration={6}>
+    <Line id={'title'+i}>Northline</Line>
+    <Layer id={'art'+i}><Title i={i}/></Layer>
+  </Scene>)}</Film>;
+}

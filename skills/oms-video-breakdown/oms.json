@@ -2,19 +2,23 @@
   "manifest": 0,
   "kind": "skill",
   "id": "video-breakdown",
-  "version": "1.0.0",
+  "version": "2.3.0",
   "name": "Video Breakdown",
   "activation": "command",
-  "description": "Study shots, timing and visual storytelling",
+  "description": "Map shots, movement and sound with time evidence",
   "nameZh": "视频拆解",
-  "descriptionZh": "分析分镜、节奏与动效设计",
+  "descriptionZh": "逐镜拆解画面、动作与声音节奏",
   "keywords": [
     "拉片",
     "分镜",
     "节奏",
     "analysis",
     "shots",
-    "storyboard"
+    "storyboard",
+    "audio",
+    "music",
+    "声音",
+    "配乐"
   ],
   "file": "SKILL.md"
 }

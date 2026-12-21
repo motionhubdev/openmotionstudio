@@ -1,0 +1,54 @@
+[
+  {
+    "id": "amazon-original",
+    "start": 0,
+    "seconds": 5,
+    "probes": [
+      "columnContrast",
+      "flash",
+      "blueExcess"
+    ],
+    "page": "https://panoply.co.uk/cases/amazon-original",
+    "source": "https://panoply.co.uk/api/media/file/%5BCSDF%5D%20AmazonOriginal%20%5BVP9%5D.webm",
+    "sha256": "0b1c0460e851a753d351df2470ae68e05e18b0fce02dc29966c8e3a8757736b9"
+  },
+  {
+    "id": "build",
+    "start": 5,
+    "seconds": 10,
+    "probes": [
+      "edgeX",
+      "edgeY",
+      "shadow"
+    ],
+    "page": "https://panoply.co.uk/cases/build",
+    "source": "https://panoply.co.uk/api/media/file/%5BCSDF%5D%20graphiteBuild%20%5BVP9%5D.webm",
+    "sha256": "94b26ba4fe7fd0a2bee33f3e1e2fee72c8e15e1c7c05c16b4dec3d750e63b8cb"
+  },
+  {
+    "id": "f7",
+    "start": 11,
+    "seconds": 10,
+    "probes": [
+      "gold",
+      "brightSpread",
+      "edgeX"
+    ],
+    "page": "https://panoply.co.uk/cases/f7",
+    "source": "https://panoply.co.uk/api/media/file/%5BCSDF%5D%20oppoF7%20%5BVP9%5D.webm",
+    "sha256": "a41f63f8120e97a76a7525bf3793ad8e89a4160e48dd3a0d49b1a289457511fb"
+  },
+  {
+    "id": "fios-on-demand",
+    "start": 65,
+    "seconds": 10,
+    "probes": [
+      "centerLight",
+      "radialMotion",
+      "red"
+    ],
+    "page": "https://panoply.co.uk/cases/fios-on-demand",
+    "source": "https://panoply.co.uk/api/media/file/%5BCSDF%5D%20fiosOnDemand%20%5BVP9%5D.webm",
+    "sha256": "95563df267a46d3f2874825e558a374acc582155855cdb839caa46f565724ee8"
+  }
+]

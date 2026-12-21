@@ -1,0 +1,6 @@
+[
+  {"id":"orbit","file":"moon-phases/film.mp4","start":60,"seconds":16,"sha256":"21fc1aa1c3ccf7a5a5d099b44959e52899d2f0beb20452d4fe96a1d03ef720ef","routes":["SVG terminator","Three.js lit spheres"],"review":["orbital position and terminator agree","quarter, full and last quarter holds","labels remain readable"]},
+  {"id":"ridge","file":"utmb/film.mp4","start":38,"seconds":20,"sha256":"11a3c52362e0bfbf561a8634e4064a410f0edf8fdcdb4cd16a53f9aefab012f8","routes":["SVG paths + Blender video","Canvas 2D paths + Blender video"],"review":["closed route unfolds to profile","inset has motion and exits","only ascent segments stack"]},
+  {"id":"vortex","file":"let-it-move/film.mp4","start":56,"seconds":14,"sha256":"31e5872ff9810ce031ad2436a15893acb4aa1b8ec0a4000bcb0e891c7e2f9345","routes":["Canvas 2D particles","WebGL fragment shader"],"review":["star expands into revolving arms","radial flower emerges","spiral tilts, collapses and goes dark"]},
+  {"id":"interface","file":"studio-loop.en.mp4","start":6,"seconds":10,"sha256":"ab9529ac36d089eade79447f503705b550bb056d0a449e551b6f0bf21213918e","routes":["HTML/CSS","SVG"],"review":["editor cuts to typewriter","prompt submission and staged cards","editor returns"]}
+]

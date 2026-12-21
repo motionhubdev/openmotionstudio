@@ -1,0 +1,50 @@
+{
+  "orbit": {
+    "before": {
+      "levelDb": 0.7751,
+      "levelMaeDb": 13.4044,
+      "bandDistance": 0.4909
+    },
+    "after": {
+      "levelDb": 0.9536,
+      "levelMaeDb": 4.371,
+      "bandDistance": 0.2541
+    }
+  },
+  "ridge": {
+    "before": {
+      "levelDb": 0.7792,
+      "levelMaeDb": 10.2529,
+      "bandDistance": 0.4168
+    },
+    "after": {
+      "levelDb": 0.9486,
+      "levelMaeDb": 2.9308,
+      "bandDistance": 0.1303
+    }
+  },
+  "vortex": {
+    "before": {
+      "levelDb": 0.5292,
+      "levelMaeDb": 3.1708,
+      "bandDistance": 0.3429
+    },
+    "after": {
+      "levelDb": 0.8146,
+      "levelMaeDb": 1.0771,
+      "bandDistance": 0.0859
+    }
+  },
+  "interface": {
+    "before": {
+      "levelDb": 0.7398,
+      "levelMaeDb": 5.0925,
+      "bandDistance": 0.2501
+    },
+    "after": {
+      "levelDb": 0.9764,
+      "levelMaeDb": 1.1787,
+      "bandDistance": 0.0833
+    }
+  }
+}

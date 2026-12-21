@@ -1,0 +1,38 @@
+import { Film, Scene, Layer, Line, Sound, useTime } from '@motionhub/runtime';
+
+export const film = { width: 640, height: 360, fps: 30 };
+const inputs = __DATA__;
+const words = ['MOVE','WITH','THE','TIDE'];
+
+function Board({index}: {index:number}) {
+  const t = useTime();
+  const item = inputs[index];
+  const last = item.cues.filter(c => c <= t+.0001);
+  const n = Math.max(0,last.length-1);
+  const pulse = last.length ? Math.exp(-10*(t-last[n])) : 0;
+  const music = !item.path.length;
+  const [x,y] = music ? [.5,.5] : item.path[Math.min(item.path.length-1,Math.round(t*30))];
+  const bg = !music ? '#10172a' : t < item.sections[0] ? '#ed6846' : t < item.sections[1] ? '#3334a1' : ['#279383','#131632','#d24869','#383fae'][n%4];
+  return <div style={{width:'100%',height:'100%',background:bg,color:'#aaaecb',fontFamily:'sans-serif',overflow:'hidden'}}>
+    <div style={{position:'absolute',left:24,top:20,fontSize:12,letterSpacing:3}}>OMS  /  {item.label.toUpperCase()}</div>
+    <div style={{position:'absolute',right:24,top:20,fontSize:12}}>0{index+1}  —  05</div>
+    {music ? <>
+      <div style={{position:'absolute',left:320,top:180,width:230,height:230,borderRadius:'50%',border:'9px solid #ffffff',opacity:.4*pulse,transform:'translate(-50%,-50%) scale('+(1.65-pulse)+')'}}/>
+      <div style={{position:'absolute',inset:0,display:'grid',placeItems:'center',color:'white',fontSize:126,fontWeight:900,letterSpacing:-8,transform:'scale('+(1+.08*pulse)+')'}}>{t<item.sections[0] ? 'Move' : t<item.sections[1] ? 'with' : words[n%4]}</div>
+    </> : <>
+      {Array.from({length:13},(_,i)=><div key={i} style={{position:'absolute',left:32+48*i,top:64,bottom:64,width:1,background:'#283352'}}/>)}
+      <div style={{position:'absolute',left:x*640,top:y*360,width:36,height:36,background:'#80f6cc',borderRadius:'50%',transform:'translate(-50%,-50%) scale('+(1+.3*pulse)+')'}}/>
+    </>}
+    <div style={{position:'absolute',left:24,bottom:20,width:592,height:5,background:'#ffffff44'}}>
+      <div style={{height:5,width:592*t/item.seconds,background:'#aaaecb'}}/>
+    </div>
+  </div>;
+}
+
+export default function Main() {
+  return <Film>{inputs.map((item,i)=><Scene key={item.id} id={item.id} duration={item.seconds}>
+    <Line id={item.id+'-line'}>{item.label}</Line>
+    <Layer id={item.id+'-board'}><Board index={i}/></Layer>
+    <Sound src={'media/'+item.id+'.wav'}/>
+  </Scene>)}</Film>;
+}

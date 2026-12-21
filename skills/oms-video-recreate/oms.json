@@ -2,17 +2,21 @@
   "manifest": 0,
   "kind": "skill",
   "id": "video-recreate",
-  "version": "1.0.0",
+  "version": "2.3.0",
   "name": "Video Recreate",
   "activation": "command",
-  "description": "Rebuild a reference as an editable film",
+  "description": "Rebuild editable visuals and sound with new assets",
   "nameZh": "视频复刻",
-  "descriptionZh": "用自己的素材重建可编辑视频",
+  "descriptionZh": "用新素材重建可编辑画面与声音",
   "keywords": [
     "复刻",
     "重建",
     "remake",
-    "replicate"
+    "replicate",
+    "audio",
+    "music",
+    "声音",
+    "配乐"
   ],
   "file": "SKILL.md"
 }

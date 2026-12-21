@@ -6,7 +6,8 @@
 import { recordingNotes } from '../recording';
 import type Anthropic from '@anthropic-ai/sdk';
 import { lstatSync } from 'node:fs';
-import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { lstat, mkdir, mkdtemp, rm, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { BuildResult, MyVoice, Plan, PlanStep, Question, Verification, VoiceChoice, VoicedFilm, VoiceKind } from '../../shared/api';
 import { type FilmInfo, type SceneInfo, estimatedScenes, estimatedText } from '../../shared/preview';
@@ -15,7 +16,8 @@ import { BUILTIN_COMMANDS, type BuiltinId, isBuiltinId } from '../../shared/buil
 import { builtinGuide } from './builtin-guides';
 import type { Stage } from '../film/capture';
 import type { VerifiedRecord } from '../film/verify';
-import { soundFile } from '../film/mix';
+import { mixSounds, soundInputs, soundFile } from '../film/mix';
+import { mixEvidence, scanReference, SCAN_SECONDS } from '../reference-scan';
 import { localTokens } from '../motions';
 import { STATE_DIR, inScratch } from '../project';
 import type { RenderJobs } from '../blender-render';
@@ -234,10 +236,16 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'compare_reference',
-    description: 'Compare a reference shot [from,to) with the current film [start,end) in seconds. Shows three paired samples, reference on the left.',
+    description: 'Compare a reference shot [from,to) with the current film [start,end) in seconds. Returns three paired pictures by default. Supply explicit checkpoint pairs for retiming, or audio=true for onset and level diagnostics only.',
     input_schema: {
       type: 'object', required: ['name', 'from', 'to', 'start', 'end'],
-      properties: { name: { type: 'string' }, from: { type: 'number' }, to: { type: 'number' }, start: { type: 'number' }, end: { type: 'number' } },
+      properties: {
+        name: { type: 'string' }, from: { type: 'number' }, to: { type: 'number' }, start: { type: 'number' }, end: { type: 'number' },
+        checkpoints: { type: 'array', description: '1–6 explicit pairs in seconds inside the two spans.',
+          items: { type: 'object', properties: { source: { type: 'number' }, target: { type: 'number' } }, required: ['source', 'target'] } },
+        detail: { type: 'boolean', description: 'Add aligned color, edge and change errors for at least two paired frames, or include 20 ms RMS with audio.' },
+        audio: { type: 'boolean', description: 'Compare reference mix and film music/effects before mastering. Both spans up to 30 s.' },
+      },
     },
   },
   {
@@ -255,6 +263,9 @@ export const TOOLS: Tool[] = [
         name: { type: 'string', description: "The reference's name, as listed (or its id)." },
         from: { type: 'number', description: 'Seconds into it to start; its start if left out.' },
         to: { type: 'number', description: 'Seconds into it to end; its end if left out.' },
+        detail: { type: 'boolean', description: 'With scan=true, add motion fields, renderer trials and 100 ms audio dynamics. Use 1–3 s spans for compact results.' },
+        track: { type: 'array', items: { type: 'number' }, description: 'With scan=true, follow a textured point [x,y] normalized to 0–1 on the first frame for up to 6 seconds. Returns centers and background translation or null.' },
+        scan: { type: 'boolean', description: 'Instead of images, get local motion, cut and flash candidates with decoded times, 4x4 region (0–15 row-major), audio onsets, spectral attacks, band levels, pulse candidates and optional loudness. Up to 30 s per request.' },
         times: { type: 'array', items: { type: 'number' }, description: 'Instead of frames, request 1 to 12 specific seek times in seconds inside the range. Actual frame timestamps may differ.' },
         frames: { type: 'number', description: `How many frames, 1 to ${MAX_STUDY_FRAMES}; 8 if left out.` },
       },
@@ -1277,14 +1288,40 @@ async function compareReference(ctx: ToolContext, input: Record<string, unknown>
   const stage = await ctx.stage(result.version);
   try {
     if (end > stage.film.seconds + 0.000001) return text('The target span exceeds the film.', false);
-    const pairs = comparisonTimes(from, to, start, end, stage.film.fps, ref.fps);
+    if (input.audio === true) {
+      if (input.checkpoints !== undefined || to - from > SCAN_SECONDS || end - start > SCAN_SECONDS)
+        return text('Use audio without checkpoints and spans of at most 30 seconds.', false);
+      const ffmpeg = ctx.ffmpeg();
+      const source = ref.audio ? (await scanReference(ffmpeg, referenceFile(ctx.dir, ref), from, to, true, undefined, input.detail===true)).audio : null;
+      const work = await mkdtemp(join(tmpdir(), 'oms-compare-'));
+      try {
+        const sounds = stage.film.sounds.filter(s => s.at < end && s.until > start);
+        const mix = await mixSounds(await soundInputs(ctx.dir, ffmpeg, sounds), end, ffmpeg, work, stage.film.narration);
+        const target = mix ? await mixEvidence(ffmpeg, mix, start, end, input.detail===true) : null;
+        return text(JSON.stringify({ from, to, start, end, source, target, build: result.version,
+          scope: 'Source includes any speech. Target is music and effects with ducking, before limiting and encoding. Null means no track. Verify final export separately.' }));
+      } finally {
+        await rm(work, { recursive: true, force: true });
+      }
+    }
+    let pairs = comparisonTimes(from, to, start, end, stage.film.fps, ref.fps);
+    if (input.checkpoints !== undefined) {
+      const points = input.checkpoints;
+      if (!Array.isArray(points) || !points.length || points.length > 6 ||
+        points.some(p => !Number.isFinite(p?.source) || !Number.isFinite(p?.target) ||
+          p.source < from || p.source >= to || p.target < start || p.target >= end))
+        return text('Use 1 to 6 source and target pairs inside the respective intervals.', false);
+      pairs = points.map(({ source, target }) => ({ source, target }));
+    }
     const targets: Buffer[] = [];
     for (const { target } of pairs) {
       const frame = await stage.frame(target);
       targets.push(frame.toJPEG(88));
     }
-    const image = await contactSheet(ctx.ffmpeg(), referenceFile(ctx.dir, ref), pairs.map((p) => p.source), targets);
-    const caption = 'Reference seek (left) and film (right), seconds, build ' + result.version + ': ' + JSON.stringify(pairs);
+    let diagnostics = '';
+    const image = await contactSheet(ctx.ffmpeg(), referenceFile(ctx.dir, ref), pairs.map((p) => p.source), targets,
+      input.detail===true ? errors=>{ diagnostics=' Aligned sheet errors (lower is better): '+JSON.stringify(errors); } : undefined);
+    const caption = 'Reference seek (left) and film (right), seconds, build ' + result.version + ': ' + JSON.stringify(pairs)+diagnostics;
     return referencePicture(await bytesForAgent(image, 'image/jpeg'), caption);
   } finally {
     stage.close();
@@ -1318,6 +1355,14 @@ async function studyReference(ctx: ToolContext, input: Record<string, unknown>):
   }
   if (from < 0 || to > ref.seconds + 0.01 || from >= to) return text(`from and to must lie in 0 to ${seconds(ref.seconds)}, from before to.`, false);
   if (count < 1 || count > MAX_STUDY_FRAMES) return text(`frames must be 1 to ${MAX_STUDY_FRAMES}.`, false);
+  if (input.detail !== undefined && (input.scan !== true || typeof input.detail !== 'boolean'))
+    return text('Use boolean detail with scan=true.', false);
+  if (input.track !== undefined && input.scan !== true) return text('Use track with scan=true.', false);
+  if (input.scan === true) {
+    if (input.times !== undefined || input.frames !== undefined) return text('Use scan without times or frames.', false);
+    const report = await scanReference(ctx.ffmpeg(), referenceFile(ctx.dir, ref), from, Math.min(ref.seconds, to), ref.audio, input.track, input.detail === true);
+    return text(JSON.stringify({ id: ref.id, ...report }));
+  }
   const times = input.times === undefined ? studyTimes(ref, from, Math.min(to, ref.seconds), count) : input.times;
   if (input.times !== undefined && (input.frames !== undefined || !Array.isArray(input.times) ||
       !input.times.length || input.times.length > MAX_STUDY_FRAMES ||
