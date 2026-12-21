@@ -18,7 +18,6 @@ import {
   Languages,
   Moon,
   MoreHorizontal,
-  Play,
   Search,
   Sun,
   Layers,
@@ -73,9 +72,6 @@ function PlaybookCard({ example, installed, onOpen }: { example: PlaybookEntry; 
     <button className="home-playbook" onClick={onOpen}>
       <div className="playbook-art">
         <Cover src={poster} initials={name.slice(0, 2)} />
-        <span className="playbook-play" aria-hidden="true">
-          <Play size={14} fill="currentColor" />
-        </span>
       </div>
       <strong>{name}</strong>
       <span className="note">{summary}</span>

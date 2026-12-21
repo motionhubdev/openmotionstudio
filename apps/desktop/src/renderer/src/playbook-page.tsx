@@ -6,16 +6,15 @@
 // starts where the last one left the playbook.
 
 import { ArrowLeft, ArrowRight, Image as ImageIcon, Pause, Pencil, Play, Volume2, VolumeX, X } from 'lucide-react';
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
 import type { CoverSource, PlaybookMdChapter, PlaybookMdLesson, LibraryProject, PlaybookEntry, PlaybookExample, PlaybookNeed, PlaybookSource, PlaybookTexts, ShareInfo } from '../../shared/api';
 import { Dialog } from './dialog';
 import { Markdown } from './markdown';
 import { SystemMessage, usePreferences } from './preferences';
-import { FullscreenButton, onSilence, silence, timecode, usePlayer } from './preview';
+import { FullscreenButton, silence, timecode, usePlayer } from './preview';
 import { reason } from './reason';
 
 /** Whether the person asked the system for less motion: the example then waits to be played. */
-const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** What a playbook leaves to each film, by folder, not file by file: an episode's footage can be hundreds of files. */
 const folders = (paths: string[]) => {
@@ -37,7 +36,7 @@ const SUGGESTED = /^Suggested rule:.*$/im;
 
 /**
  * A playbook's example on the stage, as the editor plays a film: its build in a sandboxed frame on Home's preview
- * scheme (ADR 0004), looping, with play, its sound, a seek and the time. Its cover stands in while it builds, and where
+ * scheme (ADR 0004), initially paused, with play, its sound, a seek and the time. Its cover stands in while it builds, and where
  * it does not build or draw, with why.
  */
 function ExampleStage({ example, problem, cover, onTime }: { example: PlaybookExample | null; problem: string; cover?: string; onTime(t: number): void }) {
@@ -45,14 +44,6 @@ function ExampleStage({ example, problem, cover, onTime }: { example: PlaybookEx
   const build = example ? { ...example.build, version: example.key } : null;
   const player = usePlayer(build);
   const { film, playing, muted } = player;
-  // Home stays mounted behind an editor. A late first frame or rebuild must not restart its example.
-  const autoplay = useRef(true);
-  useEffect(() => onSilence(() => { autoplay.current = false; }), []);
-  useEffect(() => {
-    if (!film || !autoplay.current) return;
-    autoplay.current = false;
-    if (!reducedMotion()) player.tell({ type: 'oms:play' });
-  }, [film]);
   useEffect(() => onTime(player.t), [player.t]);
   const failed = problem || (example && !example.build.ok ? example.build.errors[0] ?? t('The example did not build.') : '') || player.error || '';
   const seconds = film?.seconds ?? 0;
@@ -69,6 +60,9 @@ function ExampleStage({ example, problem, cover, onTime }: { example: PlaybookEx
             src={`oms-preview://film/?v=${example.build.version}`}
             style={failed ? { visibility: 'hidden' } : undefined}
           />
+        )}
+        {film && !failed && (
+          <button type="button" className="example-toggle" aria-label={t(playing ? 'Pause' : 'Play')} onClick={player.toggle} />
         )}
         {!example && !problem && <span className="playbook-building note">{t('Building the example…')}</span>}
         {failed && (

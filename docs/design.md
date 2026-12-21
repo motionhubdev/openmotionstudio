@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-12-20
+> **Status:** Current · **Updated:** 2026-12-21
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -20,8 +20,7 @@ film sits on ink, and each colour has one job. The Studio and its website (openm
   as the website's Download is (`--accent-edge`, `--accent-lift`). At most one on a screen.
 - **Cobalt (`--cobalt`)** is where the person's attention is: what they mark on the picture (a box, its number, its
   flag on the timeline, its chip by the message) and what they select or point at; what is running or playing now (the
-  step of the agent's plan under way, a task's progress, the line being said, Pick or Region while on, the play button on a
-  playbook's poster); the keyboard's focus, a 2 px ring; and the second phrase of a headline, as the website's headlines
+  step of the agent's plan under way, a task's progress, the line being said, Pick or Region while on); the keyboard's focus, a 2 px ring; and the second phrase of a headline, as the website's headlines
   have it: Home's, set large and centred on one line, and the first run's, on a line of its own. Never a button's fill but a play button's, never body copy,
   never a result.
 - Buttons, links, switches, the current tab and the playhead are ink (`--text`), never a colour. A result is `--good` or
@@ -284,7 +283,7 @@ shortcuts) and the content.
   openmotion.studio's, each its cover, name and summary, tagged Built in on the sheet or openmotion.studio in cobalt.
 - **A playbook's page**, the same for every playbook, opens with its example on the stage at the left, about three
   fifths of the width, as the editor plays a film (on ink, play, its sound, on at first and switched off and on beside
-  play, a seek, `mm:ss.cc`), starting by itself and looping (not with reduced motion); its cover stands in while it
+  play, a seek, `mm:ss.cc`), paused until the person clicks the picture or presses Play; its cover stands in while it
   builds, and where it does not build or draw, with why in a line on the picture. A line under the picture says when
   the example is a film made from the playbook, or plays without what the playbook leaves to each film (named by
   folder). At the right: where it comes from (an eyebrow), its name, summary, its facts in a row (version, length,
@@ -302,7 +301,7 @@ shortcuts) and the content.
   dot when the film has lessons the playbook lacks. It opens to what the film started from, **Carry back what this
   film taught**, and, for a playbook not the person's own, **Save as a playbook of my own**. A film from no playbook
   saves one from the export menu.
-- **Playbook cards** show the playbook's cover (`cover.jpg` in its folder, a frame of its film) and play nothing; its
+- **Playbook cards** show the playbook's cover (`cover.jpg` in its folder, a frame of its film) without a play badge and play nothing; its
   page plays the film itself from its source, never a recording, so it is what a new film starts from. Using a built-in
   or catalog playbook copies it into a fresh workspace project; repeated names get numeric suffixes. A playbook's film
   words are the film's and are not translated.
@@ -328,7 +327,7 @@ completion or failure outside the focused editor can show a system notification.
 
 Motion says where something came from and stays out of the film's way: a Home page, a playbook opened, Settings and
 an editor come in with a 0.2 s rise (6 px, fading in); a card lifts 2 px with a soft shadow (`--lift-shadow`) under the
-pointer and its cover leans in to 103 %; a playbook's page plays its example by itself. Nothing moves on
+pointer and its cover leans in to 103 %. Nothing moves on
 the film's own picture, and with reduced motion nothing animates or plays by itself.
 
 ## Settings

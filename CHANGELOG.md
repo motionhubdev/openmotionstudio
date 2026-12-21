@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-21 — Start playbook examples on click
+
+- **What:** Playbook cards have no play badge. Examples open paused. Click the picture or the player control to play or pause.
+- **Why:** Browsing a playbook should not start video or sound.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [Design](docs/design.md)
+
 ## 2026-12-21 — Show icons for custom remote MCP servers
 
 - **What:** Settings displays a custom server's own icon or its site's icon, with initials if neither is available. Full-color tiles fill the avatar without a second background; transparent cutouts keep a small inset when they touch the edge. Icons are cached locally and fetched without connection credentials.

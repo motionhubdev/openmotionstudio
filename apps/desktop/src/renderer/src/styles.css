@@ -9477,25 +9477,6 @@ input.select-trigger:disabled {
   background: var(--stage);
 }
 
-.playbook-play {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--cobalt);
-  color: var(--on-cobalt);
-  transition: opacity 0.15s, transform 0.15s;
-}
-
-.home-playbook:is(:hover, :focus-visible) .playbook-play {
-  opacity: 0;
-  transform: scale(0.9);
-}
-
 .home-playbook:hover,
 .home-project:hover {
   border-color: var(--muted);
@@ -9746,6 +9727,16 @@ input.select-trigger:disabled {
 }
 
 /* The example's frame and the cover standing in for it, each the whole picture. */
+.playbook-picture .example-toggle {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  outline-offset: -3px;
+}
+
 .playbook-picture iframe,
 .playbook-picture img {
   position: absolute;
@@ -10196,8 +10187,7 @@ input.select-trigger:disabled {
 @media (prefers-reduced-motion: reduce) {
   input.switch,
   input.switch::before,
-  .home-prompt,
-  .playbook-play {
+  .home-prompt {
     transition: none;
   }
 }

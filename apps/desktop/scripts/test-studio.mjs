@@ -202,6 +202,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await until(()=>js(home,'document.querySelector(".playbook-page")?.innerText.includes("Local edits")'),'open the installed copy from Discover');
   await click(home,'.playbook-back');
   pass('manual catalogue retry shows installed listings and opens local edits');
+  assert(!(await has(home,'.home-playbook .lucide-play')), 'cards must not promise immediate playback');
   await click(home,'button.home-playbook');
   assert.equal((await fs.readdir(path.join(temp,'projects'))).length,0,'preview created project');
   // Its example builds into the player, above what the playbook is and its action.
@@ -210,7 +211,9 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert(await has(home,'.playbook-page-actions button:not(:disabled)'), 'playbook has no action to use it');
   pass('playbook preview does not create project');
   const playingExample = '.playbook-stage .play[aria-label="暂停"]';
-  if (!(await has(home,playingExample))) await click(home,'.playbook-stage .play');
+  assert(await has(home,'.playbook-stage .play[aria-label="播放"]'), 'opening a playbook must not autoplay');
+  assert.equal(await js(home,'Number(document.querySelector(".playbook-stage .stage-seek").value)'),0);
+  await click(home,'.playbook-picture .example-toggle');
   await until(()=>has(home,playingExample),'example playing before opening a film');
   await button(home,'全屏','.playbook-stage ');
   await until(()=>has(home,'.playbook-stage:fullscreen [aria-label="退出全屏"]'),'full-screen playbook controls');
