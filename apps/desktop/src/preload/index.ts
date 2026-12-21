@@ -178,6 +178,7 @@ const api: StudioApi = {
   showTake: (line, hash) => ipcRenderer.invoke(CHANNELS.showTake, line, hash),
   cleaning: () => ipcRenderer.invoke(CHANNELS.cleaning),
   setCleaning: (cleaning) => ipcRenderer.invoke(CHANNELS.setCleaning, cleaning),
+  onMcpIcon: listener => subscribe(EVENTS.mcpIcon, listener),
   mcpServers: () => ipcRenderer.invoke(CHANNELS.mcpServers),
   saveMcpServer: (input) => ipcRenderer.invoke(CHANNELS.saveMcpServer, input),
   removeMcpServer: (id) => ipcRenderer.invoke(CHANNELS.removeMcpServer, id),

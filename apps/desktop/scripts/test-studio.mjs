@@ -95,6 +95,8 @@ app.whenReady().then(() => {
   const request = network.fetch.bind(network);
   let reads = 0;
   network.fetch = async (url, init) => {
+    if (String(url) === 'https://icons.example/') return new Response('<link rel="icon" href="/icon.svg">');
+    if (String(url) === 'https://icons.example/icon.svg') return new Response('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><circle fill="red" cx="10" cy="10" r="10"/></svg>');
     if (String(url).startsWith('https://openmotion.studio/api/models?')) return Response.json({ ways: {
       deepseek: { baseUrl:'https://api.deepseek.com', protocol:'openai', models:[{id:'deepseek-flash', name:'DeepSeek Flash'}] },
     } });
@@ -475,10 +477,15 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert.match(await js(home,'window.studio.createProject("Another", "someone").then(()=>"made",e=>String(e))'),/Choose an agent/);
   pass('home prompt carries the assistant picked into the new project');
   await button(home,'通用','.home-nav ');
+  await js(home, "window.studio.saveMcpServer({name:'Example', url:'https://icons.example/mcp', enabled:true, headers:[]})");
   const settingsPages = ['通用','创作助手','配音服务','MCP 工具','技能'];
   for(const [index,label] of settingsPages.entries()) {
     await button(home,label,'.home-nav ');
     assert(await js(home,'document.documentElement.scrollWidth <= innerWidth'),label+' overflow');
+    if (label === 'MCP 工具') {
+      await until(() => js(home, "(() => { const img = document.querySelector('[data-mcp=example] .avatar img'); return img?.naturalWidth > 0 && img.src.startsWith('data:image/') && getComputedStyle(img).filter === 'none'; })()"), 'existing MCP icon with original colors');
+      pass('custom MCP site icon uses local image data and retains its colors');
+    }
     await shot(home,'settings-'+index);
     // The assistants are a list; a coding agent opened is its own page, which fits as well.
     if(label==='创作助手') {

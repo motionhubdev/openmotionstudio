@@ -1,12 +1,14 @@
 # MCP servers
 
-> **Status:** Current · **Updated:** 2026-12-20
+> **Status:** Current · **Updated:** 2026-12-21
 
 How the person's MCP servers reach every agent: the built-in one and the coding agents the Studio drives. Covers the
 Studio as the one MCP client and a gateway, the recommended catalogue, custom servers, keys, permissions, and the
 slices that build it.
 
 ## Conclusion
+
+- **Custom HTTPS icons are optional.** Settings fills missing icons for enabled servers from their site's icon links or favicon. A normal connection can supply a preferred inline or same-origin icon. The main process uses separate credential-free requests with no redirects and caches images in `userData/mcp-icons` under hashed addresses. Disabled servers only read the cache. The renderer receives image data, not a remote image source; unavailable images leave the initials in place.
 
 - **The Studio is the only MCP client.** It connects to each server the person turned on, and then serves those tools
   again from its own loopback server (`studio-mcp.ts`), one path per server. The built-in agent calls them directly.

@@ -68,6 +68,7 @@ export const defaultChoice = (tool: Tool): Exclude<McpChoice, 'off'> => (tool.an
 
 /** The servers turned on, each connected on first use and kept until the settings change or the Studio quits. */
 export class McpServers {
+  onIcons?: (endpoint: string, sources: string[]) => void;
   private readonly open = new Map<string, Promise<Connected>>();
 
   constructor(
@@ -161,6 +162,9 @@ export class McpServers {
       started.then(
         // A server that ends (a local one's program exits) is started again on its next use.
         ({ client }) => {
+          if (c.transport === 'http' && c.custom && this.open.get(c.id) === started) {
+            this.onIcons?.(c.url, client.getServerVersion()?.icons?.slice(0, 3).map(icon => icon.src) ?? []);
+          }
           const ended = client.onclose;
           client.onclose = () => {
             if (this.open.get(c.id) === started) this.open.delete(c.id);

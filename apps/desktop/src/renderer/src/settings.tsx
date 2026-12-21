@@ -723,6 +723,8 @@ const needsText = (needs: NonNullable<McpServerView['needs']>, tr: (text: string
 function McpPane() {
   const { t: tr, chinese } = usePreferences();
   const [servers, setServers] = useState<McpServerView[] | null>(null);
+  const [icons, setIcons] = useState<Record<string, string>>({});
+  useEffect(() => window.studio.onMcpIcon(({ endpoint, url }) => setIcons(old => ({ ...old, [endpoint]: url }))), []);
   const [offers, setOffers] = useState<PluginListing[] | null>(null);
   const [form, setForm] = useState<McpForm | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1249,7 +1251,8 @@ function McpPane() {
           {!!servers?.length && <ul className="mcp-servers">
             {servers.map((s) => (
               <li key={s.id} data-mcp={s.id}>
-                <ServiceMark mark={s.mark} name={s.name} className="avatar" />
+                <ServiceMark mark={s.mark ?? (!s.catalogue && icons[s.url] ? { url: icons[s.url]!, background: 'var(--s2)' } : null)}
+                  name={s.name} className={s.catalogue ? 'avatar' : 'avatar custom-icon'} />
                 <span className="who">
                   <strong>
                     {s.name}

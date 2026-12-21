@@ -1868,6 +1868,7 @@ export interface StudioApi {
   measureRoom(audio: Uint8Array, type: string): Promise<RoomMeasure>;
   /** The person's MCP servers, without the values of their headers. */
   mcpServers(): Promise<McpServerView[]>;
+  onMcpIcon(listener: (value: { endpoint: string; url: string }) => void): () => void;
   /** Adds an MCP server (no id) or changes one; a header's value, when given, replaces the stored one. */
   saveMcpServer(input: McpServerInput | McpCatalogueInput): Promise<McpServerView[]>;
   removeMcpServer(id: string): Promise<McpServerView[]>;
@@ -2078,6 +2079,7 @@ export const CHANNELS = {
 export const EVENTS = {
   update: 'updates:changed',
   viewVisibility: 'view:visibility',
+  mcpIcon: 'mcp:icon',
   showSettings: 'home:settings',
   tasks: 'tasks:changed',
   project: 'project:changed',

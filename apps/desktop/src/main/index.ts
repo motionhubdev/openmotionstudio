@@ -33,6 +33,8 @@ import { agentPlugin } from './plugins/registry';
 import { usePluginHost } from './voice';
 import { count, useStatistics } from './statistics';
 import { mcpServers } from './mcp';
+import { McpIcons } from './mcp-icons';
+import type { McpServerView } from '../shared/api';
 import { guardPermissions } from './permissions';
 
 // Chromium's graphics backend is selected before app readiness and applies to
@@ -875,6 +877,13 @@ if (!primary) {
       locale: () => app.getLocale(),
     });
     count({ event: 'app_started' });
+    const icons = new McpIcons(join(app.getPath('userData'), 'mcp-icons'));
+    function loadIcon(endpoint: string, sources: string[] = [], enabled = true) {
+      void icons.load(endpoint, sources, enabled).then(url => {
+        if (url && !quitting && !mainWindow.isDestroyed()) mainWindow.webContents.send(EVENTS.mcpIcon, { endpoint, url });
+      }).catch(error => logFailure('mcp.icon', error));
+    }
+    mcpServers().onIcons = loadIcon;
     const updates = new StudioUpdates(app.getVersion(), studioFetch, state => {
       for (const id of surfaces.keys()) webContents.fromId(id)?.send(EVENTS.update, state);
     }, await createUpdateDownloader());
@@ -1079,6 +1088,11 @@ if (!primary) {
         pendingActions--;
         tracked = false;
         const result = await handler(event, ...args);
+        if (!entry && (channel === CHANNELS.mcpServers || channel === CHANNELS.saveMcpServer || channel === CHANNELS.signInMcpServer)) {
+          for (const server of result as McpServerView[]) {
+            if (!server.catalogue && server.transport === 'http') loadIcon(server.url, [], server.enabled);
+          }
+        }
         if (SETTINGS_CHANNELS.includes(channel)) broadcast(EVENTS.settings, event.sender.id);
         return result;
       } catch (error) {

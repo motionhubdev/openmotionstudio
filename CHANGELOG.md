@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-21 — Show icons for custom remote MCP servers
+
+- **What:** Settings displays a custom server's own icon or its site's icon, with initials if neither is available. Icons are cached locally and fetched without connection credentials.
+- **Why:** Distinguish services with similar names at a glance.
+- **Breaking:** None.
+- **Upgrade:** Nothing. Opening MCP settings also fills in icons for existing enabled HTTPS servers.
+- **Refs:** [MCP servers](docs/tech/mcp-servers.md)
+
 ## 2026-12-20 — Align the Studio and oms at 0.5.0
 
 - **What:** Both packages use the same film checks and project reference rules, including media made available to a film from its references.

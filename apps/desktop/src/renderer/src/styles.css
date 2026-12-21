@@ -1412,6 +1412,13 @@ button.status:hover {
   filter: invert(1);
 }
 
+.mcp-pane .custom-icon.marked > img {
+  filter: none;
+  object-fit: contain;
+  width: 20px;
+  height: 20px;
+}
+
 .provider-row .avatar.marked,
 .plugin-row .avatar.marked,
 .mcp-pane .avatar.marked {

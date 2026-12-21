@@ -94,6 +94,7 @@ const whereOf = (s: CustomMcp): string => (s.transport === 'stdio' ? JSON.string
 
 /** An MCP server with its values opened, for connecting to it now. */
 export type McpConnection = {
+  custom?: boolean;
   id: string;
   name: string;
   /** The person's choice for each tool they set. */
@@ -916,7 +917,7 @@ export class ProviderStore {
           }));
           const common = { id, name: s.name, tools: s.tools ?? {}, defaults: {}, costs: false, secrets: Object.values(values) };
           if (s.transport === 'stdio') return [{ ...common, transport: 'stdio', command: s.command, args: s.args, env: values }];
-          return [{ ...common, transport: 'http', url: s.url, headers: values, ...(hasSignIn(this.openSignIn(keys, id), s.url) ? { signIn: this.signInStore(id) } : {}) }];
+          return [{ ...common, custom: true, transport: 'http', url: s.url, headers: values, ...(hasSignIn(this.openSignIn(keys, id), s.url) ? { signIn: this.signInStore(id) } : {}) }];
         }
         const plugin = mcpPlugin(id);
         if (!plugin) return [];

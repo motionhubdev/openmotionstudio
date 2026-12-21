@@ -481,7 +481,7 @@ describe('MCP servers in settings (ADR 0032)', () => {
     expect(keys).toContain('"mcp:exa-search:Authorization"');
     expect(keys).not.toContain(TOKEN);
     expect(await store.mcpConnections()).toEqual([
-      { id: 'exa-search', name: 'Exa Search', transport: 'http', url: 'https://mcp.exa.ai/mcp', headers: { Authorization: `Bearer ${TOKEN}` }, tools: {}, defaults: {}, costs: false, secrets: [`Bearer ${TOKEN}`] },
+      { id: 'exa-search', name: 'Exa Search', custom: true, transport: 'http', url: 'https://mcp.exa.ai/mcp', headers: { Authorization: `Bearer ${TOKEN}` }, tools: {}, defaults: {}, costs: false, secrets: [`Bearer ${TOKEN}`] },
     ]);
     expect((await added(store, exa)).map((s) => s.id)).toEqual(['exa-search', 'exa-search-2']);
   });
