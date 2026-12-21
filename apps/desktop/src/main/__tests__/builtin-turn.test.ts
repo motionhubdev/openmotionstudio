@@ -6,7 +6,7 @@ import { CHANNELS, EVENTS, type AgentEvent, type ChatItem, openQuestion } from '
 import { BuiltInAdapter } from '../agent/builtin';
 import { CodexAdapter } from '../agent/codex';
 import { ProjectHistory } from '../history';
-import type { Message, MessageParam } from '../agent/model';
+import type { Message, MessageParam } from '@motionhub/harness';
 import { createWorkspace } from '../workspace';
 import { projectAt } from '../project';
 import { askCatalogue, forgetCatalogue } from '../models/catalogue';
@@ -52,8 +52,8 @@ vi.mock('../providers', async (original) => {
     }),
   };
 });
-vi.mock('../agent/harness', async (original) => ({
-  ...(await original<typeof import('../agent/harness')>()),
+vi.mock('../agent/external', async (original) => ({
+  ...(await original<typeof import('../agent/external')>()),
   findAgent: vi.fn(async () => ({ state: 'found', command: 'agent', prefix: [], version: '9.9.9' })),
   claudeSignedIn: vi.fn(async () => true),
 }));
@@ -257,7 +257,7 @@ describe('one visible conversation for every agent', () => {
   });
 
   it('answers a window opening from the agents last checked by any window, and asks them again only when told to', async () => {
-    const { findAgent } = await import('../agent/harness');
+    const { findAgent } = await import('../agent/external');
     // Windows with no project open, as Home is: each its own workspace.
     const window2 = () => {
       const workspace = createWorkspace(window() as never, vi.fn());

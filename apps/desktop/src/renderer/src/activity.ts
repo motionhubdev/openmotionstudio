@@ -3,7 +3,8 @@
 // the film changed over a turn.
 
 import { translate, type MessageValues } from '../../shared/i18n';
-import { type ChatItem, type Reference, type Tokens, type TurnUsage, turnStart } from '../../shared/api';
+import type { Tokens } from '@motionhub/harness/tokens';
+import { type ChatItem, type Reference, type TurnUsage, turnStart } from '../../shared/api';
 import type { FilmInfo, LayerBox } from '../../shared/preview';
 
 type Translator = (text: string, values?: MessageValues) => string;

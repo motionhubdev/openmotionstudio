@@ -1,0 +1,28 @@
+{
+  "name": "@motionhub/harness",
+  "version": "0.1.0",
+  "description": "The rules an agent runs by, for a host to give storage, tools and a face: the turn, its model protocols and its context.",
+  "license": "Apache-2.0",
+  "author": "motionhub",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/motionhubdev/openmotionstudio.git",
+    "directory": "packages/harness"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tokens": "./src/tokens.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.7.0"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "vitest": "5.1.0"
+  }
+}

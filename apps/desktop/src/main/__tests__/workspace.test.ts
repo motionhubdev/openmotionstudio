@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import { CHANNELS, EVENTS } from '../../shared/api';
 import { answerNextSave, createWorkspace, renamedExport } from '../workspace';
 import { CodexAdapter } from '../agent/codex';
-import * as harness from '../agent/harness';
+import * as harness from '../agent/external';
 import * as registry from '../plugins/registry';
 import * as studio from '../agent/studio-mcp';
 import { shell } from 'electron';

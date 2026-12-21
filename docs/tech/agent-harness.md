@@ -9,10 +9,12 @@ pipeline with the same habits, while each keeps what it does best.
 
 - **One contract for every agent**: the Studio's tools, the panel's events, approvals and questions, checkpoints and
   the turn's account, and the project's state in `.oms/`. Each agent joins it through an adapter behind
-  `AgentSession` (`agent/harness.ts`): `builtin.ts`, `claude.ts`, `codex.ts`, `acp.ts`.
+  `AgentSession` (`agent/external.ts`): `builtin.ts`, `claude.ts`, `codex.ts`, `acp.ts`.
 - **One place a turn ends**: `finishTurn`, for both turn paths; a finished turn stays finished whatever fails after it.
 - **The built-in agent runs on the Studio's own loop** ([ADR 0039](../adr/0039-the-built-in-agent-runs-on-the-studios-own-loop.md)),
-  with a step hook that carries steer, still pruning, compaction and its plan. No agent framework is embedded.
+  with a step hook that carries steer, still pruning, compaction and its plan. No agent framework is embedded. The loop
+  is a package of its own, `@motionhub/harness` ([ADR 0070](../adr/0070-the-agent-loop-is-a-package-other-products-share.md));
+  `agent/loop.ts` gives it the Studio's tools, events and words.
 - **[Built-in actions](slash-skills.md)** narrow Studio's tool dispatch for a task, whether selected explicitly or through `read_command`. That restriction includes Studio's third-party relay but not a coding agent's independent file or shell access.
 - **Outside a restricted action, agents other than DeepSeek Harness can run shell commands in a sandbox and ask beyond it**: the built-in agent through its `shell`
   ([ADR 0037](../adr/0037-the-built-in-agent-runs-commands-in-a-sandbox-and-asks-beyond-it.md)), Claude Code through
@@ -37,7 +39,7 @@ pipeline with the same habits, while each keeps what it does best.
 
 | | Built-in | Claude Code | Codex | ACP (Kimi, Gemini, Antigravity, Grok, DeepSeek Harness) |
 | --- | --- | --- | --- | --- |
-| Loop | `loop.ts`; Anthropic Messages (`model.ts`) and Chat Completions (`openai.ts`) | `claude -p` stream-json | `codex app-server` | ACP JSON-RPC |
+| Loop | `packages/harness`: `loop.ts`; Anthropic Messages (`messages.ts`) and Chat Completions (`chat.ts`) | `claude -p` stream-json | `codex app-server` | ACP JSON-RPC |
 | Commands | `shell`, in the OS sandbox, cards beyond it (ADR 0037) | `Bash` in its sandbox, cards beyond it (ADR 0038); `CLAUDE_TOOLS` otherwise reads, writes and has `TodoWrite` | in its sandbox, cards beyond it | its own shell (not exposed for DeepSeek Harness), cards through `session/request_permission` |
 | Add to this turn (text only) | at the next step | another user line | `turn/steer` on a supported active turn | not offered |
 | Stop | the turn's signal, at the next step | stream-json's `interrupt` `control_request`: the turn ends with its `result` and the process goes on; ended after 5 s without one | `turn/interrupt` | `session/cancel` |
@@ -175,9 +177,9 @@ pending by its id until answered, stopped or reset.
 | Step hook | `runTurn` calls `Turn.step` before each model call and once more when the model ends its turn, so a message sent during its last call is answered |
 | Steer | a correction joins at the next step, after the last tool results or as a message of its own, even if the model was writing its final reply; stopping can leave it unanswered |
 | Still pruning | all but the latest three stills (`KEEP_STILLS`) go as a line naming them; every still stays in `.oms/native-session.json` |
-| Anthropic context management | `clear_tool_uses` past half the window (at most 200k tokens), keeping six tool uses and `ask_person` (`clearing` in `model.ts`) |
+| Anthropic context management | `clear_tool_uses` past half the window (at most 200k tokens), keeping six tool uses and `ask_person` (`clearing` in `packages/harness`) |
 | Compaction | at a turn's first step, when the last call read 75% of the window or more (`COMPACT_AT`), a summary takes the place of all but the latest finished turn and the new message in the native session, cut only at a message of the person's; a failed summary changes nothing and is said at the turn's end; a `compacted` marker. Compress does the same between turns |
-| `reasoning_content` | a thinking model's reasoning on Chat Completions, kept and returned where the provider requires it (`openai.ts`) |
+| `reasoning_content` | a thinking model's reasoning on Chat Completions, kept and returned where the provider requires it (`chat.ts`) |
 | `update_plan` | emits `plan`, its revision rising from 1 in the turn |
 | `context` | after each model call |
 | `shell` | ADR 0037 |
@@ -224,7 +226,7 @@ pending by its id until answered, stopped or reset.
 ## When to revisit the built-in loop
 
 Embedding a framework is reconsidered when any of these holds: a third wire protocol is needed (OpenAI's Responses API,
-Gemini's native API, a signed cloud endpoint); provider quirks in `openai.ts` keep growing (three fixes like
+Gemini's native API, a signed cloud endpoint); provider quirks in `chat.ts` keep growing (three fixes like
 `reasoning_content` in a quarter); or a framework's feature would cost more to write than to adopt.
 
 Findings from the review of 2026-12-07, from the packages' code, not yet run:
@@ -232,7 +234,7 @@ Findings from the review of 2026-12-07, from the packages' code, not yet run:
 - **AI SDK** (`ai` 7.x, Apache-2.0, three dependencies): its Anthropic provider covers server-side fallbacks, effort,
   prompt caching, thinking signatures and context management; `prepareStep` fits the step hook. But its
   OpenAI-compatible provider serialises an image in a tool result into the tool message's text unless multi-part tool
-  content is turned on, where `openai.ts` sends the still as a user message; and a model named by a string goes
+  content is turned on, where `chat.ts` sends the still as a user message; and a model named by a string goes
   through Vercel's gateway. A spike would check both.
 - **pi** (`@earendil-works/pi-agent-core` 1.x, MIT): the core has steering but no compaction; compaction, sessions and
   settings are in `pi-coding-agent` (28 MB unpacked, with a terminal UI and its own MCP client). `pi-ai` falls back to

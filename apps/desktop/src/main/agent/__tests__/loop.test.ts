@@ -1,8 +1,9 @@
 import ffmpegStatic from 'ffmpeg-static';
 import { describe, expect, it, vi } from 'vitest';
 import { type AgentEvent, type ChatItem, applyEvent, openQuestion } from '../../../shared/api';
-import { KEEP_STILLS, MAX_CALLS, SUMMARY_TAG, compact, compactionCut, pruneStills, runTurn, answerUnanswered } from '../loop';
-import type { Message, MessageParam } from '../model';
+import { KEEP_PICTURES, MAX_CALLS, answerUnanswered, compactionCut } from '@motionhub/harness';
+import { SUMMARY_TAG, compact, pruneStills, runTurn } from '../loop';
+import type { Message, MessageParam } from '@motionhub/harness';
 import type { ToolContext } from '../tools';
 
 vi.mock('electron', () => ({}));
@@ -303,7 +304,7 @@ describe('pruneStills', () => {
     const sent = pruneStills(messages);
     const parts = sentPictures(sent);
     expect(parts.filter((p) => p.type === 'image').map((p) => (p as ReturnType<typeof picture>).source.data)).toEqual(['frame7', 'frame8', 'frame9']);
-    expect(KEEP_STILLS).toBe(3);
+    expect(KEEP_PICTURES).toBe(3);
     expect(parts[0]).toEqual({ type: 'text', text: '[The still at 0.00 s was here, left out to save room. Call still again to see it.]' });
     expect(parts[2]).toEqual({ type: 'text', text: '[The still at 0.50 s was here, left out to save room. Call still again to see it.]' });
     // Its caption stays beside it.
@@ -414,10 +415,10 @@ describe('a tool call left without its result', () => {
     expect(call).toHaveBeenCalledTimes(1);
     expect(messages[2]!.content).toEqual([
       { type: 'tool_result', tool_use_id: 's1', content: 'ok' },
-      { type: 'tool_result', tool_use_id: 's2', is_error: true, content: 'Not run: the Studio closed before it ran.' },
+      { type: 'tool_result', tool_use_id: 's2', is_error: true, content: 'Not run: the app closed before it ran.' },
     ]);
     expect(messages[4]!.content).toEqual([
-      { type: 'tool_result', tool_use_id: 's3', is_error: true, content: 'Not run: the Studio closed before it ran.' },
+      { type: 'tool_result', tool_use_id: 's3', is_error: true, content: 'Not run: the app closed before it ran.' },
       { type: 'text', text: 'Any notes?' },
     ]);
     expect(messages.slice(5).map((m) => m.role)).toEqual(['user', 'assistant']);
@@ -429,7 +430,7 @@ describe('a tool call left without its result', () => {
       { role: 'assistant', content: [use('s1', 'shell', { command: 'ls' })] },
     ];
     answerUnanswered(messages);
-    expect(messages[2]).toEqual({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 's1', is_error: true, content: 'Not run: the Studio closed before it ran.' }] });
+    expect(messages[2]).toEqual({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 's1', is_error: true, content: 'Not run: the app closed before it ran.' }] });
     const whole = structuredClone(messages);
     answerUnanswered(messages);
     expect(messages).toEqual(whole);

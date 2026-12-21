@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AgentEvent, Approval, ApprovalAnswer } from '../../../shared/api';
 import { CLAUDE_DENIED, CLAUDE_TOOLS, ClaudeAdapter, ClaudeSession, claudeApproval, claudeArgs, claudeSkillFile, resultNotice, writeClaudeSkill, translateClaude, type ClaudeReading } from '../claude';
 import type { Place } from '../codex';
-import { claudeEnv, launchesOf } from '../harness';
+import { claudeEnv, launchesOf } from '../external';
 import { agentPlugin } from '../../plugins/registry';
 import { AGENTS_MD_BYTES, filmSkill, skillWithProject } from '../../film/film';
 import { type StudioMcp, startStudioMcp } from '../studio-mcp';

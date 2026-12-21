@@ -1,4 +1,4 @@
-// The built-in agent as an AgentSession (harness.ts): the Studio's own loop (loop.ts, ADR 0039) on the person's
+// The built-in agent as an AgentSession (external.ts): the Studio's own loop (loop.ts, ADR 0039) on the person's
 // provider, with the Studio's tools in-process. Its native session is the protocol's own messages the workspace keeps
 // in `.oms/native-session.json` (`NATIVE_SESSION`), given with each turn; what the person sees is the panel's items,
 // kept apart (ADR 0040). The adapter is kept for the project, as the person's own agents' are; `open` gives it the turn's conversation, model and tools, which change between turns.
@@ -8,11 +8,10 @@
 // between turns, keeping the latest turn. Either way only the native session changes; a failed summary changes nothing.
 
 import type Anthropic from '@anthropic-ai/sdk';
-import type { AgentEvent, Notice, Tokens } from '../../shared/api';
-import { type AgentCaps, type AgentSession, type TurnOutcome, COMPACTED } from './harness';
-import { COMPACT_AT, type Turn, compact, compactionCut, pruneStills, runTurn } from './loop';
-import type { MessageParam } from './model';
-import { NO_TOKENS, addTokens } from '../usage';
+import { COMPACT_AT, type MessageParam, NO_TOKENS, type Tokens, addTokens, compactionCut, joinSteered } from '@motionhub/harness';
+import type { AgentEvent, Notice } from '../../shared/api';
+import { type AgentCaps, type AgentSession, type TurnOutcome, COMPACTED } from './external';
+import { type Turn, compact, pruneStills, runTurn } from './loop';
 
 /**
  * The built-in agent's native session in a project's `.oms/`: the protocol's messages, which the Studio may replace
@@ -26,19 +25,6 @@ export interface BuiltInOpening extends Omit<Turn, 'content' | 'emit' | 'signal'
   model: string;
   /** What the person reads of a failed call to the provider. */
   failure(error: unknown): string;
-}
-
-/**
- * The person's words joined to the conversation: after the tools' results when the last message holds them (the model
- * reads them together, and a user message may carry text after its results), else as a message of their own.
- */
-export function joinSteered(messages: MessageParam[], steered: Anthropic.Beta.BetaContentBlockParam[]): void {
-  const last = messages.at(-1);
-  if (last?.role === 'user' && Array.isArray(last.content) && last.content.some((b) => b.type === 'tool_result')) {
-    messages[messages.length - 1] = { ...last, content: [...last.content, ...steered] };
-  } else {
-    messages.push({ role: 'user', content: steered });
-  }
 }
 
 /** Turns kept as they are by a compaction at a turn's start: the latest finished one, and the message just sent. */

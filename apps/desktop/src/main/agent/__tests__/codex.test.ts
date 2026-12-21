@@ -22,8 +22,8 @@ import {
   type Reading,
 } from '../codex';
 import { RpcError } from '../rpc';
-import { NO_TOKENS } from '../../usage';
-import { agentEnv, atLeast, launchesOf, versionOf } from '../harness';
+import { NO_TOKENS } from '@motionhub/harness';
+import { agentEnv, atLeast, launchesOf, versionOf } from '../external';
 import { agentPlugin } from '../../plugins/registry';
 import { STUDIO_TOOLS } from '../studio-mcp';
 

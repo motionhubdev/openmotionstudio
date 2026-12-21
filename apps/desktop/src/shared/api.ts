@@ -2,6 +2,7 @@
 // implements it with ipcRenderer on the channels below; the main process registers a
 // handler for each and validates whatever the renderer sends.
 
+import type { Tokens } from '@motionhub/harness/tokens';
 export interface Project {
   /** The folder's name, as the Studio shows it. */
   name: string;
@@ -887,19 +888,6 @@ export type AgentEvent =
    * `usage`, what the turn took; `unsaved`, what the Studio could not keep for the turn, which leaves its outcome alone.
    */
   | { type: 'end'; notice?: Notice; checkpoint?: string; files?: number; usage?: TurnUsage; unsaved?: string[] };
-
-/**
- * The tokens an agent reported for a turn, on one footing for every agent: `input` excludes what was read from or
- * written to the prompt cache, which `cacheRead` and `cacheWrite` count; `reasoning` is the part of `output` spent
- * thinking.
- */
-export interface Tokens {
-  input: number;
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
-  reasoning: number;
-}
 
 /** What a turn took: its time from the message to its end, its model calls and tokens, and its model where known. */
 export interface TurnUsage extends Tokens {

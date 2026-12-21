@@ -12,8 +12,9 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import type { AgentChoice, AgentEvent, AgentModel, Approval, ApprovalAnswer } from '../../shared/api';
 import { moment, question, summary } from './loop';
-import { NO_TOKENS, type Spent, addSpent, codexTokens } from '../usage';
-import { type Launch, type Opening, type OutsideSession, COMPACTED, agentEnv, planStatus, recovered, relayedServers, withHandoff } from './harness';
+import { NO_TOKENS } from '@motionhub/harness';
+import { type Spent, addSpent, codexTokens } from '../usage';
+import { type Launch, type Opening, type OutsideSession, COMPACTED, agentEnv, planStatus, recovered, relayedServers, withHandoff } from './external';
 import { type Params, Refused, RpcChild, RpcError } from './rpc';
 import { PROJECT_TOOLS, STUDIO_TOOLS } from './studio-mcp';
 import { COMMANDS, COMMANDS_LABEL, OUTSIDE_EDITS, OUTSIDE_EDITS_LABEL, TOOL_LABEL, forSession, toolScope } from '../approvals';
@@ -555,7 +556,7 @@ export class CodexAdapter implements OutsideSession {
     const server = this.server;
     const relayed = relayedServers(opening.relayed);
     const thread = await openThread(server, this.dir, await opening.skill(false), opening.studioUrl, opening.thread, relayed);
-    // A new thread is given the handoff with the message; one that replaced a lost thread says so (harness.ts Opening).
+    // A new thread is given the handoff with the message; one that replaced a lost thread says so (external.ts Opening).
     const handoff = thread !== opening.thread ? await opening.handoff?.() : undefined;
     if (handoff && opening.thread) opening.emit(recovered('Codex'));
     const [read, models] = await Promise.all([

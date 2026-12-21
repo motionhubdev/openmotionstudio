@@ -1,13 +1,12 @@
 import { type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { MessageParam } from '../model';
-import { forMessages } from '../model';
-import { ProviderError, chatCaller, readStream, reasoningMark, toChat } from '../openai';
+import { type MessageParam, ProviderError } from '../message';
+import { forMessages } from '../messages';
+import { chatCaller, readStream, reasoningMark, toChat } from '../chat';
 
 const BASE = 'https://api.deepseek.com';
 
-vi.mock('electron', () => ({}));
 
 const conversation: MessageParam[] = [
   { role: 'user', content: 'A title card' },
@@ -256,7 +255,7 @@ describe('chatCaller', () => {
   }
 
   const provider = (baseUrl: string, key: string) =>
-    ({ id: 'p', name: 'P', protocol: 'openai', baseUrl, model: 'deepseek-chat', images: false, key }) as const;
+    ({ baseUrl, model: 'deepseek-chat', key, fetch });
 
   it('posts the chat with the tools as functions and the key as a bearer, and reads the answer', async () => {
     let seen: { url?: string; auth?: string; body?: Record<string, unknown> } = {};

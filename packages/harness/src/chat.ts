@@ -1,31 +1,16 @@
 // The OpenAI Chat Completions protocol, for the servers that speak only it (OpenAI,
 // OpenRouter, DeepSeek, Gemini's compatible endpoint, Ollama, LM Studio). The agent keeps
-// its conversation in the Messages shape (model.ts); this module translates a call into a
+// its conversation in the Messages shape (message.ts); this module translates a call into a
 // chat completion and its streamed answer back into a message, so the loop and the saved
 // conversation never know which protocol a provider speaks.
 //
 // A thinking model's reasoning (`reasoning_content`: DeepSeek, Kimi and others) is kept as a thinking block marked
 // with the address that wrote it, and goes back to that address on its assistant message: DeepSeek answers 400 to a
 // tool exchange whose reasoning is not passed back, and Kimi keeps its reasoning across turns. A Messages server
-// never sees these blocks (model.ts), and a Chat Completions server never sees another's.
+// never sees these blocks (messages.ts), and a Chat Completions server never sees another's.
 
-import type Anthropic from '@anthropic-ai/sdk';
-import { studioFetch } from '../network';
-import type { Provider } from '../providers';
-import type { Call, Message, MessageParam } from './model';
-import { chatTokens } from '../usage';
-
-type Tool = Anthropic.Beta.BetaTool;
-
-/** A provider's answer that is not a success: its status and its own words. */
-export class ProviderError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+import { type Call, type Endpoint, type Message, type MessageParam, ProviderError, type Tool } from './message';
+import { chatTokens } from './tokens';
 
 type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
 export type ChatMessage =
@@ -47,7 +32,7 @@ export const isChatReasoning = (signature: string): boolean => signature.startsW
 
 /**
  * The conversation as chat messages, for the server at `baseUrl`. A tool's picture follows the tool messages as the person's, and the person's own
- * pictures (each marked frame) go with their words: the model reads images (ADR 0031).
+ * pictures (each marked frame) go with their words: the model reads images.
  */
 export function toChat(system: string, messages: MessageParam[], baseUrl: string): ChatMessage[] {
   const mark = reasoningMark(baseUrl);
@@ -126,7 +111,7 @@ export async function readStream(
   // Undefined until the server sends the field: a model that does not reason sends none, or null.
   let reasoning: string | undefined;
   let finish: string | null = null;
-  // In the Messages shape, the cached prompt apart (usage.ts chatTokens).
+  // In the Messages shape, the cached prompt apart (tokens.ts).
   let usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, reasoning_tokens: 0 };
   const calls = new Map<number, { id: string; name: string; args: string }>();
   const decoder = new TextDecoder();
@@ -191,13 +176,13 @@ export async function readStream(
   return { id: 'chat', type: 'message', role: 'assistant', model, content, stop_reason: stop, usage } as unknown as Message;
 }
 
-export function chatCaller(provider: Provider, system: string, tools: Tool[]): Call {
+export function chatCaller(provider: Endpoint, system: string, tools: Tool[]): Call {
   const functions = tools.map((t) => ({
     type: 'function' as const,
     function: { name: t.name, description: t.description, parameters: t.input_schema },
   }));
   return async (messages, onText, signal) => {
-    const response = await studioFetch(`${provider.baseUrl}/chat/completions`, {
+    const response = await provider.fetch(`${provider.baseUrl}/chat/completions`, {
       method: 'POST',
       signal,
       headers: {

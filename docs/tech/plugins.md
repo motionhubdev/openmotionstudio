@@ -17,7 +17,7 @@ Built in five slices, each a commit that passes the gate and ships nothing half-
 | 2. Model presets (built, then taken out by ADR 0031) | `PRESETS` in `settings.tsx`, now the catalogue of model services | none (data) | none |
 | 3. Model protocols (built, then moved back) | nothing: they are the Studio's own code | none | none |
 | 4. The skill (built) | `film/film.md` | none (data) | none |
-| 5. Coding agents (built, ADR 0030) | `harness.ts`'s places, Claude Code's models, `AgentKind` | none (data) | none: `AgentKind` is a plugin's id |
+| 5. Coding agents (built, ADR 0030) | `external.ts`'s places, Claude Code's models, `AgentKind` | none (data) | none: `AgentKind` is a plugin's id |
 
 Nothing a person's machine holds changes: `settings.json`, `keys.json`, a film's `voice="kind:name"` and a project's
 files read the same before and after every slice.
@@ -280,8 +280,8 @@ from before it left their copies in `userData/plugins/model/`; `PluginInstalls.s
 
 ### Model protocols: the Studio's own
 
-Anthropic's Messages and OpenAI's Chat Completions are not plugins: `agent/model.ts` and `agent/openai.ts` call them
-from the main process, as before plugins (ADR 0028). A provider names one of them as its `protocol`, as does each way
+Anthropic's Messages and OpenAI's Chat Completions are not plugins: `packages/harness` calls them from the
+main process, as before plugins (ADR 0028). A provider names one of them as its `protocol`, as does each way
 in of the catalogue of model services. They were built as plugins in slice 3 and moved back: that needed the SDK in a page, a page for each provider
 so two keys on one address could not meet, and a bridge that streams and cancels, to isolate code that is the Studio's
 own. A new protocol is a release of the Studio.

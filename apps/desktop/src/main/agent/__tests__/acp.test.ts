@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent, Approval, ApprovalAnswer } from '../../../shared/api';
-import { NO_TOKENS } from '../../usage';
+import { NO_TOKENS } from '@motionhub/harness';
 import { projectPath } from '../tools';
 import { AcpAdapter, AcpAgent, type AcpReading, agentCommand, agentFiles, choosingOf, listAcpModels, permissionFor, relayedTool, shownPath, showWaiting, studioTool, translateAcp } from '../acp';
 import type { Place } from '../codex';
 import { Interviews } from '../interviews';
-import { atLeast, launchesOf, trustedFolder, versionOf } from '../harness';
+import { atLeast, launchesOf, trustedFolder, versionOf } from '../external';
 import { agentPlugin } from '../../plugins/registry';
 import { readManifest } from '../../plugins/manifest';
 

@@ -43,8 +43,8 @@ vi.mock('../film/film', async (original) => ({
     return { dir, dispose: vi.fn(), rebuild: vi.fn() };
   }),
 }));
-vi.mock('../agent/harness', async (original) => ({
-  ...(await original<typeof import('../agent/harness')>()),
+vi.mock('../agent/external', async (original) => ({
+  ...(await original<typeof import('../agent/external')>()),
   findAgent: vi.fn(async () => ({ state: 'found', command: 'codex', prefix: [], version: '0.200.0' })),
 }));
 vi.mock('../agent/studio-mcp', () => ({

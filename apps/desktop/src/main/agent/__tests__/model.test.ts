@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { askCatalogue, forgetCatalogue } from '../../models/catalogue';
-import { caller, clearing } from '../model';
-import { reasoningMark } from '../openai';
+import { clearing, reasoningMark } from '@motionhub/harness';
+import { caller } from '../model';
 import { studioFetch } from '../../network';
 
 vi.mock('electron', () => ({}));
@@ -42,7 +42,7 @@ async function sent(baseUrl: string, model = 'claude-opus-5-5'): Promise<{ url: 
 
 describe('clearing', () => {
   it('clears old tool results late and in large batches, keeping the last few and the person’s answers', () => {
-    expect(clearing({ offering: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'claude-opus-5-5' })).toEqual({
+    expect(clearing(1_000_000, ['ask_person'])).toEqual({
       edits: [
         {
           type: 'clear_tool_uses_20250919',
@@ -55,10 +55,10 @@ describe('clearing', () => {
     });
   });
 
-  it('starts at half a smaller context window, and assumes one of 200k for a model the catalogue does not know', () => {
-    const trigger = (model: string) => (clearing({ offering: 'anthropic', baseUrl: 'https://api.anthropic.com', model }).edits![0] as { trigger: { value: number } }).trigger.value;
-    expect(trigger('claude-haiku-4-5')).toBe(100_000);
-    expect(trigger('a-model-nobody-lists')).toBe(100_000);
+  it('starts at half a smaller context window, and assumes one of 200k where none is known', () => {
+    const trigger = (window?: number) => (clearing(window).edits![0] as { trigger: { value: number } }).trigger.value;
+    expect(trigger(150_000)).toBe(75_000);
+    expect(trigger()).toBe(100_000);
   });
 });
 
@@ -82,7 +82,7 @@ describe('a Messages call', () => {
     expect(url).toBe('https://api.anthropic.com/v1/messages');
     expect(beta).toBe('server-side-fallback-2026-07-01,context-management-2025-06-27');
     expect(body).toMatchObject({
-      context_management: clearing({ offering: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'claude-opus-5-5' }),
+      context_management: clearing(1_000_000, ['ask_person']),
       cache_control: { type: 'ephemeral' },
       system: [{ type: 'text', text: 'System.', cache_control: { type: 'ephemeral' } }],
     });

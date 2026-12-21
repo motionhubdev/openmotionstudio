@@ -1,6 +1,6 @@
 // Local MCP servers (ADR 0033): a program the Studio starts for the person through a runtime they installed, Node's
 // npx or uv's uvx, found where its vendor's installers put it and never along PATH or in a project, as a coding agent
-// is (agent/harness.ts). The child gets a declared environment, not the Studio's, and its stderr is kept short, with
+// is (agent/external.ts). The child gets a declared environment, not the Studio's, and its stderr is kept short, with
 // its secrets masked, for main.log.
 
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
@@ -8,7 +8,7 @@ import { access, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import type { McpRuntime } from '../shared/api';
-import { type Launch, expandPlace, versionOf } from './agent/harness';
+import { type Launch, expandPlace, versionOf } from './agent/external';
 
 /** Where a runtime may be: a program, or npm's npx script and the node beside it. `*` is a folder per version, newest first. */
 type Place = string | { node: string; script: string };

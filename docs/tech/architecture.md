@@ -26,6 +26,8 @@ One Electron app, and the `oms` command beside it ([ADR 0016](../adr/0016-termin
 Packages are split out only when something is published on its own.
 
 ```
+packages/harness/      the agent loop other products share (ADR 0070): a turn (loop.ts), the two model protocols
+                       (messages.ts, chat.ts), what of a conversation is sent and compacted (context.ts), token counts
 apps/desktop/
   src/main/            Node: the only process that touches the disk, the network and child processes
     index.ts           Home, dedicated project windows, background work, the tray and IPC routing
@@ -88,12 +90,12 @@ apps/desktop/
       verify.ts        the final verification (ADR 0043): the review, a loop's ends compared, a live 3D film's first
                        second exported, kept in .oms/verified.json against the film's content revision
     agent/
-      loop.ts          one turn: call the model, run the tools it asks for, until it ends its turn
+      loop.ts          one turn on the shared loop (packages/harness, ADR 0070), given the Studio's tools, the panel's
+                       events and what the person reads when it ends early
       builtin.ts       the loop as an AgentSession (below), kept for the project, opened for each turn with its
                        native session, .oms/native-session.json; its step hook joins steered words, prunes old stills
                        and compacts a conversation that filled most of the model's window
-      model.ts         a call to the model: a Messages server through the official SDK, or Chat Completions
-      openai.ts        the Chat Completions translation, to and from the Messages shape
+      model.ts         the call a provider's protocol takes, through the Studio's network, and what a failed one says
       tools.ts         what the agent may do to the project
       marks.ts         the places a person marked on the picture, as the agent receives them
       references.ts    the scenes, layers, lines, assets, motions and issues a message refers to, checked and sent as a
@@ -593,7 +595,7 @@ with the app; each way in's models are asked of `https://openmotion.studio/api/m
   results (context editing: from half the model's context window, at most 200k tokens, the oldest results go in
   batches of at least a quarter of that, the last six and the person's answers kept), and every Messages server
   gets its system prompt marked for caching. A Chat Completions server is called with `fetch` at
-  `<address>/chat/completions`, streamed (`agent/openai.ts`): each tool use becomes a tool call, each tool result a
+  `<address>/chat/completions`, streamed (`packages/harness`, `chat.ts`): each tool use becomes a tool call, each tool result a
   `tool` message, and a still's picture follows those as a user message of its own (a `tool` message carries text only);
   the answer's text and tool-call fragments are assembled back into a message, `finish_reason` mapped to a stop reason
   (tool calls win over a server that says `stop`), and arguments that are not JSON reach the tool, which refuses them.
@@ -613,7 +615,7 @@ with the app; each way in's models are asked of `https://openmotion.studio/api/m
 ## External agents
 
 > Under way ([ADR 0008](../adr/0008-the-persons-own-coding-agent.md)): Codex answers in the panel, works with the
-> Studio's tools, and asks the person for what lies beyond its sandbox (steps 7.1 to 7.3: `harness.ts` for Codex,
+> Studio's tools, and asks the person for what lies beyond its sandbox (steps 7.1 to 7.3: `external.ts` for Codex,
 > `codex.ts`, `studio-mcp.ts`, the turn's checkpoint, approval cards, the agent in the composer) and shows where it
 > stands in Models, with Codex's sign-in started from there (7.5). Claude Code answers in the panel the same way,
 > with the Studio's tools and a fixed set of its own (7.4). Every agent is an agent plugin, and Kimi Code, Antigravity
@@ -626,7 +628,7 @@ Code's stream-json, Codex's app-server, or ACP. Everything the person sees of th
 references, the agent's words, its tool calls folded into lines, the turn's changes and its undo, its questions; what
 changes is who runs the loop.
 
-Every agent, the built-in one too, runs behind one interface, `AgentSession` in `harness.ts`, with one adapter each in
+Every agent, the built-in one too, runs behind one interface, `AgentSession` in `external.ts`, with one adapter each in
 its own module: `BuiltInAdapter` (`builtin.ts`), `ClaudeAdapter` (`claude.ts`), `CodexAdapter` (`codex.ts`) and
 `AcpAdapter` (`acp.ts`). A session runs a turn into the panel's events and returns `{ ok, notice?, spent }`, takes a
 plain-text correction through `steer` where its `AgentCaps` allow it, and closes. The person's
@@ -661,7 +663,7 @@ src/main/agent/
   acp.ts             an ACP agent's session, the Studio's file service where the agent uses it,
                      its updates translated into AgentEvent and its permission requests into answers or cards
   rpc.ts             a JSON-RPC child over stdio, one message a line: Codex's app-server and every ACP agent
-  harness.ts         AgentSession, the interface every agent's adapter implements; finding each agent where its
+  external.ts        AgentSession, the interface every agent's adapter implements; finding each agent where its
                      plugin says its vendor installs it (a program, or an npm install's script and the node beside
                      it), its version against the plugin's, Claude Code's sign-in, and the folders an agent's own
                      settings trust
