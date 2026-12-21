@@ -606,6 +606,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await button(home,'创作助手','.home-nav ');
   await click(home,'[data-action="add-assistant"]');
   await until(()=>has(home,'.add-plugins .presets .preset-mark.marked'),'preset marks');
+  await until(()=>has(home,'.add-plugins [data-plugin="agent/dsh"] [data-action="add"]'),'DeepSeek Harness offered');
   await shot(home,'add-assistant');
   // An agent added by the install mechanism (ADR 0029), into userData, opens on its own page, which can remove it.
   await until(()=>has(home,'.add-plugins [data-plugin="agent/kimi"] [data-action="add"]'),'Kimi Code offered');

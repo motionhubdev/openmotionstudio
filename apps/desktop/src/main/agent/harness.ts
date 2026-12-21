@@ -13,6 +13,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
 import type { AgentChoice, AgentEvent, Approval, ApprovalAnswer, HarnessState, Notice, NoticeNeed, PlanStep } from '../../shared/api';
 import type { Spent } from '../usage';
+import { dshHome } from './dsh';
 
 /** Why an agent cannot take a message, with what the person needs to do about it. */
 export class AgentProblem extends Error {
@@ -219,7 +220,13 @@ export function claudeEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessE
 }
 
 /** The environment an agent's child runs with. */
-export const envOf = (plugin: AgentManifest): NodeJS.ProcessEnv => (plugin.protocol === 'claude-stream' ? claudeEnv() : agentEnv());
+export function envOf(plugin: AgentManifest): NodeJS.ProcessEnv {
+  if (plugin.protocol === 'claude-stream') return claudeEnv();
+  if (plugin.id !== 'dsh') return agentEnv();
+  // Run Desktop's own packaged CLI. A Studio opened from Harness must not inherit the parent session or profile.
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(DSH_|ELECTRON_|NODE_OPTIONS$|NODE_PATH$)/i.test(key)));
+  return agentEnv({ ...clean, ELECTRON_RUN_AS_NODE: '1', DSH_HOME: dshHome() });
+}
 
 export type Found = { state: Extract<HarnessState, 'missing' | 'old'>; version?: string } | ({ state: 'found'; version: string } & Launch);
 
@@ -227,7 +234,9 @@ export type Found = { state: Extract<HarnessState, 'missing' | 'old'>; version?:
 export async function findAgent(plugin: AgentManifest): Promise<Found> {
   for (const launch of launchesOf(plugin)) {
     try {
-      await Promise.all([launch.command, ...launch.prefix].map((file) => access(file)));
+      const files = [launch.command, ...launch.prefix];
+      if (!files.every(isAbsolute)) continue;
+      await Promise.all(files.map((file) => access(file)));
     } catch {
       continue;
     }

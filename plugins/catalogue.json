@@ -6,6 +6,7 @@
     "agent/kimi",
     "agent/antigravity",
     "agent/gemini",
+    "agent/dsh",
     "mcp/minimax",
     "mcp/fal",
     "mcp/replicate",

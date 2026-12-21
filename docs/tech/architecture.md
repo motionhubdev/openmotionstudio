@@ -617,7 +617,7 @@ with the app; each way in's models are asked of `https://openmotion.studio/api/m
 > `codex.ts`, `studio-mcp.ts`, the turn's checkpoint, approval cards, the agent in the composer) and shows where it
 > stands in Models, with Codex's sign-in started from there (7.5). Claude Code answers in the panel the same way,
 > with the Studio's tools and a fixed set of its own (7.4). Every agent is an agent plugin, and Kimi Code, Antigravity
-> CLI and Gemini CLI are driven through the Agent Client Protocol
+> CLI, Gemini CLI, Grok CLI and [DeepSeek Harness Desktop](agent-harness.md#deepseek-harness-desktop) use the Agent Client Protocol
 > ([ADR 0030](../adr/0030-a-coding-agent-is-a-plugin-on-a-protocol-the-studio-speaks.md)).
 
 A project's agent is the built-in one (above) or the person's own coding agent, an agent plugin
@@ -658,7 +658,7 @@ src/main/agent/
                      it asks leave for answered by the Studio or put on a card (ADR 0038)
   codex.ts           Codex: `codex app-server`, JSON-RPC over stdio, its threads, turns, items and approvals
                      translated into AgentEvent and permission cards
-  acp.ts             an ACP agent (`kimi acp`, `agy acp`, `gemini --acp`): its session, the Studio's file service,
+  acp.ts             an ACP agent's session, the Studio's file service where the agent uses it,
                      its updates translated into AgentEvent and its permission requests into answers or cards
   rpc.ts             a JSON-RPC child over stdio, one message a line: Codex's app-server and every ACP agent
   harness.ts         AgentSession, the interface every agent's adapter implements; finding each agent where its

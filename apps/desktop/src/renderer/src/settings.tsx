@@ -409,7 +409,8 @@ function AgentPane({
   const [saved, setSaved] = useState(false);
   /** A check made from this page has answered: the step that waits says so, or a check that found nothing new looks like none. */
   const [rechecked, setRechecked] = useState(false);
-  // Codex alone signs in through the Studio; every other agent with its own command, in a terminal.
+  // Codex signs in through the Studio; DeepSeek Harness manages models in its desktop app.
+  const desktopHarness = harness.kind === 'dsh';
   const signsInHere = harness.protocol === 'codex-app-server';
   async function act(kind: 'checking' | 'signing-in' | 'saving') {
     setDismissedStatus(false);
@@ -450,7 +451,9 @@ function AgentPane({
           <h2 className="page-title">{harness.state === 'ready' ? tr('{0} settings', {0: harness.name}) : harness.name}</h2>
           {harness.state !== 'unknown' && (
             <p className="note">
-              {harness.state === 'ready'
+              {harness.state === 'ready' && desktopHarness
+                ? tr('Choose a model from DeepSeek Harness. The Studio supplies the film tools and asks DeepSeek Harness to edit the project.')
+                : harness.state === 'ready'
                 ? harness.protocol === 'acp'
                   ? tr("Your own {0}, on its own sign-in and plan. Pick it for a project at the top of the assistant; the Studio gives it the film's tools, does its file work inside the project and asks you before it runs a command.", {0: harness.name})
                   : tr("Your own {0}, on its own sign-in and plan. Pick it for a project at the top of the assistant; the Studio gives it the film's tools and asks you before it goes beyond its sandbox.", {0: harness.name})
@@ -492,9 +495,9 @@ function AgentPane({
           <li className={installed ? 'now' : 'later'}>
             <span className="step-mark" aria-hidden="true">2</span>
             <span className="step-text">
-              <strong>{tr('Sign in')}</strong>
+              <strong>{desktopHarness ? tr('Set up a model') : tr('Sign in')}</strong>
               <span className="note">
-                {installed && signsInHere
+                {desktopHarness ? tr('Open DeepSeek Harness and set up the model you want to use.') : installed && signsInHere
                   ? tr('Your browser opens its sign-in page.')
                   : installed && harness.hint
                     ? system(harness.hint)

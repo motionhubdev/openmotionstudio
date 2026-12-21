@@ -82,7 +82,7 @@ No account, no credits, no server of ours between you and your film.
 |                      |                                                                                                    |
 | -------------------- | -------------------------------------------------------------------------------------------------- |
 | **Directed by**      | You                                                                                                |
-| **Animated by**      | An agent on the model you choose: Anthropic, OpenAI-compatible, a local model, or the coding agent you already use (Claude Code, Codex, Kimi Code, Antigravity CLI, Gemini CLI, Grok CLI) |
+| **Animated by**      | An agent on the model you choose: Anthropic, OpenAI-compatible, a local model, or the coding agent you already use (Claude Code, Codex, Kimi Code, Antigravity CLI, Gemini CLI, Grok CLI, [DeepSeek Harness Desktop](docs/tech/agent-harness.md#deepseek-harness-desktop) on Windows or macOS) |
 | **Looks by**         | Designers on [MotionHub](https://motionhub.dev)                                                    |
 | **Footage**          | Yours, including clips you generated elsewhere                                                     |
 | **Voice**            | The voice provider you pick, with captions timed to every line                                     |

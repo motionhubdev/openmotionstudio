@@ -168,6 +168,7 @@ describe('the coding agents’ settings', () => {
       antigravity: { model: '', effort: '' },
       gemini: { model: '', effort: '' },
       grok: { model: '', effort: '' },
+      dsh: { model: '', effort: '' },
     });
     await store.save({ ...WIRE, name: 'A', baseUrl: 'https://a.example', model: 'm', key: KEY });
     await store.saveAgentSettings('claude', { model: ' opus ', effort: 'xhigh', fallbackModel: 'sonnet', budgetUsd: 2 });

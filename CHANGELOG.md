@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-21 — Make films with DeepSeek Harness Desktop
+
+- **What:** On Windows and macOS, choose DeepSeek Harness as a coding agent. It can use supported desktop models, including Kimi and an enabled Codex subscription, with the Studio's film instructions and tools. The model gets file tools and the Studio's connected tools, not the Harness shell, desktop skills or desktop MCP connections.
+- **Why:** Use accounts you already set up in DeepSeek Harness without entering keys again in the Studio.
+- **Breaking:** None.
+- **Upgrade:** Nothing. To try it, set up DeepSeek Harness Desktop, then go to Settings → Assistants → Add an assistant and choose DeepSeek Harness. The standalone command-line installation alone is not enough.
+- **Refs:** [Agent harness](docs/tech/agent-harness.md#deepseek-harness-desktop), [agent plugin](plugins/agent/dsh/oms.json).
+
 ## 2026-12-21 — Queue follow-up messages while the agent works
 
 - **What:** Queue several requests in one project, edit or reorder them, pause the queue or move a request to the front. Stop and send interrupts the current turn and puts a new request first. The built-in agent, Claude Code and supported Codex sessions also take text corrections during a turn.

@@ -14,7 +14,7 @@ pipeline with the same habits, while each keeps what it does best.
 - **The built-in agent runs on the Studio's own loop** ([ADR 0039](../adr/0039-the-built-in-agent-runs-on-the-studios-own-loop.md)),
   with a step hook that carries steer, still pruning, compaction and its plan. No agent framework is embedded.
 - **[Built-in actions](slash-skills.md)** narrow Studio's tool dispatch for a task, whether selected explicitly or through `read_command`. That restriction includes Studio's third-party relay but not a coding agent's independent file or shell access.
-- **Outside a restricted action, every agent can run shell commands in a sandbox and asks beyond it**: the built-in agent through its `shell`
+- **Outside a restricted action, agents other than DeepSeek Harness can run shell commands in a sandbox and ask beyond it**: the built-in agent through its `shell`
   ([ADR 0037](../adr/0037-the-built-in-agent-runs-commands-in-a-sandbox-and-asks-beyond-it.md)), Claude Code through
   its `Bash` asking on the Studio's card ([ADR 0038](../adr/0038-claude-code-asks-through-the-studio-and-has-a-shell.md)), Codex and ACP
   agents through their own sandboxes and the Studio's cards.
@@ -35,17 +35,17 @@ pipeline with the same habits, while each keeps what it does best.
 
 ## Each agent
 
-| | Built-in | Claude Code | Codex | ACP (Kimi, Gemini, Antigravity, Grok) |
+| | Built-in | Claude Code | Codex | ACP (Kimi, Gemini, Antigravity, Grok, DeepSeek Harness) |
 | --- | --- | --- | --- | --- |
 | Loop | `loop.ts`; Anthropic Messages (`model.ts`) and Chat Completions (`openai.ts`) | `claude -p` stream-json | `codex app-server` | ACP JSON-RPC |
-| Commands | `shell`, in the OS sandbox, cards beyond it (ADR 0037) | `Bash` in its sandbox, cards beyond it (ADR 0038); `CLAUDE_TOOLS` otherwise reads, writes and has `TodoWrite` | in its sandbox, cards beyond it | its own shell, cards through `session/request_permission` |
+| Commands | `shell`, in the OS sandbox, cards beyond it (ADR 0037) | `Bash` in its sandbox, cards beyond it (ADR 0038); `CLAUDE_TOOLS` otherwise reads, writes and has `TodoWrite` | in its sandbox, cards beyond it | its own shell (not exposed for DeepSeek Harness), cards through `session/request_permission` |
 | Add to this turn (text only) | at the next step | another user line | `turn/steer` on a supported active turn | not offered |
 | Stop | the turn's signal, at the next step | stream-json's `interrupt` `control_request`: the turn ends with its `result` and the process goes on; ended after 5 s without one | `turn/interrupt` | `session/cancel` |
 | Native plan | `update_plan` | `TodoWrite`, unasked | `turn/plan/updated` | `plan` |
 | Context | after each model call: its input with the cache, the window from the catalogue | at each `result`: the last call's input with the cache, the window from `modelUsage` | `thread/tokenUsage/updated` | none: ACP's usage is unstable |
 | Compaction | at a turn's start past 75% of the window; old stills pruned from what is sent | native; `compact_boundary` as a divider | native; a `contextCompaction` item as a divider | the agent's own, not reported |
 | Compress (on request) | the same summary, keeping the latest turn | not offered: `--disable-slash-commands` may take `/compact` with it | `thread/compact/start` | the agent's own `/compact`, only where its session lists it |
-| Person's configuration | none read | off (`--setting-sources ''`, `--strict-mcp-config`) | hooks, notify, memories, skills list, apps, plugins and MCP servers off (`ISOLATION`); global `AGENTS.md` and rules have no switch | the agent's own files apply; trust files noticed |
+| Person's configuration | none read | off (`--setting-sources ''`, `--strict-mcp-config`) | hooks, notify, memories, skills list, apps, plugins and MCP servers off (`ISOLATION`); global `AGENTS.md` and rules have no switch | the agent's own files apply; trust files noticed; see [DeepSeek Harness](#deepseek-harness-desktop) for desktop settings |
 
 **Queue message** and **Stop and send** work with every agent. They run in the Studio, not in the protocols above
 ([ADR 0069](../adr/0069-the-studio-queues-messages-by-project.md)). The first is the default during a turn; the
@@ -59,6 +59,21 @@ message. A definite refusal can leave the message for a separate turn; a missing
 session. A lost connection, unexpected error or mismatched acknowledgement leaves delivery uncertain: report it and
 let the person check the conversation rather than sending the text twice. A completion event can arrive before the
 reply: settle outstanding deliveries before finishing the turn.
+
+### DeepSeek Harness Desktop
+
+On Windows and macOS, `agent/dsh` starts the desktop app's ACP runtime, not a standalone `dsh` on `PATH` or the
+person's open desktop session. A temporary configuration brings in supported desktop model providers
+(`llm-pi-ai`, including Kimi) and the Codex subscription plugin when enabled. DSH resolves credentials.
+The model menu shows what the ACP session advertises, not a guarantee of access or remaining quota.
+
+The Studio does not import the desktop skill catalogue or its MCP connections. It disables filesystem skill
+discovery, upstream skills, the skill tool and generic MCP resource browsing for this run. A temporary DSH host
+plugin limits the model's tools to `read`, `edit`, `write`, `glob`, `grep`, `read_image`, `apply_patch` and the MCP
+tools supplied by the Studio, including servers enabled there. The Studio still sends the film instructions via ACP.
+
+This tool list is not a filesystem sandbox. DSH performs its own file operations rather than using ACP's client
+file service. Only permission requests it sends to the Studio can appear on Studio approval cards.
 
 ### Grok CLI
 
