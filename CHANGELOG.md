@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-20 — Show progress in larger project status rings
+
+- **What:** The sidebar and covers use matching rings. A blue arc fills with known progress and turns when the duration is unknown.
+- **Why:** Make status easier to see without adding buttons or taking space from titles.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/renderer/src/home.tsx`, `docs/design.md`
+
 ## 2026-12-20 — Use small status dots instead of button-like symbols
 
 - **What:** A small dot on the sidebar line and cover shows project status. Running work has a blue halo and requests for attention pulse amber. Reduced motion keeps both still.

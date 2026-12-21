@@ -167,6 +167,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   const film = (path: string) => ({ name: 'Long title '.repeat(20), path, display: path, film: true });
   await action(() => updateTasks([{ project: film('/a'), status: 'waiting', separate: true }, { project: film('/b'), status: 'running', progress: 0.42, separate: false }]));
   assert(rows().length === 2 && rows()[0].querySelector('[aria-label="等待操作"]') && rows()[1].querySelector('[title="进行中 42%"]'), 'Open projects need live status');
+  assert(rows()[1].querySelector('circle[stroke-dasharray="42 100"]') && !rows()[1].querySelector('.turning'), 'Known progress must fill the ring without spinning');
   assert(rows().every(row => row.scrollWidth <= row.clientWidth), 'Long names must leave room for status');
   await action(() => rows()[0].click());
   await action(() => rows()[1].click());
@@ -179,13 +180,14 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   for (const status of ['idle', 'running', 'waiting', 'done', 'failed', 'stopped'] as const) {
     const task = { project: film('/test'), status, separate: true, activity: 'Ready' };
     await action(() => updateTasks([task]));
-    const dot = rows()[0].querySelector<HTMLElement>('.task-dot');
-    const card = document.querySelector('.project-art .task-dot');
-    assert(dot?.title && !dot.childElementCount && !dot.innerText && dot.classList.contains(status) && dot.isEqualNode(card), 'Sidebar and card need the same accessible dot: ' + status);
-    const rect = dot!.getBoundingClientRect();
-    for (const marker of [dot!, card!]) {
+    const ring = rows()[0].querySelector<HTMLElement>('.task-ring');
+    const card = document.querySelector('.project-art .task-ring');
+    assert(ring?.title && ring.querySelector('svg circle') && !ring.innerText && ring.classList.contains(status) && ring.isEqualNode(card), 'Sidebar and card need the same accessible ring: ' + status);
+    assert(!!ring!.querySelector('.turning') === (status === 'running'), 'Only indeterminate work should spin');
+    const rect = ring!.getBoundingClientRect();
+    for (const marker of [ring!, card!]) {
       const { width, height, borderRadius } = getComputedStyle(marker);
-      assert(parseFloat(width) > 0 && parseFloat(width) <= 8 && height === width && borderRadius === '50%', `Use a small circular marker without a badge: ${status} ${width} × ${height}, radius ${borderRadius}`);
+      assert(parseFloat(width) >= 12 && parseFloat(width) <= 14 && height === width && borderRadius === '50%', `Use a small circular marker without a badge: ${status} ${width} × ${height}, radius ${borderRadius}`);
     }
     const rail = rows()[0].getBoundingClientRect().left + parseFloat(getComputedStyle(rows()[0], '::before').left) + 0.5;
     assert(Math.abs(rect.left + rect.width / 2 - rail) < 1, 'Status must sit on the sidebar line');

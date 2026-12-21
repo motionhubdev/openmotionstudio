@@ -299,7 +299,7 @@ function ProjectCard({ project, task, menuOpen, disabled, work, onOpen, onMenu }
       <button className="project-open" disabled={disabled || project.missing} onClick={onOpen}>
         <div className="project-art">
           {project.cover ? <img src={project.cover} alt="" decoding="async" /> : <span>{[...projectTitle(project)].slice(0, 2).join('').toUpperCase()}</span>}
-          {task && <TaskDot task={task} />}
+          {task && <TaskRing task={task} />}
           {task?.status === 'running' && task.progress !== undefined && (
             <span className="task-progress" style={{ width: `${Math.round(task.progress * 100)}%` }} aria-hidden="true" />
           )}
@@ -386,7 +386,7 @@ function OpenProjects({ tasks, disabled, onOpen, children }: {
           const title = projectTitle(task.project);
           return (
             <button key={task.project.path} disabled={disabled} title={`${title}\n${task.project.path}`} onClick={() => onOpen(task)}>
-              <TaskDot task={task} />
+              <TaskRing task={task} />
               <span className="open-project-title">{title}</span>
             </button>
           );
@@ -396,7 +396,7 @@ function OpenProjects({ tasks, disabled, onOpen, children }: {
   );
 }
 
-function TaskDot({ task: { status, progress } }: { task: ProjectTask }) {
+function TaskRing({ task: { status, progress } }: { task: ProjectTask }) {
   const { t } = usePreferences();
   const label = {
     idle: t('Editing'),
@@ -408,7 +408,15 @@ function TaskDot({ task: { status, progress } }: { task: ProjectTask }) {
   }[status];
   const percent = status === 'running' && progress !== undefined ? Math.round(progress * 100) : undefined;
   const description = percent === undefined ? label : label + ' ' + percent + '%';
-  return <span className={`task-dot ${status}`} role="img" title={description} aria-label={description} />;
+  const turning = status === 'running' && percent === undefined;
+  return (
+    <span className={`task-ring ${status}`} role="img" title={description} aria-label={description}>
+      <svg viewBox="0 0 14 14" className={turning ? 'turning' : undefined} aria-hidden="true">
+        <circle cx="7" cy="7" r="5.5" />
+        {status === 'running' && <circle cx="7" cy="7" r="5.5" pathLength="100" strokeDasharray={`${percent ?? 35} 100`} />}
+      </svg>
+    </span>
+  );
 }
 
 /** Ways to begin a brief, each a start the person finishes in their own words. */
