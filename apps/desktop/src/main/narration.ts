@@ -90,6 +90,53 @@ export async function readNarration(dir: string): Promise<Narration | null> {
   }
 }
 
+export interface VoiceRequest {
+  lines: unknown;
+  confirm: (plan: { voice: string; lines: { id: string; text: string }[]; characters: number }) => Promise<boolean>;
+  signal?: AbortSignal;
+}
+
+type SpokenLine = { id: string; text: string; speech?: SpeechPart[] };
+
+/** Reject a stale or missing selection instead of silently billing the entire film. */
+export function selectedLines(lines: SpokenLine[], which: unknown) {
+  if (which === 'all') return lines;
+  if (!Array.isArray(which) || !which.length || !which.every((id) => typeof id === 'string' && lines.some((l) => l.id === id))) {
+    throw new Error('Select existing spoken line IDs, or explicitly request all lines.');
+  }
+  return lines.filter((line) => which.includes(line.id));
+}
+
+const characterCount = (parts: SpeechPart[]) => parts.reduce((n, p) => n + ('text' in p ? p.text.length : 0), 0);
+
+/** Freeze the billable clips before asking. Never turn a cache miss after consent into an additional charge. */
+export async function planClips(folder: string, lines: SpokenLine[], voice: string, model: string | undefined, request?: VoiceRequest, clone?: string) {
+  request?.signal?.throwIfAborted();
+  const files = new Set(await readdir(folder).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }));
+  const pending = new Set<string>();
+  const clips = lines.map((line) => {
+    const said = saidText(line);
+    const key = clipKey(voice, model, said);
+    const speak = !pending.has(key) && !(files.has(`${key}.mp3`) && files.has(`${key}.json`));
+    if (speak) pending.add(key);
+    return { line, said, key, speak };
+  });
+  if (request && pending.size) {
+    const needed = clips.filter((clip) => clip.speak);
+    const approved = await request.confirm({
+      voice: clone ?? voice,
+      lines: needed.map(({ line, said }) => ({ id: line.id, text: said })),
+      characters: needed.reduce((n, { line }) => n + characterCount(partsOf(line)), 0),
+    });
+    if (approved !== true) throw new Error('Speech generation was not approved. Do not retry without a new request.');
+    request.signal?.throwIfAborted();
+  }
+  return clips;
+}
+
 /**
  * Speaks every line of `film` that has words in the film's voice, through the provider `setupFor` opens, into the project's
  * voice/; a line already spoken in that voice, with those words, is kept. `onLine` hears each line as it is done.
@@ -101,22 +148,25 @@ export async function voiceFilm(
   ffmpeg: string,
   onLine: (done: number, of: number) => void = () => {},
   speech?: (setup: VoiceSetup, voice: string, text: string, parts: SpeechPart[]) => Promise<Speech>,
+  request?: VoiceRequest,
 ): Promise<VoicedFilm> {
   const { kind, name } = voiceOf(film.voice);
-  const lines = film.scenes.flatMap((scene) => scene.lines as { id: string; text: string; speech?: SpeechPart[] }[]).filter((line) => line.text.trim());
-  if (!lines.length) throw new Error('The film has no lines to speak: write what each scene says as its <Line>s.');
+  const all = film.scenes.flatMap((scene) => scene.lines).filter((line) => line.text.trim());
+  if (!all.length) throw new Error('The film has no lines to speak: write what each scene says as its <Line>s.');
+  const lines = request ? selectedLines(all, request.lines) : all;
+  const before = request && request.lines !== 'all' ? await readNarration(dir) : null;
+  if (before && before.voice !== film.voice) throw new Error('A partial update cannot change the film’s voice. Keep the previous voice or ask to regenerate the whole film.');
   const setup = await setupFor(kind);
   const folder = join(dir, VOICE_DIR);
+  const clips = await planClips(folder, lines, film.voice!, setup.model, request);
   await mkdir(folder, { recursive: true });
-  const kept = new Set((await readdir(folder)).filter((file) => CLIP.test(file)));
-  const say = speech ?? ((setup: VoiceSetup, voice: string, text: string, parts: SpeechPart[]) => sayLine(kind, setup, voice, text, parts, ffmpeg, folder));
-  const narration: Narration = { voice: film.voice!, lines: {} };
+  const say = speech ?? ((setup: VoiceSetup, voice: string, text: string, parts: SpeechPart[]) => sayLine(kind, setup, voice, text, parts, ffmpeg, folder, request?.signal));
+  const narration: Narration = { voice: film.voice!, lines: { ...before?.lines } };
   const outcome: VoicedFilm = { spoken: 0, kept: 0, characters: 0, seconds: 0, misread: [] };
-  for (const [i, line] of lines.entries()) {
-    const said = saidText(line);
-    const key = clipKey(film.voice!, setup.model, said);
+  for (const [i, { line, key, said, speak }] of clips.entries()) {
+    request?.signal?.throwIfAborted();
     narration.lines[line.id] = key;
-    if (kept.has(`${key}.mp3`) && kept.has(`${key}.json`)) outcome.kept++;
+    if (!speak) outcome.kept++;
     else await speakClip(folder, key, line, film.voice!, (parts) => say(setup, name, said, parts), ffmpeg, outcome);
     onLine(i + 1, lines.length);
   }
@@ -156,15 +206,18 @@ export async function speakClip(
   await writeFile(join(folder, `${key}.json`), `${JSON.stringify(clip, null, 2)}\n`);
   for (const m of spoken.misread ?? []) outcome.misread.push({ line: line.id, ...m });
   outcome.spoken++;
-  outcome.characters += parts.reduce((n, p) => n + ('text' in p ? p.text.length : 0), 0);
+  outcome.characters += characterCount(parts);
   outcome.seconds += seconds;
 }
 
 /** Says one line through the provider set up: whole, its pauses in the provider's markup, or a stretch at a time, joined. */
-export async function sayLine(kind: string, setup: VoiceSetup, voice: string, text: string, parts: SpeechPart[], ffmpeg: string, folder: string): Promise<Speech> {
+export async function sayLine(kind: string, setup: VoiceSetup, voice: string, text: string, parts: SpeechPart[], ffmpeg: string, folder: string, signal?: AbortSignal): Promise<Speech> {
   if (!parts.some((p) => 'pause' in p)) return speak(setup, voice, text);
   if (writesPauses(kind)) return speakParts(setup, voice, parts);
-  return joinSpeech(parts, (words) => speak(setup, voice, words), ffmpeg, folder);
+  return joinSpeech(parts, (words) => {
+    signal?.throwIfAborted();
+    return speak(setup, voice, words);
+  }, ffmpeg, folder);
 }
 
 /**
@@ -210,8 +263,9 @@ export async function joinSpeech(parts: SpeechPart[], say: (text: string) => Pro
 }
 
 /** Writes which clip each line is, and removes the clips no line uses any more: only names the Studio gave. */
-export async function keepNarration(folder: string, narration: Narration): Promise<void> {
+export async function keepNarration(folder: string, narration: Narration, prune = true): Promise<void> {
   await writeFile(join(folder, LINES), `${JSON.stringify(narration, null, 2)}\n`);
+  if (!prune) return;
   const used = new Set(Object.values(narration.lines));
   for (const file of await readdir(folder)) if (CLIP.test(file) && !used.has(file.slice(0, 16))) await rm(join(folder, file), { force: true });
 }

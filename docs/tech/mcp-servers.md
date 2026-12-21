@@ -1,6 +1,6 @@
 # MCP servers
 
-> **Status:** Current · **Updated:** 2026-12-18
+> **Status:** Current · **Updated:** 2026-12-20
 
 How the person's MCP servers reach every agent: the built-in one and the coding agents the Studio drives. Covers the
 Studio as the one MCP client and a gateway, the recommended catalogue, custom servers, keys, permissions, and the
@@ -69,7 +69,8 @@ Slices 1 to 5, in `main/mcp.ts`, `main/mcp-stdio.ts`, `main/mcp-oauth.ts`, `agen
   never along PATH. Its environment is the client package's platform list, the person's proxy, certificate and
   npm/uv/pip index variables, the runtime's folder first on PATH and the declared variables; its working folder is
   home; its stderr's last 4 KB is kept with each value it was given masked.
-- **The built-in agent** is offered `<id>__<tool>` beside its own tools on every turn, with "(From X, an MCP server the
+- **[Built-in actions](slash-skills.md)** restrict Studio tool calls for their duration. The relay refuses third-party calls even if a connected agent cached an earlier list. This does not revoke tools native to that agent.
+- **The built-in agent** is normally offered `<id>__<tool>` beside its own tools, with "(From X, an MCP server the
   person added.)" after the description. A result's text passes, cut at 100 000 characters.
 - **Outside agents** reach `/mcp/<secret>/<id>` on the loopback server: Claude Code by `--mcp-config` with
   `mcp__<id>` allowed, Codex by `sessionConfig` as `open_motion_studio_<id>` with `tool_timeout_sec` 660 and its

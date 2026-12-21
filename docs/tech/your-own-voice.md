@@ -1,6 +1,6 @@
 # Your own voice (technical)
 
-> **Status:** Current · **Updated:** 2026-12-18
+> **Status:** Current · **Updated:** 2026-12-20
 
 How the Studio records, cleans, imports, clones and fills a narration in the person's own voice, keeps My voice, and
 labels AI speech in an export: what reaches the disk and where, the IPC surface, the audio pipeline, the plugins'
@@ -280,8 +280,7 @@ stays on the computer.
 
 - `list_voices`: My voice first, each `(yours: recording | clone | starred, "<note>", the voice of <owner>, default)`,
   a clone no longer at its provider left out, then each provider's voices.
-- `voice_lines`: on a recording film, fills as above and says how many lines were filled and how many keep their
-  recording; unchanged otherwise.
+- `voice_lines`: on a recording film, fills only requested lines that need the chosen clone, reporting fills separately from preserved recordings. The same [line selection and approval rules](sound-and-captions.md) apply to agent requests as for provider narration.
 - `check`: on a recording film, from its takes and clips (`recordingNotes` in `recording.ts`), names the lines not yet
   recorded, those reworded since their take, and those a clone filled; the person records them, or `voice_lines` fills
   them with their chosen clone.

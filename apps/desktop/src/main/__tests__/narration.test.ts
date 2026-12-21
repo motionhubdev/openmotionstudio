@@ -59,6 +59,60 @@ describe('voicing a film', () => {
     expect(files).not.toContain(`${clipKey('openai:nova', undefined, 'If you push it.')}.mp3`);
   });
 
+  it('approves only uncached unique speech and leaves other edits and existing clips alone', async () => {
+    const project = join(dir, 'scoped');
+    const setup = async () => ({ kind: 'openai', key: 'sk' });
+    const speech = vi.fn(async () => ({ audio: tone, words: [] }));
+    const confirm = vi.fn(async () => true);
+    const request = { lines: ['l0', 'l1', 'l2'], confirm };
+    await voiceFilm(project, film(['old', 'same', 'old', 'keep']), setup, ffmpeg, undefined, speech);
+    expect(speech).toHaveBeenCalledTimes(3);
+    const changed = film(['new', 'same', 'new', 'not requested']);
+    const run = (lines: unknown) => voiceFilm(project, changed, setup, ffmpeg, undefined, speech, { ...request, lines });
+    for (const selection of [undefined, [], ['l0', 'unknown']]) await expect(run(selection)).rejects.toThrow('existing spoken line IDs');
+    expect(confirm).not.toHaveBeenCalled();
+    confirm.mockResolvedValueOnce(false);
+    const before = await readNarration(project);
+    await expect(run(request.lines)).rejects.toThrow('not approved');
+    expect(await readNarration(project)).toEqual(before);
+    expect(speech).toHaveBeenCalledTimes(3);
+    expect(confirm).toHaveBeenCalledWith({ voice: 'openai:nova', lines: [{ id: 'l0', text: 'new' }], characters: 3 });
+    await expect(run(request.lines)).resolves.toMatchObject({ spoken: 1, kept: 2 });
+    expect((await readNarration(project))!.lines.l3).toEqual(before!.lines.l3);
+    await expect(run(request.lines)).resolves.toMatchObject({ spoken: 0, kept: 3 });
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(speech).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not widen scope after a provider failure or a change of voice', async () => {
+    const project = join(dir, 'voice-scope');
+    const setup = async () => ({ kind: 'openai', key: 'sk' });
+    const speech = vi.fn(async () => ({ audio: tone, words: [] }));
+    const request = { lines: ['l0'], confirm: vi.fn(async () => true) };
+    await voiceFilm(project, film(['one', 'two']), setup, ffmpeg, undefined, speech);
+    const before = await readNarration(project);
+    await expect(voiceFilm(project, film(['other', 'two'], 'openai:onyx'), setup, ffmpeg, undefined, speech, request)).rejects.toThrow('partial update');
+    expect(request.confirm).not.toHaveBeenCalled();
+    speech.mockRejectedValueOnce(new Error('Provider offline'));
+    await expect(voiceFilm(project, film(['other', 'two']), setup, ffmpeg, undefined, speech, request)).rejects.toThrow('Provider offline');
+    expect(speech).toHaveBeenCalledTimes(3);
+    expect(await readNarration(project)).toEqual(before);
+  });
+
+  it('stops before the next paid line and reuses completed speech on retry', async () => {
+    const project = join(dir, 'stopped');
+    const controller = new AbortController();
+    const setup = async () => ({ kind: 'openai', key: 'sk' });
+    const speech = vi.fn(async () => ({ audio: tone, words: [] }));
+    const confirm = vi.fn(async () => true);
+    const source = film(['one', 'two']);
+    await expect(voiceFilm(project, source, setup, ffmpeg, () => controller.abort(), speech, { lines: 'all', confirm, signal: controller.signal })).rejects.toThrow();
+    expect(speech).toHaveBeenCalledTimes(1);
+    await voiceFilm(project, source, setup, ffmpeg, undefined, speech, { lines: 'all', confirm });
+    expect(confirm).toHaveBeenLastCalledWith({ voice: source.voice, lines: [{ id: 'l1', text: 'two' }], characters: 3 });
+    expect(speech).toHaveBeenCalledTimes(2);
+  });
+
   it('says a line as its speech gives it, keyed by what is said, and keeps its caption as written', async () => {
     const project = join(dir, 'p3');
     const speech = vi.fn(async () => ({ audio: tone, words: [] }));

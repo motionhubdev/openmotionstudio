@@ -289,7 +289,7 @@ own. A new protocol is a release of the Studio.
 ### Skill (slice 4, built)
 
 Only Film from the [root skills](skill-distribution.md) is compiled into the desktop plugin layout. It reads its shared film-format.md and Studio adapter. The site compiles the optional commands from their workflows and Studio adapters. The public folders remain directly installable. The registry refuses missing, empty or escaping Markdown files.
-Film is always active. Downloaded command manifests use `activation: "command"` and a description, with optional nameZh, descriptionZh and keywords. The [slash picker](slash-skills.md) sends the selected id separately from message text.
+Film is always active. Downloaded command manifests use `activation: "command"` and a description, with optional nameZh, descriptionZh and keywords. The [slash picker](slash-skills.md) sends a source-specific selection separately from message text. Built-in actions ship in Studio's own registry, not in the plugin layout or download catalog.
 
 ### Agent (slice 5, built)
 

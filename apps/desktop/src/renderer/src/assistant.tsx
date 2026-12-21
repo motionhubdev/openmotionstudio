@@ -53,13 +53,14 @@ import {
   turnFacts,
   turnLine,
 } from './activity';
-import { commandDraft, matchCommands } from '../../shared/skill-commands';
+import { builtinTask, commandAvailable, commandDraft, commandId, resolveCommand, type ComposerDraft, type TaskCommand } from '../../shared/skill-commands';
+import { BUILTIN_COMMANDS } from '../../shared/builtin-commands';
 import { Brief } from './brief';
 import { Markdown } from './markdown';
 import { elementName, timecode } from './preview';
 import { assetReference, carriesAsset, droppedAsset } from './assets-panel';
 import { reason } from './reason';
-import { type Pickable, ReferencePicker, matchPicks, mentionAt, pickables, skillPicks, useProjectFiles } from './reference-picker';
+import { type Pickable, ReferencePicker, matchPicks, mentionAt, pickables, skillPicks, slashPicks, useProjectFiles } from './reference-picker';
 import { SkillDraftCard, useSkillLibrary } from './skill-panel';
 import { useAgentModels } from './settings';
 import { ServiceMark } from './provider-logo';
@@ -933,9 +934,10 @@ interface Props {
   /** The brief has gone, or the person sent something else first; it must not go again. */
   onBriefTaken(): void;
   /** What the composer held when this assistant was drawn: a switch of agent draws it again, and the words stay. */
-  draft: string;
-  /** Hears the composer's words as they change, to give them back when the assistant is drawn again. */
-  onDraft(text: string): void;
+  draft: ComposerDraft;
+  linkedPlaybook: boolean;
+  /** Keep the command source alongside the words when switching agents. */
+  onDraft(draft: ComposerDraft): void;
   /** The film's title now (film.md's first heading), so a divider that changed it offers Change back while it holds. */
   title?: string;
   /** The project folder's name, which a title card shows as the film's name while it has no title. */
@@ -1024,6 +1026,7 @@ export function Assistant({
   brief,
   onBriefTaken,
   draft: kept,
+  linkedPlaybook,
   onDraft,
   title,
   folder,
@@ -1033,7 +1036,7 @@ export function Assistant({
   const current: AgentKind = agents?.current ?? 'built-in';
   const currentProtocol = agents?.harnesses.find((h) => h.kind === current)?.protocol;
   /** A message waiting for the turn to end; `steer` stopped the turn for it. */
-  const [queued, setQueued] = useState<{ text: string; steer: boolean; skill?: string } | null>(null);
+  const [queued, setQueued] = useState<(ComposerDraft & { steer: boolean; skills: string[] }) | null>(null);
   const [undoing, setUndoing] = useState(false);
   /** Whether the person asked to see the turns before the last few, by the button or by scrolling to the top. */
   const [showEarlier, setShowEarlier] = useState(false);
@@ -1074,19 +1077,35 @@ export function Assistant({
   const refreshUsage = () =>
     window.studio.projectUsage().then(setUsage, (e) => setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }]));
   useEffect(() => void refreshUsage(), []);
-  const [draft, setDraft] = useState(kept);
-  const [commands, setCommands] = useState<SkillCommand[]>([]);
-  const [taskSkill, setTaskSkill] = useState<string>();
+  const [entry, setEntry] = useState(kept);
+  const draft = entry.text;
+  const setDraft = (text: string) => setEntry({ text });
+  const builtins = BUILTIN_COMMANDS.filter(c => !c.requiresPlaybook || linkedPlaybook);
+  const [commands, setCommands] = useState<SkillCommand[] | null>(null);
+  const [taskSkill, setTaskSkill] = useState<TaskCommand>();
   useEffect(() => {
-    const read = () => window.studio.skillCommands().then(setCommands, (error) =>
-      setItems((rows) => [...rows, { kind: 'notice', text: reason(error), error: true }]));
+    let revision = 0;
+    const read = async () => {
+      const request = ++revision;
+      try {
+        const next = await window.studio.skillCommands();
+        if (request === revision) setCommands(next);
+      } catch (error) {
+        if (request !== revision) return;
+        setCommands([]);
+        setItems(rows => [...rows, { kind: 'notice', text: reason(error), error: true }]);
+      }
+    };
     void read();
-    return window.studio.onSettingsChanged(() => void read());
+    const stop = window.studio.onSettingsChanged(() => void read());
+    return () => { revision++; stop(); };
   }, []);
-  const slash = commandDraft(draft, commands);
+  const taskId = entry.task && commandId(entry.task.key);
+  const prefix = taskId ? `/${taskId} ` : '';
+  const body = draft.slice(prefix.length);
   useEffect(() => {
-    onDraft(draft);
-  }, [draft]);
+    onDraft(entry);
+  }, [entry]);
   /** The question (its tool id) the person chose to answer in their own words. */
   const [answeringOwn, setAnsweringOwn] = useState<string | null>(null);
   /** Asks the agent menu to open, from an error card's Use another agent. */
@@ -1094,7 +1113,10 @@ export function Assistant({
   /** Whether the empty conversation shows the brief. */
   const [briefing, setBriefing] = useState(false);
   /** The @ being typed in the draft (where it starts, what follows it), while the picker is open; the match in hand. */
-  const [mention, setMention] = useState<{ start: number; query: string; sign: '@' | '/' } | null>(null);
+  const [mention, setMention] = useState<{
+    start: number; query: string; sign: '@' | '/'; button?: boolean;
+    domain?: { name: string; label: string; at: number };
+  } | null>(null);
   const [pickAt, setPickAt] = useState(0);
   const files = useProjectFiles(mention?.sign === '@');
   /** The skills the conversation names (ADR 0065): the chips, sent with every message; and those the Studio holds as named. */
@@ -1104,27 +1126,46 @@ export function Assistant({
   const matches = !mention
     ? []
     : mention.sign === '/'
-      ? [
-          ...(!slash.prefix ? matchCommands(commands, mention.query).map((c) => ({
-            group: 'Skills' as const, command: true, skill: c.id, label: '/' + c.id,
-            where: chinese ? c.nameZh + ' · 本次任务' : c.name + ' · This task',
-          })) : []),
-          ...(chips.length >= 3 ? [] : matchPicks(skillPicks(library.skills ?? [], chips), mention.query)),
-        ]
+      ? slashPicks(entry.task ? [] : builtins, entry.task ? [] : commands ?? [],
+          chips.length >= 3 ? [] : skillPicks(library.skills ?? [], chips), mention.query, chinese, mention.domain?.name)
       : matchPicks(pickables(film, files.assets, files.motions, files.references), mention.query);
-  /** Takes the @ or / and what follows it out of the draft, and adds the pick to the tray, or the skill to the chips. */
+  function typedCommand(text: string, literal?: boolean) {
+    if (entry.task || literal || !text.startsWith('/')) return;
+    const parsed = commandDraft(text, [...BUILTIN_COMMANDS, ...(commands ?? [])]);
+    if (!parsed.id) return;
+    const task = resolveCommand(parsed.id, BUILTIN_COMMANDS, commands ?? [], (library.skills ?? []).map(s => s.name));
+    return { id: parsed.id, task, complete: !!parsed.prefix, body: parsed.prefix ? parsed.body : '' } as const;
+  }
+  const typed = typedCommand(draft, entry.literal);
+  const needsPlaybook = (id: string) => !linkedPlaybook && BUILTIN_COMMANDS.some(c => c.id === id && c.requiresPlaybook);
+  const changed = tr('This command changed or is unavailable. Select a command again.');
+  const noPlaybook = tr('This command needs a project made from a playbook.');
+  const problem = entry.task && commands && !commandAvailable(entry.task, builtins, commands)
+    ? taskId && needsPlaybook(taskId) ? noPlaybook : changed
+    : typed?.task === 'ambiguous' ? tr('Choose the source of this command from the list.')
+    : typed && needsPlaybook(typed.id) ? noPlaybook : null;
+  function backToGroups() {
+    if (!mention?.domain) return;
+    setPickAt(mention.domain.at);
+    setMention({ ...mention, domain: undefined });
+  }
   function pick(chosen: Pickable) {
     if (!mention) return;
-    if ('skill' in chosen && chosen.command) {
-      setDraft('/' + chosen.skill + ' ' + slash.body.slice(0, mention.start) + slash.body.slice(mention.start + 1 + mention.query.length));
-      setMention(null);
-      composer.current?.focus();
+    if ('domain' in chosen) {
+      setMention({ ...mention, domain: { name: chosen.domain, label: chosen.label, at: matches.indexOf(chosen) } });
+      setPickAt(0);
       return;
     }
-    setDraft((current) => current.slice(0, slash.prefix.length + mention.start) + current.slice(slash.prefix.length + mention.start + 1 + mention.query.length));
+    const rest = mention.button ? body : typed?.id === mention.query && mention.start === 0 ? typed.body
+      : body.slice(0, mention.start) + body.slice(mention.start + 1 + mention.query.length);
+    if ('task' in chosen) setEntry({ text: '/' + chosen.skill + ' ' + rest, task: chosen.task });
+    else {
+      setEntry({ ...entry, text: prefix + rest });
+      if ('ref' in chosen) onReference(chosen.ref);
+      else setChips(current => current.includes(chosen.skill) || current.length >= 3 ? current : [...current, chosen.skill]);
+    }
     setMention(null);
-    if ('ref' in chosen) onReference(chosen.ref);
-    else setChips((current) => (current.includes(chosen.skill) || current.length >= 3 ? current : [...current, chosen.skill]));
+    composer.current?.focus();
   }
   /** Why a chip's skill cannot be sent: not among the person's skills any more, or broken. */
   const chipProblem = (name: string): string | null => {
@@ -1135,11 +1176,11 @@ export function Assistant({
   /** Opens the picker from its button: an @ where the caret is, as if typed. */
   function startMention() {
     const field = composer.current;
-    const draft = slash.body;
+    const draft = body;
     const at = field?.selectionStart ?? draft.length;
     const spaced = at > 0 && !/\s/.test(draft[at - 1]!) ? ' @' : '@';
     const next = draft.slice(0, at) + spaced + draft.slice(at);
-    setDraft(slash.prefix + next);
+    setEntry({ ...entry, text: prefix + next });
     setMention({ start: at + spaced.length - 1, query: '', sign: '@' });
     setPickAt(0);
     requestAnimationFrame(() => {
@@ -1163,7 +1204,7 @@ export function Assistant({
   // The message the agent offers to send next (`suggestion`), shown in the empty composer and taken with Tab or →.
   const [suggestion, setSuggestion] = useState('');
   // Where ↑ and ↓ are in the person's sent messages, and what they had written before they began.
-  const recall = useRef<{ at: number; draft: string } | null>(null);
+  const recall = useRef<{ at: number; draft: ComposerDraft } | null>(null);
   useEffect(() => {
     if (!working) return;
     const start = Date.now();
@@ -1219,6 +1260,10 @@ export function Assistant({
         setThought((was) => (was + event.text).slice(-THOUGHT_KEPT));
         return;
       }
+      if (event.type === 'builtin-task') {
+        setTaskSkill(builtinTask(event.id));
+        return;
+      }
       if (event.type === 'suggestion') {
         setSuggestion(event.text);
         return;
@@ -1268,50 +1313,65 @@ export function Assistant({
 
   // The brief waits in the composer, where the person sees it, and goes by itself once the agent and the film are ready.
   useEffect(() => {
-    if (brief) setDraft((current) => current || brief);
+    if (brief) setEntry(current => current.text ? current : { text: brief, literal: true });
   }, [brief]);
   useEffect(() => {
     if (brief && ready && !disabled && !working && version > 0) void sendText(brief, [], refs);
   }, [brief, ready, disabled, working, version, refs]);
 
-  // A message that waited for the turn goes as soon as the turn ends.
+  // Keep a stale request visible for recovery. Never turn it into plain text or silently use another source.
+  const stale = !!queued?.task && !!commands && !commandAvailable(queued.task, builtins, commands);
   useEffect(() => {
-    if (!working && queued) {
-      setQueued(null);
-      void sendText(queued.text, [], [], queued.skill);
-    }
-  }, [working]);
+    if (working || !queued || !ready || disabled || stale || (queued.task && !commands)) return;
+    setQueued(null);
+    void sendText(queued.text, [], [], queued.task, queued.skills, queued);
+  }, [working, queued, ready, disabled, stale, commands]);
 
   async function send(event?: FormEvent, steer = false) {
     event?.preventDefault();
+    if (typed?.task === 'ambiguous') {
+      setMention({ start: 0, query: typed.id, sign: '/' });
+      setPickAt(-1);
+      composer.current?.focus();
+      return;
+    }
+    if (problem || (typed && !library.skills) || ((typed || entry.task) && !commands)) return;
+    const original = typed?.task ? { task: typed.task, text: `/${typed.id} ${typed.body}` } : entry;
+    const task = original.task;
     const text = draft.trim();
+    setMention(null);
     if (working) {
       // Marks and references belong to the preview on screen, which the turn is changing.
       if (!text || marks.length || sending.length || queued) return;
       setDraft('');
       // An agent that takes words mid-turn has them at once; with one that does not, or a turn just ended, they wait.
-      if (!steer && !slash.id) {
+      if (!steer && !task) {
         try {
           if (await window.studio.steerAgent(text)) {
             setItems((items) => [...items, { kind: 'user', text, at: Date.now(), marks: [], steered: true }]);
             return;
           }
         } catch (e) {
-          setDraft((current) => current || text);
+          setEntry(current => current.text ? current : original);
           setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }]);
           return;
         }
       }
-      setQueued({ text, steer, skill: slash.id });
+      setQueued({ ...original, steer, skills: chips });
       if (steer) window.studio.stopAgent().catch((e) => setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }]));
       return;
     }
     if (!text && !marks.length && !sending.length) return;
-    await sendText(text, marks, sending, slash.id ?? continuing);
+    await sendText(text, marks, sending, task ?? continuing, chips, original);
   }
 
-  async function sendText(text: string, sent: Mark[], refsSent: Reference[], skill?: string) {
+  async function sendText(text: string, sent: Mark[], refsSent: Reference[], skill?: TaskCommand, sentChips = chips, original?: ComposerDraft) {
     if (working || !ready || disabled) return;
+    if (skill && !commandAvailable(skill, builtins, commands ?? [])) {
+      setItems(rows => [...rows, { kind: 'notice', text: changed, error: true }]);
+      return;
+    }
+    text = text.trim();
     // Whatever goes first, the brief has had its turn: it is in the composer for the person to send, or it is this.
     if (brief) onBriefTaken();
     const shown: SentMark[] = sent.map(({ t, end, note }) => ({ t, ...(end !== undefined ? { end } : {}), note }));
@@ -1322,19 +1382,18 @@ export function Assistant({
     setSuggestion('');
     recall.current = null;
     // What this message names and stops of the skills, as the main process records it with the message.
-    const named = chips.filter((name) => !heldSkills.includes(name));
-    const removed = heldSkills.filter((name) => !chips.includes(name));
+    const named = sentChips.filter((name) => !heldSkills.includes(name));
+    const removed = heldSkills.filter((name) => !sentChips.includes(name));
     const skillsSaid = named.length || removed.length ? { skills: { ...(named.length ? { named } : {}), ...(removed.length ? { removed } : {}) } } : {};
-    const sentChips = chips;
     setItems((current) => [...current, { kind: 'user', text, at: Date.now(), marks: shown, refs: refsSent, version, ...skillsSaid }]);
     // The composer is free for the next message while the turn runs; a message that fails comes back to it.
-    setDraft((current) => (current.trim() === text ? '' : current));
+    if (original !== queued) setEntry(current => current.text.trim() === text ? { text: '' } : current);
     const giveBack = () => {
       setTaskSkill(undefined);
-      setDraft((current) => current || text);
+      setEntry(current => current.text ? current : original ?? { text, literal: true });
     };
     try {
-      const outcome = await window.studio.sendMessage(text, sent, refsSent, version, sentChips, skill);
+      const outcome = await window.studio.sendMessage(text, sent, refsSent, version, sentChips, skill?.key);
       setHeldSkills(sentChips);
       setWorking(false);
       void refreshUsage();
@@ -1388,6 +1447,11 @@ export function Assistant({
 
   function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (mention && !event.nativeEvent.isComposing) {
+      if (mention.domain && (event.key === 'ArrowLeft' || event.key === 'Backspace')) {
+        event.preventDefault();
+        backToGroups();
+        return;
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
@@ -1396,12 +1460,17 @@ export function Assistant({
       }
       if (matches.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
         event.preventDefault();
-        setPickAt((at) => (at + (event.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length);
+        setPickAt(at => event.key === 'ArrowDown' ? (at + 1) % matches.length : (Math.max(0, at) + matches.length - 1) % matches.length);
         return;
       }
-      if (matches.length && (event.key === 'Enter' || event.key === 'Tab')) {
+      const current = matches[Math.min(pickAt, matches.length - 1)];
+      if (current && (event.key === 'Enter' || event.key === 'Tab' || (event.key === 'ArrowRight' && 'domain' in current))) {
         event.preventDefault();
-        pick(matches[Math.min(pickAt, matches.length - 1)]!);
+        pick(current);
+        return;
+      }
+      if (event.key === 'Enter' && mention.sign === '/') {
+        event.preventDefault();
         return;
       }
     }
@@ -1443,7 +1512,7 @@ export function Assistant({
         const at = Math.min(recall.current?.at ?? sent.length, sent.length) - 1;
         if (at < 0) return;
         event.preventDefault();
-        recall.current = { at, draft: recall.current?.draft ?? draft };
+        recall.current = { at, draft: recall.current?.draft ?? entry };
         show(sent[at]!, 'start');
         return;
       }
@@ -1458,7 +1527,9 @@ export function Assistant({
           recall.current = { ...recall.current, at };
           show(sent[at]!, 'end');
         } else {
-          show(recall.current.draft, 'end');
+          const restored = recall.current.draft;
+          setEntry(restored);
+          requestAnimationFrame(() => field.setSelectionRange(restored.text.length, restored.text.length));
           recall.current = null;
         }
         return;
@@ -1473,7 +1544,7 @@ export function Assistant({
       const { text } = await window.studio.undoTurn(checkpoint);
       setItems((await window.studio.conversation()).items);
       // The message comes back to the composer, to change and send again.
-      setDraft((current) => current || text);
+      setEntry(current => current.text ? current : { text });
       composer.current?.focus();
       onUndone();
     } catch (e) {
@@ -2038,7 +2109,7 @@ export function Assistant({
         <div className="queued" role="status">
           <Clock size={13} />
           <span>
-            <strong>{queued.steer ? tr("Stopping, then sending") : tr("Sends when the turn ends")}</strong>
+            <strong>{stale ? changed : queued.steer ? tr("Stopping, then sending") : tr("Sends when the turn ends")}</strong>
             {queued.text}
           </span>
           <button
@@ -2047,7 +2118,8 @@ export function Assistant({
             aria-label={tr("Take the waiting message back")}
             data-tip={tr("Take it back")}
             onClick={() => {
-              setDraft(queued.text);
+              setEntry({ text: queued.text, task: queued.task, literal: queued.literal });
+              setChips(queued.skills);
               setQueued(null);
             }}
           >
@@ -2057,11 +2129,11 @@ export function Assistant({
       )}
       {taskSkill && (working || pendingAsk) && (
         <div className="command-status" role="status">
-          <span>/{taskSkill}</span>
+          <span>/{commandId(taskSkill.key)}</span>
           {!working && <button type="button" onClick={() => {
             setTaskSkill(undefined);
             if (pendingAsk) setAnsweringOwn(pendingAsk.tool.id);
-          }}>{chinese ? '退出技能' : 'Exit skill'}</button>}
+          }}>{tr('Exit command')}</button>}
         </div>
       )}
       {liveQuestion && <InterviewCard key={liveQuestion.id} id={liveQuestion.id} questions={liveQuestion.interview!} />}
@@ -2111,10 +2183,11 @@ export function Assistant({
           onDropAsset(assetReference(asset));
         }}
       >
-        {slash.prefix && <button type="button" className="command-chip" onClick={() => {
-          setDraft(slash.body);
+        {taskId && <button type="button" className="command-chip" onClick={() => {
+          setEntry({ text: body, literal: body.startsWith('/') });
           composer.current?.focus();
-        }} aria-label={(chinese ? '移除命令 ' : 'Remove command ') + slash.id}>/{slash.id} <X size={12} /></button>}
+        }} aria-label={tr('Remove command {0}', { 0: taskId })}>/{taskId} <X size={12} /></button>}
+        {problem && <p role="status" className="note">{problem}</p>}
         {mention && (
           <ReferencePicker
             matches={matches}
@@ -2125,15 +2198,16 @@ export function Assistant({
             onHover={setPickAt}
             {...(mention.sign === '/'
               ? {
-                  label: tr('Name a skill'),
-                  empty: chips.length >= 3 ? tr('At most three skills at once.') : commands.length || library.skills?.length ? tr('Nothing here by that name.') : tr('No skills installed. Go to Settings → Skills to install one.'),
+                  label: tr('Commands and skills'),
+                  back: mention.domain ? { label: mention.domain.label, click: backToGroups } : undefined,
+                  empty: needsPlaybook(mention.query) ? noPlaybook : chips.length >= 3 ? tr('At most three skills at once.') : tr('Nothing here by that name.'),
                 }
               : {})}
           />
         )}
         <textarea
           ref={composer}
-          value={slash.body}
+          value={body}
           rows={1}
           className={offered ? 'suggesting' : undefined}
           placeholder={
@@ -2148,9 +2222,18 @@ export function Assistant({
           }
           aria-label={tr("Message")}
           onChange={(e) => {
-            setDraft(slash.prefix + e.target.value);
-            setMention(mentionAt(e.target.value, e.target.selectionStart));
-            setPickAt(0);
+            const value = e.target.value;
+            const pasted = ['insertFromPaste', 'insertFromDrop'].includes((e.nativeEvent as InputEvent).inputType);
+            const literal = value.startsWith('/') && (pasted || !!entry.literal);
+            let next = pasted ? null : mentionAt(value, e.target.selectionStart);
+            const parsed = typedCommand(value, literal);
+            if (parsed?.task === 'ambiguous') next = { start: 0, query: parsed.id, sign: '/' };
+            if (commands && library.skills && parsed?.complete && parsed.task && parsed.task !== 'ambiguous' && !needsPlaybook(parsed.id)) {
+              setEntry({ text: `/${parsed.id} ${parsed.body}`, task: parsed.task });
+              next = mentionAt(parsed.body, Math.max(0, e.target.selectionStart - parsed.id.length - 2));
+            } else setEntry({ text: prefix + value, task: entry.task, literal });
+            setMention(next);
+            setPickAt(parsed?.task === 'ambiguous' ? -1 : 0);
           }}
           onBlur={() => { setMention(null); }}
           onKeyDown={onKey}
@@ -2169,9 +2252,15 @@ export function Assistant({
         )}
         <div className="composer-actions">
           {/* What can go with a message: a file from the computer, one of the project's, or a look from the library. */}
-          <button type="button" className="icon-button mono" disabled={!!slash.prefix || !!draft || disabled}
-            aria-label={chinese ? '技能命令' : 'Skill commands'} data-tip={chinese ? '技能命令 (/)' : 'Skill commands (/)'}
-            onClick={() => { setDraft('/'); setPickAt(0); setMention({ start: 0, query: '', sign: '/' }); composer.current?.focus(); }}>/</button>
+          <button type="button" className="icon-button mono" disabled={disabled}
+            aria-label={tr('Commands and skills')} data-tip={tr('Commands and skills') + ' (/)'}
+            onClick={() => {
+              if (!draft) setDraft('/');
+              const query = typed?.id ?? '';
+              setPickAt(typed?.task === 'ambiguous' ? -1 : 0);
+              setMention({ start: 0, query, sign: '/', button: !!draft && !query && draft !== '/' });
+              composer.current?.focus();
+            }}>/</button>
           <span className="add-picker">
             <button
               type="button"

@@ -8,6 +8,7 @@
 
 import { studioFetch } from './network';
 import { officialSkills } from './skill-catalog';
+import { isBuiltinId } from '../shared/builtin-commands';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -229,9 +230,14 @@ export async function openSkill(name: string): Promise<{ fields: SkillFields; re
   return { fields, rest, text, digest: digestOf(text) };
 }
 
+function checkNewName(name: string) {
+  if (isBuiltinId(name)) throw new Error('This name belongs to a built-in command. Choose another skill name.');
+}
+
 /** Check before offering a draft and again after the person edits it. Existing personal skills stay editable. */
 export async function checkSkillDestination(name: string, previous: string | null): Promise<void> {
   if (name === previous) return;
+  checkNewName(name);
   if ((previous === null && officialSkills().guide(name) !== undefined) || (await stat(join(skillLibrary(), name)).catch(() => null))) {
     throw new Error(`You have a skill named “${name}” already.`);
   }
@@ -273,6 +279,7 @@ let staged: (SkillPreview & { rest: string }) | null = null;
 /** A skill read, kept as the one preview waiting; `from` is what the page says it came from. */
 async function stage(read: { text: string; left: string[] }, from: string): Promise<SkillPreview> {
   const { rest, ...fields } = readSkillFile(read.text);
+  checkNewName(fields.name);
   const replaces = Boolean(await stat(join(skillLibrary(), fields.name)).catch(() => null));
   const left = read.left.length > LEFT_LISTED ? [...read.left.slice(0, LEFT_LISTED), `and ${read.left.length - LEFT_LISTED} more`] : read.left;
   staged = { id: randomUUID(), fields, text: read.text, left, replaces, from, rest };

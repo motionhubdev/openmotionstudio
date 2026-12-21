@@ -6,6 +6,8 @@ import { CHANNELS, EVENTS } from '../../shared/api';
 import { createWorkspace } from '../workspace';
 import { officialSkills } from '../skill-catalog';
 import { BuiltInAdapter, NATIVE_SESSION } from '../agent/builtin';
+import { runTool } from '../agent/tools';
+import { builtinGuide } from '../agent/builtin-guides';
 import { rememberProject, projectAt } from '../project';
 import { BLENDER, blenderBinding } from '../blender';
 
@@ -362,6 +364,33 @@ it('refuses a message naming too many skills or one that cannot be read, before 
   await expect(call(state, CHANNELS.sendMessage, 'x', [], [], 1, ['gone'])).rejects.toThrow('cannot be read');
   expect(mocks.turns).toHaveLength(0);
   delete process.env.OMS_SKILLS_DIR;
+});
+
+it('loads one built-in guide explicitly or on demand, enforcing the same limits until the turn ends', async () => {
+  const { state } = await seeded([]);
+  const send = (text: string, id?: string) => call(state, CHANNELS.sendMessage, text, [], [], 1, [], id);
+  await expect(send('/playbook-update', 'builtin:playbook-update')).rejects.toThrow('linked to a playbook');
+  await expect(send('/unknown', 'builtin:unknown')).rejects.toThrow('Unknown Studio command');
+  const guide = builtinGuide('storyboard');
+  for (const explicit of [true, false]) {
+    const pending = explicit ? send('/storyboard', 'builtin:storyboard') : send('Plan five shots');
+    await vi.waitFor(() => expect(mocks.turns).toHaveLength(explicit ? 1 : 2));
+    const { context, done } = mocks.turns.at(-1);
+    const { tools } = context;
+    if (explicit) expect(texts(context.content).at(-1)).toContain(guide);
+    else {
+      expect(tools.builtinId()).toBeUndefined();
+      expect(texts(context.content).at(-1)).toBe('Plan five shots');
+      expect(texts(context.content).join('')).not.toContain(guide);
+      expect(await runTool('read_command', { id: 'storyboard' }, tools)).toMatchObject({ ok: true, text: guide });
+    }
+    expect(tools.builtinId()).toBe('storyboard');
+    expect((await runTool('read_command', { id: 'export' }, tools)).ok).toBe(false);
+    expect((await runTool('write_file', { path: 'test.txt', content: 'bad' }, tools)).text).toContain('not available');
+    done({ ok: explicit });
+    await pending;
+    expect(tools.builtinId()).toBeUndefined();
+  }
 });
 
 it('uses an installed command as a draft source and activates the edited personal copy independently', async () => {

@@ -4,6 +4,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 
 ## Product
 
+- [Built-in commands and skills](prd/built-in-commands.md) — discover Studio actions, use them in conversation and distinguish them from installed skills.
 - [Positioning](prd/positioning.md) — what the Studio is, for whom, instead of what, and its non-goals.
 - [Playbooks](prd/playbooks.md) — plan: how a creator makes the same kind of film again and again, the first film becoming a playbook and every film after it.
 - [Film titles](prd/film-titles.md) — a film's title as `film.md`'s first heading, apart from its folder; how each new film's folder and title are named; the person naming it, and every agent proposing candidates on a card.

@@ -3,7 +3,11 @@
 // /, the same picker offers the person's skills (ADR 0065); a pick names one for the conversation.
 
 import { SystemMessage, usePreferences } from './preferences';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import type { BuiltinCommand } from '../../shared/builtin-commands';
+import { builtinTask, matchCommands, officialTask, type TaskCommand } from '../../shared/skill-commands';
+import type { SkillCommand } from '../../shared/api';
 import { type Asset, type ProjectMotion, type Reference, type ReferenceVideo, type SkillView, referenceVideo } from '../../shared/api';
 import type { FilmInfo } from '../../shared/preview';
 import { sceneTitle } from './outline';
@@ -22,9 +26,36 @@ interface PickWords {
 /** A pick after an @: the reference it adds to the tray. */
 export type ReferencePick = PickWords & { group: Exclude<PickGroup, 'Skills'>; ref: Reference };
 /** A pick after a /: the skill it names for the conversation (ADR 0065). */
-export type SkillPick = PickWords & { group: 'Skills'; skill: string; command?: boolean };
+export type SkillPick = PickWords & { group: 'Skills'; skill: string };
+type DomainPick = PickWords & { group: 'Built-in commands'; domain: string };
+type CommandPick = PickWords & { group: 'Built-in commands' | 'Installed official skills'; skill: string; task: TaskCommand };
 /** One thing the picker offers. */
-export type Pickable = ReferencePick | SkillPick;
+export type Pickable = ReferencePick | SkillPick | DomainPick | CommandPick;
+
+/** Browse by domain or search across both languages without losing the source of a choice. */
+export function slashPicks(builtins: BuiltinCommand[], installed: SkillCommand[], personal: SkillPick[], query: string, chinese: boolean, domain?: string): Pickable[] {
+  const result: Pickable[] = [];
+  const add = (c: SkillCommand, task: TaskCommand, group: CommandPick['group']) => {
+    result.push({ group, skill: c.id, task, label: chinese ? c.nameZh : c.name, where: '/' + c.id });
+  };
+  if (!domain && !query) {
+    const groups = new Set<string>();
+    for (const c of builtins) {
+      if (groups.has(c.group)) continue;
+      groups.add(c.group);
+      result.push({ group: 'Built-in commands', domain: c.group, label: chinese ? c.groupZh : c.group });
+    }
+  } else {
+    for (const c of matchCommands(builtins, query)) {
+      if (!domain || domain === c.group) add(c, builtinTask(c.id), 'Built-in commands');
+    }
+  }
+  if (!domain) {
+    for (const c of matchCommands(installed, query)) add(c, officialTask(c), 'Installed official skills');
+    result.push(...(query ? matchPicks(personal, query) : personal));
+  }
+  return result;
+}
 
 /** The person's skills a / can name: those that can be read and are not named already. */
 export function skillPicks(skills: SkillView[], named: string[]): SkillPick[] {
@@ -79,7 +110,7 @@ const PER_GROUP = 5;
  * The picks that match what was typed after the @: every word of it found in a pick's words or where it is, those
  * whose words start with it first, in their groups' order. With nothing typed, the first few of each group.
  */
-export function matchPicks<T extends Pickable>(picks: T[], query: string): T[] {
+export function matchPicks<T extends ReferencePick | SkillPick>(picks: T[], query: string): T[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) {
     const seen = new Map<PickGroup, number>();
@@ -121,7 +152,9 @@ export function ReferencePicker({
   onHover,
   empty,
   label,
+  back,
 }: {
+  back?: { label: string; click(): void };
   matches: Pickable[];
   active: number;
   loading: boolean;
@@ -134,14 +167,23 @@ export function ReferencePicker({
   label?: string;
 }) {
   const { t: tr } = usePreferences();
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    if (active <= 0) el.scrollTop = 0;
+    else el.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
+  }, [active, back?.label]);
   return (
-    <div className="reference-picker" role="listbox" aria-label={label ?? tr("Point the message at")}>
+    <div className="reference-picker" ref={list} role="listbox" aria-label={label ?? tr("Point the message at")}>
+      {back && <button type="button" className="picker-back" aria-label={tr('Back')} onPointerDown={e => e.preventDefault()} onClick={back.click}><ChevronLeft size={14}/>{back.label}</button>}
       {matches.map((pick, i) => (
         <div key={`${pick.group}:${i}`} role="presentation">
-          {(i === 0 || matches[i - 1]!.group !== pick.group) && <div className="label picker-group">{tr(pick.group)}</div>}
+          {!back && (i === 0 || matches[i - 1]!.group !== pick.group) && <div className="label picker-group">{pick.group === 'Skills' ? tr('Personal skills') : tr(pick.group)}</div>}
           <button
             type="button"
-            id={'skill' in pick && pick.command ? 'skill-' + pick.skill : undefined}
+            id={'task' in pick ? (pick.group === 'Built-in commands' ? 'builtin-' : 'skill-') + pick.skill : undefined}
+            data-domain={'domain' in pick ? pick.domain : undefined}
             role="option"
             aria-selected={i === active}
             className={i === active ? 'active' : undefined}
@@ -151,6 +193,7 @@ export function ReferencePicker({
             onClick={() => onPick(pick)}
           >
             <span className="picker-label">{pick.label}</span>
+            {'domain' in pick && <ChevronRight size={14} aria-hidden="true" />}
             {pick.where && <small className="mono">{'ref' in pick && pick.ref.kind === 'layer' && !pick.ref.scene && pick.where === 'the whole film' ? tr(pick.where) : pick.where}</small>}
           </button>
         </div>

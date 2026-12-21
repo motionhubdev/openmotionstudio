@@ -2,7 +2,7 @@
 
 See [audiovisual analysis and acceptance](reference-av.md) for the new tools, command workflows and measurements.
 
-> **Status:** Current · **Updated:** 2026-12-18
+> **Status:** Current · **Updated:** 2026-12-20
 
 How a person remakes a video they admire in the Studio, end to end: what they do, what lands on the disk, and what the
 agent and the preview do, on the decisions of [ADR 0027](../adr/0027-a-reference-video-is-studied-never-shown.md).
@@ -146,7 +146,7 @@ the build rather than letting a copy through.
   tiled left to right and top to bottom (`tile`, no `drawtext`, so no face ships for it); with text giving each
   frame's time and the cuts.
 - **References in a message**: `readReferences` takes `kind: 'reference'` only with a 16-hex id.
-- **The workflow** starts with an explicit [slash command](slash-skills.md). Film remains active. Only
+- **The optional reference workflows** require installation and an explicit [slash selection](slash-skills.md). `read_command` cannot load them. Film remains active. Only
   `/video-recreate` calls for a target shot plan and confirmation before editing the film. Use a project motion
   when the person wants the reference look. The other commands stop at an analysis or a reusable local motion.
 - **Evidence** can be revisited by requesting specific seek times instead of a frame count. `reference_notes`

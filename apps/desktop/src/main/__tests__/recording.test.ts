@@ -390,7 +390,17 @@ describe('a take of a line', () => {
       return { audio: Buffer.from(await takeOf(0.1, 1, 0.1)), words: [{ text, start: 0.1, end: 1 }] };
     };
     const setupFor = async (kind: string) => ({ kind, key: 'k' });
-    const filled = await fillLines(dir, film('recording:me'), 'all', 'minimax:omsabc12345', setupFor, ffmpeg, () => {}, speech);
+    const fill = (approved: boolean) => fillLines(dir, film('recording:me'), 'all', 'minimax:omsabc12345', setupFor, ffmpeg, undefined, speech, {
+      lines: 'all', confirm: async (plan) => {
+        expect(plan).toEqual({ voice: 'minimax:omsabc12345', lines: [{ id: 'b', text: '答案在月球。' }], characters: 6 });
+        return approved;
+      },
+    });
+    const previous = await readFill(dir);
+    await expect(fill(false)).rejects.toThrow('not approved');
+    expect(await readFill(dir)).toBe(previous);
+    expect(said).toEqual([]);
+    const filled = await fill(true);
     expect(said).toEqual(['omsabc12345: 答案在月球。']);
     expect(filled).toMatchObject({ spoken: 1, kept: 0, recorded: 1 });
     const lines = JSON.parse(await readFile(join(dir, 'voice', 'lines.json'), 'utf8')) as { lines: Record<string, string> };

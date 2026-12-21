@@ -115,13 +115,12 @@ const stillRunning = (job: string, label: string): CallToolResult => ({
 export const KEEPALIVE_MS = 15_000;
 
 /** The tools an outside agent gets from the Studio: what only the Studio can do; files it reads and writes itself. */
-export const STUDIO_TOOLS = ['reference_notes', 'compare_reference', 'check_motion', 'read_file', 'check', 'verify_film', 'still', 'study_reference', 'search_motions', 'use_motion', 'use_font', 'search_media', 'use_media', 'ask_person', 'suggest_next', 'list_voices', 'voice_lines', 'read_playbook', 'start_from_film', 'add_rule', 'propose_change', 'add_lesson', 'checklist', 'draft_playbook', 'draft_skill', 'save_media', 'get_repository', 'propose_title', 'export_film'];
+export const STUDIO_TOOLS = ['read_command', 'reference_notes', 'compare_reference', 'check_motion', 'read_file', 'check', 'verify_film', 'still', 'study_reference', 'search_motions', 'use_motion', 'use_font', 'search_media', 'use_media', 'ask_person', 'suggest_next', 'list_voices', 'voice_lines', 'read_playbook', 'start_from_film', 'add_rule', 'propose_change', 'add_lesson', 'checklist', 'draft_playbook', 'draft_skill', 'save_media', 'get_repository', 'propose_title', 'export_film'];
 /**
  * STUDIO_TOOLS a check that the Studio's server is connected does not wait for: those only a film made from a playbook
- * uses, and read_file, draft_playbook, draft_skill, save_media, get_repository, propose_title and export_film, which came later than the sessions
- * recorded with the rest.
+ * uses, and tools added after the earliest recorded sessions.
  */
-export const PROJECT_TOOLS = ['reference_notes', 'compare_reference', 'check_motion', 'read_file', 'read_playbook', 'start_from_film', 'add_rule', 'propose_change', 'add_lesson', 'checklist', 'draft_playbook', 'draft_skill', 'save_media', 'get_repository', 'propose_title', 'export_film'];
+export const PROJECT_TOOLS = ['read_command', 'reference_notes', 'compare_reference', 'check_motion', 'read_file', 'read_playbook', 'start_from_film', 'add_rule', 'propose_change', 'add_lesson', 'checklist', 'draft_playbook', 'draft_skill', 'save_media', 'get_repository', 'propose_title', 'export_film'];
 
 /** The largest request the server reads. */
 const MAX_BODY = 1024 * 1024;
@@ -173,7 +172,8 @@ export async function answer(message: Rpc, tools: ToolContext, version: string, 
     case 'tools/call': {
       const name = message.params?.name;
       const args = (message.params?.arguments ?? {}) as Record<string, unknown>;
-      const extra = typeof name === 'string' ? more?.call(name, args) : undefined;
+      // Clients cache the session's list. Block extra tools at dispatch, not just at discovery.
+      const extra = typeof name === 'string' && !tools.builtinId?.() ? more?.call(name, args) : undefined;
       if (extra) return reply(await extra);
       if (typeof name !== 'string' || !STUDIO_TOOLS.includes(name))
         return { jsonrpc: '2.0', id: message.id, error: { code: -32602, message: `There is no Studio tool named ${String(name)}.` } };
@@ -222,6 +222,7 @@ export async function relayMessage(
   jobs: Map<string, Job>,
   accept: string,
   response: ServerResponse,
+  builtinId: ToolContext['builtinId'],
 ): Promise<void> {
   const reply = (result: object) => send(response, 200, { jsonrpc: '2.0', id: message.id, result });
   const fail = (code: number, text: string) => send(response, 200, { jsonrpc: '2.0', id: message.id, error: { code, message: text } });
@@ -244,6 +245,8 @@ export async function relayMessage(
     case 'tools/call': {
       const name = message.params?.name;
       const found = (await listed()).find((t) => t.tool.name === name);
+      const command = builtinId?.();
+      if (command) return fail(-32602, `External tools are not available during /${command}.`);
       if (!found) return fail(-32602, `${server} has no tool named ${String(name)}.`);
       const args = (message.params?.arguments ?? {}) as Record<string, unknown>;
       const token = (message.params?._meta as { progressToken?: unknown } | undefined)?.progressToken;
@@ -381,7 +384,7 @@ export async function startStudioMcp(tools: ToolContext, version: string, relay?
             return send(response, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Not JSON.' } });
           }
           if (!message || typeof message !== 'object' || Array.isArray(message)) return send(response, 400);
-          void relayMessage(message, relayed, relay!, running, jobs, String(request.headers.accept ?? ''), response).catch((error) => {
+          void relayMessage(message, relayed, relay!, running, jobs, String(request.headers.accept ?? ''), response, tools.builtinId).catch((error) => {
             if (!response.headersSent) send(response, 500, { jsonrpc: '2.0', id: message.id ?? null, error: { code: -32603, message: String(error) } });
           });
         },

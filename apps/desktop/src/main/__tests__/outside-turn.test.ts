@@ -147,7 +147,7 @@ it('keeps a motion the Studio takes during the turn, and puts back what the agen
 });
 
 it('scopes slash instructions to explicit turns on an existing coding thread', async () => {
-  vi.spyOn(officialSkills(), 'commands').mockReturnValue([breakdown]);
+  vi.spyOn(officialSkills(), 'commands').mockReturnValue([{ ...breakdown, current: breakdown.version }]);
   vi.spyOn(officialSkills(), 'guide').mockImplementation(id => id === breakdown.id ? 'Analyze only' : undefined);
   mocks.turn = async () => {};
   const window = { webContents: { send: vi.fn() }, isDestroyed: () => false, isFocused: () => true, isMinimized: () => false, isVisible: () => true, focus: vi.fn(), setTitle: vi.fn() };
@@ -159,6 +159,10 @@ it('scopes slash instructions to explicit turns on an existing coding thread', a
   await send({} as never, '/video-breakdown', [], [], 1, [], 'video-breakdown');
   expect(input()).toContain('Studio activates /video-breakdown');
   expect(input()).toContain('Analyze only');
+  await send({} as never, '/review', [], [], 1, [], 'builtin:review');
+  expect(input()).toContain('Studio activates /review');
+  expect(input()).not.toContain('Analyze only');
+  await expect(send({} as never, '/playbook-query', [], [], 1, [], 'builtin:playbook-query')).rejects.toThrow('linked to a playbook');
   await send({} as never, 'Discuss /video-breakdown', [], [], 1);
   expect(input()).not.toContain('Studio activates');
   expect(JSON.stringify(await state.handlers.get(CHANNELS.conversation)!({} as never))).not.toContain('Analyze only');

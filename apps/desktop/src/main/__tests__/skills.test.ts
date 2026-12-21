@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ChatItem } from '../../shared/api';
 import {
   agentSkills,
+  checkSkillDestination,
   previewAgentSkill,
   previewSkillAddress,
   readSkillAddress,
@@ -88,6 +89,26 @@ function zipOf(files: Record<string, string>, deflate = true): Buffer {
   end.writeUInt32LE(offset, 16);
   return Buffer.concat([...locals, directory, end]);
 }
+
+it('reserves built-in names for drafts, imports and renames but keeps older personal skills editable', async () => {
+  const name = 'review';
+  const original = SKILL.replace('brand-acme', name);
+  const fields = readSkillFile(original);
+  await expect(checkSkillDestination(name, null)).rejects.toThrow('built-in command');
+  await expect(saveSkill(null, fields)).rejects.toThrow('built-in command');
+  await saveSkill(null, readSkillFile(SKILL));
+  await expect(saveSkill('brand-acme', fields)).rejects.toThrow('built-in command');
+  expect((await openSkill('brand-acme')).fields.name).toBe('brand-acme');
+  const folder = join(library, name);
+  await mkdir(folder);
+  await writeFile(join(folder, 'SKILL.md'), original);
+  await expect(previewSkill(folder)).rejects.toThrow('built-in command');
+  expect((await openSkill(name)).text).toBe(original);
+  await saveSkill(name, { ...fields, body: 'Updated by the owner.' });
+  expect((await openSkill(name)).text).toContain('Updated by the owner.');
+  await saveSkill(name, { ...fields, name: 'my-review' });
+  expect((await openSkill('my-review')).fields.name).toBe('my-review');
+});
 
 describe('SKILL.md', () => {
   it('reads plain, quoted and block scalars, and keeps the other keys as they were', () => {

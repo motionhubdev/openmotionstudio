@@ -239,6 +239,8 @@ export function summary(name: string, input: unknown): string {
       return 'Suggesting what to do next';
     case 'update_plan':
       return 'Updating the plan';
+    case 'read_command':
+      return 'Reading command instructions';
     case 'read_playbook':
       return 'Reading the playbook';
     case 'start_from_film':
