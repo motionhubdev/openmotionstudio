@@ -4,13 +4,13 @@
 // turn ends, what it changed in the film, with a way to undo it; a question the agent asks is a card
 // whose answers send themselves. The workspace owns queued turns, even while this editor is closed.
 
-import { MessageQueue, SendPicker, sendModes, type SendMode } from './message-queue';
+import { MessageQueue, SendPicker, type SendMode } from './message-queue';
 import { RateLimitCard } from './rate-limit-card';
 import { isRateLimit } from '../../shared/rate-limit';
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Loader, AlertTriangle, ArrowUp, AtSign, AudioLines, Ban, BookOpen, Check, ChevronDown, ShieldQuestion, ChevronLeft, ChevronRight, Clapperboard, Clock,
+  Loader, AlertTriangle, ArrowUp, ListEnd, AtSign, AudioLines, Ban, BookOpen, Check, ChevronDown, ShieldQuestion, ChevronLeft, ChevronRight, Clapperboard, Clock,
   Download, FilePen, FileText, Globe, Image, ListChecks, MessageCircleQuestion, Search, Settings2, ShieldCheck, Sparkles, SquareTerminal, Copy,
   FoldVertical, ListRestart, PanelLeftClose, Plus, RotateCcw, Square, Type, Wrench, X, type LucideIcon,
 } from 'lucide-react';
@@ -1416,7 +1416,9 @@ export function Assistant({
   const sendMode = mode === 'steer' && !canSteer ? 'queue' : mode;
   const latest = useRef({ draft, version, tray });
   useLayoutEffect(() => { latest.current = { draft, version, tray }; }, [draft, version, tray]);
-  const canSubmit = ready && !disabled && !submitting && !editingQueue && !!(draft.trim() || tray);
+  const hasMessage = !!(draft.trim() || tray);
+  useEffect(() => { if (!hasMessage) setMode('queue'); }, [hasMessage]);
+  const canSubmit = ready && !disabled && !submitting && !editingQueue && hasMessage;
 
   async function send(event?: FormEvent, interrupt = false, retry = false) {
     event?.preventDefault();
@@ -2400,7 +2402,7 @@ export function Assistant({
             onSettings={onSettings}
             openRequest={agentMenu}
           />
-          {working && <>
+          {working && (
             <button type="button" className="icon-button stop" data-action="stop" aria-label={tr('Stop')} data-tip={tr('Stop')}
               onClick={() => {
                 interrupting.current = true;
@@ -2408,14 +2410,18 @@ export function Assistant({
               }}>
               <Square size={11} fill="currentColor" />
             </button>
-            <SendPicker mode={sendMode} canSteer={canSteer} onChange={next => { setMode(next); composer.current?.focus(); }} />
-          </>}
-          {enqueuing && <span className="queue-send-label">{tr('Queue message')}</span>}
-          <button type="submit" data-action="send" aria-label={enqueuing ? tr('Queue message') : tr('Send')} data-tip={working || enqueuing ? tr(sendModes[sendMode]) : tr('Send')}
-            data-key="Enter" className={tray && !working && !enqueuing ? 'send with-tray' : 'send'} disabled={!canSubmit || !!problem}>
-            {tray > 0 && !working && !enqueuing && <span>{tr('Send')} {tray}</span>}
-            <ArrowUp size={16} />
-          </button>
+          )}
+          {working ? hasMessage && (
+            <SendPicker mode={sendMode} canSteer={canSteer} disabled={!canSubmit || !!problem}
+              onChange={next => { setMode(next); composer.current?.focus(); }} />
+          ) : (
+            <button type="submit" data-action="send" aria-label={tr(enqueuing ? 'Queue message' : 'Send')}
+              data-tip={tr(enqueuing ? 'Queue message' : 'Send')} data-key="Enter"
+              className={tray && !enqueuing ? 'send with-tray' : 'send'} disabled={!canSubmit || !!problem}>
+              {tray > 0 && !enqueuing && <span>{tr('Send')} {tray}</span>}
+              {enqueuing ? <ListEnd size={16} /> : <ArrowUp size={16} />}
+            </button>
+          )}
         </div>
       </form>
       {shown && (

@@ -132,7 +132,8 @@ Codex servers, apps or plugins. Switching agents keeps the project's visible con
 
 ## Sending while the agent works
 
-Press Enter or click Send to **Queue message** by default. A different choice in the menu applies to one message.
+While the agent works, type or attach something to reveal Send beside Stop. Press Enter or click Send to
+**Queue message** by default. Use the arrow on Send to change the action for this message only.
 
 - **Another edit for later:** queue it for this project. Each request runs in its own
   turn, in order, even if you close the editor. Edit the text, remove a request, drag to reorder or move it to the

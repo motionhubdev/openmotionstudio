@@ -83,9 +83,12 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await js(home,'window.studio.createProject(undefined,"grok")');
   const ed = await until(()=>webContents.getAllWebContents().find(w=>w.id!==home.id&&w.getURL()===home.getURL()),'editor');
   await until(()=>has(ed,'.composer textarea'),'composer');
-  const send = async message=>{
+  const typeMessage = async message=>{
     await js(ed,'(()=>{const t=document.querySelector(".composer textarea");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(t,'+JSON.stringify(message)+');t.dispatchEvent(new Event("input",{bubbles:true}))})()');
     await until(()=>has(ed,'.composer .send:enabled'),'send enabled');
+  };
+  const send = async message=>{
+    await typeMessage(message);
     await click(ed,'.composer .send');
     await until(()=>has(ed,'.composer .stop'),'started');
   };
@@ -124,10 +127,13 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   local.stdout.pause();
   await send(first);
   await until(async()=>(await attempts()).length===4,'first local prompt');
+  assert(!await has(ed,'.send-picker'),'empty composer should not offer modes');
+  await typeMessage(second);
+  assert(await has(ed,'.send-picker .send + [data-action="send-mode"]'));
   await click(ed,'[data-action="send-mode"]');
   assert.deepEqual(await js(ed,'Array.from(document.querySelectorAll(".send-picker [data-mode]"), b => b.dataset.mode)'),['queue','interrupt']);
   await click(ed,'[data-mode="queue"]');
-  await send(second);
+  await click(ed,'.composer .send');
   await until(()=>has(ed,'[data-queue-item]'),'queued follow-up for local agent');
   assert.equal((await attempts()).length,4,'sent a second prompt before the local agent finished');
   local.stdout.resume();

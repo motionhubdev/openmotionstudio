@@ -429,7 +429,8 @@ not agents or exports. Switching to another application leaves playback alone.
   (a Blender scene, a playbook) shows each, the first primary and only the longest wrapping inside its button; once answered, the answer in muted words.
 - **The message queue** sits above the composer. Its header shows the count, folds the list and pauses or resumes
   sending. Each pending message can be edited, dragged into order, moved to the front or removed. While a turn runs,
-  Send defaults to **Queue message**. The menu also offers **Stop and send** and, for plain text where supported,
+  an empty composer shows only Stop on the right. With text, marks or attachments, a split Send button appears
+  beside Stop. Its main action defaults to **Queue message**. The arrow menu also offers **Stop and send** and, for plain text where supported,
   **Add to this turn**. A choice applies to one submission; it does not itself send. An accepted addition appears
   within the same plan and turn.
 - **The composer.** Items the last turn changed are ringed in green in the outline and the timeline for four seconds, and

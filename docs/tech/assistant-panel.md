@@ -67,7 +67,8 @@ work block is red only when its last call failed, since a turn that fixed what f
 - **While it works**: the agent's plan as a card when it reported one (folded into the turn when it ends), what it is
   doing now (writing, the call under way, the plan's step, else thinking; reconnecting, with the agent's reason under
   it, while it asks its model again for a reply that broke off: a `retrying` event, which Codex sends) and the clock.
-  Stop and Send are separate. The [message queue](creator-workflow.md#sending-while-the-agent-works) above the
+  Stop stays separate. During a turn, Send and its dropdown appear together only for a nonempty draft.
+  Outside a turn, Send is a single button. The [message queue](creator-workflow.md#sending-while-the-agent-works) above the
   composer shows pending instructions, not copies of messages already accepted by the agent. Editing a queued
   message temporarily pauses dispatch. An unfinished edit is a draft, unlike the saved queue. The fixed
   row of phases this slice built was replaced by these in phase 3 of [the agent harness](agent-harness.md).

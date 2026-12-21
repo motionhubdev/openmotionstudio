@@ -606,8 +606,16 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await enter();
   assert(sentSkills[6] === 'builtin:review' && finishTurn, 'The selected command should send on Enter');
   const queueClick = (key: string) => action(() => document.querySelector<HTMLButtonElement>('[data-action="' + key + '"]')!.click());
-  assert(document.querySelector('.composer .stop') && document.querySelector('.composer .send'), 'Stop and Send should be separate');
+  const split = () => document.querySelector('.composer .send-picker .send + [data-action="send-mode"]');
+  assert(document.querySelector('.composer .stop') && !document.querySelector('.composer .send, .send-picker'), 'Empty running composer should only offer Stop');
   await type('first queued');
+  assert(split() && document.querySelector('.composer .stop'), 'A draft needs a split send control and separate Stop');
+  await queueClick('send-mode');
+  await action(() => document.querySelector<HTMLButtonElement>('[data-mode=interrupt]')!.click());
+  await type('   ');
+  assert(!split(), 'Clearing the draft should hide the mode');
+  await type('first queued');
+  assert(!document.querySelector('.composer .interrupt'), 'A new draft must not inherit Stop and send');
   await enter();
   await type('second queued');
   await enter();
@@ -645,6 +653,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await action(() => finishTurn());
   await action(() => publishQueue({ paused: 'agent' }));
   await type('Wait for my confirmation');
+  assert(!split() && document.querySelector('.composer .send'), 'Idle queue has only one send action');
   await enter();
   assert(queue.paused === 'agent' && queue.items.length === 2 && updates.at(-1)?.type === 'add', 'Adding after a switch cannot implicitly resume the queue');
   await action(() => document.querySelectorAll<HTMLButtonElement>('[data-action="remove-queued"]')[1]!.click());

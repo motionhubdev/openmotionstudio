@@ -1,15 +1,15 @@
-import { ArrowUpToLine, Check, ChevronDown, ChevronRight, GripVertical, Pause, Pencil, Play, RotateCcw, X } from 'lucide-react';
+import { ArrowUpToLine, Check, ChevronDown, ChevronRight, GripVertical, ListEnd, Plus, Pause, Pencil, Play, RotateCcw, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { MessageQueueState, QueueAction, QueuedMessage } from '../../shared/api';
 import { commandId } from '../../shared/skill-commands';
 import { SystemMessage, usePreferences } from './preferences';
 import { reason } from './reason';
 
-export const sendModes = { queue: 'Queue message', steer: 'Add to this turn', interrupt: 'Stop and send' } as const;
+const sendModes = { queue: 'Queue message', steer: 'Add to this turn', interrupt: 'Stop and send' } as const;
 export type SendMode = keyof typeof sendModes;
 
 /** The mode applies to just one submission. Choosing it does not send the draft. */
-export function SendPicker({ mode, canSteer, onChange }: { mode: SendMode; canSteer: boolean; onChange(next: SendMode): void }) {
+export function SendPicker({ mode, canSteer, disabled, onChange }: { mode: SendMode; canSteer: boolean; disabled: boolean; onChange(next: SendMode): void }) {
   const { t } = usePreferences();
   const [open, setOpen] = useState(false);
   const picker = useRef<HTMLDivElement>(null);
@@ -23,15 +23,20 @@ export function SendPicker({ mode, canSteer, onChange }: { mode: SendMode; canSt
   }, [open]);
   return (
     <div className="send-picker" ref={picker} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
-      <button type="button" className="quiet" data-action="send-mode" aria-haspopup="menu" aria-expanded={open}
+      <button type="submit" className={mode === 'interrupt' ? 'send interrupt' : 'send'} disabled={disabled}
+        data-action="send" aria-label={t(sendModes[mode])} data-tip={t(sendModes[mode])} data-key="Enter">
+        {mode === 'queue' ? <ListEnd size={16} /> : mode === 'steer' ? <Plus size={16} /> : t(sendModes.interrupt)}
+      </button>
+      <button type="button" className="send-toggle" aria-label={t('Send mode')} disabled={disabled} data-action="send-mode" aria-haspopup="menu" aria-expanded={open}
         data-tip={t('Send mode')} onClick={() => setOpen(!open)}>
-        <span>{t(sendModes[mode])}</span><ChevronDown size={12} />
+        <ChevronDown size={14} />
       </button>
       {open && <div role="menu" className="menu" aria-label={t('Send mode')}>
         {(['queue', 'steer', 'interrupt'] as const).map(next => (next !== 'steer' || canSteer) && (
           <button type="button" role="menuitemradio" key={next} aria-checked={next === mode} data-mode={next}
             onClick={() => { setOpen(false); onChange(next); }}>
-            {t(sendModes[next])}
+            <span>{t(sendModes[next])}</span>
+            {mode === next && <Check size={14} />}
             {next === 'interrupt' && <kbd>{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+'}↵</kbd>}
           </button>
         ))}

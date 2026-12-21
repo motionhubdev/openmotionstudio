@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-21 — Show sending options only when needed
+
+- **What:** During a turn, Stop stays visible. Type or attach something to see Send and its dropdown together.
+- **Why:** Leave more room for the agent name and keep an empty composer uncluttered.
+- **Breaking:** None. Enter still queues by default during a turn.
+- **Upgrade:** Nothing.
+- **Refs:** [Sending while the agent works](docs/tech/creator-workflow.md#sending-while-the-agent-works)
+
 ## 2026-12-21 — Return after saving settings
 
 - **What:** Saving an assistant, model service, voice service or MCP server returns to the previous page. Failed saves keep your edits open. DeepSeek Harness shows a white whale on blue.
