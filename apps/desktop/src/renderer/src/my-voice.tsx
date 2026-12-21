@@ -326,7 +326,7 @@ export function CloneVoice({ plugins, voices, samples, onSamples, onMine, onClos
   const seconds = recording ? Math.floor((Date.now() - recording.since) / 1000) : 0;
   return (
     <Dialog label={tr("Clone a voice")} onClose={() => !busy && !recording && onClose()} dismissible={!busy && !recording}>
-      <div className="clone-flow">
+      <div className="clone-flow" data-update-draft={!!(busy || recording || (!made && (name || owner || sample)))}>
         <h2>{tr("Clone a voice")}</h2>
         <ol className="clone-steps" aria-label={tr("Steps")}>
           {(['provider', 'whose', 'sample', 'send', 'hear'] as Step[]).map((s, i) => (

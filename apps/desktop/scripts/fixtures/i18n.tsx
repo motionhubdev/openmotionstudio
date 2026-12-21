@@ -116,8 +116,11 @@ const api = {
     { kind: 'agent', id: 'kimi', name: 'Kimi Code', note: "Moonshot AI's coding agent", version: '1.0.0', installed: false, required: false, setUp: false, translations: { "Moonshot AI's coding agent": '月之暗面的编程智能体' } },
   ], systemStartup: async () => ({supported: false, enabled: false}),
   tasks: async () => [],
+  showExported: async () => { shownExports++; },
   onTasks: (listener: typeof updateTasks) => { updateTasks = listener; return () => {}; },
-  openTask: async (path: string, separate: boolean) => { openedTasks.push([path, separate]); },
+  openTask: async (path: string) => { openedTasks.push(path); },
+  showHome: async (target?: SettingsTarget) => { homeRequests.push(target); },
+  onShowSettings: (listener: typeof showSettings) => { showSettings = listener; return () => {}; },
   playbooks: async () => [{place:'builtin', folder:'data', id:'data', name:'A story in numbers', name_zh:'用数字讲故事', summary:'Turn a change into a clear visual.', summary_zh:'把变化讲成清楚的画面。', version:1, needs:[], seconds:7, origin:{from:'builtin', id:'data', version:1}, updated:'', history:[], leave:[], missing:[], tooNew:false}],
   lastBuild: async () => null, projectUsage: async () => null,
   conversation: async () => ({ items: [], running: false, skills: [] }), projectAssets: async () => [], projectMotions: async () => [], history: async () => [],
@@ -127,8 +130,13 @@ window.studio = new Proxy(api, {get(target, key: string) {
   if (key.startsWith('on')) return () => () => {};
   return () => Promise.reject(new Error('Unmocked API: ' + key));
 }}) as any;
-let updateTasks: (tasks: Pick<import('../../src/shared/api').ProjectTask, 'project' | 'status' | 'separate' | 'progress'>[]) => void;
-const openedTasks: [string, boolean][] = [];
+type ProjectTask = import('../../src/shared/api').ProjectTask;
+let shownExports = 0;
+let updateTasks: (tasks: (Pick<ProjectTask, 'project' | 'status'> & Partial<ProjectTask>)[]) => void;
+type SettingsTarget = import('../../src/shared/api').SettingsTarget;
+let showSettings: (target: SettingsTarget) => void;
+const homeRequests: (SettingsTarget | undefined)[] = [];
+const openedTasks: string[] = [];
 const root = createRoot(document.getElementById('root')!);
 const action = async (work: () => void) => { await act(async () => { work(); await new Promise(resolve => setTimeout(resolve, 20)); }); };
 const assert = (value: unknown, description: string) => { if (!value) throw new Error(description); };
@@ -141,7 +149,7 @@ const button = (name: string) => {
   return found;
 };
 const switchLanguage = async (next: string) => { await action(() => {language = next; listeners.forEach(callback => callback());}); };
-const nav = async (label: string) => action(() => { const found = Array.from(document.querySelectorAll<HTMLButtonElement>('.settings-nav button, .home-nav button')).find(node => node.textContent === label || node.getAttribute('aria-label') === label); if (!found) throw Error('Missing settings category ' + label); found.click(); });
+const nav = async (label: string) => action(() => { const found = Array.from(document.querySelectorAll<HTMLButtonElement>('.home-nav button')).find(node => node.textContent === label || node.getAttribute('aria-label') === label); if (!found) throw Error('Missing settings category ' + label); found.click(); });
 (window as any).runTests = async () => {
   const readLibrary = api.projectLibrary;
   const readPlaybooks = api.playbooks;
@@ -165,20 +173,21 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   const after = layout();
   const rows = () => Array.from(document.querySelectorAll<HTMLButtonElement>('.open-projects-list button'));
   const film = (path: string) => ({ name: 'Long title '.repeat(20), path, display: path, film: true });
-  await action(() => updateTasks([{ project: film('/a'), status: 'waiting', separate: true }, { project: film('/b'), status: 'running', progress: 0.42, separate: false }]));
-  assert(rows().length === 2 && rows()[0].querySelector('[aria-label="等待操作"]') && rows()[1].querySelector('[title="进行中 42%"]'), 'Open projects need live status');
+  await action(() => updateTasks([{ project: film('/a'), status: 'waiting' }, { project: film('/b'), status: 'running', progress: 0.42 }]));
+  assert(rows().length === 2 && rows()[0].querySelector('[aria-label="等待确认"]') && rows()[1].querySelector('[title="进行中 42%"]'), 'Open projects need live status');
   assert(rows()[1].querySelector('circle[stroke-dasharray="42 100"]') && !rows()[1].querySelector('.turning'), 'Known progress must fill the ring without spinning');
   assert(rows().every(row => row.scrollWidth <= row.clientWidth), 'Long names must leave room for status');
+  assert(document.querySelectorAll('.project-more > button').length === 1, 'A project card should have no secondary opening mode');
   await action(() => rows()[0].click());
   await action(() => rows()[1].click());
-  assert(JSON.stringify(openedTasks) === JSON.stringify([['/a', true], ['/b', false]]), 'Switch to the existing editor by path and window');
+  assert(JSON.stringify(openedTasks) === JSON.stringify(['/a', '/b']), 'Switch to the existing editor by path');
   await nav('已打开的作品');
   assert(!rows().length, 'Open projects did not collapse');
   await nav('已打开的作品');
-  await action(() => updateTasks([{ project: film('/b'), status: 'done', separate: false }]));
+  await action(() => updateTasks([{ project: film('/b'), status: 'done' }]));
   assert(rows().length === 1 && rows()[0].querySelector('[aria-label="已完成"]'), 'Closed projects and stale status must disappear');
   for (const status of ['idle', 'running', 'waiting', 'done', 'failed', 'stopped'] as const) {
-    const task = { project: film('/test'), status, separate: true, activity: 'Ready' };
+    const task = { project: film('/test'), status, activity: 'Ready' };
     await action(() => updateTasks([task]));
     const ring = rows()[0].querySelector<HTMLElement>('.task-ring');
     const card = document.querySelector('.project-art .task-ring');
@@ -226,6 +235,20 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   assert(text().includes('未登录'), 'Agent states not localized');
   await action(() => document.querySelector<HTMLButtonElement>('.settings-services [data-provider]')!.click());
   assert(!!document.querySelector('.settings-crumb')?.textContent?.includes('创作助手') && text().includes('测试连接') && text().includes('English provider name') && text().includes('读取模型列表'), 'Provider labels or user name changed');
+  const keyField = document.querySelector<HTMLInputElement>('.provider-form input[type="password"]')!;
+  await action(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(keyField, 'unsaved');
+    keyField.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await action(() => showSettings({}));
+  assert(text().includes('有尚未保存的修改。'), 'An editor cannot replace unsaved settings');
+  await action(() => button('继续编辑').click());
+  assert(keyField.isConnected && keyField.value === 'unsaved', 'Keep editing must retain the settings draft');
+  await action(() => showSettings({}));
+  await action(() => button('放弃修改').click());
+  assert(text().includes('分享匿名使用统计'), 'The deferred settings request should reach its target');
+  await nav('创作助手');
+  await action(() => document.querySelector<HTMLButtonElement>('.settings-services [data-provider]')!.click());
   // Add an assistant: the coding agents the Studio offers that are not added, then the makers as tiles, none chosen.
   // Esc takes the way back to the list, as the crumb does.
   await action(() => dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
@@ -412,6 +435,36 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, value);
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
+  const hasDraft = () => !!document.querySelector('[data-update-draft="true"]');
+  await type('Keep my draft');
+  assert(hasDraft(), 'Unsent editor input must block closing');
+  await action(() => button('首页').click());
+  await action(() => dispatchEvent(new KeyboardEvent('keydown', { key: ',', ctrlKey: true, metaKey: true, bubbles: true })));
+  assert(homeRequests.length === 2 && homeRequests[0] === undefined && JSON.stringify(homeRequests[1]) === '{}', 'Home and settings should activate the launcher');
+  assert(!document.querySelector('.studio-settings, .home-nav') && field.isConnected && field.value === 'Keep my draft', 'Home requests must not replace the editor');
+  await type('');
+  assert(!hasDraft(), 'Clearing the editor input must allow closing');
+  const project = { name: 'English project name', path: '/test', display: '/test', film: true };
+  const exported: ProjectTask = { project, kind: 'export', title: 'Export the film', activity: 'Completed', startedAt: 1, updatedAt: 2, status: 'done', background: false };
+  await action(() => updateTasks([exported]));
+  assert(!text().includes('在文件夹中显示'), 'A foreground export must not get a second result toast');
+  await action(() => updateTasks([{ ...exported, restored: true }]));
+  await action(() => button('在文件夹中显示').click());
+  assert(shownExports === 1 && !hasDraft(), 'Restored export must reveal the trusted output without blocking close');
+  await action(() => document.querySelector<HTMLButtonElement>('.toast .toast-close')!.click());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 220)); });
+  await action(() => updateTasks([{ ...exported, restored: true }]));
+  assert(!text().includes('在文件夹中显示'), 'Task refresh must not reopen a dismissed result');
+  await action(() => button('作品菜单').click());
+  await action(() => button('查看任务结果').click());
+  assert(text().includes('在文件夹中显示'), 'A dismissed result must remain available in the project menu');
+  await action(() => updateTasks([{ ...exported, startedAt: 3, restored: true, status: 'failed', activity: 'Encoder <failed-output> refused' }]));
+  assert(!text().includes('在文件夹中显示') && !text().includes('Encoder'), 'A failure must not reveal an older export or untranslated details by default');
+  await action(() => button('技术详情').click());
+  assert(text().includes('Encoder <failed-output> refused') && !document.querySelector('failed-output'), 'Failure details must be available as text');
+  await action(() => updateTasks([{ project, status: 'waiting' }]));
+  assert(!text().includes('Encoder'), 'A new task must replace the previous result');
+  assert(document.querySelector('.topbar .task-ring.waiting') && !hasDraft(), 'Waiting is not a draft and needs an editor status ring');
   const transfer = new DataTransfer();
   transfer.items.add(new File(['example'], 'intro.mp4', { type: 'video/mp4' }));
   const drag = (selector: string, event: string, dataTransfer = transfer) => action(() => {
@@ -489,7 +542,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   assert(document.querySelector('.command-chip')?.textContent?.includes('video-recreate'), 'Keyboard selection failed');
   await type('My product');
   await enter();
-  assert(text().includes('确认分镜？'), 'Question missing');
+  assert(text().includes('确认分镜？') && !hasDraft(), 'An unanswered question is not an unsent draft');
   await action(() => document.querySelector<HTMLButtonElement>('.question-options button')!.click());
   await type('One more ordinary change');
   await enter();
@@ -558,5 +611,5 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   library = ['品牌发布影片', '阅读应用介绍', '季度数据回顾'].map((name, index) => ({name,path:'/demo/'+index,display:'/demo/'+index,film:true,lastOpened:Date.now()-index*86400000,modified:Date.now(),missing:false}));
   const previewRoot = createRoot(document.getElementById('root')!);
   await action(() => previewRoot.render(<PreferencesProvider><App /></PreferencesProvider>));
-  await action(() => updateTasks(library.map((project, i) => ({ project, separate: true, status: (['running', 'waiting', 'idle'] as const)[i] }))));
+  await action(() => updateTasks(library.map((project, i) => ({ project, status: (['running', 'waiting', 'idle'] as const)[i] }))));
 };

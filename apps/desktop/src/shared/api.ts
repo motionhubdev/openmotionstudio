@@ -128,6 +128,8 @@ export interface AgentChoice {
 /** A voice provider a film's lines can be spoken through (ADR 0012): a voice plugin's id (ADR 0028), as `azure`. */
 export type VoiceKind = string;
 
+export type SettingsTarget = { models?: boolean; workspace?: boolean; agent?: string; voice?: VoiceKind; provider?: string; maker?: string };
+
 /** A skill's fields as the person reads and writes them (ADR 0065): its SKILL.md's name, description and text. */
 export interface SkillFields {
   name: string;
@@ -1431,8 +1433,8 @@ export interface ProjectTask {
   updatedAt: number;
   progress?: number;
   background: boolean;
-  /** The project is in a window of its own rather than the main window. */
-  separate: boolean;
+  /** Result delivered to a new editor after the previous one finished in the background. */
+  restored?: boolean;
 }
 
 /** A project in the person's library, as Home shows it. */
@@ -1455,6 +1457,7 @@ export interface StudioPreferences {
   onboardingComplete?: boolean;
   /** The person has been told that closing the main window keeps tasks running. */
   backgroundNoticeSeen?: boolean;
+  editorBackgroundNoticeSeen?: boolean;
   checkUpdatesAutomatically?: boolean;
   /** Anonymous usage statistics (ADR 0025): shared unless the person turned them off. */
   shareUsageStatistics?: boolean;
@@ -1515,8 +1518,9 @@ export interface StudioApi {
   workspace(): Promise<WorkspaceSettings>;
   /** Chooses and saves a workspace through the native folder picker; null on cancel. */
   chooseWorkspace(): Promise<WorkspaceSettings | null>;
-  /** Opens this project's dedicated editor window. */
-  newWindow(): Promise<void>;
+  /** Bring the single Home window forward, optionally opening a settings section. */
+  showHome(settings?: SettingsTarget): Promise<void>;
+  onShowSettings(listener: (target: SettingsTarget) => void): () => void;
   currentProject(): Promise<Project | null>;
   /** Makes the open film's title `title` in its film.md, or leaves it untitled for an empty one; the project as it now is. */
   setTitle(title: string): Promise<Project>;
@@ -1536,11 +1540,11 @@ export interface StudioApi {
    */
   onViewVisibility(listener: (visible: boolean) => void): () => void;
   /** Opens or focuses the project of a task reported by the main process. */
-  openTask(path: string, separate?: boolean): Promise<void>;
+  openTask(path: string): Promise<void>;
   /** The built-in playbooks, then My playbooks, the latest updated first (playbooks.ts). */
   playbooks(): Promise<PlaybookEntry[]>;
   /** Makes a new project from a playbook in the workspace and opens it. */
-  newFromPlaybook(source: PlaybookSource): Promise<Project | null>;
+  newFromPlaybook(source: PlaybookSource): Promise<void>;
   /** The playbook the open project was made from, if any. */
   playbookStatus(): Promise<PlaybookStatus | null>;
   /**
@@ -1638,9 +1642,9 @@ export interface StudioApi {
   undoTurn(checkpoint: string): Promise<{ text: string }>;
   /**
    * Asks for a project the person already has and opens it: a folder (on Windows and Linux, picked by its film.tsx),
-   * opened where it is, or a film file (.oms), taken into a new folder in the workspace. Null when the person cancels.
+   * opened where it is, or a film file (.oms), taken into a new folder in the workspace. Cancellation leaves the caller unchanged.
    */
-  openProject(): Promise<Project | null>;
+  openProject(): Promise<void>;
   /**
    * Creates a fresh film folder in the configured workspace and opens it. With a brief (what the person wants to make,
    * in their words), the folder is named from it and the brief waits for the new editor (`takeBrief`); with an agent
@@ -1648,7 +1652,7 @@ export interface StudioApi {
    * person chose with chooseFiles or dropped, at most BRIEF_FILES) and pasted PNG images become references and
    * go with the brief.
    */
-  createProject(brief?: string, agent?: AgentKind, files?: (string | Uint8Array)[]): Promise<Project | null>;
+  createProject(brief?: string, agent?: AgentKind, files?: (string | Uint8Array)[]): Promise<void>;
   /** The brief this editor's project was created with, and the files imported with it, once: a second call answers null. */
   takeBrief(): Promise<{ text: string; references: ReferenceVideo[] } | null>;
   /** Asks for videos, images, fonts and sounds to go with a brief on Home: their paths and names, none when the person cancels. */
@@ -1656,11 +1660,9 @@ export interface StudioApi {
   /** The paths on this computer of files dropped or pasted into a page, for those that have one (a screenshot has none). */
   pathsOf(files: File[]): string[];
   /** Opens a folder from the library; any other path is refused. */
-  openRecent(path: string): Promise<Project | null>;
+  openRecent(path: string): Promise<void>;
   /** Starts a film in the open project, which holds none yet. */
   startFilm(): Promise<Project>;
-  /** Closes the open project. */
-  closeProject(): Promise<void>;
 
   /** The open project's latest build, or null before the first. */
   lastBuild(): Promise<BuildResult | null>;
@@ -1925,7 +1927,7 @@ export const CHANNELS = {
   answerTitle: 'agent:answer-title',
   tasks: 'tasks:list',
   openTask: 'tasks:open',
-  newWindow: 'app:new-window',
+  showHome: 'app:show-home',
   playbooks: 'playbooks:list',
   newFromPlaybook: 'playbooks:new',
   playbookStatus: 'playbooks:status',
@@ -1977,7 +1979,6 @@ export const CHANNELS = {
   takeBrief: 'project:take-brief',
   openRecent: 'project:open-recent',
   startFilm: 'project:start-film',
-  closeProject: 'project:close',
   lastBuild: 'film:last-build',
   sceneStills: 'film:scene-stills',
   soundPeaks: 'film:sound-peaks',
@@ -2077,6 +2078,7 @@ export const CHANNELS = {
 export const EVENTS = {
   update: 'updates:changed',
   viewVisibility: 'view:visibility',
+  showSettings: 'home:settings',
   tasks: 'tasks:changed',
   project: 'project:changed',
   build: 'film:built',

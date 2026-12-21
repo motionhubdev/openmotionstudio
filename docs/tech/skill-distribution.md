@@ -37,7 +37,7 @@ Studio renders the Markdown as React elements. It bundles the text and stills fo
 
 ## Studio's Skills page
 
-Home and the editor share **Settings → Skills**. **My skills** opens by default with installed official and personal cards. **Built-in commands** draws on the local registry and offers instructions and examples, not installation. **Discover** lists optional commands from the site. Search by English or Chinese name, command, description or keyword. Only My skills and Discover offer installation and official updates. Film itself is never listed for installation.
+**Settings → Skills** lives in Home, including when opened from an editor. **My skills** opens by default with installed official and personal cards. **Built-in commands** draws on the local registry and offers instructions and examples, not installation. **Discover** lists optional commands from the site. Search by English or Chinese name, command, description or keyword. Only My skills and Discover offer installation and official updates. Film itself is never listed for installation.
 
 | Source | Location and lifecycle | Activation |
 | --- | --- | --- |

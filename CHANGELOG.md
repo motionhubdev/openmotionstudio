@@ -3,6 +3,22 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-20 — Align the Studio and oms at 0.5.0
+
+- **What:** Both packages use the same film checks and project reference rules, including media made available to a film from its references.
+- **Why:** A film that uses these references needs the same access rules in the editor and on the command line.
+- **Breaking:** Older builds may reject a film that uses the new reference handling.
+- **Upgrade:** Use the 0.5 versions of both tools for the same project. No project conversion is required.
+- **Refs:** [ADR 0064](docs/adr/0064-the-studio-and-oms-share-a-minor-version.md), `apps/desktop/src/main/film/film.ts`
+
+## 2026-12-20 — Keep Home open while editing projects in their own windows
+
+- **What:** Each project opens in its own window. Choose it again to return to that editor. The Studio remembers window placement. Close an editor to leave work running, then use My projects, the tray or a task notification to return. Requests wait for your answer. Closing Home hides it; Quit asks before stopping active tasks.
+- **Why:** Switch between films without losing your place in the library or interrupting another task.
+- **Breaking:** Projects no longer open inside Home. The separate-window button, move-back command and Ctrl/Cmd+Shift+N shortcut are gone. Project files are unchanged.
+- **Upgrade:** No migration. Click a project directly. Use the Home icon in an editor, the tray or the app launcher to bring Home back.
+- **Refs:** [ADR 0068](docs/adr/0068-home-and-project-editors-have-separate-windows.md), `apps/desktop/src/main/index.ts`, `docs/design.md`
+
 ## 2026-12-20 — Show progress in larger project status rings
 
 - **What:** The sidebar and covers use matching rings. A blue arc fills with known progress and turns when the duration is unknown.

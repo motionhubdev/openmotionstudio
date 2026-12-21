@@ -68,8 +68,9 @@ and run with `--only-media`.
 ## The turn pipeline
 
 - **`finishTurn`** is the one place a turn ends, for every agent: the checkpoint, motionhub files put back, the usage
-  log, the `end` event, the notification and the panel's items saved. Each phase that fails is logged with its name
-  and reported as itself; a finished run stays finished.
+  log, the `end` event and the panel's items saved. Each phase that fails is logged with its name and reported as
+  itself; a finished run stays finished. Background notifications follow the project's task status rather than a
+  particular agent's turn ([ADR 0068](../adr/0068-home-and-project-editors-have-separate-windows.md)).
 - **`AgentSession`** opens or resumes the project's native session, runs a turn into an event sink, steers when it can,
   compacts on request when it can, and closes. `AgentCaps` holds what something branches on, `steer` and `compact`:
   the renderer follows `steerAgent`'s answer and reads `Agents.compact`, never the agent's name.

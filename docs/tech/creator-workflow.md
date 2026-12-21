@@ -6,16 +6,27 @@ How a creator explores a film, points at a change, checks the result and returns
 
 ## Start and explore
 
+Home keeps the library, playbooks and app settings in one window. Starting a film, importing one, duplicating a
+project or choosing a card opens a dedicated editor. Choose the same project again to restore or focus its window.
+The editor's Home button brings the library window forward without closing the film. From an editor, open app
+settings in Home and keep editing in the original window.
+
+Closing an editor does not cancel work. Save or clear a draft first. A running task can continue; a question or
+approval still needs an answer. The reminder for running work is optional, but the one for pending input is not.
+Use the list under **My projects**, the tray menu or a task notification to return to the editor. A completion or
+failure after closing stays listed until the project is reopened or the Studio quits. If Home is hidden, choose Home
+in the tray or launch the Studio again. Quit stops background work; restarting does not resume it.
+
 The outline marks the scene under the playhead and, while the film plays, keeps it in view unless the person moved
 the list in the last few seconds. A scene's layer can play alone over its scene, every other layer hidden, until the
 person plays, seeks or steps. The stage's guides show the action-safe (90%) and title-safe (80%) areas. The timeline
 zooms about the pointer with Ctrl and the wheel, turns a page as the playhead nears its edge while the film plays (the
 person scrolling it takes it over), and shows the last check's issues on its ruler, each one click from the assistant.
 
-Home offers three bundled starting points. Each click creates a fresh ordinary project in the default
-workspace, copying the bundled source and preserving earlier projects. New film also creates its own workspace
-directory without a folder picker. The workspace defaults to Documents/OpenMotionStudio and can be changed in
-Settings → General → Workspace; existing projects stay where they are. Recent reopens existing projects.
+Starting from a playbook creates a fresh project in the default workspace, preserving earlier projects. A blank film
+also gets its own workspace directory without a folder picker. The workspace defaults to Documents/OpenMotionStudio
+and can be changed in Settings → General → Workspace; existing projects stay where they are. Continue creating and
+My projects reopen existing projects.
 Import project (at the right of the prompt's foot, or Ctrl/⌘ O) takes what the person picks: a project folder, opened
 where it is (on Windows and Linux, whose dialogs pick files or folders but not either, by its `film.tsx`), or a `.oms`
 an agent packed with `oms pack`, taken into a new folder in the workspace and opened

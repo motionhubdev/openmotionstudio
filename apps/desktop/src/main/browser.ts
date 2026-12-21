@@ -271,6 +271,7 @@ export class Browser {
   private take: { recorder: Recorder; stop: AbortController; width: number; height: number; tab: Tab; events: TakeEvent[]; broken?: string; page: Device; scale: number } | null = null;
   /** The window the view is in, the box of it the person's pane gives (null while the pane is closed), and the page's size then. */
   private host: BaseWindow | null = null;
+  private readonly windowWaiters = new Set<(closing?: boolean) => void>();
   private rect: Rect | null = null;
   private page = { width: 1280, height: 800 };
   /** When the pane was last given a frame of the take. */
@@ -280,6 +281,7 @@ export class Browser {
     private readonly deps: {
       /** The window the project's view is in now, or null while it is in none. */
       window(): BaseWindow | null;
+      waitingForWindow?(waiting: boolean): void;
       changed(state: BrowserState): void;
       /** A frame of the take being recorded, a JPEG's data URL, a few a second, for the pane to show. */
       frame(frame: string): void;
@@ -314,6 +316,42 @@ export class Browser {
   /** The project's view moved to another window, or left its window: the browser goes with it, over it. */
   moved(): void {
     this.place();
+    for (const check of this.windowWaiters) check();
+  }
+
+  private visible(): boolean {
+    const window = this.deps.window();
+    return !!window && !window.isDestroyed() && window.isVisible() && !window.isMinimized();
+  }
+
+  /** An editor can be detached, or reattached before its new window is shown. Never open a window or grant consent here. */
+  private waitForWindow(signal: AbortSignal): Promise<boolean> {
+    return new Promise(resolve => {
+      let watching: BaseWindow | null = null;
+      const resume = () => check();
+      const cancel = () => check(true);
+      const check = (closing = false) => {
+        watching?.off('show', resume);
+        watching?.off('restore', resume);
+        const stopped = closing || signal.aborted;
+        if (!stopped && !this.visible()) {
+          watching = this.deps.window();
+          if (watching && !watching.isDestroyed()) {
+            watching.on('show', resume);
+            watching.on('restore', resume);
+          }
+          return;
+        }
+        signal.removeEventListener('abort', cancel);
+        this.windowWaiters.delete(check);
+        if (!this.windowWaiters.size) this.deps.waitingForWindow?.(false);
+        resolve(!stopped);
+      };
+      this.windowWaiters.add(check);
+      signal.addEventListener('abort', cancel, { once: true });
+      if (this.windowWaiters.size === 1) this.deps.waitingForWindow?.(true);
+      check();
+    });
   }
 
   /** Puts the tab shown in the project's window, over everything else in it, at the pane's box or its pixel; the others out of it. */
@@ -437,6 +475,7 @@ export class Browser {
   }
 
   close(): void {
+    for (const check of this.windowWaiters) check(true);
     this.take?.stop.abort();
     this.take = null;
     for (const tab of [...this.tabs]) this.closeTab(tab, false);
@@ -510,11 +549,11 @@ export class Browser {
 
   /** Runs one of the browse tools in `turn`: a site allowed once is allowed for that turn only. */
   async run(turn: BrowseTurn, name: string, input: Record<string, unknown>): Promise<ToolOutcome> {
+    // Wait before resolving the current page, its targets or any permissions, never replay a partially performed action.
+    while (!turn.signal.aborted && !this.visible()) {
+      if (!await this.waitForWindow(turn.signal)) return text('The browser was stopped.', false);
+    }
     if (turn.signal.aborted) return text('The turn was stopped.', false);
-    // A window out of sight draws nothing, and its page answers nothing.
-    const window = this.deps.window();
-    if (!window || window.isDestroyed()) return text("The project's window is closed, and the browser draws only in it: ask the person to open the project again.", false);
-    if (window.isMinimized()) return text("The Studio's window is minimized, and the browser draws nothing until it is back on screen: ask the person to bring it back.", false);
     if (this.lastTurn !== turn) this.once = null;
     this.lastTurn = turn;
     this.turn = turn;
@@ -720,6 +759,7 @@ export class Browser {
         };
     const answer = await (recorder ? recorder.pause(() => turn.ask(asked)) : turn.ask(asked));
     if (answer === 'deny') throw new Error(`The person declined to let you browse ${site}.`);
+    if (turn.signal.aborted || !this.visible()) throw new Error('The browser is no longer active. Open the editor before browsing.');
     // Allowed for the session, the turn's asker keeps it; once, it holds until the agent goes to another site.
     if (answer !== 'session') this.once = site;
     log('browser.site-allowed', { host: url.hostname, answer });
@@ -780,6 +820,8 @@ export class Browser {
 
   /** A command to `tab`'s page: async, so a page already gone is a rejection, not a throw. */
   private async send<T = Record<string, unknown>>(tab: Tab, method: string, params?: Record<string, unknown>): Promise<T> {
+    // A gesture can span a window close. Never queue a stale coordinate or keystroke for the next visible page.
+    if (method.startsWith('Input.') && !this.visible()) throw new Error('The editor is no longer visible. Inspect the page again before acting.');
     return (await tab.contents.debugger.sendCommand(method, params)) as T;
   }
 
@@ -1521,9 +1563,10 @@ export class Browser {
           ended = 'The person stopped the take.';
           break;
         }
-        if (this.deps.window()?.isMinimized()) {
-          ended = "The Studio's window was minimized, and the browser draws nothing while it is.";
-          failed = true;
+        // Pause only between complete steps. The next step must still resolve its targets and ask for approval.
+        if (!this.visible() && !await recorder.pause(() => this.waitForWindow(stop.signal))) {
+          if (turn.signal.aborted) throw new Error('The turn was stopped.');
+          ended = 'The person stopped the take.';
           break;
         }
         if (take.broken) {

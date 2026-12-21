@@ -2,6 +2,20 @@
 // the Studio's own messages are translated; a value filled into a message is never translated or re-read.
 
 import { zh } from './translations';
+import type { ProjectTask } from './api';
+
+/** The tray and every status ring show the same safe labels, never raw task output. */
+export function taskDescription(task: ProjectTask, t: (key: string) => string): string {
+  const { status, kind, progress, activity } = task;
+  if (status === 'waiting' && ['Needs your approval', 'Needs your answer', 'Open the editor to continue browsing'].includes(activity)) {
+    return t(activity);
+  }
+  const label = {
+    idle: 'Editing', running: kind === 'export' ? 'Exporting' : kind === 'voice' ? 'Generating narration' : 'Working',
+    waiting: 'Needs you', done: 'Completed', failed: 'Failed', stopped: 'Stopped',
+  }[status];
+  return t(label) + (status === 'running' && progress !== undefined ? ' ' + Math.round(progress * 100) + '%' : '');
+}
 
 export type MessageValues = Record<string, unknown>;
 /** Substitute only the message template, never recursively inspect interpolated content. */

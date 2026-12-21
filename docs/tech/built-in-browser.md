@@ -1,6 +1,6 @@
 # The built-in browser
 
-> **Status:** Plan — slices 1, 4 and 5 built, slice 3's relay built · **Updated:** 2026-12-18
+> **Status:** Plan — slices 1, 4 and 5 built, slice 3's relay built · **Updated:** 2026-12-20
 
 How the agent browses the web inside the Studio to gather material and record a web product for a film: a view of the
 Studio's own, driven over Electron's debugger, that the person watches and can take over, and takes recorded as clips
@@ -244,9 +244,9 @@ The approval card is the one already in the assistant (`Approval`, once, for the
 ## How it is built
 
 - **`main/browser.ts`**: one browser per open project, created on its first use and closed with the project's session
-  (ADR 0014), holding its tabs: each a `WebContentsView` in `persist:oms-browser` with the policies above, its own
+  (ADR 0068), holding its tabs: each a `WebContentsView` in `persist:oms-browser` with the policies above, its own
   debugger, page script and refs. Only the tab shown is in the window, its top child (`index.ts` tells it when the
-  project moves between windows); the others are out of it and keep running. A page's `window.open` makes a tab from
+  editor detaches or reattaches to its window); the others are out of it and keep running. A page's `window.open` makes a tab from
   the page Chromium made (`setWindowOpenHandler`'s `createWindow`, so the page keeps its opener, as a sign-in's popup
   needs); the site policy holds there as for a navigation. Each tab's debugger is attached (`1.3`) after its first load, since a command sent to a view that has loaded nothing never answers;
   `snapshot` (`Accessibility.getFullAXTree` with the main frame and its same-process frames, filtered to the roles a

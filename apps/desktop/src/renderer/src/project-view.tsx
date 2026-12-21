@@ -17,6 +17,7 @@ import {
   Copy,
   Download,
   FolderOpen,
+  History,
   Globe,
   Home,
   Mic,
@@ -25,8 +26,6 @@ import {
   PanelRightOpen,
   Pencil,
   FolderPen,
-  SquareArrowDownLeft,
-  SquareArrowOutUpRight,
   X,
   Sparkles,
   GitCommitVertical,
@@ -72,6 +71,7 @@ import { ReferencePane, shownReference } from './reference-view';
 import { Stage, silence, usePlayer } from './preview';
 import { Fold, Timeline } from './timeline';
 import { reason } from './reason';
+import { TaskRing } from './task-ring';
 
 /** A toast: its words, and what it offers beside them: the file it made, and after an export what the film may become. */
 type ToastMessage = { text: string; error: boolean; file?: string; offer?: 'save' | 'form' };
@@ -106,7 +106,6 @@ const SHORTCUTS: [group: string, keys: string[], what: string][] = [
   ['Workspace', ['F'], 'Focus the film or restore panels'],
   ['Workspace', ['B'], 'Show or hide the browser'],
   ['Workspace', ['?'], 'Show these shortcuts'],
-  ['Workspace', ['Ctrl/⌘', 'Shift', 'N'], 'Open this film in an editor window'],
   ['App', ['Ctrl/⌘', 'N'], 'Start a new film'],
   ['App', ['Ctrl/⌘', 'O'], 'Import project'],
   ['App', ['Ctrl/⌘', ','], 'Open Settings'],
@@ -172,12 +171,10 @@ function Shortcuts({ onClose, onSettings }: { onClose(): void; onSettings(): voi
 
 /**
  * The project's title and its menu, about this project alone: rename the film (a double-click on the title does too),
- * rename its folder, copy it as a new project, and move it between the main window and a window of its own; and where
- * its folder is, which opens it. Home and the other projects are reached from Home.
+ * rename or open its folder, and copy it as a new project.
  */
-function ProjectMenu({ project, onError, onVersions, onReferences }: { project: Project; onError(error: unknown): void; onVersions(): void; onReferences(list: ReferenceList): void }) {
+function ProjectMenu({ project, onResult, onError, onVersions, onReferences }: { project: Project; onResult?(): void; onError(error: unknown): void; onVersions(): void; onReferences(list: ReferenceList): void }) {
   const { t: tr } = usePreferences();
-  const [tasks, setTasks] = useState<ProjectTask[]>([]);
   const [open, setOpen] = useState(false);
   /** What is being renamed, the film's title or its folder, and the name typed so far. */
   const [naming, setNaming] = useState<{ what: 'title' | 'folder'; text: string } | null>(null);
@@ -188,11 +185,6 @@ function ProjectMenu({ project, onError, onVersions, onReferences }: { project: 
     if (open) window.studio.references().then((list) => setReferences(list.references.length), onError);
   }, [open]);
   useEffect(() => {
-    const stop = window.studio.onTasks(setTasks);
-    window.studio.tasks().then(setTasks, onError);
-    return stop;
-  }, []);
-  useEffect(() => {
     if (!open) return;
     const close = (event: globalThis.PointerEvent) => { if (!ref.current?.contains(event.target as Node)) setOpen(false); };
     const key = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
@@ -201,7 +193,6 @@ function ProjectMenu({ project, onError, onVersions, onReferences }: { project: 
     return () => { window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', key); };
   }, [open]);
 
-  const separate = tasks.find((task) => task.project.path === project.path)?.separate ?? false;
   /** Closes the menu and runs one of its actions, saying what went wrong. */
   const act = (action: () => Promise<unknown>) => {
     setOpen(false);
@@ -232,7 +223,7 @@ function ProjectMenu({ project, onError, onVersions, onReferences }: { project: 
           value={naming.text}
           autoFocus
           onFocus={(event) => event.currentTarget.select()}
-          data-update-draft={true}
+          data-update-draft={naming.text !== (naming.what === 'title' ? project.title ?? '' : project.name)}
           onChange={(event) => setNaming({ ...naming, text: event.target.value })}
           onKeyDown={(event) => {
             event.stopPropagation();
@@ -258,6 +249,12 @@ function ProjectMenu({ project, onError, onVersions, onReferences }: { project: 
       {open && (
         <div className="menu project-menu" role="menu">
           <span className="menu-label">{tr("This project")}</span>
+          {onResult && (
+            <button type="button" role="menuitem" className="icon-item" onClick={() => { setOpen(false); onResult(); }}>
+              <History size={15} aria-hidden="true" />
+              {tr('View task result')}
+            </button>
+          )}
           <button type="button" role="menuitem" className="icon-item" onClick={editTitle}>
             <Pencil size={15} aria-hidden="true" />
             {tr("Rename…")}
@@ -282,18 +279,6 @@ function ProjectMenu({ project, onError, onVersions, onReferences }: { project: 
             <GitCommitVertical size={15} aria-hidden="true" />
             {tr("Versions…")}
           </button>
-          {separate ? (
-            <button type="button" role="menuitem" className="icon-item" onClick={() => act(() => window.studio.openTask(project.path, false))}>
-              <SquareArrowDownLeft size={15} aria-hidden="true" />
-              {tr("Move back to the main window")}
-            </button>
-          ) : (
-            <button type="button" role="menuitem" className="icon-item" onClick={() => act(() => window.studio.newWindow())}>
-              <SquareArrowOutUpRight size={15} aria-hidden="true" />
-              {tr("Open in its own window")}
-              <kbd>{'Ctrl/⌘ Shift N'}</kbd>
-            </button>
-          )}
           {references > 0 && (
             <button type="button" role="menuitem" className="icon-item" onClick={() => act(() => window.studio.removeReferences().then(onReferences))}>
               <Clapperboard size={15} aria-hidden="true" />
@@ -330,20 +315,18 @@ interface Props {
   providers: Providers | null;
   /** Takes the providers as they are after one is made the service in use. */
   onProviders(providers: Providers): void;
-  /** Opens Models, on one of the person's own coding agents when one is named. */
-  settingsOpen?: boolean;
+  task?: ProjectTask;
   onGlobalSettings(): void;
   /** Opens Models: on a coding agent (its plugin's id) or a model service (its provider's id), when one is named. */
   onSettings(target?: { agent?: string; provider?: string }): void;
   /** Opens Models on a voice provider. */
   onVoiceSettings(kind: VoiceKind): void;
-  /** Changes each time Models closes, which may have changed how the agents run. */
-  modelsClosed: number;
+  settingsRevision: number;
   onChange(project: Project): void;
-  onClose(): void;
+  onHome(): void;
 }
 
-export function ProjectView({ onGlobalSettings, settingsOpen, project, providers, onProviders, onSettings, onVoiceSettings, modelsClosed, onChange, onClose }: Props) {
+export function ProjectView({ onGlobalSettings, task, project, providers, onProviders, onSettings, onVoiceSettings, settingsRevision, onChange, onHome }: Props) {
   const { t, t: tr, chinese } = usePreferences();
   const [build, setBuild] = useState<BuildResult | null>(null);
   const [review, setReview] = useState<FilmReview | null>(null);
@@ -361,6 +344,10 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
   }, [applying]);
   const [progress, setProgress] = useState<number | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  // Foreground tasks have their own dialogs. A released editor has only the result handed back by the workspace.
+  const result = task?.restored && (task.status === 'done' || task.status === 'failed' || task.status === 'stopped') ? task : null;
+  const [dismissedResult, setDismissedResult] = useState<number | null>(null);
+  const showExported = () => void window.studio.showExported().catch(e => setToast({ text: reason(e), error: true }));
   // Each message its own toast, its time from the start: a new one is a new key.
   const toastKey = useMemo(() => Math.random(), [toast]);
   /** The places marked on the picture, and the stretches on the timeline, for the next message. */
@@ -574,7 +561,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     };
   }, [fileDrop]);
   function overFiles(event: DragEvent<HTMLElement>) {
-    if (!project.film || settingsOpen || !event.dataTransfer.types.includes('Files')) return;
+    if (!project.film || !event.dataTransfer.types.includes('Files')) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = dropBlocked ? 'none' : 'copy';
     setFileDrop(true);
@@ -613,7 +600,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     return () => {
       live = false;
     };
-  }, [project.path, modelsClosed]);
+  }, [project.path, settingsRevision]);
   async function saveAgentSettings<K extends keyof AgentSettings>(kind: K, settings: AgentSettings[K]) {
     setSavingModel(true);
     try {
@@ -719,11 +706,6 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
     };
   }, [build?.ok, build?.version]);
 
-  // Settings over the editor, or another view in the stage's place (code, voices, motions), is another page: what played
-  // stops. The voice view plays its lines through the film once it is open.
-  useEffect(() => {
-    if (settingsOpen) silence();
-  }, [settingsOpen]);
   useEffect(() => silence(), [centre?.kind]);
 
   // The export menu closes when the person clicks anywhere else.
@@ -1055,7 +1037,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
       }}
       onDropCapture={event => {
         setFileDrop(false);
-        if (!project.film || settingsOpen || !event.dataTransfer.files.length) return;
+        if (!project.film || !event.dataTransfer.files.length) return;
         event.preventDefault();
         event.stopPropagation();
         const files = [...event.dataTransfer.files];
@@ -1073,13 +1055,14 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
           type="button"
           className="icon-button"
           aria-label={tr("Home")}
-          data-tip={tr("Back to home")}
-          onClick={onClose}
+          data-tip={tr("Home")}
+          onClick={onHome}
         >
           <Home size={18} />
         </button>
         <ChevronRight size={14} className="muted" aria-hidden="true" />
-        <ProjectMenu project={project} onError={(e) => setToast({ text: reason(e), error: true })} onVersions={() => openSide('history')} onReferences={refreshReferences} />
+        {task && <TaskRing task={task} />}
+        <ProjectMenu project={project} onResult={result ? () => setDismissedResult(null) : undefined} onError={(e) => setToast({ text: reason(e), error: true })} onVersions={() => openSide('history')} onReferences={refreshReferences} />
         {project.film && series && playbookChip(series)}
         {project.film && status}
         <span className="spacer" />
@@ -1612,7 +1595,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
           progress={exporting}
           film={player.film ?? undefined}
           onCancel={() => void window.studio.cancelExport()}
-          onShow={() => void window.studio.showExported()}
+          onShow={showExported}
           onClose={() => {
             setExporting(null);
             if (afterExport.current) setToast(afterExport.current);
@@ -1622,6 +1605,20 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
       )}
       {shortcuts && <Shortcuts onClose={() => setShortcuts(false)} onSettings={onGlobalSettings} />}
 
+      {result && dismissedResult !== result.startedAt && !toast && (
+        <Toast
+          key={result.startedAt}
+          tone={result.status === 'failed' ? 'error' : 'info'}
+          onClose={() => setDismissedResult(result.startedAt)}
+          actions={result.kind === 'export' && result.status === 'done' && (
+            <button type="button" className="button" onClick={showExported}>{tr('Show in folder')}</button>
+          )}
+        >
+          {result.kind === 'agent' ? tr('Assistant') : <SystemMessage text={result.title} />}
+          {' · '}
+          <SystemMessage text={result.activity} error={result.status === 'failed'} />
+        </Toast>
+      )}
       {toast && (
         <Toast
           key={toastKey}
@@ -1635,7 +1632,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
             toast.file || toast.offer ? (
               <>
                 {toast.file && (
-                  <button type="button" className="button" onClick={() => void window.studio.showExported()}>
+                  <button type="button" className="button" onClick={showExported}>
                     {tr("Show in folder")}
                   </button>
                 )}

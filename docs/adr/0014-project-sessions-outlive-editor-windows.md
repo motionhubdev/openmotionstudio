@@ -1,6 +1,6 @@
 # 14. Project sessions outlive editor windows
 
-> **Status:** Accepted, amended by [0021](0021-the-studio-draws-stills-and-exports-in-the-headless-chrome-oms-uses.md) (no render session: stills and exports are drawn in headless Chrome) · **Date:** 2026-11-15
+> **Status:** Superseded by [0068](0068-home-and-project-editors-have-separate-windows.md), previously amended by [0021](0021-the-studio-draws-stills-and-exports-in-the-headless-chrome-oms-uses.md) (no render session: stills and exports are drawn in headless Chrome) · **Date:** 2026-11-15
 
 How the main window, dedicated editors and background agents share a project's live session without restarting it.
 

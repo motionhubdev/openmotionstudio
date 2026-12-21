@@ -18,8 +18,7 @@ const assert = require('node:assert/strict');
 const temp = ${JSON.stringify(temp)};
 app.setPath('userData', path.join(temp, 'user-data'));
 app.setAppPath(${JSON.stringify(desktop)});
-// Keep the real application's native windows out of the user's way.
-app.on('browser-window-created', (_, win) => { win.show = () => {}; win.focus = () => {}; win.webContents.setBackgroundThrottling(false); });
+const editorWindow = require(${JSON.stringify(join(desktop, 'scripts', 'hidden-windows.cjs'))});
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(fn, label) { for (let i=0;i<1800;i++) { const value = await fn(); if(value) return value; await sleep(100); } throw Error('Timed out: '+label); }
 const js = (wc, source) => wc.executeJavaScript(source, true);
@@ -29,7 +28,7 @@ const text = wc => js(wc, 'document.body.innerText');
 
 async function shot(wc,name) {
   // Hidden Chromium windows can otherwise return the preceding compositor frame.
-  const win = BrowserWindow.fromWebContents(wc);
+  const win = editorWindow(wc);
   const [w,h] = win.getSize(); win.setSize(w+1,h); await sleep(150); win.setSize(w,h); await sleep(150);
   await fs.writeFile(path.join(temp,name+'.png'),(await wc.capturePage({},{stayHidden:true})).toPNG());
 }

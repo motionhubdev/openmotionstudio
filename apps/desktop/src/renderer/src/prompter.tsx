@@ -233,7 +233,7 @@ export function Prompter({ lines, device, onSaved, onFilmSaved, onChanged, onErr
   const line = lines[index];
   const running = phase.kind === 'recording' || phase.kind === 'counting';
   return (
-    <div className="prompter" aria-live="polite">
+    <div className="prompter" data-update-draft={running || phase.kind === 'saving'} aria-live="polite">
       <div className="prompter-head">
         <div className="segmented voice-filter" role="group" aria-label={tr("How to record")}>
           <button type="button" aria-pressed={!whole} disabled={running || phase.kind === 'saving'} onClick={() => setWhole(false)}>{tr("A line at a time")}</button>

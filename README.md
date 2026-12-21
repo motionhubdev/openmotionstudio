@@ -35,6 +35,11 @@ Describe the film, point at what to change on the picture, and export an MP4.
    as one edit, kept as a version on your disk.
 4. **Export an MP4.** The Studio bundles, plays and renders the film itself. There is nothing else to install.
 
+**Working on several films?** Each project opens in its own editor. Choose it again in **Home → My projects**
+to bring that window forward. You can close an editor while a task runs and come back from Home to check progress
+or answer a question. Closing Home hides it; launch the Studio again or use the system tray to bring it back.
+**Quit** ends background work.
+
 ## Start from a look
 
 <table>

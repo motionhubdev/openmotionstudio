@@ -25,26 +25,47 @@ const temp = await mkdtemp(join(tmpdir(), 'oms-studio-test-'));
 await mkdir(join(temp, 'user-data'));
 await writeFile(join(temp, 'user-data/settings.json'), JSON.stringify({ providers: [], active: null, workspace: join(temp, 'projects'), preferences: { language: 'zh-CN', theme: 'light' } }));
 await writeFile(join(temp, 'runner.cjs'), `
-const { app, BrowserWindow, webContents, session } = require('electron');
+const { app, BaseWindow, BrowserWindow, dialog, Notification, Tray, webContents, session } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const temp = ${JSON.stringify(temp)};
 app.setPath('userData', path.join(temp, 'user-data'));
+// The draft test needs an unavailable assistant even if this computer has Claude Code installed and signed in.
+const access = fs.access;
+const claude = path.join(require('node:os').homedir(),'.local','bin',process.platform === 'win32' ? 'claude.exe' : 'claude');
+fs.access = (file,...args) => access(file === claude ? path.join(temp,'missing-claude') : file,...args);
 app.setAppPath(${JSON.stringify(desktop)});
-// Keep the real application's native windows out of the user's way.
-app.on('browser-window-created', (_, win) => { win.show = () => {}; win.focus = () => {}; win.webContents.setBackgroundThrottling(false); });
+const editorWindow = require(${JSON.stringify(join(desktop, 'scripts', 'hidden-windows.cjs'))});
+let trayMenu;
+Tray.prototype.setContextMenu = function(menu) { trayMenu = menu; };
+const notifications = [];
+Notification.isSupported = () => true;
+Notification.prototype.show = function() { notifications.push(this); };
+const prompts = [], answers = [];
+dialog.showMessageBox = async (...args) => {
+  const options = args.at(-1);
+  prompts.push(options);
+  const answer = answers.shift();
+  if (!answer) throw Error('Unexpected system prompt: ' + options.message);
+  return answer;
+};
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(fn, label) { for (let i=0;i<160;i++) { const value = await fn(); if(value) return value; await sleep(100); } throw Error('Timed out: '+label); }
 const js = (wc, source) => wc.executeJavaScript(source, true);
 const has = (wc, selector) => js(wc, '!!document.querySelector('+JSON.stringify(selector)+')');
-const click = async (wc, selector) => { await js(wc, 'document.querySelector('+JSON.stringify(selector)+')?.click()'); await sleep(120); };
+const click = async (wc, selector) => {
+  await until(()=>has(wc,selector),'click target: '+selector);
+  await js(wc,'document.querySelector('+JSON.stringify(selector)+').click()');
+  await sleep(120);
+};
 const text = wc => js(wc, 'document.body.innerText');
 // The first run's headline sets its second phrase on a line of its own, so it is read as one line of text.
 const firstRun = wc => js(wc, '('+(()=>document.querySelector('.onboarding h1')?.textContent.replace(/\\s+/g,' ').trim() ?? null).toString()+')()');
 async function button(wc, label, scope='') {
   const found = await js(wc, '('+((label,scope)=>{ const buttons=[...document.querySelectorAll(scope+'button')]; const el=buttons.find(b=>b.textContent.trim()===label||b.getAttribute('aria-label')===label); if(!el) return false; el.click();return true; }).toString()+')('+JSON.stringify(label)+','+JSON.stringify(scope)+')');
-  assert(found, 'Missing button: '+label); await sleep(150);
+  if (!found) assert.fail('Missing button: '+label+'; visible buttons: '+await js(wc,'[...document.querySelectorAll("button")].filter(b=>b.offsetParent).map(b=>b.ariaLabel||b.textContent.trim()).join(", ")'));
+  await sleep(150);
 }
 async function input(wc, selector, value) {
   await js(wc, '('+((selector,value)=>{ const el=document.querySelector(selector);Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true})); }).toString()+')('+JSON.stringify(selector)+','+JSON.stringify(value)+')'); await sleep(100);
@@ -59,9 +80,9 @@ async function shot(wc,name) {
 function pass(label) { console.log('PASS '+label); }
 // Simulate only model decisions. The project, tool restrictions, verification and export are real.
 const decisions = [], requests = [];
-function modelResponse(body) {
+async function modelResponse(body) {
   requests.push(JSON.parse(body));
-  const step = decisions.shift();
+  const step = await decisions.shift();
   assert(step, 'unexpected model call');
   const delta = typeof step === 'string' ? { content: step } : { tool_calls: [{ index: 0, id: 'call_' + requests.length,
     type: 'function', function: { name: step.name, arguments: JSON.stringify(step.args ?? {}) } }] };
@@ -74,6 +95,10 @@ app.whenReady().then(() => {
   const request = network.fetch.bind(network);
   let reads = 0;
   network.fetch = async (url, init) => {
+    if (String(url).startsWith('https://openmotion.studio/api/models?')) return Response.json({ ways: {
+      deepseek: { baseUrl:'https://api.deepseek.com', protocol:'openai', models:[{id:'deepseek-flash', name:'DeepSeek Flash'}] },
+    } });
+    if (String(url) === 'http://localhost:11434/v1/models') return Response.json({ data:[{id:'local-model'}] });
     if (String(url).startsWith('https://api.deepseek.com/')) return modelResponse(init.body);
     if (String(url) !== 'https://openmotion.studio/playbooks/index.json') return request(url, init);
     if (++reads === 1) return new Response(null, { status: 503 });
@@ -86,6 +111,36 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await app.whenReady();
   const win = await until(()=>BrowserWindow.getAllWindows()[0], 'main window');
   const home = win.webContents;
+  const editors = () => webContents.getAllWebContents().filter(w => w !== home && w.getURL() === home.getURL());
+  const tasks = () => js(home,'window.studio.tasks()');
+  const taskFor = async dir => (await tasks()).find(t => t.project.path === dir);
+  const editorFor = async dir => until(async () => {
+    for (const contents of editors()) {
+      if (!editorWindow(contents) || contents.isLoading() || !await has(contents,'.composer textarea')) continue;
+      if (!dir || (await js(contents,'window.studio.currentProject()'))?.path === dir) return contents;
+    }
+  }, 'dedicated editor for '+(dir || 'first project'));
+  function checkWindows(count) {
+    const all = editors();
+    assert.equal(all.length, count, 'one live view per project');
+    const hosts = all.map(editorWindow);
+    assert(hosts.every(host => host instanceof BaseWindow && host !== win), 'Home must never host an editor');
+    assert.equal(new Set(hosts).size, count, 'each project owns a different editor window');
+    assert.equal(win.webContents, home, 'Home was replaced');
+    assert.equal(BrowserWindow.getAllWindows().filter(w => w.webContents.getURL() === home.getURL()).length, 1, 'second Home');
+  }
+  async function release(contents) {
+    const dir = (await js(contents,'window.studio.currentProject()')).path;
+    const host = editorWindow(contents);
+    host.close();
+    await until(async () => host.isDestroyed() && contents.isDestroyed() && !await taskFor(dir),'idle project released: '+dir);
+  }
+  async function respond(action, response, checkboxChecked = false) {
+    const index = prompts.length;
+    answers.push({ response, checkboxChecked });
+    action();
+    return until(() => prompts[index], 'native confirmation');
+  }
   await until(async()=>!home.isLoading() && await js(home,'!!document.querySelector(".onboarding, .home-hero, .home-title")'),'home loaded');
   if(process.argv.includes('--verify-relaunch')) {
     assert.equal(await firstRun(home),null,'onboarding repeated after restart');
@@ -168,8 +223,15 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   pass('full-screen example stops after one play and can replay');
   await button(home,'使用此制作手册');
   await until(()=>has(home,'.playbook-stage .play[aria-label="播放"]'),'example paused while opening the editor');
-  const editor=await until(()=>webContents.getAllWebContents().find(w=>w.id!==home.id&&w.getURL()===home.getURL()),'editor');
-  await until(()=>js(editor,'!!document.querySelector('+JSON.stringify('[aria-label="键盘快捷键"]')+')'),'editor loaded');
+  const editor = await editorFor();
+  checkWindows(1);
+  assert(await has(editor,'[aria-label="键盘快捷键"]') && await has(home,'.playbook-page'), 'playbook page must remain in Home');
+  assert.equal(await js(home,'window.studio.currentProject()'),null);
+  assert(editorWindow(editor).isFocused() && !win.isFocused(), 'editor gets focus');
+  await button(editor,'首页');
+  await until(()=>win.isFocused(),'Home button focuses Home');
+  assert(await has(home,'.playbook-page'), 'Home button lost the playbook page');
+  checkWindows(1);
   assert(!(await has(home,playingExample)) && !home.isCurrentlyAudible(),'the playbook kept playing behind the editor');
   pass('playbook playback and sound stop on entering the editor');
   const project=await js(editor,'window.studio.currentProject()'); assert(project?.path);
@@ -206,41 +268,99 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   for (const [frame,expected] of [[88,'red'],[89,'green'],[119,'black'],[120,'red'],[133,'red'],[134,'green'],[299,'green']]) assert.equal(colour(frame),expected,'frame '+frame+' of the Studio export');
   await fs.writeFile(path.join(project.path,'film.tsx'),playbook);
   pass('a recorded clip in the Studio export');
+  const originalHost = editorWindow(editor);
+  originalHost.focus();
   await button(editor,'键盘快捷键'); await button(editor,'打开设置');
-  assert((await text(editor)).includes('偏好设置应用于所有 OpenMotionStudio 窗口'));
-  await choice(editor,'主题','深色');
-  await until(async()=>await js(home,'document.documentElement.dataset.theme')==='dark','cross-window theme');
-  await button(editor,'返回原页面');
-  assert.equal((await js(editor,'window.studio.currentProject()')).path,project.path); pass('editor settings preserves project and broadcasts preferences');
-  await js(editor,'window.studio.closeProject()'); await sleep(400);
+  await until(()=>has(home,'.studio-settings .general-settings'),'editor opens global settings in Home');
+  assert(win.isFocused() && !await has(editor,'.studio-settings') && (await text(home)).includes('偏好设置应用于所有 OpenMotionStudio 窗口'));
+  await choice(home,'主题','深色');
+  await until(async()=>await js(editor,'document.documentElement.dataset.theme')==='dark','cross-window theme');
+  await button(home,'返回原页面');
+  assert.equal((await js(editor,'window.studio.currentProject()')).path,project.path);
+  assert.equal(editorWindow(editor),originalHost);
+  assert(await has(home,'.playbook-page'), 'leaving Settings must restore the same Home page');
+  pass('editor settings preserve the project, route to Home and broadcast preferences');
+  const homePrompt = await respond(()=>win.close(),0,true);
+  assert.match(homePrompt.detail,/系统托盘/);
+  await until(()=>!win.isVisible(),'Home hidden');
+  checkWindows(1);
+  assert(originalHost.isVisible(), 'closing Home hid an editor');
+  assert.equal(trayMenu.items[0].label, '打开首页');
+  trayMenu.items[0].click();
+  await until(()=>win.isVisible() && win.isFocused(),'tray restored the original Home');
+  assert(await has(home,'.playbook-page'));
+  await release(editor);
+  checkWindows(0);
+  pass('closing Home leaves the editor intact; tray restores Home; closing idle editor releases its view');
   // The home view is retained: no reload or synthetic focus event should be necessary.
   await button(home,'首页','.home-nav ');
   assert((await text(home)).includes('继续创作'), 'returned home has stale library: '+await text(home));
   const firstOpened=(await js(home,'window.studio.projectLibrary()'))[0].lastOpened;
   await button(home,'我的作品','.home-nav ');
   await until(()=>has(home,'.page-tools > .tool-toggle:last-child[aria-pressed="true"]'),'projects grouped by default');
-  assert(await has(home,'.home-projects.grid .project-more > button[aria-label="在编辑窗口打开"] + button[aria-expanded]'),'editor shortcut before project actions');
-  const windows = () => require('electron').BaseWindow.getAllWindows().length;
-  const beforeOpen = windows();
-  await button(home,'在编辑窗口打开','.project-more ');
-  await until(()=>windows()>beforeOpen,'project opens in its own editor window');
-  await js(editor,'window.studio.closeProject()');
-  await until(()=>windows()===beforeOpen,'separate editor closed');
+  assert.equal(await js(home,'document.querySelectorAll(".home-projects.grid .project-more > button").length'),1,'a single project menu, no duplicate open shortcut');
+  assert(await has(home,'.project-more > button[aria-expanded]'));
+  await js(home,'Promise.all([window.studio.openRecent('+JSON.stringify(project.path)+'),window.studio.openTask('+JSON.stringify(project.path)+')])');
+  const reopened=await editorFor(project.path);
+  checkWindows(1);
+  assert.notEqual(reopened,editor, 'retired editor must be released and rebuilt from disk');
+  const reopenedHost=editorWindow(reopened);
+  assert(await has(home,'.page-tools > .tool-toggle:last-child[aria-pressed="true"]'), 'opening a project changed the current page');
   await button(home,'按制作手册分组');
   assert(await has(home,'.page-tools .tool-toggle[aria-pressed="false"]'),'ungroup projects');
   await input(home,'input[type="search"]','no-match'); assert((await text(home)).includes('没有找到匹配的作品'));
   await input(home,'input[type="search"]','');
-  await click(home,'.project-open'); await sleep(250);
+  const query=await js(home,'document.querySelector(".project-caption strong").innerText.slice(0,2)');
+  assert(query);
+  await input(home,'input[type="search"]',query);
+  reopenedHost.minimize();
+  await click(home,'.project-open');
+  await until(()=>!reopenedHost.isMinimized() && reopenedHost.isFocused(), 'card restores minimized editor');
+  checkWindows(1);
+  assert.equal(editorWindow(reopened),reopenedHost);
+  assert.equal(await js(home,'document.querySelector("input[type=search]").value'),query,'card navigation lost search');
+  assert(await has(home,'.page-tools .tool-toggle[aria-pressed="false"]'),'card navigation changed grouping');
   assert((await js(home,'window.studio.projectLibrary()'))[0].lastOpened>firstOpened, 'reopening must update last opened');
-  await js(editor,'window.studio.closeProject()'); await sleep(250);
-  pass('home refresh, library search and grouping and last-opened ordering');
+  await js(home,'window.studio.createProject()');
+  const other=await until(()=>editors().find(w=>w!==reopened && editorWindow(w)),'second window');
+  await until(()=>has(other,'.composer textarea'),'second editor ready');
+  checkWindows(2);
+  assert.notEqual((await js(other,'window.studio.currentProject()')).path,project.path);
+  assert(editorWindow(other).isFocused());
+  await click(home,'.project-open');
+  await until(()=>reopenedHost.isFocused(),'return to the original editor');
+  checkWindows(2);
+  const otherPath = (await js(other,'window.studio.currentProject()')).path;
+  const picker = dialog.showOpenDialog;
+  dialog.showOpenDialog = async () => ({canceled:false,filePaths:[path.join(otherPath,'film.tsx')]});
+  try { await js(reopened,'window.studio.openProject()'); } finally { dialog.showOpenDialog = picker; }
+  assert(editorWindow(other).isFocused(), 'importing an open project did not focus its window');
+  checkWindows(2);
+  await js(home,'window.studio.libraryAction('+JSON.stringify(otherPath)+',"rename","Renamed film")');
+  await until(()=>other.isDestroyed(),'original view released on rename');
+  const renamedPath = path.join(path.dirname(otherPath),'Renamed film');
+  const renamed=await editorFor(renamedPath);
+  checkWindows(2);
+  assert(!await taskFor(otherPath) && await taskFor(renamedPath), 'rename left stale entries');
+  await js(renamed,'window.studio.libraryAction('+JSON.stringify(renamedPath)+',"duplicate")');
+  const copy=await until(()=>editors().find(w=>w!==reopened && w!==renamed && editorWindow(w)),'independent duplicate');
+  await until(()=>has(copy,'.composer textarea'),'duplicate ready');
+  checkWindows(3);
+  assert.notEqual((await js(copy,'window.studio.currentProject()')).path,renamedPath);
+  assert(editorWindow(copy).isFocused(), 'copy must open its own editor');
+  await release(copy);
+  await release(renamed);
+  checkWindows(1);
+  assert.equal(editorWindow(reopened),reopenedHost);
+  await release(reopened);
+  checkWindows(0);
+  pass('concurrent open, minimized restore, independent editors, retained search and grouping, last-opened ordering');
   await button(home,'首页','.home-nav ');
   const projectsBefore = await fs.readdir(path.join(temp,'projects'));
   const invalid = path.join(temp,'invalid.mp4');
   await fs.writeFile(invalid, 'not a movie');
   assert.equal(await js(home,'window.studio.createProject("Invalid attachment",undefined,'+JSON.stringify([exported,invalid])+').then(()=>false,()=>true)'),true);
   assert.deepEqual(await fs.readdir(path.join(temp,'projects')),projectsBefore,'a rejected attachment must not create an empty project');
-  const dialog = require('electron').dialog;
   const originalPicker = dialog.showOpenDialog;
   let extensions;
   dialog.showOpenDialog = async (_,options) => { extensions = options.filters[0].extensions; return {canceled:false,filePaths:[exported]}; };
@@ -253,7 +373,9 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
     document.querySelector('.home-prompt textarea').dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true}));
   }).toString()+')('+JSON.stringify([...screenshot])+')');
   await until(()=>js(home,'document.querySelectorAll(".home-file").length===2'),'video and pasted screenshot in Home');
-  decisions.push('Received both references.');
+  const firstTurn = Promise.withResolvers();
+  const beforeBrief = requests.length;
+  decisions.push(firstTurn.promise);
   const brief='Reading app launch teaser: calm, warm, 15 seconds';
   await js(home,'('+((value)=>{ const el=document.querySelector('.home-prompt textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true})); }).toString()+')('+JSON.stringify(brief)+')'); await sleep(100);
   const known=new Set(webContents.getAllWebContents().map(w=>w.id));
@@ -271,15 +393,85 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   const firstMessages = JSON.stringify(requests.at(-1).messages);
   assert(attached.every(r=>firstMessages.includes(r.id)), 'Both references must reach the assistant on the first turn');
   pass('Home validates before creation and hands video and screenshot references to the first message');
-  await js(briefed,'window.studio.closeProject()'); await sleep(250);
-  pass('home prompt creates a named project and hands its brief to the assistant once');
+  // Keep a model request in flight until the real editor has been closed and reopened. A second request is a bug.
+  const running = editorWindow(briefed);
+  const status = () => taskFor(briefedProject.path);
+  const cancelled = await respond(()=>running.close(),0);
+  assert.equal(cancelled.message,'作品将在后台继续运行');
+  assert.match(cancelled.detail,/我的作品/);
+  assert.equal(cancelled.buttons[1],'关闭窗口');
+  assert.equal(editorWindow(briefed),running);
+  assert.equal((await status()).status,'running');
+  await respond(()=>running.close(),1,true);
+  await until(async()=>running.isDestroyed() && (await status())?.background,'editor hidden during work');
+  assert(!briefed.isDestroyed(),'working renderer retired early');
+  const quitting = await respond(()=>trayMenu.items.at(-1).click(),0);
+  assert.equal(quitting.buttons[1],'停止任务并退出');
+  assert.match(quitting.detail,/正在运行的任务：1/);
+  assert.equal((await status()).status,'running');
+  await click(home,'.open-projects-list button:has(.running)');
+  await until(()=>editorWindow(briefed)?.isFocused(),'sidebar reattaches the same running view');
+  checkWindows(1);
+  assert.equal(requests.length,beforeBrief+1,'background work started twice');
+  assert.equal(await js(briefed,'window.studio.takeBrief()'),null,'reopening repeated the brief');
+  pass('running close, cancellation, quit protection and sidebar restore without duplicate work');
+
+  firstTurn.resolve({name:'ask_person',args:{question:'Which look?',options:['Calm','Bold']}});
+  await until(async()=> (await status())?.status==='waiting' && await has(briefed,'.question-options'),'waiting for user input');
+  const asking = editorWindow(briefed);
+  const waiting = await respond(()=>asking.close(),1);
+  assert.deepEqual(waiting.buttons,['返回处理','关闭窗口']);
+  assert.match(waiting.detail,/继续等待/);
+  await until(async()=>asking.isDestroyed() && (await status())?.background,'question retained');
+  assert.equal((await status()).status,'waiting');
+  const pendingMenu = await until(()=>trayMenu.items.find(item=>item.label.endsWith('等待您的回答')),'pending project in tray');
+  pendingMenu.click();
+  await until(()=>editorWindow(briefed)?.isFocused(),'tray restores the pending editor');
+  assert.equal(requests.length,beforeBrief+1,'reopening answered a question');
+  assert((await text(briefed)).includes('Which look?'));
+  pass('pending input remains pending and can be reopened from the tray');
+
+  const secondTurn = Promise.withResolvers();
+  decisions.push(secondTurn.promise);
+  await click(briefed,'.question-options button:nth-child(2):enabled');
+  await until(()=>!decisions.length,'answer submitted');
+  assert(JSON.stringify(requests.at(-1).messages.at(-1)).includes('Bold'));
+  const lastHost = editorWindow(briefed);
+  lastHost.close();
+  await until(()=>lastHost.isDestroyed(),'remembered background preference');
+  win.close();
+  await until(()=>!win.isVisible(),'all windows closed');
+  const notificationCount = notifications.length;
+  secondTurn.resolve('Received both references.');
+  await until(async()=>briefed.isDestroyed() && (await status())?.status==='done','release after background completion');
+  const notice = await until(()=>notifications[notificationCount],'completion notification');
+  assert.match(notice.body,/任务已完成/);
+  assert.equal(notifications.length,notificationCount+1,'duplicate notification');
+  assert(!win.isVisible() && !editors().length,'work stole focus on completion');
+  trayMenu.items[0].click();
+  await until(()=>has(home,'.open-projects-list .done'),'unread result in Home');
+  notice.emit('click');
+  const restored=await editorFor(briefedProject.path);
+  checkWindows(1);
+  await until(async()=>(await text(restored)).includes('Received both references.'),'completed answer restored from disk');
+  assert.equal(requests.length,beforeBrief+2,'notification click restarted work');
+  await release(restored);
+  await until(async()=>!await has(home,'.open-projects-list'),'viewed result removed');
+  pass('all windows closed, background completion, unread result, notification restore and resource release');
   // The assistant picked under the prompt is the new project's own from its first message.
   const pickedKnown=new Set(webContents.getAllWebContents().map(w=>w.id));
   await js(home,'window.studio.createProject("A film for Claude Code", "claude")');
   const picked=await until(()=>webContents.getAllWebContents().find(w=>!pickedKnown.has(w.id)&&w.getURL()===home.getURL()),'picked editor');
   const pickedProject=await until(()=>js(picked,'window.studio.currentProject()'),'picked project');
   assert.equal(JSON.parse(await fs.readFile(path.join(pickedProject.path,'.oms','agent.json'),'utf8')).kind,'claude');
-  await js(picked,'window.studio.closeProject()'); await sleep(250);
+  // This isolated profile has no Claude executable, so the unsent brief must survive a close attempt.
+  await until(()=>has(picked,'.composer[data-update-draft="true"]'),'pending draft');
+  const draftWarning = await respond(()=>editorWindow(picked).close(),0);
+  assert.equal(draftWarning.message,'此窗口中有尚未保存的内容。');
+  assert.equal(await js(picked,'document.querySelector(".composer textarea").value'),'A film for Claude Code');
+  await js(picked,'('+(()=>{ const el=document.querySelector('.composer textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'');el.dispatchEvent(new Event('input',{bubbles:true})); }).toString()+')()');
+  await until(()=>has(picked,'.composer[data-update-draft="false"]'),'draft cleared');
+  await release(picked);
   assert.match(await js(home,'window.studio.createProject("Another", "someone").then(()=>"made",e=>String(e))'),/Choose an agent/);
   pass('home prompt carries the assistant picked into the new project');
   await button(home,'通用','.home-nav ');
@@ -371,19 +563,26 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   win.setSize(1440,900); await button(home,'首页','.home-nav ');
   assert(await js(home,'!!document.querySelector(".home-projects.recent .home-project") && !document.querySelector(".project-group")'),'library layout leaked into home');
   // Home fits in one screen: the hero, the composer and one row of the latest films.
-  assert(await js(home,'(e=>e.scrollHeight<=e.clientHeight+1)(document.querySelector(".home-content")) && new Set([...document.querySelectorAll(".home-projects.recent .home-project")].filter(e=>e.offsetParent).map(e=>e.offsetTop)).size===1'),'home needs no scrolling');
+  await until(()=>js(home,'!document.querySelector(".home-start[aria-busy=true]") && document.getAnimations().every(a=>a.effect.getTiming().iterations===Infinity || a.playState!=="running")'),'Home library and entry transitions settled');
+  const layout = await js(home,'('+(()=>{
+    const content=document.querySelector('.home-content');
+    const rows=[...document.querySelectorAll('.home-projects.recent .home-project')].filter(e=>e.offsetParent).map(e=>e.offsetTop);
+    return { width:innerWidth, height:innerHeight, full:content.scrollHeight, visible:content.clientHeight, rows };
+  }).toString()+')()');
+  assert(layout.full<=layout.visible+1 && new Set(layout.rows).size===1,'home needs no scrolling: '+JSON.stringify(layout));
   await shot(home,'home');
   console.log('Artifacts: '+temp); app.exit(0);
 })().catch(error=>{console.error(error);console.error('Artifacts: '+temp);app.exit(1);});
 `);
 // Keep the run isolated from personal playbooks and skills, including downloaded commands.
-const env = { ...process.env, OMS_SKILLS_DIR: join(temp, 'skills'), OMS_COMMANDS_DIR: join(temp, 'commands'),
+const env = { ...process.env, OMS_MODELS_API: 'https://openmotion.studio/api/models',
+  OMS_SKILLS_DIR: join(temp, 'skills'), OMS_COMMANDS_DIR: join(temp, 'commands'),
   OMS_PLAYBOOKS_DIR: join(temp, 'playbooks'), OMS_PLAYBOOKS_INDEX: 'http://localhost:8787/playbooks/index.json' };
 delete env.ELECTRON_RUN_AS_NODE;
 async function run(args = []) {
   return new Promise(resolve => {
     const child = spawn(electron, [join(temp, 'runner.cjs'), ...args], { env, stdio: 'inherit', windowsHide: true });
-    const timeout = setTimeout(() => child.kill(), 90000);
+    const timeout = setTimeout(() => child.kill(), 150000);
     child.on('error', error => { clearTimeout(timeout); console.error(error); resolve(1); });
     child.on('exit', code => { clearTimeout(timeout); resolve(code ?? 1); });
   });

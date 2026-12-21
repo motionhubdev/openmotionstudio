@@ -36,8 +36,8 @@ The name beside the mark is one word set in two weights, split as the address op
 weight 650 and ink, **Studio** in 400 and `--muted` (`Wordmark` in `logo.tsx`, `.brand` on the website). In running
 text the name stays plain: OpenMotionStudio.
 
-The window has no menu bar on Windows and Linux; on a Mac the system's menu bar keeps the app's menu, File, Edit and
-Window, for their keys (Quit, New Window, copy and paste in text, minimise).
+The window has no menu bar on Windows and Linux; on a Mac the system's menu bar keeps native
+commands for Quit, copy and paste in text, and minimise.
 
 ## Colour
 
@@ -108,8 +108,8 @@ key where it has one.
 
 A top bar over a grid of panels (`project-view.tsx`):
 
-- **Top bar**: on the left where the person is and what it is: a Home icon (it returns to Home; the project keeps
-  running), a chevron, the project's name (its path on hover; a double-click renames it in place) with its menu, and its
+- **Top bar**: on the left where the person is and what it is: a Home icon (it brings Home forward
+  without closing the editor), a chevron, the task ring, the project's name (its path on hover; a double-click renames it in place) with its menu, and its
   status (building, built with the last check's issue count, or does not build), which opens Checks. On the right what
   to do with it: keyboard shortcuts (a question mark, the key that opens them, in a wide dialog with its groups side by side), the motion library (Motions, with how many the project holds), Voice (when the film has lines or a voice) and Export MP4, one vermilion split
   button whose chevron holds the other ways to export (a Remotion project), and which shows progress and cancels while
@@ -120,9 +120,9 @@ A top bar over a grid of panels (`project-view.tsx`):
   stopped, with Show in folder and Close. Saving a film file (.oms) shows the same dialog with its own steps (reading the
   project's files, compressing them, writing the file), how many files it holds and their size, and the dot-folders it
   left out. Its dialog offers Choose where to save at once, the check running beside it in one muted line; a film with
-  sound says its loudness in one folded line ("Sound loudness: As mixed") that opens onto the app's select. The bar has no Settings button: OpenMotionStudio's settings are the app's, not the film's, and open from
-  Ctrl/⌘ , or from their row in the shortcuts dialog (on Home they are in its sidebar); a model and a voice are set up where they
-  are used, from the assistant's model menu and the voice. Voice (`voice-view.tsx`) opens a view of its own across the
+  sound says its loudness in one folded line ("Sound loudness: As mixed") that opens onto the app's select. The bar has no Settings button: OpenMotionStudio's settings are the app's, not the film's, and open in Home
+  from Ctrl/⌘ , or from their row in the shortcuts dialog. The assistant's model menu and Voice can take the person
+  directly to the relevant setup page. Voice (`voice-view.tsx`) opens a view of its own across the
   workspace beside the assistant, as the motion library does, in place of the stage, the timeline and the project
   tools (the film stays loaded and plays out of sight): its head holds Picture (or Esc) back, its title and how many
   lines are voiced and waiting. In the middle the script read straight through, a card for each scene (its number,
@@ -227,12 +227,13 @@ its icon; at its foot, apart from them, Settings' sections under a small Setting
 Help, which lists the
 shortcuts) and the content.
 
-- **Open editors** appear under My projects with their live status. The chevron collapses the list, while the parent still opens the library. Each row returns to its existing main or separate editor. With no editors, the list and chevron disappear.
+- **My projects in the sidebar** lists open editors, background work, requests for input and unseen background
+  results. The chevron collapses the list. It disappears when the list is empty, while My projects still opens the
+  library. Selecting a title opens or focuses its editor. Activity changes do not reorder the titles.
 - **Settings on Home** are Home's pages: a section chosen in the sidebar shows in Home's content under its own
   heading, lined up with Home's other pages, with no page or back button of its own. Opened from something the
   person was doing (a setup step, the prompt's setup strip, Ctrl/⌘ ,), it has a back arrow to it, and the page beneath
-  keeps its state. Leaving with unsaved edits, by Home's sidebar or header, asks first, as Settings' own sidebar
-  does in the editor, where Settings is still a page of its own over the project.
+  keeps its state. Leaving a form with unsaved edits asks first. An editor never hosts a second Settings page.
 - **Loading** follows each page's layout. Home keeps the heading, composer, shortcuts and recent projects in place;
   My projects and Playbooks use their own card grids. A project window never opens on a placeholder for Home.
 - **Home** asks what the person wants to make next, over a prompt shaped as the editor's composer: the files that go
@@ -252,15 +253,14 @@ shortcuts) and the content.
   are theirs and kept); on the right **Start with an empty
   film** (a project with its starter scene and nothing asked, Ctrl/⌘ N) and **Import project**: a film the person
   already has, as a project folder or an `.oms` an agent packed (ADR 0019). Enter sends it, Shift+Enter is a new line,
-  `/` goes to it. It creates a project named from the words' first line, copies the files into its `media/`, and opens
-  it; the words, with a line for each pill picked (`时长：30 秒 · 画幅：9:16 竖屏`, in the Studio's language), are the
+  `/` goes to it. It creates a project named from the words' first line, attaches the files as references, and opens
+  the project in its own editor; the words, with a line for each pill picked (`时长：30 秒 · 画幅：9:16 竖屏`, in the Studio's language), are the
   chosen agent's first message and the project's agent from then on, sent with the files as soon as the agent and the
   film are ready; with no assistant connected they wait in the composer, the files in its tray. The field keeps them
   until the project exists.
   Home is one screen, with nothing to scroll from about 1280 × 800 up. With no projects it is the title and the
-  composer alone, a little above the middle. With projects, Continue creating closes it: one row of the projects
-  open in an editor first (one that needs the person, then one at work, then one only open, each with its state on its
-  card, and every one open shown even past four), then those opened last, four where the width holds them and fewer as it narrows (never a second row), with All projects at
+  composer alone, a little above the middle. With projects, Continue creating closes it: one row with open and background
+  projects first (one that needs the person, then one at work, then the rest, each with its state on its card), then those opened last, four where the width holds them and fewer as it narrows (never a second row), with All projects at
   its right, the row at most 1040px wide; the title sits near the top, at a fixed distance above the composer. Playbooks are on
   their own page. A card's menu opens where it fits: above its button near the bottom of the page, rightward near its
   left edge.
@@ -268,12 +268,13 @@ shortcuts) and the content.
   under it when the window is narrow): a search (`/` goes to it, Escape clears it; it widens while used), a sort (recently opened,
   recently modified, name), then Group by playbook, on by default once any project came from a playbook. Grouped, each playbook is a heading over its own grid (films from none last); the heading
   opens the playbook's page. The grid loses a column at a time as the window narrows. A card is the project's cover (a still of its film from `.oms/cover.jpg`, drawn whole
-  on the stage's dark, so a portrait or square film is not cropped; else its initials), its name and when it was last opened. The cover and the sidebar's vertical line share a 13 px status ring:
+  on the stage's dark, so a portrait or square film is not cropped; else its initials), its name and when it was last opened. The cover, the sidebar's vertical line and the editor's title bar share a 13 px status ring:
   grey for editing, blue for work (filling with progress or turning when unknown), pulsing amber for attention, green for
   completion, red for failure and dashed grey for a stopped task. Reduced motion disables spinning and pulsing. Hover and screen readers give the status and any
   percentage. The caption describes the task in place of the last opening time. A
-  running task with progress also draws a line along the cover's foot. The icon before ⋯ opens it in an editor
-  window. The menu shows its folder or removes it from the list, saying that the files stay. A project whose folder is gone
+  running task with progress also draws a line along the cover's foot. The card itself opens or restores the editor; there is no
+  second opening action. The ⋯ menu shows the folder or removes the listing without deleting files. Removal requires
+  closing the editor and finishing its tasks first. A project whose folder is gone
   stays in the list, marked, with Locate project folder.
 - **The playbook library** (制作手册 in Chinese) has its tools at the right of its title as My projects does: a search
   over both tabs' names and summaries, the two tabs on a segmented switch, **My playbooks** (first once the person has
@@ -311,11 +312,17 @@ shortcuts) and the content.
 While the library is read, Home draws its blocks (the title, the prompt, four cards) as quiet shimmering shapes, so
 nothing jumps when it arrives.
 
-The main window is the single home and project-switching surface. Its close button hides it to the tray; the first
-time, a native dialog says active tasks keep running and offers to keep the window open. The tray's tooltip counts the
-tasks that need the person and those running, its menu opens each project that needs them, and on a Mac the count is
-beside the tray icon and on the dock; the tray opens the window, returns Home, or quits the app and its background
-tasks, all in the interface's language.
+Home never turns into an editor ([ADR 0068](adr/0068-home-and-project-editors-have-separate-windows.md)). Closing
+Home hides it without closing editors. The first close explains how to return. Launching the app again without a file
+or choosing Home in the tray restores it. The tray also opens individual projects and offers Quit. Quit asks before
+stopping active work.
+
+Closing an editor with running work explains that the task continues and where to find it again. This reminder can
+be dismissed for future closes. A pending question or approval always gets its own warning: the task will wait, not
+proceed. Closing an idle editor needs no task warning. A draft or unsaved conversation keeps its editor open.
+When a background task finishes or fails after its editor closed, its result remains under My projects until the
+person opens it again or quits the app. The tray lists each project's title, state and any progress. A request,
+completion or failure outside the focused editor can show a system notification. Only clicking it raises the editor.
 
 ## Motion
 
@@ -326,14 +333,12 @@ the film's own picture, and with reduced motion nothing animates or plays by its
 
 ## Settings
 
-Settings (`settings.tsx`) is a page over Home or the editor, which stays mounted under it (what it played stopped): a back
-arrow and **Settings**, then a rail of five sections (General, Assistants, Voice, MCP Tools, Skills: [ADR
-0067](adr/0067-settings-is-organised-by-what-the-person-comes-to-do.md)) beside the open one; on Home they stay
-expanded at the foot of its sidebar. General's choices (theme, language, launch at login) save as they are made and reach
+Settings (`settings.tsx`) lives in Home. Its five sections (General, Assistants, Voice, MCP Tools, Skills:
+[ADR 0067](adr/0067-settings-is-organised-by-what-the-person-comes-to-do.md)) stay expanded at the foot of Home's
+sidebar. General's choices (theme, language, launch at login) save as they are made and reach
 every window, with no toast for a success (only a failure is shown), and launch at login is listed only where the
 build supports it; a choice that applies at once is a switch, ink when on, its off track dark enough to read as a
-control. Every page opens with one title (`.page-title`, 28px embedded in Home, 22px in the editor's Settings, whose
-rail is 176px wide and gives each section its icon). A service, agent or plugin in a list shows its state as a tag
+control. Every page opens with one title (`.page-title`, 28px in Home). A service, agent or plugin in a list shows its state as a tag
 (green Ready, red for something to fix, quiet for not set up) with only its model or version in mono beside the name; a neutral tag is a tint of the ink, so it stays visible on a row shaded under the pointer. A group's
 heading carries its note beside it on the same line.
 Assistants lists the coding agents on this computer, then the model services. **Add an assistant** opens a 720px dialog,
@@ -368,11 +373,10 @@ The project's menu is about this project alone, each row led by its icon, under 
 muted, while it has none): Rename… (the film's title, `film.md`'s first heading, also by a double-click on the title;
 emptied, the film is untitled), Rename folder… (refused while a task runs; the editor comes back on the renamed folder
 where it was), Duplicate as a new project (a copy beside it without
-the Studio's state, which opens), Versions… (the turns' checkpoints, in the project tools), and Open in its own window (also Ctrl/Cmd+Shift+N), which moves its existing view
-into a dedicated window, or Move back to the main window when it is in one. Below a rule, Show in folder over the folder's path, written out and wrapping. Home and
-the other projects are reached from the Home icon beside the title. Closing a dedicated window only detaches the view; reopening restores the same conversation, draft and
-pending requests. A project appears in one editing surface at a time. Leaving a page or a window stops what it plays: another page, Settings, another Studio
-window, a window hidden, minimised or closed; going to another application does not. Agents and exports continue. Sessions are retained for this app run; explicit Quit ends them.
+the Studio's state, which opens in another editor) and Versions… (the turns' checkpoints, in the project tools).
+Below a rule, Show in folder over the folder's path, written out and wrapping. The Home icon beside the title brings
+Home forward. Minimising or closing an editor, changing pages or focusing another Studio window stops playback,
+not agents or exports. Switching to another application leaves playback alone.
 
 ## The panels
 

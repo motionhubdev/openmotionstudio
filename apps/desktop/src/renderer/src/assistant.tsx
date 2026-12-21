@@ -251,7 +251,7 @@ function InterviewCard({ id, questions }: { id: string; questions: NonNullable<T
     setBusy(true);
     window.studio.answerInterview(id, value).catch(e => { setBusy(false); setError(reason(e)); });
   }
-  return <div className="question-sheet interview" role="group" aria-label={tr("The agent asks")}>
+  return <div className="question-sheet interview" data-update-draft={values.some(list => list.length > 0)} role="group" aria-label={tr("The agent asks")}>
     <span className="eyebrow">{tr("The agent asks")}</span>
     {questions.map((q, i) => <div className="question-options" key={i}>
       <p>{q.question}</p>
@@ -1101,6 +1101,8 @@ export function Assistant({
   const refreshUsage = () =>
     window.studio.projectUsage().then(setUsage, (e) => setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }]));
   useEffect(() => void refreshUsage(), []);
+  // A running turn still shows its references and marks until it finishes. Only later additions are unsent.
+  const [submitted, setSubmitted] = useState<Set<Reference | Mark> | null>(null);
   const [entry, setEntry] = useState(kept);
   const draft = entry.text;
   const setDraft = (text: string) => setEntry({ text });
@@ -1404,6 +1406,7 @@ export function Assistant({
     // Whatever goes first, the brief has had its turn: it is in the composer for the person to send, or it is this.
     if (brief) onBriefTaken();
     const shown: SentMark[] = sent.map(({ t, end, note }) => ({ t, ...(end !== undefined ? { end } : {}), note }));
+    setSubmitted(new Set([...sent, ...refsSent]));
     setTaskSkill(skill);
     filmAtSend.current = film;
     setFollowing(true);
@@ -1437,6 +1440,8 @@ export function Assistant({
       }
       setItems((current) => [...current, { kind: 'notice', text: reason(e), error: true }]);
       setWorking(false);
+    } finally {
+      setSubmitted(null);
     }
   }
 
@@ -2197,7 +2202,7 @@ export function Assistant({
         </div>
       )}
       <form
-        data-update-draft={!!(draft || queued || refs.length || marks.length)}
+        data-update-draft={!!(draft || queued || addingFiles || refs.some(ref => !submitted?.has(ref)) || marks.some(mark => !submitted?.has(mark)))}
         className={`composer${dropping ? ' dropping' : ''}`}
         onSubmit={send}
         hidden={asking}

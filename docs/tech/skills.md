@@ -8,7 +8,7 @@ the Skills page, and what the tests pin.
 
 ## Official catalog
 
-Home and the editor share Settings → Skills. Film remains in the base instructions. [Built-in commands](slash-skills.md) ship with Studio; only those actions are available through `read_command`. The [official catalog](skill-distribution.md) distributes optional text guides separately, storing verified copies under `~/.oms/commands/`. Built-in and installed official commands share the picker with personal skills. At most one task command goes in the optional sixth argument to `sendMessage`, separate from up to three personal skills for the conversation. The composer checks the selected source and installed version before sending.
+Settings → Skills lives in Home, including when opened from an editor. Film remains in the base instructions. [Built-in commands](slash-skills.md) ship with Studio; only those actions are available through `read_command`. The [official catalog](skill-distribution.md) distributes optional text guides separately, storing verified copies under `~/.oms/commands/`. Built-in and installed official commands share the picker with personal skills. At most one task command goes in the optional sixth argument to `sendMessage`, separate from up to three personal skills for the conversation. The composer checks the selected source and installed version before sending.
 
 To customize an installed command, select it with `/` and ask the agent to adapt it. The guide is source material for a new, separately named personal draft, not a request to run the workflow. Review the card and save it to keep it. Updating or uninstalling the official command does not change the personal copy.
 

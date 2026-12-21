@@ -1,14 +1,83 @@
+import { EventEmitter } from 'node:events';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import type { BaseWindow } from 'electron';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { attributeRefusal, cleanCss, editRule, parseTarget, targetText } from '../browser-edits';
 import { freeName, takeName } from '../browser-take';
 import { siteOf } from '../approvals';
-import { addressOf, deviceOf, guarded, pointOf, stepsOf } from '../browser';
+import { addressOf, Browser, type BrowseTurn, deviceOf, guarded, pointOf, stepsOf } from '../browser';
 import { nearby } from '../mcp';
 
 vi.mock('electron', () => ({}));
+
+describe('browser calls while the project has no visible editor', () => {
+  function setup() {
+    let host: BaseWindow | null = null;
+    const waiting: boolean[] = [];
+    const controller = new AbortController();
+    const ask = vi.fn<BrowseTurn['ask']>().mockResolvedValue('deny');
+    const turn: BrowseTurn = { dir: '', signal: controller.signal, allowed: new Set(), ask, record: run => run() };
+    const browser = new Browser({ window: () => host, changed() {}, frame() {}, ffmpeg: () => '', waitingForWindow: value => waiting.push(value) });
+    const attach = (minimized = false) => {
+      const window = Object.assign(new EventEmitter(), {
+        contentView: { children: [] }, visible: false, minimized,
+        isDestroyed: () => false, isVisible() { return this.visible; }, isMinimized() { return this.minimized; },
+      });
+      host = window as unknown as BaseWindow;
+      browser.moved();
+      return window;
+    };
+    const detach = () => { host = null; browser.moved(); };
+    const open = () => browser.run(turn, 'browse_open', { url: 'https://example.com' });
+    return { browser, turn, waiting, controller, ask, attach, detach, open };
+  }
+
+  it('waits for the replacement window to show and still requires approval', async () => {
+    const { open, ask, waiting, attach } = setup();
+    const result = open();
+    const editor = attach();
+    expect(waiting).toEqual([true]);
+    expect(ask).not.toHaveBeenCalled();
+    editor.visible = true;
+    editor.emit('show');
+    expect(await result).toMatchObject({ ok: false, text: expect.stringContaining('declined') });
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(waiting).toEqual([true, false]);
+    expect(editor.eventNames()).toEqual([]);
+  });
+
+  it('ignores a former window and resumes once the current editor is restored', async () => {
+    const { browser, turn, waiting, attach, detach } = setup();
+    const old = attach(true);
+    const result = browser.run(turn, 'browse_tab', {});
+    detach();
+    expect(old.eventNames()).toEqual([]);
+    const editor = attach(true);
+    editor.visible = true;
+    editor.emit('show');
+    expect(waiting).toEqual([true]);
+    editor.minimized = false;
+    editor.emit('restore');
+    expect(await result).toMatchObject({ ok: true });
+    expect(waiting).toEqual([true, false]);
+    expect(editor.eventNames()).toEqual([]);
+  });
+
+  it.each(['abort', 'dispose'])('does not run pending calls after %s', async mode => {
+    const { browser, controller, waiting, ask, open, attach } = setup();
+    const editor = attach();
+    const calls = [open(), open()];
+    if (mode === 'abort') controller.abort(); else browser.close();
+    editor.visible = true;
+    editor.emit('show');
+    expect((await Promise.all(calls)).map(call => call.ok)).toEqual([false, false]);
+    expect(ask).not.toHaveBeenCalled();
+    expect(waiting).toEqual([true, false]);
+    expect(editor.eventNames()).toEqual([]);
+  });
+});
 
 describe('the sites the person is asked about', () => {
   it.each([

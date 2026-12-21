@@ -573,7 +573,7 @@ export function VoiceView({
           </>
         )}
       </div>
-      <div className="voice-body">
+      <div className="voice-body" data-update-draft={!!take.take}>
         {/* The script, read straight through: a card for each scene, a row for each line; or the prompter. */}
         <div className="voice-script">
           {prompting ? (

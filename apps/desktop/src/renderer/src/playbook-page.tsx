@@ -133,7 +133,7 @@ function TextEditor({ label, text, onSave, onCancel }: { label: string; text: st
     }
   }
   return (
-    <div className="playbook-text-editor">
+    <div className="playbook-text-editor" data-update-draft={saving || draft !== text}>
       <textarea className="playbook-text-edit" aria-label={label} value={draft} spellCheck={false} onChange={(event) => setDraft(event.target.value)} />
       <div className="playbook-text-actions">
         <button className="quiet" disabled={saving} onClick={onCancel}>
@@ -155,7 +155,8 @@ function TextEditor({ label, text, onSave, onCancel }: { label: string; text: st
 /** A new lesson becoming a rule: the rule, and the chapter it goes to. */
 function Promote({ lesson, chapters, onCancel, onPromote }: { lesson: PlaybookMdLesson; chapters: string[]; onCancel(): void; onPromote(rule: string, to: string): Promise<void> }) {
   const { t } = usePreferences();
-  const [rule, setRule] = useState(lesson.suggested ?? lesson.heading.replace(/^\d{4}-\d{2}-\d{2}\s*[—-]\s*/, ''));
+  const initialRule = lesson.suggested ?? lesson.heading.replace(/^\d{4}-\d{2}-\d{2}\s*[—-]\s*/, '');
+  const [rule, setRule] = useState(initialRule);
   const [to, setTo] = useState(chapters.includes('House rules') ? 'House rules' : chapters[0]!);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState('');
@@ -170,7 +171,7 @@ function Promote({ lesson, chapters, onCancel, onPromote }: { lesson: PlaybookMd
     }
   }
   return (
-    <div className="playbook-promote">
+    <div className="playbook-promote" data-update-draft={saving || rule !== initialRule}>
       <label>
         <span>{t('The rule')}</span>
         <textarea aria-label={t('The rule')} value={rule} rows={2} onChange={(event) => setRule(event.target.value)} />

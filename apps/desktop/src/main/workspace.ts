@@ -1,7 +1,7 @@
-// A project-owned session: its editor view, agent, previews and tasks survive moving between native windows.
+// A project owns its session: closing its editor window need not stop its work.
 
 import { studioLanguage, studioTranslator } from './providers';
-import { BrowserWindow, Notification, app, clipboard, dialog, nativeImage, powerSaveBlocker, shell, type BaseWindow, type IpcMainInvokeEvent, type OpenDialogOptions, type WebContents } from 'electron';
+import { BrowserWindow, app, clipboard, dialog, nativeImage, powerSaveBlocker, shell, type BaseWindow, type IpcMainInvokeEvent, type OpenDialogOptions, type WebContents } from 'electron';
 import { copyFile, cp, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, sep } from 'node:path';
@@ -120,9 +120,25 @@ export function ffmpegPath(): string {
 
 const libraryFile = (): string => join(app.getPath('userData'), 'projects.json');
 
+/** Main-process only: destinations selected in a save dialog or written by the Studio, never supplied by a view. */
+export interface ExportSnapshot {
+  readonly dir: string;
+  readonly exported: string;
+  readonly exportedFilm?: string;
+}
+
+/** Only paths inside the renamed folder moved. A sibling with the same prefix or another drive did not. */
+export function renamedExport(snapshot: ExportSnapshot, project: Project): ExportSnapshot {
+  const moved = (file: string) => {
+    const path = relative(snapshot.dir, file);
+    return isAbsolute(path) || path === '..' || path.startsWith(`..${sep}`) ? file : join(project.path, path);
+  };
+  return { dir: project.path, exported: moved(snapshot.exported), exportedFilm: snapshot.exportedFilm && moved(snapshot.exportedFilm) };
+}
+
 
 /** A project can have only one writer window, including while it is being opened. */
-export type WorkspaceHost = Pick<BrowserWindow, 'webContents' | 'isDestroyed' | 'isFocused' | 'isVisible' | 'setTitle' | 'isMinimized' | 'restore' | 'focus' | 'flashFrame'> & {
+export type WorkspaceHost = Pick<BrowserWindow, 'webContents' | 'isDestroyed' | 'isVisible' | 'setTitle' | 'isMinimized' | 'restore' | 'focus'> & {
   window?(): BaseWindow | null;
   /** The window a project's view is in now, null while it is in none, where its browser is drawn (browser.ts); Home has none. */
   editor?(): BaseWindow | null;
@@ -209,57 +225,79 @@ const agentsChanged = () => agentChecks.listeners.forEach((listener) => listener
 
 export function createWorkspace(host: WorkspaceHost, changed: () => void = () => {}) {
   const handlers = new Map<string, Handler>();
-  const tasks = new Set<Promise<unknown>>();
-  // Which window the project is in is the app's to say (index.ts taskList), not the project's.
-  let task: Omit<ProjectTask, 'separate'> | null = null;
-  let needsInput = false;
-  const taskChannels = new Set<string>([
-    CHANNELS.sendMessage, CHANNELS.exportFilm, CHANNELS.exportRemotion, CHANNELS.voiceFilm, CHANNELS.fillLines,
-    CHANNELS.importAssets, CHANNELS.pasteReference, CHANNELS.addReferences, CHANNELS.addDroppedReferences, CHANNELS.useMotion, CHANNELS.undoTurn, CHANNELS.restoreCheckpoint,
+  // Even calls without a task card can be writing, e.g. renaming the film or saving queued microphone takes.
+  const pending = new Set<Promise<unknown>>();
+  let disposing = false;
+  let task: ProjectTask | null = null;
+  let inFlight = false;
+  let asked = false;
+  // ask_person ends its turn; a separate export or import does not answer the question.
+  let question: ProjectTask | null = null;
+  const taskKinds = new Map<string, ProjectTask['kind']>([
+    [CHANNELS.sendMessage, 'agent'], [CHANNELS.compactConversation, 'agent'],
+    [CHANNELS.exportFilm, 'export'], [CHANNELS.exportFilmFile, 'export'], [CHANNELS.exportRemotion, 'export'],
+    [CHANNELS.voiceFilm, 'voice'], [CHANNELS.fillLines, 'voice'],
+    [CHANNELS.importAssets, 'work'], [CHANNELS.pasteReference, 'work'], [CHANNELS.addReferences, 'work'],
+    [CHANNELS.addDroppedReferences, 'work'], [CHANNELS.useMotion, 'work'], [CHANNELS.undoTurn, 'work'], [CHANNELS.restoreCheckpoint, 'work'],
   ]);
-  const handle = (channel: string, listener: Handler) => handlers.set(channel, (event, ...args) => {
-    const tracked = taskChannels.has(channel) && !working && !exporting && tasks.size === 0 && open;
-    if (tracked) {
-      needsInput = false;
-      const kind = channel === CHANNELS.sendMessage ? 'agent' : channel === CHANNELS.voiceFilm || channel === CHANNELS.fillLines ? 'voice'
-        : channel === CHANNELS.exportFilm || channel === CHANNELS.exportRemotion ? 'export' : 'work';
-      task = {
-        project: tracked.project, kind, status: 'running',
-        title: kind === 'agent' && typeof args[0] === 'string' ? args[0].trim().slice(0, 160)
-          : kind === 'export' ? 'Export the film' : kind === 'voice' ? 'Voice the film' : 'Working on the film',
-        activity: kind === 'agent' ? 'Thinking' : 'Starting',
-        startedAt: Date.now(), updatedAt: Date.now(), background: false,
-      };
-      log('task.started', { channel, kind, projectPath: tracked.project.path });
-      changed();
-    }
-    let result: unknown;
+  async function runTask(channel: string, kind: ProjectTask['kind'], project: Project, args: unknown[], run: () => unknown) {
+    inFlight = true;
+    asked = false;
+    const current: ProjectTask = {
+      project, kind, status: 'running',
+      title: kind === 'agent' && typeof args[0] === 'string' ? args[0].trim().slice(0, 160)
+        : kind === 'export' ? 'Export the film' : kind === 'voice' ? 'Voice the film' : 'Working on the film',
+      activity: kind === 'agent' ? 'Thinking' : 'Starting',
+      startedAt: Date.now(), updatedAt: Date.now(), background: false,
+    };
+    task = current;
+    log('task.started', { channel, kind, projectPath: project.path });
+    changed();
     try {
-      result = listener(event, ...args);
+      const value = await run();
+      const failed = value && typeof value === 'object' && 'ok' in value && value.ok === false;
+      if (current.status === 'stopped' || value === null) current.status = 'stopped';
+      else if (failed || (kind === 'agent' && unsaved.size)) {
+        current.status = 'failed';
+        if (!failed || current.activity === 'Thinking') current.activity = 'Failed';
+      } else if (asked) {
+        current.status = 'waiting';
+        current.activity = 'Needs your answer';
+        question = current;
+      } else {
+        current.status = 'done';
+        current.activity = 'Completed';
+        if (channel === CHANNELS.undoTurn || channel === CHANNELS.restoreCheckpoint) question = null;
+      }
+      return value;
     } catch (error) {
-      if (tracked && task) { task.status = 'failed'; task.activity = (error as Error).message; changed(); }
+      if (current.status !== 'stopped') {
+        current.status = 'failed';
+        current.activity = error instanceof Error ? error.message : String(error);
+      }
       throw error;
+    } finally {
+      if (current.status === 'stopped') current.activity = 'Stopped';
+      current.updatedAt = Date.now();
+      log('task.finished', { channel, kind, projectPath: project.path, status: current.status, elapsedMs: current.updatedAt - current.startedAt });
+      inFlight = false;
+      if (question) task = question;
     }
-    if (tracked && result instanceof Promise) {
-      const pending = result.then((value) => {
-        if (task) {
-          const failed = value && typeof value === 'object' && 'ok' in value && value.ok === false;
-          task.status = task.status === 'stopped' ? 'stopped' : failed ? 'failed' : needsInput ? 'waiting' : value === null ? 'stopped' : 'done';
-          task.activity = task.status === 'waiting' ? 'Needs your answer' : task.status === 'done' ? 'Completed' : task.status === 'stopped' ? 'Stopped' : task.activity;
-          task.updatedAt = Date.now();
-        }
-        return value;
-      }, (error) => {
-        if (task) { task.status = 'failed'; task.activity = error.message; task.updatedAt = Date.now(); }
-        throw error;
-      }).finally(() => {
-        if (task) log('task.finished', { channel, kind: task.kind, projectPath: task.project.path, status: task.status, elapsedMs: Date.now() - task.startedAt });
-        tasks.delete(pending); changed();
-      });
-      tasks.add(pending);
-      return pending;
-    }
-    return result;
+  }
+  const handle = (channel: string, listener: Handler) => handlers.set(channel, (event, ...args) => {
+    if (disposing) throw new Error('The window was closed.');
+    // The handler decides which calls may overlap. An MP4 export takes over the person's preview check.
+    const kind = !inFlight && !exporting && (!working || (working === reviewing && channel === CHANNELS.exportFilm))
+      ? taskKinds.get(channel) : undefined;
+    const run = () => listener(event, ...args);
+    const result = kind && open ? runTask(channel, kind, open.project, args, run) : run();
+    if (!(result instanceof Promise)) return result;
+    const operation = result.finally(() => {
+      pending.delete(operation);
+      if (!disposing && (kind || (open && !pending.size && !host.isDestroyed() && !host.isVisible()))) changed();
+    });
+    pending.add(operation);
+    return operation;
   });
   handle(CHANNELS.currentProject, async () => {
     // film.md may have been changed in another editor since: read again, unless an agent's turn is running, whose end
@@ -296,7 +334,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     const event: AgentEvent = { type: 'title-answered', id: card.id, answer: answered };
     agent.items = applyEvent(agent.items, event);
     // A running turn saves the conversation when it ends; with none, it is saved now.
-    if (!talking) await saveAgent(state.project.path, agent);
+    if (!talking) await savePanel(state.project.path, agent);
     if (open === state) send(EVENTS.agent, event);
   });
 
@@ -589,10 +627,22 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     return state.messages;
   }
 
-  async function saveConversation(dir: string, messages: MessageParam[]): Promise<void> {
+  // A failed save must keep the only in-memory copy alive until that same conversation is saved again.
+  const unsaved = new Set<'panel' | 'native'>();
+  async function persist(part: 'panel' | 'native', write: () => Promise<void>): Promise<void> {
+    try {
+      await write();
+      unsaved.delete(part);
+    } catch (error) {
+      unsaved.add(part);
+      throw error;
+    }
+  }
+  const savePanel = (dir: string, agent: AgentState) => persist('panel', () => saveAgent(dir, agent));
+  const saveConversation = (dir: string, messages: MessageParam[]) => persist('native', async () => {
     await mkdir(join(dir, STATE_DIR), { recursive: true });
     await writeFile(sessionFile(dir), JSON.stringify(messages));
-  }
+  });
 
   /** Puts a playbook the agent drafted from the film on a card in the conversation (`draft_playbook`), for the person to save. */
   async function showDraft(dir: string, raw: Record<string, unknown>, emit: ((event: AgentEvent) => void) | undefined): Promise<string> {
@@ -848,19 +898,28 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     return path;
   };
 
-  /** When the window is not in front, says so in a notification and flashes it in the taskbar. */
-  function tellWhenAway(body: string): void {
-    if (!host || host.isDestroyed() || host.isFocused()) return;
-    if (Notification.isSupported()) new Notification({ title: 'OpenMotionStudio', body }).show();
-    host.flashFrame(true);
+  let waitingForWindow = false;
+  function updateWaiting(current: ProjectTask): void {
+    if (current.status !== 'running' && current.status !== 'waiting') return;
+    const reason = approvals.size ? 'Needs your approval' : interviews.waiting ? 'Needs your answer'
+      : waitingForWindow ? 'Open the editor to continue browsing' : null;
+    if (reason) {
+      current.status = 'waiting';
+      current.activity = reason;
+    } else if (current.status === 'waiting') {
+      current.status = 'running';
+      current.activity = 'Thinking';
+    }
   }
 
   function send(channel: string, value: unknown): void {
-    if (task) {
+    if (task && inFlight) {
       if (channel === EVENTS.agent) {
         const event = value as AgentEvent;
         if (event.type === 'plan') task.activity = event.plan.steps.find((step) => step.status === 'active')?.text ?? task.activity;
-        if (event.type === 'tool') { task.activity = event.summary; if (event.ask) needsInput = true; }
+        if (event.type === 'tool') task.activity = event.summary;
+        // External agents send the validated question separately from the original tool event.
+        if (event.type === 'asked' || (event.type === 'tool' && event.ask)) asked = true;
         if (event.type === 'progress' && event.unit === 'frames' && event.total) {
           task.progress = (event.progress ?? 0) / event.total;
           task.activity = `Rendering ${event.progress ?? 0} of ${event.total} frames in Blender`;
@@ -869,23 +928,22 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           task.progress = event.total ? (event.progress ?? 0) / event.total : undefined;
           task.activity = `Downloading ${event.label.split(' · ')[0]}`;
         }
-        if (event.type === 'approval') { needsInput = true; task.status = 'waiting'; task.activity = 'Needs your approval'; }
-        if (event.type === 'tool' && event.interview) { needsInput = true; task.status = 'waiting'; }
-        if (event.type === 'approval-done' || (event.type === 'tool-result' && task.status === 'waiting')) {
-          needsInput = approvals.size > 0 || interviews.waiting;
-          task.status = needsInput ? 'waiting' : 'running';
-        }
         if (event.type === 'end') {
           if (working?.signal.aborted) task.status = 'stopped';
           if (event.notice) task.activity = event.notice.text;
         }
       }
-      if (channel === EVENTS.exportProgress && value !== null) { task.progress = (value as ExportProgress).done; task.activity = 'Rendering video'; }
+      if (channel === EVENTS.exportProgress && value !== null) {
+        const progress = value as ExportProgress;
+        task.progress = progress.done;
+        task.activity = progress.kind === 'oms' ? 'Saving the film file' : 'Rendering video';
+      }
       if (channel === EVENTS.voiceProgress) {
         const progress = value as { done: number; of: number };
         task.progress = progress.of ? progress.done / progress.of : 0;
         task.activity = `Voicing ${progress.done} of ${progress.of} lines`;
       }
+      updateWaiting(task);
       task.updatedAt = Date.now();
       if (channel !== EVENTS.build && !(channel === EVENTS.agent && ['text', 'thinking', 'retrying', 'suggestion', 'context'].includes((value as AgentEvent).type))) changed();
     }
@@ -935,6 +993,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       project = await titled(project);
       const state: NonNullable<typeof open> = { project, watcher: null, build: null, inputs: [], messages: null, allowed: new Set(), mcpLinks: new Set(), renders: new RenderJobs(project.path, { ffmpeg: ffmpegPath }), titleNews: [] };
       open = state;
+      exported = null;
+      task = question = null;
       host.setTitle(`${projectTitle(project)} — OpenMotionStudio`);
       if (project.film) {
         const watcher = await watchFilm(project.path, (result, inputs) => {
@@ -966,6 +1026,15 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     if (!editor) throw new Error('The browser opens only in a project\'s window.');
     state.browser ??= new Browser({
       window: editor,
+      waitingForWindow: (waiting) => {
+        if (open !== state) return;
+        waitingForWindow = waiting;
+        if (task && inFlight) {
+          updateWaiting(task);
+          task.updatedAt = Date.now();
+          changed();
+        }
+      },
       changed: (browsing) => {
         if (open === state) send(EVENTS.browser, browsing);
       },
@@ -1309,8 +1378,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
 
   /**
    * Finishes a turn the agent ended, whichever agent ran it: the turn's checkpoint (recorded here for an outside agent,
-   * which writes files itself), motionhub's files put back, the usage log, the panel's items kept, the end event and the
-   * notification for a person who is away. Each step that fails is logged and said in the end event's `unsaved`; none
+   * which writes files itself), motionhub's files put back, the usage log, the panel's items kept and the end event.
+   * Each step that fails is logged and said in the end event's `unsaved`; none
    * changes how the agent's turn went, which is what it returns.
    */
   async function finishTurn(
@@ -1423,17 +1492,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       ...(unsaved.length ? { unsaved: [...unsaved] } : {}),
     });
     try {
-      await saveAgent(dir, { ...turn.kept, items: applyEvent(turn.kept.items, end()) });
+      await savePanel(dir, { ...turn.kept, items: applyEvent(turn.kept.items, end()) });
     } catch (error) {
       failed('conversation', 'This turn could not be saved with the conversation, so it will be missing when the project opens again.', error, { items: turn.kept.items.length });
     }
     turn.emit(end());
 
-    try {
-      tellWhenAway(outcome.ok ? `${turn.name} finished its turn.` : `${turn.name} stopped. See the conversation.`);
-    } catch (error) {
-      logFailure('agent.turn-finish', error, { phase: 'notification', projectPath: dir, agent: turn.agent });
-    }
     return { ok: outcome.ok };
   }
 
@@ -1785,7 +1849,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     let noted: { before: FileNote; published: FileNote } | undefined;
     const name = agentPlugin(agent.kind)?.name ?? agent.kind;
     // What the agent asks leave to do is a card in the panel; its answer comes back through answerApproval.
-    const ask = asker(emit, signal, state.allowed);
+    // A remote tool call can outlive its client's timeout. End its window and approval waits with this turn too.
+    const toolsEnded = new AbortController();
+    const toolSignal = AbortSignal.any([signal, toolsEnded.signal]);
+    const ask = asker(emit, toolSignal, state.allowed);
     try {
       // The person's MCP servers turned on, relayed beside the Studio's own server (ADR 0032).
       const relayedTools = await mcpServers().tools();
@@ -1862,6 +1929,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
       const playbook = await playbookFor(state);
       const session = state.session;
+      signal.throwIfAborted();
       const had = agent.thread;
       agent.thread = await session.open({
         thread: agent.thread,
@@ -1873,14 +1941,15 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         generated: (path) => remember({ links: state.mcpLinks }, path),
         handoff: handoffFor(state, earlier),
       });
-      await saveAgent(dir, agent);
+      await savePanel(dir, agent);
       const before = await noteFiles(dir);
       noted = { before, published: (state.published = await noteFiles(dir, true)) };
       state.ask = ask;
       state.emit = agent.kind === 'grok' ? studioQuestions(emit) : emit;
       // What the browser writes (a take, a picture) is among the turn's changes, noted against `before` at its end.
-      state.browse = { dir, ask, signal, allowed: state.allowed, record: (run) => run() };
+      state.browse = { dir, ask, signal: toolSignal, allowed: state.allowed, record: (run) => run() };
       try {
+        signal.throwIfAborted();
         if (message) {
           outcome = await session.turn(message.content, state.emit, signal, ask);
           // A session lost mid-turn went on in a new one, kept for the next turn.
@@ -1897,6 +1966,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         delete state.ask;
         delete state.emit;
         delete state.browse;
+        toolsEnded.abort();
       }
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);
@@ -2066,7 +2136,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       agent.items = applyEvent(agent.items, event);
       if (open === state) send(EVENTS.agent, event);
       // A turn running saves the conversation at its end; with none, the card's saved name is kept now.
-      if (!working) await saveAgent(dir, agent);
+      if (!talking) await savePanel(dir, agent);
       return saved;
     });
     handle(CHANNELS.formChanges, () => formChanges(requireOpen().project.path));
@@ -2343,7 +2413,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           state.messages = messages.slice(0, turn.native);
           await saveConversation(state.project.path, state.messages);
           agent.items = agent.items.slice(0, turn.start);
-          await saveAgent(state.project.path, agent);
+          await savePanel(state.project.path, agent);
         } else {
           // The files go back; an outside agent's own record of the turn stays, and the panel says so.
           agent.items = [
@@ -2354,7 +2424,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
               error: false,
             },
           ];
-          await saveAgent(state.project.path, agent);
+          await savePanel(state.project.path, agent);
         }
         return { text: said?.kind === 'user' ? said.text : '' };
       } finally {
@@ -2377,7 +2447,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const agent = await agentOf(state);
         // The skills the person named stay named; the emptied conversation has them given again (skillTurn).
         state.agent = { kind: agent.kind, items: [], ...withSkills(agent) };
-        await saveAgent(state.project.path, state.agent);
+        await savePanel(state.project.path, state.agent);
       } finally {
         if (working === controller) working = null;
       }
@@ -2458,7 +2528,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const event: AgentEvent = { type: 'skill-draft-saved', id: card.draft.id, name: saved.name };
       agent.items = applyEvent(agent.items, event);
       if (open === state) send(EVENTS.agent, event);
-      if (!working) await saveAgent(state.project.path, agent);
+      if (!talking) await savePanel(state.project.path, agent);
       return saved;
     });
     handle(CHANNELS.uninstallSkill, async (_event, name: unknown) => {
@@ -2766,7 +2836,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         delete state.studioMcp;
         delete state.playbook;
         state.allowed.clear();
-        await saveAgent(state.project.path, state.agent);
+        await savePanel(state.project.path, state.agent);
       }
       await providers().saveLastAgent(kind);
       return agents('known');
@@ -2793,9 +2863,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       delete state.session;
       delete state.playbook;
       state.allowed.clear();
-      await saveAgent(state.project.path, state.agent);
+      await savePanel(state.project.path, state.agent);
+      if (question) { question = task = null; changed(); }
     });
-    handle(CHANNELS.stopAgent, () => working?.abort());
+    handle(CHANNELS.stopAgent, () => {
+      if (working && task && inFlight && working !== reviewing) task.status = 'stopped';
+      working?.abort();
+    });
     // The person's Compress: the project's agent compacts its conversation now, as a turn of its own with no message,
     // finished as every turn is. Its marker goes to the panel as the agent's event; only the native session changes.
     handle(CHANNELS.compactConversation, async () => {
@@ -2879,6 +2953,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (working || exporting) throw new Error('Wait for the current task to finish.');
       const controller = new AbortController();
       working = talking = controller;
+      question = null;
       try {
         const agent = await agentOf(state);
         const provider = agent.kind === 'built-in' ? await providers().active() : null;
@@ -2980,7 +3055,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const settle = async (result: { ok: boolean }): Promise<{ ok: boolean }> => {
           if (result.ok && skills.given.length) {
             agent.skills = givenAt(agent.skills ?? [], skills.given, at);
-            await saveAgent(dir, agent);
+            await savePanel(dir, agent);
           }
           return result;
         };
@@ -2992,7 +3067,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const earlier = native ? [] : agent.items;
         const start = agent.items.length;
         agent.items = [...agent.items, said];
-        await saveAgent(dir, agent);
+        await savePanel(dir, agent);
         let toolCalls = 0;
         state.lastTurn = undefined;
         const session = await builtInSession(state, provider, tools, relayed?.offered ?? []);
@@ -3059,7 +3134,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       });
     });
 
-    handle(CHANNELS.cancelExport, () => exporting?.abort());
+    handle(CHANNELS.cancelExport, () => {
+      if (exporting && task?.kind === 'export' && inFlight) task.status = 'stopped';
+      exporting?.abort();
+    });
     // The project as one film file (ADR 0019): its own files, packed as `oms pack` packs them, written whole then moved into place.
     handle(CHANNELS.exportFilmFile, async (event) => {
       const state = requireOpen();
@@ -3212,6 +3290,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   }
 
   registerHandlers();
+  const busy = () => inFlight || !!working || !!exporting || approvals.size > 0 || interviews.waiting || waitingForWindow || !!question;
   return {
     handlers,
     open: use,
@@ -3220,17 +3299,35 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     exampleDir,
     exampleOutput,
     project: () => open?.project ?? null,
+    exportSnapshot: (): ExportSnapshot | null => open && exported
+      ? { dir: open.project.path, exported, exportedFilm: open.exportedFilm } : null,
+    restoreExport(snapshot: ExportSnapshot): void {
+      if (!open || open.project.path !== snapshot.dir) throw new Error('This export belongs to another project.');
+      exported = snapshot.exported;
+      open.exportedFilm = snapshot.exportedFilm;
+    },
     /** The project's view moved to another window, or left its window: its browser goes with it. */
     moved: () => open?.browser?.moved(),
-    busy: () => tasks.size > 0 || !!working || !!exporting,
+    busy,
+    unsavedConversation: () => unsaved.size > 0,
+    canRelease: () => !opening && !disposing && !busy() && !pending.size && !unsaved.size,
     /** The open project's build, and the share of a running export drawn (null while none runs): for a dev build's control. */
     state: () => ({ build: open?.build ? { ok: open.build.ok, version: open.build.version, errors: open.build.errors } : null, exporting: exporting ? exportShare : null }),
     // A task is shown with its project as it is now: its title may have changed since the task began.
-    task: (): Omit<ProjectTask, 'separate'> | null => task ? { ...task, ...(open?.project.path === task.project.path ? { project: open.project } : {}), background: host.isDestroyed() || !host.isVisible() } : null,
+    task: (): ProjectTask | null => task ? { ...task, ...(open?.project.path === task.project.path ? { project: open.project } : {}), background: host.isDestroyed() || !host.isVisible() } : null,
     async dispose() {
+      disposing = true;
+      // Only an explicit shutdown aborts active work. Keep the project and its writer until every call has settled.
+      exporting?.abort();
+      working?.abort();
+      // An external agent may not have returned the turn id needed for an interrupt yet. Closing its transport
+      // rejects the pending request so finishTurn can still save the interrupted conversation before release.
+      if (open?.session && !(open.session instanceof BuiltInAdapter)) {
+        open.session.close();
+        delete open.session;
+      }
+      await Promise.allSettled([...pending]);
       await closeOpen(false);
-      // A stopped turn still records its conversation, checkpoint and usage before the app exits.
-      await Promise.allSettled([...tasks]);
       releaseProject();
       if (exampleRoot) await rm(await exampleRoot, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
     },

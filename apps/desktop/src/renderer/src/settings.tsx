@@ -1,4 +1,4 @@
-// Settings, a page over Home or the editor: General (theme, language, launch at login), the model providers, the
+// Settings, a page of Home: General (theme, language, launch at login), the model providers, the
 // person's own coding agents (ADR 0008), the voice providers (ADR 0012), and the workspace.
 // Provider secrets remain in the main process and are never read back.
 
@@ -8,7 +8,7 @@ import { flushSync } from 'react-dom';
 import { Dialog } from './dialog';
 import { Select } from './select';
 import { ArrowLeft, BookOpen, Check, ChevronRight, ClipboardPaste, ExternalLink, Folder, KeyRound, Loader, LogIn, Mic, Plus, RefreshCw, SlidersHorizontal, Sparkles, Volume2, Wrench, X } from 'lucide-react';
-import { type FormEvent, useContext, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type Ref, useContext, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { ModelCatalogue, ModelCatalogueNotice } from './catalogue';
 import type {
   Maker,
@@ -36,6 +36,7 @@ import type {
   VoiceKind,
   VoiceView,
   WorkspaceSettings,
+  SettingsTarget,
 } from '../../shared/api';
 import { reason } from './reason';
 import { MyVoiceClones, MyVoiceList, StarVoice } from './my-voice';
@@ -1500,11 +1501,7 @@ export const settingsSections = (chinese: boolean) => [
 ] as const;
 export type SettingsSection = ReturnType<typeof settingsSections>[number][0];
 
-/**
- * What Settings opens on: a section, or one coding agent, voice or model service (a provider's id) in it, or a new
- * model service on one maker of the catalogue (its id).
- */
-export type SettingsTarget = { models?: boolean; workspace?: boolean; agent?: OutsideKind; voice?: VoiceKind; provider?: string; maker?: string };
+export type SettingsNavigation = { leave(proceed: () => void): void };
 
 /** The section a target opens on. */
 export const sectionOf = (target: SettingsTarget): SettingsSection =>
@@ -1513,7 +1510,8 @@ export const sectionOf = (target: SettingsTarget): SettingsSection =>
 export function Settings({
   providers,
   target,
-  embedded,
+  section,
+  ref,
   back = false,
   onChange,
   onClose,
@@ -1521,11 +1519,8 @@ export function Settings({
   providers: Providers;
   /** What it opens on. */
   target: SettingsTarget;
-  /**
-   * The section shown when Settings is one of Home's pages: no header or sidebar of its own, Home's sidebar choosing
-   * the section, and leaving by that sidebar asking first about unsaved edits, as leaving by its own would.
-   */
-  embedded?: SettingsSection;
+  section: SettingsSection;
+  ref: Ref<SettingsNavigation>;
   /** Within Home, opened from something the person was doing (a setup step, Ctrl/⌘ ,), so it offers the way back. */
   back?: boolean;
   onChange(p: Providers): void;
@@ -1563,7 +1558,14 @@ export function Settings({
     };
   }, [t]);
   const continuation = useRef<(() => void) | null>(null);
-  const [pending, setPending] = useState<HTMLElement | null>(null);
+  const [pending, setPending] = useState<{ proceed(): void } | null>(null);
+  const hasEdits = () => dirty.current || !!page.current?.querySelector('[data-update-draft="true"]');
+  useImperativeHandle(ref, () => ({
+    leave(proceed) {
+      if (hasEdits()) setPending({ proceed });
+      else proceed();
+    },
+  }));
   /** What Settings says over the page, a new one each time it is said (so a second "Settings saved." shows again). */
   const [notice, setNotice] = useState<{ text: string; n: number } | null>(null);
   const [reload, setReload] = useState(0);
@@ -1581,30 +1583,21 @@ export function Settings({
     continuation.current = null;
   }
   useEffect(() => {
-    if (embedded) return () => { continuation.current = null; };
-    const previous = document.activeElement as HTMLElement | null;
-    // The heading, not the back button: a screen reader hears where it is, and no focus ring greets a click.
-    page.current?.querySelector<HTMLElement>('.settings-header h1')?.focus();
-    return () => { continuation.current = null; previous?.focus(); };
-  }, []);
-  // Within Home, its sidebar and header lead away: a click there with edits unsaved is held, as one on the sidebar here is.
-  useEffect(() => {
-    if (!embedded) return;
+    // Opening an editor does not leave Settings. Switching pages does.
     const hold = (event: MouseEvent) => {
       const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('.home-nav button, .home-header button');
-      if (!target || !dirty.current || page.current?.contains(target)) return;
+      if (!target || target.closest('.open-projects-list, .open-projects-toggle') || passing.current || !hasEdits()) return;
       event.preventDefault();
       event.stopPropagation();
-      setPending(target);
+      setPending({ proceed: () => target.click() });
     };
     document.addEventListener('click', hold, true);
-    return () => document.removeEventListener('click', hold, true);
-  }, [!!embedded]);
+    return () => { continuation.current = null; document.removeEventListener('click', hold, true); };
+  }, []);
   // A section's list and one item's page in it (a service, an agent, a server): the page opens at its top, the way
   // back returns to the list where the person left it, and Esc or Cmd/Ctrl+[ takes that way back.
   const listScroll = useRef(0);
   function scroller(): HTMLElement | null {
-    // In the editor Settings scrolls itself; within Home, Home's content does.
     for (let at = page.current?.querySelector<HTMLElement>('.settings-content') ?? null; at; at = at.parentElement) {
       if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
     }
@@ -1636,13 +1629,13 @@ export function Settings({
     return () => removeEventListener('keydown', onKey);
   }, []);
 
-  function continueNavigation(target: HTMLElement) {
+  function continueNavigation(target: NonNullable<typeof pending>) {
     setDirty(false);
     flushSync(() => setPending(null));
     // The click the person chose to go on with: let through, whatever a pane still says of its edits.
     passing.current = true;
     try {
-      target.click();
+      target.proceed();
     } finally {
       passing.current = false;
     }
@@ -1659,7 +1652,6 @@ export function Settings({
   const [microphoneError, setMicrophoneError] = useState<string | null>(null);
   const [agentError, setAgentError] = useState('');
   const [voiceShown, setVoiceShown] = useState<VoiceKind | null>(voice ?? null);
-  const [section, setSection] = useState<SettingsSection>(() => embedded ?? sectionOf(target));
   /**
    * A section of services is a list, and one opened from it is its own page (its details, or a new one being added),
    * with the way back to the list at its top. Opened on one, Settings starts on its page; asked for the model services
@@ -1670,7 +1662,7 @@ export function Settings({
    * Within Home, opened on one service's page from something the person was doing: the one way back from it is to
    * where they came from (the header's arrow), not to its list. Once they move within Settings, its list is.
    */
-  const [cameFrom, setCameFrom] = useState<false | 'elsewhere'>(() => (embedded && back && opened ? 'elsewhere' : false));
+  const [cameFrom, setCameFrom] = useState<false | 'elsewhere'>(() => (back && opened ? 'elsewhere' : false));
   /**
    * The Studio's plugins (ADR 0029): an Add dialog offers those of its kind not added yet, a page removes its own, and
    * Skills lists the Studio's own.
@@ -1822,8 +1814,7 @@ export function Settings({
   }, [current?.way, form.id, form.model]);
   const sections = settingsSections(chinese);
 
-  function open(id: SettingsSection) {
-    setSection(id);
+  function openList() {
     setOpened(false);
     setShown(null);
     setVoiceShown(null);
@@ -1837,10 +1828,10 @@ export function Settings({
   useEffect(() => {
     if (target === openedWith.current) return;
     openedWith.current = target;
-    if (embedded) open(embedded);
-  }, [embedded, target]);
+    openList();
+  }, [target]);
 
-  function saveAndContinue(target: HTMLElement) {
+  function saveAndContinue(target: NonNullable<typeof pending>) {
     flushSync(() => setPending(null));
     const buttons = Array.from(page.current?.querySelectorAll<HTMLButtonElement>('.provider-form button') ?? []);
     const saveButton = buttons.find((button) => button.dataset.action === 'save');
@@ -1850,7 +1841,7 @@ export function Settings({
     }
   }
 
-  function discardAndContinue(target: HTMLElement) {
+  function discardAndContinue(target: NonNullable<typeof pending>) {
     const saved = providers.providers.find((p) => p.id === form.id);
     setForm(saved ? fromView(saved) : newForm());
     setReload((n) => n + 1);
@@ -1867,7 +1858,7 @@ export function Settings({
 
   return (
     <div
-      className={`studio-settings${embedded ? ' embedded' : ''}`}
+      className="studio-settings"
       ref={page}
       onInputCapture={() => {
         if (section === 'general' || section === 'tools' || section === 'skills') return;
@@ -1877,13 +1868,12 @@ export function Settings({
       }}
       onClickCapture={(event) => {
         // Leaving a form with edits asks first: the click is held until the person chooses.
-        const target = (event.target as HTMLElement).closest<HTMLElement>('.settings-nav button, .settings-services button, .settings-header button, .settings-crumb button, .presets button[aria-pressed="false"]');
+        const target = (event.target as HTMLElement).closest<HTMLElement>('.settings-services button, .settings-header button, .settings-crumb button, .presets button[aria-pressed="false"]');
         // Tools keeps its own form's edits (a search or a switch on its list is no edit): its pane says when it has them.
-        const edited = dirty.current || !!page.current?.querySelector('.mcp-pane[data-update-draft="true"]');
-        if (target && edited && !passing.current) {
+        if (target && hasEdits() && !passing.current) {
           event.preventDefault();
           event.stopPropagation();
-          setPending(target);
+          setPending({ proceed: () => target.click() });
           return;
         }
         const button = (event.target as HTMLElement).closest<HTMLElement>('button');
@@ -1892,12 +1882,11 @@ export function Settings({
     >
       {/* Within Home each pane's own heading names the page: the head holds only the way back, when there is one. */}
       {/* One way back at a time within Home: on a service's page its list's, unless the person came straight to it. */}
-      {(!embedded || (back && (!opened || cameFrom === 'elsewhere'))) && (
+      {back && (!opened || cameFrom === 'elsewhere') && (
         <header className="settings-header">
           <button type="button" className="icon-button" aria-label={t('Back to previous page')} onClick={onClose}>
             <ArrowLeft size={20} />
           </button>
-          {!embedded && <h1 tabIndex={-1}>{t('Settings')}</h1>}
         </header>
       )}
       {pending && (
@@ -1955,16 +1944,6 @@ export function Settings({
         </Toast>
       )}
       <div className="settings-layout">
-        {!embedded && (
-          <nav className="settings-nav" aria-label={t('Settings categories')}>
-            {sections.map(([id, label, Icon]) => (
-              <button key={id} aria-current={section === id ? 'page' : undefined} onClick={() => open(id)}>
-                <Icon size={17} aria-hidden="true" />
-                {t(label)}
-              </button>
-            ))}
-          </nav>
-        )}
         <main className="settings-content">
         {section === 'general' ? (
           <>

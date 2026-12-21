@@ -307,6 +307,7 @@ export function AssetsPanel({
             // A file the video does not use can be renamed (its extension kept) or moved to the system's trash.
             <form
               className="asset-rename"
+              data-update-draft={name !== selected.name.replace(/\.[^.]+$/, '')}
               onSubmit={(event) => {
                 event.preventDefault();
                 void change(

@@ -145,6 +145,7 @@ export function TitleCard({ item, current, folder, onError }: { item: Extract<Ch
       {editing !== null ? (
         <input
           className="title-edit"
+          data-update-draft={editing !== pick}
           aria-label={tr('Film title')}
           value={editing}
           maxLength={80}

@@ -6,7 +6,7 @@
 // The voice needs a MiniMax key: MINIMAX_API_KEY (and MINIMAX_REGION, china by default) from the environment, sealed
 // into the take's own settings for the length of the take and deleted after it. Without one the voice beat is skipped.
 // DRY=1 stops before the first message is sent, so no agent turn is spent.
-const { app, BrowserWindow, dialog, safeStorage, webContents } = require('electron');
+const { app, BaseWindow, BrowserWindow, dialog, safeStorage, webContents } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
@@ -53,13 +53,14 @@ const waiting = [];
 pointer.stdout.on('data', (b) => { for (const _ of b.toString().trim().split('\n')) waiting.shift()?.(); });
 const say = (line) => new Promise((done) => { waiting.push(done); pointer.stdin.write(line + '\n'); });
 
-// Where an element is on screen. The editor is a view filling the main window, so a page without a window of its
-// own is placed in the main one.
+// Screen coordinates belong to the window being filmed: Home or the editor hosting this particular view.
+const owner = wc => BrowserWindow.fromWebContents(wc) ??
+  BaseWindow.getAllWindows().find(win => win.contentView.children.some(view => view.webContents === wc));
 const js = (wc, src) => wc.executeJavaScript(src, true);
 async function rect(wc, finder) {
   const r = await js(wc, `(() => { const el = (${finder})(); if (!el) return null; const b = el.getBoundingClientRect(); return b.width ? {x:b.x,y:b.y,w:b.width,h:b.height} : null; })()`);
   if (!r) return null;
-  const c = (BrowserWindow.fromWebContents(wc) || BrowserWindow.getAllWindows()[0]).getContentBounds();
+  const c = owner(wc).getContentBounds();
   const z = wc.getZoomFactor();
   return { x: c.x + r.x * z, y: c.y + r.y * z, w: r.w * z, h: r.h * z };
 }
@@ -162,6 +163,9 @@ require(path.join(DESKTOP, 'out/main/index.js'));
       }
       return null;
     }, 'editor', 60000);
+    const editor = await until(() => owner(wc), 'editor window');
+    editor.setBounds({ x: 0, y: 0, width: W, height: H });
+    editor.focus();
     wc.setZoomFactor(ZOOM);
     mark('editor');
     await turn(wc, 'the first cut');

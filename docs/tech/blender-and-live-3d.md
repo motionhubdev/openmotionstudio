@@ -1,6 +1,6 @@
 # Blender and live 3D
 
-> **Status:** Current · **Updated:** 2026-12-08
+> **Status:** Current · **Updated:** 2026-12-20
 
 How a project uses Blender for offline clips and portable live 3D without custom socket clients, disguised model files or unverified completion.
 
@@ -124,7 +124,7 @@ just before it runs, so a call they deny leaves Blender untouched:
 - **Ownership.** The first project whose agent calls a Blender tool holds Blender. Another project's call is refused
   with `Blender is in use by the project “<name>”`. During a turn, the person is asked on that project's card whether to
   release Blender to it (`Release Blender to this project` or Deny); while a call of the holder is running, it is
-  refused without a card. The hold ends when the holding project closes (its window, or another project opened in it).
+  refused without a card. The hold ends when the owning workspace is released, not when a running editor is hidden.
 - **The bound scene.** Before every call that may write (any tool but `get_addon_status`, `get_scene_info`, `look`,
   `search_assets`, `search_mentions`, the viewport's and any marked read-only), the Studio runs its own fixed script
   through `execute_blender_code` that reads `bpy.data.filepath`, `bpy.data.is_dirty`, the active scene and each scene's
@@ -245,7 +245,8 @@ render_cancel { job } → stops it, answering once Blender and the encoder have 
   from what the card said, the job renders nothing. A denied card leaves Blender as it was. While the job runs, the
   hold counts as in use, so no other project takes Blender between frames.
 - **Scope and lifetime.** One job runs per project and its id is scoped to the project. Stop and the turn's end cancel
-  it, and closing the project and Quit interrupt it; each waits for the job to settle. Nothing resumes after Quit.
+  it. Closing the editor leaves the job running. Ending the project session or quitting interrupts it and waits for
+  it to settle. Nothing resumes after Quit.
 - **The record** (`job.json` and a bounded `log.txt`) stays, the twenty newest kept; frames and a partial MP4 are
   deleted when a job ends. A record left running by a Studio that ended under it is marked interrupted and said once
   to the agent, which offers a fresh render.

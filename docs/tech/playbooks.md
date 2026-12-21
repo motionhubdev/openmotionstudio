@@ -1,6 +1,6 @@
 # Playbooks: the technical plan
 
-> **Status:** Plan · **Updated:** 2026-12-18
+> **Status:** Plan · **Updated:** 2026-12-20
 
 How the [playbooks plan](../prd/playbooks.md) is built on today's playbook files ([playbook files](playbook-files.md), slice 1's rename of templates): what changes on
 disk, in the main process, for the agent, in the windows, in `oms` and on openmotion.studio, in what order, and what
@@ -222,7 +222,8 @@ part of the plan for the least: a chapter is edited by hand on the page, and a f
   last read it (`version` or `updated` newer), checked when the window gains focus and after each turn.
 - **The Playbook tab** (`playbook-tab.tsx`) in the project tools: this film's `film.md` (read-only), House rules (those
   added since the film's start version lit; edit, remove, **Add a rule**, each through `changePlaybook`), needs and
-  their state, earlier films (open read-only in a new window), lessons waiting.
+  their state, earlier films by name and what they settled, lessons waiting. Opening a film from Home uses the
+  project's own editor, not a second read-only view.
 - **The cards** in the conversation: `add_rule` and `propose_change` approvals, Undo notices, and the conflict question,
   which is `ask_person`.
 - **Export** (`export-dialog.tsx`): the checklist's items with `.oms/checklist.json`'s results, ticked by the person;

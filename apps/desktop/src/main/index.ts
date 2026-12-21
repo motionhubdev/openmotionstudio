@@ -1,14 +1,18 @@
-// One tray-backed main window, with project-owned editor views that can move into dedicated windows.
+// One Home window and one dedicated window per open editor. Work outlives the window that started it.
+
+import { EditorBounds } from './editor-bounds';
+import { taskDescription } from '../shared/i18n';
+import { EditorTasks } from './editor-tasks';
 
 import { studioFetch, useNetwork } from './network';
 import './logging-startup';
 import { StudioUpdates, downloads } from './updates';
 import { createUpdateDownloader } from './installer-update';
-import { BaseWindow, BrowserWindow, Menu, Tray, app, dialog, ipcMain, nativeImage, nativeTheme, webContents, session, shell, type WebContents } from 'electron';
+import { BaseWindow, BrowserWindow, Menu, Notification, screen, Tray, app, dialog, ipcMain, nativeImage, nativeTheme, webContents, session, shell, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, realpath, open as openFile, rm } from 'node:fs/promises';
 import { basename, isAbsolute, join } from 'node:path';
-import { BRIEF_FILES, CHANNELS, EVENTS, MAX_BRIEF, referenceVideo, type AgentKind, type StudioApi, type ChatItem, type Project, type ProjectTask, projectTitle, type Reference } from '../shared/api';
+import { BRIEF_FILES, CHANNELS, EVENTS, MAX_BRIEF, referenceVideo, type AgentKind, type StudioApi, type ChatItem, type Project, type ProjectTask, type SettingsTarget, projectTitle, type Reference } from '../shared/api';
 import { keepFilmsInPlace, registerPreviewScheme, SCHEME, servePreview } from './film/preview';
 import { allowSoftwareWebGL } from './film/stage';
 import { startFilm } from './film/film';
@@ -18,7 +22,7 @@ import { createInWorkspace, duplicateProject, filmName, forgetProject, inLibrary
 import { restorePlaybookCatalog } from './playbook-catalog';
 import { askCatalogue } from './models/catalogue';
 import { providers, studioTranslator } from './providers';
-import { answerNextSave, createWorkspace, ffmpegPath, onAgentsChanged, saveAgent, type WorkspaceHost } from './workspace';
+import { answerNextSave, renamedExport, createWorkspace, ffmpegPath, onAgentsChanged, saveAgent, type WorkspaceHost } from './workspace';
 import { addCheckedReferences, addReferences, checkReferenceFiles, findReference, REFERENCE_FILE_EXTENSIONS, referenceList } from './references';
 import { usageFile } from './usage';
 import { WebContentsView } from 'electron';
@@ -54,7 +58,10 @@ interface Editor {
   view: WebContentsView;
   workspace: Workspace;
   host: BaseWindow | null;
-  window: BaseWindow | null;
+  closing?: boolean;
+  background?: boolean;
+  releasing?: boolean;
+  previous?: ProjectTask;
   ready: Promise<void>;
   openedAt: number;
   /** What the person asked for when they created the project from Home, and the files that went with it, until its editor takes it. */
@@ -64,7 +71,10 @@ const surfaces = new Map<number, Workspace>();
 const editors = new Map<string, Editor>();
 let mainWindow: BrowserWindow;
 let homeWorkspace: Workspace;
-let activeEditor: Editor | null = null;
+let editorBounds: EditorBounds;
+const inbox = new EditorTasks();
+const notices = new Map<string, { path: string; notice: Notification }>();
+const retiring = new Map<string, Promise<void>>();
 let tray: Tray;
 let quitting = false;
 let quitReady = false;
@@ -79,14 +89,13 @@ const workspaceSettings = () => providers().workspace(join(app.getPath('document
 const shown = (entry: Editor): Project => entry.workspace.project() ?? entry.project;
 
 function taskList(): ProjectTask[] {
-  return [...editors.values()].map((entry) => ({
-    ...(entry.workspace.task() ?? {
+  return inbox.list([...editors.values()].map((entry) => ({
+    ...(entry.workspace.task() ?? entry.previous ?? {
       project: shown(entry), kind: 'work' as const, status: 'idle' as const,
       title: 'Ready to create', activity: 'Ready', startedAt: entry.openedAt, updatedAt: entry.openedAt,
     }),
     background: !entry.host || entry.host.isDestroyed() || !entry.host.isVisible(),
-    separate: !!entry.window && entry.host === entry.window,
-  })).sort((a, b) => b.updatedAt - a.updatedAt);
+  })));
 }
 
 function changed(): void {
@@ -94,6 +103,9 @@ function changed(): void {
   taskUpdate = setTimeout(() => {
     taskUpdate = undefined;
     if (quitting || mainWindow.isDestroyed()) return;
+    for (const entry of editors.values()) {
+      if (entry.background && entry.workspace.canRelease()) void releaseBackground(entry).catch(error => logFailure('editor.release', error));
+    }
     const tasks = taskList();
     for (const id of surfaces.keys()) {
       const contents = id === mainWindow.webContents.id ? mainWindow.webContents
@@ -117,13 +129,12 @@ async function showTasksInTray(tasks: ProjectTask[]): Promise<void> {
     ? `OpenMotionStudio · ${tr('{0} need attention · {1} running', { 0: waiting.length, 1: running })}`
     : 'OpenMotionStudio');
   tray.setContextMenu(Menu.buildFromTemplate([
-    ...waiting.map((task) => ({
-      label: tr('{0} needs you', { 0: projectTitle(task.project) }),
-      click: () => void openKnown(task.project.path, false).catch((error) => logFailure('tray.open', error)),
+    { label: tr('Open Home'), click: showHome },
+    ...(tasks.length ? [{ type: 'separator' as const }] : []),
+    ...tasks.map(task => ({
+      label: projectTitle(task.project).replaceAll('&', '&&') + ' · ' + taskDescription(task, tr),
+      click: () => openFromSystem(task.project.path),
     })),
-    ...(waiting.length ? [{ type: 'separator' as const }] : []),
-    { label: tr('Open OpenMotionStudio'), click: showMain },
-    { label: tr('Home'), click: showHome },
     { type: 'separator' },
     { label: tr('Quit OpenMotionStudio'), click: () => app.quit() },
   ]));
@@ -161,14 +172,12 @@ function detach(entry: Editor): void {
   entry.view.webContents.send(EVENTS.viewVisibility, false);
   if (entry.host && !entry.host.isDestroyed()) entry.host.contentView.removeChildView(entry.view);
   entry.view.setVisible(false);
-  if (activeEditor === entry) { activeEditor = null; mainWindow.setTitle('OpenMotionStudio'); }
   entry.host = null;
   entry.workspace.moved();
 }
 
-/** The surface a Studio window shows: the main window's editor or Home, or a dedicated window's editor. */
 function front(host: BaseWindow): WebContents | null {
-  if (host === mainWindow) return activeEditor?.view.webContents ?? mainWindow.webContents;
+  if (host === mainWindow) return mainWindow.webContents;
   return [...editors.values()].find((entry) => entry.host === host)?.view.webContents ?? null;
 }
 
@@ -186,15 +195,17 @@ function quietWhenLeft(host: BaseWindow): void {
   host.on('hide', () => silence(host));
   host.on('minimize', () => silence(host));
   host.on('focus', () => {
-    for (const other of [mainWindow, ...[...editors.values()].map((entry) => entry.window)]) {
+    for (const other of [mainWindow, ...[...editors.values()].map((entry) => entry.host)]) {
       if (other && other !== host && !other.isDestroyed()) silence(other);
     }
   });
 }
 
-function showMain(): void {
+function showHome(): void {
+  if (quitting || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send(EVENTS.viewVisibility, true);
   if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.show(); mainWindow.focus();
+  mainWindow.show(); mainWindow.focus(); mainWindow.webContents.focus();
 }
 
 /** Tells every Studio surface that app-wide state changed; settings events say whether another surface changed it. */
@@ -208,54 +219,137 @@ const SETTINGS_CHANNELS: string[] = [
   CHANNELS.saveMyVoice, CHANNELS.removeMyVoice, CHANNELS.cloneVoice, CHANNELS.forgetClone, CHANNELS.forgetMyVoice, CHANNELS.installPlugin, CHANNELS.uninstallPlugin, CHANNELS.changeOfficialSkill, CHANNELS.saveSkill, CHANNELS.installSkill, CHANNELS.uninstallSkill, CHANNELS.saveSkillDraft, CHANNELS.saveMcpServer, CHANNELS.removeMcpServer, CHANNELS.signInMcpServer,
 ];
 
-function showHome(): void {
-  if (activeEditor) detach(activeEditor);
-  mainWindow.setTitle('OpenMotionStudio');
-  mainWindow.webContents.send(EVENTS.viewVisibility, true);
-  showMain(); mainWindow.webContents.focus(); changed();
+function isSettingsTarget(value: unknown): value is SettingsTarget {
+  return !!value && typeof value === 'object' && !Array.isArray(value) && Object.entries(value).every(([key, field]) =>
+    key === 'models' || key === 'workspace' ? typeof field === 'boolean'
+      : ['agent', 'voice', 'provider', 'maker'].includes(key) && typeof field === 'string');
 }
 
-function openInMain(entry: Editor): void {
-  if (activeEditor && activeEditor !== entry) detach(activeEditor);
-  // Home goes behind the editor, so what it plays stops.
-  mainWindow.webContents.send(EVENTS.viewVisibility, false);
-  const separate = entry.window;
-  detach(entry);
-  entry.window = null;
-  if (separate && !separate.isDestroyed()) separate.destroy();
-  entry.host = mainWindow;
-  activeEditor = entry;
-  mainWindow.contentView.addChildView(entry.view);
-  entry.view.setVisible(true); fit(entry); entry.workspace.moved();
-  mainWindow.setTitle(`${projectTitle(shown(entry))} — OpenMotionStudio`);
-  showMain(); entry.view.webContents.focus(); changed();
+function openFromSystem(path: string): void {
+  void openKnown(path).catch(async error => {
+    logFailure('editor.open', error);
+    showHome();
+    const tr = await studioTranslator();
+    await dialog.showMessageBox(mainWindow, { type: 'error', message: tr('Could not open the project. Locate its folder in My projects.') });
+  }).catch(error => logFailure('editor.open-notice', error));
 }
 
-function openSeparate(entry: Editor): void {
-  if (entry.window && !entry.window.isDestroyed()) {
-    if (entry.window.isMinimized()) entry.window.restore();
-    entry.window.show(); entry.window.focus(); return;
+async function notifyTask(task: ProjectTask): Promise<void> {
+  const tr = await studioTranslator();
+  const current = taskList().find(item => item.project.path === task.project.path);
+  if (quitting || current?.status !== task.status || current.startedAt !== task.startedAt) return;
+  const host = [...editors.values()].find(e => e.project.path === task.project.path)?.host;
+  if (host?.isFocused()) return;
+  host?.flashFrame(true);
+  if (!Notification.isSupported()) return;
+  const body = task.activity === 'Open the editor to continue browsing' ? tr('Open the editor to continue browsing')
+    : task.status === 'waiting' ? tr('Open the project to answer or approve a request.')
+    : task.status === 'failed' ? tr('Task failed. Open the project for details.')
+    : task.kind === 'export' ? tr('Export complete. Open the project to view the result.')
+    : tr('Task complete. Open the project to view the result.');
+  const notice = new Notification({ title: projectTitle(task.project), body });
+  const destination = { path: task.project.path, notice };
+  notices.get(destination.path)?.notice.close();
+  notices.set(destination.path, destination);
+  notice.once('close', () => {
+    if (notices.get(destination.path) === destination) notices.delete(destination.path);
+  });
+  notice.once('click', () => openFromSystem(destination.path));
+  notice.on('failed', (_, error) => logFailure('task.notification', new Error(error)));
+  notice.show();
+}
+
+/** A background task can end while its editor is detached. Never drop a draft created by the last response. */
+async function releaseBackground(entry: Editor): Promise<void> {
+  if (entry.releasing || entry.closing || installingUpdate || checkingQuit) return;
+  entry.releasing = true;
+  try {
+    if (!await lockUpdateView(entry.view.webContents)) return;
+    if (!entry.background || !entry.workspace.canRelease() || installingUpdate || quitting) {
+      await unlockView(entry.view.webContents);
+      return;
+    }
+    await retire(entry);
+  } finally { entry.releasing = false; }
+}
+
+async function closeEditor(entry: Editor, window: BaseWindow): Promise<void> {
+  const tr = await studioTranslator();
+  const status = entry.workspace.task()?.status;
+  const waiting = status === 'waiting';
+  const running = status === 'running';
+  if (waiting || (running && !(await providers().preferences()).editorBackgroundNoticeSeen)) {
+    const answer = await dialog.showMessageBox(window, {
+      type: 'info', title: projectTitle(shown(entry)),
+      message: waiting ? tr('This project needs your input') : tr('Work will continue in the background'),
+      detail: waiting ? tr('The task will wait for your response. Reopen it from My projects on Home.')
+        : tr('Closing this window will not stop the task. Reopen it from My projects on Home.'),
+      buttons: [waiting ? tr('Return to task') : tr('Cancel'), tr('Close window')], defaultId: waiting ? 0 : 1, cancelId: 0,
+      ...(!waiting && { checkboxLabel: tr('Do not show again'), checkboxChecked: false }),
+    });
+    if (answer.response !== 1) return;
+    if (!waiting && answer.checkboxChecked) await providers().savePreferences({ editorBackgroundNoticeSeen: true });
   }
+  if (quitting || installingUpdate || window.isDestroyed()) return;
+  if (entry.workspace.unsavedConversation() || entry.brief || !await lockUpdateView(entry.view.webContents)) {
+    await dialog.showMessageBox(window, { type: 'warning', message: tr('This window has unsaved work.'),
+      detail: tr('Save your changes or clear drafts before closing. If a save failed, keep this window open and copy the unsaved content first.') });
+    return;
+  }
+  if (!waiting && entry.workspace.task()?.status === 'waiting') {
+    await unlockView(entry.view.webContents);
+    return closeEditor(entry, window);
+  }
+  if (entry.workspace.canRelease()) {
+    entry.background = running || waiting;
+    await retire(entry);
+    return;
+  }
+  entry.background = true;
+  editorBounds.remember(entry.project.path, window);
   detach(entry);
-  const window = new BaseWindow({ width: 1440, height: 900, minWidth: 960, minHeight: 600,
-    title: `${projectTitle(shown(entry))} — OpenMotionStudio`, icon: icon(), show: false });
-  entry.window = window; entry.host = window;
+  window.destroy();
+  await unlockView(entry.view.webContents);
+  changed();
+}
+
+function openEditor(entry: Editor): void {
+  if (quitting || installingUpdate) return;
+  if (entry.host) {
+    if (entry.host.isMinimized()) entry.host.restore();
+    entry.host.show(); entry.host.focus(); entry.view.webContents.focus();
+    return;
+  }
+  const { maximized, ...bounds } = editorBounds.forProject(entry.project.path);
+  const window = new BaseWindow({ ...bounds, title: projectTitle(shown(entry)) + ' — OpenMotionStudio', icon: icon(), show: false });
+  entry.host = window;
+  entry.background = false;
+  inbox.clear(entry.project.path);
   window.contentView.addChildView(entry.view);
   entry.view.setVisible(true); fit(entry); entry.workspace.moved();
   window.on('resize', () => fit(entry));
   quietWhenLeft(window);
-  window.on('close', () => {
-    // The view and its pending IPC calls belong to the project, not this native window.
-    if (entry.host === window) detach(entry);
-    if (entry.window === window) entry.window = null;
-    changed();
+  window.on('focus', () => {
+    window.flashFrame(false);
+    notices.get(entry.project.path)?.notice.close();
   });
+  window.on('close', event => {
+    if (quitting) return;
+    event.preventDefault();
+    if (entry.closing || installingUpdate || checkingQuit) return;
+    entry.closing = true;
+    void closeEditor(entry, window).catch(error => logFailure('editor.close', error)).finally(() => { entry.closing = false; });
+  });
+  editorBounds.track(entry.project.path, window);
+  if (maximized) window.maximize();
   window.show(); window.focus(); entry.view.webContents.focus(); changed();
 }
 
 async function editorFor(project: Project, brief: Editor['brief'] = null): Promise<Editor> {
   const resolved = await realpath(project.path);
   const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  const leaving = retiring.get(key);
+  if (leaving) await leaving;
   const existing = editors.get(key);
   if (existing) { await existing.ready; return existing; }
   const partition = `oms-project-${randomUUID()}`;
@@ -269,22 +363,31 @@ async function editorFor(project: Project, brief: Editor['brief'] = null): Promi
     editor: () => entry?.host ?? null,
     window: () => entry?.host ?? mainWindow,
     isDestroyed: () => view.webContents.isDestroyed(),
-    isFocused: () => !!entry?.host?.isFocused(),
     isVisible: () => !!entry?.host && !entry.host.isDestroyed() && entry.host.isVisible(),
     isMinimized: () => !!entry?.host?.isMinimized(),
     restore: () => entry?.host?.restore(),
-    focus: () => entry.host ? entry.host.focus() : openInMain(entry),
-    flashFrame: (flash) => entry?.host?.flashFrame(flash),
+    focus: () => openEditor(entry),
     setTitle: (title) => entry?.host?.setTitle(title),
   };
-  const workspace = createWorkspace(host, changed);
-  entry = { project, view, workspace, host: null, window: null, ready: Promise.resolve(), openedAt: Date.now(), brief };
+  const workspace = createWorkspace(host, () => {
+    const task = entry?.workspace.task();
+    if (!quitting && task && inbox.observe(task, !!entry.host?.isFocused())) {
+      void notifyTask(task).catch(error => logFailure('task.notification', error));
+    }
+    changed();
+  });
+  entry = { project, view, workspace, host: null, ready: Promise.resolve(), openedAt: Date.now(), brief };
   editors.set(key, entry); surfaces.set(view.webContents.id, workspace);
   secure(view.webContents);
   servePreview(view.webContents.session, workspace.previewSource);
   guardPermissions(view.webContents.session, devServer());
   entry.ready = (async () => {
     await workspace.open(project);
+    const result = inbox.result(project.path);
+    if (result) {
+      entry.previous = { ...result.task, project: shown(entry), restored: true, background: false };
+      if (result.output) workspace.restoreExport(result.output);
+    }
     await loadUI(view.webContents);
   })();
   try { await entry.ready; }
@@ -299,14 +402,26 @@ async function editorFor(project: Project, brief: Editor['brief'] = null): Promi
 
 /** Ends a project's editor: its view and its own window close and its sessions stop serving; its files stay. */
 async function retire(entry: Editor): Promise<void> {
-  for (const [key, known] of editors) if (known === entry) editors.delete(key);
+  const key = [...editors].find(([, known]) => known === entry)?.[0];
+  if (!key) return;
+  editors.delete(key);
   surfaces.delete(entry.view.webContents.id);
-  await entry.workspace.dispose();
-  detach(entry);
-  if (entry.window && !entry.window.isDestroyed()) entry.window.destroy();
-  entry.view.webContents.session.protocol.unhandle(SCHEME);
-  entry.view.webContents.close();
-  changed();
+  inbox.closed(entry.project.path, entry.workspace.task(), !!entry.background, entry.workspace.exportSnapshot());
+  if (entry.host) {
+    const window = entry.host;
+    editorBounds.remember(entry.project.path, window);
+    detach(entry);
+    window.destroy();
+  }
+  const disposing = entry.workspace.dispose();
+  retiring.set(key, disposing);
+  try { await disposing; }
+  finally {
+    retiring.delete(key);
+    entry.view.webContents.session.protocol.unhandle(SCHEME);
+    entry.view.webContents.close();
+    changed();
+  }
 }
 
 /**
@@ -316,7 +431,13 @@ async function retire(entry: Editor): Promise<void> {
 async function renameKnown(path: string, name: unknown): Promise<void> {
   const entry = [...editors.values()].find((e) => e.project.path === path);
   if (entry?.workspace.busy()) throw new Error('Finish or stop the current task before renaming the project.');
-  const separate = !!entry && !!entry.window && entry.host === entry.window;
+  if (entry) {
+    if (entry.closing || entry.releasing || !await lockUpdateView(entry.view.webContents)) throw new Error('Save or discard your changes before renaming the project.');
+    if (!entry.workspace.canRelease()) {
+      await unlockView(entry.view.webContents);
+      throw new Error('Finish or stop the current task before renaming the project.');
+    }
+  }
   const shown = !!entry && !!entry.host;
   if (entry) await retire(entry);
   let project;
@@ -326,36 +447,45 @@ async function renameKnown(path: string, name: unknown): Promise<void> {
     if (shown) {
       // The editor comes back on the folder as it was, so a refused name loses nothing.
       const back = await editorFor(projectAt(path));
-      if (separate) openSeparate(back); else openInMain(back);
+      openEditor(back);
     }
     throw error;
   }
   await forgetProject(libraryFile(), path);
   await rememberProject(libraryFile(), project);
+  editorBounds.rename(path, project.path);
+  const output = inbox.result(path)?.output;
+  inbox.rename(path, project, output ? renamedExport(output, project) : null);
+  const destination = notices.get(path);
+  if (destination) {
+    notices.delete(path);
+    destination.path = project.path;
+    notices.set(project.path, destination);
+  }
+  changed();
   if (!shown) return;
   const renamed = await editorFor(project);
-  if (separate) openSeparate(renamed); else openInMain(renamed);
+  openEditor(renamed);
 }
 
-async function openKnown(path: unknown, separate: unknown): Promise<void> {
-  if (quitting || installingUpdate) return;
+async function openKnown(path: unknown): Promise<void> {
+  if (quitting || checkingQuit || installingUpdate) return;
   pendingActions++;
   try {
-    await openKnownProject(path, separate);
+    await openKnownProject(path);
   } finally {
     pendingActions--;
   }
 }
 
-async function openKnownProject(path: unknown, separate: unknown): Promise<void> {
-  if (typeof path !== 'string' || (separate !== undefined && typeof separate !== 'boolean')) throw new Error('Choose a project to open.');
+async function openKnownProject(path: unknown): Promise<void> {
+  if (typeof path !== 'string') throw new Error('Choose a project to open.');
   const known = [...editors.values()].find((e) => e.project.path === path);
   if (!known && !(await inLibrary(libraryFile(), path))) throw new Error('That project is not in your library.');
   if (!known) await settleProjectPlaybook(path, mainWindow);
-  const entry = known ?? await editorFor(await openProject(path));
-  await entry.ready;
-  if (known) await rememberProject(libraryFile(), entry.project);
-  if (separate) openSeparate(entry); else openInMain(entry);
+  if (known) await rememberProject(libraryFile(), shown(known));
+  const entry = await editorFor(known?.project ?? await openProject(path));
+  openEditor(entry);
 }
 
 /**
@@ -412,16 +542,16 @@ async function settleProjectPlaybook(dir: string, host: BaseWindow, imported = f
  * taken into a new project in the workspace and opened. What goes wrong is said in a message box, since no view asked.
  */
 async function openFilmFile(file: string): Promise<void> {
-  if (quitting || installingUpdate) return;
+  if (quitting || checkingQuit || installingUpdate) return;
   pendingActions++;
   try {
     const project = await takeProject(file, (await workspaceSettings()).path);
     await settleProjectPlaybook(project.path, mainWindow, true);
-    openInMain(await editorFor(project));
+    openEditor(await editorFor(project));
   } catch (error) {
     logFailure('film-file.open', error);
     const tr = await studioTranslator();
-    showMain();
+    showHome();
     await dialog.showMessageBox(mainWindow, {
       type: 'error', title: 'OpenMotionStudio', message: tr('Could not open the film file'),
       detail: `${basename(file)}\n${error instanceof Error ? error.message : String(error)}`,
@@ -450,14 +580,14 @@ async function createMain(): Promise<void> {
   mainWindow.on('close', (event) => {
     if (quitting) return;
     event.preventDefault();
-    if (explainingClose) return;
+    if (explainingClose || checkingQuit || installingUpdate) return;
     explainingClose = true;
     void (async () => {
       if (!(await providers().preferences()).backgroundNoticeSeen) {
         const tr = await studioTranslator();
         const result = await dialog.showMessageBox(mainWindow, {
-          type: 'info', title: 'OpenMotionStudio', message: tr('Keep working in the background?'),
-          detail: tr('Active tasks continue after this window closes. Use the tray icon to reopen OpenMotionStudio or quit.'),
+          type: 'info', title: 'OpenMotionStudio', message: tr('Keep OpenMotionStudio running in the background?'),
+          detail: tr('Closing Home leaves editors and tasks running. Reopen Home from the tray or the app icon.'),
           buttons: [tr('Keep in background'), tr('Keep window open')], defaultId: 0, cancelId: 1,
           checkboxLabel: tr('Do not show again'), checkboxChecked: true,
         });
@@ -468,26 +598,83 @@ async function createMain(): Promise<void> {
     })().catch(error => { logFailure('window.close', error); }).finally(() => { explainingClose = false; });
   });
   quietWhenLeft(mainWindow);
-  mainWindow.on('resize', () => { if (activeEditor) fit(activeEditor); });
-  mainWindow.once('ready-to-show', showMain);
+  mainWindow.once('ready-to-show', showHome);
   tray = new Tray(nativeImage.createFromPath(join(app.getAppPath(), 'resources', 'icon.png')).resize({ width: 20, height: 20 }));
   await showTasksInTray([]);
-  tray.on('double-click', showMain);
-  if (process.platform === 'win32') tray.on('click', showMain);
+  tray.on('double-click', showHome);
+  if (process.platform !== 'darwin') tray.on('click', showHome);
   await loadUI(mainWindow.webContents);
 }
 
 async function lockUpdateView(contents: WebContents): Promise<boolean> {
   let timeout: NodeJS.Timeout | undefined;
   try {
-    return await Promise.race([
-      contents.executeJavaScript('window.studioUpdateLock?.(true) === true'),
-      new Promise<boolean>(resolve => { timeout = setTimeout(() => resolve(false), 2000); }),
+    const result = await Promise.race([
+      contents.executeJavaScript('window.studioUpdateLock?.(true) === true') as Promise<boolean>,
+      new Promise<null>(resolve => { timeout = setTimeout(() => resolve(null), 2000); }),
     ]);
-  } catch {
+    // A slow renderer can still run the queued lock after the timeout. Queue the matching unlock behind it.
+    if (result === null) void unlockView(contents).catch(error => logFailure('window.unlock', error));
+    return result === true;
+  } catch (error) {
+    logFailure('window.lock', error);
     return false;
   } finally {
     if (timeout) clearTimeout(timeout);
+  }
+}
+
+async function unlockView(contents: WebContents): Promise<void> {
+  if (!contents.isDestroyed()) await contents.executeJavaScript('window.studioUpdateLock?.(false)');
+}
+
+let checkingQuit = false;
+async function requestQuit(): Promise<void> {
+  if (checkingQuit || quitting || installingUpdate) return;
+  checkingQuit = true;
+  const frozen: WebContents[] = [];
+  try {
+    const tr = await studioTranslator();
+    const changingProjects = () => pendingActions > 0 || [...editors.values()].some(entry => entry.closing || entry.releasing || entry.brief);
+    const defer = () => dialog.showMessageBox({ type: 'info', message: tr('A window or file operation is still in progress. Wait for it to finish, then quit again.') });
+    if (changingProjects()) { await defer(); return; }
+    // Freeze all windows before counting tasks; a confirmation for one editor must not silently stop work begun in another.
+    const drafts = new Set<Workspace>();
+    for (const [id, workspace] of surfaces) {
+      const contents = webContents.fromId(id);
+      if (!contents || contents.isDestroyed()) continue;
+      frozen.push(contents);
+      if (await contents.executeJavaScript(`document.body.inert = true; !!document.querySelector('[data-update-draft="true"]')`)) drafts.add(workspace);
+    }
+    const active = () => taskList().filter(task => task.status === 'running' || task.status === 'waiting');
+    const tasks = active();
+    const waiting = tasks.filter(task => task.status === 'waiting').length;
+    if (tasks.length) {
+      const answer = await dialog.showMessageBox({
+        type: 'warning', title: 'OpenMotionStudio', message: tr('Stop active tasks and quit?'),
+        detail: tr('Running: {0}. Waiting for input: {1}. Quitting stops these tasks.', { 0: tasks.length - waiting, 1: waiting }),
+        buttons: [tr('Cancel'), tr('Stop tasks and quit')], defaultId: 0, cancelId: 0,
+      });
+      if (answer.response !== 1) return;
+    }
+    for (const workspace of surfaces.values()) {
+      if (!workspace.unsavedConversation() && !drafts.has(workspace)) continue;
+      const entry = [...editors.values()].find(item => item.workspace === workspace);
+      if (entry) openEditor(entry); else showHome();
+      const answer = await dialog.showMessageBox(entry?.host ?? mainWindow, { type: 'warning', message: tr('This window has unsaved work.'),
+        detail: tr('Quitting will discard unsaved changes in this window.'), buttons: [tr('Cancel'), tr('Discard and quit')], defaultId: 0, cancelId: 0 });
+      if (answer.response !== 1) return;
+    }
+    if (changingProjects() || active().some(next => !tasks.some(t => t.project.path === next.project.path && t.startedAt === next.startedAt))) {
+      await defer(); return;
+    }
+    await shutdown(() => app.quit());
+  } finally {
+    checkingQuit = false;
+    if (!quitting) {
+      for (const contents of frozen) void unlockView(contents).catch(error => logFailure('quit.unlock', error));
+      changed();
+    }
   }
 }
 
@@ -495,10 +682,13 @@ async function shutdown(exit: () => void): Promise<void> {
   quitting = true;
   if (taskUpdate) clearTimeout(taskUpdate);
   try {
+    await editorBounds?.flush();
+    await Promise.allSettled(retiring.values());
     await Promise.allSettled([homeWorkspace, ...[...editors.values()].map(e => e.workspace)].filter(Boolean).map(w => w.dispose()));
     for (const entry of editors.values()) {
+      const window = entry.host;
       detach(entry);
-      if (entry.window && !entry.window.isDestroyed()) entry.window.destroy();
+      if (window && !window.isDestroyed()) window.destroy();
       entry.view.webContents.session.protocol.unhandle(SCHEME);
       entry.view.webContents.close();
     }
@@ -534,8 +724,7 @@ async function startControl(): Promise<void> {
       const resolved = await realpath(path).catch(() => path);
       return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
     };
-    // Opening it again would move its view, and a brief its editor holds could go unsent.
-    if (!editors.has(await key())) await openKnown(path, false);
+    if (!editors.has(await key())) await openKnown(path);
     const entry = editors.get(await key());
     if (!entry) throw new Error('That project is not in your library.');
     await entry.ready;
@@ -659,12 +848,12 @@ if (!primary) {
   app.on('open-file', (event, path) => { event.preventDefault(); filmFiles.add([path]); });
   app.on('second-instance', (_event, argv, cwd) => {
     filmFiles.add(filmFilesIn(argv.slice(1), cwd));
-    void app.whenReady().then(() => { if (mainWindow) showMain(); });
+    void app.whenReady().then(() => { if (mainWindow) showHome(); });
   });
   app.on('before-quit', event => {
     if (quitReady) return;
     event.preventDefault();
-    if (!quitting && !installingUpdate) void shutdown(() => app.quit());
+    void requestQuit().catch(error => logFailure('app.quit', error));
   });
   void app.whenReady().then(async () => {
     useNetwork(session.fromPartition('oms-network', { cache: false }));
@@ -690,13 +879,13 @@ if (!primary) {
       for (const id of surfaces.keys()) webContents.fromId(id)?.send(EVENTS.update, state);
     }, await createUpdateDownloader());
     async function installUpdate(): Promise<string | null> {
-      if (installingUpdate || updates.state.status !== 'ready') return null;
+      if (checkingQuit || installingUpdate || updates.state.status !== 'ready') return null;
       installingUpdate = true;
       const views: WebContents[] = [];
       try {
-        const busy = [...editors.values()].find(entry => entry.workspace.busy());
+        const busy = [...editors.values()].find(entry => entry.closing || entry.releasing || entry.brief || !entry.workspace.canRelease());
         if (busy) return projectTitle(shown(busy));
-        if (pendingActions || homeWorkspace.busy()) {
+        if (pendingActions || !homeWorkspace.canRelease()) {
           log('updates.restart-deferred', { reason: 'work', pendingActions });
           return 'OpenMotionStudio';
         }
@@ -710,16 +899,16 @@ if (!primary) {
             return name;
           }
         }
-        const running = [...editors.values()].find(entry => entry.workspace.busy());
+        const running = [...editors.values()].find(entry => entry.closing || entry.releasing || entry.brief || !entry.workspace.canRelease());
         if (running) return projectTitle(shown(running));
-        if (homeWorkspace.busy()) return 'OpenMotionStudio';
+        if (!homeWorkspace.canRelease()) return 'OpenMotionStudio';
         const restart = await updates.prepareInstall();
         await shutdown(restart);
         return null;
       } finally {
         if (!quitting) {
           for (const contents of views) {
-            if (!contents.isDestroyed()) void contents.executeJavaScript('window.studioUpdateLock?.(false)').catch(() => {});
+            if (!contents.isDestroyed()) void unlockView(contents).catch(error => logFailure('update.unlock', error));
           }
           installingUpdate = false;
         }
@@ -736,6 +925,7 @@ if (!primary) {
         if (channel === CHANNELS.installUpdate) return await installUpdate();
         if (installingUpdate) throw new Error('An update restart is in progress.');
         if (channel === CHANNELS.checkForUpdates) return updates.check();
+        if (checkingQuit && ([CHANNELS.openProject, CHANNELS.openRecent, CHANNELS.openTask, CHANNELS.createProject, CHANNELS.newFromPlaybook, CHANNELS.libraryAction, CHANNELS.showHome] as string[]).includes(channel)) throw new Error('Finish the quit dialog first.');
         pendingActions++;
         tracked = true;
         if (channel === CHANNELS.dismissUpdate) return updates.dismiss(args[0]);
@@ -752,12 +942,16 @@ if (!primary) {
         if (channel === CHANNELS.libraryAction) {
           const [path, action] = args;
           if (typeof path !== 'string' || !(await inLibrary(libraryFile(), path))) throw new Error('That project is not in your library.');
-          if (action === 'remove') await forgetProject(libraryFile(), path);
+          if (action === 'remove') {
+            if ([...editors.values()].some(editor => editor.project.path === path)) throw new Error('Close the editor and finish its tasks before removing this project from the list.');
+            await forgetProject(libraryFile(), path);
+            inbox.clear(path); notices.get(path)?.notice.close(); changed();
+          }
           else if (action === 'rename') await renameKnown(path, args[2]);
           else if (action === 'duplicate') {
             const copy = await duplicateProject(path);
             await rememberProject(libraryFile(), copy);
-            openInMain(await editorFor(copy));
+            openEditor(await editorFor(copy));
           }
           else if (action === 'show') { const error = await shell.openPath(path); if (error) throw new Error(error); }
           else if (action === 'locate') {
@@ -810,7 +1004,7 @@ if (!primary) {
         }
         if (channel === CHANNELS.chooseFiles) {
           const t = await studioTranslator();
-          const host = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;
+          const host = entry?.host ?? mainWindow;
           const title = t('Reference videos, images, fonts and sounds');
           const result = await dialog.showOpenDialog(host, {
             title,
@@ -825,16 +1019,17 @@ if (!primary) {
           return brief;
         }
         if (channel === CHANNELS.tasks) return taskList();
-        if (channel === CHANNELS.openTask) return await openKnown(args[0], args[1]);
-        if (channel === CHANNELS.newWindow) { if (entry) openSeparate(entry); else if (activeEditor) openSeparate(activeEditor); else showHome(); return; }
-        if (channel === CHANNELS.closeProject) {
-          if (entry?.window) entry.window.close();
-          showHome(); return;
+        if (channel === CHANNELS.openTask) return await openKnown(args[0]);
+        if (channel === CHANNELS.showHome) {
+          if (args[0] !== undefined && !isSettingsTarget(args[0])) throw new Error('Invalid settings destination.');
+          showHome();
+          if (args[0] !== undefined) mainWindow.webContents.send(EVENTS.showSettings, args[0]);
+          return;
         }
         if ([CHANNELS.openProject, CHANNELS.createProject, CHANNELS.openRecent, CHANNELS.newFromPlaybook].includes(channel as never)) {
           let project: Project;
           let brief: Editor['brief'] = null;
-          if (channel === CHANNELS.openRecent) { await openKnown(args[0], false); count({ event: 'project_opened', how: 'recent' }); return null; }
+          if (channel === CHANNELS.openRecent) { await openKnown(args[0]); count({ event: 'project_opened', how: 'recent' }); return; }
           if (channel === CHANNELS.newFromPlaybook) project = await playbookInWorkspace((await workspaceSettings()).path, playbookSource(args[0]));
           else if (channel === CHANNELS.createProject) {
             if (args[0] !== undefined) {
@@ -870,16 +1065,19 @@ if (!primary) {
               properties: process.platform === 'darwin' ? ['openFile', 'openDirectory'] : ['openFile'],
               filters: [{ name: t('Project folder (film.tsx) or film file'), extensions: [OMS_EXTENSION.slice(1), 'tsx'] }],
             });
-            if (result.canceled || !result.filePaths[0]) return null;
+            if (result.canceled || !result.filePaths[0]) return;
             project = await takeProject(result.filePaths[0], (await workspaceSettings()).path);
             await settleProjectPlaybook(project.path, entry?.host ?? mainWindow, true);
           }
-          openInMain(await editorFor(project, brief));
+          openEditor(await editorFor(project, brief));
           count({ event: 'project_opened', how: channel === CHANNELS.newFromPlaybook ? 'example' : channel === CHANNELS.createProject ? 'create' : 'open' });
-          return null;
+          return;
         }
         const handler = workspace.handlers.get(channel);
         if (!handler) throw new Error('This Studio action is not available.');
+        // Workspace operations have their own lifetime, including tasks which Quit must ask about rather than block on.
+        pendingActions--;
+        tracked = false;
         const result = await handler(event, ...args);
         if (SETTINGS_CHANNELS.includes(channel)) broadcast(EVENTS.settings, event.sender.id);
         return result;
@@ -892,12 +1090,12 @@ if (!primary) {
     });
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([
       { role: 'appMenu' },
-      { label: 'File', submenu: [{ label: 'Open in Editor Window', accelerator: 'CmdOrCtrl+Shift+N', click: () => { if (activeEditor && !installingUpdate && !quitting) openSeparate(activeEditor); } }] },
       { role: 'editMenu' }, { role: 'windowMenu' },
     ]) : null);
     // The theme chosen is the one every page's prefers-color-scheme answers, so a window opening paints in it from
     // its first frame instead of the system's until its preferences arrive. Unread, the system's stands.
     try { nativeTheme.themeSource = (await providers().preferences()).theme; } catch (error) { logFailure('theme.read', error); }
+    editorBounds = await EditorBounds.load(app.getPath('userData'), screen, error => logFailure('editor.bounds', error));
     await createMain();
     filmFiles.start();
     // A dev build's control (ADR 0023): absent from the bundle a released Studio ships (electron.vite.config.mts).
@@ -913,6 +1111,6 @@ if (!primary) {
       setInterval(background, 6 * 60 * 60 * 1000).unref();
     }
     log('app.ready');
-    app.on('activate', showMain);
+    app.on('activate', showHome);
   });
 }

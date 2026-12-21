@@ -11,7 +11,7 @@ calls and the agent's tools. What is built and why is [your own voice](../prd/yo
 - **No format change in `@motionhub/runtime`.** A recording is a voice (`recording:<name>`); a take and a fill are clips
   in `voice/` with the film's voice, which `preview/core.tsx` plays as it plays any clip. A clone is an ordinary
   `provider:voiceId`.
-- **The renderer captures, the main process does everything else.** The main window may use the microphone, audio only
+- **The renderer captures, the main process does everything else.** The Studio's own interface in Home or an editor may use the microphone, audio only
   ([ADR 0057](../adr/0057-a-window-may-hear-the-microphone-and-nothing-else-new.md)); bytes reach the main process
   through `StudioApi` methods, which write, clean, transcribe, cut and level.
 - **One cleaning path** (`cleanTake` in `recording.ts`) for a line's take, a whole take's and an imported recording's
