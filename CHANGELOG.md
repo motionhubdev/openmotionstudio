@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-21 — Return after saving settings
+
+- **What:** Saving an assistant, model service, voice service or MCP server returns to the previous page. Failed saves keep your edits open. DeepSeek Harness shows a white whale on blue.
+- **Why:** Continue from the list without another click and keep the icon legible in both themes.
+- **Breaking:** None.
+- **Upgrade:** Nothing. Reopen a newly saved MCP server to manage its tools.
+- **Refs:** [Settings](docs/design.md).
+
 ## 2026-12-21 — Make films with DeepSeek Harness Desktop
 
 - **What:** On Windows and macOS, choose DeepSeek Harness as a coding agent. It can use supported desktop models, including Kimi and an enabled Codex subscription, with the Studio's film instructions and tools. The model gets file tools and the Studio's connected tools, not the Harness shell, desktop skills or desktop MCP connections.

@@ -134,6 +134,11 @@ const api = {
   libraryAction: async (path: string, action: string) => { if (action === 'remove') library = library.filter(project => project.path !== path); },
   currentProject: async () => editor ? {name: 'English project name', path: '/test', film: true, display: '/test'} : null,
   providers: async () => providers, workspace: async () => ({path: '/English/workspace'}),
+  agentModels: async () => [],
+  saveAgentSettings: async () => {
+    if (offline) throw new Error('Save failed');
+    return structuredClone(agents);
+  },
   agents: async () => structuredClone(agents), voices: async () => [], voicePlugins: async () => [azure, elevenlabs, minimax, openai], myVoices: async () => [],
   // The plugins as the main process lists them (ADR 0029): the voices installed, an agent offered, the skill required.
   plugins: async () => [
@@ -404,6 +409,16 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   agents.harnesses[0] = originalHarness;
   await action(() => button('重新检查').click());
   assert(text().includes('浏览器会打开它的登录页面'), 'Retry must render the refreshed status');
+  agents.harnesses[0] = { ...originalHarness, state: 'ready' };
+  await action(() => button('立即检查').click());
+  const saveAgent = () => action(() => document.querySelector<HTMLButtonElement>('.agent-pane [data-action="save"]')!.click());
+  offline = true;
+  await saveAgent();
+  assert(document.querySelector('.agent-pane'), 'A failed save must leave agent settings open');
+  offline = false;
+  await saveAgent();
+  assert(!document.querySelector('.agent-pane') && document.querySelector('.settings-services [data-agent]'), 'A successful save must return to the assistant list');
+  agents.harnesses[0] = originalHarness;
   await nav('通用');
   assert(text().includes('已有作品仍保留在原位置'), 'Workspace help not localized');
   assert(!document.querySelector('.home-nav button[aria-label="诊断"]'), 'Diagnostics still has a sidebar entry');

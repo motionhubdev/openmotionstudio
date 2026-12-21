@@ -1400,8 +1400,8 @@ button.status:hover {
   border-radius: var(--r-button);
 }
 
-/* A plugin's mark: its icon, drawn black on nothing, inverted to white on its brand colour (provider-logo.tsx); its
-   edge drawn inside it, which in dark keeps a black mark from melting into the sheet. */
+/* Render the silhouette in white regardless of the source fill, including installed copies with white ink.
+   The inner edge keeps a dark brand tile distinct from the sheet. */
 .marked {
   box-shadow: inset 0 0 0 1px var(--mark-ring);
 }
@@ -1409,7 +1409,7 @@ button.status:hover {
 .marked > img {
   width: 16px;
   height: 16px;
-  filter: invert(1);
+  filter: brightness(0) invert(1);
 }
 
 .mcp-pane .custom-icon.marked {

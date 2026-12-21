@@ -594,6 +594,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   // A save says so in a toast (toast.tsx): over the window's top centre, not in the page, and gone by itself.
   await click(home,'.provider-form [data-action="save"]');
   await until(()=>has(home,'.toast[role="status"]'),'saved toast');
+  assert(await has(home,'.settings-services [data-provider]'), 'Save must return to the assistant list without a second click');
   const toast = await js(home,'(()=>{const r=document.querySelector(".toast").getBoundingClientRect();return {text:document.querySelector(".toast").innerText,centre:r.left+r.width/2,top:r.top,width:innerWidth,position:getComputedStyle(document.querySelector(".toast")).position}})()');
   assert(toast.text.includes('设置已保存'),'the toast says what was saved: '+toast.text);
   assert.equal(toast.position,'fixed');
@@ -607,6 +608,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await click(home,'[data-action="add-assistant"]');
   await until(()=>has(home,'.add-plugins .presets .preset-mark.marked'),'preset marks');
   await until(()=>has(home,'.add-plugins [data-plugin="agent/dsh"] [data-action="add"]'),'DeepSeek Harness offered');
+  assert.equal(await js(home,'getComputedStyle(document.querySelector('+JSON.stringify('.add-plugins [data-plugin="agent/dsh"] .marked > img')+')).filter'), 'brightness(0) invert(1)', 'The Harness whale must remain white even with a white source icon');
   await shot(home,'add-assistant');
   // An agent added by the install mechanism (ADR 0029), into userData, opens on its own page, which can remove it.
   await until(()=>has(home,'.add-plugins [data-plugin="agent/kimi"] [data-action="add"]'),'Kimi Code offered');

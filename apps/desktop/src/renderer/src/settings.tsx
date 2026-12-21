@@ -406,7 +406,6 @@ function AgentPane({
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<AgentChoice>(settings[harness.kind] ?? { model: '', effort: '' });
   const [dismissedStatus, setDismissedStatus] = useState(false);
-  const [saved, setSaved] = useState(false);
   /** A check made from this page has answered: the step that waits says so, or a check that found nothing new looks like none. */
   const [rechecked, setRechecked] = useState(false);
   // Codex signs in through the Studio; DeepSeek Harness manages models in its desktop app.
@@ -416,7 +415,6 @@ function AgentPane({
     setDismissedStatus(false);
     setBusy(kind);
     setError(null);
-    setSaved(false);
     try {
       onAgents(
         kind === 'signing-in'
@@ -425,7 +423,7 @@ function AgentPane({
             ? await window.studio.saveAgentSettings(harness.kind, draft)
             : await window.studio.agents(true),
       );
-      if (kind === 'saving') { setSaved(true); onSaved(); }
+      if (kind === 'saving') onSaved();
       if (kind === 'checking') setRechecked(true);
     } catch (e) {
       setError(reason(e));
@@ -444,7 +442,7 @@ function AgentPane({
   }, [waiting, idle, harness.kind]);
   const installed = harness.state === 'signed-out';
   return (
-    <div className="provider-form agent-pane" data-update-draft={!saved && JSON.stringify(draft) !== JSON.stringify(settings[harness.kind])}>
+    <div className="provider-form agent-pane" data-update-draft={JSON.stringify(draft) !== JSON.stringify(settings[harness.kind])}>
       <div className="local-agent-heading">
         <ServiceMark mark={harness.mark} name={harness.name} className="agent-mark" />
         <div className="agent-title">
@@ -536,20 +534,10 @@ function AgentPane({
         <AgentSettingsFields
           harness={harness}
           value={draft}
-          onChange={(next) => {
-            setDraft(next);
-            setSaved(false);
-          }}
+          onChange={setDraft}
         />
       )}
       {busy === 'signing-in' && <p className="note">{tr("Finish signing in in your browser; this waits for it.")}</p>}
-      {saved && (
-        <Toast duration={4000} onClose={() => setSaved(false)}>
-          {harness.protocol === 'claude-stream'
-            ? tr("Saved. {0} starts on it at your next message, in the same conversation.", {0: harness.name})
-            : tr("Saved. {0} runs on it from your next message.", {0: harness.name})}
-        </Toast>
-      )}
       {error && (
         <Toast tone="error" onClose={() => setError(null)}>
           <SystemMessage text={error} error />
@@ -723,7 +711,7 @@ const needsText = (needs: NonNullable<McpServerView['needs']>, tr: (text: string
  * their tools, through the Studio, which asks before each call unless the person allowed the tool here. A key or a
  * header's value is typed once and kept in the keychain; the form never shows it again.
  */
-function McpPane() {
+function McpPane({ onSaved }: { onSaved(): void }) {
   const { t: tr, chinese } = usePreferences();
   const [servers, setServers] = useState<McpServerView[] | null>(null);
   const [icons, setIcons] = useState<Record<string, string>>({});
@@ -1026,13 +1014,7 @@ function McpPane() {
         <form
           onSubmit={(event: FormEvent) => {
             event.preventDefault();
-            // A server saved before its tools were listed stays open, listing them: what each may do is chosen in one go.
-            const listed = !!form.id && !form.unlisted && Array.isArray(form.tools);
-            void act(() => window.studio.saveMcpServer(input(form)), (next) => {
-              const saved = listed ? undefined : next.find((s) => s.id === (form.id ?? form.offer?.id)) ?? next.find((s) => !servers?.some((o) => o.id === s.id));
-              if (saved && saved.needs === null) edit(saved);
-              else setForm(null);
-            });
+            void act(() => window.studio.saveMcpServer(input(form)), onSaved);
           }}
         >
           {offer ? (
@@ -1183,7 +1165,7 @@ function McpPane() {
             <h3><Translated text="MCP Tools" /></h3>
             <p className="note"><Translated text="Allow runs a tool without asking; Ask shows a card before each call; Off keeps it from every agent. A tool its server says only reads is allowed unless you choose otherwise." /></p>
             {!form.id || form.unlisted ? (
-              <p className="note"><Translated text="Save the server to list its tools here." /></p>
+              <p className="note"><Translated text="Save and reopen the server to manage its tools." /></p>
             ) : !form.tools ? (
               <p className="note"><Loader size={13} className="spin" /> <Translated text="Listing its tools…" /></p>
             ) : 'error' in form.tools ? (
@@ -1584,8 +1566,16 @@ export function Settings({
   function markSaved() {
     setDirty(false);
     setNotice({ text: "Settings saved.", n: Date.now() });
-    continuation.current?.();
+    setCheckedKey(null);
+    const proceed = continuation.current;
     continuation.current = null;
+    // Explicit navigation wins; otherwise use the same breadcrumb and scroll position as Back.
+    if (proceed) proceed();
+    else if (cameFrom) onClose();
+    else {
+      const back = backToList();
+      if (back) continueNavigation({ proceed: () => back.click() });
+    }
   }
   useEffect(() => {
     // Opening an editor does not leave Settings. Switching pages does.
@@ -1743,6 +1733,7 @@ export function Settings({
   const [form, setForm] = useState<ProviderInput>(maker ? newForm(maker) : first ? fromView(first) : newForm());
   const [error, setError] = useState<string | null>(null);
   const [test, setTest] = useState<ProviderTest | 'testing' | null>(null);
+  const [checkedKey, setCheckedKey] = useState<{ model: string; result: ProviderTest } | null>(null);
   /** Adding a service before one is chosen: the tiles alone, none marked, until the person picks one. */
   const [unchosen, setUnchosen] = useState(() => !maker && !provider && !!target.models && providers.providers.length === 0);
 
@@ -1777,14 +1768,14 @@ export function Settings({
     event.preventDefault();
     const before = new Set(providers.providers.map((p) => p.id));
     const next = await run(() => window.studio.saveProvider(form));
-    // a new provider is the one id that was not there before; keep it selected, its key now stored
+    // A new provider is the one id that was not there before.
     const saved = next?.providers.find((p) => (form.id ? p.id === form.id : !before.has(p.id)));
     if (!saved) return;
     const tried = form;
     setForm(fromView(saved));
     markSaved();
-    // A key just given is tried at once, its answer under the form: the person learns it works before a film needs it.
-    if (tried.key) await testConnection({ ...tried, id: saved.id, key: undefined });
+    // Still check a new key after returning to the list.
+    if (tried.key) await testConnection({ ...tried, id: saved.id, key: undefined }, true);
   }
 
   async function remove(id: string) {
@@ -1796,14 +1787,29 @@ export function Settings({
     }
   }
 
-  async function testConnection(input: ProviderInput = form) {
+  async function testConnection(input: ProviderInput = form, afterSave = false) {
     setError(null);
-    setTest('testing');
-    try {
-      setTest(await window.studio.testProvider(input));
-    } catch (e) {
-      setTest({ ok: false, error: reason(e) });
-    }
+    if (!afterSave) setTest('testing');
+    const result = await window.studio.testProvider(input).catch((e): ProviderTest => ({ ok: false, error: reason(e) }));
+    if (afterSave) {
+      setNotice(null);
+      setCheckedKey({ model: input.model, result });
+    } else setTest(result);
+  }
+
+  function connectionResult(test: ProviderTest | 'testing', model: string) {
+    return (
+      test === 'testing' ? (
+        <><Loader size={14} className="spin" aria-hidden="true" /> {tr('Testing the connection…')}</>
+      ) : test.ok ? (
+        <>
+          {tr("Connected: {0} answered{1} in {2} s.", {0: model, 1: test.calledTool ? tr(" and called a tool") : tr(", but did not call a tool, which the agent needs"), 2: (test.ms / 1000).toFixed(1)})}
+          {test.sawPicture !== undefined && ' ' + (test.sawPicture ? tr("It named the colour of a picture.") : tr("It could not say what colour a picture is: the Studio needs a model that reads images."))}
+        </>
+      ) : (
+        <SystemMessage text={test.error} error />
+      )
+    );
   }
 
   const stored = providers.providers.find((p) => p.id === form.id);
@@ -1931,6 +1937,11 @@ export function Settings({
           </div>
         </Dialog>
       )}
+      {checkedKey && !notice && (
+        <Toast tone={checkedKey.result.ok ? 'info' : 'error'} duration={checkedKey.result.ok ? 4000 : undefined} onClose={() => setCheckedKey(null)}>
+          {connectionResult(checkedKey.result, checkedKey.model)}
+        </Toast>
+      )}
       {notice && (
         <Toast
           key={notice.n}
@@ -1957,7 +1968,7 @@ export function Settings({
             <WorkspacePane key={reload} />
           </>
         ) : section === 'tools' ? (
-          <McpPane />
+          <McpPane onSaved={markSaved} />
         ) : section === 'skills' ? (
           <OfficialSkills />
         ) : <>
@@ -2267,16 +2278,7 @@ export function Settings({
           {/* The test's answer stays under the form, where the key was typed, until the form changes. */}
           {test && (
             <p className={`test-result${test === 'testing' ? '' : test.ok && test.calledTool && test.sawPicture !== false ? ' good' : ' bad'}`} role="status">
-              {test === 'testing' ? (
-                <><Loader size={14} className="spin" aria-hidden="true" /> {tr('Testing the connection…')}</>
-              ) : test.ok ? (
-                <>
-                  {tr("Connected: {0} answered{1} in {2} s.", {0: form.model, 1: test.calledTool ? tr(" and called a tool") : tr(", but did not call a tool, which the agent needs"), 2: (test.ms / 1000).toFixed(1)})}
-                  {test.sawPicture !== undefined && ' ' + (test.sawPicture ? tr("It named the colour of a picture.") : tr("It could not say what colour a picture is: the Studio needs a model that reads images."))}
-                </>
-              ) : (
-                <SystemMessage text={test.error} error />
-              )}
+              {connectionResult(test, form.model)}
             </p>
           )}
           {error && (
