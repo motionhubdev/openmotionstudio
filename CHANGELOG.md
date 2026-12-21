@@ -3,6 +3,78 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-21 — Send a selected queued message
+
+- **What:** Send a pending message from its row. The red Stop square has a rounded outline. Queue pause and resume use icons only.
+- **Why:** Act on one request without retyping it or resuming other paused work.
+- **Breaking:** None. Interrupting a turn requires the explicit Stop and send action.
+- **Upgrade:** Nothing.
+- **Refs:** [Sending while the agent works](docs/tech/creator-workflow.md#sending-while-the-agent-works)
+
+## 2026-12-21 — Show sending options only when needed
+
+- **What:** During a turn, Stop stays visible. Type or attach something to see Send and its dropdown together.
+- **Why:** Leave more room for the agent name and keep an empty composer uncluttered.
+- **Breaking:** None. Enter still queues by default during a turn.
+- **Upgrade:** Nothing.
+- **Refs:** [Sending while the agent works](docs/tech/creator-workflow.md#sending-while-the-agent-works)
+
+## 2026-12-21 — Return after saving settings
+
+- **What:** Saving an assistant, model service, voice service or MCP server returns to the previous page. Failed saves keep your edits open. DeepSeek Harness shows a white whale on blue.
+- **Why:** Continue from the list without another click and keep the icon legible in both themes.
+- **Breaking:** None.
+- **Upgrade:** Nothing. Reopen a newly saved MCP server to manage its tools.
+- **Refs:** [Settings](docs/design.md).
+
+## 2026-12-21 — Make films with DeepSeek Harness Desktop
+
+- **What:** On Windows and macOS, choose DeepSeek Harness as a coding agent. It can use supported desktop models, including Kimi and an enabled Codex subscription, with the Studio's film instructions and tools. The model gets file tools and the Studio's connected tools, not the Harness shell, desktop skills or desktop MCP connections.
+- **Why:** Use accounts you already set up in DeepSeek Harness without entering keys again in the Studio.
+- **Breaking:** None.
+- **Upgrade:** Nothing. To try it, set up DeepSeek Harness Desktop, then go to Settings → Assistants → Add an assistant and choose DeepSeek Harness. The standalone command-line installation alone is not enough.
+- **Refs:** [Agent harness](docs/tech/agent-harness.md#deepseek-harness-desktop), [agent plugin](plugins/agent/dsh/oms.json).
+
+## 2026-12-21 — Queue follow-up messages while the agent works
+
+- **What:** Queue several requests in one project, edit or reorder them, pause the queue or move a request to the front. Stop and send interrupts the current turn and puts a new request first. The built-in agent, Claude Code and supported Codex sessions also take text corrections during a turn.
+- **Why:** Plan the next edits without interrupting the current one or waiting by the editor.
+- **Breaking:** While an agent works, Enter queues by default instead of trying to add text to that turn. Stopping does not undo changes.
+- **Upgrade:** No migration. Use the send menu to correct a running task. Pending messages are saved locally and wait for you to resume after a restart or a change of agent.
+- **Refs:** [Message queues](docs/tech/creator-workflow.md#sending-while-the-agent-works), [ADR 0069](docs/adr/0069-the-studio-queues-messages-by-project.md)
+
+## 2026-12-21 — Start playbook examples on click
+
+- **What:** Playbook cards have no play badge. Examples open paused. Click the picture or the player control to play or pause.
+- **Why:** Browsing a playbook should not start video or sound.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [Design](docs/design.md)
+
+## 2026-12-21 — Show icons for custom remote MCP servers
+
+- **What:** Settings displays a custom server's own icon or its site's icon, with initials if neither is available. Full-color tiles fill the avatar without a second background; transparent cutouts keep a small inset when they touch the edge. Icons are cached locally and fetched without connection credentials.
+- **Why:** Distinguish services with similar names at a glance.
+- **Breaking:** None.
+- **Upgrade:** Nothing. Opening MCP settings also fills in icons for existing enabled HTTPS servers.
+- **Refs:** [MCP servers](docs/tech/mcp-servers.md)
+
+## 2026-12-20 — Align the Studio and oms at 0.5.0
+
+- **What:** Both packages use the same film checks and project reference rules, including media made available to a film from its references.
+- **Why:** A film that uses these references needs the same access rules in the editor and on the command line.
+- **Breaking:** Older builds may reject a film that uses the new reference handling.
+- **Upgrade:** Use the 0.5 versions of both tools for the same project. No project conversion is required.
+- **Refs:** [ADR 0064](docs/adr/0064-the-studio-and-oms-share-a-minor-version.md), `apps/desktop/src/main/film/film.ts`
+
+## 2026-12-20 — Keep Home open while editing projects in their own windows
+
+- **What:** Each project opens in its own window. Choose it again to return to that editor. The Studio remembers window placement. Close an editor to leave work running, then use My projects, the tray or a task notification to return. Requests wait for your answer. Closing Home hides it; Quit asks before stopping active tasks.
+- **Why:** Switch between films without losing your place in the library or interrupting another task.
+- **Breaking:** Projects no longer open inside Home. The separate-window button, move-back command and Ctrl/Cmd+Shift+N shortcut are gone. Project files are unchanged.
+- **Upgrade:** No migration. Click a project directly. Use the Home icon in an editor, the tray or the app launcher to bring Home back.
+- **Refs:** [ADR 0068](docs/adr/0068-home-and-project-editors-have-separate-windows.md), `apps/desktop/src/main/index.ts`, `docs/design.md`
+
 ## 2026-12-20 — Show progress in larger project status rings
 
 - **What:** The sidebar and covers use matching rings. A blue arc fills with known progress and turns when the duration is unknown.

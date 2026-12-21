@@ -435,6 +435,7 @@ function SkillPanel({ name, draft, previous, save, onClose, onSaved }: (
   | { name?: never; draft: SkillFields; previous?: { name: string; body: string } }
 ) & { save(fields: SkillFields): Promise<unknown>; onClose(): void; onSaved?(): void }) {
   const { t: tr } = usePreferences();
+  const [original, setOriginal] = useState<SkillFields | null>(draft ?? null);
   const [fields, setFields] = useState<SkillFields | null>(draft ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -442,7 +443,7 @@ function SkillPanel({ name, draft, previous, save, onClose, onSaved }: (
     if (name === undefined) return;
     let live = true;
     window.studio.skillText(name).then(
-      (read) => live && setFields(read),
+      (read) => { if (live) { setOriginal(read); setFields(read); } },
       (e) => live && setError(reason(e)),
     );
     return () => {
@@ -468,6 +469,7 @@ function SkillPanel({ name, draft, previous, save, onClose, onSaved }: (
     <Dialog label={title} onClose={onClose} dismissible={!busy}>
       <form
         className="skill-panel"
+        data-update-draft={busy || fields?.name !== original?.name || fields?.description !== original?.description || fields?.body !== original?.body}
         onSubmit={(e) => {
           e.preventDefault();
           void submit();

@@ -21,6 +21,7 @@ import {
   type Place,
   type Reading,
 } from '../codex';
+import { RpcError } from '../rpc';
 import { NO_TOKENS } from '../../usage';
 import { agentEnv, atLeast, launchesOf, versionOf } from '../harness';
 import { agentPlugin } from '../../plugins/registry';
@@ -610,5 +611,102 @@ describe('Codex’s lost thread, replayed', () => {
     expect(events).toEqual([{ type: 'text', text: 'Going on.' }]);
     expect(handoff).not.toHaveBeenCalled();
     expect(left).toBe(0);
+  });
+});
+
+describe('Codex active turn delivery', () => {
+  const words = (text: string) => [{ type: 'text' as const, text }];
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: Error) => void;
+    const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+    return { promise, resolve, reject };
+  }
+  async function session() {
+    let notify!: (method: string, params: Record<string, unknown>) => void;
+    const start = deferred<{ turn: { id: string } }>();
+    const responses: ReturnType<typeof deferred<unknown>>[] = [];
+    const request = vi.fn(async (method: string, _params: unknown) => {
+      if (method === 'config/read') return { config: { model: 'gpt-6.1-sol' } };
+      if (method === 'thread/start') return { thread: { id: 'thread' } };
+      if (method === 'mcpServerStatus/list') return { data: [{ name: 'open_motion_studio', tools: Object.fromEntries(STUDIO_TOOLS.map(name => [name, {}])) }] };
+      if (method === 'turn/interrupt') return {};
+      if (method === 'turn/start') return start.promise;
+      if (method === 'turn/steer') {
+        const response = deferred<unknown>();
+        responses.push(response);
+        return response.promise;
+      }
+      throw new Error(method);
+    });
+    const adapter = new CodexAdapter({ command: 'codex', prefix: [] }, '/project', '0.0.0', () => 'project', async () => []);
+    adapter.server = {
+      request, ended: new Promise(() => {}), on(listener: typeof notify) { notify = listener; return () => {}; },
+    } as unknown as AppServer;
+    await adapter.open({ skill: async () => '', studioUrl: 'http://localhost', relayed: [], settings: { model: '', effort: '' }, emit: vi.fn() });
+    const stop = new AbortController();
+    const done = adapter.turn(words('Initial'), vi.fn(), stop.signal, async () => 'deny');
+    const finish = () => notify('turn/completed', { threadId: 'thread', turn: { id: 'turn', status: 'completed' } });
+    async function begin() {
+      start.resolve({ turn: { id: 'turn' } });
+      await start.promise;
+      await Promise.resolve();
+    }
+    return { adapter, done, begin, finish, request, responses, stop };
+  }
+
+  it('binds multiple messages to the active turn and waits for its matching receipts even after completion', async () => {
+    const { adapter, done, begin, finish, request, responses } = await session();
+    expect(adapter.caps.steer).toBe(true);
+    expect(await adapter.steer(words('Early'))).toBe(false);
+    await begin();
+    const first = adapter.steer(words('Blue'));
+    const second = adapter.steer(words('Red'));
+    expect(request.mock.calls.filter(([method]) => method === 'turn/steer')).toEqual(['Blue', 'Red'].map(text => [
+      'turn/steer', { threadId: 'thread', expectedTurnId: 'turn', input: [{ type: 'text', text, text_elements: [] }] },
+    ]));
+    const settled = vi.fn();
+    void done.then(settled);
+    finish();
+    expect(await adapter.steer(words('Late'))).toBe(false);
+    responses[1]!.resolve({ turnId: 'turn' });
+    expect(await second).toBe(true);
+    expect(settled).not.toHaveBeenCalled();
+    responses[0]!.resolve({ turnId: 'turn' });
+    expect(await first).toBe(true);
+    expect((await done).ok).toBe(true);
+    expect(responses).toHaveLength(2);
+  });
+
+  it('queues only definite rejections and remembers a missing method', async () => {
+    const { adapter, begin, finish, responses, done } = await session();
+    await begin();
+    for (const error of [new RpcError('no active turn to steer', -32600), new RpcError('expected active turn id `turn` but found `other`', -32600), new RpcError('Method not found', -32601)]) {
+      expect(adapter.caps.steer).toBe(true);
+      const accepted = adapter.steer(words('Blue'));
+      responses.at(-1)!.reject(error);
+      expect(await accepted).toBe(false);
+    }
+    expect(adapter.caps.steer).toBe(false);
+    expect(await adapter.steer(words('Again'))).toBe(false);
+    expect(responses).toHaveLength(3);
+    finish();
+    await done;
+  });
+
+  it('never automatically resends after a disconnect, unknown error or mismatched receipt', async () => {
+    const { adapter, begin, finish, responses, done, stop } = await session();
+    await begin();
+    for (const reply of [new Error('disconnected'), new RpcError('internal error', -32603), {}, { turnId: 'other' }]) {
+      const accepted = adapter.steer(words('Blue'));
+      if (reply instanceof Error) responses.at(-1)!.reject(reply);
+      else responses.at(-1)!.resolve(reply);
+      await expect(accepted).rejects.toThrow('Codex did not confirm delivery');
+    }
+    stop.abort();
+    expect(await adapter.steer(words('Stopped'))).toBe(false);
+    expect(responses).toHaveLength(4);
+    finish();
+    await done;
   });
 });

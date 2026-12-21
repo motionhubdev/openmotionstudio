@@ -1,4 +1,4 @@
-// Settings, a page over Home or the editor: General (theme, language, launch at login), the model providers, the
+// Settings, a page of Home: General (theme, language, launch at login), the model providers, the
 // person's own coding agents (ADR 0008), the voice providers (ADR 0012), and the workspace.
 // Provider secrets remain in the main process and are never read back.
 
@@ -8,7 +8,7 @@ import { flushSync } from 'react-dom';
 import { Dialog } from './dialog';
 import { Select } from './select';
 import { ArrowLeft, BookOpen, Check, ChevronRight, ClipboardPaste, ExternalLink, Folder, KeyRound, Loader, LogIn, Mic, Plus, RefreshCw, SlidersHorizontal, Sparkles, Volume2, Wrench, X } from 'lucide-react';
-import { type FormEvent, useContext, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type Ref, useContext, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { ModelCatalogue, ModelCatalogueNotice } from './catalogue';
 import type {
   Maker,
@@ -36,6 +36,7 @@ import type {
   VoiceKind,
   VoiceView,
   WorkspaceSettings,
+  SettingsTarget,
 } from '../../shared/api';
 import { reason } from './reason';
 import { MyVoiceClones, MyVoiceList, StarVoice } from './my-voice';
@@ -405,16 +406,15 @@ function AgentPane({
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<AgentChoice>(settings[harness.kind] ?? { model: '', effort: '' });
   const [dismissedStatus, setDismissedStatus] = useState(false);
-  const [saved, setSaved] = useState(false);
   /** A check made from this page has answered: the step that waits says so, or a check that found nothing new looks like none. */
   const [rechecked, setRechecked] = useState(false);
-  // Codex alone signs in through the Studio; every other agent with its own command, in a terminal.
+  // Codex signs in through the Studio; DeepSeek Harness manages models in its desktop app.
+  const desktopHarness = harness.kind === 'dsh';
   const signsInHere = harness.protocol === 'codex-app-server';
   async function act(kind: 'checking' | 'signing-in' | 'saving') {
     setDismissedStatus(false);
     setBusy(kind);
     setError(null);
-    setSaved(false);
     try {
       onAgents(
         kind === 'signing-in'
@@ -423,7 +423,7 @@ function AgentPane({
             ? await window.studio.saveAgentSettings(harness.kind, draft)
             : await window.studio.agents(true),
       );
-      if (kind === 'saving') { setSaved(true); onSaved(); }
+      if (kind === 'saving') onSaved();
       if (kind === 'checking') setRechecked(true);
     } catch (e) {
       setError(reason(e));
@@ -442,14 +442,16 @@ function AgentPane({
   }, [waiting, idle, harness.kind]);
   const installed = harness.state === 'signed-out';
   return (
-    <div className="provider-form agent-pane" data-update-draft={!saved && JSON.stringify(draft) !== JSON.stringify(settings[harness.kind])}>
+    <div className="provider-form agent-pane" data-update-draft={JSON.stringify(draft) !== JSON.stringify(settings[harness.kind])}>
       <div className="local-agent-heading">
         <ServiceMark mark={harness.mark} name={harness.name} className="agent-mark" />
         <div className="agent-title">
           <h2 className="page-title">{harness.state === 'ready' ? tr('{0} settings', {0: harness.name}) : harness.name}</h2>
           {harness.state !== 'unknown' && (
             <p className="note">
-              {harness.state === 'ready'
+              {harness.state === 'ready' && desktopHarness
+                ? tr('Choose a model from DeepSeek Harness. The Studio supplies the film tools and asks DeepSeek Harness to edit the project.')
+                : harness.state === 'ready'
                 ? harness.protocol === 'acp'
                   ? tr("Your own {0}, on its own sign-in and plan. Pick it for a project at the top of the assistant; the Studio gives it the film's tools, does its file work inside the project and asks you before it runs a command.", {0: harness.name})
                   : tr("Your own {0}, on its own sign-in and plan. Pick it for a project at the top of the assistant; the Studio gives it the film's tools and asks you before it goes beyond its sandbox.", {0: harness.name})
@@ -491,9 +493,9 @@ function AgentPane({
           <li className={installed ? 'now' : 'later'}>
             <span className="step-mark" aria-hidden="true">2</span>
             <span className="step-text">
-              <strong>{tr('Sign in')}</strong>
+              <strong>{desktopHarness ? tr('Set up a model') : tr('Sign in')}</strong>
               <span className="note">
-                {installed && signsInHere
+                {desktopHarness ? tr('Open DeepSeek Harness and set up the model you want to use.') : installed && signsInHere
                   ? tr('Your browser opens its sign-in page.')
                   : installed && harness.hint
                     ? system(harness.hint)
@@ -532,20 +534,10 @@ function AgentPane({
         <AgentSettingsFields
           harness={harness}
           value={draft}
-          onChange={(next) => {
-            setDraft(next);
-            setSaved(false);
-          }}
+          onChange={setDraft}
         />
       )}
       {busy === 'signing-in' && <p className="note">{tr("Finish signing in in your browser; this waits for it.")}</p>}
-      {saved && (
-        <Toast duration={4000} onClose={() => setSaved(false)}>
-          {harness.protocol === 'claude-stream'
-            ? tr("Saved. {0} starts on it at your next message, in the same conversation.", {0: harness.name})
-            : tr("Saved. {0} runs on it from your next message.", {0: harness.name})}
-        </Toast>
-      )}
       {error && (
         <Toast tone="error" onClose={() => setError(null)}>
           <SystemMessage text={error} error />
@@ -719,9 +711,11 @@ const needsText = (needs: NonNullable<McpServerView['needs']>, tr: (text: string
  * their tools, through the Studio, which asks before each call unless the person allowed the tool here. A key or a
  * header's value is typed once and kept in the keychain; the form never shows it again.
  */
-function McpPane() {
+function McpPane({ onSaved }: { onSaved(): void }) {
   const { t: tr, chinese } = usePreferences();
   const [servers, setServers] = useState<McpServerView[] | null>(null);
+  const [icons, setIcons] = useState<Record<string, string>>({});
+  useEffect(() => window.studio.onMcpIcon(({ endpoint, url }) => setIcons(old => ({ ...old, [endpoint]: url }))), []);
   const [offers, setOffers] = useState<PluginListing[] | null>(null);
   const [form, setForm] = useState<McpForm | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1020,13 +1014,7 @@ function McpPane() {
         <form
           onSubmit={(event: FormEvent) => {
             event.preventDefault();
-            // A server saved before its tools were listed stays open, listing them: what each may do is chosen in one go.
-            const listed = !!form.id && !form.unlisted && Array.isArray(form.tools);
-            void act(() => window.studio.saveMcpServer(input(form)), (next) => {
-              const saved = listed ? undefined : next.find((s) => s.id === (form.id ?? form.offer?.id)) ?? next.find((s) => !servers?.some((o) => o.id === s.id));
-              if (saved && saved.needs === null) edit(saved);
-              else setForm(null);
-            });
+            void act(() => window.studio.saveMcpServer(input(form)), onSaved);
           }}
         >
           {offer ? (
@@ -1177,7 +1165,7 @@ function McpPane() {
             <h3><Translated text="MCP Tools" /></h3>
             <p className="note"><Translated text="Allow runs a tool without asking; Ask shows a card before each call; Off keeps it from every agent. A tool its server says only reads is allowed unless you choose otherwise." /></p>
             {!form.id || form.unlisted ? (
-              <p className="note"><Translated text="Save the server to list its tools here." /></p>
+              <p className="note"><Translated text="Save and reopen the server to manage its tools." /></p>
             ) : !form.tools ? (
               <p className="note"><Loader size={13} className="spin" /> <Translated text="Listing its tools…" /></p>
             ) : 'error' in form.tools ? (
@@ -1248,7 +1236,7 @@ function McpPane() {
           {!!servers?.length && <ul className="mcp-servers">
             {servers.map((s) => (
               <li key={s.id} data-mcp={s.id}>
-                <ServiceMark mark={s.mark} name={s.name} className="avatar" />
+                <ServiceMark mark={s.mark} siteIcon={s.catalogue ? undefined : icons[s.url]} name={s.name} className="avatar" />
                 <span className="who">
                   <strong>
                     {s.name}
@@ -1500,11 +1488,7 @@ export const settingsSections = (chinese: boolean) => [
 ] as const;
 export type SettingsSection = ReturnType<typeof settingsSections>[number][0];
 
-/**
- * What Settings opens on: a section, or one coding agent, voice or model service (a provider's id) in it, or a new
- * model service on one maker of the catalogue (its id).
- */
-export type SettingsTarget = { models?: boolean; workspace?: boolean; agent?: OutsideKind; voice?: VoiceKind; provider?: string; maker?: string };
+export type SettingsNavigation = { leave(proceed: () => void): void };
 
 /** The section a target opens on. */
 export const sectionOf = (target: SettingsTarget): SettingsSection =>
@@ -1513,7 +1497,8 @@ export const sectionOf = (target: SettingsTarget): SettingsSection =>
 export function Settings({
   providers,
   target,
-  embedded,
+  section,
+  ref,
   back = false,
   onChange,
   onClose,
@@ -1521,11 +1506,8 @@ export function Settings({
   providers: Providers;
   /** What it opens on. */
   target: SettingsTarget;
-  /**
-   * The section shown when Settings is one of Home's pages: no header or sidebar of its own, Home's sidebar choosing
-   * the section, and leaving by that sidebar asking first about unsaved edits, as leaving by its own would.
-   */
-  embedded?: SettingsSection;
+  section: SettingsSection;
+  ref: Ref<SettingsNavigation>;
   /** Within Home, opened from something the person was doing (a setup step, Ctrl/⌘ ,), so it offers the way back. */
   back?: boolean;
   onChange(p: Providers): void;
@@ -1563,7 +1545,14 @@ export function Settings({
     };
   }, [t]);
   const continuation = useRef<(() => void) | null>(null);
-  const [pending, setPending] = useState<HTMLElement | null>(null);
+  const [pending, setPending] = useState<{ proceed(): void } | null>(null);
+  const hasEdits = () => dirty.current || !!page.current?.querySelector('[data-update-draft="true"]');
+  useImperativeHandle(ref, () => ({
+    leave(proceed) {
+      if (hasEdits()) setPending({ proceed });
+      else proceed();
+    },
+  }));
   /** What Settings says over the page, a new one each time it is said (so a second "Settings saved." shows again). */
   const [notice, setNotice] = useState<{ text: string; n: number } | null>(null);
   const [reload, setReload] = useState(0);
@@ -1577,34 +1566,33 @@ export function Settings({
   function markSaved() {
     setDirty(false);
     setNotice({ text: "Settings saved.", n: Date.now() });
-    continuation.current?.();
+    setCheckedKey(null);
+    const proceed = continuation.current;
     continuation.current = null;
+    // Explicit navigation wins; otherwise use the same breadcrumb and scroll position as Back.
+    if (proceed) proceed();
+    else if (cameFrom) onClose();
+    else {
+      const back = backToList();
+      if (back) continueNavigation({ proceed: () => back.click() });
+    }
   }
   useEffect(() => {
-    if (embedded) return () => { continuation.current = null; };
-    const previous = document.activeElement as HTMLElement | null;
-    // The heading, not the back button: a screen reader hears where it is, and no focus ring greets a click.
-    page.current?.querySelector<HTMLElement>('.settings-header h1')?.focus();
-    return () => { continuation.current = null; previous?.focus(); };
-  }, []);
-  // Within Home, its sidebar and header lead away: a click there with edits unsaved is held, as one on the sidebar here is.
-  useEffect(() => {
-    if (!embedded) return;
+    // Opening an editor does not leave Settings. Switching pages does.
     const hold = (event: MouseEvent) => {
       const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('.home-nav button, .home-header button');
-      if (!target || !dirty.current || page.current?.contains(target)) return;
+      if (!target || target.closest('.open-projects-list, .open-projects-toggle') || passing.current || !hasEdits()) return;
       event.preventDefault();
       event.stopPropagation();
-      setPending(target);
+      setPending({ proceed: () => target.click() });
     };
     document.addEventListener('click', hold, true);
-    return () => document.removeEventListener('click', hold, true);
-  }, [!!embedded]);
+    return () => { continuation.current = null; document.removeEventListener('click', hold, true); };
+  }, []);
   // A section's list and one item's page in it (a service, an agent, a server): the page opens at its top, the way
   // back returns to the list where the person left it, and Esc or Cmd/Ctrl+[ takes that way back.
   const listScroll = useRef(0);
   function scroller(): HTMLElement | null {
-    // In the editor Settings scrolls itself; within Home, Home's content does.
     for (let at = page.current?.querySelector<HTMLElement>('.settings-content') ?? null; at; at = at.parentElement) {
       if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
     }
@@ -1636,13 +1624,13 @@ export function Settings({
     return () => removeEventListener('keydown', onKey);
   }, []);
 
-  function continueNavigation(target: HTMLElement) {
+  function continueNavigation(target: NonNullable<typeof pending>) {
     setDirty(false);
     flushSync(() => setPending(null));
     // The click the person chose to go on with: let through, whatever a pane still says of its edits.
     passing.current = true;
     try {
-      target.click();
+      target.proceed();
     } finally {
       passing.current = false;
     }
@@ -1659,7 +1647,6 @@ export function Settings({
   const [microphoneError, setMicrophoneError] = useState<string | null>(null);
   const [agentError, setAgentError] = useState('');
   const [voiceShown, setVoiceShown] = useState<VoiceKind | null>(voice ?? null);
-  const [section, setSection] = useState<SettingsSection>(() => embedded ?? sectionOf(target));
   /**
    * A section of services is a list, and one opened from it is its own page (its details, or a new one being added),
    * with the way back to the list at its top. Opened on one, Settings starts on its page; asked for the model services
@@ -1670,7 +1657,7 @@ export function Settings({
    * Within Home, opened on one service's page from something the person was doing: the one way back from it is to
    * where they came from (the header's arrow), not to its list. Once they move within Settings, its list is.
    */
-  const [cameFrom, setCameFrom] = useState<false | 'elsewhere'>(() => (embedded && back && opened ? 'elsewhere' : false));
+  const [cameFrom, setCameFrom] = useState<false | 'elsewhere'>(() => (back && opened ? 'elsewhere' : false));
   /**
    * The Studio's plugins (ADR 0029): an Add dialog offers those of its kind not added yet, a page removes its own, and
    * Skills lists the Studio's own.
@@ -1746,6 +1733,7 @@ export function Settings({
   const [form, setForm] = useState<ProviderInput>(maker ? newForm(maker) : first ? fromView(first) : newForm());
   const [error, setError] = useState<string | null>(null);
   const [test, setTest] = useState<ProviderTest | 'testing' | null>(null);
+  const [checkedKey, setCheckedKey] = useState<{ model: string; result: ProviderTest } | null>(null);
   /** Adding a service before one is chosen: the tiles alone, none marked, until the person picks one. */
   const [unchosen, setUnchosen] = useState(() => !maker && !provider && !!target.models && providers.providers.length === 0);
 
@@ -1780,14 +1768,14 @@ export function Settings({
     event.preventDefault();
     const before = new Set(providers.providers.map((p) => p.id));
     const next = await run(() => window.studio.saveProvider(form));
-    // a new provider is the one id that was not there before; keep it selected, its key now stored
+    // A new provider is the one id that was not there before.
     const saved = next?.providers.find((p) => (form.id ? p.id === form.id : !before.has(p.id)));
     if (!saved) return;
     const tried = form;
     setForm(fromView(saved));
     markSaved();
-    // A key just given is tried at once, its answer under the form: the person learns it works before a film needs it.
-    if (tried.key) await testConnection({ ...tried, id: saved.id, key: undefined });
+    // Still check a new key after returning to the list.
+    if (tried.key) await testConnection({ ...tried, id: saved.id, key: undefined }, true);
   }
 
   async function remove(id: string) {
@@ -1799,14 +1787,29 @@ export function Settings({
     }
   }
 
-  async function testConnection(input: ProviderInput = form) {
+  async function testConnection(input: ProviderInput = form, afterSave = false) {
     setError(null);
-    setTest('testing');
-    try {
-      setTest(await window.studio.testProvider(input));
-    } catch (e) {
-      setTest({ ok: false, error: reason(e) });
-    }
+    if (!afterSave) setTest('testing');
+    const result = await window.studio.testProvider(input).catch((e): ProviderTest => ({ ok: false, error: reason(e) }));
+    if (afterSave) {
+      setNotice(null);
+      setCheckedKey({ model: input.model, result });
+    } else setTest(result);
+  }
+
+  function connectionResult(test: ProviderTest | 'testing', model: string) {
+    return (
+      test === 'testing' ? (
+        <><Loader size={14} className="spin" aria-hidden="true" /> {tr('Testing the connection…')}</>
+      ) : test.ok ? (
+        <>
+          {tr("Connected: {0} answered{1} in {2} s.", {0: model, 1: test.calledTool ? tr(" and called a tool") : tr(", but did not call a tool, which the agent needs"), 2: (test.ms / 1000).toFixed(1)})}
+          {test.sawPicture !== undefined && ' ' + (test.sawPicture ? tr("It named the colour of a picture.") : tr("It could not say what colour a picture is: the Studio needs a model that reads images."))}
+        </>
+      ) : (
+        <SystemMessage text={test.error} error />
+      )
+    );
   }
 
   const stored = providers.providers.find((p) => p.id === form.id);
@@ -1822,8 +1825,7 @@ export function Settings({
   }, [current?.way, form.id, form.model]);
   const sections = settingsSections(chinese);
 
-  function open(id: SettingsSection) {
-    setSection(id);
+  function openList() {
     setOpened(false);
     setShown(null);
     setVoiceShown(null);
@@ -1837,10 +1839,10 @@ export function Settings({
   useEffect(() => {
     if (target === openedWith.current) return;
     openedWith.current = target;
-    if (embedded) open(embedded);
-  }, [embedded, target]);
+    openList();
+  }, [target]);
 
-  function saveAndContinue(target: HTMLElement) {
+  function saveAndContinue(target: NonNullable<typeof pending>) {
     flushSync(() => setPending(null));
     const buttons = Array.from(page.current?.querySelectorAll<HTMLButtonElement>('.provider-form button') ?? []);
     const saveButton = buttons.find((button) => button.dataset.action === 'save');
@@ -1850,7 +1852,7 @@ export function Settings({
     }
   }
 
-  function discardAndContinue(target: HTMLElement) {
+  function discardAndContinue(target: NonNullable<typeof pending>) {
     const saved = providers.providers.find((p) => p.id === form.id);
     setForm(saved ? fromView(saved) : newForm());
     setReload((n) => n + 1);
@@ -1867,7 +1869,7 @@ export function Settings({
 
   return (
     <div
-      className={`studio-settings${embedded ? ' embedded' : ''}`}
+      className="studio-settings"
       ref={page}
       onInputCapture={() => {
         if (section === 'general' || section === 'tools' || section === 'skills') return;
@@ -1877,13 +1879,12 @@ export function Settings({
       }}
       onClickCapture={(event) => {
         // Leaving a form with edits asks first: the click is held until the person chooses.
-        const target = (event.target as HTMLElement).closest<HTMLElement>('.settings-nav button, .settings-services button, .settings-header button, .settings-crumb button, .presets button[aria-pressed="false"]');
+        const target = (event.target as HTMLElement).closest<HTMLElement>('.settings-services button, .settings-header button, .settings-crumb button, .presets button[aria-pressed="false"]');
         // Tools keeps its own form's edits (a search or a switch on its list is no edit): its pane says when it has them.
-        const edited = dirty.current || !!page.current?.querySelector('.mcp-pane[data-update-draft="true"]');
-        if (target && edited && !passing.current) {
+        if (target && hasEdits() && !passing.current) {
           event.preventDefault();
           event.stopPropagation();
-          setPending(target);
+          setPending({ proceed: () => target.click() });
           return;
         }
         const button = (event.target as HTMLElement).closest<HTMLElement>('button');
@@ -1892,12 +1893,11 @@ export function Settings({
     >
       {/* Within Home each pane's own heading names the page: the head holds only the way back, when there is one. */}
       {/* One way back at a time within Home: on a service's page its list's, unless the person came straight to it. */}
-      {(!embedded || (back && (!opened || cameFrom === 'elsewhere'))) && (
+      {back && (!opened || cameFrom === 'elsewhere') && (
         <header className="settings-header">
           <button type="button" className="icon-button" aria-label={t('Back to previous page')} onClick={onClose}>
             <ArrowLeft size={20} />
           </button>
-          {!embedded && <h1 tabIndex={-1}>{t('Settings')}</h1>}
         </header>
       )}
       {pending && (
@@ -1937,6 +1937,11 @@ export function Settings({
           </div>
         </Dialog>
       )}
+      {checkedKey && !notice && (
+        <Toast tone={checkedKey.result.ok ? 'info' : 'error'} duration={checkedKey.result.ok ? 4000 : undefined} onClose={() => setCheckedKey(null)}>
+          {connectionResult(checkedKey.result, checkedKey.model)}
+        </Toast>
+      )}
       {notice && (
         <Toast
           key={notice.n}
@@ -1955,16 +1960,6 @@ export function Settings({
         </Toast>
       )}
       <div className="settings-layout">
-        {!embedded && (
-          <nav className="settings-nav" aria-label={t('Settings categories')}>
-            {sections.map(([id, label, Icon]) => (
-              <button key={id} aria-current={section === id ? 'page' : undefined} onClick={() => open(id)}>
-                <Icon size={17} aria-hidden="true" />
-                {t(label)}
-              </button>
-            ))}
-          </nav>
-        )}
         <main className="settings-content">
         {section === 'general' ? (
           <>
@@ -1973,7 +1968,7 @@ export function Settings({
             <WorkspacePane key={reload} />
           </>
         ) : section === 'tools' ? (
-          <McpPane />
+          <McpPane onSaved={markSaved} />
         ) : section === 'skills' ? (
           <OfficialSkills />
         ) : <>
@@ -2283,16 +2278,7 @@ export function Settings({
           {/* The test's answer stays under the form, where the key was typed, until the form changes. */}
           {test && (
             <p className={`test-result${test === 'testing' ? '' : test.ok && test.calledTool && test.sawPicture !== false ? ' good' : ' bad'}`} role="status">
-              {test === 'testing' ? (
-                <><Loader size={14} className="spin" aria-hidden="true" /> {tr('Testing the connection…')}</>
-              ) : test.ok ? (
-                <>
-                  {tr("Connected: {0} answered{1} in {2} s.", {0: form.model, 1: test.calledTool ? tr(" and called a tool") : tr(", but did not call a tool, which the agent needs"), 2: (test.ms / 1000).toFixed(1)})}
-                  {test.sawPicture !== undefined && ' ' + (test.sawPicture ? tr("It named the colour of a picture.") : tr("It could not say what colour a picture is: the Studio needs a model that reads images."))}
-                </>
-              ) : (
-                <SystemMessage text={test.error} error />
-              )}
+              {connectionResult(test, form.model)}
             </p>
           )}
           {error && (

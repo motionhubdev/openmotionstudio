@@ -35,7 +35,7 @@ const path = require('node:path');
 const temp = ${JSON.stringify(temp)};
 app.setPath('userData', path.join(temp, 'user-data'));
 app.setAppPath(${JSON.stringify(desktop)});
-app.on('browser-window-created', (_, win) => { win.show = () => {}; win.focus = () => {}; win.webContents.setBackgroundThrottling(false); });
+const editorWindow = require(${JSON.stringify(join(desktop, 'scripts', 'hidden-windows.cjs'))});
 // The export asks where to save; this run answers with the file it is rendering.
 let target = null;
 dialog.showSaveDialog = async () => ({ canceled: !target, filePath: target });
@@ -68,8 +68,8 @@ require(${JSON.stringify(join(desktop, 'out', 'main', 'index.js'))});
     target = null;
     manifest[example.id] = { seconds: example.seconds };
     console.log('Exported ' + example.id);
-    await js(editor, 'window.studio.closeProject()');
-    await sleep(300);
+    editorWindow(editor).close();
+    await until(() => editor.isDestroyed(), example.id + ' editor released');
   }
   await fs.writeFile(path.join(temp, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\\n');
   app.exit(0);

@@ -18,8 +18,7 @@ const assert = require('node:assert/strict');
 const temp = ${JSON.stringify(temp)};
 app.setPath('userData', path.join(temp, 'user-data'));
 app.setAppPath(${JSON.stringify(desktop)});
-// Keep the real application's native windows out of the user's way.
-app.on('browser-window-created', (_, win) => { win.show = () => {}; win.focus = () => {}; win.webContents.setBackgroundThrottling(false); });
+const editorWindow = require(${JSON.stringify(join(desktop, 'scripts', 'hidden-windows.cjs'))});
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(fn, label) { for (let i=0;i<1800;i++) { const value = await fn(); if(value) return value; await sleep(100); } throw Error('Timed out: '+label); }
 const js = (wc, source) => wc.executeJavaScript(source, true);
@@ -29,7 +28,7 @@ const text = wc => js(wc, 'document.body.innerText');
 
 async function shot(wc,name) {
   // Hidden Chromium windows can otherwise return the preceding compositor frame.
-  const win = BrowserWindow.fromWebContents(wc);
+  const win = editorWindow(wc);
   const [w,h] = win.getSize(); win.setSize(w+1,h); await sleep(150); win.setSize(w,h); await sleep(150);
   await fs.writeFile(path.join(temp,name+'.png'),(await wc.capturePage({},{stayHidden:true})).toPNG());
 }
@@ -54,9 +53,9 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   const cache = path.join(require('node:os').homedir(),'.grok','agent-host','projects',folder.replace(':','').split(path.sep).join('-'),'assets');
   const send = async message=>{
     await js(ed,'(()=>{const t=document.querySelector(".composer textarea");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(t,'+JSON.stringify(message)+');t.dispatchEvent(new Event("input",{bubbles:true}))})()');
-    await until(()=>has(ed,'.composer .send:not(.stop):enabled'),'send enabled');
+    await until(()=>has(ed,'.composer .send:enabled'),'send enabled');
     await click(ed,'.composer .send');
-    await until(()=>has(ed,'.send.stop'),'started');
+    await until(()=>has(ed,'.composer .stop'),'started');
   };
   await js(ed,'void window.studio.onAgentEvent(e=>{if(e.type==="end")window.lastCheckpoint=e.checkpoint})');
   const permitted = new Set();
@@ -76,12 +75,12 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
         await js(ed,'[...document.querySelectorAll(".approval-card.pending button")].find(b=>b.textContent.trim()==="Allow once").click()');
         await sleep(400);
       }
-      return !await has(ed,'.send.stop');
+      return !await has(ed,'.composer .stop');
     },'finished');
     console.log((await text(ed)).slice(-480));
   };
   const sheet = async name=>{
-    await until(async()=>await has(ed,'.question-sheet')||!await has(ed,'.send.stop'),'question');
+    await until(async()=>await has(ed,'.question-sheet')||!await has(ed,'.composer .stop'),'question');
     await sleep(400);
     console.log((await text(ed)).slice(-500));
     assert.equal(await js(ed,'document.querySelectorAll(".question-sheet").length'),1);
@@ -101,7 +100,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
     await done();
     await sheet('studio');
     await click(ed,'.question-options button:nth-of-type(2)');
-    await until(()=>has(ed,'.send.stop'),'reply');
+    await until(()=>has(ed,'.composer .stop'),'reply');
     await done();
     assert.match(await js(ed,'window.studio.conversation().then(c=>c.items.filter(i=>i.kind==="assistant").at(-1)?.text)'),/Winter/i);
     pass('MCP question and next-turn response');
@@ -136,7 +135,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
     pass('cancel question');
     await send('Use native AskQuestion only, no MCP. Ask "Which shape?" Circle or Square and wait.');
     await sheet('stop');
-    await click(ed,'.send.stop');
+    await click(ed,'.composer .stop');
     await done();
     assert(!await has(ed,'.interview'));
     pass('stop while waiting');

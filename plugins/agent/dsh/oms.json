@@ -1,0 +1,39 @@
+{
+  "manifest": 0,
+  "kind": "agent",
+  "id": "dsh",
+  "version": "1.0.0",
+  "name": "DeepSeek Harness",
+  "icon": { "file": "icon.svg", "background": "#4D6BFE" },
+  "note": "Use models from the desktop app on Windows and macOS",
+  "order": 70,
+  "protocol": "acp",
+  "places": {
+    "win32": [
+      {
+        "node": "%LOCALAPPDATA%/Programs/DeepSeek Harness/DeepSeek Harness.exe",
+        "script": "%LOCALAPPDATA%/Programs/DeepSeek Harness/resources/app.asar/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js"
+      }
+    ],
+    "darwin": [
+      {
+        "node": "/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness",
+        "script": "/Applications/DeepSeek Harness.app/Contents/Resources/app.asar/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js"
+      },
+      {
+        "node": "~/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness",
+        "script": "~/Applications/DeepSeek Harness.app/Contents/Resources/app.asar/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js"
+      }
+    ],
+    "linux": []
+  },
+  "args": ["acp"],
+  "minVersion": "0.3.0",
+  "install": "https://github.com/deepseek-ai/deepseek-harness",
+  "signIn": "Set up a model in DeepSeek Harness",
+  "translations": {
+    "zh": {
+      "Use models from the desktop app on Windows and macOS": "使用 Windows 或 macOS 桌面版中配置的模型"
+    }
+  }
+}

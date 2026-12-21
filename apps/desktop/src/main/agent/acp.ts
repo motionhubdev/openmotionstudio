@@ -14,8 +14,9 @@ import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
 import type { AgentChoice, AgentEvent, AgentModel, Approval, ApprovalAnswer } from '../../shared/api';
 import { NO_TOKENS, type Spent } from '../usage';
 import type { Place } from './codex';
-import { type AgentCaps, AgentProblem, COMPACTED, type Launch, type Opening, type OutsideSession, agentEnv, planStatus, recovered, relayedServers, trustedFolder, withHandoff } from './harness';
+import { type AgentCaps, AgentProblem, COMPACTED, type Launch, type Opening, type OutsideSession, envOf, planStatus, recovered, relayedServers, trustedFolder, withHandoff } from './harness';
 import { GROK_MEDIA } from './grok-media';
+import { dshPatch } from './dsh';
 import { isRateLimit, retryDeadline } from '../../shared/rate-limit';
 import type { Interviews } from './interviews';
 import { moment, question, summary } from './loop';
@@ -26,6 +27,9 @@ import { writablePath } from './tools';
 
 /** The name the Studio's MCP server has in an ACP session. */
 export const ACP_STUDIO_SERVER = 'open_motion_studio';
+
+/** Desktop manages its models in the app, not through a terminal sign-in command. */
+const signInHint = (plugin: AgentManifest, terminal: string) => plugin.id === 'dsh' ? plugin.signIn : terminal;
 
 /** The version of ACP the Studio speaks. */
 const PROTOCOL_VERSION = 1;
@@ -118,7 +122,11 @@ interface ConfigOption {
 function choicesOf(option: ConfigOption | undefined): { value: string; name: string }[] {
   return (option?.options ?? []).flatMap((entry) =>
     'options' in entry && Array.isArray(entry.options)
-      ? entry.options.flatMap((o) => (typeof o.value === 'string' ? [{ value: o.value, name: o.name ?? o.value }] : []))
+      ? entry.options.flatMap((o) => {
+          // Identical model names can bill different accounts. Preserve the provider when flattening named groups.
+          const prefix = option?.category === 'model' && entry.name ? `${entry.name} · ` : '';
+          return typeof o.value === 'string' ? [{ value: o.value, name: prefix + (o.name ?? o.value) }] : [];
+        })
       : 'value' in entry && typeof entry.value === 'string'
         ? [{ value: entry.value, name: entry.name ?? entry.value }]
         : [],
@@ -519,10 +527,16 @@ export class AcpAgent {
     });
   }
 
-  /** Starts the agent in the project folder and introduces the Studio to it. */
+  /** Starts the agent and introduces the Studio to it. */
   static async start(plugin: AgentManifest, launch: Launch, dir: string, version: string, files: FileService): Promise<AcpAgent> {
-    const rpc = new RpcChild(launch.command, [...launch.prefix, ...plugin.args], dir, agentEnv(), plugin.name, true);
+    const patch = plugin.id === 'dsh' ? await dshPatch() : undefined;
+    let child: RpcChild | undefined;
     try {
+      const args = [...launch.prefix, ...plugin.args];
+      if (patch) args.push('--patch', patch.path);
+      // Harness resolves startup plugins before it sees the workspace in session/new or session/resume.
+      const rpc = new RpcChild(launch.command, args, patch ? dirname(launch.command) : dir, envOf(plugin), plugin.name, true);
+      child = rpc;
       const init = await Promise.race([
         rpc.request<{ protocolVersion?: unknown; agentCapabilities?: Params }>('initialize', {
           protocolVersion: PROTOCOL_VERSION,
@@ -534,12 +548,21 @@ export class AcpAgent {
         }),
       ]);
       if (init.protocolVersion !== PROTOCOL_VERSION) throw new Error(`${plugin.name} speaks another version of ACP than the Studio.`);
+      patch?.verify();
       const agent = new AcpAgent(rpc, plugin, init.agentCapabilities ?? {}, dir);
       agent.serve(files);
       return agent;
     } catch (error) {
-      rpc.close();
+      child?.close();
       throw error;
+    } finally {
+      // Both discovery and project sessions have consumed their private overlay by initialize.
+      try {
+        patch?.dispose();
+      } catch (error) {
+        child?.close();
+        throw error;
+      }
     }
   }
 
@@ -596,7 +619,7 @@ export class AcpAgent {
       }
     } catch (error) {
       if (error instanceof RpcError && isRateLimit(error.message, error.code)) throw error;
-      if (error instanceof RpcError && error.code === -32000) throw new AgentProblem(`${this.plugin.name} is not signed in. Run \`${this.plugin.signIn}\` in a terminal, then send again.`, 'sign-in');
+      if (error instanceof RpcError && error.code === -32000) throw new AgentProblem(signInHint(this.plugin, `${this.plugin.name} is not signed in. Run \`${this.plugin.signIn}\` in a terminal, then send again.`), 'sign-in');
       // A session the agent no longer has: a new one, below.
     }
     let opened: Params & { sessionId?: unknown };
@@ -604,7 +627,7 @@ export class AcpAgent {
       opened = await this.rpc.request<Params & { sessionId?: unknown }>('session/new', { cwd: dir, mcpServers, ...systemPrompt });
     } catch (error) {
       if (error instanceof RpcError && error.code === -32000 && !isRateLimit(error.message))
-        throw new AgentProblem(`${this.plugin.name} cannot start a session: ${error.message} Sign in with \`${this.plugin.signIn}\` in a terminal, then send again.`, 'sign-in');
+        throw new AgentProblem(signInHint(this.plugin, `${this.plugin.name} cannot start a session: ${error.message} Sign in with \`${this.plugin.signIn}\` in a terminal, then send again.`), 'sign-in');
       throw error;
     }
     if (typeof opened.sessionId !== 'string') throw new Error(`${this.plugin.name} did not open a session.`);
@@ -618,11 +641,14 @@ export class AcpAgent {
   /** Makes the session run on the person's model and effort, where they chose one and it is not already so. */
   async choose(choice: AgentChoice): Promise<void> {
     const sessionId = this.session!;
-    const { model, effort, current } = this.choosing;
-    if (choice.model && choice.model !== current.model && model) {
-      await this.rpc.request('configId' in model ? 'session/set_config_option' : 'session/set_model', 'configId' in model ? { sessionId, configId: model.configId, value: choice.model } : { sessionId, modelId: choice.model });
-      current.model = choice.model;
+    const { model } = this.choosing;
+    if (choice.model && choice.model !== this.choosing.current.model && model) {
+      const result = await this.rpc.request<Params>('configId' in model ? 'session/set_config_option' : 'session/set_model', 'configId' in model ? { sessionId, configId: model.configId, value: choice.model } : { sessionId, modelId: choice.model });
+      // Harness changes or removes the effort selector when the provider changes.
+      if (this.plugin.id === 'dsh') this.choosing = choosingOf(result);
+      this.choosing.current.model = choice.model;
     }
+    const { effort, current } = this.choosing;
     if (choice.effort && choice.effort !== current.effort && effort) {
       await this.rpc.request('session/set_config_option', { sessionId, configId: effort.configId, value: choice.effort });
       current.effort = choice.effort;
@@ -697,7 +723,7 @@ export class AcpAgent {
       // A turn that ends having said and done nothing is one the agent could not run: a lapsed sign-in, most often,
       // which some agents only write to their own log.
       if (!notice && !reading.heard && !command && result.stopReason !== 'cancelled' && !signal.aborted)
-        notice = { text: `${name} ended the turn without a word. If its sign-in has lapsed, run \`${this.plugin.signIn}\` in a terminal, then send again.`, error: true, need: 'sign-in' };
+        notice = { text: signInHint(this.plugin, `${name} ended the turn without a word. If its sign-in has lapsed, run \`${this.plugin.signIn}\` in a terminal, then send again.`), error: true, need: 'sign-in' };
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);
       const rpc = error instanceof RpcError ? error : undefined;
@@ -744,15 +770,25 @@ const NO_FILES: FileService = {
 
 /**
  * The models an ACP agent offers, which it lists only in a session: one opened in `dir` for nothing else, with no MCP
- * server, no prompt and no model chosen (Kimi CLI keeps a chosen model as its own default), then closed.
+ * server or prompt, then closed. Never switch a model where the choice would change the person's default (Kimi CLI).
  */
 export async function listAcpModels(plugin: AgentManifest, launch: Launch, dir: string, version: string): Promise<AgentModel[]> {
   const agent = await AcpAgent.start(plugin, launch, dir, version, NO_FILES);
   try {
     const opened = await agent.rpc.request<Params>('session/new', { cwd: dir, mcpServers: [] });
-    return choosingOf(opened ?? {}).models;
+    agent.choosing = choosingOf(opened ?? {});
+    const { models } = agent.choosing;
+    if (plugin.id === 'dsh' && typeof opened.sessionId === 'string') {
+      // Only the active model advertises efforts. These selections belong to this probe's session alone.
+      agent.session = opened.sessionId;
+      for (const model of models) {
+        await agent.choose({ model: model.id, effort: '' });
+        model.efforts = agent.choosing.models.find((m) => m.id === model.id)?.efforts ?? [];
+      }
+    }
+    return models;
   } catch (error) {
-    if (error instanceof RpcError && error.code === -32000 && !isRateLimit(error.message)) throw new AgentProblem(`${plugin.name} is not signed in. Run \`${plugin.signIn}\` in a terminal.`, 'sign-in');
+    if (error instanceof RpcError && error.code === -32000 && !isRateLimit(error.message)) throw new AgentProblem(signInHint(plugin, `${plugin.name} is not signed in. Run \`${plugin.signIn}\` in a terminal.`), 'sign-in');
     throw error;
   } finally {
     agent.close();

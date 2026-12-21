@@ -1,9 +1,14 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { CHANNELS, EVENTS } from '../../shared/api';
-import { createWorkspace } from '../workspace';
+import { answerNextSave, createWorkspace, renamedExport } from '../workspace';
+import { CodexAdapter } from '../agent/codex';
+import * as harness from '../agent/harness';
+import * as registry from '../plugins/registry';
+import * as studio from '../agent/studio-mcp';
+import { shell } from 'electron';
 import { officialSkills } from '../skill-catalog';
 import { BuiltInAdapter, NATIVE_SESSION } from '../agent/builtin';
 import { runTool } from '../agent/tools';
@@ -14,10 +19,10 @@ import { BLENDER, blenderBinding } from '../blender';
 
 const mocks = vi.hoisted(() => ({ root: '', delayAbort: false, usageFails: false, turns: [] as any[], watchers: [] as any[] }));
 vi.mock('electron', () => ({
-  app: { getPath: () => mocks.root, getVersion: () => '0.0.0' },
+  app: { getPath: () => mocks.root, getVersion: () => '0.0.0', getLocale: () => 'en-US' },
   safeStorage: { getSelectedStorageBackend: () => 'gnome_libsecret' },
-  BrowserWindow: {},
-  Notification: { isSupported: () => false },
+  BrowserWindow: { fromWebContents: () => null },
+  shell: { showItemInFolder: vi.fn() },
 }));
 vi.mock('../film/film', async (original) => ({
   ...await original<typeof import('../film/film')>(),
@@ -62,9 +67,10 @@ function windowStub() {
 const workspaces: ReturnType<typeof createWorkspace>[] = [];
 function workspace() {
   const window = windowStub();
-  const state = createWorkspace(window as never, vi.fn());
+  const changed = vi.fn();
+  const state = createWorkspace(window as never, changed);
   workspaces.push(state);
-  return { state, window };
+  return { state, window, changed };
 }
 const call = (state: ReturnType<typeof createWorkspace>, channel: string, ...args: unknown[]) =>
   state.handlers.get(channel)!({} as never, ...args);
@@ -140,6 +146,9 @@ it('runs two agent turns together and stops only the requesting window’s turn'
   expect(turnA.context.signal.aborted).toBe(true);
   expect(turnB.context.signal.aborted).toBe(false);
   await expect(one).resolves.toEqual({ ok: false });
+  expect(first.state.task()?.status).toBe('stopped');
+  expect(first.state.canRelease()).toBe(true);
+  expect(second.state.canRelease()).toBe(false);
   turnB.done({ ok: true });
   await expect(two).resolves.toEqual({ ok: true });
 });
@@ -172,12 +181,346 @@ it('keeps a hidden editor’s task running and reports progress without replacin
   expect(editor.state.task()).toMatchObject({ status: 'running', title: 'Keep creating', activity: 'Time the captions', background: true });
   expect(mocks.turns[0].context.signal.aborted).toBe(false);
   await expect(call(editor.state, CHANNELS.sendMessage, 'A duplicate', [], [], 1)).rejects.toThrow('current task');
-  expect(editor.state.task()?.title).toBe('Keep creating');
+  // Inputs for the next message are accepted during a turn, and still checked before reading any file.
+  await expect(call(editor.state, CHANNELS.addDroppedReferences, [])).rejects.toThrow('Drop files from your computer');
+  await expect(call(editor.state, CHANNELS.references)).resolves.toMatchObject({ references: [] });
+  await call(editor.state, CHANNELS.setTitle, 'New title');
+  expect(editor.state.task()).toMatchObject({ title: 'Keep creating', status: 'running', project: { title: 'New title' } });
   editor.window.isVisible.mockReturnValue(true);
   expect(editor.state.task()?.background).toBe(false);
   mocks.turns[0].done({ ok: true });
   await pending;
   expect(editor.state.task()).toMatchObject({ status: 'done', activity: 'Completed' });
+  expect(editor.state.canRelease()).toBe(true);
+});
+
+const draft = (text: string) => ({ text, marks: [], refs: [], version: 1, skills: [] });
+async function runningQueue() {
+  const { state, window } = workspace();
+  await state.open(projectAt(a));
+  await call(state, CHANNELS.saveProvider, { name: 'Local', protocol: 'openai', baseUrl: 'http://localhost:1234/v1', model: 'qa' });
+  const current = call(state, CHANNELS.sendMessage, 'First', [], [], 1);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
+  const change = (action: unknown) => call(state, CHANNELS.changeQueue, action);
+  const add = (text: string) => change({ type: 'add', message: draft(text) });
+  const queue = () => call(state, CHANNELS.messageQueue);
+  return { state, window, current, change, add, queue };
+}
+
+it('does not dispatch behind a quit dialog or after a confirmed exit', async () => {
+  const { state, current, add } = await runningQueue();
+  await add('Next');
+  await add('Not before next launch');
+  state.holdDispatch(true);
+  mocks.turns[0].done({ ok: true });
+  await current;
+  expect(state.task()?.status).toBe('running');
+  expect(mocks.turns).toHaveLength(1);
+  state.holdDispatch(false);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(2));
+  state.holdDispatch(true);
+  mocks.turns[1].done({ ok: true });
+  await state.dispose();
+  const reopened = workspace().state;
+  await reopened.open(projectAt(a));
+  expect(await call(reopened, CHANNELS.messageQueue)).toMatchObject({ paused: 'restart', items: [{ text: 'Not before next launch' }] });
+  expect(mocks.turns).toHaveLength(2);
+});
+
+it('never mistakes a conversation reset for a reply to a pending question', async () => {
+  const { state, current, add, queue } = await runningQueue();
+  await add('Must not answer');
+  const { context, done } = mocks.turns[0];
+  context.emit({ type: 'tool', name: 'ask_person', id: 'q', summary: 'Colour?', ask: { question: 'Colour?', options: [] } });
+  done({ ok: true });
+  await current;
+  expect(await queue()).toMatchObject({ paused: 'waiting' });
+  await call(state, CHANNELS.resetConversation);
+  expect(await queue()).toMatchObject({ paused: 'changed', items: [{ text: 'Must not answer' }] });
+  expect(state.canRelease()).toBe(true);
+  expect(mocks.turns).toHaveLength(1);
+});
+
+it('advances a detached queue in order without a renderer or a false completion between turns', async () => {
+  const { state, window, current, add, queue } = await runningQueue();
+  window.isVisible.mockReturnValue(false);
+  await Promise.all([add('Second'), add('Third')]);
+  expect(await queue()).toMatchObject({ canSteer: true, items: [{ text: 'Second' }, { text: 'Third' }] });
+  mocks.turns[0].done({ ok: true });
+  await current;
+  expect(state.task()?.status).toBe('running');
+  expect(state.canRelease()).toBe(false);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(2));
+  expect(await queue()).toMatchObject({ active: { text: 'Second' }, items: [{ text: 'Third' }] });
+  mocks.turns[1].done({ ok: true });
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(3));
+  expect(state.task()?.title).toBe('Third');
+  mocks.turns[2].done({ ok: true });
+  await vi.waitFor(() => expect(state.canRelease()).toBe(true));
+  expect(state.task()).toMatchObject({ status: 'done', background: true });
+});
+
+it('waits for cancellation to settle before the priority turn, without losing subsequent work', async () => {
+  const { state, current, change, add, queue } = await runningQueue();
+  mocks.delayAbort = true;
+  await add('Keep me');
+  await change({ type: 'interrupt', message: draft('Priority') });
+  expect(mocks.turns[0].context.signal.aborted).toBe(true);
+  expect(mocks.turns).toHaveLength(1);
+  mocks.turns[0].done({ ok: false });
+  await current;
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(2));
+  expect(state.task()?.title).toBe('Priority');
+  mocks.turns[1].done({ ok: false, notice: { text: 'Failure', error: true } });
+  await vi.waitFor(() => expect(state.canRelease()).toBe(true));
+  expect(await queue()).toMatchObject({ items: [{ text: 'Keep me' }], paused: 'failed' });
+  await change({ type: 'resume' });
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(3));
+  expect(state.task()?.title).toBe('Keep me');
+  mocks.turns[2].done({ ok: true });
+  await vi.waitFor(() => expect(state.canRelease()).toBe(true));
+});
+
+it('sends one selected message from a paused queue without releasing the backlog', async () => {
+  const { state, current, add, change, queue } = await runningQueue();
+  await add('Later');
+  await add('Now');
+  await change({ type: 'pause' });
+  mocks.turns[0].done({ ok: true });
+  await current;
+  const { items } = await queue() as { items: { id: string }[] };
+  await change({ type: 'sendNow', id: items[1]!.id, mode: 'send' });
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(2));
+  expect(state.task()?.title).toBe('Now');
+  mocks.turns[1].done({ ok: true });
+  await vi.waitFor(() => expect(state.canRelease()).toBe(true));
+  expect(await queue()).toMatchObject({ paused: 'manual', items: [{ text: 'Later' }] });
+});
+
+it('appends a queued correction once and interrupts only on an explicit interrupt action', async () => {
+  const { state, current, add, change, queue } = await runningQueue();
+  await add('Correction');
+  await add('Replacement');
+  const { items } = await queue() as { items: { id: string }[] };
+  const steer = vi.spyOn(BuiltInAdapter.prototype, 'steer').mockReturnValue(true);
+  try {
+    const correction = { type: 'sendNow', id: items[0]!.id, mode: 'steer' };
+    await change(correction);
+    await expect(change(correction)).rejects.toThrow('no longer available');
+    expect(steer).toHaveBeenCalledTimes(1);
+    expect(mocks.turns[0].context.signal.aborted).toBe(false);
+    await change({ type: 'sendNow', id: items[1]!.id, mode: 'interrupt' });
+    await current;
+    await vi.waitFor(() => expect(mocks.turns).toHaveLength(2));
+    expect(state.task()?.title).toBe('Replacement');
+    expect(await queue()).toMatchObject({ items: [] });
+    mocks.turns[1].done({ ok: true });
+    await vi.waitFor(() => expect(state.canRelease()).toBe(true));
+  } finally { steer.mockRestore(); }
+});
+
+it('rejects malformed queue input and does not send stale frame references or reuse version numbers after reopening', async () => {
+  const { state, change, current, queue } = await runningQueue();
+  await expect(change({ type: 'deleteAll' })).rejects.toThrow('Invalid queue action');
+  await expect(change({ type: 'add', message: { ...draft('Invalid'), refs: [{ kind: 'asset', label: 'File', path: '../private' }] } })).rejects.toThrow('asset');
+  await change({ type: 'add', message: { ...draft('Look'), refs: [{ kind: 'scene', label: 'Scene' }] } });
+  await call(state, CHANNELS.stopAgent);
+  await current;
+  expect(await queue()).toMatchObject({ paused: 'stopped' });
+  await state.dispose();
+  const other = workspace().state;
+  await other.open(projectAt(a));
+  expect(await call(other, CHANNELS.messageQueue)).toMatchObject({ paused: 'restart', items: [{ text: 'Look', staleFrame: true }] });
+  await call(other, CHANNELS.changeQueue, { type: 'resume' });
+  await vi.waitFor(async () => expect(await call(other, CHANNELS.messageQueue)).toMatchObject({ paused: 'changed', items: [{ text: 'Look' }] }));
+  expect(mocks.turns).toHaveLength(1);
+});
+
+it.each(['inline', 'asked'])('retains pending approvals and a follow-up question (%s) after the editor disappears', async source => {
+  const { state, window } = workspace();
+  await state.open(projectAt(a));
+  await call(state, CHANNELS.saveProvider, { name: 'Local', protocol: 'openai', baseUrl: 'http://localhost:1234/v1', model: 'qa' });
+  const sent = call(state, CHANNELS.sendMessage, 'Pick a colour', [], [], 1);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
+  const { context, done } = mocks.turns[0];
+  const requests = ['First', 'Second'].map(title => context.tools.shell.ask({ title, reason: 'Approve?' }));
+  window.isVisible.mockReturnValue(false);
+  expect(state.task()).toMatchObject({ status: 'waiting', activity: 'Needs your approval', background: true });
+  const ids = window.webContents.send.mock.calls.filter(([, event]) => event.type === 'approval').map(([, event]) => event.approval.id);
+  call(state, CHANNELS.answerApproval, ids[0], 'deny');
+  expect(state.canRelease()).toBe(false);
+  expect(state.task()?.status).toBe('waiting');
+  call(state, CHANNELS.answerApproval, ids[1], 'once');
+  await expect(Promise.all(requests)).resolves.toEqual(['deny', 'once']);
+  expect(state.task()).toMatchObject({ status: 'running', activity: 'Thinking' });
+  const ask = { question: 'Colour?', options: [] };
+  context.emit({ type: 'tool', name: 'ask_person', id: 'q', summary: 'Colour?', ask: source === 'inline' ? ask : undefined });
+  if (source === 'asked') context.emit({ type: 'asked', ask });
+  context.emit({ type: 'tool-result', id: 'q', ok: true, text: 'Asked.' });
+  done({ ok: true });
+  await sent;
+  expect(state.task()).toMatchObject({ status: 'waiting', activity: 'Needs your answer' });
+  expect(state.canRelease()).toBe(false);
+  await expect(call(state, CHANNELS.sendMessage, '', [], [], 1)).rejects.toThrow('Write a message');
+  expect(state.task()?.status).toBe('waiting');
+  const reply = call(state, CHANNELS.sendMessage, 'Blue', [], [], 1);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(2));
+  mocks.turns[1].done({ ok: true });
+  await reply;
+  expect(state.canRelease()).toBe(true);
+});
+
+it('keeps a detached browser waiting after approval and cancels its window wait only on stop', async () => {
+  const window = windowStub();
+  const state = createWorkspace({ ...window, editor: () => null } as never);
+  workspaces.push(state);
+  await state.open(projectAt(a));
+  await call(state, CHANNELS.saveProvider, { name: 'Local', protocol: 'openai', baseUrl: 'http://localhost:1234/v1', model: 'qa' });
+  const sent = call(state, CHANNELS.sendMessage, 'Browse', [], [], 1);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
+  const { context } = mocks.turns[0];
+  const browsing = context.tools.browser.run('browse', {});
+  expect(state.task()).toMatchObject({ status: 'waiting', activity: 'Open the editor to continue browsing' });
+  const approval = context.tools.shell.ask({ title: 'Approve?', reason: 'A command' });
+  expect(state.task()?.activity).toBe('Needs your approval');
+  const request = window.webContents.send.mock.calls.find(([, event]) => event.type === 'approval');
+  call(state, CHANNELS.answerApproval, request![1].approval.id, 'deny');
+  await approval;
+  expect(state.task()).toMatchObject({ status: 'waiting', activity: 'Open the editor to continue browsing' });
+  expect(state.canRelease()).toBe(false);
+  call(state, CHANNELS.stopAgent);
+  await Promise.all([sent, browsing]);
+  expect(state.task()?.status).toBe('stopped');
+  expect(state.canRelease()).toBe(true);
+});
+
+it('blocks release through an ordinary title write and updates Home when the detached writer settles', async () => {
+  const { state, window, changed } = workspace();
+  await state.open(projectAt(a));
+  window.isVisible.mockReturnValue(false);
+  expect(state.canRelease()).toBe(true);
+  const releasing: boolean[] = [];
+  changed.mockImplementation(() => releasing.push(state.canRelease()));
+  const writing = call(state, CHANNELS.setTitle, 'New title');
+  expect(state.canRelease()).toBe(false);
+  await writing;
+  expect(releasing).toContain(false);
+  expect(releasing.at(-1)).toBe(true);
+  expect(state.project()?.title).toBe('New title');
+  expect(await readFile(join(a, 'film.md'), 'utf8')).toContain('New title');
+});
+
+it('keeps archive export and voice work alive without a window through both success and failure', async () => {
+  const { state, window } = workspace();
+  await state.open(projectAt(a));
+  const file = join(b, 'film.oms');
+  answerNextSave(file);
+  const exporting = call(state, CHANNELS.exportFilmFile);
+  window.isVisible.mockReturnValue(false);
+  expect(state.task()).toMatchObject({ kind: 'export', status: 'running', background: true });
+  expect(state.canRelease()).toBe(false);
+  await expect(exporting).resolves.toMatchObject({ file });
+  expect(state.task()).toMatchObject({ status: 'done', progress: 1 });
+  expect(state.canRelease()).toBe(true);
+  mocks.watchers[0].rebuild.mockRejectedValueOnce(new Error('Missing script'));
+  const speaking = call(state, CHANNELS.voiceFilm);
+  expect(state.task()).toMatchObject({ kind: 'voice', status: 'running' });
+  expect(state.canRelease()).toBe(false);
+  await expect(speaking).rejects.toThrow('Missing script');
+  expect(state.task()).toMatchObject({ status: 'failed', activity: 'Missing script' });
+  expect(state.canRelease()).toBe(true);
+});
+
+it('restores only the correct project’s trusted export after releasing its background editor', async () => {
+  const first = workspace().state;
+  await first.open(projectAt(a));
+  const file = join(b, 'snapshot.oms');
+  answerNextSave(file);
+  await call(first, CHANNELS.exportFilmFile);
+  const snapshot = first.exportSnapshot()!;
+  await first.dispose();
+  const other = workspace().state;
+  await other.open(projectAt(b));
+  expect(() => other.restoreExport(snapshot)).toThrow('another project');
+  const next = workspace().state;
+  await next.open(projectAt(a));
+  next.restoreExport(snapshot);
+  call(next, CHANNELS.showExported, join(a, 'untrusted'));
+  expect(shell.showItemInFolder).toHaveBeenCalledWith(file);
+  const moved = join(a, '..', 'renamed');
+  expect(renamedExport({ ...snapshot, exportedFilm: join(a, 'video.mp4') }, projectAt(moved))).toEqual({
+    dir: moved, exported: file, exportedFilm: join(moved, 'video.mp4'),
+  });
+});
+
+it('leaves queued instructions paused for review when the project changes agents', async () => {
+  const { state } = workspace();
+  await mkdir(join(a, '.oms'), { recursive: true });
+  await writeFile(join(a, '.oms', 'agent.json'), JSON.stringify({ kind: 'codex', items: [] }));
+  await state.open(projectAt(a));
+  const plugin = { id: 'codex', protocol: 'codex-app-server', name: 'Codex' };
+  const spy = vi.spyOn(registry, 'agentPlugin').mockReturnValue(plugin as never);
+  try {
+    state.holdDispatch(true);
+    await call(state, CHANNELS.changeQueue, { type: 'add', message: draft('For Codex') });
+    await call(state, CHANNELS.useAgent, 'built-in');
+    state.holdDispatch(false);
+    await call(state, CHANNELS.changeQueue, { type: 'add', message: draft('Another instruction') });
+    expect(await call(state, CHANNELS.messageQueue)).toMatchObject({ paused: 'agent', items: [{ text: 'For Codex' }, { text: 'Another instruction' }] });
+    expect(state.canRelease()).toBe(true);
+    expect(mocks.turns).toHaveLength(0);
+  } finally { spy.mockRestore(); }
+});
+
+it('releases an external turn awaiting its start reply on quit, after saving the interrupted conversation', async () => {
+  const { state, window } = workspace();
+  await mkdir(join(a, '.oms'), { recursive: true });
+  await writeFile(join(a, '.oms', 'agent.json'), JSON.stringify({ kind: 'codex', items: [] }));
+  await state.open(projectAt(a));
+  const plugin = { id: 'codex', protocol: 'codex-app-server', name: 'Codex' };
+  const close = vi.fn();
+  try {
+    vi.spyOn(registry, 'agentPlugin').mockReturnValue(plugin as never);
+    vi.spyOn(harness, 'findAgent').mockResolvedValue({ state: 'found', version: '1' } as never);
+    vi.spyOn(studio, 'startStudioMcp').mockResolvedValue({ url: 'http://localhost', close: vi.fn() } as never);
+    vi.spyOn(CodexAdapter.prototype, 'open').mockResolvedValue('thread');
+    vi.spyOn(CodexAdapter.prototype, 'close').mockImplementation(close);
+    const turn = vi.spyOn(CodexAdapter.prototype, 'turn').mockImplementation(() => new Promise((_, reject) => {
+      close.mockImplementation(() => reject(new Error('Transport closed')));
+    }));
+    const sending = call(state, CHANNELS.sendMessage, 'A film', [], [], 1);
+    window.isVisible.mockReturnValue(false);
+    await vi.waitFor(() => expect(turn).toHaveBeenCalled());
+    expect(close).not.toHaveBeenCalled();
+    const quitting = state.dispose();
+    expect(close).toHaveBeenCalledOnce();
+    await quitting;
+    await expect(sending).resolves.toEqual({ ok: false });
+    expect(await readFile(join(a, '.oms', 'agent.json'), 'utf8')).toContain('A film');
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+it('does not release the only copy of a conversation after a failed save', async () => {
+  const { state } = workspace();
+  await state.open(projectAt(a));
+  await call(state, CHANNELS.saveProvider, { name: 'Local', protocol: 'openai', baseUrl: 'http://localhost:1234/v1', model: 'qa' });
+  const sent = call(state, CHANNELS.sendMessage, 'A film', [], [], 1);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
+  const file = join(a, '.oms', 'agent.json');
+  await rename(file, `${file}.old`);
+  await mkdir(file);
+  mocks.turns[0].done({ ok: true });
+  await sent;
+  expect(state.unsavedConversation()).toBe(true);
+  expect(state.task()?.status).toBe('failed');
+  expect(state.canRelease()).toBe(false);
+  await rename(file, `${file}.obstruction`);
+  await call(state, CHANNELS.resetConversation);
+  expect(state.unsavedConversation()).toBe(false);
+  expect(state.canRelease()).toBe(true);
+  expect(await readFile(file, 'utf8')).toContain('A film');
 });
 
 it('finishes a built-in turn once, keeping its outcome when the usage log cannot be written', async () => {
@@ -209,6 +552,8 @@ it('still reports a built-in turn that failed as failed', async () => {
   expect(ends).toHaveLength(1);
   expect(ends[0]![1]).toMatchObject({ notice: { error: true } });
   expect(ends[0]![1].unsaved).toBeUndefined();
+  expect(state.task()).toMatchObject({ status: 'failed', activity: 'The provider refused the key.' });
+  expect(state.canRelease()).toBe(true);
 });
 
 /** A project whose panel holds a turn of the built-in agent's, with its own session holding `native` messages. */

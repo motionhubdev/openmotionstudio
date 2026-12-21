@@ -108,7 +108,7 @@ export function DraftCard({ item }: { item: DraftItem }) {
         </>
       ) : (
         <>
-          <input className="playbook-draft-name" aria-label={tr('Name')} value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
+          <input className="playbook-draft-name" data-update-draft={saving || name !== view.draft.name} aria-label={tr('Name')} value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
           {view.draft.summary && <p>{view.draft.summary}</p>}
           <small>{factsOf(view, tr)}</small>
           {error && (
@@ -198,6 +198,8 @@ export function DraftPanel({ view, name: named, onClose, onSaved }: { view: Play
     }
   };
   const left = view.files.length - keep.size;
+  const edited = name !== named || summary !== view.draft.summary || chapters.some((chapter, i) => chapter.text !== parsed.chapters[i]?.text)
+    || needs.size !== view.draft.needs.length || keep.size !== view.draft.keep.length || view.draft.keep.some(file => !keep.has(file));
   return (
     <Dialog label={tr('Save as a playbook')} onClose={onClose}>
       <div className="panel-head">
@@ -207,7 +209,7 @@ export function DraftPanel({ view, name: named, onClose, onSaved }: { view: Play
         </button>
       </div>
       <p className="hint">{tr('What the agent wrote for the next films. To change it, tell the agent, or edit a chapter here.')}</p>
-      <div className="fields playbook-draft">
+      <div className="fields playbook-draft" data-update-draft={saving || edited}>
         <label>
           {tr('Name')}
           <input value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />

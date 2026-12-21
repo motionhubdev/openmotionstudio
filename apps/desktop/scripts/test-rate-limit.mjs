@@ -43,8 +43,7 @@ const assert = require('node:assert/strict');
 const temp = ${JSON.stringify(temp)};
 app.setPath('userData', path.join(temp, 'user-data'));
 app.setAppPath(${JSON.stringify(desktop)});
-// Keep the real application's native windows out of the user's way.
-app.on('browser-window-created', (_, win) => { win.show = () => {}; win.focus = () => {}; win.webContents.setBackgroundThrottling(false); });
+require(${JSON.stringify(join(desktop, 'scripts', 'hidden-windows.cjs'))});
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(fn, label) { for (let i=0;i<120;i++) { const value = await fn(); if(value) return value; await sleep(100); } throw Error('Timed out: '+label); }
 const js = (wc, source) => wc.executeJavaScript(source, true);
@@ -54,14 +53,17 @@ const text = wc => js(wc, 'document.body.innerText');
 
 function pass(label) { console.log('PASS '+label); }
 
+let local;
 {
   const cp = require('node:child_process');
   const { spawn, execFile } = cp;
   const grok = file => /^(grok|agent)(\\.exe)?$/i.test(path.basename(file));
   require('node:os').homedir = () => temp;
-  cp.spawn = (file, args, options) => grok(file)
-    ? spawn(process.execPath, [path.join(temp, 'fake.cjs')], { ...options, env: { ...options.env, ELECTRON_RUN_AS_NODE: '1' } })
-    : spawn(file, args, options);
+  cp.spawn = (file, args, options) => {
+    if (!grok(file)) return spawn(file, args, options);
+    local = spawn(process.execPath, [path.join(temp, 'fake.cjs')], { ...options, env: { ...options.env, ELECTRON_RUN_AS_NODE: '1' } });
+    return local;
+  };
   cp.execFile = (file, args, ...rest) => {
     if (!grok(file)) return execFile(file, args, ...rest);
     setImmediate(() => rest.at(-1)(null, args[0] === 'usage' ? JSON.stringify({ status: 'ok', period: 'weekly', usedPercent: 11.8 }) : 'grok 2.0.21'));
@@ -81,11 +83,14 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await js(home,'window.studio.createProject(undefined,"grok")');
   const ed = await until(()=>webContents.getAllWebContents().find(w=>w.id!==home.id&&w.getURL()===home.getURL()),'editor');
   await until(()=>has(ed,'.composer textarea'),'composer');
-  const send = async message=>{
+  const typeMessage = async message=>{
     await js(ed,'(()=>{const t=document.querySelector(".composer textarea");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(t,'+JSON.stringify(message)+');t.dispatchEvent(new Event("input",{bubbles:true}))})()');
-    await until(()=>has(ed,'.composer .send:not(.stop):enabled'),'send enabled');
+    await until(()=>has(ed,'.composer .send:enabled'),'send enabled');
+  };
+  const send = async message=>{
+    await typeMessage(message);
     await click(ed,'.composer .send');
-    await until(()=>has(ed,'.send.stop'),'started');
+    await until(()=>has(ed,'.composer .stop'),'started');
   };
   const message = 'Review the video quality';
   const attempts = async () => (await fs.readFile(path.join(temp,'attempts'),'utf8')).trim().split('\\n').map(line=>JSON.parse(line));
@@ -98,7 +103,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   // Simulate foreground visibility in the hidden test window for the scheduled retry.
   await js(ed,'Object.defineProperty(document,"visibilityState",{configurable:true,value:"visible"}) && true');
   await click(ed,'.rate-limit .ask-options .quiet');
-  await until(()=>has(ed,'.send.stop'),'scheduled send');
+  await until(()=>has(ed,'.composer .stop'),'scheduled send');
   await until(()=>js(ed,'document.querySelectorAll(".rate-limit").length === 2'),'second rate limit');
   await js(ed,'delete document.visibilityState');
   await click(ed,'.rate-limit div:not(.ask-options) > .quiet');
@@ -116,6 +121,38 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert.deepEqual(sent.map(([model])=>model),['gemini-4-neon','gemini-4-neon','grok-4.7']);
   assert.ok(sent.every(([,prompt])=>prompt.includes(message)));
   pass('Grok ACP 429, usage, countdown, explicit switch and retry');
+  // Hold back the current CLI response so the next submission cannot race a fast local model.
+  await until(async()=>!await has(ed,'.composer .stop'),'retry finished');
+  const first = 'Adjust the scene timing.', second = 'Then add captions.';
+  local.stdout.pause();
+  await send(first);
+  await until(async()=>(await attempts()).length===4,'first local prompt');
+  assert(!await has(ed,'.send-picker'),'empty composer should not offer modes');
+  await typeMessage(second);
+  assert(await has(ed,'.send-picker .send + [data-action="send-mode"]'));
+  await click(ed,'[data-action="send-mode"]');
+  assert.deepEqual(await js(ed,'Array.from(document.querySelectorAll(".send-picker [data-mode]"), b => b.dataset.mode)'),['queue','interrupt']);
+  await click(ed,'[data-mode="queue"]');
+  await click(ed,'.composer .send');
+  await until(()=>has(ed,'[data-queue-item]'),'queued follow-up for local agent');
+  assert.equal(await js(ed,'document.querySelector("[data-action=send-queued]").textContent'),'停止并发送');
+  const checkControls = async action => {
+    const controls = await js(ed,'(() => {const stop=document.querySelector(".composer .stop"), button=document.querySelector("[data-action='+action+']");return [getComputedStyle(stop).borderTopStyle,getComputedStyle(button).borderTopWidth,button.textContent,!!button.querySelector("svg"),!!button.getAttribute("aria-label")]})()');
+    assert.deepEqual(controls,['solid','0px','',true,true], 'Only the red Stop control gets a border; queue actions are accessible icons');
+  };
+  await checkControls('pause-queue');
+  await click(ed,'[data-action="pause-queue"]');
+  await until(()=>has(ed,'[data-action="resume-queue"]'),'queue paused');
+  await checkControls('resume-queue');
+  await click(ed,'[data-action="resume-queue"]');
+  await until(()=>has(ed,'[data-action="pause-queue"]'),'queue resumed');
+  assert.equal((await attempts()).length,4,'sent a second prompt before the local agent finished');
+  local.stdout.resume();
+  await until(async()=>(await attempts()).length===5 && !await has(ed,'.composer .stop') && !await has(ed,'[data-queue-item]'),'queued local turn finished');
+  const turns = (await attempts()).slice(3);
+  assert.equal(turns.length,2);
+  assert(turns[0][1].includes(first) && !turns[0][1].includes(second) && turns[1][1].includes(second));
+  pass('Grok offers only queue and interrupt, and delivers the follow-up as a separate local turn');
   app.exit(0);
 })().catch(error=>{console.error(error);console.error('Artifacts: '+temp);app.exit(1);});
 `);

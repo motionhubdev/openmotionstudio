@@ -35,6 +35,15 @@ Describe the film, point at what to change on the picture, and export an MP4.
    as one edit, kept as a version on your disk.
 4. **Export an MP4.** The Studio bundles, plays and renders the film itself. There is nothing else to install.
 
+**More edits in mind?** While the agent works, press **Enter** to queue each request. You can edit or reorder them
+before they run. To correct the current task instead, choose **Add to this turn** where supported, or stop it and send
+a new request first. Stopping keeps edits already made. [How the queue works](docs/tech/creator-workflow.md#sending-while-the-agent-works)
+
+**Working on several films?** Each project opens in its own editor. Choose it again in **Home → My projects**
+to bring that window forward. You can close an editor while a task runs and come back from Home to check progress
+or answer a question. Closing Home hides it; launch the Studio again or use the system tray to bring it back.
+**Quit** ends background work. Unsent requests stay on this computer and wait for you to resume after a restart.
+
 ## Start from a look
 
 <table>
@@ -73,7 +82,7 @@ No account, no credits, no server of ours between you and your film.
 |                      |                                                                                                    |
 | -------------------- | -------------------------------------------------------------------------------------------------- |
 | **Directed by**      | You                                                                                                |
-| **Animated by**      | An agent on the model you choose: Anthropic, OpenAI-compatible, a local model, or the coding agent you already use (Claude Code, Codex, Kimi Code, Antigravity CLI, Gemini CLI) |
+| **Animated by**      | An agent on the model you choose: Anthropic, OpenAI-compatible, a local model, or the coding agent you already use (Claude Code, Codex, Kimi Code, Antigravity CLI, Gemini CLI, Grok CLI, [DeepSeek Harness Desktop](docs/tech/agent-harness.md#deepseek-harness-desktop) on Windows or macOS) |
 | **Looks by**         | Designers on [MotionHub](https://motionhub.dev)                                                    |
 | **Footage**          | Yours, including clips you generated elsewhere                                                     |
 | **Voice**            | The voice provider you pick, with captions timed to every line                                     |

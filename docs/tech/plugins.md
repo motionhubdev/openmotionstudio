@@ -1,6 +1,6 @@
 # Plugins
 
-> **Status:** Current · **Updated:** 2026-12-20
+> **Status:** Current · **Updated:** 2026-12-21
 
 How the Studio's voices, coding agents and skill run as its own plugins, and why its model protocols do not
 ([ADR 0028](../adr/0028-the-studios-providers-and-skills-are-plugins-of-its-own.md)): the design, each kind, what the
@@ -294,8 +294,9 @@ Film is always active. Downloaded command manifests use `activation: "command"` 
 ### Agent (slice 5, built)
 
 A coding agent the person installed and signed in to themselves (ADR 0008, ADR 0030), as data. `agent/claude` and
-`agent/codex` are on their own protocols (`claude-stream`, `codex-app-server`); `agent/kimi`, `agent/antigravity` and
-`agent/gemini` on ACP (`acp`), the Studio's own code in `src/main/agent/`:
+`agent/codex` are on their own protocols (`claude-stream`, `codex-app-server`); `agent/kimi`, `agent/antigravity`,
+`agent/gemini`, `agent/grok` and [DeepSeek Harness Desktop (`agent/dsh`)](agent-harness.md#deepseek-harness-desktop)
+use ACP (`acp`). The Studio implements these protocols in `src/main/agent/`:
 
 ```jsonc
 {
@@ -319,8 +320,8 @@ folder, and is passed over when its variable is not set; for an npm install it i
 CLI reads `GEMINI.md`), so the Studio gives the project's after the skill when its session opens. `models` lists the models where the protocol does not (Claude Code's aliases and
 their efforts). `trust` names the files in which the agent's own settings trust folders (Antigravity CLI and Gemini CLI:
 `~/.gemini/trustedFolders.json`); a project inside one is said in its first turn. The person's settings for each agent
-are kept under its id in `settings.json`'s `agents`, as Claude Code's and Codex's already were. Claude Code and Codex
-are installed by default; Kimi Code, Antigravity CLI and Gemini CLI are optional.
+are kept under its id in `settings.json`'s `agents`, as Claude Code's and Codex's already were. The [catalogue](../../plugins/catalogue.json)
+marks optional agents, including DeepSeek Harness, for **Settings → Assistants → Add an assistant**.
 
 ### MCP server (built)
 
@@ -365,8 +366,7 @@ Blender, with its makers' usage records turned off).
 
 The Studio's own plugins in `resources/plugins/` are its **catalogue**: what can be installed, inside the signed app.
 `plugins/catalogue.json`, copied there by the build, says which are **required** (Film is the only required skill) and which are
-**optional**, offered but not installed by default (the Kimi Code, Antigravity CLI and Gemini CLI agents); the rest
-are what v0.1 had built in, and Claude Code and Codex. A plugin's **digest** is the SHA-256 over each of its files' path and SHA-256, in order of path (`digestOf`).
+**optional**, offered but not installed by default. The rest are installed by default. A plugin's **digest** is the SHA-256 over each of its files' path and SHA-256, in order of path (`digestOf`).
 
 - **Installing** copies a plugin's files into `userData/plugins/<kind>/<id>/`: into `.<id>-<uuid>` beside it, checked
   against the catalogue's digest, then renamed into place. **Uninstalling** removes that folder and adds

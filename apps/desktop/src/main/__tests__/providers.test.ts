@@ -168,6 +168,7 @@ describe('the coding agents’ settings', () => {
       antigravity: { model: '', effort: '' },
       gemini: { model: '', effort: '' },
       grok: { model: '', effort: '' },
+      dsh: { model: '', effort: '' },
     });
     await store.save({ ...WIRE, name: 'A', baseUrl: 'https://a.example', model: 'm', key: KEY });
     await store.saveAgentSettings('claude', { model: ' opus ', effort: 'xhigh', fallbackModel: 'sonnet', budgetUsd: 2 });
@@ -481,7 +482,7 @@ describe('MCP servers in settings (ADR 0032)', () => {
     expect(keys).toContain('"mcp:exa-search:Authorization"');
     expect(keys).not.toContain(TOKEN);
     expect(await store.mcpConnections()).toEqual([
-      { id: 'exa-search', name: 'Exa Search', transport: 'http', url: 'https://mcp.exa.ai/mcp', headers: { Authorization: `Bearer ${TOKEN}` }, tools: {}, defaults: {}, costs: false, secrets: [`Bearer ${TOKEN}`] },
+      { id: 'exa-search', name: 'Exa Search', custom: true, transport: 'http', url: 'https://mcp.exa.ai/mcp', headers: { Authorization: `Bearer ${TOKEN}` }, tools: {}, defaults: {}, costs: false, secrets: [`Bearer ${TOKEN}`] },
     ]);
     expect((await added(store, exa)).map((s) => s.id)).toEqual(['exa-search', 'exa-search-2']);
   });

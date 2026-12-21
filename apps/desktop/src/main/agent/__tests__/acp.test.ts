@@ -707,6 +707,53 @@ it('answers Grok RPC id zero and releases a pending interview on disconnect', as
   }
 });
 
+it('pairs the Harness desktop runtime with its own packaged CLI, never an executable from PATH', () => {
+  const plugin = agentPlugin('dsh')!;
+  const cli = 'app.asar/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js';
+  const home = join(tmpdir(), 'A User');
+  const win = join(home, 'Programs', 'DeepSeek Harness');
+  expect(launchesOf(plugin, 'win32', home, { localappdata: home })).toEqual([
+    { command: join(win, 'DeepSeek Harness.exe'), prefix: [join(win, 'resources', cli)] },
+  ]);
+  expect(launchesOf(plugin, 'win32', home, { PATH: home })).toEqual([]);
+  expect(launchesOf(plugin, 'darwin', home, {})).toEqual(['/Applications', join(home, 'Applications')].map(root => {
+    const contents = join(root, 'DeepSeek Harness.app', 'Contents');
+    return { command: join(contents, 'MacOS', 'DeepSeek Harness'), prefix: [join(contents, 'Resources', cli)] };
+  }));
+  expect(launchesOf(plugin, 'linux', home, { PATH: home })).toEqual([]);
+  expect(atLeast(versionOf('0.3.0-rc.1')!, plugin.minVersion)).toBe(true);
+});
+
+it('isolates Harness discovery and project sessions, preserving provider labels and per-model efforts', async () => {
+  const plugin = agentPlugin('dsh')!;
+  const dir = await mkdtemp(join(tmpdir(), 'oms dsh '));
+  const launch = { command: process.execPath, prefix: [join(__dirname, 'fixtures', 'fake-acp.mjs')] };
+  vi.stubEnv('DSH_HOME', dir);
+  vi.stubEnv('DSH_PROFILE', 'desktop');
+  vi.stubEnv('DSH_PROFILE_DIR', join(dir, 'profiles', 'desktop'));
+  try {
+    await expect(listAcpModels(plugin, launch, dir, '1')).resolves.toEqual([
+      { id: 'a', name: 'a · Shared', efforts: ['high'] },
+      { id: 'b', name: 'b · Shared', efforts: [] },
+    ]);
+    const agent = await AcpAgent.start(plugin, launch, dir, '1', { read: async () => '', write: async () => {} });
+    try {
+      await agent.open(dir, '', 'http://127.0.0.1:1/mcp');
+      await agent.choose({ model: 'b', effort: '' });
+      expect(agent.choosing.effort).toBeUndefined();
+      await agent.choose({ model: 'a', effort: 'high' });
+      expect(agent.choosing.current).toEqual({ model: 'a', effort: 'high' });
+    } finally {
+      agent.close();
+      await agent.rpc.ended;
+    }
+    await expect(listAcpModels(plugin, { ...launch, prefix: [...launch.prefix, '--unverified'] }, dir, '1')).rejects.toThrow('tool restrictions');
+  } finally {
+    vi.unstubAllEnvs();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 it('looks for the unified Grok and agent executables and checks the CLI version, not the public build number', () => {
   const grok = agentPlugin('grok')!;
   for (const platform of ['darwin','linux','win32'] as const) {

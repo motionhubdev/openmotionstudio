@@ -16,10 +16,8 @@ import {
   FolderOpen,
   Home as HomeIcon,
   Languages,
-  ExternalLink,
   Moon,
   MoreHorizontal,
-  Play,
   Search,
   Sun,
   Layers,
@@ -34,10 +32,11 @@ import { BRIEF_FILES, MAX_ASSET_BYTES, MAX_BRIEF, projectTitle } from '../../sha
 import { AgentChip } from './assistant';
 import { RetryNotice, useCatalogue } from './catalogue';
 import { fromView } from './model-service';
-import type { AgentKind, Agents, LibraryProject, Project, ProjectTask, Providers, PlaybookEntry, WorkspaceSettings } from '../../shared/api';
+import type { AgentKind, Agents, LibraryProject, ProjectTask, Providers, PlaybookEntry, SettingsTarget, WorkspaceSettings } from '../../shared/api';
 import { Logo, Wordmark } from './logo';
 import { HelpPage } from './help';
-import { settingsSections, Settings, type SettingsSection, type SettingsTarget, sectionOf } from './settings';
+import { settingsSections, Settings, type SettingsSection, type SettingsNavigation, sectionOf } from './settings';
+import { TaskRing } from './task-ring';
 import { Select } from './select';
 import { SystemMessage, usePreferences } from './preferences';
 import { reason } from './reason';
@@ -73,9 +72,6 @@ function PlaybookCard({ example, installed, onOpen }: { example: PlaybookEntry; 
     <button className="home-playbook" onClick={onOpen}>
       <div className="playbook-art">
         <Cover src={poster} initials={name.slice(0, 2)} />
-        <span className="playbook-play" aria-hidden="true">
-          <Play size={14} fill="currentColor" />
-        </span>
       </div>
       <strong>{name}</strong>
       <span className="note">{summary}</span>
@@ -308,23 +304,11 @@ function ProjectCard({ project, task, menuOpen, disabled, work, onOpen, onMenu }
           <strong title={project.title ? project.name : undefined}>{projectTitle(project)}</strong>
           {/* An open project's caption says what its task is doing, a closed one's when it was last opened. */}
           <small className={task && task.status !== 'idle' ? 'project-activity' : undefined}>
-            {project.missing ? t('Project folder not found') : task && task.status !== 'idle' ? <SystemMessage text={task.activity} /> : opened}
+            {project.missing ? t('Project folder not found') : task?.status === 'failed' ? t('Failed') : task && task.status !== 'idle' ? <SystemMessage text={task.activity} /> : opened}
           </small>
         </div>
       </button>
       <div className="project-more">
-        {!project.missing && (
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={t('Open in editor window')}
-            data-tip={t('Open in editor window')}
-            disabled={disabled}
-            onClick={() => void work(() => window.studio.openTask(project.path, true))}
-          >
-            <ExternalLink size={16} />
-          </button>
-        )}
         <button
           className="icon-button"
           aria-label={t('Project actions')}
@@ -393,29 +377,6 @@ function OpenProjects({ tasks, disabled, onOpen, children }: {
         })}
       </div>}
     </div>
-  );
-}
-
-function TaskRing({ task: { status, progress } }: { task: ProjectTask }) {
-  const { t } = usePreferences();
-  const label = {
-    idle: t('Editing'),
-    running: t('Working'),
-    waiting: t('Needs you'),
-    done: t('Completed'),
-    failed: t('Failed'),
-    stopped: t('Stopped'),
-  }[status];
-  const percent = status === 'running' && progress !== undefined ? Math.round(progress * 100) : undefined;
-  const description = percent === undefined ? label : label + ' ' + percent + '%';
-  const turning = status === 'running' && percent === undefined;
-  return (
-    <span className={`task-ring ${status}`} role="img" title={description} aria-label={description}>
-      <svg viewBox="0 0 14 14" className={turning ? 'turning' : undefined} aria-hidden="true">
-        <circle cx="7" cy="7" r="5.5" />
-        {status === 'running' && <circle cx="7" cy="7" r="5.5" pathLength="100" strokeDasharray={`${percent ?? 35} 100`} />}
-      </svg>
-    </span>
   );
 }
 
@@ -766,7 +727,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   busy: boolean;
   error: string | null;
   /** Runs an action that may open a project; whether it went. */
-  onAction(action: () => Promise<Project | null>): Promise<boolean>;
+  onAction(action: () => Promise<void>): Promise<boolean>;
   onDismissError(): void;
   /** Settings asked for from outside Home (Ctrl/⌘ ,): opened among Home's pages, then said to have been. */
   settings: SettingsTarget | null;
@@ -779,19 +740,31 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   /** The theme on screen, Follow system resolved, which the header's switch turns over. */
   const dark = preferences.theme === 'dark' || (preferences.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   const [page, setPage] = useState<Page>('home');
-  /** The section of Settings shown as Home's page, and what asked for it (a pane to open on), or null. */
   /** Settings among Home's pages: its section, what it opened on, and, opened from a page of its own, the way back to it. */
   type Setting = { section: SettingsSection; target: SettingsTarget; n: number; back: boolean };
   const [setting, setSetting] = useState<Setting | null>(null);
+  const settingsNavigation = useRef<SettingsNavigation>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const returnScroll = useRef<number | null>(null);
+  const settingsVisible = !!(setting && providers);
+  useLayoutEffect(() => {
+    if (!content.current) return;
+    if (settingsVisible) content.current.scrollTop = 0;
+    else if (returnScroll.current !== null) {
+      content.current.scrollTop = returnScroll.current;
+      returnScroll.current = null;
+    }
+  }, [settingsVisible, setting?.target]);
   /** Opens Settings from something the person was doing, with the way back to it. */
   function onSettings(target: SettingsTarget = {}) {
+    if (!setting) returnScroll.current = content.current?.scrollTop ?? null;
     setSetting((was) => ({ section: sectionOf(target), target, n: (was?.n ?? 0) + 1, back: true }));
-    setPreview(null);
     setMenu(null);
   }
   useEffect(() => {
     if (!settings) return;
-    onSettings(settings);
+    if (settingsNavigation.current) settingsNavigation.current.leave(() => onSettings(settings));
+    else onSettings(settings);
     onSettingsShown();
   }, [settings]);
   const [library, setLibrary] = useState<LibraryProject[] | null>(null);
@@ -902,6 +875,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
   }
   function visit(next: Page) {
     if (setting) {
+      returnScroll.current = null;
       setSetting(null);
       onSettingsLeft();
     }
@@ -1296,7 +1270,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
             if (id !== 'projects' || !tasks.length) return item;
             return (
               <OpenProjects key={id} tasks={tasks} disabled={disabled}
-                onOpen={({ project, separate }) => void work(() => window.studio.openTask(project.path, separate))}>
+                onOpen={({ project }) => void work(() => window.studio.openTask(project.path))}>
                 {item}
               </OpenProjects>
             );
@@ -1315,7 +1289,6 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
                 onClick={() => {
                   // Another section of the Settings shown is the same page turned; from another page, Settings opens.
                   setSetting((was) => ({ section: id, target: {}, n: was ? was.n : Date.now(), back: was?.back ?? false }));
-                  setPreview(null);
                   setMenu(null);
                 }}
               >
@@ -1332,7 +1305,7 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
           </button>
         </div>
       </aside>
-      <div className="home-content">
+      <div className="home-content" ref={content}>
         <div className="home-content-inner">
           {(error || problem) && (
             <div className="callout" role="alert">
@@ -1357,7 +1330,8 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
               <Settings
                 key={setting.n}
                 providers={providers}
-                embedded={setting.section}
+                ref={settingsNavigation}
+                section={setting.section}
                 back={setting.back}
                 target={setting.target}
                 onChange={onProviders}

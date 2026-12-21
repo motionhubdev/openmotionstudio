@@ -1,6 +1,6 @@
 # Commands and skills in Studio
 
-> **Status:** Current · **Updated:** 2026-12-20
+> **Status:** Current · **Updated:** 2026-12-21
 
 How does Studio resolve a slash selection or a spoken request, and what may the agent do during that task?
 
@@ -10,7 +10,7 @@ Film stays in the base instructions. The [Skills page](skills.md) separates **My
 
 - In project chat, `/` opens **Commands and skills**. Browse built-in groups or type to filter directly. English and Chinese names and keywords work in either language. For commands, an exact ID ranks above a prefix, then names and keywords, then descriptions. A group name is not an executable command. Commands requiring a linked playbook are omitted for an unlinked film; the directory still explains them.
 - Pick an action before sending. A task chip can be removed without dropping the request. The task is separate from up to three explicitly selected [personal skills](skills.md), which stay with the conversation until removed ([ADR 0065](../adr/0065-a-skill-is-used-only-when-the-person-names-it.md)). Neither a video attachment nor a slash token embedded in prose activates a command.
-- The composer resolves only an exact leading command token or an explicit selection. Visible names use lowercase words and hyphens. The internal `builtin:<id>` key distinguishes a built-in from an installed official ID; it is never the syntax a person types. A collision with an older install or personal name requires a source selection, not a first match. The composer retains the selected source and checks installed versions before sending queued work. If a command changed or disappeared, select again.
+- The composer resolves only an exact leading command token or an explicit selection. Visible names use lowercase words and hyphens. The internal `builtin:<id>` key distinguishes a built-in from an installed official ID; it is never the syntax a person types. A collision with an older install or personal name requires a source selection, not a first match. A queued message retains the selected source and version. The main process checks them again before dispatch. If the command changed or disappeared, the queue pauses rather than running a different command. Editing the queued text is not a new command selection.
 - A selection supplies the guide for this task, not a standing instruction. The composer can carry the selected task through `ask_person` replies; **Exit command** answers without it. Stop, failure and normal completion end the selection. The main process resolves the guide and checks project prerequisites on send. A new turn does not inherit a tool restriction from a previous turn.
 
 ## Built-in actions

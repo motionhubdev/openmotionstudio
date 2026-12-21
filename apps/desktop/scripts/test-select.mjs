@@ -76,7 +76,9 @@ await build({
       await key(language, 'Escape');
       language.style.position = 'fixed'; language.style.bottom = '8px'; language.style.right = '8px';
       await action(() => language.click());
-      const above = document.querySelector('[role="listbox"]').getBoundingClientRect();
+      const listbox = document.querySelector('[role="listbox"]');
+      await Promise.all(listbox.getAnimations().map(animation => animation.finished));
+      const above = listbox.getBoundingClientRect();
       assert(above.bottom <= language.getBoundingClientRect().top && above.right <= innerWidth, 'Popup did not flip above the bottom edge');
       document.documentElement.dataset.theme = 'light';
       const light = getComputedStyle(document.querySelector('[role="listbox"]')).backgroundColor;

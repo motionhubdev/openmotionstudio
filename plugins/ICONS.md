@@ -9,7 +9,7 @@ icon is refused if it holds anything but a picture (`apps/desktop/src/main/plugi
 | Icon | Where | Source | Licence | Colour |
 | --- | --- | --- | --- | --- |
 | Anthropic | `marks/anthropic.svg` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `191919` |
-| DeepSeek | `marks/deepseek.svg` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `5786FE` |
+| DeepSeek | `marks/deepseek.svg`, `agent/dsh` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `5786FE` for the model service, `4D6BFE` for the agent |
 | Google Gemini | `marks/gemini.svg`, `agent/gemini` | Simple Icons 16.39.0 | CC0 1.0 | Simple Icons' `8E75B2` |
 | Grok | `agent/grok` | [Grok website favicon](https://grok.com/images/favicon.svg), original foreground paths cropped to the mark | Brand mark, no licence stated in SVG | `#101010` |
 | MiniMax | `marks/minimax.svg`, `voice/minimax`, `mcp/minimax` | Simple Icons 16.39.0 | its owner's terms, simple-icons/simple-icons#13982 | Simple Icons' `E73562` |

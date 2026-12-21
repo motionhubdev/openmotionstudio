@@ -1,10 +1,21 @@
 # The creator's workflow
 
-> **Status:** Current · **Updated:** 2026-12-20
+> **Status:** Current · **Updated:** 2026-12-21
 
 How a creator explores a film, points at a change, checks the result and returns to earlier source.
 
 ## Start and explore
+
+Home keeps the library, playbooks and app settings in one window. Starting a film, importing one, duplicating a
+project or choosing a card opens a dedicated editor. Choose the same project again to restore or focus its window.
+The editor's Home button brings the library window forward without closing the film. From an editor, open app
+settings in Home and keep editing in the original window.
+
+Closing an editor does not cancel work. Save or clear a draft first. A running task can continue; a question or
+approval still needs an answer. The reminder for running work is optional, but the one for pending input is not.
+Use the list under **My projects**, the tray menu or a task notification to return to the editor. A completion or
+failure after closing stays listed until the project is reopened or the Studio quits. If Home is hidden, choose Home
+in the tray or launch the Studio again. Quit stops background work; restarting does not resume it.
 
 The outline marks the scene under the playhead and, while the film plays, keeps it in view unless the person moved
 the list in the last few seconds. A scene's layer can play alone over its scene, every other layer hidden, until the
@@ -12,10 +23,10 @@ person plays, seeks or steps. The stage's guides show the action-safe (90%) and 
 zooms about the pointer with Ctrl and the wheel, turns a page as the playhead nears its edge while the film plays (the
 person scrolling it takes it over), and shows the last check's issues on its ruler, each one click from the assistant.
 
-Home offers three bundled starting points. Each click creates a fresh ordinary project in the default
-workspace, copying the bundled source and preserving earlier projects. New film also creates its own workspace
-directory without a folder picker. The workspace defaults to Documents/OpenMotionStudio and can be changed in
-Settings → General → Workspace; existing projects stay where they are. Recent reopens existing projects.
+Starting from a playbook creates a fresh project in the default workspace, preserving earlier projects. A blank film
+also gets its own workspace directory without a folder picker. The workspace defaults to Documents/OpenMotionStudio
+and can be changed in Settings → General → Workspace; existing projects stay where they are. Continue creating and
+My projects reopen existing projects.
 Import project (at the right of the prompt's foot, or Ctrl/⌘ O) takes what the person picks: a project folder, opened
 where it is (on Windows and Linux, whose dialogs pick files or folders but not either, by its `film.tsx`), or a `.oms`
 an agent packed with `oms pack`, taken into a new folder in the workspace and opened
@@ -99,9 +110,7 @@ film.tsx · Checked ×2 · Looked`, or `Now: Checking the film…` while it runs
 it took beside it; when the same tool fails three times in a row, the progress card says so. The stage says the agent
 is working, and Export waits for the turn.
 
-While the agent works, Enter keeps a message until the turn ends and then sends it; Ctrl+Enter stops the turn and sends
-it at once. Marks and references wait for the turn, since the preview they belong to is changing. When the agent needs
-a choice only the person can make, it asks with a card of up to four answers; clicking one sends it, or the person
+When the agent needs a choice only the person can make, it asks with a card of up to four answers; clicking one sends it, or the person
 writes their own. When the film does not build or stops drawing, the stage's error offers to hand it to the agent as
 an issue reference.
 
@@ -110,8 +119,7 @@ select and find it, and the outline and the timeline light those items for a mom
 its files go back, the turn leaves the conversation, and the message returns to the composer to change and send again.
 The structure compared is scenes, their spans, layers' boxes and lines; what a layer draws inside its box is not.
 
-A project can talk to the person's own Codex or Claude Code instead of the built-in agent, from the agent picker in
-the composer (ADR 0008). Claude Code works with the project's files, the Studio's tools and its shell, with no
+Choose the built-in agent or a [coding agent](agent-harness.md#each-agent) in the composer (ADR 0008). Claude Code works with the project's files, the Studio's tools and its shell, with no
 web; its commands run in its own sandbox, and what needs leave beyond it is a card as Codex's is (ADR 0038). It signs in on its own with `claude auth login` in a terminal. Models shows whether Codex is installed, new enough and signed in, links to OpenAI's page to install or
 update it, and signs in through Codex itself, in the person's browser. Codex runs on its own sign-in and plan, in its workspace sandbox, and its work shows in the same panel:
 its words, its commands and file changes folded into lines, the turn's changes and its undo. Its turns are
@@ -120,7 +128,33 @@ command, files outside the project, the network, is a card in the panel with All
 outside the project, or that permission) for this session, kept by the Studio, and Deny; an edit inside the project needs no card, one into a motion from motionhub is refused, and anything it changes
 in one anyway is put back after the turn and said. It gets the Studio's own tools, checking the film, a still of it (shown in
 the panel as the built-in agent's are), the motion catalogue and a question card, and none of the person's other
-Codex servers, apps or plugins. Each agent keeps its own conversation: switching starts the new one afresh.
+Codex servers, apps or plugins. Switching agents keeps the project's visible conversation and pauses pending messages.
+
+## Sending while the agent works
+
+While the agent works, type or attach something to reveal Send beside Stop. Press Enter or click Send to
+**Queue message** by default. Use the arrow on Send to change the action for this message only.
+
+- **Another edit for later:** queue it for this project. Each request runs in its own
+  turn, in order, even if you close the editor. Edit the text, remove a request, drag to reorder or move it to the
+  front. Moving it to the front does not interrupt the current task.
+  To send a queued item now, use its arrow. While busy, the arrow adds compatible plain text to the current turn.
+  When that is not possible, **Stop and send** explicitly interrupts the current turn before running the item.
+  Sending one item from a paused queue leaves the others paused. Pausing the queue also lets the current task finish.
+- **A correction to this task:** choose **Add to this turn** for plain text. For example, “Use a dark
+  background instead” can change the next step, not a step already completed. This is available with the built-in
+  agent, Claude Code and supported Codex sessions. Queue a new command, skill change, attachment, mark or reference
+  for its own turn instead. If the agent cannot take a correction, the Studio tells you it was queued instead.
+  If Codex cannot confirm delivery, check the conversation before sending again.
+- **A different task now:** choose **Stop and send** (Ctrl+Enter, or Cmd+Enter on Mac). The new request goes first
+  after the current turn stops. Earlier edits and the other queued requests are kept. If you had paused the
+  queue, this sends only the new request.
+
+A question or approval needs your answer, not the next request in the queue. After a failure or a manual stop,
+review pending requests before resuming. After a restart or change of agent, the queue waits for you to resume.
+If the preview changed or you reloaded the project, remove any affected request and select the current picture
+again. A queued command that changed or disappeared also needs a fresh selection. Your queue stays on this
+computer, not in the exported film.
 
 ## Return to earlier source
 

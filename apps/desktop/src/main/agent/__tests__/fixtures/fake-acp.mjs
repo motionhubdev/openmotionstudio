@@ -147,6 +147,25 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   }
   if (message.id !== undefined && !message.method) return;
   const { id, method, params } = message;
+  if (process.argv.includes('--patch')) {
+    if (method === 'initialize') {
+      const { env, argv } = process;
+      if (argv.at(-3) !== 'acp' || env.DSH_PROFILE || env.DSH_PROFILE_DIR ||
+          env.ELECTRON_RUN_AS_NODE !== '1' || process.cwd() !== dirname(process.execPath))
+        return out({ id, error: { code: -32602, message: 'Wrong Desktop launch context' } });
+      const patch = argv.at(-1);
+      if (!argv.includes('--unverified') && readFileSync(patch, 'utf8').includes('oms-tools')) appendFileSync(join(dirname(patch), 'ready'), 'ok');
+    }
+    if (method === 'session/new' || method === 'session/set_config_option') {
+      if (method === 'session/new' && params.cwd !== process.env.DSH_HOME)
+        return out({ id, error: { code: -32602, message: 'Missing project directory' } });
+      const currentValue = params.value ?? 'a';
+      const configOptions = [{ id: 'model', category: 'model', currentValue,
+        options: ['a', 'b'].map(value => ({ group: value, name: value, options: [{ value, name: 'Shared' }] })) }];
+      if (currentValue === 'a') configOptions.push({ id: 'reasoning_effort', category: 'thought_level', currentValue: 'high', options: [{ value: 'high' }] });
+      return out({ id, result: { sessionId: 'S1', configOptions } });
+    }
+  }
   if (method === 'initialize') {
     return out({
       id,

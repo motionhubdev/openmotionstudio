@@ -14,7 +14,7 @@ import type { AgentChoice, AgentEvent, AgentModel, Approval, ApprovalAnswer } fr
 import { moment, question, summary } from './loop';
 import { NO_TOKENS, type Spent, addSpent, codexTokens } from '../usage';
 import { type Launch, type Opening, type OutsideSession, COMPACTED, agentEnv, planStatus, recovered, relayedServers, withHandoff } from './harness';
-import { type Params, Refused, RpcChild } from './rpc';
+import { type Params, Refused, RpcChild, RpcError } from './rpc';
 import { PROJECT_TOOLS, STUDIO_TOOLS } from './studio-mcp';
 import { COMMANDS, COMMANDS_LABEL, OUTSIDE_EDITS, OUTSIDE_EDITS_LABEL, TOOL_LABEL, forSession, toolScope } from '../approvals';
 
@@ -23,6 +23,8 @@ export const STUDIO_SERVER = 'open_motion_studio';
 
 /** How long Codex waits for a relayed server's call: the Studio's own limit on one (mcp.ts), and a little over. */
 const RELAYED_TIMEOUT_S = 11 * 60;
+
+type ActiveTurn = { thread: string; signal: AbortSignal; id?: string; ended: boolean; deliveries: Set<Promise<boolean>> };
 
 type Notice = { text: string; error: boolean };
 
@@ -440,6 +442,7 @@ export async function codexTurn(
   place: (path: string) => Place,
   relayed: string[] = [],
   generated: (path: string) => void = () => undefined,
+  active?: ActiveTurn,
 ): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
   const reading: Reading = { said: false, plans: 0 };
   // Codex says what each of its model calls took (`last`, under the turn's id); the turn took their sum.
@@ -448,7 +451,12 @@ export async function codexTurn(
   const changing = new Map<string, string[]>();
   let turnId: string | undefined;
   let finished!: (notice: Notice | undefined) => void;
-  const over = new Promise<Notice | undefined>((done) => (finished = done));
+  const over = new Promise<Notice | undefined>((done) => {
+    finished = notice => {
+      if (active) active.ended = true;
+      done(notice);
+    };
+  });
   const stop = server.on((method, params) => {
     if (params.threadId !== undefined && params.threadId !== thread) return;
     if (method === 'turn/started') {
@@ -496,6 +504,7 @@ export async function codexTurn(
     if (input) {
       const started = await server.request<{ turn: { id: string } }>('turn/start', { threadId: thread, input, ...choice });
       turnId = started.turn.id;
+      if (active) active.id = turnId;
     } else {
       // Answered at once with nothing; the turn it runs is named by its `turn/started`.
       await server.request('thread/compact/start', { threadId: thread });
@@ -510,6 +519,11 @@ export async function codexTurn(
   } finally {
     stop();
     signal.removeEventListener('abort', interrupt);
+    // A turn/completed notification may precede the response to a steer already sent.
+    if (active) {
+      active.ended = true;
+      await Promise.allSettled(active.deliveries);
+    }
   }
   if (signal.aborted && !notice) notice = { text: 'Stopped.', error: false };
   return { ok: !notice?.error && !signal.aborted, notice, spent: { ...spent, model: choice.model } };
@@ -521,7 +535,8 @@ export async function codexTurn(
  * from their settings, their own Codex configuration (`config/read`) and the models Codex lists.
  */
 export class CodexAdapter implements OutsideSession {
-  readonly caps = { steer: false, compact: true };
+  readonly caps = { steer: true, compact: true };
+  private active?: ActiveTurn;
   /** The app-server, once started: the Studio asks it whether the person is signed in, and signs them in through it. */
   server?: AppServer;
   private opened?: { thread: string; choice: { model: string; effort?: string }; relayed: string[]; handoff?: string; generated?: (path: string) => void };
@@ -558,7 +573,9 @@ export class CodexAdapter implements OutsideSession {
     ask: (approval: Omit<Approval, 'id'>) => Promise<ApprovalAnswer>,
   ): Promise<{ ok: boolean; notice?: Notice; spent: Spent }> {
     const { thread, choice, relayed, handoff, generated } = this.opened!;
-    return codexTurn(this.server!, thread, codexInput(withHandoff(content, handoff)), choice, emit, signal, ask, this.place, relayed, generated);
+    const active: ActiveTurn = { thread, signal, ended: false, deliveries: new Set() };
+    this.active = active;
+    return codexTurn(this.server!, thread, codexInput(withHandoff(content, handoff)), choice, emit, signal, ask, this.place, relayed, generated, active);
   }
 
   /** The thread compacted by Codex, on request (`thread/compact/start`), as a turn of its own. */
@@ -568,11 +585,37 @@ export class CodexAdapter implements OutsideSession {
     return codexTurn(this.server!, thread, null, choice, emit, signal, async () => 'deny', this.place, relayed);
   }
 
-  steer(): boolean {
-    return false;
+  async steer(content: Block[]): Promise<boolean> {
+    const active = this.active;
+    if (!this.caps.steer || !active?.id || active.ended || active.signal.aborted || !this.server) return false;
+    if (!content.length || content.some(block => block.type !== 'text')) return false;
+    const delivery = this.append(this.server, active.thread, active.id, content);
+    active.deliveries.add(delivery);
+    try {
+      return await delivery;
+    } finally {
+      active.deliveries.delete(delivery);
+    }
+  }
+
+  private async append(server: AppServer, threadId: string, expectedTurnId: string, content: Block[]): Promise<boolean> {
+    try {
+      const reply = await server.request<{ turnId: string }>('turn/steer', { threadId, expectedTurnId, input: codexInput(content) });
+      if (reply?.turnId === expectedTurnId) return true;
+    } catch (error) {
+      if (error instanceof RpcError) {
+        if (error.code === -32601) {
+          this.caps.steer = false;
+          return false;
+        }
+        if (/^(no active turn to steer|expected active turn id .+ but found .+|cannot steer a (review|compact) turn)$/i.test(error.message)) return false;
+      }
+    }
+    throw new Error('Codex did not confirm delivery. Check the conversation before sending again.');
   }
 
   close(): void {
+    if (this.active) this.active.ended = true;
     this.server?.close();
   }
 }

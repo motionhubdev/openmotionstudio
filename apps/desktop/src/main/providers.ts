@@ -94,6 +94,7 @@ const whereOf = (s: CustomMcp): string => (s.transport === 'stdio' ? JSON.string
 
 /** An MCP server with its values opened, for connecting to it now. */
 export type McpConnection = {
+  custom?: boolean;
   id: string;
   name: string;
   /** The person's choice for each tool they set. */
@@ -430,10 +431,11 @@ export class ProviderStore {
   async savePreferences(input: unknown): Promise<StudioPreferences> {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Invalid preferences.');
     const value = input as Record<string, unknown>;
-    if (Object.keys(value).some(key => key !== 'theme' && key !== 'language' && key !== 'onboardingComplete' && key !== 'backgroundNoticeSeen' && key !== 'checkUpdatesAutomatically' && key !== 'shareUsageStatistics' && key !== 'microphone') ||
+    if (Object.keys(value).some(key => key !== 'theme' && key !== 'language' && key !== 'onboardingComplete' && key !== 'backgroundNoticeSeen' && key !== 'editorBackgroundNoticeSeen' && key !== 'checkUpdatesAutomatically' && key !== 'shareUsageStatistics' && key !== 'microphone') ||
         ('microphone' in value && !isMicrophone(value.microphone)) ||
         ('checkUpdatesAutomatically' in value && typeof value.checkUpdatesAutomatically !== 'boolean') ||
         ('shareUsageStatistics' in value && typeof value.shareUsageStatistics !== 'boolean') ||
+        ('editorBackgroundNoticeSeen' in value && typeof value.editorBackgroundNoticeSeen !== 'boolean') ||
         ('backgroundNoticeSeen' in value && typeof value.backgroundNoticeSeen !== 'boolean') ||
         ('onboardingComplete' in value && typeof value.onboardingComplete !== 'boolean') ||
         ('theme' in value && !['system', 'light', 'dark'].includes(value.theme as string)) ||
@@ -915,7 +917,7 @@ export class ProviderStore {
           }));
           const common = { id, name: s.name, tools: s.tools ?? {}, defaults: {}, costs: false, secrets: Object.values(values) };
           if (s.transport === 'stdio') return [{ ...common, transport: 'stdio', command: s.command, args: s.args, env: values }];
-          return [{ ...common, transport: 'http', url: s.url, headers: values, ...(hasSignIn(this.openSignIn(keys, id), s.url) ? { signIn: this.signInStore(id) } : {}) }];
+          return [{ ...common, custom: true, transport: 'http', url: s.url, headers: values, ...(hasSignIn(this.openSignIn(keys, id), s.url) ? { signIn: this.signInStore(id) } : {}) }];
         }
         const plugin = mcpPlugin(id);
         if (!plugin) return [];

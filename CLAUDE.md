@@ -101,7 +101,7 @@ The shape is [`docs/tech/architecture.md`](docs/tech/architecture.md). What ever
 - **The Studio runs no program the person installed but the coding agent they connect**: it bundles, plays and exports
   a film itself (`src/main/film/`, with the ffmpeg it ships), and starts no npm, Node or project CLI. The one exception
   is a coding agent of the person's that the Studio's plugin catalogue lists and they chose (`claude`, `codex`, or an
-  agent speaking the Agent Client Protocol, as `kimi` or `agy`), found where its vendor installs it (never along PATH
+  agent speaking the Agent Client Protocol, as `kimi`, `agy` or `dsh`), found where its vendor installs it (never along PATH
   or in a project), driven through a protocol the Studio has built in, with nothing fetched or bundled for it and never
   with their credentials in the Studio's hands ([ADR 0008](docs/adr/0008-the-persons-own-coding-agent.md),
   [ADR 0030](docs/adr/0030-a-coding-agent-is-a-plugin-on-a-protocol-the-studio-speaks.md)); and a local MCP server the

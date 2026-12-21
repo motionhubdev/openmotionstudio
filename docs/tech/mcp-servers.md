@@ -1,12 +1,14 @@
 # MCP servers
 
-> **Status:** Current · **Updated:** 2026-12-20
+> **Status:** Current · **Updated:** 2026-12-21
 
 How the person's MCP servers reach every agent: the built-in one and the coding agents the Studio drives. Covers the
 Studio as the one MCP client and a gateway, the recommended catalogue, custom servers, keys, permissions, and the
 slices that build it.
 
 ## Conclusion
+
+- **Custom HTTPS icons are optional.** Settings fills missing icons for enabled servers from their site's icon links or favicon. A normal connection can supply a preferred inline or same-origin icon. The main process uses separate credential-free requests with no redirects and caches images in `userData/mcp-icons` under hashed addresses. Disabled servers only read the cache. The renderer receives image data, not a remote image source; unavailable images leave the initials in place.
 
 - **The Studio is the only MCP client.** It connects to each server the person turned on, and then serves those tools
   again from its own loopback server (`studio-mcp.ts`), one path per server. The built-in agent calls them directly.
@@ -83,7 +85,8 @@ Slices 1 to 5, in `main/mcp.ts`, `main/mcp-stdio.ts`, `main/mcp-oauth.ts`, `agen
   kept in `settings.json` as `mcp.<id>.tools` (only the choices that differ from the default; a new URL starts them
   again). A read-only tool (`readOnlyHint`) is allowed by default and every other one asks; an off tool is listed to
   no agent. An asked call shows the card: the agent, the server, the tool and its arguments; "for this session" allows
-  that tool, kept by the Studio until the project closes or its agent changes or is reset (ADR 0062). A denied call is answered as a failed result the agent is told not to retry.
+  that tool, kept until the project's session ends or its agent changes or is reset (ADR 0062). Closing a window
+  during a turn neither grants permission nor ends that session. A denial is a failed result the agent must not retry.
 - **One call path for every agent**, `useMcpTool`: the choice, the card, the call, and the panel's line "Waiting for
   <server>: <tool>" with the server's progress while it runs.
 - **Media lands in the project.** A picture, sound or embedded file in a result is written to

@@ -48,6 +48,7 @@ export function PlaybookTab({ status, disabled, onChanged, onCover, onSaveAsOwn 
   const editor = (was: string | null) => (
     <form
       className="playbook-rule-edit"
+      data-update-draft={busy || text !== (was === null ? '' : ruleText(was))}
       onSubmit={(event) => {
         event.preventDefault();
         if (text.trim()) void edit(was, text);

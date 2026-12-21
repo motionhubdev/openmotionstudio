@@ -1400,8 +1400,8 @@ button.status:hover {
   border-radius: var(--r-button);
 }
 
-/* A plugin's mark: its icon, drawn black on nothing, inverted to white on its brand colour (provider-logo.tsx); its
-   edge drawn inside it, which in dark keeps a black mark from melting into the sheet. */
+/* Render the silhouette in white regardless of the source fill, including installed copies with white ink.
+   The inner edge keeps a dark brand tile distinct from the sheet. */
 .marked {
   box-shadow: inset 0 0 0 1px var(--mark-ring);
 }
@@ -1409,7 +1409,25 @@ button.status:hover {
 .marked > img {
   width: 16px;
   height: 16px;
-  filter: invert(1);
+  filter: brightness(0) invert(1);
+}
+
+.mcp-pane .custom-icon.marked {
+  background: transparent;
+  overflow: hidden;
+  box-shadow: none;
+}
+
+.mcp-pane .custom-icon.marked > img {
+  filter: none;
+  object-fit: contain;
+  width: 100%;
+  height: 100%;
+}
+
+.mcp-pane .custom-icon.marked > img.inset {
+  padding: 2px;
+  box-sizing: border-box;
 }
 
 .provider-row .avatar.marked,
@@ -2943,16 +2961,37 @@ button.status:hover {
   color: var(--bg);
 }
 
-/* While the agent works, Send is Stop. */
-.composer .send.stop {
-  width: auto;
-  display: inline-flex;
-  gap: 6px;
-  padding: 0 10px;
-  background: var(--bad);
-  color: var(--sheet);
-  font-size: 12px;
-  font-weight: 600;
+.composer .icon-button.stop {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
+  border-radius: var(--r-button);
+}
+.composer .stop svg { color: var(--bad); }
+.composer .stop:hover:not(:disabled) { border-color: var(--bad); }
+.composer-actions .agent-chip { max-width: 100%; }
+.composer-actions .agent-chip-name { min-width: 0; }
+.send-picker { position: relative; display: flex; flex: none; margin-left: 6px; }
+.send-picker .send { border-radius: var(--r-button) 0 0 var(--r-button); }
+.send-picker .send.interrupt { width: auto; padding: 0 9px; font-size: 12px; white-space: nowrap; }
+.send-picker .send-toggle {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid color-mix(in srgb, var(--bg) 28%, transparent);
+  border-radius: 0 var(--r-button) var(--r-button) 0;
+  color: var(--bg);
+  background: var(--text);
+}
+.send-picker > button:is(:hover:not(:disabled), [aria-expanded='true']) { background: color-mix(in srgb, var(--text) 83%, var(--bg)); }
+.send-picker .menu { right: 0; left: auto; top: auto; bottom: calc(100% + 6px); min-width: 190px; }
+.send-picker .menu [role='menuitemradio'] {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
 }
 
 /* The motion panel. */
@@ -5719,11 +5758,11 @@ kbd {
   border-radius: var(--r-button);
 }
 
-/* Import and @ at the box's start; Send, or Stop while a turn runs, at its end. */
+/* Import and @ at the box's start; Send and, during a turn, Stop at its end. */
 .composer-actions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
 }
 
 /* The marks for the next message: each by number, what and when, and what should change there. */
@@ -6288,35 +6327,43 @@ kbd {
   white-space: pre-wrap;
 }
 
-/* A message waiting for the agent's turn to end. */
-.queued {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 10px 10px 0;
-  padding: 8px 6px 8px 10px;
-  border: 1px dashed var(--line);
-  border-radius: var(--r-button);
-  font-size: 12px;
-  color: var(--text2);
-}
-
-.queued > span {
+/* Pending messages belong to the project. Only an edit in progress is an unsaved draft. */
+.message-queue {
+  flex: 0 1 auto;
+  min-height: 34px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  flex: 1;
+  margin: 8px 10px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-button);
+  background: var(--bg);
+  color: var(--text2);
+  font-size: 12px;
+  overflow: auto;
+}
+.queue-head, .message-queue li, .queue-head button.quiet {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
-  overflow-wrap: anywhere;
 }
-
-.queued strong {
-  font-size: 10px;
-  font-weight: 500;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
+.queue-head { justify-content: space-between; padding: 3px 5px; }
+.queue-head button.quiet { padding: 4px; font-size: inherit; white-space: nowrap; }
+.message-queue button.queue-interrupt { flex: none; padding: 4px 6px; font-size: 12px; white-space: nowrap; }
+.queue-head button:first-child { flex: none; color: var(--text); font-weight: 500; }
+.queue-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.message-queue p { margin: 0 10px 6px; color: var(--muted); overflow-wrap: anywhere; }
+.message-queue p[role='alert'] { color: var(--bad); }
+.message-queue ol { margin: 0; padding: 0; max-height: min(20vh, 148px); overflow-y: auto; }
+.message-queue li { border-top: 1px solid var(--line); padding: 4px; gap: 0; }
+.message-queue .icon-button { width: 24px; height: 24px; flex: none; }
+.message-queue .queue-grip { cursor: grab; }
+.message-queue .queue-target { background: var(--s2); box-shadow: inset 2px 0 var(--cobalt); }
+.queue-text { min-width: 0; flex: 1; padding: 1px 5px 1px 1px; }
+.queue-text > * { display: block; }
+.queue-text small { color: var(--muted); font-size: 11px; }
+.queue-edit textarea { flex: 1; min-width: 0; resize: none; font-size: inherit; }
+.queue-edit > span { max-width: 28%; overflow-wrap: anywhere; }
 
 /* While the film still loads an asset (useAsset), the stage marks the frame drawn without it, over its bottom left. */
 .stage-loading {
@@ -7731,6 +7778,8 @@ kbd {
 
 /* At the composer's foot the agent's chip is quiet, and its menu opens upward as wide as the composer, as @ does. */
 .composer-actions .agent-picker {
+  flex: 0 1 auto;
+  min-width: 0;
   position: static;
   margin-right: 6px;
 }
@@ -8024,52 +8073,20 @@ kbd {
   background: color-mix(in srgb, var(--cobalt) 12%, var(--sheet));
 }
 
-/* Global settings is a page; the editor remains mounted behind it. */
+/* Settings always lives in Home's content, under Home's header and beside its sidebar. */
 .studio-settings {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  background: var(--bg);
   color: var(--text);
   display: flex;
   flex-direction: column;
 }
 
-/* Settings as one of Home's pages: in Home's content, under Home's own header and beside its sidebar. */
-.studio-settings.embedded {
-  position: static;
-  inset: auto;
-  z-index: auto;
-  background: none;
-}
-.studio-settings.embedded .settings-layout {
-  grid-template-columns: minmax(0, 1fr);
-}
-.studio-settings.embedded .settings-content {
-  overflow: visible;
-  padding: 0;
-}
-.studio-settings.embedded .settings-header {
-  padding: 0 0 8px;
-  border-bottom: 0;
-}
-/* Each pane in Home lines up with Home's other pages, its heading the page's title. */
-.studio-settings.embedded .settings-content > .provider-form:first-child {
-  padding-top: 0;
-}
-/* Every Settings page, a section or one service in it, has one title: Home's page title in Home, a step smaller over
-   the editor under Settings' own heading. */
 .studio-settings .page-title {
   margin: 0 0 4px;
-  font-size: 22px;
+  font-size: 28px;
   font-weight: 650;
-  letter-spacing: -0.4px;
+  letter-spacing: -0.6px;
   line-height: 1.2;
   color: var(--text);
-}
-.studio-settings.embedded .page-title {
-  font-size: 28px;
-  letter-spacing: -0.6px;
 }
 
 /* Home's sidebar: its pages of work at the top; Settings' sections under a small heading at its foot, with Help. */
@@ -8084,48 +8101,16 @@ kbd {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 20px 24px;
-  border-bottom: 1px solid var(--line);
-}
-
-.settings-header h1 {
-  font-size: 18px;
-  margin: 0;
-}
-
-.settings-header h1:focus {
-  outline: none;
+  padding: 0 0 8px;
 }
 
 .settings-layout {
   display: grid;
-  /* Home's rail's width: Settings over the editor is the same page as Settings in Home. */
-  grid-template-columns: 176px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   flex: 1;
   min-height: 0;
 }
 
-.settings-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 20px 12px;
-  border-right: 1px solid var(--line);
-  overflow: auto;
-}
-
-
-.settings-nav .label {
-  display: block;
-  padding: 0 8px 16px;
-}
-
-.settings-content {
-  overflow: auto;
-  padding: 28px 36px;
-}
-
-/* Every pane starts at the content's left edge, in Home and in a project's window alike. */
 .settings-content > * {
   max-width: 960px;
   margin-inline: 0;
@@ -8240,15 +8225,6 @@ kbd {
 
 .settings-services {
   max-width: 720px;
-}
-
-@media (max-width: 720px) {
-  .settings-layout {
-    grid-template-columns: 170px minmax(0, 1fr);
-  }
-  .settings-content {
-    padding: 16px;
-  }
 }
 
 /* A section's heading sits where every section's does: at the content's top, its note right under it. */
@@ -8637,8 +8613,7 @@ input.select-trigger:disabled {
   gap: 6px;
 }
 
-.home-nav :is(nav, .home-nav-foot) button,
-.settings-nav button {
+.home-nav :is(nav, .home-nav-foot) button {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -8706,25 +8681,21 @@ input.select-trigger:disabled {
   white-space: nowrap;
 }
 
-.home-nav :is(nav, .home-nav-foot) button > svg,
-.settings-nav button > svg {
+.home-nav :is(nav, .home-nav-foot) button > svg {
   flex: none;
   color: var(--muted);
 }
 
-.home-nav :is(nav, .home-nav-foot) button:hover,
-.settings-nav button:hover {
+.home-nav :is(nav, .home-nav-foot) button:hover {
   background: color-mix(in srgb, var(--s2) 55%, var(--bg));
 }
 
-.home-nav :is(nav, .home-nav-foot) button[aria-current],
-.settings-nav button[aria-current] {
+.home-nav :is(nav, .home-nav-foot) button[aria-current] {
   background: var(--s2);
   color: var(--text);
 }
 
-.home-nav :is(nav, .home-nav-foot) button[aria-current] > svg,
-.settings-nav button[aria-current] > svg {
+.home-nav :is(nav, .home-nav-foot) button[aria-current] > svg {
   color: var(--text);
 }
 
@@ -9217,7 +9188,7 @@ input.select-trigger:disabled {
 
 .project-caption small {
   container-type: inline-size;
-  padding-right: 64px;
+  padding-right: 32px;
   color: var(--muted);
   font-size: 11px;
 }
@@ -9537,25 +9508,6 @@ input.select-trigger:disabled {
   background: var(--stage);
 }
 
-.playbook-play {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--cobalt);
-  color: var(--on-cobalt);
-  transition: opacity 0.15s, transform 0.15s;
-}
-
-.home-playbook:is(:hover, :focus-visible) .playbook-play {
-  opacity: 0;
-  transform: scale(0.9);
-}
-
 .home-playbook:hover,
 .home-project:hover {
   border-color: var(--muted);
@@ -9806,6 +9758,16 @@ input.select-trigger:disabled {
 }
 
 /* The example's frame and the cover standing in for it, each the whole picture. */
+.playbook-picture .example-toggle {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  outline-offset: -3px;
+}
+
 .playbook-picture iframe,
 .playbook-picture img {
   position: absolute;
@@ -10256,8 +10218,7 @@ input.select-trigger:disabled {
 @media (prefers-reduced-motion: reduce) {
   input.switch,
   input.switch::before,
-  .home-prompt,
-  .playbook-play {
+  .home-prompt {
     transition: none;
   }
 }

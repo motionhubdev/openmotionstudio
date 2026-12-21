@@ -34,6 +34,7 @@ describe('the manifests', () => {
       ['antigravity', 'acp'],
       ['gemini', 'acp'],
       ['grok', 'acp'],
+      ['dsh', 'acp'],
     ]);
     // Kimi Code ends an MCP call at 60 s, so the Studio hands a longer one over as a job before then.
     expect(agentPlugins().find((p) => p.id === 'kimi')?.mcpTimeout).toBe(60);
@@ -161,9 +162,8 @@ describe('the manifests', () => {
 
 describe('a plugin’s icon', () => {
   it('is read for every plugin that has one, as a data URL on its colour', () => {
-    const marked = [...voicePlugins(), ...agentPlugins()].filter((p) => p.icon);
-    expect(marked.map((p) => `${p.kind}/${p.id}`)).toHaveLength(10);
-    for (const plugin of marked) {
+    for (const plugin of [...voicePlugins(), ...agentPlugins()]) {
+      expect(plugin.icon, `${plugin.kind}/${plugin.id} needs a catalogue icon`).toBeDefined();
       const mark = pluginMark(plugin)!;
       expect(mark.background).toMatch(/^#[0-9A-F]{6}$/i);
       expect(Buffer.from(mark.url.replace('data:image/svg+xml;base64,', ''), 'base64').toString('utf8')).toMatch(/^<svg/);
