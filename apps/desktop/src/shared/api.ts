@@ -762,13 +762,13 @@ export interface SkillExample {
 export interface OfficialSkill extends SkillCommand {
   listed: boolean;
   sample?: SkillExample;
-  current?: string;
   latest?: string;
   digest?: string;
 }
 
 export interface SkillCommand {
   id: string;
+  current?: string;
   name: string;
   nameZh: string;
   description: string;
@@ -846,6 +846,8 @@ export type AgentEvent =
   | { type: 'retrying'; why?: string }
   /** The message the agent offers the person to send next (`suggest_next`): shown in the composer, and kept nowhere. */
   | { type: 'suggestion'; text: string }
+  /** A natural-language task may continue through the current question, just like a selected chip. */
+  | { type: 'builtin-task'; id: import('./builtin-commands').BuiltinId }
   | { type: 'tool'; id: string; name: string; summary: string; command?: string; at?: number; ask?: Question; interview?: LiveQuestion[] }
   | { type: 'tool-result'; id: string; ok: boolean; text: string; image?: string }
   /**

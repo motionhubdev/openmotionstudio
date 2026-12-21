@@ -57,12 +57,24 @@ async function shot(wc,name) {
   await fs.writeFile(path.join(temp,name+'.png'),(await wc.capturePage({},{stayHidden:true})).toPNG());
 }
 function pass(label) { console.log('PASS '+label); }
-// Intercept only the official listing in this isolated app. An inherited staging address must not win.
+// Simulate only model decisions. The project, tool restrictions, verification and export are real.
+const decisions = [], requests = [];
+function modelResponse(body) {
+  requests.push(JSON.parse(body));
+  const step = decisions.shift();
+  assert(step, 'unexpected model call');
+  const delta = typeof step === 'string' ? { content: step } : { tool_calls: [{ index: 0, id: 'call_' + requests.length,
+    type: 'function', function: { name: step.name, arguments: JSON.stringify(step.args ?? {}) } }] };
+  const chunk = { choices: [{ index: 0, delta, finish_reason: delta.content ? 'stop' : 'tool_calls' }] };
+  return new Response('data: ' + JSON.stringify(chunk) + '\\n\\ndata: [DONE]\\n\\n', { headers: { 'Content-Type': 'text/event-stream' } });
+}
+// An inherited staging address must not win.
 app.whenReady().then(() => {
   const network = session.fromPartition('oms-network', { cache: false });
   const request = network.fetch.bind(network);
   let reads = 0;
   network.fetch = async (url, init) => {
+    if (String(url).startsWith('https://api.deepseek.com/')) return modelResponse(init.body);
     if (String(url) !== 'https://openmotion.studio/playbooks/index.json') return request(url, init);
     if (++reads === 1) return new Response(null, { status: 503 });
     return Response.json({ playbooks: [{ id: 'recovered', name: 'Recovered playbook', version: 1,
@@ -170,6 +182,22 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   const playbook=await fs.readFile(path.join(project.path,'film.tsx'),'utf8');
   await fs.writeFile(path.join(project.path,'film.tsx'),${JSON.stringify(clipFilm)});
   await until(()=>js(editor,'document.body.innerText.includes("trimmed")'),'the clip film built');
+  const runCommand = async (text, id, ...steps) => {
+    requests.length = 0;
+    decisions.push(...steps, 'Complete.');
+    const result = await js(editor, 'window.studio.sendMessage(' + JSON.stringify(text) + ',[],[],1,[],' + JSON.stringify(id) + ')');
+    assert(result.ok && !decisions.length, 'Incomplete task: ' + text + ' ' + (await textOfTools()));
+    return requests[0].tools.map(t => t.function.name);
+  };
+  const textOfTools = () => JSON.stringify(requests.at(-1)?.messages.at(-1)).slice(0,400);
+  const plan = await runCommand('Plan five shots', undefined, { name: 'read_command', args: { id: 'storyboard' } });
+  assert(plan.includes('read_command') && textOfTools().includes('storyboard'), 'load the storyboard instructions on demand');
+  const review = await runCommand('/review', 'builtin:review', { name: 'check' }, { name: 'verify_film' });
+  assert(review.includes('verify_film') && !review.includes('write_file') && !review.includes('export_film'), 'review must not edit or deliver');
+  const delivery = await runCommand('/export', 'builtin:export', { name: 'verify_film' }, { name: 'export_film' });
+  assert(delivery.includes('export_film') && textOfTools().includes('Exported the film'), 'agent export: ' + textOfTools());
+  assert((await fs.readdir(project.path)).some(name => name.endsWith('.mp4')), 'agent output missing');
+  pass('on-demand storyboard, read-only review and verified agent export');
   const exported=path.join(temp,'clip.mp4');
   require('electron').dialog.showSaveDialog=async()=>({canceled:false,filePath:exported});
   await js(editor,'window.studio.exportFilm()');
@@ -228,7 +256,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert.match(await js(home,'window.studio.createProject("Another", "someone").then(()=>"made",e=>String(e))'),/Choose an agent/);
   pass('home prompt carries the assistant picked into the new project');
   await button(home,'通用','.home-nav ');
-  const settingsPages = ['通用','创作助手','配音服务','MCP 工具','Skill 技能'];
+  const settingsPages = ['通用','创作助手','配音服务','MCP 工具','技能'];
   for(const [index,label] of settingsPages.entries()) {
     await button(home,label,'.home-nav ');
     assert(await js(home,'document.documentElement.scrollWidth <= innerWidth'),label+' overflow');
@@ -296,10 +324,18 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await click(home,'[data-action="add-voice"]');
   await until(()=>has(home,'.add-plugins [data-plugin="voice/azure"] [data-action="add"]'),'a removed voice offered again');
   await click(home,'dialog:modal [data-action="close-dialog"]');
-  await button(home,'Skill 技能','.home-nav ');
+  await button(home,'技能','.home-nav ');
   await until(()=>has(home,'.skill-empty'),'an empty skills library');
   assert(!(await has(home,'[data-skill-id]')),'No commands should be preinstalled');
-  assert.deepEqual(await js(home,'window.studio.skillCommands()'),[],'The composer should start without commands');
+  assert(!(await js(home,'window.studio.skillCommands()')).some(c=>['video-breakdown','video-recreate','motion-extract'].includes(c.id)), 'Optional skills must not appear before installation');
+  await click(home,'.skill-browser [role=tab]:nth-child(2)');
+  await until(()=>has(home,'[data-builtin="Film"]'),'built-in command groups');
+  assert(await js(home,'document.querySelectorAll("[data-builtin]").length===7 && !document.querySelector(".skill-browser [data-action=install-skill]") && document.documentElement.scrollWidth<=innerWidth'),'Built-in command grid at minimum width');
+  await shot(home,'built-in-commands');
+  await click(home,'[data-builtin="Voice"] .skill-open');
+  await until(()=>has(home,'dialog:modal .builtin-action'),'local voice examples');
+  assert((await text(home)).includes('/voice-generate'),'Voice command missing');
+  await click(home,'dialog:modal .icon-button');
   await fs.access(path.join(temp,'user-data','plugins','agent','kimi','oms.json'));
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(temp,'user-data','plugins','removed.json'),'utf8')),['voice/azure']);
   pass('Settings adds an agent and removes a voice into userData');

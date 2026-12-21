@@ -27,7 +27,7 @@ function release(version = '1.0.0', id = 'video-breakdown') {
     return new Response(text);
   });
   vi.stubGlobal('fetch', serve);
-  return { studio, text, serve };
+  return { item, studio, text, serve };
 }
 
 it('installs, persists offline, updates numerically and fully uninstalls offline', async () => {
@@ -46,6 +46,7 @@ it('installs, persists offline, updates numerically and fully uninstalls offline
     expect((await catalog.list(true)).items.find(p => p.id === id)?.latest).toBe(v);
     await catalog.change(id, next.studio.sha256);
     expect(catalog.guide(id)).toBe(next.text);
+    expect(catalog.commands()[0]).toMatchObject({ id, current: v });
   }
   const old = release('1.3.0');
   await catalog.list(true);
@@ -62,7 +63,7 @@ it('installs, persists offline, updates numerically and fully uninstalls offline
 });
 
 it('keeps a catalog-only command until explicitly removed and refuses a damaged update', async () => {
-  const id = 'storyboard';
+  const id = 'cut-list';
   const catalog = new SkillCatalog(dir, index);
   const first = release('1.0.0', id);
   await catalog.list();
@@ -82,6 +83,26 @@ it('keeps a catalog-only command until explicitly removed and refuses a damaged 
   expect(catalog.guide(id)).toBe(first.text);
   await catalog.change(id, null);
   expect(catalog.commands().some(c => c.id === id)).toBe(false);
+});
+
+it('reserves built-in names without hiding unrelated listings or overwriting older local commands', async () => {
+  const id = 'storyboard';
+  const old = release('1.0.0', id);
+  await writeFile(join(dir, id + '.json'), JSON.stringify({ raw: old.item, text: old.text }));
+  const catalog = new SkillCatalog(dir, index);
+  const collision = release('2.0.0', id);
+  const other = release();
+  other.serve.mockResolvedValueOnce(Response.json({ schema: 1, skills: [collision.item, other.item] }));
+  expect(await catalog.list()).toMatchObject({ offline: false, items: [
+    { id: other.item.id, listed: true }, { id, listed: false, current: '1.0.0' },
+  ] });
+  await expect(catalog.change(id, collision.studio.sha256)).rejects.toThrow('Refresh');
+  expect(other.serve).toHaveBeenCalledTimes(1);
+  expect(await catalog.preview(id, undefined)).toBe(old.text);
+  expect(new SkillCatalog(dir, index).guide(id)).toBe(old.text);
+  await catalog.change(id, null);
+  await expect(catalog.change(id, collision.studio.sha256)).rejects.toThrow('Refresh');
+  expect(catalog.guide(id)).toBeUndefined();
 });
 
 it('rejects foreign URLs, Film, traversal and corrupt local data', async () => {
@@ -118,7 +139,7 @@ it('opens local guides without a request and skips redundant same-version instal
 
 it('verifies remote previews without installing and drops unavailable listings offline', async () => {
   const catalog = new SkillCatalog(dir, index);
-  const id = 'storyboard';
+  const id = 'cut-list';
   const { serve, studio, text } = release('1.2.0', id);
   await catalog.list();
   expect(await catalog.preview(id, studio.sha256)).toBe(text);

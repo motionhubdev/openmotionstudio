@@ -12,9 +12,9 @@ import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join } from 'node:path';
 import type { Cleaning, ClipsDone, FilmTakeDone, VoicedFilm, LineMark, LineTakes, RecordedFilm, RoomMeasure, TakeCut, TakeDone, TakeView } from '../shared/api';
-import { type FilmInfo, saidText } from '../shared/preview';
+import type { FilmInfo } from '../shared/preview';
 import { mediaSeconds } from './film/mix';
-import { type Clip, type Narration, VOICE_DIR, clipKey, keepNarration, readNarration, sayLine, speakClip, voiceOf } from './narration';
+import { type Clip, type Narration, type VoiceRequest, VOICE_DIR, clipKey, keepNarration, planClips, readNarration, sayLine, selectedLines, speakClip, voiceOf } from './narration';
 import { STATE_DIR } from './project';
 import type { PluginHost } from './plugins/bridge';
 import { type Speech, type SpeechPart, type VoiceSetup, type Word, transcribe } from './voice';
@@ -803,31 +803,39 @@ export async function fillLines(
   ffmpeg: string,
   onLine: (done: number, of: number) => void = () => {},
   speech?: (setup: VoiceSetup, voice: string, text: string, parts: SpeechPart[]) => Promise<Speech>,
+  request?: VoiceRequest,
 ): Promise<VoicedFilm> {
-  const lines = spokenLines(film);
-  if (which !== 'all' && (!Array.isArray(which) || !which.every((id) => typeof id === 'string'))) throw new Error('Name the lines to fill, or all of them.');
+  const asked = selectedLines(spokenLines(film), request ? request.lines : which);
   const { kind, name } = voiceOf(clone);
   const takes = await readTakes(dir);
   const usable = (line: { id: string; text: string }) => takes.lines[line.id]?.takes.some((t) => t.hash === takes.lines[line.id]!.chosen && t.text === line.text);
-  const asked = which === 'all' ? lines : lines.filter((line) => (which as string[]).includes(line.id));
   const targets = asked.filter((line) => !usable(line));
   const outcome: VoicedFilm = { spoken: 0, kept: 0, characters: 0, seconds: 0, misread: [], recorded: asked.length - targets.length };
-  await changeVoiceSettings(dir, { fill: clone });
-  if (!targets.length) return outcome;
+  if (!targets.length) {
+    if (!request) await changeVoiceSettings(dir, { fill: clone });
+    return outcome;
+  }
   const setup = await setupFor(kind);
   const folder = join(dir, VOICE_DIR);
+  const clips = await planClips(folder, targets, film.voice!, `fill:${clone}`, request, clone);
+  if (request) {
+    const latest = await readTakes(dir);
+    if (targets.some(({ id }) => latest.lines[id]?.chosen !== takes.lines[id]?.chosen)) {
+      throw new Error('The selected recording changed while awaiting approval. Check the takes before filling gaps.');
+    }
+  }
+  await changeVoiceSettings(dir, { fill: clone });
   await mkdir(folder, { recursive: true });
   const before = await readNarration(dir);
   const narration: Narration = { voice: film.voice!, lines: before?.voice === film.voice ? { ...before.lines } : {} };
-  const say = speech ?? ((s: VoiceSetup, voice: string, text: string, parts: SpeechPart[]) => sayLine(kind, s, voice, text, parts, ffmpeg, folder));
-  for (const [i, line] of targets.entries()) {
-    const said = saidText(line);
-    const key = clipKey(film.voice!, `fill:${clone}`, said);
-    if (existsSync(join(folder, `${key}.mp3`)) && existsSync(join(folder, `${key}.json`))) outcome.kept++;
+  const say = speech ?? ((s: VoiceSetup, voice: string, text: string, parts: SpeechPart[]) => sayLine(kind, s, voice, text, parts, ffmpeg, folder, request?.signal));
+  for (const [i, { line, key, said, speak }] of clips.entries()) {
+    request?.signal?.throwIfAborted();
+    if (!speak) outcome.kept++;
     else await speakClip(folder, key, line, film.voice!, (parts) => say(setup, name, said, parts), ffmpeg, outcome, clone);
     narration.lines[line.id] = key;
-    // Kept as each is made, so a failure later keeps the lines filled before it.
-    await keepNarration(folder, narration);
+    // Save each fill, but keep clips planned for later lines until all replacements are mapped.
+    await keepNarration(folder, narration, i + 1 === clips.length);
     onLine(i + 1, targets.length);
   }
   return outcome;

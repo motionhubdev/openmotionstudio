@@ -11,6 +11,8 @@ import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node
 import type { BuildResult, MyVoice, Plan, PlanStep, Question, Verification, VoiceChoice, VoicedFilm, VoiceKind } from '../../shared/api';
 import { type FilmInfo, type SceneInfo, estimatedScenes, estimatedText } from '../../shared/preview';
 import type { FilmSound } from '../../shared/sound';
+import { BUILTIN_COMMANDS, type BuiltinId, isBuiltinId } from '../../shared/builtin-commands';
+import { builtinGuide } from './builtin-guides';
 import type { Stage } from '../film/capture';
 import type { VerifiedRecord } from '../film/verify';
 import { soundFile } from '../film/mix';
@@ -34,6 +36,9 @@ type Block = Anthropic.Beta.BetaToolResultBlockParam['content'];
 export const BROWSE_TOOLS = ['browse_open', 'browse_snapshot', 'browse_act', 'browse_edit', 'browse_shot', 'browse_take', 'browse_tab', 'browse_record'];
 
 export interface ToolContext {
+  /** Read per call: an outside agent's Studio server can outlive a task. */
+  builtinId?(): BuiltinId | undefined;
+  selectBuiltin?(id: BuiltinId): void;
   importGrokMedia?(filename: unknown): Promise<object>;
   dir: string;
   write?(path: string, content: string | Buffer, expected?: string): Promise<void>;
@@ -58,7 +63,7 @@ export interface ToolContext {
   /** The voices a set-up provider offers. */
   voiceChoices(kind: VoiceKind): Promise<VoiceChoice[]>;
   /** Speaks the film's lines in its voice into voice/, only what changed, and builds it again. */
-  voiceFilm(): Promise<VoicedFilm>;
+  voiceFilm(lines: unknown): Promise<VoicedFilm>;
   /** The ffmpeg the Studio ships, which reads the reference videos. */
   ffmpeg(): string;
   /** Keeps a picture, clip or sound an MCP server's answer linked to in media/ (mcp.ts); offered only with MCP servers. */
@@ -136,7 +141,34 @@ const SKIP = new Set(['node_modules', '.git', STATE_DIR]);
 /** The tools of a film made from a playbook, offered to the built-in agent only for one whose playbook is here. */
 export const PLAYBOOK_TOOLS = ['read_playbook', 'start_from_film', 'add_rule', 'propose_change', 'add_lesson', 'checklist'];
 
+// A command narrows the tools already available in a project; it never grants one.
+const sharedTools = ['read_command', 'list_files', 'read_file', 'read_playbook', 'ask_person', 'suggest_next', 'update_plan'];
+const narrationTools = ['list_voices', 'voice_lines', 'check', 'verify_film'];
+const commandTools: Record<BuiltinId, readonly string[]> = {
+  storyboard: ['study_reference', 'still', 'check'],
+  'playbook-create': ['draft_playbook', 'check', 'still'],
+  'playbook-update': ['add_rule', 'propose_change', 'check', 'still'],
+  'playbook-query': [],
+  'motion-search': ['search_motions'],
+  'motion-use': ['search_motions', 'use_motion', 'edit_file', 'write_file', 'check', 'still', 'verify_film'],
+  'voice-search': ['list_voices'],
+  'voice-generate': narrationTools,
+  'voice-update': narrationTools,
+  'media-search': ['search_media'],
+  review: ['check', 'still', 'study_reference', 'compare_reference', 'verify_film'],
+  export: ['check', 'verify_film', 'checklist', 'export_film'],
+};
+
+export function allowsBuiltinTool(id: BuiltinId | undefined, name: string): boolean {
+  return id === undefined || sharedTools.includes(name) || commandTools[id].includes(name);
+}
+
 export const TOOLS: Tool[] = [
+  {
+    name: 'read_command',
+    description: 'Start the single built-in task the person clearly requested, loading its instructions and limiting tools to that task. Never select an installed skill or switch tasks with this tool.',
+    input_schema: { type: 'object', properties: { id: { type: 'string', enum: BUILTIN_COMMANDS.map(c => c.id) } }, required: ['id'] },
+  },
   {
     name: 'list_files',
     description:
@@ -383,7 +415,15 @@ export const TOOLS: Tool[] = [
     name: 'voice_lines',
     description:
       "Speaks the film's <Line>s in its <Film voice> into the project's voice/ (only lines whose words changed; each one is paid for), then builds the film again, timing each voiced line by its speech. In a film the person narrates (voice=\"recording:…\") it never replaces their recording: only the lines with no take of their words are filled, by the clone of their voice they chose. Run check after it.",
-    input_schema: { type: 'object', properties: {} },
+    input_schema: {
+      type: 'object',
+      properties: {
+        lines: {
+          description: 'Required for narration commands. Use the line IDs from check for voice-update. Only voice-generate can request "all" for the whole film.',
+          anyOf: [{ type: 'string', enum: ['all'] }, { type: 'array', items: { type: 'string' }, minItems: 1 }],
+        },
+      },
+    },
   },
   {
     name: 'read_playbook',
@@ -830,8 +870,20 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
   if (typeof input.invalid_arguments === 'string') {
     return text(`The arguments were not valid JSON, so ${name} did not run: ${input.invalid_arguments.slice(0, 200)}`, false);
   }
+  const command = ctx.builtinId?.();
+  if (!allowsBuiltinTool(command, name)) return text(`${name} is not available during /${command}. Stay within the selected task.`, false);
   try {
     switch (name) {
+      case 'read_command': {
+        const id = input.id;
+        if (!isBuiltinId(id)) return text('Choose a built-in command ID without the leading slash.', false);
+        if (command && command !== id) return text(`Finish /${command} before starting another task.`, false);
+        if (!command) {
+          if (!ctx.selectBuiltin) return text('No turn is running to start a command.', false);
+          ctx.selectBuiltin(id);
+        }
+        return text(builtinGuide(id));
+      }
       case 'list_files': {
         const from = input.path === undefined ? ctx.dir : projectPath(ctx.dir, input.path, false);
         const files = await list(ctx.dir, from);
@@ -947,7 +999,12 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
       case 'list_voices':
         return await listVoices(ctx, input.provider, input.language);
       case 'voice_lines': {
-        const voiced = await ctx.voiceFilm();
+        const lines = input.lines;
+        const wholeFilm = command !== 'voice-update' && (lines === 'all' || (!command && lines === undefined));
+        if (!wholeFilm && !(Array.isArray(lines) && lines.length && lines.every(id => typeof id === 'string' && id.trim()))) {
+          return text('Pass lines as the exact line IDs from check. An update cannot request the whole film.', false);
+        }
+        const voiced = await ctx.voiceFilm(lines);
         if (voiced.recorded !== undefined) {
           const filled = voiced.spoken + voiced.kept;
           return text(
@@ -1122,7 +1179,7 @@ function misreadNote(misread: VoicedFilm['misread']): string {
 function outlineLine(scene: SceneInfo): string {
   const seconds = (s: number) => `${Math.round(s * 100) / 100}`;
   const layers = scene.layers.map((l) => `${l.id} (${l.x},${l.y} ${l.w}×${l.h})`).join(', ') || 'no layers';
-  const lines = scene.lines.map((l) => `"${l.text}" (${seconds(l.start)}–${seconds(l.end)} s${l.voiced ? ', voiced' : l.estimated ? ', estimated' : ''})`).join(' ');
+  const lines = scene.lines.map((l) => `${l.id}: "${l.text}" (${seconds(l.start)}–${seconds(l.end)} s${l.voiced ? ', voiced' : l.estimated ? ', estimated' : ''})`).join(' ');
   return `- ${scene.id}, ${seconds(scene.start)} to ${seconds(scene.start + scene.duration)} s${scene.fitted ? ' (as long as its lines)' : ''}: ${layers}${lines ? `; says ${lines}` : ''}`;
 }
 

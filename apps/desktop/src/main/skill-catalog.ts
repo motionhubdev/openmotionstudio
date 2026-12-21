@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import type { SkillManifest } from '../../../../plugins/sdk/plugin';
 import type { OfficialSkill, SkillCommand, SkillExample } from '../shared/api';
+import { isBuiltinId } from '../shared/builtin-commands';
 import { readManifest } from './plugins/manifest';
 import { WebCatalog } from './web-catalog';
 import { studioFetch } from './network';
@@ -70,7 +71,8 @@ export class SkillCatalog {
     if (data.schema !== 1 || !Array.isArray(data.skills)) throw new Error('Unknown Skills index.');
     const found = new Map<string, { entry: Entry; raw: unknown }>();
     for (const raw of data.skills) {
-      if (!raw?.studio) continue;
+      // Reserve names only for new downloads. Older, verified copies stay available by source.
+      if (!raw?.studio || isBuiltinId(raw.id)) continue;
       const entry = parse(raw);
       if (found.has(entry.command.id)) throw new Error('Duplicate command.');
       found.set(entry.command.id, { entry, raw });
@@ -98,7 +100,7 @@ export class SkillCatalog {
     }
   }
 
-  commands() { return [...this.copies.values()].map(({ entry }) => entry.command); }
+  commands() { return [...this.copies.values()].map(({ entry }) => ({ ...entry.command, current: entry.version })); }
   guide(id: string) { return this.copies.get(id)?.text; }
 
   // A preview cannot install, activate a command, or request an arbitrary URL.

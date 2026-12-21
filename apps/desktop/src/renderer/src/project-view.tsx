@@ -614,7 +614,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
    */
   const [switches, setSwitches] = useState(0);
   /** The composer's words, kept here: a switch of agent draws the assistant again, and must not drop them. */
-  const draft = useRef('');
+  const draft = useRef<import('../../shared/skill-commands').ComposerDraft>({ text: '' });
 
 
   /**
@@ -1232,6 +1232,7 @@ export function ProjectView({ onGlobalSettings, settingsOpen, project, providers
                 setBrief(null);
                 briefRefs.current = [];
               }}
+              linkedPlaybook={!!series}
               draft={draft.current}
               onDraft={(text) => {
                 draft.current = text;

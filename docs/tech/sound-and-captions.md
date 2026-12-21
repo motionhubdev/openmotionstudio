@@ -1,6 +1,6 @@
 # Sound, narration and captions
 
-> **Status:** Plan, slices A, B and C built · **Updated:** 2026-12-14
+> **Status:** Plan, slices A, B and C built · **Updated:** 2026-12-20
 
 How a film gets sound, a spoken narration and captions, in three slices: music and effects that play and export, captions
 drawn from a film's lines, and a narration synthesized line by line whose word times time the captions.
@@ -82,6 +82,7 @@ A voice says each line; its words time the captions.
 - **Synthesis** is asked for, never automatic, since it may cost money: Voice the film in the stage bar and the agent's
   `voice_lines` tool. Each line is synthesized once per text, voice, speed and provider, into the project's `voice/`
   (the clip and its words), which git keeps with the film; only changed lines are spoken again.
+- **Agent requests**: `check` reports line IDs. For the [narration commands](slash-skills.md), `voice_lines` requires `lines`: `/voice-update` takes a nonempty array of IDs; `/voice-generate` also accepts `"all"`. Ordinary filmmaking without a command can omit `lines` for the whole film. Before sending synthesis work to a provider, Studio presents the voice, pending lines and character count for one-time approval. A refusal or cancellation is not permission to retry. Reusable takes and personal recordings are not charged again.
 - **Timing**: the runtime gives a voiced line its speech's length, after a lead and with a hold of 0.4 s; speech that
   runs into the next line or past its scene is cut there, and `check` says by how much. A line not yet spoken keeps its
   written or even share.

@@ -50,9 +50,11 @@ let personal = false;
 let offline = false;
 let attempts = 0;
 const sentSkills: (string | undefined)[] = [];
+const settingsListeners = new Set<() => void>();
+let finishTurn: () => void;
 const api = {
   references: async () => ({ references: [] }), takeBrief: async () => null,
-  skills: async () => editor || !personal ? [] : [
+  skills: async () => editor ? [{ name: 'export', description: 'My old export skill', bytes: 1, origin: null }] : !personal ? [] : [
     { name: 'brand-intro', description: '按品牌配色制作片头，保留标志和标题动画。', bytes: 180, origin: { kind: 'made' } },
     { name: 'caption-style', description: '为访谈视频统一字幕样式与重点词标注。', bytes: 200, origin: { kind: 'installed', from: 'studio/captions' } },
   ],
@@ -70,13 +72,17 @@ const api = {
     if (id === remake.id && ++attempts === 1) throw new Error('Download interrupted');
     installed.set(id, digest);
   },
-  skillCommands: async () => [breakdown, remake, extract].filter(p => installed.has(p.id)),
+  skillCommands: async () => [breakdown, remake, extract].filter(p => installed.has(p.id)).map(p => ({ ...p, current: installed.get(p.id) })),
+  onSettingsChanged: (listener: () => void) => { settingsListeners.add(listener); return () => settingsListeners.delete(listener); },
   onAgentEvent: (listen: typeof agentEvent) => { agentEvent = listen; return () => {}; },
   sendMessage: async (_text: string, _marks: unknown, _refs: unknown, _version: number, _chips: string[], skill?: string) => {
     sentSkills.push(skill);
-    if (sentSkills.length === 1) {
-      agentEvent({ type: 'tool', id: 'shot-plan', name: 'ask_person', summary: 'Confirm', ask: { question: '确认分镜？', options: ['按此制作'] } });
-      agentEvent({ type: 'tool-result', id: 'shot-plan', ok: true, text: 'Waiting' });
+    if (_text === '/review first pass') await new Promise<void>(resolve => { finishTurn = resolve; });
+    if (sentSkills.length === 1 || _text === 'Plan my film') {
+      if (_text === 'Plan my film') agentEvent({ type: 'builtin-task', id: 'storyboard' });
+      const id = 'shot-plan-' + sentSkills.length;
+      agentEvent({ type: 'tool', id, name: 'ask_person', summary: 'Confirm', ask: { question: '确认分镜？', options: ['按此制作'] } });
+      agentEvent({ type: 'tool-result', id, ok: true, text: 'Waiting' });
     } else agentEvent({ type: 'text', text: 'Done' });
     agentEvent({ type: 'end' });
     return { ok: true };
@@ -198,8 +204,8 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   assert(text().includes('在 Azure 门户创建语音资源') && text().includes('获取音色列表'), 'Voice help not localized');
   // Its page ends with taking it out of the Studio, which says where it comes back from.
   assert(text().includes('从 Studio 移除') && text().includes('添加配音服务'), 'A voice service cannot be removed');
-  assert(document.querySelector('nav[aria-label="设置"] [aria-label="MCP 工具"] + [aria-label="Skill 技能"]'), 'Skills belongs below Tools in Settings');
-  await nav('Skill 技能');
+  assert(document.querySelector('nav[aria-label="设置"] [aria-label="MCP 工具"] + [aria-label="技能"]'), 'Skills belongs below Tools in Settings');
+  await nav('技能');
   assert(!document.querySelector('[data-skill-id]') && text().includes('还没有安装技能'), 'A fresh library must not preinstall commands');
   await action(() => button('发现技能').click());
   assert(document.querySelectorAll('[data-skill-id] .primary').length === 3, 'Discover must offer each command for installation');
@@ -207,11 +213,11 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   offline = true;
   personal = true;
   installed.set(breakdown.id, breakdown.version);
-  await nav('Skill 技能');
+  await nav('技能');
   assert(text().includes('我的技能') && text().includes('/video-breakdown'), 'Skills page not localized');
   const tabs = document.querySelectorAll<HTMLButtonElement>('.skill-browser [role=tab]');
-  assert(tabs.length === 2 && tabs[0]!.textContent?.startsWith('我的技能') && tabs[0]!.ariaSelected === 'true' &&
-    tabs[1]!.textContent?.startsWith('发现'), 'Expected My skills before Discover');
+  assert(tabs.length === 3 && tabs[0]!.textContent?.startsWith('我的技能') && tabs[0]!.ariaSelected === 'true' &&
+    tabs[1]!.textContent?.startsWith('内置命令') && tabs[2]!.textContent?.startsWith('发现'), 'Expected My skills, Built-in commands and Discover');
   const skillTab = (i: number) => action(() => tabs[i]!.click());
   assert(document.querySelector('.skill-grid [data-skill="brand-intro"] .skill-open'), 'Missing personal card');
   const checkSkillToolbar = () => assert(document.querySelector('.page-search + [data-action="install-skill"] + [role="tablist"]') &&
@@ -232,14 +238,45 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
     'Keep the card padding clickable without a Preview button');
   const hasFilm = () => document.querySelector('[data-skill-id="film"]');
   assert(!hasFilm(), 'Always-on context must not appear in My skills');
-  await skillTab(1);
+  await action(() => tabs[0]!.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight', bubbles:true})));
+  assert(tabs[1]!.ariaSelected === 'true' && document.activeElement === tabs[1] && tabs[1]!.querySelector('.count')?.textContent === '7', 'Keyboard navigation or group count failed');
+  assert(document.querySelectorAll('[data-builtin]').length === 7 && !document.querySelector('[data-action="install-skill"], [data-skill], [data-skill-id]') &&
+    !text().includes('仍可离线使用'), 'Built-in groups should work offline without installation controls');
+  const filterCommands = (value: string) => action(() => {
+    const field = document.querySelector<HTMLInputElement>('.skill-browser input[type="search"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await filterCommands('/playbook-query');
+  const showPlaybook = document.querySelector<HTMLButtonElement>('[data-builtin="Playbook"] .skill-open')!;
+  assert(showPlaybook && document.querySelectorAll('[data-builtin]').length === 1, 'Slash search should find a group by a member command');
+  await action(() => {showPlaybook.focus(); showPlaybook.click();});
+  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+  assert(dialog.querySelectorAll('.builtin-action').length === 3 && dialog.textContent?.includes('/playbook-update') &&
+    dialog.textContent.includes('查询制作手册') && !dialog.querySelector('.skill-versions, footer'), 'Expected localized read-only command examples');
+  let example = '';
+  const write = navigator.clipboard.writeText;
+  try {
+    navigator.clipboard.writeText = async value => {example = value;};
+    await action(() => dialog.querySelector<HTMLButtonElement>('.skill-example button')!.click());
+    assert(example && !example.startsWith('/') && example === dialog.querySelector('.skill-example span')!.textContent && dialog.querySelector('[role=status]'), 'Copy the natural-language example only');
+  } finally {navigator.clipboard.writeText = write;}
+  await switchLanguage('en');
+  assert(dialog.textContent?.includes('Consult a playbook') && tabs[1]!.textContent?.startsWith('Built-in commands'), 'English command labels missing');
+  await action(() => dialog.dispatchEvent(new Event('cancel', {cancelable:true})));
+  assert(document.activeElement === showPlaybook && !dialog.isConnected, 'Closing an example must restore focus to its card');
+  await filterCommands('音色');
+  assert(document.querySelector('[data-builtin="Voice"]'), 'Chinese keywords should work in English');
+  await filterCommands('');
+  await switchLanguage('zh-CN');
+  await skillTab(2);
   checkSkillToolbar();
   assert(!hasFilm(), 'Always-on context must not appear in Discover');
   assert(!document.querySelector('.skill-grid [data-skill]'), 'Personal cards belong in My skills');
-  assert(!document.querySelector('[data-skill-id]') && !tabs[1]!.querySelector('.count') && text().includes('仍可离线使用'), 'Offline Discover must not invent available skills');
+  assert(!document.querySelector('[data-skill-id]') && !tabs[2]!.querySelector('.count') && text().includes('仍可离线使用'), 'Offline Discover must not invent available skills');
   offline = false;
   await action(() => window.dispatchEvent(new Event('online')));
-  assert(document.querySelectorAll('[data-skill-id]').length === 3 && tabs[1]!.querySelector('.count')?.textContent === '3', 'Reconnecting must refresh the index');
+  assert(document.querySelectorAll('[data-skill-id]').length === 3 && tabs[2]!.querySelector('.count')?.textContent === '3', 'Reconnecting must refresh the index');
   const install = () => action(() => document.querySelector<HTMLButtonElement>('[data-skill-id="video-recreate"] .primary')!.click());
   await install();
   assert(document.querySelector('.skill-browser [role=alert]'), 'Failed download must be visible');
@@ -291,8 +328,12 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   assert(text().includes('English project name'), 'Project name was rewritten');
   assert(text().includes('想让这个视频表达什么') && text().includes('解释一个概念'), 'Assistant labels not localized');
   assert(document.querySelector('[aria-label="添加到消息"]') || document.querySelector('[data-tip="添加文件、素材或动效"]'), 'Composer hint not localized');
-  await action(() => button('技能命令').click());
-  assert(document.querySelectorAll('.reference-picker [role=option]').length === 1 && document.querySelector('#skill-video-recreate'), 'Slash menu should only offer installed commands');
+  await action(() => button('命令和技能').click());
+  assert(document.querySelectorAll('.reference-picker [data-domain]').length === 7 && document.querySelectorAll('.reference-picker [id^="skill-"]').length === 1 && document.querySelector('#skill-video-recreate'), 'Group built-ins separately from installed commands');
+  await action(() => document.querySelector<HTMLButtonElement>('.reference-picker [data-domain="Playbook"]')!.click());
+  assert(document.querySelector('#builtin-playbook-create') && !document.querySelector('#builtin-playbook-update, #builtin-playbook-query'), 'Unlinked project must only offer playbook creation');
+  await action(() => document.querySelector<HTMLButtonElement>('.reference-picker .picker-back')!.click());
+  assert(document.querySelector('.reference-picker [data-domain="Playbook"].active'), 'Back must restore the highlighted domain');
   await action(() => document.querySelector<HTMLButtonElement>('#skill-video-recreate')!.click());
   assert(document.querySelector('.command-chip')?.textContent?.includes('/video-recreate'), 'Skill chip missing');
   await action(() => button('移除命令 video-recreate').click());
@@ -313,6 +354,12 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
   const enter = () => action(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+  await type('/export retain my words');
+  await enter();
+  assert(!document.querySelector('.command-chip') && !sentSkills.length && text().includes('Choose the source'), 'Typing a colliding name must not choose a source');
+  await action(() => document.querySelector<HTMLButtonElement>('#builtin-export')!.click());
+  assert(field.value === 'retain my words', 'Resolving a command collision must keep the rest of the request');
+  await action(() => button('Remove command export').click());
   await type('/复刻');
   await enter();
   assert(document.querySelector('.command-chip')?.textContent?.includes('video-recreate'), 'Keyboard selection failed');
@@ -323,6 +370,32 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await type('One more ordinary change');
   await enter();
   assert(sentSkills.length === 3 && sentSkills[0] === 'video-recreate' && sentSkills[1] === 'video-recreate' && sentSkills[2] === undefined, 'Command lifetime was not one task');
+  await type('/动效');
+  assert(document.querySelector('#builtin-motion-search') && document.querySelector('#builtin-motion-use'), 'Localized domain search failed');
+  await action(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true })));
+  assert(!document.querySelector('.command-chip'), 'Composition Enter must not select');
+  await action(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })));
+  assert(document.querySelector('.command-chip')?.textContent?.includes('/motion-search') && sentSkills.length === 3, 'Choosing a built-in must not send');
+  await enter();
+  assert(sentSkills[3] === 'builtin:motion-search', 'Send a built-in with its source even without further text');
+  await type('Plan my film');
+  await enter();
+  assert(document.querySelector('.command-status')?.textContent?.includes('/storyboard'), 'Natural-language task lost its public name');
+  await action(() => document.querySelector<HTMLButtonElement>('.question-options button')!.click());
+  assert(sentSkills[5] === 'builtin:storyboard', 'Natural-language clarification lost its command');
+  await type('/review ');
+  assert(!field.value && document.querySelector('.command-chip')?.textContent?.includes('/review'), 'An exact name followed by space selects without sending');
+  await type('first pass');
+  await enter();
+  assert(sentSkills[6] === 'builtin:review' && finishTurn, 'The selected command should send on Enter');
+  await type('/video-recreate make an intro');
+  await enter();
+  assert(document.querySelector('.queued')?.textContent?.includes('make an intro'), 'Task should wait instead of steering');
+  await action(() => { installed.set(remake.id, '2.0.0'); settingsListeners.forEach(listener => listener()); });
+  await action(() => finishTurn());
+  assert(sentSkills.length === 7 && document.querySelector('.queued')?.textContent?.includes('unavailable'), 'A changed command must not run automatically');
+  await action(() => button('Take the waiting message back').click());
+  assert(field.value === 'make an intro' && document.querySelector('.command-chip')?.textContent?.includes('/video-recreate'), 'A stale queue must retain the draft and the selected command');
   await action(() => root.render(<></>));
   editor = false; language = 'zh-CN'; complete = false;
   await action(() => root.render(<PreferencesProvider><App /></PreferencesProvider>));

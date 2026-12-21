@@ -7694,6 +7694,20 @@ kbd {
 .reference-picker .picker-group {
   padding: 8px 8px 4px;
 }
+.reference-picker .picker-back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.reference-picker .picker-back:hover { color: var(--text); }
+.reference-picker [data-domain] svg { margin-left: auto; align-self: center; color: var(--muted); }
+.reference-picker [id^='builtin-'] small,
+.reference-picker [id^='skill-'] small { max-width: 60%; }
 .reference-picker [role='option'] {
   display: flex;
   align-items: baseline;
@@ -11070,7 +11084,15 @@ label[data-invalid]::after {
 .settings-content > .skill-browser { max-width: none; }
 .home-page .skill-browser .page-head { padding-bottom: var(--page-gap); }
 .home-page .skill-browser .page-title { margin: 0; line-height: inherit; }
-.skill-browser .page-tools { margin-left: auto; }
+.skill-browser .page-tools { margin-left: auto; flex: 1 1 auto; min-width: 0; }
+.skill-browser .page-search { width: clamp(148px, 16vw, 200px); }
+.skill-browser .page-search:focus-within { width: clamp(168px, 19vw, 280px); }
+.skill-browser [data-builtin] .skill-open { grid-template-columns: minmax(0, 1fr); gap: 6px; grid-template-rows: auto 1fr auto; align-content: stretch; }
+.skill-browser [data-builtin] .playbook-art { background: color-mix(in srgb, var(--cobalt) 8%, var(--sheet)); }
+.skill-browser [data-builtin] small { font-size: 12px; color: var(--cobalt); line-height: 1.5; }
+.skill-browser .builtin-action + .builtin-action { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
+.skill-browser .builtin-action h3 { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin: 0; }
+.skill-browser .builtin-action code { font: 12px var(--font-mono); color: var(--cobalt); }
 .skill-empty { display: grid; justify-items: center; gap: 12px; padding: 48px 0; }
 .skill-empty .note { margin: 0; }
 .skill-browser .segmented { max-width: 100%; flex-wrap: wrap; }

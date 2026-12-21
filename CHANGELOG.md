@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-20 — Discover and use Studio’s built-in commands
+
+- **What:** Browse seven groups in Skills → Built-in commands. In project chat, use `/` or ask for a storyboard, playbook help, motions, narration, media, review or export. Agent narration shows the voice and billable lines for approval before synthesis.
+- **Why:** Creators can find Studio’s own actions without installing anything. Search, review and delivery are separate tasks, so looking for an asset need not change the film.
+- **Breaking:** New skill names cannot reuse a built-in command. Existing copies remain intact.
+- **Upgrade:** When names coincide, pick the intended source in the slash menu. Optional video and motion skills remain separate downloads.
+- **Refs:** [Built-in commands](docs/prd/built-in-commands.md) · [Task scope](docs/tech/slash-skills.md)
+
 ## 2026-12-20 — Align the Skills and My projects grids
 
 - **What:** The first row of skills now starts at the same height as the ungrouped project grid.

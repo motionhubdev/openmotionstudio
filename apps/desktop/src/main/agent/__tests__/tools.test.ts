@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STUDIO_TOOLS } from '../studio-mcp';
-import { TOOLS, comparisonTimes, type ToolContext, placeIn, projectPath, runTool, writablePath } from '../tools';
+import { BUILTIN_COMMANDS, type BuiltinId } from '../../../shared/builtin-commands';
+import { builtinGuide } from '../builtin-guides';
+import { TOOLS, allowsBuiltinTool, comparisonTimes, type ToolContext, placeIn, projectPath, runTool, writablePath } from '../tools';
 import { addReferences } from '../../references';
 
 // A picture the Studio cannot read is sent as it is (pictures.ts): no Electron to decode one here.
@@ -94,6 +96,60 @@ describe('projectPath', () => {
     for (const path of ['.GIT/hooks/pre-commit', '.OMS/history.json', 'Node_Modules/x.js', 'Motions/@iamsuosi/plumb-line/tokens.json']) {
       expect(() => projectPath(dir, path, true)).toThrow();
     }
+  });
+});
+
+describe('built-in task boundaries', () => {
+  it('loads only built-in instructions and cannot reselect another task to obtain more tools', async () => {
+    let active: BuiltinId | undefined;
+    ctx.builtinId = () => active;
+    ctx.selectBuiltin = id => { active = id; };
+    expect((await runTool('read_command', { id: 'motion-extract' }, ctx)).ok).toBe(false);
+    expect(active).toBeUndefined();
+    expect(await runTool('read_command', { id: 'motion-search' }, ctx)).toMatchObject({ ok: true, text: builtinGuide('motion-search') });
+    expect((await runTool('read_command', { id: 'motion-use' }, ctx)).ok).toBe(false);
+    expect((await runTool('use_motion', { id: '@hub/test' }, ctx)).ok).toBe(false);
+    expect(ctx.useMotion).not.toHaveBeenCalled();
+    expect(active).toBe('motion-search');
+  });
+
+  it('limits costly and persistent operations to their own commands, denying unknown tools by default', () => {
+    const permitted = (name: string) => BUILTIN_COMMANDS.map(c => c.id).filter(id => allowsBuiltinTool(id, name)).sort();
+    for (const name of ['write_file', 'edit_file', 'use_motion']) expect(permitted(name)).toEqual(['motion-use']);
+    for (const name of ['add_rule', 'propose_change']) expect(permitted(name)).toEqual(['playbook-update']);
+    expect(permitted('draft_playbook')).toEqual(['playbook-create']);
+    expect(permitted('voice_lines')).toEqual(['voice-generate', 'voice-update']);
+    expect(permitted('export_film')).toEqual(['export']);
+    for (const name of ['shell', 'use_media', 'start_from_film', 'add_lesson', 'reference_notes', 'browse_act', 'draft_skill', 'unknown']) {
+      expect(permitted(name), name).toEqual([]);
+    }
+  });
+
+  it('refuses out-of-scope calls at execution even if a model was shown an older tool list', async () => {
+    ctx.relay = vi.fn();
+    ctx.exportFilm = vi.fn();
+    ctx.write = vi.fn();
+    for (const id of ['storyboard', 'review', 'playbook-query', 'motion-search', 'media-search', 'voice-search'] as const) {
+      ctx.builtinId = () => id;
+      for (const name of ['write_file', 'voice_lines', 'export_film', 'external']) {
+        const result = await runTool(name, { path: 'film.tsx', content: 'new', lines: 'all' }, ctx);
+        expect(result).toMatchObject({ ok: false, text: expect.stringContaining('/' + id) });
+      }
+    }
+    for (const fn of [ctx.relay, ctx.exportFilm, ctx.write, ctx.voiceFilm]) expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('never widens ambiguous voice command inputs into film-wide requests', async () => {
+    ctx.builtinId = () => 'voice-update';
+    ctx.voiceFilm = vi.fn().mockResolvedValue({ spoken: 0, kept: 1, misread: [] });
+    for (const lines of [undefined, null, [], [''], [1], 'l1', 'all']) expect((await runTool('voice_lines', { lines }, ctx)).ok).toBe(false);
+    expect(ctx.voiceFilm).not.toHaveBeenCalled();
+    expect((await runTool('voice_lines', { lines: ['l1'] }, ctx)).ok).toBe(true);
+    expect(ctx.voiceFilm).toHaveBeenLastCalledWith(['l1']);
+    ctx.builtinId = () => 'voice-generate';
+    expect((await runTool('voice_lines', {}, ctx)).ok).toBe(false);
+    expect((await runTool('voice_lines', { lines: 'all' }, ctx)).ok).toBe(true);
+    expect(ctx.voiceFilm).toHaveBeenLastCalledWith('all');
   });
 });
 
@@ -212,7 +268,7 @@ describe('runTool', () => {
     expect(outcome.text).toBe(
       [
         'The film builds and draws: 10 s at 1920×1080, 30 fps, in 2 scenes:',
-        '- intro, 0 to 4 s: title (0,300 1920×400); says "Heat moves uphill." (0.5–3 s)',
+        '- intro, 0 to 4 s: title (0,300 1920×400); says l1: "Heat moves uphill." (0.5–3 s)',
         '- how, 4 to 10 s: no layers',
       ].join('\n'),
     );
@@ -259,7 +315,7 @@ describe('runTool', () => {
     const outcome = await runTool('check', {}, ctx);
     expect(outcome.ok).toBe(true);
     expect(outcome.text.split('\n').slice(1)).toEqual([
-      '- intro, 0 to 4 s: no layers; says "Heat moves uphill." (0.4–2 s, voiced) "If you push it." (2–4 s)',
+      '- intro, 0 to 4 s: no layers; says l1: "Heat moves uphill." (0.4–2 s, voiced) l2: "If you push it." (2–4 s)',
       'Narration:',
       '- Not yet spoken in azure:en-US-AvaNeural: "If you push it.". voice_lines speaks them.',
       '- "Heat moves uphill." is cut 0.6 s short by what follows it: give it more room, or fewer words.',
@@ -276,7 +332,7 @@ describe('runTool', () => {
     const stage = (voice: string | null) => ({ film: { seconds: 4.6, width: 1920, height: 1080, fps: 30, scenes, layers: [], sounds: [], voice }, frame: vi.fn(), close: vi.fn() });
     ctx.stage = vi.fn().mockResolvedValue(stage(null));
     expect((await runTool('check', {}, ctx)).text.split('\n').slice(1)).toEqual([
-      '- intro, 0 to 2.6 s (as long as its lines): no layers; says "Heat moves uphill." (0.4–1.6 s, estimated)',
+      '- intro, 0 to 2.6 s (as long as its lines): no layers; says l1: "Heat moves uphill." (0.4–1.6 s, estimated)',
       '- end, 2.6 to 4.6 s: no layers',
       'Narration:',
       '- Scene intro lasts as long as its lines would take to say, an estimate until they are voiced: name a voice (<Film voice="provider:name">) and voice_lines, or give each a duration.',

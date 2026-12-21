@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Asset, ProjectMotion } from '../../../shared/api';
 import type { FilmInfo } from '../../../shared/preview';
-import { matchPicks, mentionAt, pickables, skillPicks } from '../reference-picker';
+import { matchPicks, mentionAt, pickables, skillPicks, slashPicks } from '../reference-picker';
+import { BUILTIN_COMMANDS, BUILTIN_GROUPS } from '../../../shared/builtin-commands';
+import { commandAvailable, matchCommands, officialTask, resolveCommand } from '../../../shared/skill-commands';
 import { readReferences } from '../../../main/agent/references';
 
 const box = { x: 0, y: 0, w: 10, h: 10, z: 0 };
@@ -25,6 +27,36 @@ const assets: Asset[] = [{ path: 'assets/logo.png', name: 'logo.png', kind: 'ima
 const motions: ProjectMotion[] = [
   { id: '@hub/kinetic-title', path: 'motions/@hub/kinetic-title', name: 'Kinetic title', line: 'Words that land', version: '1.0.0', fromHub: true, used: false, poster: null },
 ];
+
+describe('the slash picker', () => {
+  const installed = { id: 'motion-extract', name: 'Extract motion', nameZh: '提取动效', description: 'Use a video', descriptionZh: '使用影片', keywords: [], current: '1.0' };
+  const personal = skillPicks([{ name: 'review', description: 'Personal review', bytes: 1, origin: null }], []);
+  const browse = (query: string, domain?: string) => slashPicks(BUILTIN_COMMANDS, [installed], personal, query, true, domain);
+
+  it('browses groups first, then shows only actions of the selected group', () => {
+    expect(browse('').map(p => p.label)).toEqual([...BUILTIN_GROUPS.map(g => g.nameZh), '提取动效', 'review']);
+    expect(browse('', 'Playbook').map(p => p.where)).toEqual(['/playbook-create', '/playbook-update', '/playbook-query']);
+  });
+
+  it('matches both languages and keeps sources distinct, ranking exact names above descriptions', () => {
+    for (const query of ['MOTION', '动效']) {
+      expect(browse(query).map(p => p.where)).toEqual(['/motion-search', '/motion-use', '/motion-extract']);
+    }
+    expect(matchCommands([{ ...installed, id: 'alias', description: 'motion-extract' }, installed], installed.id)[0]).toBe(installed);
+    expect(browse('review').filter(p => 'skill' in p && p.skill === 'review').map(p => p.group)).toEqual(['Built-in commands', 'Skills']);
+  });
+
+  it('never chooses the first matching name for a collision and never rebinds a stale queue item', () => {
+    expect(resolveCommand('review', BUILTIN_COMMANDS, [], ['review'])).toBe('ambiguous');
+    expect(resolveCommand('review', BUILTIN_COMMANDS, [{ ...installed, id: 'review' }], [])).toBe('ambiguous');
+    expect(resolveCommand('review', BUILTIN_COMMANDS, [], [])).toEqual({ key: 'builtin:review' });
+    const chosen = officialTask(installed);
+    expect(commandAvailable(chosen, BUILTIN_COMMANDS, [installed])).toBe(true);
+    expect(commandAvailable(chosen, BUILTIN_COMMANDS, [{ ...installed, current: '2.0' }])).toBe(false);
+    expect(commandAvailable(chosen, BUILTIN_COMMANDS, [])).toBe(false);
+    expect(commandAvailable({ key: 'builtin:playbook-query' }, BUILTIN_COMMANDS.filter(c => !c.requiresPlaybook), [])).toBe(false);
+  });
+});
 
 describe('the @ picker', () => {
   const picks = pickables(film, assets, motions);

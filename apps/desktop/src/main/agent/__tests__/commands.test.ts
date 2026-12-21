@@ -9,7 +9,7 @@ import recreate from '../../../../../../skills/oms-video-recreate/oms.json';
 
 describe('explicit Studio commands', () => {
   beforeEach(() => {
-    const installed = [motion, breakdown, recreate];
+    const installed = [motion, breakdown, recreate].map(c => ({ ...c, current: c.version }));
     vi.spyOn(officialSkills(), 'commands').mockReturnValue(installed);
     vi.spyOn(officialSkills(), 'guide').mockImplementation(id => installed.some(c => c.id === id) ? `Installed guide for ${id}` : undefined);
   });

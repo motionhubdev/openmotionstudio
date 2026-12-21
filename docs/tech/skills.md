@@ -8,10 +8,7 @@ the Skills page, and what the tests pin.
 
 ## Official catalog
 
-Settings → Skills sits directly below MCP Tools on Home and in the editor. Both views share the [official catalog](skill-distribution.md). The site compiles command guides from the repository’s root skills directory. No optional commands ship with Studio. Studio downloads only command text, storing verified copies
-under `~/.oms/commands/`. Film remains part of the base instructions. Official [slash commands](slash-skills.md)
-share the personal skill picker, with one command per task. Their optional sixth argument to sendMessage is
-separate from the conversation's list of up to three personal skills. An update takes effect at the next send.
+Home and the editor share Settings → Skills. Film remains in the base instructions. [Built-in commands](slash-skills.md) ship with Studio; only those actions are available through `read_command`. The [official catalog](skill-distribution.md) distributes optional text guides separately, storing verified copies under `~/.oms/commands/`. Built-in and installed official commands share the picker with personal skills. At most one task command goes in the optional sixth argument to `sendMessage`, separate from up to three personal skills for the conversation. The composer checks the selected source and installed version before sending.
 
 To customize an installed command, select it with `/` and ask the agent to adapt it. The guide is source material for a new, separately named personal draft, not a request to run the workflow. Review the card and save it to keep it. Updating or uninstalling the official command does not change the personal copy.
 
@@ -26,7 +23,7 @@ To customize an installed command, select it with `/` and ask the agent to adapt
 ## Personal skills
 
 A person keeps skills in a library beside their playbooks, `~/.oms/skills/<name>/SKILL.md`, listed in Settings → Skills,
-where they make, edit, install and uninstall them: installed from what `npx skills add` is given (downloaded by the
+where they edit, install and uninstall them: installed from what `npx skills add` is given (downloaded by the
 Studio, never by running that tool), from another agent's skills folder, or from a folder or a file. A skill acts only when the person names it with `/` in the composer,
 and then for the project's conversation until they remove its chip, at most three at once. The Studio puts a named
 skill's text in the person's message, so every agent (built-in, Claude Code, Codex, an ACP agent) gets it through the
@@ -40,7 +37,7 @@ same code, and no agent chooses one. An agent may draft a skill on a card (`draf
 | `src/renderer/src/reference-picker.tsx` | `/` opens the same picker `@` does, on the library's skills |
 | `src/renderer/src/assistant.tsx` | the chips above the composer's tray, the `Using …` hint, the draft's card in the conversation |
 
-No package, dependency, setting or plugin kind was added for it.
+Built-in names are reserved for new imports, drafts and renames. An existing personal skill keeps its files and remains editable under its original name. A new draft must also avoid existing personal and installed official names. The main process checks draft names again on save. See [source disambiguation](slash-skills.md) for older collisions.
 
 ## Terms
 
@@ -234,13 +231,12 @@ between messages.
 - **The picker** (`reference-picker.tsx`): `mentionAt(text, caret)` answers `{ start, query, sign }`, matching
   `(^|\s)([@/])([^\s@/]*)$`, so `/` typed first or after a space opens it and a second `/` (a path) closes it. With `/`
   it offers the library's skills that are not broken and not already chips (`skillPicks`), matched on name and
-  description; its label is `Name a skill`, its empty text points to Settings → Skills.
+  description. The picker, **Commands and skills**, also offers built-in groups and installed official actions when no task is selected.
 - **The composer** (`assistant.tsx`): chips above the tray, set from `conversation().skills` and sent as
   `sendMessage`'s fifth argument; a fourth is refused in the picker; a broken chip in the error colour, with its reason,
   and sending stops until it is removed. A person's message that named or removed one shows `Using {0}` or
   `Stopped {0}` under it. An item `skill-draft` renders `SkillDraftCard`.
-- **Skills** (`settings.tsx`, `official-skills.tsx`, `skill-panel.tsx`, [ADR 0067](../adr/0067-settings-is-organised-by-what-the-person-comes-to-do.md)): **Discover** shows the official command catalog. Both tabs offer updates directly on cards, with verified previews alongside current instructions. **My skills** opens by default and shows local commands and personal skills together as horizontal cards.
-  Both tabs put Install a skill beside search. Personal cards show the description and origin (or the reason a skill is broken), Edit and
+- **Skills** (`settings.tsx`, `official-skills.tsx`, `skill-panel.tsx`, [ADR 0067](../adr/0067-settings-is-organised-by-what-the-person-comes-to-do.md)): **My skills** opens by default and shows installed commands and personal skills together as horizontal cards. **Built-in commands** counts groups and opens read-only instructions with examples. **Discover** shows the official catalog. Only My skills and Discover offer Install a skill beside search and updates on cards, with verified previews alongside current instructions. Personal cards show the description and origin (or the reason a skill is broken), Edit and
   Uninstall. Uninstall asks first and says the folder goes to the trash. **`InstallSkill`**
   is a dialog of two steps, wider than the others (780px). First where the skill comes from, on a segmented switch:
   From the web, a field whose fixed start, a prompt and `npx skills add` in muted mono, is a grey segment of its own before

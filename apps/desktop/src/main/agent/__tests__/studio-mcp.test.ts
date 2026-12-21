@@ -83,6 +83,28 @@ describe('the person’s MCP servers, relayed (ADR 0032)', () => {
     fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers }, body: JSON.stringify({ jsonrpc: '2.0', ...body }) });
   const listed = async (url: string) => ((await (await rpc(url, { id: 1, method: 'tools/list' })).json()) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name);
 
+  it('applies the current task to cached Studio tools, extra tools and external servers', async () => {
+    const relay = { tools: async () => [search], call: vi.fn() };
+    let active: ReturnType<NonNullable<ToolContext['builtinId']>>;
+    const importGrokMedia = vi.fn();
+    server = await startStudioMcp({ ...tools, builtinId: () => active, selectBuiltin: id => { active = id; }, importGrokMedia }, '1', relay);
+    const url = server.url;
+    const call = async (name: string, args = {}, suffix = '') =>
+      (await rpc(url + suffix, { id: 2, method: 'tools/call', params: { name, arguments: args } }, { accept: 'application/json' })).json();
+    expect(await listed(url)).toContain('read_command');
+    expect(await call('read_command', { id: 'motion-search' })).toMatchObject({ result: { isError: false } });
+    expect(await call('search_motions')).toMatchObject({ result: { isError: false } });
+    expect(await call('voice_lines', { lines: 'all' })).toMatchObject({ result: { isError: true } });
+    expect(await call('read_command', { id: 'export' })).toMatchObject({ result: { isError: true } });
+    expect(await call('import_grok_media')).toMatchObject({ error: { code: -32602 } });
+    expect(await call('search', {}, '/exa')).toMatchObject({ error: { code: -32602 } });
+    expect(relay.call).not.toHaveBeenCalled();
+    expect(importGrokMedia).not.toHaveBeenCalled();
+    active = undefined;
+    expect(await call('read_command', { id: 'review' })).toMatchObject({ result: { isError: false } });
+    expect(await call('search_motions')).toMatchObject({ result: { isError: true } });
+  });
+
   it('lists a server’s tools at its own path, and nothing at a path for none', async () => {
     const relay = { tools: vi.fn(async () => [search]), call: vi.fn() };
     server = await startStudioMcp(tools, '1.0.0', relay);

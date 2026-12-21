@@ -471,8 +471,10 @@ conversation and the tools, tool calls are executed in `main`, their results app
   flashing come before (ADR 0026). Only the project's file: never one in the home directory. The agent finds the
   project's files and motions with its tools. A skill the person names with `/` ([ADR 0065](../adr/0065-a-skill-is-used-only-when-the-person-names-it.md))
   is not in the system prompt: its SKILL.md goes in the person's message, once and again only when the session may no
-  longer hold it, for every agent alike ([skills](skills.md)). An [official command](slash-skills.md) uses a
-  separate command ID and sends the selected guide in the current message, without adding a conversation skill.
+  longer hold it, for every agent alike ([skills](skills.md)). A [task command](slash-skills.md) uses a separate
+  selection key for a built-in action or an installed official guide, without adding a conversation skill. Only built-in
+  actions can also be loaded through `read_command` for a standalone request. An active built-in narrows Studio tool
+  dispatch for this turn, including the relay to third-party tools, not a coding agent's independent permissions.
 - **Marks** (built): the person picks an element on the picture, drags out a region, or drags along the timeline's
   Marks lane for a stretch of time, at most five for a message (`MAX_MARKS`). A pick or a region opens a box beside it
   that asks what should change there; a pick can step out to the element around it and back in (`oms:pick`'s `depth`,

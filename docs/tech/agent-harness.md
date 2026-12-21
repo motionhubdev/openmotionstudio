@@ -1,6 +1,6 @@
 # The agent harness
 
-> **Status:** Current · **Updated:** 2026-12-18
+> **Status:** Current · **Updated:** 2026-12-20
 
 How every agent the Studio drives (its built-in agent and the person's own coding agents) runs behind one turn
 pipeline with the same habits, while each keeps what it does best.
@@ -13,7 +13,8 @@ pipeline with the same habits, while each keeps what it does best.
 - **One place a turn ends**: `finishTurn`, for both turn paths; a finished turn stays finished whatever fails after it.
 - **The built-in agent runs on the Studio's own loop** ([ADR 0039](../adr/0039-the-built-in-agent-runs-on-the-studios-own-loop.md)),
   with a step hook that carries steer, still pruning, compaction and its plan. No agent framework is embedded.
-- **Every agent can run commands, in a sandbox, and asks beyond it**: the built-in agent through its `shell`
+- **[Built-in actions](slash-skills.md)** narrow Studio's tool dispatch for a task, whether selected explicitly or through `read_command`. That restriction includes Studio's third-party relay but not a coding agent's independent file or shell access.
+- **Outside a restricted action, every agent can run shell commands in a sandbox and asks beyond it**: the built-in agent through its `shell`
   ([ADR 0037](../adr/0037-the-built-in-agent-runs-commands-in-a-sandbox-and-asks-beyond-it.md)), Claude Code through
   its `Bash` asking on the Studio's card ([ADR 0038](../adr/0038-claude-code-asks-through-the-studio-and-has-a-shell.md)), Codex and ACP
   agents through their own sandboxes and the Studio's cards.

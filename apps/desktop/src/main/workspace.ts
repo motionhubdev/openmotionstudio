@@ -63,7 +63,7 @@ import { markedMessage, readMarks, sentMarks } from './agent/marks';
 import { keptEvent, keptItem } from './pictures';
 import { type MessageParam, caller, failure } from './agent/model';
 import { seesPicture, serviceModels, testProvider } from './agent/test-connection';
-import { BROWSE_TOOLS, PLAYBOOK_TOOLS, TOOLS, type ToolContext, placeIn } from './agent/tools';
+import { allowsBuiltinTool, BROWSE_TOOLS, PLAYBOOK_TOOLS, TOOLS, type ToolContext, placeIn } from './agent/tools';
 import { findSandbox } from './agent/shell';
 import type { BuildContext } from 'esbuild';
 import { coverJpeg, exportFrames, keepCover, renderStages, sceneStills, type Stage } from './film/capture';
@@ -72,9 +72,10 @@ import { studioStage } from './film/stage';
 import { studioScripts } from './film/preview';
 import ffmpegStatic from 'ffmpeg-static';
 import { filePeaks, soundPeaks } from './film/mix';
-import { voiceFilm } from './narration';
+import { voiceFilm, type VoiceRequest } from './narration';
+import { BUILTIN_COMMANDS, type BuiltinId } from '../shared/builtin-commands';
 import { officialSkills } from './skill-catalog';
-import { commandGuide, skillCommands } from './agent/commands';
+import { commandGuide, selectedBuiltin, skillCommands } from './agent/commands';
 import { type CleanOptions, IMPORT_TYPES, discardTake, fillLines, readFill, lineTakes, measureRoom, readCleaning, recordFilmTake, recordTake, restoreCut, setCleaning, takeAudio, takeFile, transcribed, takeSeconds, useTake, voiceClips, voiceRecording } from './recording';
 import { type VoiceSetup, cloneId, cloneVoice, forgetClone, speak, voicesOf } from './voice';
 import { checkCloneInput, cloneHeld, importSample, readSamples, recordSample, removeSample, removeSamples, sampleAudio, sampleFile, sampleForClone } from './my-voice';
@@ -425,7 +426,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const dir = state.project.path;
       state.agentExport = {
         controller,
-        done: exportTo(state, preset, controller, async () => join(dir, `${await freeName(dir, fileNameOf(state.project))}.mp4`)).catch((error: unknown) =>
+        done: exportTo(state, preset, controller, async () => {
+          if (state.builtinId === 'export' && await currentVerification(dir, state.inputs, app.getVersion()) !== 'verified') {
+            throw new Error('Run verify_film on the current revision before exporting.');
+          }
+          return join(dir, `${await freeName(dir, fileNameOf(state.project))}.mp4`);
+        }).catch((error: unknown) =>
           error instanceof Error ? error : new Error(String(error)),
         ),
       };
@@ -530,6 +536,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     exportedFilm?: string;
     /** The build version the person's last check found with no error: an export of it need not check it again. */
     reviewedClean?: number;
+    /** Read live by the project’s long-lived tool server, never retained between turns. */
+    builtinId?: BuiltinId;
+    officialCommand?: boolean;
     /** The export the agent started with export_film: within its turn, which stops it at its end. */
     agentExport?: { controller: AbortController; done: Promise<{ file: string; gpu: boolean } | Error | null> };
     /**
@@ -978,11 +987,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
    * Speaks the open film's lines in its voice into voice/ (only what changed), from its latest build, then builds it again
    * so the preview and the agent's check time each line by its speech.
    */
-  async function voiceOpenFilm(state: NonNullable<typeof open>, lines: unknown = 'all', clone?: unknown): Promise<VoicedFilm> {
+  async function voiceOpenFilm(state: NonNullable<typeof open>, lines: unknown = 'all', clone?: unknown, request?: VoiceRequest): Promise<VoicedFilm> {
     const film = await latestFilm(state, 'voicing it');
-    if (film.voice?.startsWith('recording:')) return fillOpenFilm(state, film, lines, clone);
+    if (film.voice?.startsWith('recording:')) return fillOpenFilm(state, film, lines, clone, request);
     const voiced = await speakingWith(film.voice ?? '', () =>
-      voiceFilm(state.project.path, film, (kind) => providers().voiceSetup(kind), ffmpegPath(), (done, of) => send(EVENTS.voiceProgress, { done, of })),
+      voiceFilm(state.project.path, film, (kind) => providers().voiceSetup(kind), ffmpegPath(), (done, of) => send(EVENTS.voiceProgress, { done, of }), undefined, request),
     );
     if (voiced.spoken) {
       await providers().spoke(film.voice!);
@@ -1017,7 +1026,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
    * A film in the person's own voice: its lines with no usable take (or `lines` of them) said by their clone, `clone`
    * when given, else the film's fill, else My voice's default clone or its only one; then built again.
    */
-  async function fillOpenFilm(state: NonNullable<typeof open>, film: FilmInfo, lines: unknown, given: unknown): Promise<VoicedFilm> {
+  async function fillOpenFilm(state: NonNullable<typeof open>, film: FilmInfo, lines: unknown, given: unknown, request?: VoiceRequest): Promise<VoicedFilm> {
     const dir = state.project.path;
     const mine = await providers().myVoices();
     const clones = mine.filter((m) => m.clone && !cloneGone(m));
@@ -1035,7 +1044,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           : 'No clone of your voice fills this film’s lines: record them in the Voice view, or clone your voice in Settings, under Voice.',
       );
     }
-    const filled = await speakingWith(clone, () => fillLines(dir, film, lines, clone, (kind) => providers().voiceSetup(kind), ffmpegPath(), (done, of) => send(EVENTS.voiceProgress, { done, of })));
+    const filled = await speakingWith(clone, () => fillLines(dir, film, lines, clone, (kind) => providers().voiceSetup(kind), ffmpegPath(), (done, of) => send(EVENTS.voiceProgress, { done, of }), undefined, request));
     if (filled.spoken) {
       await providers().spoke(clone);
       await recordUsage(dir, { at: new Date().toISOString(), voice: clone, lines: filled.spoken, characters: filled.characters, speech: Math.round(filled.seconds * 100) / 100 });
@@ -1563,6 +1572,16 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     const dir = state.project.path;
     return {
       dir,
+      builtinId: () => state.builtinId,
+      selectBuiltin: (id) => {
+        if (open !== state || !talking || talking.signal.aborted) throw new Error('No active task.');
+        if (state.officialCommand || (state.builtinId && state.builtinId !== id)) throw new Error('Finish the selected command first.');
+        if (BUILTIN_COMMANDS.find(c => c.id === id)?.requiresPlaybook && !state.playbook?.given) {
+          throw new Error('This command requires a film linked to a playbook.');
+        }
+        state.builtinId = id;
+        send(EVENTS.agent, { type: 'builtin-task', id });
+      },
       checklist: (items) => writeChecklist(dir, items),
       build: async () => {
         if (open !== state || !state.watcher) throw new Error('The project was closed.');
@@ -1592,7 +1611,24 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       voiceKinds: async () => (await providers().voices()).map((v) => v.kind),
       myVoices: () => providers().myVoices(),
       voiceChoices: async (kind) => voicesOf(await providers().voiceSetup(kind)),
-      voiceFilm: () => voiceOpenFilm(state),
+      voiceFilm: async (lines = 'all') => {
+        const ask = state.ask;
+        const signal = talking?.signal;
+        if (!ask || !signal || signal.aborted || open !== state) throw new Error('No active narration request.');
+        return voiceOpenFilm(state, lines, undefined, {
+          lines, signal,
+          confirm: async (plan) => {
+            const t = await studioTranslator();
+            if (signal.aborted || state.ask !== ask) return false;
+            return (await ask({
+              title: t('Generate narration with {0}?', { 0: plan.voice }),
+              reason: t('The voice service may charge for these {0} lines ({1} characters).', { 0: plan.lines.length, 1: plan.characters }),
+              detail: plan.lines.map(line => `${line.id}: ${line.text}`).join('\n'),
+              choices: ['once', 'deny'],
+            })) === 'once';
+          },
+        });
+      },
       ffmpeg: ffmpegPath,
       // Shown in the composer while this project is open, and kept nowhere (applyEvent keeps no `suggestion`).
       suggest: (text) => {
@@ -1645,7 +1681,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       (!BROWSE_TOOLS.includes(name) || !!tools.browser);
     state.session.open({
       messages: await conversation(state),
-      call: caller(provider, (await skillWithProject(filmSkill(), dir, playbook)) + replyLanguage(await studioLanguage()), [...TOOLS.filter((t) => offered(t.name)), ...relayed]),
+      call: caller(provider, (await skillWithProject(filmSkill(), dir, playbook)) + replyLanguage(await studioLanguage()), [...TOOLS.filter((t) => offered(t.name)), ...relayed].filter(t => allowsBuiltinTool(state.builtinId, t.name))),
       tools,
       save: (messages) => saveConversation(dir, messages),
       window: contextWindow(provider),
@@ -2830,8 +2866,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.changeOfficialSkill, (_event, id, digest) => officialSkills().change(id, digest));
     handle(CHANNELS.skillCommands, () => skillCommands());
     handle(CHANNELS.sendMessage, async (_event, text: unknown, rawMarks: unknown, rawRefs: unknown, version: unknown, rawSkills: unknown, skillId: unknown) => {
+      const action = selectedBuiltin(skillId);
       const guide = commandGuide(skillId);
       const state = requireOpen();
+      if (action?.requiresPlaybook && !(await filmPlaybook(state.project.path))?.folder) {
+        throw new Error('This command requires a film linked to a playbook.');
+      }
       const marks = readMarks(rawMarks);
       const refs = readReferences(rawRefs);
       // The skills the composer's chips name (ADR 0065), each readable before anything is sent.
@@ -2866,6 +2906,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           if (open === state) send(EVENTS.agent, event);
         };
         const ask = asker(show, controller.signal, state.allowed);
+        state.builtinId = action?.id;
+        state.officialCommand = !!guide && !action;
+        if (provider) state.ask = ask;
         // Commands in the OS sandbox, and what goes beyond it asked first (ADR 0037).
         tools.shell = {
           sandbox: () => findSandbox(),
@@ -2999,6 +3042,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           emit: show,
         }));
       } finally {
+        delete state.builtinId;
+        delete state.officialCommand;
+        delete state.ask;
         // A turn that failed before its end was recorded leaves no render job running either.
         await state.renders.end();
         if (working === controller) working = null;
