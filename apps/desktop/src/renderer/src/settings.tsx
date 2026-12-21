@@ -1251,8 +1251,7 @@ function McpPane() {
           {!!servers?.length && <ul className="mcp-servers">
             {servers.map((s) => (
               <li key={s.id} data-mcp={s.id}>
-                <ServiceMark mark={s.mark ?? (!s.catalogue && icons[s.url] ? { url: icons[s.url]!, background: 'var(--s2)' } : null)}
-                  name={s.name} className={s.catalogue ? 'avatar' : 'avatar custom-icon'} />
+                <ServiceMark mark={s.mark} siteIcon={s.catalogue ? undefined : icons[s.url]} name={s.name} className="avatar" />
                 <span className="who">
                   <strong>
                     {s.name}

@@ -484,7 +484,11 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
     assert(await js(home,'document.documentElement.scrollWidth <= innerWidth'),label+' overflow');
     if (label === 'MCP 工具') {
       await until(() => js(home, "(() => { const img = document.querySelector('[data-mcp=example] .avatar img'); return img?.naturalWidth > 0 && img.src.startsWith('data:image/') && getComputedStyle(img).filter === 'none'; })()"), 'existing MCP icon with original colors');
-      pass('custom MCP site icon uses local image data and retains its colors');
+      await until(() => js(home, "getComputedStyle(document.querySelector('[data-mcp=example] .avatar img')).padding === '2px'"), 'inset transparent cutout');
+      const tile = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28"><rect rx="5" width="28" height="28"/></svg>';
+      home.send('mcp:icon', { endpoint: 'https://icons.example/mcp', url: 'data:image/svg+xml;base64,' + Buffer.from(tile).toString('base64') });
+      await until(() => js(home, "(() => { const img = document.querySelector('[data-mcp=example] .avatar img'); return img?.naturalWidth > 0 && img.width === 28 && img.height === 28 && getComputedStyle(img).padding === '0px' && getComputedStyle(img.parentElement).backgroundColor === 'rgba(0, 0, 0, 0)'; })()"), 'full-size MCP tile');
+      pass('custom MCP icons retain their colors and fill the avatar without a second background');
     }
     await shot(home,'settings-'+index);
     // The assistants are a list; a coding agent opened is its own page, which fits as well.

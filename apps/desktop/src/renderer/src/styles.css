@@ -1412,11 +1412,22 @@ button.status:hover {
   filter: invert(1);
 }
 
+.mcp-pane .custom-icon.marked {
+  background: transparent;
+  overflow: hidden;
+  box-shadow: none;
+}
+
 .mcp-pane .custom-icon.marked > img {
   filter: none;
   object-fit: contain;
-  width: 20px;
-  height: 20px;
+  width: 100%;
+  height: 100%;
+}
+
+.mcp-pane .custom-icon.marked > img.inset {
+  padding: 2px;
+  box-sizing: border-box;
 }
 
 .provider-row .avatar.marked,

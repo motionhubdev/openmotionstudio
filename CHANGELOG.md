@@ -5,7 +5,7 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 
 ## 2026-12-21 — Show icons for custom remote MCP servers
 
-- **What:** Settings displays a custom server's own icon or its site's icon, with initials if neither is available. Icons are cached locally and fetched without connection credentials.
+- **What:** Settings displays a custom server's own icon or its site's icon, with initials if neither is available. Full-color tiles fill the avatar without a second background; transparent cutouts keep a small inset when they touch the edge. Icons are cached locally and fetched without connection credentials.
 - **Why:** Distinguish services with similar names at a glance.
 - **Breaking:** None.
 - **Upgrade:** Nothing. Opening MCP settings also fills in icons for existing enabled HTTPS servers.
