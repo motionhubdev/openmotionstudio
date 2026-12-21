@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpCircle, Check, Download, Loader, Search, Sparkles, X } from 'lucide-react';
 import type { OfficialSkill } from '../../shared/api';
+import { stories } from './skill-stories';
+import { SkillStory } from './skill-story';
 import { Dialog } from './dialog';
 import { usePreferences } from './preferences';
 import { reason } from './reason';
@@ -50,34 +52,38 @@ function Preview({ item, action, busy, close, remove, message }: {
   const prompt = sample && (chinese ? sample.example : sample.exampleEn);
   const use = shortcut(item) + ' ' + (prompt ?? '');
   return <Dialog label={name} onClose={close} dismissible={!busy}>
-    <div className="skill-preview">
+    <div className="skill-preview official-detail">
       <header>
-        {covers.has(item.id) && <img src={covers.get(item.id)} alt="" />}
-        <div><h2>{name}</h2><code>{shortcut(item)}</code><p>{chinese ? item.descriptionZh : item.description}</p></div>
+        <h2>{name}</h2><code>{shortcut(item)}</code>
         <button className="icon-button" aria-label={t('Close')} disabled={busy} onClick={close}><X size={17} /></button>
       </header>
-      <div className="skill-preview-body">
-        <div className="skill-versions">
-          {item.current && <span>{t('Current version')} · {'v' + item.current}</span>}
-          {item.latest && <span>{t('On openmotion.studio')} · {'v' + item.latest}</span>}
+      <div className="story-layout">
+        <div className="story-reader" tabIndex={0}>
+          {stories.has(item.id) ? <SkillStory id={item.id} /> : <p>{chinese ? item.descriptionZh : item.description}</p>}
+          {sample && <><h3>{t('Sample output')}</h3>
+            <ol>{(chinese ? sample.output : sample.outputEn).map((line, i) => <li key={i}>{line}</li>)}</ol></>}
         </div>
-        <h3>{t('How to use')}</h3>
-        <p>{t('Type / in a project chat and select this command for one task.')}</p>
-        <Example text={use} disabled={!item.current} />
-        {item.current && <p className="note">{t('To customize it, select /{0} in chat and ask the assistant to save your changes as a personal skill. Review the draft before saving.', {0: item.id})}</p>}
-        {sample && <><h3>{t('Sample output')}</h3>
-          <ol>{(chinese ? sample.output : sample.outputEn).map((line, i) => <li key={i}>{line}</li>)}</ol></>}
-        {item.current && <Instructions key={'local-' + item.current} id={item.id} label={t('Current instructions')} />}
-        {item.digest && <Instructions key={item.digest} id={item.id} digest={item.digest} label={t('Preview instructions for v{0}', {0: item.latest!})} />}
+        <aside>
+          <div className="skill-versions">
+            {item.current && <span>{t('Current version')} · {'v' + item.current}</span>}
+            {item.latest && <span>{t('On openmotion.studio')} · {'v' + item.latest}</span>}
+          </div>
+          <h3>{t('How to use')}</h3>
+          <p>{t('Type / in a project chat and select this command for one task.')}</p>
+          <Example text={use} disabled={!item.current} />
+          {item.current && <p className="note">{t('To customize it, select /{0} in chat and ask the assistant to save your changes as a personal skill. Review the draft before saving.', {0: item.id})}</p>}
+          {item.current && <Instructions key={'local-' + item.current} id={item.id} label={t('Current instructions')} />}
+          {item.digest && <Instructions key={item.digest} id={item.id} digest={item.digest} label={t('Preview instructions for v{0}', {0: item.latest!})} />}
+          {message}
+          {confirm && <p>{t('Remove this command from all projects?')}</p>}
+          <footer>
+            {item.current && <button className={confirm ? 'button danger' : 'quiet'} disabled={busy}
+              onClick={() => confirm ? remove() : setConfirm(true)}>{t('Uninstall')}</button>}
+            <span className="spacer" />
+            {confirm ? <button className="button" disabled={busy} onClick={() => setConfirm(false)}>{t('Cancel')}</button> : action}
+          </footer>
+        </aside>
       </div>
-      {message}
-      {confirm && <p>{t('Remove this command from all projects?')}</p>}
-      <footer>
-        {item.current && <button className={confirm ? 'button danger' : 'quiet'} disabled={busy}
-          onClick={() => confirm ? remove() : setConfirm(true)}>{t('Uninstall')}</button>}
-        <span className="spacer" />
-        {confirm ? <button className="button" disabled={busy} onClick={() => setConfirm(false)}>{t('Cancel')}</button> : action}
-      </footer>
     </div>
   </Dialog>;
 }

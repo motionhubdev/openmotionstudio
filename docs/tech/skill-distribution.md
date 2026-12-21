@@ -24,10 +24,16 @@ The root [skills directory](../../skills/README.md), referenced by `skills.sh.js
 The site lives in the separate openmotionstudio-web repository. Keep the original /skill guide and /playbooks, the /skills links from Home, Playbooks and the original guide, and the OMS CLI guide link from the catalog.
 
 1. In a clean checkout run `python3 scripts/skill-site/build.py` (Python 3.10+ and a current Node.js 22 with native TypeScript loading for the command registry). Open dist/site/skills/index.html for a bilingual preview. Pages provide offline instructions and complete ZIP downloads. The script checks scripts/skill-site/catalogue.json examples against the source directories.
-2. `/skills/index.json` exposes a schema and a skills array. Entries include id, name, title, summary, command, version, needs, optional companion, example, output, source, url, bytes and sha256. Only commands have cards. The base package retains a download page for external agents. Detail routes are `/skills/oms/`, `/skills/video-breakdown/`, `/skills/video-recreate/` and `/skills/motion-extract/`.
+2. `/skills/index.json` exposes a schema and a skills array. Entries include id, name, title, summary, command, version, needs, optional companion, example, output, source, url, bytes and sha256. Only commands have cards. The website keeps the base ZIP in Quick start and redirects `/skills/oms/` there. Command routes are `/skills/video-breakdown/`, `/skills/video-recreate/` and `/skills/motion-extract/`.
 3. Details include example output, Studio command, requirements, original instructions, GitHub source and download digest. Copy supplies a prompt to install and use a skill; the browser executes nothing. A ZIP contains the entire package directory. Extract at the project root, then use e.g. `npx skills add ./oms-video-breakdown`. Recreation also needs oms. Compare digests with a trusted manifest.
 4. After merging to the default branch, check `npx skills add motionhubdev/openmotionstudio --list` and verify Codex and Claude Code separately in empty projects. From that commit, `python3 scripts/skill-site/build.py --published --out /tmp/oms-site` generates remote installation prompts. Sync /tmp/oms-site/skills into the site's site/skills, keeping older versioned ZIPs, and follow the site's release process. The default branch moves; use a digest-bearing ZIP to pin content.
 5. Publish static files and ZIPs before updating the index. Check Worker content types for /skills, details, ZIP and JSON, navigation in both languages and old /skill links. Cache digest-named ZIPs long term, HTML and index briefly. Roll back pages and index together.
+
+## Shared skill articles
+
+The website repository owns the bilingual articles in `docs/skills/`, the captions in `scripts/skill-demos.json` and the media in `site/skills/demos/`. Run `node apps/desktop/scripts/sync-skill-stories.mjs ../openmotionstudio-web` from this repository after a website edit. Commit the resulting snapshot with Studio. Ordinary builds need no website checkout.
+
+Studio renders the Markdown as React elements. It bundles the text and stills for offline reading and loads GIFs from openmotion.studio only in the detail view. Reduced motion uses stills by default. Sample downloads open in the browser. These articles are display content only. They never supply agent instructions, installation URLs or version decisions. A command without an article retains its catalog description.
 
 ## Studio's Skills page
 

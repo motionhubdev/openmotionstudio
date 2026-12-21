@@ -11287,3 +11287,71 @@ label[data-invalid]::after {
 .skill-preview summary { margin-top: 14px; color: var(--cobalt); cursor: pointer; }
 .skill-preview pre { font-size: 12px; white-space: pre-wrap; }
 .skill-preview footer .spacer { flex: 1; }
+
+/* Official commands have a reading pane and a separate installation rail. */
+.studio-settings .modal-shell > .dialog:has(> .official-detail) {
+  width: min(1090px, calc(100vw - 64px));
+  padding: 0;
+}
+.official-detail { gap: 0; max-height: min(810px, calc(100vh - 80px)); }
+.official-detail header { padding: 17px 24px; align-items: center; border-bottom: 1px solid var(--line); }
+.official-detail header h2 { margin: 0; }
+.official-detail header code { font: 13px var(--font-mono); }
+.story-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32%;
+  min-height: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.story-reader, .story-layout aside { overflow: auto; padding: 22px 26px 28px; }
+.story-reader { font-size: 14px; line-height: 1.7; }
+.story-layout aside { border-left: 1px solid var(--line); padding: 24px 22px 0; font-size: 13px; }
+.story-layout .skill-versions { align-items: start; flex-direction: column; gap: 7px; }
+.story-layout .skill-example { flex-direction: column; align-items: stretch; margin-top: 12px; }
+.story-layout .skill-example .button { align-self: end; }
+.story-layout footer {
+  margin-top: 22px;
+  padding: 16px 0 22px;
+  background: var(--sheet);
+  border-top: 1px solid var(--line);
+  position: sticky;
+  bottom: 0;
+}
+.story-layout footer .primary:only-of-type { width: 100%; justify-content: center; }
+.skill-story .markdown { color: var(--text2); gap: 12px; }
+.skill-story .markdown p { margin: 0; line-height: 1.75; }
+.skill-story .markdown h4 { font-size: 19px; }
+.skill-story .markdown h5 { font-size: 16px; }
+.skill-story figure, .story-frames, .story-strip { margin: 20px 0 24px; }
+.story-media, .skill-story button:has(img) { position: relative; border-radius: var(--r-button); overflow: hidden; background-size: cover; }
+.skill-story img { display: block; width: 100%; }
+.story-media { aspect-ratio: 16 / 9; }
+.story-media:has(span) { aspect-ratio: 32 / 9; }
+.story-media span, .skill-story time {
+  position: absolute; left: 10px; top: 10px; background: #000a; color: white;
+  padding: 2px 8px; border-radius: 5px; font-size: 12px;
+}
+.story-media span + span { left: calc(50% + 10px); }
+.skill-story figcaption { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.skill-story figcaption, .skill-story small { color: var(--muted); font-size: 12px; }
+.skill-story figcaption button { color: var(--muted); }
+.skill-story figcaption a { display: inline-flex; align-items: center; gap: 4px; color: var(--cobalt); text-decoration: none; margin-left: auto; }
+.story-frames > div { display: grid; grid-template-columns: 36% 1fr; gap: 16px; align-items: center; margin: 16px 0; }
+.story-frames p { font-size: 13px; color: var(--text2); }
+.story-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.skill-story button:has(img) { display: block; padding: 0; width: 100%; border: 0; cursor: zoom-in; }
+.skill-story time { font: 11px var(--font-mono); top: auto; bottom: 6px; left: 6px; }
+.studio-settings .modal-shell > .dialog:has(> .story-zoom) { width: min(760px, calc(100vw - 64px)); }
+.story-zoom img { max-height: 65vh; object-fit: contain; }
+.story-zoom button { display: block; margin: 12px 0 0 auto; }
+@media (max-width: 900px) {
+  .story-layout { grid-template-columns: minmax(0,1fr) 260px; }
+  .story-reader, .story-layout aside { padding-inline: 16px; }
+  .story-frames > div { grid-template-columns: 1fr; gap: 6px; }
+}
+@media (max-width: 720px) {
+  .story-layout { display: flex; flex-direction: column; overflow: auto; }
+  .story-reader, .story-layout aside { overflow: visible; }
+  .story-layout aside { border-left: none; border-top: 1px solid var(--line); }
+}
