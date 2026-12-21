@@ -30,8 +30,8 @@ import {
   type VoicedFilm,
   type PluginListing,
   applyEvent,
+  BRIEF_FILES,
   ofPicture,
-  REFERENCE_EXTENSIONS,
   type PlaybookStatus,
   type ShareChoice,
   type ShareInfo,
@@ -81,8 +81,8 @@ import { type VoiceSetup, cloneId, cloneVoice, forgetClone, speak, voicesOf } fr
 import { checkCloneInput, cloneHeld, importSample, readSamples, recordSample, removeSample, removeSamples, sampleAudio, sampleFile, sampleForClone } from './my-voice';
 import { agentPlugin, agentPlugins, mcpPlugin, pluginMark, transcribers, voicePlugin, voicePlugins } from './plugins/registry';
 import { pluginInstalls } from './plugins/installs';
-import { ASSET_EXTENSIONS, importAssets, importPastedImage, projectAssets, renameAsset, trashAsset } from './assets';
-import { addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
+import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
+import { REFERENCE_FILE_EXTENSIONS, pasteReference, addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { confirmReminder } from './film/reminders';
 import { type EarlierFilm, builtinFolder, carriedPlaybook, peekPlaybook, decidePlaybookLesson, editFilmRule, filmChecklist, revertPlaybook, setPlaybookExample, sharing, writeChecklist, earlierFilms, exampleSource, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, writePlaybookChapter, writePlaybookCover, OMP_EXTENSION, OMP_MOST, builtinPlaybooks, installPlaybook, listPlaybooks, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, draftFor, formChanges, takeForm, playbookLibrary, playbookSource, playbookTexts, tooNew, updateFromBuiltin, coverFromFilm, playbookStatus, playbookWriters, undoPlaybookRule } from './playbooks';
@@ -215,7 +215,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   let needsInput = false;
   const taskChannels = new Set<string>([
     CHANNELS.sendMessage, CHANNELS.exportFilm, CHANNELS.exportRemotion, CHANNELS.voiceFilm, CHANNELS.fillLines,
-    CHANNELS.importAssets, CHANNELS.importDroppedAssets, CHANNELS.pasteImage, CHANNELS.addReferences, CHANNELS.addDroppedReferences, CHANNELS.useMotion, CHANNELS.undoTurn, CHANNELS.restoreCheckpoint,
+    CHANNELS.importAssets, CHANNELS.pasteReference, CHANNELS.addReferences, CHANNELS.addDroppedReferences, CHANNELS.useMotion, CHANNELS.undoTurn, CHANNELS.restoreCheckpoint,
   ]);
   const handle = (channel: string, listener: Handler) => handlers.set(channel, (event, ...args) => {
     const tracked = taskChannels.has(channel) && !working && !exporting && tasks.size === 0 && open;
@@ -538,7 +538,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     reviewedClean?: number;
     /** Read live by the project’s long-lived tool server, never retained between turns. */
     builtinId?: BuiltinId;
-    officialCommand?: boolean;
+    officialCommand?: string;
+    requestText?: string;
     /** The export the agent started with export_film: within its turn, which stops it at its end. */
     agentExport?: { controller: AbortController; done: Promise<{ file: string; gpu: boolean } | Error | null> };
     /**
@@ -1573,6 +1574,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     return {
       dir,
       builtinId: () => state.builtinId,
+      officialSkill: () => state.officialCommand,
+      requestText: () => state.requestText,
       selectBuiltin: (id) => {
         if (open !== state || !talking || talking.signal.aborted) throw new Error('No active task.');
         if (state.officialCommand || (state.builtinId && state.builtinId !== id)) throw new Error('Finish the selected command first.');
@@ -1941,9 +1944,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (working === controller) working = null;
       }
     });
-    // Reference videos (references.ts): studied by the agent, never drawn by the film.
+    // All composer inputs start as references, not film assets.
     handle(CHANNELS.references, () => referenceList(requireOpen().project.path));
-    const takeReferences = async (pick: () => Promise<string[] | null>) => {
+    const takeReferences = async (pick: () => Promise<string[] | Buffer | null>) => {
       const state = requireOpen();
       if (working || exporting) throw new Error('Finish the current task before adding a reference.');
       const controller = new AbortController();
@@ -1952,6 +1955,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const paths = await pick();
         if (!paths) return { ...(await referenceList(state.project.path)), taken: [] };
         if (open !== state) throw new Error('The project was closed.');
+        if (Buffer.isBuffer(paths)) return await pasteReference(state.project.path, paths);
+        if (paths.length > BRIEF_FILES) throw new Error(`Add up to ${BRIEF_FILES} files from your computer.`);
         return await addReferences(state.project.path, ffmpegPath(), paths);
       } finally {
         if (working === controller) working = null;
@@ -1961,9 +1966,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       takeReferences(async () => {
         const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
         const options: OpenDialogOptions = {
-          title: (await studioTranslator())('Add a video for the assistant to study'),
+          title: (await studioTranslator())('Reference videos, images, fonts and sounds'),
           properties: ['openFile', 'multiSelections'],
-          filters: [{ name: 'Videos', extensions: REFERENCE_EXTENSIONS }],
+          filters: [{ name: 'References', extensions: REFERENCE_FILE_EXTENSIONS }],
         };
         const chosen = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
         return chosen.canceled ? null : chosen.filePaths;
@@ -1971,8 +1976,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     );
     handle(CHANNELS.addDroppedReferences, (_event, paths: unknown) =>
       takeReferences(async () => {
-        if (!Array.isArray(paths) || !paths.length || paths.length > 5 || !paths.every((p) => typeof p === 'string' && isAbsolute(p)))
-          throw new Error('Drop up to five videos from your computer to add them as references.');
+        if (!Array.isArray(paths) || !paths.length || !paths.every((p) => typeof p === 'string' && isAbsolute(p)))
+          throw new Error('Drop files from your computer to import them.');
         return paths as string[];
       }),
     );
@@ -2006,30 +2011,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (working || exporting) throw new Error('Finish the current task before removing a file.');
       return trashAsset(state.project.path, path, (file) => shell.trashItem(file));
     });
-    handle(CHANNELS.importDroppedAssets, async (_event, paths: unknown) => {
-      const state = requireOpen();
-      if (working || exporting) throw new Error('Finish the current task before importing files.');
-      if (!Array.isArray(paths) || paths.length > 50 || !paths.every((p) => typeof p === 'string' && isAbsolute(p)))
-        throw new Error('Drop files from your computer to import them.');
-      const controller = new AbortController();
-      working = controller;
-      try {
-        return await importAssets(state.project.path, paths as string[]);
-      } finally {
-        if (working === controller) working = null;
-      }
-    });
-
-
-    handle(CHANNELS.pasteImage, async () => {
-      const state = requireOpen();
-      if (working || exporting) throw new Error('Finish the current task before importing files.');
-      // The system clipboard as the main process reads it: a picture is offered as a PNG on every platform.
+    handle(CHANNELS.pasteReference, () => takeReferences(async () => {
       const item = (await clipboard.read()).find((entry) => entry.types.includes('image/png'));
       if (!item) throw new Error('The clipboard holds no picture to paste.');
       const picture = await item.getType('image/png');
-      return importPastedImage(state.project.path, Buffer.from(await (picture as Blob).arrayBuffer()));
-    });
+      return Buffer.from(await (picture as Blob).arrayBuffer());
+    }));
 
     handle(CHANNELS.startFilm, async () => {
       const { project } = requireOpen();
@@ -2907,7 +2894,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         };
         const ask = asker(show, controller.signal, state.allowed);
         state.builtinId = action?.id;
-        state.officialCommand = !!guide && !action;
+        state.officialCommand = guide && !action && typeof skillId === 'string' ? skillId : undefined;
+        state.requestText = text.trim();
         if (provider) state.ask = ask;
         // Commands in the OS sandbox, and what goes beyond it asked first (ADR 0037).
         tools.shell = {
@@ -3044,6 +3032,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       } finally {
         delete state.builtinId;
         delete state.officialCommand;
+        delete state.requestText;
         delete state.ask;
         // A turn that failed before its end was recorded leaves no render job running either.
         await state.renders.end();

@@ -4,7 +4,7 @@
 
 How does Studio resolve a slash selection or a spoken request, and what may the agent do during that task?
 
-Film stays in the base instructions. The [Skills page](skills.md) separates **My skills** (installed official and personal skills), **Built-in commands** (local actions grouped by purpose) and **Discover** (the [official catalog](skill-distribution.md)). Browsing a built-in group shows each action's name, command, description and copyable example. It neither installs a skill nor starts a task. The Film group describes storyboard planning, not the always-active Film instructions.
+Film stays in the base instructions. The [Skills page](skills.md) separates **My skills** (installed official and personal skills) and **Discover** (the [official catalog](skill-distribution.md)). **Help → Built-in commands** groups local actions by purpose. Browsing a built-in group shows each action's name, command, description and copyable example. It neither installs a skill nor starts a task. The Film group describes storyboard planning, not the always-active Film instructions.
 
 ## Selecting a task
 

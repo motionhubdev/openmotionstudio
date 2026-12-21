@@ -8,7 +8,8 @@ How can creators discover Studio’s actions and use them without learning a com
 
 Keep ordinary filmmaking conversational. A command names an outcome; a skill teaches a workflow; a tool performs an operation. Do not give every tool its own slash entry. [The action list and execution rules](../tech/slash-skills.md) describe what each command returns.
 
-- **Learn in Skills.** My skills is the default and contains personal and installed official skills. Built-in commands groups local actions by Film, Playbook, Motion, Voice, Media, Review and Export. Open a group for examples that can be copied in the current language. Discover lists optional downloads. The local directory works without a catalog connection; it neither installs nor starts work.
+- **Learn in Help.** Built-in commands groups local actions by Film, Playbook, Motion, Voice, Media, Review and Export. Search in either language and open a group for copyable examples. The directory works offline and never starts a task.
+- **Manage downloads in Skills.** My skills opens by default with personal and installed official skills. Discover lists optional downloads.
 - **Act in project chat.** Open the slash picker to browse a group, type a keyword in Chinese or English, or just ask in ordinary language. Choosing an action does not run it. Add details or references and send. A task can continue through a question; exit it to change the subject. An unavailable linked-playbook action is explained in the directory, not offered on an unrelated project.
 - **Keep names predictable.** Use lowercase words and hyphens, normally a domain and an action. Keep short independent outcomes like `/review`. `/motion` is a search, not an ambiguous action. Search can find `/motion-search`, `/motion-use` and an installed `/motion-extract` together. Separate sources visually rather than renaming existing skills.
 

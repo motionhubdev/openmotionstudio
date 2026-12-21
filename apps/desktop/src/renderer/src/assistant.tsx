@@ -10,7 +10,7 @@ import { isRateLimit } from '../../shared/rate-limit';
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle, ArrowUp, AtSign, AudioLines, Ban, BookOpen, Check, ChevronDown, ShieldQuestion, ChevronLeft, ChevronRight, Clapperboard, Clock,
+  Loader, AlertTriangle, ArrowUp, AtSign, AudioLines, Ban, BookOpen, Check, ChevronDown, ShieldQuestion, ChevronLeft, ChevronRight, Clapperboard, Clock,
   Download, FilePen, FileText, Globe, Image, ListChecks, MessageCircleQuestion, Search, Settings2, ShieldCheck, Sparkles, SquareTerminal, Copy,
   FoldVertical, ListRestart, PanelLeftClose, Plus, RotateCcw, Square, Type, Wrench, X, type LucideIcon,
 } from 'lucide-react';
@@ -27,6 +27,7 @@ import {
   MARK_NOTE,
   type Mark,
   type Reference,
+  type ReferenceVideo,
   type ProviderView,
   type SentMark,
   type SkillCommand,
@@ -411,6 +412,26 @@ function ApprovalCard({ item, working, onError }: { item: Extract<ChatItem, { ki
       )}
     </div>
   );
+}
+
+function Attachment({ file, preview }: { file: ReferenceVideo; preview(id: string): void }) {
+  const { t } = usePreferences();
+  const kind = file.kind ?? 'clip';
+  const src = 'oms-preview://reference/' + file.id;
+  const [failed, setFailed] = useState(false);
+  const Icon = kind === 'font' ? Type : kind === 'audio' ? AudioLines : kind === 'clip' ? Clapperboard : Image;
+  const size = file.bytes < 1024 ** 2 ? Math.max(1, Math.round(file.bytes / 1024)) + ' KB' : megabytes(file.bytes) + ' MB';
+  return <button type="button" className="attachment" title={file.name} aria-label={t('Preview {0}', {0: file.name})}
+    onClick={() => preview(file.id)}>
+    <span className="attachment-art" aria-hidden="true">
+      {!failed && kind === 'image' ? <img src={src} alt="" onError={() => setFailed(true)} />
+        : !failed && kind === 'clip' ? <video src={src + '#t=0.01'} muted preload="metadata" onError={() => setFailed(true)} />
+        : <Icon size={18} />}
+    </span>
+    <span><strong>{file.name}</strong>
+      <small>{[file.file.split('.').pop()?.toUpperCase(), file.seconds > 0 && timecode(file.seconds), size].filter(Boolean).join(' · ')}</small>
+    </span>
+  </button>;
 }
 
 /** Bytes as megabytes to one place, for a download's progress. */
@@ -916,15 +937,16 @@ interface Props {
   onSettings(target?: { agent?: string; provider?: string }): void;
   marks: Mark[];
   refs: Reference[];
+  referenceFiles: ReferenceVideo[];
+  addingFiles: string[] | null;
+  onPreviewFile(id: string): void;
   version: number;
   onRemoveRef(index: number): void;
   /** Adds a reference to the next message (the @ picker's picks). */
   onReference(ref: Reference): void;
-  /** Imports images or fonts into the project and adds them to the next message. */
-  onImport(): void;
-  /** Files pasted into the composer (copied from the computer, or a screenshot), to import as onImport does. */
+  /** Clipboard files or a screenshot for the next message. */
   onPasteFiles(files: File[]): void;
-  /** Adds videos to study to the project's references and to the next message. */
+  /** Adds files to the project's references and to the next message. */
   onAddReference(): void;
   /** Opens the project's assets or the motion library beside the stage. */
   onOpenPanel(panel: 'assets' | 'motions'): void;
@@ -1017,8 +1039,10 @@ export function Assistant({
   refs,
   version,
   onRemoveRef,
+  referenceFiles,
+  addingFiles,
+  onPreviewFile,
   onReference,
-  onImport,
   onPasteFiles,
   onAddReference,
   onOpenPanel,
@@ -1114,7 +1138,7 @@ export function Assistant({
   const [briefing, setBriefing] = useState(false);
   /** The @ being typed in the draft (where it starts, what follows it), while the picker is open; the match in hand. */
   const [mention, setMention] = useState<{
-    start: number; query: string; sign: '@' | '/'; button?: boolean;
+    start: number; query: string; sign: '@' | '/';
     domain?: { name: string; label: string; at: number };
   } | null>(null);
   const [pickAt, setPickAt] = useState(0);
@@ -1156,7 +1180,7 @@ export function Assistant({
       setPickAt(0);
       return;
     }
-    const rest = mention.button ? body : typed?.id === mention.query && mention.start === 0 ? typed.body
+    const rest = typed?.id === mention.query && mention.start === 0 ? typed.body
       : body.slice(0, mention.start) + body.slice(mention.start + 1 + mention.query.length);
     if ('task' in chosen) setEntry({ text: '/' + chosen.skill + ' ' + rest, task: chosen.task });
     else {
@@ -1223,6 +1247,11 @@ export function Assistant({
   const sending = selectionRef ? [...refs, selectionRef] : refs;
   /** How many marks and references the next message carries. */
   const tray = marks.length + sending.length;
+  const trayElement = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const last = trayElement.current?.querySelector<HTMLElement>('.reference-cards > li:last-child');
+    if (last && focusRequest) last.scrollIntoView({ block: 'nearest' });
+  }, [focusRequest]);
 
   useEffect(() => {
     if (noteRequest.n) notes.current[noteRequest.index]?.focus();
@@ -2017,17 +2046,23 @@ export function Assistant({
           })}
         </ul>
       )}
+      {addingFiles && <div className="attachment-progress" role="status">
+        <Loader size={16} className="spin" />
+        <span>{addingFiles.length === 1 ? tr('Preparing {0}…', {0: addingFiles[0]}) : addingFiles.length
+          ? tr('Preparing {0} files…', {0: addingFiles.length}) : tr('Preparing attachments…')}</span>
+      </div>}
       {tray > 0 && (
-        <div className="tray" aria-label={tr("What the next message carries")}>
+        <div ref={trayElement} className="tray" aria-label={tr("What the next message carries")}>
           <div className="tray-head">
             <span className="label">{tr("With the next message")}</span>
             <span className="mono">{tray}</span>
           </div>
       {sending.length > 0 && (
         <ul className="reference-cards" aria-label={tr("References for the next message")}>
-          {sending.map((ref, i) => (
-            <li key={i} className={ref === selectionRef ? 'selection' : undefined}>
-              <button
+          {sending.map((ref, i) => {
+            const file = ref.kind === 'reference' && referenceFiles.find(item => item.id === ref.path && !item.missing);
+            return <li key={file ? file.id : i} className={file ? 'attachment-card' : ref === selectionRef ? 'selection' : undefined}>
+              {file ? <Attachment file={file} preview={onPreviewFile} /> : <button
                 type="button"
                 className="reference-locate"
                 onClick={() => ref.time !== undefined && onSeek(ref.time)}
@@ -2045,7 +2080,7 @@ export function Assistant({
                 </span>
                 <strong>{ref.label}</strong>
                 {ref.time !== undefined && <small className="mono">{timecode(ref.time)}</small>}
-              </button>
+              </button>}
               <button
                 type="button"
                 className="icon-button"
@@ -2055,8 +2090,8 @@ export function Assistant({
               >
                 <X size={12} />
               </button>
-            </li>
-          ))}
+            </li>;
+          })}
         </ul>
       )}
       {marks.length > 0 && (
@@ -2252,15 +2287,6 @@ export function Assistant({
         )}
         <div className="composer-actions">
           {/* What can go with a message: a file from the computer, one of the project's, or a look from the library. */}
-          <button type="button" className="icon-button mono" disabled={disabled}
-            aria-label={tr('Commands and skills')} data-tip={tr('Commands and skills') + ' (/)'}
-            onClick={() => {
-              if (!draft) setDraft('/');
-              const query = typed?.id ?? '';
-              setPickAt(typed?.task === 'ambiguous' ? -1 : 0);
-              setMention({ start: 0, query, sign: '/', button: !!draft && !query && draft !== '/' });
-              composer.current?.focus();
-            }}>/</button>
           <span className="add-picker">
             <button
               type="button"
@@ -2278,8 +2304,7 @@ export function Assistant({
               <span className="menu add-menu" role="menu">
                 {(
                   [
-                    ['Import files…', 'Images, fonts and sounds from your computer', () => onImport()],
-                    ['Add a reference video…', 'A video for the assistant to study, never put in the film', () => onAddReference()],
+                    ['Add reference files…', 'Videos, images, fonts and audio from your computer', () => onAddReference()],
                     ['From the assets', 'Drag one onto the picture or the message', () => onOpenPanel('assets')],
                     ['From the motion library', 'A look from motionhub to apply', () => onOpenPanel('motions')],
                   ] as const
@@ -2303,7 +2328,7 @@ export function Assistant({
           <button
             type="button"
             className="icon-button"
-            aria-label={tr("Point at a scene, layer, line, asset or motion")}
+            aria-label={tr("Point at a scene, layer, line, asset, motion or reference")}
             data-tip={tr("Point at something")}
             data-key="@"
             disabled={working}

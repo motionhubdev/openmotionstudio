@@ -137,7 +137,7 @@ export async function mediaIssues(
   for (const [src, drawn] of largest) {
     const used = await pageFile(src, dir, output);
     if (!used) continue;
-    if (/\.(mp4|mov|webm)$/i.test(used.file)) clips.set(used.file, { ...used, time: first.get(src) });
+    if (/\.(mp4|m4v|mov|webm)$/i.test(used.file)) clips.set(used.file, { ...used, time: first.get(src) });
     if (drawn.scale <= SOFT) continue;
     issues.push({
       id: `soft-${used.id}`,

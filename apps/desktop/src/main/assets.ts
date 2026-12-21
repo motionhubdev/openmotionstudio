@@ -1,20 +1,13 @@
 // Local, creator-supplied images, fonts and sounds. Paths entering this module come only from
 // the native picker, a drop or a paste (a pasted picture's bytes from the main process's own clipboard); the renderer can name only an asset already listed by the app.
 import { constants } from 'node:fs';
-import { copyFile, mkdir, readdir, realpath, rename, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, realpath, rename, stat } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative } from 'node:path';
-import type { Asset } from '../shared/api';
+import { MAX_ASSET_BYTES, type Asset } from '../shared/api';
 import { writablePath } from './agent/tools';
 import { folderName, projectSource } from './project';
-const IMAGES = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.svg']);
-const FONTS = new Set(['.woff', '.woff2', '.ttf', '.otf']);
-/** What a <Sound> plays (ADR 0010), and what the preview's Web Audio and the export's ffmpeg both read. */
-const AUDIO = new Set(['.mp3', '.wav', '.m4a', '.ogg']);
-export const ASSET_EXTENSIONS = [...IMAGES, ...FONTS, ...AUDIO].map((ext) => ext.slice(1));
-const kind = (file: string): Asset['kind'] | null => {
-  const ext = extname(file).toLowerCase();
-  return IMAGES.has(ext) ? 'image' : FONTS.has(ext) ? 'font' : AUDIO.has(ext) ? 'audio' : null;
-};
+import { assetKind as kind } from './asset-kinds';
+export { ASSET_EXTENSIONS } from './asset-kinds';
 export async function projectAssets(dir: string): Promise<Asset[]> {
   const assets: Asset[] = [];
   const folder = await writablePath(dir, 'media');
@@ -87,7 +80,7 @@ export async function trashAsset(dir: string, path: unknown, trash: (file: strin
 export async function checkAssetFiles(paths: string[]): Promise<void> {
   for (const path of paths) {
     if (!kind(path)) throw new Error(`${basename(path)} is not an image, a font or a sound the Studio takes (MP3, WAV, M4A, OGG).`);
-    if (!(await stat(path)).isFile() || (await stat(path)).size > 50 * 1024 * 1024)
+    if (!(await stat(path)).isFile() || (await stat(path)).size > MAX_ASSET_BYTES)
       throw new Error(`${basename(path)} must be a file smaller than 50 MB.`);
   }
 }
@@ -108,27 +101,6 @@ export async function importAssets(dir: string, paths: string[]): Promise<Asset[
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       }
-    }
-  }
-  return projectAssets(dir);
-}
-
-/**
- * Keeps a picture pasted from the clipboard (a screenshot, which has no file) in media/ as `pasted-<date>-<time>.png`,
- * beside any of the same name, never over one.
- */
-export async function importPastedImage(dir: string, png: Buffer, now = new Date()): Promise<Asset[]> {
-  if (png.length > 50 * 1024 * 1024) throw new Error('The pasted picture must be smaller than 50 MB.');
-  const two = (n: number) => String(n).padStart(2, '0');
-  const stem = `pasted-${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
-  for (let n = 0; ; n++) {
-    const destination = await writablePath(dir, `media/${stem}${n ? `-${n + 1}` : ''}.png`);
-    await mkdir(dirname(destination), { recursive: true });
-    try {
-      await writeFile(destination, png, { flag: 'wx' });
-      break;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
     }
   }
   return projectAssets(dir);

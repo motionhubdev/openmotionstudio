@@ -1,6 +1,6 @@
 # The creator's workflow
 
-> **Status:** Current · **Updated:** 2026-12-18
+> **Status:** Current · **Updated:** 2026-12-20
 
 How a creator explores a film, points at a change, checks the result and returns to earlier source.
 
@@ -49,31 +49,25 @@ The Motions panel can preview a catalogue reel before adding it. The main proces
 `.oms/reels/`, capped at 50 MB, and the renderer plays the local preview URL. HTML players use an opaque sandbox and a separate catalogue host/CSP
 that cannot fetch project files; all remote asset requests remain in the main process. A film reaches only the film
 host, by fetch or by navigation, so it can never have the main process fetch a URL it wrote. A missing reel is explained.
-The Assets panel lists images, fonts and sounds (MP3, WAV, M4A, OGG, played in place) under `media/`, imports through the native file picker or files dropped on the workspace, and attaches their
+The Assets panel lists images, fonts and sounds (MP3, WAV, M4A, OGG, played in place) under `media/`, imports directly through its own file picker, and attaches their
 project-relative paths to messages: with @, or dragged onto the composer, or dragged onto the picture as a mark asking
-for the file there. A file the film's code names is marked in use. A dropped file's path is read by the preload from the
-dropped File itself (`importDroppedAssets`, Electron's `webUtils.getPathForFile`; a File the page makes has none), so
-the renderer still names no path; the main process takes absolute paths only, at most 50, and checks each as an import
-from the picker is checked. A file the video does not use can be renamed beside itself, keeping its extension
+for the file there. A file the film's code names is marked in use. A file the video does not use can be renamed beside itself, keeping its extension
 (`renameAsset`), or moved to the system's trash (`trashAsset`, Electron's `shell.trashItem`), never deleted
 outright; both take only a path the Studio listed, and refuse one the film's code names. Imports keep originals, avoid overwriting names, and are capped at 50 MB per file.
 A font is listed, not installed into the operating system. A film's sounds are `<Sound>` elements
 (see the architecture, "Sound"), and a recorded clip is a `<Video>` the film imports (the architecture, "Video"); the
 Assets panel does not list clips yet, and media generation is outside this slice.
 
-A **reference video** is one the person gives the agent to study, never to put in the film
-([ADR 0027](../adr/0027-a-reference-video-is-studied-never-shown.md)): the composer's + menu has Add a reference
-video…, and a video dropped on the workspace is taken as one (assets are pictures, faces and sounds). `references.ts`
-probes it with the shipped ffmpeg, refuses one over 10 minutes, over 2 GB, one ffmpeg cannot read and an eleventh,
+Home and project chat keep external files as **references**. Picking, pasting and dropping share the same intake rules for video, images, fonts and sound. The assistant studies a reference by default and uses [use_reference](reference-remake.md) only for source material the person wants in the film. The original stays in the reference library. For video, the Studio probes it with the shipped ffmpeg, refuses one over 10 minutes, over 2 GB, one ffmpeg cannot read and an eleventh,
 copies it while hashing into `.oms/references/<first 16 hex of its SHA-256>.<ext>` (the same file is taken
 once), finds its cuts once (ffmpeg's scene score over a 320-wide copy) and lists it in
 `.oms/references.json`, written whole and moved in place. The new ones join the next message as references
 (`kind: 'reference'`, by id), and the @ picker lists them under References. The agent looks with `study_reference`
 (also on the Studio's MCP server): no name lists them; a name, a range and up to 12 frames answer one JPEG at most 1024
 wide (tiled at 1280, sent fitted: ADR 0066), frames tiled left to right, with their times and the cuts in the range. A film never reaches a reference: its
-build refuses an import inside `.oms/` and any video whose bytes are a reference's (a copy made with a shell),
+build refuses an import inside `.oms/` and unapproved byte copies of reference videos,
 and a `.oms` file leaves the `.oms/` folder out. The project's title menu moves every reference's file to the trash.
-The stage's Reference view (R) plays the reference shown (`references.json`'s `shown`, else the last added) beside the
+The stage's Reference view (R) previews images, plays audio, identifies fonts and synchronizes the selected video (`references.json`'s `shown`, else the last added) beside the
 film, held to its time at the reference's `offset` (moved there when paused or scrubbed, put back past 0.15 s of drift
 while both play), from the preview scheme's `reference` host: a listed id only, answered in byte ranges so a long
 reference seeks without being read whole, and never reachable from a film's page, whose policy names its own host alone.

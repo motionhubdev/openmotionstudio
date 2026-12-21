@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpCircle, BookOpen, Check, Clapperboard, ClipboardCheck, Copy, Download, Images, Loader, Mic, Orbit, Search, Sparkles, X } from 'lucide-react';
-import { BUILTIN_COMMANDS, BUILTIN_GROUPS } from '../../shared/builtin-commands';
-import { matchCommands } from '../../shared/skill-commands';
+import { ArrowUpCircle, Check, Download, Loader, Search, Sparkles, X } from 'lucide-react';
 import type { OfficialSkill } from '../../shared/api';
 import { Dialog } from './dialog';
 import { usePreferences } from './preferences';
 import { reason } from './reason';
-import { MySkills, InstallSkillButton, useSkillLibrary } from './skill-panel';
+import { Example, MySkills, InstallSkillButton, SkillNotice, useSkillLibrary } from './skill-panel';
+import { useToast } from './toast';
 import breakdownArt from './skill-art/video-breakdown.svg';
 import recreateArt from './skill-art/video-recreate.svg';
 import motionArt from './skill-art/motion-extract.svg';
@@ -15,60 +14,7 @@ const covers = new Map([['video-breakdown', breakdownArt], ['video-recreate', re
 const update = (s: OfficialSkill) => !!s.current && !!s.latest && s.latest !== s.current;
 const shortcut = (s: OfficialSkill) => '/' + s.id;
 type Catalog = { items: OfficialSkill[]; offline: boolean };
-type Tab = 'discover' | 'mine' | 'builtin';
-
-function Example({ text, disabled }: { text: string; disabled?: boolean }) {
-  const { t } = usePreferences();
-  const [copied, setCopied] = useState('');
-  return <>
-    <div className="skill-example"><span>{text}</span>
-      <button className="button" disabled={disabled} onClick={() => void navigator.clipboard.writeText(text.trim()).then(
-        () => setCopied(t('Copied')), () => setCopied(t('Copy failed. Select the example and copy it manually.')))}>
-        <Copy size={14}/>{t('Copy')}</button></div>
-    {copied && <p role="status">{copied}</p>}
-  </>;
-}
-
-const groupIcons = { Film: Clapperboard, Playbook: BookOpen, Motion: Orbit, Voice: Mic, Media: Images, Review: ClipboardCheck, Export: Download };
-const groups = BUILTIN_GROUPS.map(group => ({ ...group, Icon: groupIcons[group.name],
-  commands: BUILTIN_COMMANDS.filter(c => c.group === group.name) }));
-
-function BuiltinDirectory({ query }: { query: string }) {
-  const { chinese, t } = usePreferences();
-  const [selected, select] = useState<typeof groups[number]>();
-  const needle = query.replace(/^\//, '');
-  const shown = groups.filter(group => [group.name, group.nameZh, group.description, group.descriptionZh]
-    .some(text => text.toLowerCase().includes(needle)) || matchCommands(group.commands, needle).length);
-  return <>
-    <div className="home-playbooks skill-grid">
-      {shown.map(group => <article className="home-playbook" key={group.name} data-builtin={group.name}>
-        <button type="button" className="skill-open" onClick={() => select(group)}>
-          <span className="playbook-art"><group.Icon size={40} strokeWidth={1.5} aria-hidden /></span>
-          <strong>{chinese ? group.nameZh : group.name}</strong>
-          <span>{chinese ? group.descriptionZh : group.description}</span>
-          <small>{group.commands.map(c => chinese ? c.nameZh : c.name).join(' · ')}</small>
-        </button>
-      </article>)}
-    </div>
-    {!shown.length && <p className="note">{t('No matches')}</p>}
-    {selected && <Dialog label={chinese ? selected.nameZh : selected.name} onClose={() => select(undefined)}>
-      <div className="skill-preview">
-        <header>
-          <div><h2>{chinese ? selected.nameZh : selected.name}</h2>
-            <p>{t('In project chat, choose a command or ask in your own words.')}</p></div>
-          <button className="icon-button" aria-label={t('Close')} onClick={() => select(undefined)}><X size={17} /></button>
-        </header>
-        <div className="skill-preview-body">
-          {selected.commands.map(c => <section key={c.id} className="builtin-action">
-            <h3>{chinese ? c.nameZh : c.name}<code>{'/' + c.id}</code></h3>
-            <p>{chinese ? c.descriptionZh : c.description}</p>
-            <Example text={chinese ? c.exampleZh : c.example} />
-          </section>)}
-        </div>
-      </div>
-    </Dialog>}
-  </>;
-}
+type Tab = 'discover' | 'mine';
 
 function Instructions({ id, digest, label }: { id: string; digest?: string; label: string }) {
   const { t } = usePreferences();
@@ -146,7 +92,7 @@ export function OfficialSkills() {
   const [pending, setPending] = useState('');
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const { notify, toast, dismiss } = useToast();
   const search = useRef<HTMLInputElement>(null);
   const generation = useRef(0);
 
@@ -192,15 +138,14 @@ export function OfficialSkills() {
   const mine = items.filter(s => s.current);
   const discover = items.filter(s => s.listed);
   const tabs = [['mine', 'My skills', catalog && library.skills ? mine.length + library.skills.length : null],
-    ['builtin', 'Built-in commands', groups.length],
     ['discover', 'Discover', !catalog || catalog.offline || checking ? null : discover.length]] as const;
-  const searchLabel = tab === 'builtin' ? t('Search commands') : t('Search skills');
+  const searchLabel = t('Search skills');
   const needle = query.trim().toLowerCase();
   const personal = library.skills?.filter(s => ('/' + s.name + ' ' + s.description).toLowerCase().includes(needle)) ?? null;
   const shown = (tab === 'mine' ? mine : discover)
     .filter(s => [shortcut(s), s.name, s.nameZh, s.description, s.descriptionZh, ...s.keywords].join(' ').toLowerCase().includes(needle));
   const opened = items.find(s => s.id === selected);
-  const clear = () => { setNotice(''); setError(''); };
+  const clear = () => { dismiss(); setError(''); };
   async function change(item: OfficialSkill, remove = false) {
     clear();
     setPending(item.id);
@@ -208,7 +153,7 @@ export function OfficialSkills() {
       await window.studio.changeOfficialSkill(item.id, remove ? null : item.digest!);
       await read(catalog?.offline ? 'local' : false);
       if (remove) setSelected('');
-      setNotice(remove ? t('Uninstalled {0}.', {0: shortcut(item)}) :
+      notify(remove ? t('Uninstalled {0}.', {0: shortcut(item)}) :
         t('{0} v{1} is ready. Type / in a project chat to use it.', {0: shortcut(item), 1: item.latest!}));
     } catch (e) { setError(reason(e)); }
     finally { setPending(''); }
@@ -218,14 +163,15 @@ export function OfficialSkills() {
     {pending === item.id ? <Loader size={14} className="spin" /> : item.current ? <ArrowUpCircle size={14} /> : <Download size={14} />}
     {item.current ? t('Update') : t('Install')} {'v' + item.latest}
   </button>;
-  const message = error ? <p role="alert" className="error">{error}</p> : notice ? <p className="skill-notice" role="status"><Check size={15}/>{notice}</p> : null;
-  return <div className="skills-pane skill-browser">
+  const message = error ? <p role="alert" className="error">{error}</p> : null;
+  return <SkillNotice.Provider value={notify}><div className="skills-pane skill-browser">
+    {toast}
     <div className="page-head">
       <h2 className="page-title">{t('Skills')}</h2>
       <div className="page-tools">
         <label className="page-search"><Search size={15}/><input type="search" aria-label={searchLabel} placeholder={searchLabel}
           ref={search} value={query} onChange={event => setQuery(event.target.value)} />{!query && <kbd>/</kbd>}</label>
-        {tab !== 'builtin' && <InstallSkillButton />}
+        <InstallSkillButton />
         <div className="segmented" role="tablist" aria-label={t('Skills')}>
           {tabs.map(([id, label, count], i) => <button key={id} role="tab" aria-selected={id === tab} tabIndex={id === tab ? 0 : -1}
             onClick={() => { setTab(id); clear(); }} onKeyDown={event => {
@@ -238,7 +184,6 @@ export function OfficialSkills() {
         </div>
       </div>
     </div>
-    {tab === 'builtin' ? <BuiltinDirectory query={needle} /> : <>
     {catalog?.offline && <p role="status" className="note">{t('The catalog is unavailable. Installed skills still work offline.')}
       <button className="quiet" disabled={checking || !!pending} onClick={() => { clear(); void read(true); }}>{t('Retry')}</button>
     </p>}
@@ -255,10 +200,8 @@ export function OfficialSkills() {
           <span>{chinese ? s.descriptionZh : s.description}</span>
         </button>
         <div className="skill-card-actions">
-          <small>
-            {s.current ? t('Installed') : 'openmotion.studio'}
-            {s.current && ' · v' + s.current}
-          </small>
+          {(!s.current || !s.digest) && <small>{'openmotion.studio'}</small>}
+          {s.current && <small className="skill-installed"><Check size={14} aria-hidden />{t('Installed')} · {'v' + s.current}</small>}
           {action(s)}
         </div>
       </article>)}
@@ -274,6 +217,5 @@ export function OfficialSkills() {
     )}
     {opened && <Preview key={opened.id} item={opened} message={message} busy={!!pending}
       close={() => setSelected('')} action={action(opened)} remove={() => void change(opened, true)} />}
-    </>}
-  </div>;
+  </div></SkillNotice.Provider>;
 }

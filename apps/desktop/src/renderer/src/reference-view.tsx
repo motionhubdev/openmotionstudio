@@ -1,6 +1,5 @@
-// The Reference view (ADR 0027, docs/tech/reference-remake.md): the reference video the project shows, beside the film
-// on the stage and held to the film's time at its offset, for the person to compare a remake with what it remakes. The
-// video comes from the preview scheme's reference host, which serves the Studio's window and never a film's page.
+// The Reference view shows the selected project file. Videos follow the film's clock at their saved offset.
+// Only the Studio window can load the reference host, never the film's page.
 
 import { Volume2, VolumeX, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -12,6 +11,10 @@ import { Select } from './select';
 
 /** How far the reference may drift from the film's time while both play before it is put back, as footage is. */
 const DRIFT = 0.15;
+
+/** The same concise file detail appears in the composer and in the stage selector. */
+export const referenceInfo = (ref: ReferenceVideo) => (ref.kind ?? 'clip') === 'clip'
+  ? Math.round(ref.seconds) + ' s' : ref.file.slice(ref.file.lastIndexOf('.') + 1).toUpperCase();
 
 /** The reference the view shows: the one chosen, else the last added. */
 export const shownReference = (list: ReferenceList | null): ReferenceVideo | null => {
@@ -45,7 +48,7 @@ export function ReferencePane({
   const starting = useRef(false);
   const [sound, setSound] = useState(false);
   const ref = shownReference(list);
-  const where = ref ? referenceTime(ref, t) : null;
+  const where = ref && (ref.kind ?? 'clip') === 'clip' ? referenceTime(ref, t) : null;
   /** The offset as it is being typed, written when it is a number. */
   const [typed, setTyped] = useState<string | null>(null);
 
@@ -71,6 +74,7 @@ export function ReferencePane({
   }, [ref?.id, where?.at, where?.within, playing]);
 
   if (!ref) return null;
+  const src = `oms-preview://reference/${ref.id}`;
   const act = (change: Promise<ReferenceList>) => change.then(onList, (e) => onError(reason(e)));
   return (
     <div className="reference-pane">
@@ -79,14 +83,14 @@ export function ReferencePane({
           <Select
             aria-label={tr("Reference shown")}
             value={ref.id}
-            options={list.references.filter((r) => !r.missing).map((r) => ({ value: r.id, label: `${r.name} · ${Math.round(r.seconds)} s` }))}
+            options={list.references.filter((r) => !r.missing).map((r) => ({ value: r.id, label: `${r.name} · ${referenceInfo(r)}` }))}
             onValueChange={(id) => void act(window.studio.showReference(id))}
           />
         ) : (
           <span className="reference-name" title={ref.name}>{ref.name}</span>
         )}
-        <span className="mono reference-time">{where?.within ? timecode(where.at) : '—'}</span>
-        {ref.audio && (
+        <span className="mono reference-time">{where ? where.within ? timecode(where.at) : '—' : referenceInfo(ref)}</span>
+        {where && ref.audio && (
           <button
             type="button"
             className="icon-button"
@@ -101,20 +105,23 @@ export function ReferencePane({
         <button
           type="button"
           className="icon-button"
-          aria-label={tr("Move this reference video to the trash")}
-          data-tip={tr("Move this reference video to the trash")}
+          aria-label={tr("Move this reference file to the trash")}
+          data-tip={tr("Move this reference file to the trash")}
           onClick={() => void act(window.studio.removeReference(ref.id))}
         >
           <X size={14} />
         </button>
       </div>
       <div className="reference-picture">
-        <video key={ref.id} ref={video} src={`oms-preview://reference/${ref.id}`} muted={!sound} playsInline preload="auto" />
-        {!where?.within && (
-          <p className="reference-outside">{(where?.at ?? 0) < 0 ? tr("The reference starts later") : tr("The reference has ended")}</p>
+        {ref.kind === 'image' ? <img src={src} alt={ref.name} />
+          : ref.kind === 'audio' ? <audio controls src={src} aria-label={ref.name} preload="metadata" />
+          : ref.kind === 'font' ? <p className="reference-outside">{ref.name}</p>
+          : <video key={ref.id} ref={video} src={src} muted={!sound} playsInline preload="auto" />}
+        {where && !where.within && (
+          <p className="reference-outside">{where.at < 0 ? tr("The reference starts later") : tr("The reference has ended")}</p>
         )}
       </div>
-      <label className="reference-offset">
+      {where && <label className="reference-offset">
         <span>{tr("The reference's second at the film's start")}</span>
         <input
           type="number"
@@ -137,7 +144,7 @@ export function ReferencePane({
             setTyped(null);
           }}
         />
-      </label>
+      </label>}
     </div>
   );
 }

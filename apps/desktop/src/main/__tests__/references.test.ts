@@ -1,10 +1,10 @@
 import ffmpegStatic from 'ffmpeg-static';
 import { execFile } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { MAX_REFERENCES, addReferences, contactSheet, findReference, referenceList, referenceResponse, removeReference, removeReferences, setReferenceOffset, showReference, studyTimes } from '../references';
+import { MAX_REFERENCES, addReferences, pasteReference, copyReferenceToMedia, probeVideo, contactSheet, findReference, referenceList, referenceResponse, removeReference, removeReferences, setReferenceOffset, showReference, studyTimes } from '../references';
 import { STATE_IMPORT_ERROR, buildFilmOnce } from '../film/film';
 
 vi.mock('electron', () => ({}));
@@ -42,6 +42,47 @@ const project = async () => {
 };
 
 describe('adding references', () => {
+  it('keeps mixed inputs as references and copies only selected material, without overwrites or duplicate assets', async () => {
+    const dir = await project();
+    const png = join(root, 'brand.PNG');
+    const audio = join(root, 'music.wav');
+    const font = join(root, 'type.woff2');
+    await make(['-f', 'lavfi', '-i', 'color=red:s=32x32', '-frames:v', '1', png]);
+    await make(['-f', 'lavfi', '-i', 'sine=duration=1', audio]);
+    await writeFile(font, 'font');
+    const bytes = await readFile(png);
+    const list = await addReferences(dir, ffmpeg, [png, short, audio, font, png]);
+    expect(list.references.map(r => r.kind)).toEqual(['image', 'clip', 'audio', 'font']);
+    const [picture, video, sound] = list.references;
+    expect(list.taken).toHaveLength(4);
+    expect(list.shown).toBe(video!.id);
+    expect(sound!.seconds).toBeCloseTo(1);
+    expect((await pasteReference(dir, bytes)).taken).toEqual([picture!.id]);
+    expect((await referenceResponse(dir, '/' + picture!.id, null)).headers.get('content-type')).toBe('image/png');
+    expect((await referenceResponse(dir, '/' + sound!.id, 'bytes=0-20')).headers.get('content-type')).toBe('audio/wav');
+    expect(await readdir(dir)).toEqual(['.oms']);
+    await mkdir(join(dir, 'media'));
+    await writeFile(join(dir, 'media', 'brand.png'), 'other');
+    expect(await Promise.all([copyReferenceToMedia(dir, picture!.id), copyReferenceToMedia(dir, picture!.id)])).toEqual(['media/brand-2.png', 'media/brand-2.png']);
+    expect(await readFile(join(dir, 'media', 'brand.png'), 'utf8')).toBe('other');
+    expect(await readFile(join(dir, 'media', 'brand-2.png'))).toEqual(bytes);
+    await writeFile(join(dir, 'media', 'brand-2.png'), 'edited');
+    expect(await readFile(join(dir, '.oms', 'references', picture!.file))).toEqual(bytes);
+    expect(await copyReferenceToMedia(dir, picture!.id)).toBe('media/brand-3.png');
+  }, 60_000);
+
+  it('cuts only the requested portion with audio and keeps the full video unapproved', async () => {
+    const dir = await project();
+    const [id] = (await addReferences(dir, ffmpeg, [twoShots])).taken;
+    const part = { ffmpeg, from: 1, to: 2 };
+    const path = await copyReferenceToMedia(dir, id!, part);
+    expect(path).toBe('media/launch-ref-1-2.mp4');
+    expect(await probeVideo(ffmpeg, join(dir, path))).toMatchObject({ seconds: expect.closeTo(1, 1), audio: true });
+    expect(await copyReferenceToMedia(dir, id!, part)).toBe(path);
+    await expect(copyReferenceToMedia(dir, id!, { ...part, to: 20 })).rejects.toThrow('range');
+    expect((await referenceList(dir)).references[0]!.mediaPath).toBeUndefined();
+  }, 60_000);
+
   it('keeps a video under its hash with what ffmpeg says of it, its cuts, and shows the last added', async () => {
     const dir = await project();
     const list = await addReferences(dir, ffmpeg, [twoShots, short]);
@@ -224,7 +265,24 @@ describe('studying a reference', () => {
     expect(size(await contactSheet(ffmpeg, twoShots, [0.5, 3]))).toEqual({ width: 960, height: 270 });
   }, 60_000);
 
-  it('finds a reference by its name, then by its id', () => {
+  it('refuses links outside either storage root and never resolves duplicate names arbitrarily', async () => {
+    const dir = await project();
+    const path = join(root, 'test.svg');
+    await writeFile(path, '<svg/>');
+    const [id] = (await addReferences(dir, ffmpeg, [path])).taken;
+    await writeFile(path, '<svg>changed</svg>');
+    const list = await addReferences(dir, ffmpeg, [path]);
+    expect(() => findReference(list, 'test.svg')).toThrow('id');
+    expect(findReference(list, id!)?.id).toBe(id);
+    const type = process.platform === 'win32' ? 'junction' : 'dir';
+    await symlink(root, join(dir, 'media'), type);
+    await expect(copyReferenceToMedia(dir, id!)).rejects.toThrow('symbolic link');
+    const linked = await project();
+    await symlink(root, join(linked, '.oms'), type);
+    await expect(addReferences(linked, ffmpeg, [path])).rejects.toThrow('symbolic link');
+  });
+
+  it('finds a reference by id or unique name', () => {
     const list = { references: [{ id: 'aaaaaaaaaaaaaaaa', name: 'a.mp4' }, { id: 'bbbbbbbbbbbbbbbb', name: 'b.mp4' }] } as never;
     expect(findReference(list, 'b.mp4')).toMatchObject({ id: 'bbbbbbbbbbbbbbbb' });
     expect(findReference(list, 'aaaaaaaaaaaaaaaa')).toMatchObject({ name: 'a.mp4' });
@@ -243,6 +301,13 @@ describe("a film and the project's references", () => {
     const refused = await buildFilmOnce(dir, join(dir, 'out'));
     expect(refused).toMatchObject({ ok: false, errors: [expect.stringContaining('a copy of the reference video launch-ref.mp4')] });
     expect(refused.errors[0]).not.toContain(STATE_IMPORT_ERROR);
+    const ref = (await referenceList(dir)).references[0]!;
+    expect(await copyReferenceToMedia(dir, ref.id)).toBe('media/clip.mp4');
+    expect(await buildFilmOnce(dir, join(dir, 'out'))).toMatchObject({ ok: true });
+    await copyFile(twoShots, join(dir, 'media', 'another.mp4'));
+    expect(await copyReferenceToMedia(dir, ref.id)).toBe('media/clip.mp4');
+    await writeFile(join(dir, 'film.tsx'), "import clip from './media/another.mp4';\nexport default function Main() { return clip; }\n");
+    expect(await buildFilmOnce(dir, join(dir, 'out'))).toMatchObject({ ok: false, errors: [expect.stringContaining('a copy of the reference video')] });
     await writeFile(join(dir, 'film.tsx'), "import clip from './media/mine.mov';\nexport default function Main() { return clip; }\n");
     expect(await buildFilmOnce(dir, join(dir, 'out'))).toMatchObject({ ok: true });
     // a list it cannot read stops the build rather than letting a copy through

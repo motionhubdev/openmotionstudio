@@ -7,8 +7,8 @@ export function readReferences(value: unknown): Reference[] {
   return value.map((raw) => {
     if (!raw || !['scene', 'layer', 'line', 'asset', 'motion', 'issue', 'code', 'reference'].includes(raw.kind) || typeof raw.label !== 'string' || !raw.label.trim())
       throw new Error('Not a reference.');
-    // a reference video is named by its id, which study_reference takes
-    if (raw.kind === 'reference' && (typeof raw.path !== 'string' || !/^[0-9a-f]{16}$/.test(raw.path))) throw new Error('Not a reference video.');
+    // A supplied file is named by its reference ID, never an arbitrary path.
+    if (raw.kind === 'reference' && (typeof raw.path !== 'string' || !/^[0-9a-f]{16}$/.test(raw.path))) throw new Error('Not a reference.');
     // an asset (an image, a model, a clip) reaches every agent as a path inside the project, never as its bytes
     if (raw.kind === 'asset' && (typeof raw.path !== 'string' || !raw.path || /^[/\\]|^[a-z]:|\\/i.test(raw.path) || raw.path.split('/').includes('..')))
       throw new Error('An asset is named by its path in the project.');

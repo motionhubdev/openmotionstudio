@@ -180,8 +180,8 @@ export function summary(name: string, input: unknown): string {
       return 'Verifying the film';
     case 'still':
       return typeof i.time === 'number' ? `Looking at ${i.time.toFixed(1)} s` : 'Looking at a still';
-    case 'study_reference':
-      return 'Studying reference frames';
+    case 'use_reference':
+      return `Taking ${typeof i.name === 'string' ? i.name : 'a reference'} into the project`;
     case 'compare_reference':
       return 'Comparing reference and film';
     case 'reference_notes':

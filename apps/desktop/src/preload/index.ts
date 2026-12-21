@@ -69,15 +69,7 @@ const api: StudioApi = {
   showProjectFile: (path) => ipcRenderer.invoke(CHANNELS.showProjectFile, path),
   renameAsset: (path, name) => ipcRenderer.invoke(CHANNELS.renameAsset, path, name),
   trashAsset: (path) => ipcRenderer.invoke(CHANNELS.trashAsset, path),
-  importDroppedAssets: (files) =>
-    ipcRenderer.invoke(
-      CHANNELS.importDroppedAssets,
-      [...files].map((file) => webUtils.getPathForFile(file)).filter(Boolean),
-    ),
-  pasteAssets: (files) => {
-    const paths = [...files].map((file) => webUtils.getPathForFile(file)).filter(Boolean);
-    return paths.length ? ipcRenderer.invoke(CHANNELS.importDroppedAssets, paths) : ipcRenderer.invoke(CHANNELS.pasteImage);
-  },
+  pasteReference: () => ipcRenderer.invoke(CHANNELS.pasteReference),
   references: () => ipcRenderer.invoke(CHANNELS.references),
   addReferences: () => ipcRenderer.invoke(CHANNELS.addReferences),
   addDroppedReferences: (files) =>

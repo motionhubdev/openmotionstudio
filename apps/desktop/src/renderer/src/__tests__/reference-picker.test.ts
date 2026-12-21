@@ -82,6 +82,11 @@ describe('the @ picker', () => {
     const withVideos = pickables(null, [], [], [video, { ...video, id: 'aaaaaaaaaaaaaaaa', name: 'gone.mp4', missing: true }]);
     expect(withVideos.map((p) => `${p.group}:${p.label}`)).toEqual(['References:launch.mp4']);
     expect(withVideos[0]!.ref).toMatchObject({ kind: 'reference', label: 'launch.mp4', path: '3f9a1c0be2d47a65' });
+    const image = { ...video, id: 'bbbbbbbbbbbbbbbb', kind: 'image' as const, file: 'bbbbbbbbbbbbbbbb.png', name: 'logo.png', seconds: 0 };
+    const mixed = pickables(null, [], [], [image, video]);
+    expect(mixed.map(p => p.where)).toEqual(['PNG', '31 s']);
+    expect(mixed[0]!.ref).toMatchObject({ kind: 'reference', path: image.id, label: 'logo.png' });
+    expect(readReferences(mixed.map(p => p.ref))).toEqual(mixed.map(p => p.ref));
     expect(picks.find((p) => p.group === 'Lines' && p.label === 'Make it yours.')!.ref).toMatchObject({ kind: 'line', scene: 'close', line: 'end', time: 4 });
     // What the tray sends is what the main process validates, unchanged.
     for (const at of [0, 8]) {

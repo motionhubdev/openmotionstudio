@@ -1,20 +1,21 @@
-// Reference videos (ADR 0027, docs/tech/reference-remake.md): a video the person picked or dropped, kept in
-// .oms/references/ under its hash and listed in .oms/references.json, for the agent to study and
-// the person to compare against, never for a film to draw (film.ts refuses it). Paths entering this module come only
-// from the native picker or a drop; nothing here touches Electron, so oms's build can read the list too.
+// Chat attachments stay in .oms/references/ under their content hash. Only a deliberate use copies bytes to media/.
+// This module stays independent of Electron because the standalone builder reads the same manifest.
 import { promisify } from 'node:util';
 import { sheetErrors } from './reference-compare';
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { constants, createReadStream, createWriteStream } from 'node:fs';
+import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { isReferenceVideo, type ReferenceList, type ReferenceVideo } from '../shared/api';
+import { BRIEF_FILES, MAX_ASSET_BYTES, REFERENCE_EXTENSIONS, isReferenceVideo, type ReferenceList, type ReferenceVideo } from '../shared/api';
+import { ASSET_EXTENSIONS, assetKind } from './asset-kinds';
 import { forgetScan } from './reference-scan';
 import { STATE_DIR } from './project';
+
+export const REFERENCE_FILE_EXTENSIONS = [...REFERENCE_EXTENSIONS, ...ASSET_EXTENSIONS];
 
 export const MAX_REFERENCES = 10;
 export const MAX_REFERENCE_SECONDS = 10 * 60;
@@ -35,14 +36,27 @@ export const referenceFile = (dir: string, ref: Pick<ReferenceVideo, 'file'>): s
  * The list sits in the project folder, which can arrive from anywhere, so nothing else in it is trusted with a path.
  */
 const wellNamed = (ref: Partial<ReferenceVideo>): boolean =>
-  typeof ref.id === 'string' &&
-  /^[0-9a-f]{16}$/.test(ref.id) &&
-  typeof ref.file === 'string' &&
-  /^[0-9a-f]{16}\.(mp4|mov|webm|m4v)$/.test(ref.file) &&
-  ref.file.startsWith(ref.id);
+  !!ref && typeof ref.id === 'string' && /^[0-9a-f]{16}$/.test(ref.id) &&
+  typeof ref.name === 'string' && typeof ref.file === 'string' &&
+  REFERENCE_FILE_EXTENSIONS.some(ext => ref.file === `${ref.id}.${ext}`) &&
+  (ref.kind ?? 'clip') === (assetKind(ref.file) ?? 'clip');
+
+async function checkLink(path: string) {
+  try {
+    const info = await lstat(path);
+    if (info.isSymbolicLink()) throw new Error('A reference or media path passes through a symbolic link.');
+    return info;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return undefined;
+  }
+}
 
 /** The project's references, each said missing when its file has gone. */
 export async function referenceList(dir: string): Promise<ReferenceList> {
+  await checkLink(join(dir, STATE_DIR));
+  await checkLink(referencesDir(dir));
+  await checkLink(listFile(dir));
   let raw: string;
   try {
     raw = await readFile(listFile(dir), 'utf8');
@@ -61,7 +75,9 @@ export async function referenceList(dir: string): Promise<ReferenceList> {
   const references = await Promise.all(
     list.references.filter(wellNamed).map(async (ref) => {
       const { missing: _, ...kept } = ref;
-      const there = await stat(referenceFile(dir, ref)).then((s) => s.isFile(), () => false);
+      if (typeof kept.mediaPath !== 'string' || !/^media\/[^/\\:]+$/.test(kept.mediaPath) || extname(kept.mediaPath).toLowerCase() !== extname(kept.file))
+        delete kept.mediaPath;
+      const there = (await checkLink(referenceFile(dir, ref)))?.isFile();
       return there ? kept : { ...kept, missing: true };
     }),
   );
@@ -73,8 +89,9 @@ async function saveList(dir: string, list: ReferenceList): Promise<void> {
   const file = listFile(dir);
   await mkdir(join(dir, STATE_DIR), { recursive: true });
   const kept: ReferenceList = { ...(list.shown ? { shown: list.shown } : {}), references: list.references.map(({ missing: _, ...ref }) => ref) };
-  await writeFile(`${file}.partial`, `${JSON.stringify(kept, null, 2)}\n`);
-  await rename(`${file}.partial`, file);
+  const partial = `${file}.${randomUUID()}.partial`;
+  await writeFile(partial, `${JSON.stringify(kept, null, 2)}\n`, { flag: 'wx' });
+  await rename(partial, file);
 }
 
 /**
@@ -128,12 +145,12 @@ export async function fileId(file: string): Promise<string> {
 }
 
 /** Copies `from` into the references folder while hashing it; resolves with its hash and where it was written. */
-async function copyHashed(dir: string, from: string): Promise<{ id: string; partial: string }> {
+async function copyHashed(dir: string, from: string | Buffer): Promise<{ id: string; partial: string }> {
   await mkdir(referencesDir(dir), { recursive: true });
-  const partial = join(referencesDir(dir), `.${process.pid}-${Date.now()}.partial`);
+  const partial = join(referencesDir(dir), `.${randomUUID()}.partial`);
   const hash = createHash('sha256');
   await pipeline(
-    createReadStream(from),
+    Buffer.isBuffer(from) ? Readable.from([from]) : createReadStream(from),
     async function* (chunks) {
       for await (const chunk of chunks) {
         hash.update(chunk as Buffer);
@@ -149,49 +166,83 @@ async function copyHashed(dir: string, from: string): Promise<{ id: string; part
   return { id: hash.digest('hex').slice(0, 16), partial };
 }
 
-/**
- * Takes videos into the project's references, each refused with why when it is not a video ffmpeg reads, is longer than
- * ten minutes or larger than 2 GB, or would be the eleventh. A file already held is taken once. The last one taken is
- * the one shown.
- */
-export const addReferences = (dir: string, ffmpeg: string, paths: string[]): Promise<ReferenceList & { taken: string[] }> =>
-  serial(dir, () => takeReferences(dir, ffmpeg, paths));
-async function takeReferences(dir: string, ffmpeg: string, paths: string[]): Promise<ReferenceList & { taken: string[] }> {
-  // Every file is checked before any is copied, so one refused leaves the others as they were.
-  const checked: { path: string; name: string; bytes: number; probed: NonNullable<Awaited<ReturnType<typeof probeVideo>>> }[] = [];
-  for (const path of paths) {
-    const name = basename(path);
-    if (!isReferenceVideo(path)) throw new Error(`${name} is not a video the Studio takes as a reference (MP4, MOV, WebM).`);
-    const info = await stat(path);
-    if (!info.isFile()) throw new Error(`${name} is not a file.`);
-    if (info.size > MAX_REFERENCE_BYTES) throw new Error(`${name} is larger than 2 GB.`);
-    const probed = await probeVideo(ffmpeg, path);
-    if (!probed) throw new Error(`${name} is not a video the Studio can read.`);
-    if (probed.seconds > MAX_REFERENCE_SECONDS) throw new Error(`${name} is longer than 10 minutes: cut the part you want to study first.`);
-    checked.push({ path, name, bytes: info.size, probed });
-  }
-  const list = await referenceList(dir);
-  const taken: string[] = [];
-  for (const { path, name, bytes, probed } of checked) {
-    const { id, partial } = await copyHashed(dir, path);
-    try {
-      if (!list.references.some((r) => r.id === id)) {
-        if (list.references.length >= MAX_REFERENCES) throw new Error(`A project holds at most ${MAX_REFERENCES} references. Remove one before adding ${name}.`);
-        const file = `${id}${extname(path).toLowerCase()}`;
-        await rename(partial, join(referencesDir(dir), file));
-        const cuts = await findCuts(ffmpeg, join(referencesDir(dir), file)).catch(() => []);
-        list.references.push({ id, name, file, bytes, ...probed, cuts, offset: 0 });
-      }
-    } finally {
-      await rm(partial, { force: true });
-    }
-    list.shown = id;
-    taken.push(id);
-    // saved as each is taken: one refused later keeps those before it listed
-    await saveList(dir, list);
-  }
-  return { ...(await referenceList(dir)), taken };
+interface CheckedReference {
+  path: string | Buffer;
+  name: string;
+  bytes: number;
+  kind: NonNullable<ReferenceVideo['kind']>;
+  probed: NonNullable<Awaited<ReturnType<typeof probeVideo>>>;
 }
+
+/** Home checks before creating a project and passes the result straight to addCheckedReferences. */
+export async function checkReferenceFiles(ffmpeg: string, paths: (string | Buffer)[]): Promise<CheckedReference[]> {
+  if (paths.length > BRIEF_FILES) throw new Error(`Add up to ${BRIEF_FILES} files from your computer.`);
+  const checked: CheckedReference[] = [];
+  for (const path of paths) {
+    const name = typeof path === 'string' ? basename(path) : 'pasted-' + new Date().toISOString().replace(/[-:.TZ]/g, '') + '.png';
+    const kind = assetKind(name) ?? (isReferenceVideo(name) && extname(name) ? 'clip' : null);
+    if (!kind) throw new Error(name + ' is not a video, image, font or sound the Studio takes.');
+    const info = typeof path === 'string' ? await stat(path) : undefined;
+    if (info && !info.isFile()) throw new Error(name + ' is not a file.');
+    const bytes = Buffer.isBuffer(path) ? path.length : info!.size;
+    if (kind !== 'clip') {
+      if (bytes > MAX_ASSET_BYTES) throw new Error(name + ' must be a file smaller than 50 MB.');
+      if (Buffer.isBuffer(path) && !path.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')))
+        throw new Error('The pasted picture is not a PNG.');
+      let seconds = 0;
+      if (kind === 'audio' && typeof path === 'string') {
+        const said = await run(ffmpeg, ['-protocol_whitelist', 'file,pipe', '-i', path], 30_000);
+        const time = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(said);
+        if (time) seconds = Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3]);
+        if (!seconds || !/Stream #[^\n]*Audio:/.test(said)) throw new Error(name + ' is not a sound the Studio can read.');
+      }
+      checked.push({ path, name, bytes, kind, probed: { seconds, width: 0, height: 0, fps: 0, audio: kind === 'audio' } });
+      continue;
+    }
+    if (bytes > MAX_REFERENCE_BYTES) throw new Error(name + ' is larger than 2 GB.');
+    const probed = await probeVideo(ffmpeg, path as string);
+    if (!probed) throw new Error(name + ' is not a video the Studio can read.');
+    if (probed.seconds > MAX_REFERENCE_SECONDS) throw new Error(name + ' is longer than 10 minutes: cut the part you want to study first.');
+    checked.push({ path, name, bytes, kind, probed });
+  }
+  return checked;
+}
+
+export const pasteReference = (dir: string, png: Buffer) => addReferences(dir, '', [png]);
+export const addReferences = async (dir: string, ffmpeg: string, paths: (string | Buffer)[]) =>
+  addCheckedReferences(dir, ffmpeg, await checkReferenceFiles(ffmpeg, paths));
+
+export const addCheckedReferences = (dir: string, ffmpeg: string, checked: CheckedReference[]): Promise<ReferenceList & { taken: string[] }> =>
+  serial(dir, async () => {
+    const list = await referenceList(dir);
+    const taken = new Set<string>();
+    for (const { path, name, bytes, kind, probed } of checked) {
+      const { id, partial } = await copyHashed(dir, path);
+      try {
+        const existing = list.references.find(r => r.id === id);
+        if (!existing) {
+          if (kind === 'clip' && list.references.filter(ref => (ref.kind ?? 'clip') === 'clip').length >= MAX_REFERENCES)
+            throw new Error(`A project holds at most ${MAX_REFERENCES} reference videos. Remove one before adding ${name}.`);
+          const file = id + extname(name).toLowerCase();
+          const target = join(referencesDir(dir), file);
+          if (await checkLink(target)) {
+            if (await fileId(target) !== id) throw new Error('The stored reference has changed.');
+          } else await rename(partial, target);
+          const cuts = kind === 'clip' ? await findCuts(ffmpeg, target).catch(() => []) : [];
+          list.references.push({ id, name, file, bytes, kind, ...probed, cuts, offset: 0 });
+        } else if (existing.missing) {
+          await rename(partial, referenceFile(dir, existing));
+          delete existing.missing;
+        }
+      } finally {
+        await rm(partial, { force: true });
+      }
+      if (kind === 'clip' || !list.shown || !checked.some(item => item.kind === 'clip')) list.shown = id;
+      taken.add(id);
+      await saveList(dir, list);
+    }
+    return { ...(await referenceList(dir)), taken: [...taken] };
+  });
 
 /** Each project's list changes one after another: a change reads the list the one before it wrote. */
 const changing = new Map<string, Promise<unknown>>();
@@ -200,6 +251,68 @@ function serial<T>(dir: string, change: () => Promise<T>): Promise<T> {
   changing.set(dir, next.catch(() => {}));
   return next;
 }
+
+/** A duplicate is reusable even after an asset was renamed; never overwrite or hard-link the original. */
+async function installMedia(dir: string, source: string, name: string, id: string, ext: string, current?: string): Promise<string> {
+  const media = join(dir, 'media');
+  await checkLink(media);
+  await mkdir(media, { recursive: true });
+  const bytes = (await stat(source)).size;
+  const entries = await readdir(media, { withFileTypes: true });
+  // Never switch an authorized import to a different copy merely because it sorts first.
+  const previous = entries.findIndex(entry => `media/${entry.name}` === current);
+  if (previous > 0) entries.unshift(...entries.splice(previous, 1));
+  for (const entry of entries) {
+    if (!entry.isFile() || extname(entry.name).toLowerCase() !== ext || entry.name.includes('\\')) continue;
+    const path = join(media, entry.name);
+    const info = await lstat(path);
+    if (info.isFile() && info.nlink === 1 && info.size === bytes && await fileId(path) === id) return `media/${entry.name}`;
+  }
+  // A manifest can come from another machine. Only the verified extension and a filename stem may cross over.
+  const stem = basename(name, extname(name)).replace(/[<>:"/\\|?*\p{Cc}]/gu, '-').replace(/^[. ]+|[. ]+$/g, '').slice(0, 60) || id;
+  for (let n = 1; ; n++) {
+    const leaf = `${stem}${n === 1 ? '' : '-' + n}${ext}`;
+    try {
+      await copyFile(source, join(media, leaf), constants.COPYFILE_EXCL);
+      return `media/${leaf}`;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+}
+
+/** A whole video is authorized by its exact project path and reference digest; a cut is a new independent file. */
+export const copyReferenceToMedia = (dir: string, id: string, segment?: { ffmpeg: string; from: number; to: number }): Promise<string> =>
+  serial(dir, async () => {
+    const list = await referenceList(dir);
+    const ref = list.references.find(item => item.id === id);
+    if (!ref || ref.missing) throw new Error('The reference is missing.');
+    const source = referenceFile(dir, ref);
+    if (await fileId(source) !== id) throw new Error('The stored reference has changed.');
+    if (!segment) {
+      const path = await installMedia(dir, source, ref.name, id, extname(ref.file), ref.mediaPath);
+      if (path !== ref.mediaPath) {
+        ref.mediaPath = path;
+        await saveList(dir, list);
+      }
+      return path;
+    }
+    const { ffmpeg, from, to } = segment;
+    if ((ref.kind ?? 'clip') !== 'clip' || !Number.isFinite(from) || !Number.isFinite(to) || from < 0 || to <= from || to > ref.seconds)
+      throw new Error('Choose a video range within the reference duration.');
+    const scratch = await mkdtemp(join(tmpdir(), 'oms-clip-'));
+    try {
+      const out = join(scratch, 'clip.mp4');
+      await promisify(execFile)(ffmpeg, ['-nostdin', '-v', 'error', '-protocol_whitelist', 'file,pipe', '-ss', String(from), '-i', source,
+        '-t', String(to - from), '-map', '0:V:0', '-map', '0:a:0?', '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-pix_fmt', 'yuv420p',
+        '-c:v', 'libx264', '-crf', '18', '-c:a', 'aac', '-movflags', '+faststart', out], { windowsHide: true, timeout: 600_000 });
+      if (!await probeVideo(ffmpeg, out)) throw new Error('The selected range has no video frames.');
+      const stem = basename(ref.name, extname(ref.name));
+      return await installMedia(dir, out, `${stem}-${from}-${to}.mp4`, await fileId(out), '.mp4');
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+  });
 
 /** Changes one listed reference with `change`, or refuses an id the list does not hold; resolves with the list. */
 const changeReference = (dir: string, id: unknown, change: (list: ReferenceList, ref: ReferenceVideo) => void): Promise<ReferenceList> =>
@@ -261,8 +374,12 @@ export async function referenceResponse(dir: string, pathname: string, range: st
   if (!ref) return new Response('Not found', { status: 404 });
   const file = referenceFile(dir, ref);
   const size = (await stat(file)).size;
-  const type = ref.file.endsWith('.webm') ? 'video/webm' : 'video/mp4';
-  const headers = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'no-store' };
+  if (ref.kind === 'font') return new Response('Not found', { status: 404 });
+  const ext = extname(file).slice(1);
+  const types: Record<string, string> = { jpg: 'image/jpeg', svg: 'image/svg+xml', mp3: 'audio/mpeg', m4a: 'audio/mp4', webm: 'video/webm' };
+  const type = types[ext] ?? (ref.kind === 'image' || ref.kind === 'audio' ? `${ref.kind}/${ext}` : 'video/mp4');
+  const headers = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" };
   const asked = /^bytes=(\d*)-(\d*)$/.exec(range ?? '');
   if (!asked || (!asked[1] && !asked[2])) {
     return new Response(Readable.toWeb(createReadStream(file)) as ReadableStream, { status: 200, headers: { ...headers, 'content-length': String(size) } });
@@ -289,9 +406,13 @@ export const removeReferences = (dir: string, trash: (file: string) => Promise<v
     return { references: [] };
   });
 
-/** The reference a name or an id names: its file's own name first, then its hash. */
+/** An id always wins. Repeated names need an explicit id rather than guessing which file to use. */
 export function findReference(list: ReferenceList, name: string): ReferenceVideo | undefined {
-  return list.references.find((r) => r.name === name) ?? list.references.find((r) => r.id === name);
+  const byId = list.references.find(r => r.id === name);
+  if (byId) return byId;
+  const byName = list.references.filter(r => r.name === name);
+  if (byName.length > 1) throw new Error('More than one reference has that name. Use its id instead.');
+  return byName[0];
 }
 
 /**

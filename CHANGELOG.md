@@ -3,9 +3,33 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-20 — Drop files anywhere in the editor
+
+- **What:** A full-window drop target shows when the editor can receive files. The assistant shows preparation, then file cards with previews and a remove button.
+- **Why:** You can see where a drop goes and review the attachments before sending.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [Editor and composer](docs/design.md)
+
+## 2026-12-20 — Start a film with video and other reference files
+
+- **What:** Pick, drop or paste videos, images, audio and fonts on Home or in project chat. The assistant can study the files or bring requested material, including just a section of a video, into the film.
+- **Why:** A file offered for inspiration should not automatically become a film asset.
+- **Breaking:** Composer attachments now start in the reference library instead of media/. Existing assets and video references stay in place.
+- **Upgrade:** To import an image, sound or font directly, use Assets. Tell the assistant when you want to use an original or a specific time range.
+- **Refs:** [Reference files](docs/tech/reference-remake.md) · [Creator workflow](docs/tech/creator-workflow.md)
+
+## 2026-12-20 — Keep skill cards in place after installation
+
+- **What:** Skill cards stay equally tall and show the installed version on the right. Skill installs, updates, saves, removals and example copies use the same top-center notification, including in dialogs. Voice sample confirmations now disappear automatically too.
+- **Why:** A success message should not move the library or obscure the next action indefinitely.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** Skills · My voice
+
 ## 2026-12-20 — Discover and use Studio’s built-in commands
 
-- **What:** Browse seven groups in Skills → Built-in commands. In project chat, use `/` or ask for a storyboard, playbook help, motions, narration, media, review or export. Agent narration shows the voice and billable lines for approval before synthesis.
+- **What:** Browse seven groups in Help → Built-in commands. Skills now has just My skills and Discover. In project chat, type `/` instead of using a toolbar button. The menu shows commands on the left and descriptions on the right. You can also ask for a storyboard, playbook help, motions, narration, media, review or export. Agent narration shows the voice and billable lines for approval before synthesis.
 - **Why:** Creators can find Studio’s own actions without installing anything. Search, review and delivery are separate tasks, so looking for an asset need not change the film.
 - **Breaking:** New skill names cannot reuse a built-in command. Existing copies remain intact.
 - **Upgrade:** When names coincide, pick the intended source in the slash menu. Optional video and motion skills remain separate downloads.

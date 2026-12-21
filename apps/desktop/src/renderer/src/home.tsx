@@ -29,7 +29,7 @@ import {
   ChartColumn,
   X,
 } from 'lucide-react';
-import { BRIEF_FILES, MAX_BRIEF, projectTitle } from '../../shared/api';
+import { BRIEF_FILES, MAX_ASSET_BYTES, MAX_BRIEF, projectTitle } from '../../shared/api';
 import { AgentChip } from './assistant';
 import { RetryNotice, useCatalogue } from './catalogue';
 import { fromView } from './model-service';
@@ -438,6 +438,7 @@ const OPTIONS = {
 } as const;
 type Option = keyof typeof OPTIONS;
 const NAMES = new Set<string>(OPTIONS.language.choices);
+type BriefFile = { name: string } & ({ path: string } | { screenshot: File });
 
 /**
  * What the person wants to make, in their words: a new project named from it, opened, with the words (and the files
@@ -452,7 +453,7 @@ function Prompt({ field, available, agents, providers, disabled, onCreate, onEmp
   providers: Providers | null;
   disabled: boolean;
   /** Creates the project, talking to `agent`; the words and files stay in the field until it has. */
-  onCreate(brief: string, agent: AgentKind | undefined, files: string[]): Promise<boolean>;
+  onCreate(brief: string, agent: AgentKind | undefined, files: BriefFile[]): Promise<boolean>;
   /** A new film with its starter scene and nothing asked yet. */
   onEmpty(): void;
   /** A film the person already has: a project folder, or a film file an agent packed (.oms). */
@@ -463,7 +464,7 @@ function Prompt({ field, available, agents, providers, disabled, onCreate, onEmp
 }) {
   const { t } = usePreferences();
   const [brief, setBrief] = useState('');
-  const [files, setFiles] = useState<{ path: string; name: string }[]>([]);
+  const [files, setFiles] = useState<BriefFile[]>([]);
   const [options, setOptions] = useState<Record<Option, string>>({ length: '', frame: '', language: '' });
   const [dragging, setDragging] = useState(false);
   const [problem, setProblem] = useState('');
@@ -491,17 +492,24 @@ function Prompt({ field, available, agents, providers, disabled, onCreate, onEmp
   const found = agents?.harnesses.find((h) => h.state === 'signed-out' || h.state === 'old');
   // A problem stands until the person does something next here: writes, picks, or tries again.
   const fail = (e: unknown) => setProblem(reason(e));
-  const add = (more: { path: string; name: string }[]) => {
-    setProblem('');
-    setFiles((had) => {
-      const all = [...had, ...more.filter((file) => !had.some((h) => h.path === file.path))];
-      if (all.length > BRIEF_FILES) setProblem(t('A film starts with up to {0} files; add more in the project.', { 0: BRIEF_FILES }));
-      return all.slice(0, BRIEF_FILES);
-    });
+  const add = (more: BriefFile[]) => {
+    const all = [...files];
+    for (const file of more) {
+      if ('path' in file && all.some((item) => 'path' in item && item.path === file.path)) continue;
+      if ('screenshot' in file && (file.screenshot.type !== 'image/png' || file.screenshot.size > MAX_ASSET_BYTES)) {
+        setProblem(t('Paste a PNG screenshot up to 50 MB.'));
+        return;
+      }
+      all.push(file);
+    }
+    setProblem(all.length > BRIEF_FILES ? t('A film starts with up to {0} files; add more in the project.', { 0: BRIEF_FILES }) : '');
+    setFiles(all.slice(0, BRIEF_FILES));
   };
-  const dropped = (list: FileList | File[]) => {
-    const paths = window.studio.pathsOf([...list]);
-    add(paths.map((path) => ({ path, name: path.split(/[\\/]/).pop() ?? path })));
+  const dropped = (list: FileList) => {
+    add([...list].map((file) => {
+      const [path] = window.studio.pathsOf([file]);
+      return path ? { path, name: file.name } : { screenshot: file, name: file.name };
+    }));
   };
   const message = () => {
     const said = (Object.keys(OPTIONS) as Option[])
@@ -515,7 +523,7 @@ function Prompt({ field, available, agents, providers, disabled, onCreate, onEmp
     event?.preventDefault();
     if (!brief.trim() || disabled) return;
     setProblem('');
-    void onCreate(message(), agent, files.map((file) => file.path)).then((created) => {
+    void onCreate(message(), agent, files).then((created) => {
       if (!created) return;
       setBrief('');
       setBlanks([]);
@@ -553,11 +561,11 @@ function Prompt({ field, available, agents, providers, disabled, onCreate, onEmp
       >
         {files.length > 0 && (
           <div className="home-files" aria-label={t('Files for the film')}>
-            {files.map((file) => (
-              <span key={file.path} className="home-file" title={file.path}>
+            {files.map((file, index) => (
+              <span key={'path' in file ? file.path : index} className="home-file" title={'path' in file ? file.path : file.name}>
                 <Paperclip size={12} aria-hidden="true" />
                 <span>{file.name}</span>
-                <button type="button" aria-label={t('Remove {0}', { 0: file.name })} onClick={() => setFiles((had) => had.filter((f) => f.path !== file.path))}>
+                <button type="button" aria-label={t('Remove {0}', { 0: file.name })} onClick={() => setFiles((had) => had.filter((f) => f !== file))}>
                   <X size={12} />
                 </button>
               </span>
@@ -577,7 +585,7 @@ function Prompt({ field, available, agents, providers, disabled, onCreate, onEmp
           rows={3}
           maxLength={MAX_BRIEF}
           value={brief}
-          data-update-draft={!!brief}
+          data-update-draft={!!(brief || files.length)}
           aria-label={t('Describe the film you want to make')}
           placeholder={t('Describe the film you want to make…')}
           onChange={(event) => {
@@ -589,8 +597,8 @@ function Prompt({ field, available, agents, providers, disabled, onCreate, onEmp
             if (backdrop.current) backdrop.current.scrollTop = event.currentTarget.scrollTop;
           }}
           onPaste={(event) => {
-            const pasted = [...event.clipboardData.files];
-            if (pasted.length && window.studio.pathsOf(pasted).length) {
+            const pasted = event.clipboardData.files;
+            if (pasted.length) {
               event.preventDefault();
               dropped(pasted);
             }
@@ -608,7 +616,7 @@ function Prompt({ field, available, agents, providers, disabled, onCreate, onEmp
             type="button"
             className="icon-button"
             aria-label={t('Add files')}
-            data-tip={t('Images, fonts and sounds for the film')}
+            data-tip={t('Reference videos, images, fonts and sounds')}
             disabled={disabled || files.length >= BRIEF_FILES}
             onClick={() => window.studio.chooseFiles().then(add, fail)}
           >
@@ -1134,7 +1142,10 @@ export function Home({ providers, workspace, tasks, busy, error, revision, setti
               agents={agents}
               providers={providers}
               disabled={disabled}
-              onCreate={(brief, agent, files) => onAction(() => window.studio.createProject(brief, agent, files))}
+              onCreate={(brief, agent, files) => onAction(async () => {
+                const inputs = await Promise.all(files.map(async (file) => 'path' in file ? file.path : new Uint8Array(await file.screenshot.arrayBuffer())));
+                return window.studio.createProject(brief, agent, inputs);
+              })}
               onEmpty={() => void onAction(() => window.studio.createProject())}
               onImport={() => void onAction(window.studio.openProject)}
               onSettings={onSettings}
