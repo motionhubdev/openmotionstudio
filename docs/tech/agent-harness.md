@@ -67,6 +67,10 @@ person's open desktop session. A temporary configuration brings in supported des
 (`llm-pi-ai`, including Kimi) and the Codex subscription plugin when enabled. DSH resolves credentials.
 The model menu shows what the ACP session advertises, not a guarantee of access or remaining quota.
 
+Harness Desktop can steer a queued message into a running turn in its own UI. Its ACP server (verified with
+0.3.0-rc.1) exposes no steering request and rejects a second prompt while the first is running. In the Studio,
+**Stop and send** interrupts the turn; it is not the native Harness action.
+
 The Studio does not import the desktop skill catalogue or its MCP connections. It disables filesystem skill
 discovery, upstream skills, the skill tool and generic MCP resource browsing for this run. A temporary DSH host
 plugin limits the model's tools to `read`, `edit`, `write`, `glob`, `grep`, `read_image`, `apply_patch` and the MCP

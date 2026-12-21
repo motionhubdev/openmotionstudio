@@ -5,7 +5,7 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 
 ## 2026-12-21 — Send a selected queued message
 
-- **What:** Send a pending message from its row. Pause and Resume have an outline.
+- **What:** Send a pending message from its row. The red Stop square has a rounded outline. Queue pause and resume use icons only.
 - **Why:** Act on one request without retyping it or resuming other paused work.
 - **Breaking:** None. Interrupting a turn requires the explicit Stop and send action.
 - **Upgrade:** Nothing.

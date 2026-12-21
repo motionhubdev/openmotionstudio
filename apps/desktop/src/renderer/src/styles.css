@@ -2961,7 +2961,15 @@ button.status:hover {
   color: var(--bg);
 }
 
-.composer .stop { color: var(--bad); flex: none; }
+.composer .icon-button.stop {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
+  border-radius: var(--r-button);
+}
+.composer .stop svg { color: var(--bad); }
+.composer .stop:hover:not(:disabled) { border-color: var(--bad); }
 .composer-actions .agent-chip { max-width: 100%; }
 .composer-actions .agent-chip-name { min-width: 0; }
 .send-picker { position: relative; display: flex; flex: none; margin-left: 6px; }
@@ -6341,14 +6349,9 @@ kbd {
 }
 .queue-head { justify-content: space-between; padding: 3px 5px; }
 .queue-head button.quiet { padding: 4px; font-size: inherit; white-space: nowrap; }
-.queue-head button.quiet:last-child {
-  padding: 3px 8px;
-  border: 1px solid color-mix(in srgb, var(--text) 20%, transparent);
-  border-radius: var(--r-button);
-}
 .message-queue button.queue-interrupt { flex: none; padding: 4px 6px; font-size: 12px; white-space: nowrap; }
 .queue-head button:first-child { flex: none; color: var(--text); font-weight: 500; }
-.queue-head button span, .queue-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .message-queue p { margin: 0 10px 6px; color: var(--muted); overflow-wrap: anywhere; }
 .message-queue p[role='alert'] { color: var(--bad); }
 .message-queue ol { margin: 0; padding: 0; max-height: min(20vh, 148px); overflow-y: auto; }

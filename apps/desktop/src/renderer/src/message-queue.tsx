@@ -127,13 +127,13 @@ export function MessageQueue({ queue, agent, canResume, working, heldSkills, onS
           {t(paused ? 'Paused · {0}' : 'Queued · {0}', { 0: items.length })}
         </button>
         {paused ? (
-          <button type="button" className="quiet" data-action="resume-queue" disabled={locked || !canResume || paused === 'waiting'}
+          <button type="button" className="icon-button" data-action="resume-queue" disabled={locked || !canResume || paused === 'waiting'}
             onClick={() => void change({ type: 'resume' })} aria-label={resume} data-tip={resume}>
-            <Play size={12} /><span>{resume}</span>
+            <Play size={14} />
           </button>
         ) : (
-          <button type="button" className="quiet" data-action="pause-queue" disabled={locked}
-            onClick={() => void change({ type: 'pause' })}><Pause size={12} />{t('Pause queue')}</button>
+          <button type="button" className="icon-button" data-action="pause-queue" disabled={locked} aria-label={t('Pause queue')} data-tip={t('Pause queue')}
+            onClick={() => void change({ type: 'pause' })}><Pause size={14} /></button>
         )}
       </div>
       {(error || queue.error) ? <p role="alert"><SystemMessage text={error || queue.error!} error /></p>

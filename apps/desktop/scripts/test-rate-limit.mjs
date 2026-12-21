@@ -136,7 +136,16 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await click(ed,'.composer .send');
   await until(()=>has(ed,'[data-queue-item]'),'queued follow-up for local agent');
   assert.equal(await js(ed,'document.querySelector("[data-action=send-queued]").textContent'),'停止并发送');
-  assert.equal(await js(ed,'getComputedStyle(document.querySelector("[data-action=pause-queue]")).borderTopStyle'),'solid');
+  const checkControls = async action => {
+    const controls = await js(ed,'(() => {const stop=document.querySelector(".composer .stop"), button=document.querySelector("[data-action='+action+']");return [getComputedStyle(stop).borderTopStyle,getComputedStyle(button).borderTopWidth,button.textContent,!!button.querySelector("svg"),!!button.getAttribute("aria-label")]})()');
+    assert.deepEqual(controls,['solid','0px','',true,true], 'Only the red Stop control gets a border; queue actions are accessible icons');
+  };
+  await checkControls('pause-queue');
+  await click(ed,'[data-action="pause-queue"]');
+  await until(()=>has(ed,'[data-action="resume-queue"]'),'queue paused');
+  await checkControls('resume-queue');
+  await click(ed,'[data-action="resume-queue"]');
+  await until(()=>has(ed,'[data-action="pause-queue"]'),'queue resumed');
   assert.equal((await attempts()).length,4,'sent a second prompt before the local agent finished');
   local.stdout.resume();
   await until(async()=>(await attempts()).length===5 && !await has(ed,'.composer .stop') && !await has(ed,'[data-queue-item]'),'queued local turn finished');

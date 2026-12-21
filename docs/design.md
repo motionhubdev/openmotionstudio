@@ -408,7 +408,7 @@ not agents or exports. Switching to another application leaves playback alone.
   it last reported (Writing while its words stream, the summary of the call under way, else the plan's
   step under way, else Thinking) and the clock at its right; hung under it by a hairline, while an agent that streams
   its thoughts (an ACP agent) is thinking, its newest five lines in muted italics, the oldest fading once they are
-  clipped, gone once it speaks or calls a tool and kept nowhere; and a red Stop sits beside the send controls. When the
+  clipped, gone once it speaks or calls a tool and kept nowhere; and a red Stop square sits inside a rounded outline in the composer. When the
   turn ends its plan folds into the turn as a framed line like its work
   ("The plan · goal · 2 of 4 done", the steps behind it), and a turn without one shows no checklist. A divider (a
   context compacted, a session recovered, an agent switched, a reset) is a hairline across the log with what the
@@ -428,7 +428,7 @@ not agents or exports. Switching to another application leaves playback alone.
   then Deny; a card whose answers are worded for it
   (a Blender scene, a playbook) shows each, the first primary and only the longest wrapping inside its button; once answered, the answer in muted words.
 - **The message queue** sits above the composer. Its header shows the count, folds the list and pauses or resumes
-  sending with an outlined Pause or Resume button. Each pending message can be sent now, edited, dragged into
+  sending with a borderless Pause or Resume icon. Each pending message can be sent now, edited, dragged into
   order, moved to the front or removed. An arrow never interrupts a turn: interruption uses an explicit text button. While a turn runs,
   an empty composer shows only Stop on the right. With text, marks or attachments, a split Send button appears
   beside Stop. Its main action defaults to **Queue message**. The arrow menu also offers **Stop and send** and, for plain text where supported,
