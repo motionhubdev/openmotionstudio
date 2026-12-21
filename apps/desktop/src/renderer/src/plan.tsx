@@ -54,7 +54,7 @@ export function PlanCard({ plan, live = false }: { plan: Plan; live?: boolean })
           <span className="eyebrow">{tr('The plan')}</span>
           <span className="mono">{count}</span>
         </header>
-        {plan.goal && <p>{plan.goal}</p>}
+        {plan.title && <p>{plan.title}</p>}
         <Steps plan={plan} />
       </section>
     );
@@ -62,7 +62,7 @@ export function PlanCard({ plan, live = false }: { plan: Plan; live?: boolean })
     <details className="plan-card">
       <summary>
         <b>{tr('The plan')}</b>
-        <span className="plan-line">{plan.goal ? `${plan.goal} · ${count}` : count}</span>
+        <span className="plan-line">{plan.title ? `${plan.title} · ${count}` : count}</span>
         <ChevronDown size={13} className="work-fold" />
       </summary>
       <Steps plan={plan} />

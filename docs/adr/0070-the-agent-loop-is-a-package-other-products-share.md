@@ -17,7 +17,11 @@ film's tools; Teamwork keeps rows many processes share, for a team, with permiss
 - **The loop is a package in this repository, `packages/harness` (`@motionhub/harness`), under Apache-2.0.** The Studio
   takes it through the workspace; another product takes an exact version from npm once it needs one.
 - **It holds the rules that would hold in another product**: a turn, the model protocols, what of a conversation is sent
-  and what takes its place when it grows long.
+  and what takes its place when it grows long, when a turn has got nowhere, the plan it shows, and what a conversation
+  does next (`nextAction`) from the records a host reads.
+- **A tool may wait for the person without holding the turn** (`WAITING`): the turn ends, and a later one goes on from the
+  answer the host put in the conversation. The Studio does not use it: its cards hold the turn, in one process on the
+  person's computer. A service whose process may be replaced at any time has to.
 - **It holds nothing a product owns**: no disk, database, window, tool, permission or word the person reads. It says how
   a turn ended (`TurnEnd`), and the host says it to the person. A host gives it `fetch`, the tools and what keeps the
   conversation.

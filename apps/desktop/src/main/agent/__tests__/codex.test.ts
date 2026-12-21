@@ -414,7 +414,7 @@ describe('Codex turns replayed from recorded protocol lines', () => {
         {
           type: 'plan',
           plan: {
-            goal: 'Bigger first, then the fade.',
+            title: 'Bigger first, then the fade.',
             steps: [
               { text: 'Make the title bigger', status: 'active' },
               { text: 'Fade the title in', status: 'pending' },

@@ -65,6 +65,7 @@ import { keeping } from './approvals';
 import { AcpAdapter, agentFiles, listAcpModels } from './agent/acp';
 import type { AgentManifest } from '../../../../plugins/sdk/plugin';
 import { BuiltInAdapter, NATIVE_SESSION } from './agent/builtin';
+import { isSummary } from './agent/loop';
 import { contextWindow } from './models/catalogue';
 import { markedMessage, readMarks, sentMarks } from './agent/marks';
 import { keptEvent, keptItem } from './pictures';
@@ -2572,12 +2573,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           agent.items = agent.items.slice(0, turn.start);
           await savePanel(state.project.path, agent);
         } else {
-          // The files go back; an outside agent's own record of the turn stays, and the panel says so.
+          // The files go back; an outside agent's own record of the turn stays, as does the built-in agent's summary of
+          // one compacted part way, and the panel says so.
           agent.items = [
             ...agent.items.slice(0, turn.start),
             {
               kind: 'notice',
-              text: `The files are back as they were. ${agentPlugin(agent.kind)?.name ?? agent.kind} still remembers the turn you undid.`,
+              text: `The files are back as they were. ${agent.kind === 'built-in' ? 'The agent' : agentPlugin(agent.kind)?.name ?? agent.kind} still remembers the turn you undid.`,
               error: false,
             },
           ];
@@ -3304,8 +3306,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           },
           controller.signal,
         );
-        // The message is answered once its turn is finished. Where the turn begins is found after it, by the message
-        // itself: a compaction at its start moved it.
+        const from = Math.max(0, messages.findLastIndex((m) => m.content === sent));
+        // The message is answered once its turn is finished.
         return await settle(await finishTurn(state, {
           agent: 'built-in',
           name: 'The agent',
@@ -3316,8 +3318,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           history,
           start,
           // Where the turn begins in the native session, found after it by the message itself: a compaction at its
-          // start moved it.
-          native: Math.max(0, messages.findLastIndex((m) => m.content === sent)),
+          // start moved it. One made later in the turn put the turn's own steps in the summary before the message, so
+          // an undo leaves the session as it is and says so.
+          ...(isSummary(messages[from - 1]) ? {} : { native: from }),
           kept: agent,
           emit: show,
         }));

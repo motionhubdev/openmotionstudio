@@ -24,6 +24,13 @@ export interface Endpoint {
   fetch: typeof fetch;
 }
 
+/** An answer that stopped before the model finished it: what came of it is not an answer. */
+export class AnswerLost extends Error {
+  constructor() {
+    super('The answer stopped before it was finished.');
+  }
+}
+
 /** A provider's answer that is not a success: its status and its own words. */
 export class ProviderError extends Error {
   constructor(

@@ -2,7 +2,7 @@
 // (`@motionhub/harness`), and what the person reads when a call fails.
 
 import Anthropic from '@anthropic-ai/sdk';
-import { type Call, ProviderError, type Tool, chatCaller, messagesCaller } from '@motionhub/harness';
+import { AnswerLost, type Call, ProviderError, type Tool, chatCaller, messagesCaller } from '@motionhub/harness';
 import { studioFetch } from '../network';
 import type { Provider } from '../providers';
 import { contextWindow } from '../models/catalogue';
@@ -23,6 +23,7 @@ export function failure(error: unknown, provider: string): string {
     if (error.status === 429) return `${provider} is limiting requests. Try again in a moment.`;
     return `${provider} answered ${error.status}: ${error.message}`;
   }
+  if (error instanceof AnswerLost) return `${provider} stopped before its answer was finished. Send the message again.`;
   if (error instanceof TypeError && error.message === 'fetch failed') return `${provider} could not be reached.`;
   if (error instanceof Anthropic.AuthenticationError) return `${provider} refused the key. Check it in Settings.`;
   if (error instanceof Anthropic.PermissionDeniedError) return `${provider} does not allow this key to use the model.`;

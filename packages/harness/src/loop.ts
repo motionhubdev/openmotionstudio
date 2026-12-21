@@ -1,5 +1,5 @@
-// A turn: the model is called with the conversation, the tools it asks for are run in order, their results go back, and
-// so on until it ends its turn, the person stops it, or it reaches MAX_CALLS. The conversation is kept as the protocol's
+// A turn: the model is called with the conversation, the tools it asks for are run, their results go back, and so on
+// until it ends its turn, a tool waits for the person, the person stops it, it gets nowhere, or it reaches MAX_CALLS. The conversation is kept as the protocol's
 // own messages, so it can be sent back exactly as it was (thinking blocks included).
 
 import { answerUnanswered } from './context';
@@ -24,13 +24,21 @@ export interface ToolResult {
   ends?: boolean;
 }
 
+/** A tool that waits for the person, for longer than the host holds a turn: the turn ends, and goes on once it is answered. */
+export const WAITING = 'waiting';
+
 export interface Turn {
   messages: MessageParam[];
-  /** The person's message: their words, and anything that goes with them. */
-  content: string | Block[];
+  /**
+   * The person's message: their words, and anything that goes with them. None goes on with a turn that waited, whose
+   * calls the host has answered in `messages`.
+   */
+  content?: string | Block[];
   call: Call;
   /** Runs one tool; a tool that fails says so in its result and never throws. */
-  run(use: ToolUse): Promise<ToolResult>;
+  run(use: ToolUse): Promise<ToolResult | typeof WAITING>;
+  /** Whether a call only reads, so it may run beside the calls next to it that do; none run together without it. */
+  reads?(use: ToolUse): boolean;
   /** Hears the reply as the model writes it. */
   onText(text: string): void;
   /** Hears, after each call, how many tokens of context it read. */
@@ -44,14 +52,25 @@ export interface Turn {
    * then goes to the model, and the turn goes on. None sends the conversation as it is.
    */
   step?(messages: MessageParam[]): Promise<MessageParam[]>;
+  /** Model calls left to the turn; MAX_CALLS without it. */
+  maxCalls?: number;
   signal: AbortSignal;
 }
 
 /**
- * How a turn ended, for the host to say in its own words: the model finished, the person stopped it, it reached
- * MAX_CALLS, the model declined, its reply was cut at its length limit, or something failed.
+ * How a turn ended, for the host to say in its own words: the model finished, a tool waits for the person, the person
+ * stopped it, it reached its calls, nothing it tried worked for MAX_FAILURES steps, the model declined, its reply was cut at its length limit, or
+ * something failed.
  */
-export type TurnEnd = { why: 'done' | 'stopped' | 'limit' | 'refused' | 'cut' } | { why: 'failed'; error: unknown };
+export type TurnEnd = { why: 'done' | 'waiting' | 'stopped' | 'limit' | 'stuck' | 'refused' | 'cut' } | { why: 'failed'; error: unknown };
+
+/** Steps in a row that may do nothing, every call of theirs failed, before the turn ends as stuck. */
+export const MAX_FAILURES = 5;
+/** Replies in a row their length limit may cut before the turn ends: each is a whole reply's worth of tokens. */
+const MAX_CUTS = 2;
+
+/** What the model reads for the calls of a reply its length limit cut: the last may be half written, so none ran. */
+const CUT_SHORT = 'Not run: your reply reached its length limit before this was whole. Do not send the same call again; send a shorter one, or split the work into several.';
 
 /**
  * Runs one turn on `messages`, which it extends in place, and says how it ended; finishing the turn (its record and
@@ -68,15 +87,22 @@ export async function runTurn(turn: Turn): Promise<{ end: TurnEnd; tokens: Token
   // After words that came too late for the last turn, this follows another user message: the Messages API combines
   // consecutive user turns into one, and Chat Completions takes them as two.
   answerUnanswered(messages);
-  messages.push({ role: 'user', content: turn.content });
-  await turn.save(messages);
+  if (turn.content !== undefined) {
+    messages.push({ role: 'user', content: turn.content });
+    await turn.save(messages);
+  }
+  let failures = 0;
+  let cuts = 0;
   try {
     for (let calls = 0; ; calls++) {
-      if (calls === MAX_CALLS) {
+      if (calls === (turn.maxCalls ?? MAX_CALLS)) {
         end = { why: 'limit' };
         break;
       }
+      const before = messages.length;
       const sent = next ?? (await step(messages));
+      // The person said something new, so what failed before may not now.
+      if (next || messages.length > before) failures = 0;
       next = undefined;
       const reply = await turn.call(sent, turn.onText, signal);
       const spent = messageTokens(reply.usage);
@@ -89,7 +115,7 @@ export async function runTurn(turn: Turn): Promise<{ end: TurnEnd; tokens: Token
 
       const uses = reply.content.filter((block) => block.type === 'tool_use');
       if (reply.stop_reason === 'refusal') end = { why: 'refused' };
-      else if (reply.stop_reason === 'max_tokens') end = { why: 'cut' };
+      else if (reply.stop_reason === 'max_tokens' && !uses.length) end = { why: 'cut' };
       if (uses.length === 0 || end) {
         // A tool call the model never finished is answered, so the conversation stays valid.
         if (uses.length) {
@@ -108,22 +134,36 @@ export async function runTurn(turn: Turn): Promise<{ end: TurnEnd; tokens: Token
         continue;
       }
 
-      const results: { id: string; result: ToolResult }[] = [];
-      for (const use of uses) {
-        const result = signal.aborted ? { ok: false, content: 'Stopped by the person.' } : await turn.run(use);
-        results.push({ id: use.id, result });
+      const cut = reply.stop_reason === 'max_tokens';
+      const run = async (use: ToolUse): Promise<ToolResult | typeof WAITING> => {
+        if (cut) return { ok: false, content: CUT_SHORT };
+        return signal.aborted ? { ok: false, content: 'Stopped by the person.' } : turn.run(use);
+      };
+      const results: { use: ToolUse; result: ToolResult | typeof WAITING }[] = [];
+      for (let at = 0; at < uses.length; ) {
+        let to = at + 1;
+        if (turn.reads?.(uses[at]!)) while (to < uses.length && turn.reads(uses[to]!)) to++;
+        results.push(...(await Promise.all(uses.slice(at, to).map(async (use) => ({ use, result: await run(use) })))));
+        at = to;
       }
-      messages.push({
-        role: 'user',
-        content: results.map(({ id, result }) => ({
-          type: 'tool_result' as const,
-          tool_use_id: id,
-          content: result.content,
-          ...(result.ok ? {} : { is_error: true }),
-        })),
-      });
-      await turn.save(messages);
-      if (signal.aborted || results.some(({ result }) => result.ends)) break;
+      const content = results.flatMap(({ use, result }) =>
+        result === WAITING ? [] : [{ type: 'tool_result' as const, tool_use_id: use.id, content: result.content, ...(result.ok ? {} : { is_error: true }) }],
+      );
+      if (content.length) {
+        messages.push({ role: 'user', content });
+        await turn.save(messages);
+      }
+      if (signal.aborted) break;
+      if (results.some(({ result }) => result === WAITING)) {
+        end = { why: 'waiting' };
+        break;
+      }
+      if (results.some(({ result }) => result !== WAITING && result.ends)) break;
+      cuts = cut ? cuts + 1 : 0;
+      failures = results.some(({ result }) => result !== WAITING && result.ok) ? 0 : failures + 1;
+      if (cuts === MAX_CUTS) end = { why: 'cut' };
+      else if (failures === MAX_FAILURES) end = { why: 'stuck' };
+      if (end) break;
     }
   } catch (error) {
     end = signal.aborted ? { why: 'stopped' } : { why: 'failed', error };

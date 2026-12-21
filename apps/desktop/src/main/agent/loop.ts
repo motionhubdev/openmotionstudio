@@ -3,8 +3,11 @@
 
 import {
   type Call,
+  type Cut,
   MAX_CALLS,
+  MAX_FAILURES,
   type MessageParam,
+  PLAN_TOOL,
   type Turn as SharedTurn,
   type Tokens,
   type TurnEnd,
@@ -15,7 +18,8 @@ import {
 import { type AgentEvent, type Notice, type Question, SUGGEST_TOOL, type TurnUsage } from '../../shared/api';
 import { type ToolContext, askOf, runTool } from './tools';
 
-export interface Turn extends Pick<SharedTurn, 'messages' | 'content' | 'call' | 'save' | 'step' | 'signal'> {
+export interface Turn extends Pick<SharedTurn, 'messages' | 'call' | 'save' | 'step' | 'signal'> {
+  content: NonNullable<SharedTurn['content']>;
   tools: ToolContext;
   emit(event: AgentEvent): void;
   /** The model's context window, in tokens, where the catalogue knows it. */
@@ -35,24 +39,28 @@ function placeholder(name: string, input: unknown): string {
 /** What opens the message a compaction's summary is kept in, so what reads the native session knows it. */
 export const SUMMARY_TAG = '<oms-summary>';
 
+/** Whether a message is the summary a compaction left. */
+export const isSummary = (message: MessageParam | undefined): boolean =>
+  Array.isArray(message?.content) && message.content[0]?.type === 'text' && message.content[0].text.startsWith(SUMMARY_TAG);
+
 /** What the model is asked for when its older turns are compacted. */
 const SUMMARY_ASK = `The conversation above is about to be replaced by a summary of it, to save room in your context. Write that summary now, for yourself to go on from: what the person asked for and decided, the film's state (its scenes, files and assets by their paths), what you changed and checked, what failed and why, and what is still open or was promised. Keep exact names, paths, times and numbers. Write only the summary, in plain text, and call no tool.`;
 
 /**
- * Compacts `messages` in place, all but the latest `keep` turns (`@motionhub/harness`), with the reason the person reads
+ * Compacts `messages` in place, all before `cut` (`@motionhub/harness`), with the reason the person reads
  * when it did not.
  */
 export async function compact(
   messages: MessageParam[],
-  keep: number,
+  cut: Cut,
   call: Call,
   signal: AbortSignal,
   failure: (error: unknown) => string,
 ): Promise<{ ok: true; tokens: Tokens; calls: number } | { ok: false; reason: string; tokens: Tokens; calls: number }> {
   const kept = (summary: string) => `${SUMMARY_TAG}\nA summary of the conversation before this point, which it replaces:\n\n${summary}`;
-  const { not, ...spent } = await compactShared(messages, keep, call, signal, { ask: SUMMARY_ASK, keep: kept }, pruneStills);
+  const { not, ...spent } = await compactShared(messages, cut, call, signal, { ask: SUMMARY_ASK, keep: kept }, pruneStills);
   if (!not) return { ok: true, ...spent };
-  const reasons = { nothing: 'There is nothing to compact yet.', stopped: 'Stopped.', 'no-summary': 'The model did not write a summary.' };
+  const reasons = { stopped: 'Stopped.', 'no-summary': 'The model did not write a summary.' };
   return { ok: false, reason: not.why === 'failed' ? failure(not.error) : reasons[not.why], ...spent };
 }
 
@@ -189,12 +197,16 @@ export function summary(name: string, input: unknown): string {
 /** What the person reads of a turn that ended early. */
 function noticeOf(end: TurnEnd, failure: (error: unknown) => string): Notice | undefined {
   switch (end.why) {
+    // The Studio holds a turn while its card waits, so none ends waiting.
+    case 'waiting':
     case 'done':
       return undefined;
     case 'stopped':
       return { text: 'Stopped.', error: false };
     case 'limit':
       return { text: `Stopped after ${MAX_CALLS} model calls. Send a message to let it go on.`, error: false };
+    case 'stuck':
+      return { text: `Stopped after ${MAX_FAILURES} attempts in a row that failed. Say what to change and send it again.`, error: false };
     case 'refused':
       return { text: 'The model declined to go on with this.', error: true };
     case 'cut':
@@ -228,7 +240,7 @@ export async function runTurn(
     onContext: (used) => emit({ type: 'context', used, ...(window ? { window } : {}) }),
     async run({ id, name, input }) {
       // A plan is shown as the plan it gives (`plan`), and a suggestion in the composer (`suggestion`), not as a step.
-      const shown = name !== 'update_plan' && name !== SUGGEST_TOOL;
+      const shown = name !== PLAN_TOOL && name !== SUGGEST_TOOL;
       if (shown) emit({ type: 'tool', id, name, summary: summary(name, input), command: commandOf(name, input), at: moment(name, input), ask: question(name, input) });
       const outcome = await runTool(name, input, tools);
       if (shown) emit({ type: 'tool-result', id, ok: outcome.ok, text: outcome.text, image: outcome.image });

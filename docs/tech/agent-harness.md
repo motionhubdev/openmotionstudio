@@ -45,7 +45,7 @@ pipeline with the same habits, while each keeps what it does best.
 | Stop | the turn's signal, at the next step | stream-json's `interrupt` `control_request`: the turn ends with its `result` and the process goes on; ended after 5 s without one | `turn/interrupt` | `session/cancel` |
 | Native plan | `update_plan` | `TodoWrite`, unasked | `turn/plan/updated` | `plan` |
 | Context | after each model call: its input with the cache, the window from the catalogue | at each `result`: the last call's input with the cache, the window from `modelUsage` | `thread/tokenUsage/updated` | none: ACP's usage is unstable |
-| Compaction | at a turn's start past 75% of the window; old stills pruned from what is sent | native; `compact_boundary` as a divider | native; a `contextCompaction` item as a divider | the agent's own, not reported |
+| Compaction | at a turn's start, or inside a long one, past 75% of the window; old stills pruned from what is sent | native; `compact_boundary` as a divider | native; a `contextCompaction` item as a divider | the agent's own, not reported |
 | Compress (on request) | the same summary, keeping the latest turn | not offered: `--disable-slash-commands` may take `/compact` with it | `thread/compact/start` | the agent's own `/compact`, only where its session lists it |
 | Person's configuration | none read | off (`--setting-sources ''`, `--strict-mcp-config`) | hooks, notify, memories, skills list, apps, plugins and MCP servers off (`ISOLATION`); global `AGENTS.md` and rules have no switch | the agent's own files apply; trust files noticed; see [DeepSeek Harness](#deepseek-harness-desktop) for desktop settings |
 
@@ -134,7 +134,7 @@ and run with `--only-media`.
 
 | Event | From | Shown as |
 | --- | --- | --- |
-| `plan`: a full snapshot (goal, steps `pending`, `active`, `done`, `blocked`, `skipped`), with a revision | ACP `plan`, Codex `turn/plan/updated`, Claude Code `TodoWrite`, the built-in `update_plan` | a compact card while the turn runs, folded into the turn after; one plan per turn, its last snapshot |
+| `plan`: a full snapshot (title, steps `pending`, `active`, `done`, `blocked`, `skipped`), with a revision | ACP `plan`, Codex `turn/plan/updated`, Claude Code `TodoWrite`, the built-in `update_plan` | a compact card while the turn runs, folded into the turn after; one plan per turn, its last snapshot |
 | `context`: tokens used and the window | the built-in agent, Codex token usage, Claude Code's `result` (for a turn ended before it, its last call, in the window the last `result` said) | a meter in the panel's head; Compress beside it where the agent compacts on request |
 | `marker`: compacted, recovered, switched, reset | the pipeline and adapters | a divider in the conversation |
 
@@ -176,11 +176,14 @@ pending by its id until answered, stopped or reset.
 | --- | --- |
 | Step hook | `runTurn` calls `Turn.step` before each model call and once more when the model ends its turn, so a message sent during its last call is answered |
 | Steer | a correction joins at the next step, after the last tool results or as a message of its own, even if the model was writing its final reply; stopping can leave it unanswered |
-| Still pruning | all but the latest three stills (`KEEP_STILLS`) go as a line naming them; every still stays in `.oms/native-session.json` |
+| Still pruning | all but the latest three stills (`KEEP_PICTURES` in `packages/harness`) go as a line naming them; every still stays in `.oms/native-session.json` |
 | Anthropic context management | `clear_tool_uses` past half the window (at most 200k tokens), keeping six tool uses and `ask_person` (`clearing` in `packages/harness`) |
-| Compaction | at a turn's first step, when the last call read 75% of the window or more (`COMPACT_AT`), a summary takes the place of all but the latest finished turn and the new message in the native session, cut only at a message of the person's; a failed summary changes nothing and is said at the turn's end; a `compacted` marker. Compress does the same between turns |
+| Compaction | at a turn's first step, when the last call read 75% of the window or more (`COMPACT_AT`), a summary takes the place of all but the latest finished turn and the new message in the native session, cut only at a message of the person's; later in a turn of six steps or more, of all but its last two steps and what the person asked (`stepCut`), or of the turns before a shorter one; a failed summary changes nothing and is said at the turn's end; a `compacted` marker. Compress does the same between turns |
 | `reasoning_content` | a thinking model's reasoning on Chat Completions, kept and returned where the provider requires it (`chat.ts`) |
 | `update_plan` | emits `plan`, its revision rising from 1 in the turn |
+| Getting nowhere | five steps in a row in which every call failed (`MAX_FAILURES`), or two replies in a row cut at their length limit, end the turn and say so; a word from the person starts the count again. A cut reply's calls are not run |
+| A stream that stops | a Chat Completions answer with neither a `finish_reason` nor `[DONE]` fails the turn (`AnswerLost`), so half an answer is never kept as a whole one |
+| `<think>` in the text | thinking a server puts at the start of the reply's text is left out of the answer (`withoutThinking`) |
 | `context` | after each model call |
 | `shell` | ADR 0037 |
 | `AGENTS.md` | read each turn after the film skill, its first 8 KB (`AGENTS_MD_BYTES`), never through a symbolic link (`film/film.ts`) |

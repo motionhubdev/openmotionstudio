@@ -260,7 +260,7 @@ it("keeps an outside agent's last plan of the turn and its dividers with the con
   const state = createWorkspace(windowStub() as never, vi.fn());
   workspaces.push(state);
   await state.open(projectAt(project));
-  const last = { goal: 'A title card', steps: [{ text: 'Draft it', status: 'done' }, { text: 'Check it', status: 'active' }], revision: 2 };
+  const last = { title: 'A title card', steps: [{ text: 'Draft it', status: 'done' }, { text: 'Check it', status: 'active' }], revision: 2 };
   mocks.events = [
     { type: 'plan', plan: { steps: [{ text: 'Draft it', status: 'active' }], revision: 1 } },
     { type: 'text', text: 'On it.' },

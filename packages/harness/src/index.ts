@@ -6,4 +6,6 @@ export * from './context';
 export * from './loop';
 export * from './message';
 export * from './messages';
+export * from './plan';
+export * from './session';
 export * from './tokens';

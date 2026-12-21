@@ -3,12 +3,13 @@
 // in `.oms/native-session.json` (`NATIVE_SESSION`), given with each turn; what the person sees is the panel's items,
 // kept apart (ADR 0040). The adapter is kept for the project, as the person's own agents' are; `open` gives it the turn's conversation, model and tools, which change between turns.
 // Its step hook (loop.ts) joins what the person sends mid-turn (steer) and leaves old stills out of what is sent, and
-// at a turn's first step compacts the conversation once its last call filled COMPACT_AT of the model's window: a
-// summary takes the place of all but the latest finished turn and the new message. The person's Compress does the same
+// compacts the conversation once its last call filled COMPACT_AT of the model's window: at a turn's first step a summary
+// takes the place of all but the latest finished turn and the new message; later in it, of all but its latest steps and
+// what the person asked. The person's Compress does the same
 // between turns, keeping the latest turn. Either way only the native session changes; a failed summary changes nothing.
 
 import type Anthropic from '@anthropic-ai/sdk';
-import { COMPACT_AT, type MessageParam, NO_TOKENS, type Tokens, addTokens, compactionCut, joinSteered } from '@motionhub/harness';
+import { type Cut, type MessageParam, NO_TOKENS, type Tokens, addTokens, isFull, joinSteered, stepCut, turnCut } from '@motionhub/harness';
 import type { AgentEvent, Notice } from '../../shared/api';
 import { type AgentCaps, type AgentSession, type TurnOutcome, COMPACTED } from './external';
 import { type Turn, compact, pruneStills, runTurn } from './loop';
@@ -62,8 +63,11 @@ export class BuiltInAdapter implements AgentSession {
     let first = true;
     const compacting: Compacting = { tokens: NO_TOKENS, calls: 0 };
     const step = async (messages: MessageParam[]) => {
-      // A turn's boundary is its first step: the person's message is in, and nothing of the turn has run.
-      if (first && this.full(context.window)) await this.compactKeeping(messages, KEEP_AT_START, emit, signal, compacting);
+      // At the turn's first step the person's message is in and nothing of the turn has run; later, the turn itself may
+      // have filled the window. One that failed is not tried again at every step, and a turn whose answer is written
+      // leaves it to the next.
+      if (isFull(this.used, context.window) && !compacting.failed && messages.at(-1)?.role === 'user')
+        await this.compactAt(messages, first ? turnCut(messages, KEEP_AT_START) : stepCut(messages), emit, signal, compacting);
       first = false;
       return this.step(messages, context.save);
     };
@@ -98,27 +102,22 @@ export class BuiltInAdapter implements AgentSession {
     };
   }
 
-  /** Whether the conversation's last call filled the model's window past COMPACT_AT; never without a window. */
-  private full(window: number | undefined): boolean {
-    return !!window && this.used !== undefined && this.used >= window * COMPACT_AT;
-  }
-
   /**
-   * Compacts `messages` keeping the latest `keep` turns: written to the native session (`NATIVE_SESSION`) before the
+   * Compacts `messages` before `cut`: written to the native session (`NATIVE_SESSION`) before the
    * conversation in hand changes, so a summary that fails, or cannot be kept, leaves both as they were. The marker says it happened. A
-   * conversation with nothing older than those turns is left alone, with no call.
+   * conversation with nothing to cut is left alone, with no call.
    */
-  private async compactKeeping(
+  private async compactAt(
     messages: MessageParam[],
-    keep: number,
+    cut: Cut | undefined,
     emit: (event: AgentEvent) => void,
     signal: AbortSignal,
     into: Compacting,
   ): Promise<'compacted' | 'nothing' | 'failed'> {
-    if (!compactionCut(messages, keep)) return 'nothing';
+    if (!cut) return 'nothing';
     const { call, save, failure } = this.opening!;
     const next = [...messages];
-    const done = await compact(next, keep, call, signal, failure);
+    const done = await compact(next, cut, call, signal, failure);
     into.tokens = addTokens(into.tokens, done.tokens);
     into.calls += done.calls;
     if (!done.ok) {
@@ -143,7 +142,7 @@ export class BuiltInAdapter implements AgentSession {
     const opening = this.opening;
     if (!opening) throw new Error('The built-in agent was not opened for this turn.');
     const compacting: Compacting = { tokens: NO_TOKENS, calls: 0 };
-    const done = await this.compactKeeping(opening.messages, KEEP_ON_REQUEST, emit, signal, compacting);
+    const done = await this.compactAt(opening.messages, turnCut(opening.messages, KEEP_ON_REQUEST), emit, signal, compacting);
     const spent = { tokens: compacting.tokens, calls: compacting.calls, model: opening.model };
     if (done === 'compacted') return { ok: true, spent };
     if (done === 'nothing') return { ok: true, notice: { text: 'There is nothing to compact yet.', error: false }, spent };

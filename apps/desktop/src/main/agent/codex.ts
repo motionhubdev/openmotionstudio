@@ -267,10 +267,10 @@ export function generatedPicture(method: string, params: Params): string | undef
 export function translate(method: string, params: Params, reading: Reading): AgentEvent[] {
   const item = params.item as Item | undefined;
   if (method === 'turn/plan/updated' && Array.isArray(params.plan)) {
-    // Its plan, whole each time: each step's words and status, and the explanation it gives, as the plan's goal.
+    // Its plan, whole each time: each step's words and status, and the explanation it gives, as the plan's title.
     const steps = (params.plan as { step?: unknown; status?: unknown }[]).map((s) => ({ text: String(s.step ?? ''), status: planStatus(s.status) }));
-    const goal = typeof params.explanation === 'string' && params.explanation.trim() ? params.explanation.trim() : undefined;
-    return [{ type: 'plan', plan: { ...(goal ? { goal } : {}), steps, revision: ++reading.plans } }];
+    const title = typeof params.explanation === 'string' && params.explanation.trim() ? params.explanation.trim() : undefined;
+    return [{ type: 'plan', plan: { ...(title ? { title } : {}), steps, revision: ++reading.plans } }];
   }
   // A compaction is an item of the thread's (`contextCompaction`, which replaced the `thread/compacted` notification).
   if (method === 'item/completed' && item?.type === 'contextCompaction') return [COMPACTED];

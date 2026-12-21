@@ -5,11 +5,12 @@
 
 import { recordingNotes } from '../recording';
 import type Anthropic from '@anthropic-ai/sdk';
+import { type Plan, planOf, planTool } from '@motionhub/harness';
 import { lstatSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { lstat, mkdir, mkdtemp, rm, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import type { BuildResult, MyVoice, Plan, PlanStep, Question, Verification, VoiceChoice, VoicedFilm, VoiceKind } from '../../shared/api';
+import type { BuildResult, MyVoice, Question, Verification, VoiceChoice, VoicedFilm, VoiceKind } from '../../shared/api';
 import { type FilmInfo, type SceneInfo, estimatedScenes, estimatedText } from '../../shared/preview';
 import type { FilmSound } from '../../shared/sound';
 import { BUILTIN_COMMANDS, type BuiltinId, isBuiltinId } from '../../shared/builtin-commands';
@@ -85,7 +86,7 @@ export interface ToolContext {
   /** Where this computer draws the film's WebGL, measured (film/chrome.ts drawPath), when the film draws live 3D; else null. */
   webgl?(): Promise<string | null>;
   /** Shows the agent's plan, whole, to the person (`update_plan`): the built-in agent's turn alone gives it. */
-  plan?(plan: Omit<Plan, 'revision'>): void;
+  plan?(plan: Plan): void;
   /**
    * The film's playbook's writers (ADR 0054), each through playbooks.ts changePlaybook: a rule for every film once the
    * person says so on a card, a chapter's change once they approve it on a card, and a lesson, which asks nothing. Each
@@ -403,29 +404,7 @@ export const TOOLS: Tool[] = [
       required: ['text'],
     },
   },
-  {
-    name: 'update_plan',
-    description:
-      'Shows the person your plan for this turn, whole: each call replaces the last. Make one when the work takes several steps (a new film, a change across scenes), not for a one-line change. Keep one step active at a time and mark each done as you finish it; send the whole plan every time.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        goal: { type: 'string', description: 'What the turn is for, in one short line.' },
-        steps: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              text: { type: 'string', description: 'One step, a few words.' },
-              status: { type: 'string', enum: ['pending', 'active', 'done', 'blocked', 'skipped'] },
-            },
-            required: ['text', 'status'],
-          },
-        },
-      },
-      required: ['steps'],
-    },
-  },
+  planTool('Make one when the work takes several steps (a new film, a change across scenes), not for a one-line change.'),
   {
     name: 'list_voices',
     description:
@@ -865,22 +844,6 @@ export function askOf(input: unknown): Question {
   if (typeof raw.question !== 'string' || !raw.question.trim()) throw new Error('A question is needed.');
   const options = Array.isArray(raw.options) ? raw.options.filter((o): o is string => typeof o === 'string' && !!o.trim()) : [];
   return { question: raw.question.trim().slice(0, 300), options: options.slice(0, 4).map((o) => o.trim().slice(0, 120)) };
-}
-
-const STATUSES: readonly PlanStep['status'][] = ['pending', 'active', 'done', 'blocked', 'skipped'];
-
-/** The plan an update_plan call gives, checked: at most 20 steps of a known status, each a short line. */
-function planOf(input: unknown): Omit<Plan, 'revision'> {
-  const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
-  if (!Array.isArray(raw.steps) || !raw.steps.length) throw new Error('A plan needs its steps.');
-  const steps = raw.steps.slice(0, 20).map((step): PlanStep => {
-    const { text, status } = (step && typeof step === 'object' ? step : {}) as Record<string, unknown>;
-    if (typeof text !== 'string' || !text.trim()) throw new Error('Each step needs its text.');
-    if (!STATUSES.includes(status as PlanStep['status'])) throw new Error(`A step's status is one of ${STATUSES.join(', ')}.`);
-    return { text: text.trim().slice(0, 200), status: status as PlanStep['status'] };
-  });
-  const goal = typeof raw.goal === 'string' && raw.goal.trim() ? raw.goal.trim().slice(0, 200) : undefined;
-  return { ...(goal ? { goal } : {}), steps };
 }
 
 /** The message a suggest_next call offers, checked: one line of at most 200 characters. */

@@ -234,7 +234,7 @@ describe('the handoff to a new native session', () => {
   const asked: ChatItem = { kind: 'tool', id: 'call-3', name: 'ask_person', summary: 'Asking you', ask: { question: 'Calm or bold?', options: ['Calm', 'Bold'] }, result: { ok: true, text: 'Shown.' } };
   const earlier: ChatItem[] = [
     { kind: 'user', text: 'Make an intro for the launch.', marks: [] },
-    { kind: 'plan', plan: { goal: 'An intro', steps: [{ text: 'Draft', status: 'done' }, { text: 'Colour', status: 'active' }], revision: 2 } },
+    { kind: 'plan', plan: { title: 'An intro', steps: [{ text: 'Draft', status: 'done' }, { text: 'Colour', status: 'active' }], revision: 2 } },
     { kind: 'assistant', text: 'Drafted.' },
     { kind: 'user', text: 'Now the title in blue.', marks: [] },
     { kind: 'plan', plan: { steps: [{ text: 'Blue title', status: 'pending' }], revision: 1 } },
@@ -285,7 +285,7 @@ describe('the handoff to a new native session', () => {
       root,
       [
         { kind: 'user', text: long, marks: [] },
-        { kind: 'plan', plan: { goal: long, steps: Array.from({ length: 200 }, (_, i) => ({ text: `step ${i} ${long}`, status: 'pending' as const })), revision: 1 } },
+        { kind: 'plan', plan: { title: long, steps: Array.from({ length: 200 }, (_, i) => ({ text: `step ${i} ${long}`, status: 'pending' as const })), revision: 1 } },
         { ...asked, ask: { question: long, options: [long] } },
       ],
       { assets: Array.from({ length: 2000 }, (_, i) => `media/clip-${i}.mp4`), exported: `/${long}.mp4` },

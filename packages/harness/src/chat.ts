@@ -9,7 +9,7 @@
 // tool exchange whose reasoning is not passed back, and Kimi keeps its reasoning across turns. A Messages server
 // never sees these blocks (messages.ts), and a Chat Completions server never sees another's.
 
-import { type Call, type Endpoint, type Message, type MessageParam, ProviderError, type Tool } from './message';
+import { AnswerLost, type Call, type Endpoint, type Message, type MessageParam, ProviderError, type Tool } from './message';
 import { chatTokens } from './tokens';
 
 type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
@@ -100,7 +100,44 @@ interface Chunk {
   error?: { message?: string };
 }
 
-/** Reads the event stream of the server at `baseUrl` into a message in the Messages shape. */
+const OPEN = '<think>';
+const CLOSE = '</think>';
+
+/**
+ * Takes a reply's text as it streams and gives what is the answer: some servers put a model's thinking in the text,
+ * inside `<think>` tags that open the reply. A tag may come in pieces, so what might still be one is held back; the same
+ * tag further on is the answer's own words.
+ */
+export function withoutThinking(): (piece: string, last?: boolean) => string {
+  let held = '';
+  let where: 'start' | 'thinking' | 'after' | 'answer' = 'start';
+  return (piece, last = false) => {
+    if (where === 'answer') return piece;
+    held += piece;
+    if (where === 'start') {
+      const text = held.trimStart();
+      if (!last && text.length < OPEN.length && OPEN.startsWith(text)) return '';
+      if (text.startsWith(OPEN)) where = 'thinking';
+      else {
+        where = 'answer';
+        return held;
+      }
+    }
+    if (where === 'thinking') {
+      const end = held.indexOf(CLOSE);
+      if (end < 0) return '';
+      held = held.slice(end + CLOSE.length);
+      where = 'after';
+    }
+    // The blank lines between the thinking and the answer are neither's.
+    held = held.trimStart();
+    if (!held) return '';
+    where = 'answer';
+    return held;
+  };
+}
+
+/** Reads the event stream of the server at `baseUrl` into a message in the Messages shape; one cut short is `AnswerLost`. */
 export async function readStream(
   body: ReadableStream<Uint8Array>,
   model: string,
@@ -111,6 +148,12 @@ export async function readStream(
   // Undefined until the server sends the field: a model that does not reason sends none, or null.
   let reasoning: string | undefined;
   let finish: string | null = null;
+  let ended = false;
+  const answer = withoutThinking();
+  const say = (piece: string) => {
+    text += piece;
+    if (piece) onText(piece);
+  };
   // In the Messages shape, the cached prompt apart (tokens.ts).
   let usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, reasoning_tokens: 0 };
   const calls = new Map<number, { id: string; name: string; args: string }>();
@@ -120,7 +163,8 @@ export async function readStream(
   const take = (line: string) => {
     if (!line.startsWith('data:')) return;
     const data = line.slice(5).trim();
-    if (!data || data === '[DONE]') return;
+    if (data === '[DONE]') ended = true;
+    if (!data || ended) return;
     const chunk = JSON.parse(data) as Chunk;
     if (chunk.error) throw new ProviderError(500, chunk.error.message ?? 'The provider reported an error mid-answer.');
     if (chunk.usage) {
@@ -131,8 +175,7 @@ export async function readStream(
       const delta = choice.delta ?? {};
       if (typeof delta.reasoning_content === 'string') reasoning = (reasoning ?? '') + delta.reasoning_content;
       if (delta.content) {
-        text += delta.content;
-        onText(delta.content);
+        say(answer(delta.content));
       }
       for (const [i, call] of (delta.tool_calls ?? []).entries()) {
         const index = call.index ?? i;
@@ -156,6 +199,8 @@ export async function readStream(
     lines.forEach(take);
   }
   take(pending);
+  if (!ended && !finish) throw new AnswerLost();
+  say(answer('', true));
 
   const content: Message['content'] = [];
   if (reasoning !== undefined) {

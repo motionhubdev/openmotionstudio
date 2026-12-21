@@ -555,15 +555,17 @@ conversation and the tools, tool calls are executed in `main`, their results app
   sends what it returns. The built-in adapter adds an explicit correction to this turn (steer: after the last
   tool results, or as a message of its own once the model has answered, which then answers it), keeping it in
   the native session and in the panel's items where it was sent; and replaces every picture in a tool's result but the latest
-  three (`KEEP_STILLS`: a before, an after and one more, about 3,600 tokens) by a line naming it, in what is sent only,
-  so the native session and the panel's items keep every still. At a turn's first step it also compacts (below).
+  three (`KEEP_PICTURES`: a before, an after and one more, about 3,600 tokens) by a line naming it, in what is sent only,
+  so the native session and the panel's items keep every still. It also compacts (below).
 - **Context used** (built): after each model call the loop emits `context`: that call's input, cache read and cache write
   tokens, against the model's context window where the catalogue's models from openmotion.studio know it (`contextWindow`).
 - **Compaction** (built): at a turn's first step, when the conversation's last model call read at least three quarters
   of the model's context window (`COMPACT_AT`; never with no window from the catalogue), a model call on the same
   system prompt writes a summary of everything before the latest finished turn, and the summary (a user message opening
   `<oms-summary>`) takes its place; that turn and the new message are kept as they were. The cut is always at a message
-  of the person's, so no tool call is parted from its result. The compacted conversation is saved to the native
+  of the person's, so no tool call is parted from its result. A turn that fills the window by itself is compacted at a
+  later step the same way: the summary takes in its steps but the last two, and what the person asked stays after it;
+  such a turn's undo puts the files back and leaves the session, whose summary holds its steps. The compacted conversation is saved to the native
   session (`.oms/native-session.json`) before the one in hand changes; a summary that fails or cannot be saved leaves both as they were,
   the turn goes on, and its end says so: as its notice, or beside the turn's own (`TurnOutcome.compaction`, logged and
   added to the end's `unsaved`). The summary call counts in the turn's usage, and a `compacted` marker is
@@ -574,7 +576,8 @@ conversation and the tools, tool calls are executed in `main`, their results app
   be taken back (`undoTurn`): its files restored and the conversation cut back to before the person's message, whose
   words come back to the composer. A background request for input, completion or failure can notify the person
   without bringing a window forward.
-- **A turn has a limit** of 40 model calls; a token budget the person sets is not built.
+- **A turn has a limit** of 40 model calls, and ends sooner when five steps in a row do nothing or two replies in a row
+  are cut at their length limit; a token budget the person sets is not built.
 
 ## Providers
 
@@ -602,6 +605,8 @@ with the app; each way in's models are asked of `https://openmotion.studio/api/m
   A thinking model's `reasoning_content` (DeepSeek, Kimi) is kept as a thinking block marked with the address that
   wrote it and sent back to that address on its assistant message, empty included: DeepSeek answers 400 to a tool
   exchange whose reasoning is missing. Another server never gets it, and a Messages server never sees those blocks.
+  Thinking a server puts in the text itself, in `<think>` tags opening the reply, is left out. A stream that stops with
+  neither a `finish_reason` nor `[DONE]` is a failed call, never a finished answer.
   No `max_tokens` is sent, since servers' ceilings differ; a reply cut off at the server's is reported.
 - A provider is `{id, name, protocol, baseUrl, model, offering?, pictureChecked?}` in `settings.json` in the app's
   userData, with the active one: `offering` the catalogue's way in it was made from, `pictureChecked` that a model added

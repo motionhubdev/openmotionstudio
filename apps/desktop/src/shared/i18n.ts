@@ -51,6 +51,8 @@ const systemTemplates = [
   "Type {0}'s key to test it.", "Type {0}'s key again for its new address.", '{0} has no key: add one in Settings.',
   'Not an address: {0}', '{0} takes an effort of {1}.', 'There is already a folder named {0} beside this project.',
   'Stopped after {0} model calls. Send a message to let it go on.',
+  'Stopped after {0} attempts in a row that failed. Say what to change and send it again.',
+  '{0} stopped before its answer was finished. Send the message again.',
   'The files are back as they were. {0} still remembers the turn you undid.',
   'Now talking to {0}.',
   'This film has lessons the template “{0}” does not have yet.',

@@ -2,7 +2,10 @@
 // implements it with ipcRenderer on the channels below; the main process registers a
 // handler for each and validates whatever the renderer sends.
 
+import type { Plan as AgentPlan, PlanStep } from '@motionhub/harness/plan';
 import type { Tokens } from '@motionhub/harness/tokens';
+
+export type { PlanStep };
 export interface Project {
   /** The folder's name, as the Studio shows it. */
   name: string;
@@ -823,21 +826,11 @@ export type ChatItem =
  */
 export type TitleAnswer = { used: string; was?: string } | 'kept' | 'replaced';
 
-/** One step of an agent's plan, and where it stands. */
-export interface PlanStep {
-  text: string;
-  status: 'pending' | 'active' | 'done' | 'blocked' | 'skipped';
-}
-
 /**
  * An agent's plan as it stands, whole: each snapshot replaces the one before it in the turn. `revision` rises with
  * each snapshot of a turn, from 1.
  */
-export interface Plan {
-  goal?: string;
-  steps: PlanStep[];
-  revision: number;
-}
+export type Plan = AgentPlan & { revision: number };
 
 /** A turn in the conversation that is not a message: what was compacted, recovered, switched or reset, said once. */
 export type MarkerKind = 'compacted' | 'recovered' | 'switched' | 'reset';

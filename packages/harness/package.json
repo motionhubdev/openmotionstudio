@@ -12,6 +12,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./plan": "./src/plan.ts",
     "./tokens": "./src/tokens.ts"
   },
   "scripts": {

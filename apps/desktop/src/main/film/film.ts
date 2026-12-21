@@ -222,7 +222,7 @@ export async function handoff(dir: string, earlier: ChatItem[], artifacts: { ass
   const plan = earlier.findLast((item) => item.kind === 'plan');
   if (plan?.kind === 'plan') {
     const steps = plan.plan.steps.map((step) => `- [${step.status}] ${step.text}`).join('\n');
-    parts.push(within(`## The plan as it last stood\n\n${plan.plan.goal ? `${plan.plan.goal}\n\n` : ''}${steps}`, SHARES.plan));
+    parts.push(within(`## The plan as it last stood\n\n${plan.plan.title ? `${plan.plan.title}\n\n` : ''}${steps}`, SHARES.plan));
   }
   const asked = openQuestion(earlier);
   if (asked) parts.push(within(`## The question put to the person, which this message may answer\n\n${asked.ask.question}${asked.ask.options.length ? `\nOptions: ${asked.ask.options.join(' · ')}` : ''}`, SHARES.question));

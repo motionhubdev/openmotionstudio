@@ -357,6 +357,29 @@ describe('one visible conversation for every agent', () => {
     expect(await onDisk('native-session.json')).toEqual([]);
   });
 
+  it('undoes the files of a turn compacted part way, and says the agent still remembers it', async () => {
+    let calls = 0;
+    mocks.calling = async () => {
+      calls++;
+      if (calls === 8) return reply([{ type: 'text', text: 'Earlier: notes were written.' }]);
+      if (calls === 9) return reply([{ type: 'text', text: 'Written.' }]);
+      const read = calls === 7 ? 990_000 : 10;
+      return { ...reply([{ type: 'tool_use', id: `w${calls}`, name: 'write_file', input: { path: `note${calls}.txt`, content: 'hi' } }], 'tool_use'), usage: { input_tokens: read } } as unknown as Message;
+    };
+    const w = window();
+    const workspace = createWorkspace(w as never, vi.fn());
+    workspaces.push(workspace);
+    await workspace.open(projectAt(dir));
+    expect(await call(workspace, CHANNELS.sendMessage, 'Write notes', [], [], 1)).toEqual({ ok: true });
+    expect(calls).toBe(9);
+    const end = w.webContents.send.mock.calls.map(([, e]) => e as AgentEvent).findLast((e) => e.type === 'end') as Extract<AgentEvent, { type: 'end' }>;
+    const native = await onDisk('native-session.json');
+    await call(workspace, CHANNELS.undoTurn, end.checkpoint);
+    // The summary holds steps of the turn, so cutting the session at its message would not forget them.
+    expect(await onDisk('native-session.json')).toEqual(native);
+    expect((await shown(workspace)).at(-1)).toMatchObject({ kind: 'notice', text: 'The files are back as they were. The agent still remembers the turn you undid.' });
+  });
+
   it('keeps a turn’s one plan updating in place across words steered into it, and undoes the turn whole', async () => {
     const w = window();
     const workspace = createWorkspace(w as never, vi.fn());

@@ -56,16 +56,48 @@ const isAsked = (message: MessageParam): boolean =>
   message.role === 'user' && !(Array.isArray(message.content) && message.content.some((b) => b.type === 'tool_result'));
 
 /**
- * Where the conversation is cut to compact it, keeping the latest `keep` turns as they are: the index of the message
- * that opens the `keep`-th last turn (a message of the person's, the first of a run of them), or 0 when nothing older
- * than those turns is left to compact. A turn's start never falls between a tool call and its result, which are always
- * an assistant message and the user message after it.
+ * Where a conversation is cut to compact it: everything before `at` is summarised, but the messages of `kept`, which
+ * follow the summary as they are. A cut never falls between a tool call and its result, which are always an assistant
+ * message and the user message after it.
  */
-export function compactionCut(messages: MessageParam[], keep: number): number {
+export interface Cut {
+  at: number;
+  kept: MessageParam[];
+}
+
+/** Whether a call that read `used` tokens filled a window past COMPACT_AT; never where either is unknown. */
+export const isFull = (used: number | undefined, window: number | undefined): boolean => !!window && used !== undefined && used >= window * COMPACT_AT;
+
+/** The first message of the `keep`-th last turn: a message of the person's, the first of a run of them. 0 for none older. */
+function turnStart(messages: MessageParam[], keep: number): number {
   const starts = messages.flatMap((message, m) => (isAsked(message) && !(m > 0 && isAsked(messages[m - 1]!)) ? [m] : []));
   // A summary opens the run of the person's messages after it, so a conversation that is a summary and the kept turns
   // has nothing more to compact.
   return starts.at(-keep) ?? 0;
+}
+
+/** The cut that keeps the latest `keep` turns as they are; none when nothing older than them is left to compact. */
+export function turnCut(messages: MessageParam[], keep: number): Cut | undefined {
+  const at = turnStart(messages, keep);
+  return at ? { at, kept: [] } : undefined;
+}
+
+/** Steps kept as they are by a cut inside a turn. */
+const KEEP_STEPS = 2;
+/** The fewest steps a cut inside a turn is worth a summary for: one made at every step would cost more than it saves. */
+const WORTH_STEPS = 4;
+
+/**
+ * The cut inside the latest turn, for one that fills the window by itself: its latest steps and what the person asked
+ * stay as they are. None while there is too little before them to be worth a summary.
+ */
+export function stepCut(messages: MessageParam[]): Cut | undefined {
+  const start = turnStart(messages, 1);
+  const steps = messages.flatMap((message, m) => (m > start && message.role === 'assistant' ? [m] : []));
+  if (steps.length < KEEP_STEPS + WORTH_STEPS) return turnCut(messages, 1);
+  // What the person asked is every message before the turn's first step, less a summary that opens the run.
+  const asked = messages.slice(start, steps[0]);
+  return { at: steps.at(-KEEP_STEPS)!, kept: asked.length > 1 ? asked.slice(-1) : asked };
 }
 
 /** The words a host compacts with: what the model is asked for, and the message its summary is kept in. */
@@ -74,25 +106,23 @@ export interface Summary {
   keep(summary: string): string;
 }
 
-/** Why a conversation was left as it was: nothing older to compact, a stop, a failed call, or an answer that is no summary. */
-export type NotCompacted = { why: 'nothing' | 'stopped' | 'no-summary' } | { why: 'failed'; error: unknown };
+/** Why a conversation was left as it was: a stop, a failed call, or an answer that is no summary. */
+export type NotCompacted = { why: 'stopped' | 'no-summary' } | { why: 'failed'; error: unknown };
 
 /**
- * Compacts `messages` in place: a model call writes a summary of everything before the latest `keep` turns, and the
- * summary takes their place. What the call took is returned, for the turn's usage; when it gave no summary (`not`), the
+ * Compacts `messages` in place: a model call writes a summary of everything before the cut, and the summary takes its
+ * place. What the call took is returned, for the turn's usage; when it gave no summary (`not`), the
  * conversation is left exactly as it was: nothing is lost either way.
  */
 export async function compact(
   messages: MessageParam[],
-  keep: number,
+  { at, kept }: Cut,
   call: Call,
   signal: AbortSignal,
   words: Summary,
   send: (messages: MessageParam[]) => MessageParam[] = (older) => older,
 ): Promise<{ not?: NotCompacted; tokens: Tokens; calls: number }> {
-  const cut = compactionCut(messages, keep);
-  if (!cut) return { not: { why: 'nothing' }, tokens: NO_TOKENS, calls: 0 };
-  const older = send(messages.slice(0, cut));
+  const older = send(messages.slice(0, at));
   let reply: Awaited<ReturnType<Call>>;
   try {
     reply = await call([...older, { role: 'user', content: [{ type: 'text', text: words.ask }] }], () => {}, signal);
@@ -104,7 +134,7 @@ export async function compact(
   if (reply.stop_reason !== 'end_turn' || reply.content.some((b) => b.type === 'tool_use') || !summary)
     return { not: { why: 'no-summary' }, tokens, calls: 1 };
   if (signal.aborted) return { not: { why: 'stopped' }, tokens, calls: 1 };
-  messages.splice(0, cut, { role: 'user', content: [{ type: 'text', text: words.keep(summary) }] });
+  messages.splice(0, at, { role: 'user', content: [{ type: 'text', text: words.keep(summary) }] }, ...kept);
   return { tokens, calls: 1 };
 }
 
@@ -112,7 +142,7 @@ export async function compact(
 const NOT_RUN = 'Not run: the app closed before it ran.';
 
 /**
- * Answers, in place, every tool call in `messages` left without its result : the assistant's message is
+ * Answers, in place, every tool call in `messages` left without its result: the assistant's message is
  * kept before its tools run, so a host that closes meanwhile leaves its calls unanswered. The results go at the start of
  * the user message that follows, or in one of their own.
  */

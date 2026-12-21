@@ -1,7 +1,7 @@
 import { type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type MessageParam, ProviderError } from '../message';
+import { AnswerLost, type MessageParam, ProviderError } from '../message';
 import { forMessages } from '../messages';
 import { chatCaller, readStream, reasoningMark, toChat } from '../chat';
 
@@ -237,6 +237,28 @@ describe('readStream', () => {
     expect(cut.content[0]).toMatchObject({ type: 'tool_use', input: { invalid_arguments: '{"path": "fi' } });
     const filtered = await readStream(stream([{ choices: [{ delta: {}, finish_reason: 'content_filter' }] }]), 'm', BASE, () => {});
     expect(filtered.stop_reason).toBe('refusal');
+  });
+
+  it('fails on a stream that stopped before its end, and takes one that ended either way', async () => {
+    const half = { choices: [{ delta: { content: 'Half a' } }] };
+    await expect(readStream(stream([half]), 'm', BASE, () => {})).rejects.toBeInstanceOf(AnswerLost);
+    expect((await readStream(stream([half, '[DONE]']), 'm', BASE, () => {})).stop_reason).toBe('end_turn');
+    expect((await readStream(stream([half, { choices: [{ delta: {}, finish_reason: 'stop' }] }]), 'm', BASE, () => {})).stop_reason).toBe('end_turn');
+  });
+
+  it.each([
+    [['<think>Hmm.</think>\n\nDone.'], 'Done.'],
+    [['<th', 'ink>Hmm', '.</thi', 'nk>', '\n\n', 'Do', 'ne.'], 'Done.'],
+    [['\n<think>\n</think>Done.'], 'Done.'],
+    [['Use <think> here.'], 'Use <think> here.'],
+    [['<', 'b>'], '<b>'],
+    [['<thi'], '<thi'],
+    [['<think>never closed'], ''],
+  ])('leaves out the thinking a server puts in the text: %j', async (pieces, answer) => {
+    const heard: string[] = [];
+    const read = await readStream(stream([...pieces.map((content) => ({ choices: [{ delta: { content } }] })), '[DONE]']), 'm', BASE, (t) => heard.push(t));
+    expect(read.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')).toBe(answer);
+    expect(heard.join('')).toBe(answer);
   });
 
   it('fails on an error the server sends mid-answer', async () => {
