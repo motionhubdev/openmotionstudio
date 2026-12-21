@@ -318,7 +318,8 @@ stopping active work.
 
 Closing an editor with running work explains that the task continues and where to find it again. This reminder can
 be dismissed for future closes. A pending question or approval always gets its own warning: the task will wait, not
-proceed. Closing an idle editor needs no task warning. A draft or unsaved conversation keeps its editor open.
+proceed. Closing an idle editor needs no task warning. Unsaved composer text, an unfinished queue edit or an unsaved
+conversation can keep the editor open; a saved queue alone does not.
 When a background task finishes or fails after its editor closed, its result remains under My projects until the
 person opens it again or quits the app. The tray lists each project's title, state and any progress. A request,
 completion or failure outside the focused editor can show a system notification. Only clicking it raises the editor.
@@ -407,7 +408,8 @@ not agents or exports. Switching to another application leaves playback alone.
   it last reported (Writing while its words stream, the summary of the call under way, else the plan's
   step under way, else Thinking) and the clock at its right; hung under it by a hairline, while an agent that streams
   its thoughts (an ACP agent) is thinking, its newest five lines in muted italics, the oldest fading once they are
-  clipped, gone once it speaks or calls a tool and kept nowhere; and Send is a red Stop. When the turn ends its plan folds into the turn as a framed line like its work
+  clipped, gone once it speaks or calls a tool and kept nowhere; and a red Stop sits beside the send controls. When the
+  turn ends its plan folds into the turn as a framed line like its work
   ("The plan · goal · 2 of 4 done", the steps behind it), and a turn without one shows no checklist. A divider (a
   context compacted, a session recovered, an agent switched, a reset) is a hairline across the log with what the
   person was told in muted 11 px in its middle. A question the agent asks with
@@ -424,16 +426,20 @@ not agents or exports. Switching to another application leaves playback alone.
   primary, with an arrow that opens what the card allows for this session above it (all commands, this tool, this
   site, worded on the item, the same for every agent: [ADR 0062](adr/0062-every-agent-asks-leave-the-same-way.md)),
   then Deny; a card whose answers are worded for it
-  (a Blender scene, a playbook) shows each, the first primary and only the longest wrapping inside its button; once answered, the answer in muted words. A message waiting for the turn sits above the composer on a
-  dashed outline; with an agent that takes words mid-turn (the built-in agent, Claude Code), Enter adds a message of
-  words to the turn instead, as a bubble in the conversation where it was sent, inside the turn it joins: the turn's plan card keeps updating in place. Items the last turn changed are ringed in green in the outline and the timeline for four seconds, and
+  (a Blender scene, a playbook) shows each, the first primary and only the longest wrapping inside its button; once answered, the answer in muted words.
+- **The message queue** sits above the composer. Its header shows the count, folds the list and pauses or resumes
+  sending. Each pending message can be edited, dragged into order, moved to the front or removed. While a turn runs,
+  Send defaults to **Queue message**. The menu also offers **Stop and send** and, for plain text where supported,
+  **Add to this turn**. A choice applies to one submission; it does not itself send. An accepted addition appears
+  within the same plan and turn.
+- **The composer.** Items the last turn changed are ringed in green in the outline and the timeline for four seconds, and
   the stage says the agent is working in a dark pill over its top left. The composer grows with its text up to 180px; Enter
   sends, Shift+Enter breaks the line, ↑ on its first line goes to the text's start and from there back through the
   messages of the conversation the person sent, and ↓ on its last goes to its end and from there forward to what they
   were writing; when a turn ends with the agent's
   `suggest_next`, the empty composer shows it as its placeholder in `--muted` with a Tab key at its right, and Tab or →
-  takes it in to be read and sent (Escape sets it aside; it is kept nowhere and goes with the next turn); + and @ at its start (+ opens, upward, Add reference files, From the assets and From the motion library; external files and pasted screenshots join the reference library, not media/), and at its end its agent as a quiet chip and Send (or
-  Stop): what the message goes to sits beside the button that sends it. The assistant's head is hide, then the context
+  takes it in to be read and sent (Escape sets it aside; it is kept nowhere and goes with the next turn); + and @ at its start (+ opens, upward, Add reference files, From the assets and From the motion library; external files and pasted screenshots join the reference library, not media/), and at its end its agent as a quiet chip beside the send controls.
+  The assistant's head is hide, then the context
   meter (a 36 px bar, muted, `--accent` from four fifths full, and the tokens used over the model's window in mono; the
   exact count on hover), shown only where the agent says its window, kept until the next turn reports one or the
   agent is reset or switched, or a divider says it was compacted; then Compress, for an agent that compacts

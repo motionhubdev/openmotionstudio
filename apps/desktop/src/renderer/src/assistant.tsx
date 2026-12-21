@@ -2,19 +2,20 @@
 // drawn), and the tools it used between, each run of them folded into one line of plain words with
 // the stills it looked at beside it. A still opens large and takes the film to its moment. Where a
 // turn ends, what it changed in the film, with a way to undo it; a question the agent asks is a card
-// whose answers send themselves. While the agent works, a message waits for its turn to end, or
-// stops it and goes in its place.
+// whose answers send themselves. The workspace owns queued turns, even while this editor is closed.
 
+import { MessageQueue, SendPicker, sendModes, type SendMode } from './message-queue';
 import { RateLimitCard } from './rate-limit-card';
 import { isRateLimit } from '../../shared/rate-limit';
 import { SystemMessage, Translated, usePreferences } from './preferences';
-import { type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import {
   Loader, AlertTriangle, ArrowUp, AtSign, AudioLines, Ban, BookOpen, Check, ChevronDown, ShieldQuestion, ChevronLeft, ChevronRight, Clapperboard, Clock,
   Download, FilePen, FileText, Globe, Image, ListChecks, MessageCircleQuestion, Search, Settings2, ShieldCheck, Sparkles, SquareTerminal, Copy,
   FoldVertical, ListRestart, PanelLeftClose, Plus, RotateCcw, Square, Type, Wrench, X, type LucideIcon,
 } from 'lucide-react';
 import {
+  ofPicture,
   type AgentEvent,
   type ApprovalAnswer,
   type AgentKind,
@@ -29,6 +30,9 @@ import {
   type Reference,
   type ReferenceVideo,
   type ProviderView,
+  type MessageQueueState,
+  type QueuedMessage,
+  type MessageDraft,
   type SentMark,
   type SkillCommand,
   type UsageTotals,
@@ -973,7 +977,8 @@ interface Props {
   /** What was last selected in a panel, which goes with the message unless put aside. */
   selection: Reference | null;
   onDropSelection(): void;
-  onSent(): void;
+  onSent(marks: Mark[], refs: Reference[]): void;
+  onRestore(marks: Mark[], refs: Reference[], version: number): void;
   /** An asset dropped on the composer, to go with the next message. */
   onDropAsset(ref: Reference): void;
   onWorking(working: boolean): void;
@@ -1028,6 +1033,7 @@ export function Assistant({
   selection,
   onDropSelection,
   onSent,
+  onRestore,
   onDropAsset,
   onSeek,
   onSelect,
@@ -1059,8 +1065,12 @@ export function Assistant({
   const [items, setItems] = useState<Row[]>([]);
   const current: AgentKind = agents?.current ?? 'built-in';
   const currentProtocol = agents?.harnesses.find((h) => h.kind === current)?.protocol;
-  /** A message waiting for the turn to end; `steer` stopped the turn for it. */
-  const [queued, setQueued] = useState<(ComposerDraft & { steer: boolean; skills: string[] }) | null>(null);
+  const [queue, setQueue] = useState<MessageQueueState>({ items: [], canSteer: false });
+  const [editingQueue, setEditingQueue] = useState(false);
+  const [mode, setMode] = useState<SendMode>('queue');
+  const [submitting, setSubmitting] = useState(false);
+  const activeId = useRef<string | undefined>(undefined);
+  const interrupting = useRef(false);
   const [undoing, setUndoing] = useState(false);
   /** Whether the person asked to see the turns before the last few, by the button or by scrolling to the top. */
   const [showEarlier, setShowEarlier] = useState(false);
@@ -1101,9 +1111,8 @@ export function Assistant({
   const refreshUsage = () =>
     window.studio.projectUsage().then(setUsage, (e) => setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }]));
   useEffect(() => void refreshUsage(), []);
-  // A running turn still shows its references and marks until it finishes. Only later additions are unsent.
-  const [submitted, setSubmitted] = useState<Set<Reference | Mark> | null>(null);
   const [entry, setEntry] = useState(kept);
+  const [returnedEntry, setReturnedEntry] = useState<ComposerDraft>();
   const draft = entry.text;
   const setDraft = (text: string) => setEntry({ text });
   const builtins = BUILTIN_COMMANDS.filter(c => !c.requiresPlaybook || linkedPlaybook);
@@ -1277,9 +1286,58 @@ export function Assistant({
     return () => removeEventListener('keydown', onKey);
   }, [shown]);
 
+  // Both direct and automatic starts draw one user row, before the workspace streams its first reply.
+  function startTurn({ text, marks, refs, version, skills, task }: MessageDraft) {
+    const shown: SentMark[] = marks.map(({ t, end, note }) => ({ t, ...(end !== undefined ? { end } : {}), note }));
+    filmAtSend.current = film;
+    setTaskSkill(task);
+    setReturnedEntry(undefined);
+    setWorking(true);
+    setSuggestion('');
+    setFollowing(true);
+    setMode('queue');
+    recall.current = null;
+    const named = skills.filter(name => !heldSkills.includes(name));
+    const removed = heldSkills.filter(name => !skills.includes(name));
+    const skillsSaid = named.length || removed.length ? { skills: { ...(named.length ? { named } : {}), ...(removed.length ? { removed } : {}) } } : {};
+    setItems(rows => [...rows, { kind: 'user', text, at: Date.now(), marks: shown, refs, version, ...skillsSaid }]);
+    setHeldSkills(skills);
+  }
+  const queuedStart = useEffectEvent((item: QueuedMessage) => {
+    startTurn(item);
+  });
+  function notice(error: unknown) {
+    setItems(rows => [...rows, { kind: 'notice', text: reason(error), error: true }]);
+  }
   useEffect(() => {
     let live = true;
     let events = 0;
+    let queueUpdates = 0;
+    const stopQueue = window.studio.onMessageQueue(state => {
+      queueUpdates++;
+      setQueue(state);
+      if (activeId.current === state.active?.id) return;
+      events++;
+      activeId.current = state.active?.id;
+      if (state.active) queuedStart(state.active);
+      else {
+        setWorking(false);
+        void refreshUsage();
+        // A rejected start was put back in the queue and never became a conversation item.
+        if (state.error) {
+          const revision = events;
+          window.studio.conversation().then(result => {
+            if (live && events === revision) setItems(result.items);
+          }, notice);
+        }
+      }
+    });
+    window.studio.messageQueue().then(state => {
+      if (!live || queueUpdates) return;
+      // A remounted editor reads an already active message from conversation(), not twice.
+      activeId.current = state.active?.id;
+      setQueue(state);
+    }, notice);
     const stop = window.studio.onAgentEvent((event) => {
       events++;
       if (event.type === 'retrying') {
@@ -1303,6 +1361,7 @@ export function Assistant({
       const before = filmAtSend.current;
       setItems((current) => apply(current, event, before));
       if (event.type === 'end') {
+        setMode('queue');
         setWorking(false);
         setCalling(null);
       }
@@ -1327,6 +1386,7 @@ export function Assistant({
     return () => {
       live = false;
       stop();
+      stopQueue();
     };
   }, []);
 
@@ -1350,15 +1410,15 @@ export function Assistant({
     if (brief && ready && !disabled && !working && version > 0) void sendText(brief, [], refs);
   }, [brief, ready, disabled, working, version, refs]);
 
-  // Keep a stale request visible for recovery. Never turn it into plain text or silently use another source.
-  const stale = !!queued?.task && !!commands && !commandAvailable(queued.task, builtins, commands);
-  useEffect(() => {
-    if (working || !queued || !ready || disabled || stale || (queued.task && !commands)) return;
-    setQueued(null);
-    void sendText(queued.text, [], [], queued.task, queued.skills, queued);
-  }, [working, queued, ready, disabled, stale, commands]);
+  const stale = (item: QueuedMessage) => !!item.task && !!commands && !commandAvailable(item.task, builtins, commands);
+  const canSteer = queue.canSteer && !compressing && !entry.task && !typed?.task && !tray &&
+    chips.length === heldSkills.length && chips.every((name, i) => name === heldSkills[i]);
+  const sendMode = mode === 'steer' && !canSteer ? 'queue' : mode;
+  const latest = useRef({ draft, version, tray });
+  useLayoutEffect(() => { latest.current = { draft, version, tray }; }, [draft, version, tray]);
+  const canSubmit = ready && !disabled && !submitting && !editingQueue && !!(draft.trim() || tray);
 
-  async function send(event?: FormEvent, steer = false) {
+  async function send(event?: FormEvent, interrupt = false, retry = false) {
     event?.preventDefault();
     if (typed?.task === 'ambiguous') {
       setMention({ start: 0, query: typed.id, sign: '/' });
@@ -1371,29 +1431,31 @@ export function Assistant({
     const task = original.task;
     const text = draft.trim();
     setMention(null);
-    if (working) {
-      // Marks and references belong to the preview on screen, which the turn is changing.
-      if (!text || marks.length || sending.length || queued) return;
-      setDraft('');
-      // An agent that takes words mid-turn has them at once; with one that does not, or a turn just ended, they wait.
-      if (!steer && !task) {
-        try {
-          if (await window.studio.steerAgent(text)) {
-            setItems((items) => [...items, { kind: 'user', text, at: Date.now(), marks: [], steered: true }]);
-            return;
-          }
-        } catch (e) {
-          setEntry(current => current.text ? current : original);
-          setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }]);
-          return;
-        }
-      }
-      setQueued({ ...original, steer, skills: chips });
-      if (steer) window.studio.stopAgent().catch((e) => setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }]));
+    if (!canSubmit) return;
+    if (!working && (!queue.items.length || pendingAsk || retry)) {
+      await sendText(text, marks, sending, task ?? continuing, chips, original);
       return;
     }
-    if (!text && !marks.length && !sending.length) return;
-    await sendText(text, marks, sending, task ?? continuing, chips, original);
+    const action = !working ? 'queue' : interrupt ? 'interrupt' : sendMode;
+    const message: MessageDraft = { ...original, marks, refs: sending, version, skills: chips };
+    setSubmitting(true);
+    try {
+      if (action === 'steer' && await window.studio.steerAgent(text)) {
+        setItems(rows => [...rows, { kind: 'user', text, at: Date.now(), marks: [], steered: true }]);
+        setFollowing(true);
+      } else {
+        if (action === 'interrupt') interrupting.current = true;
+        await window.studio.changeQueue({ type: action === 'interrupt' ? 'interrupt' : 'add', message });
+        if (action === 'steer') setItems(rows => [...rows, { kind: 'notice', error: false, text: 'Queued instead: the agent could not take this message mid-turn.' }]);
+        onSent(marks, sending);
+      }
+      setMode('queue');
+      setEntry(current => current === entry ? { text: '' } : current);
+      recall.current = null;
+    } catch (error) {
+      interrupting.current = false;
+      notice(error);
+    } finally { setSubmitting(false); }
   }
 
   async function sendText(text: string, sent: Mark[], refsSent: Reference[], skill?: TaskCommand, sentChips = chips, original?: ComposerDraft) {
@@ -1403,45 +1465,36 @@ export function Assistant({
       return;
     }
     text = text.trim();
-    // Whatever goes first, the brief has had its turn: it is in the composer for the person to send, or it is this.
     if (brief) onBriefTaken();
-    const shown: SentMark[] = sent.map(({ t, end, note }) => ({ t, ...(end !== undefined ? { end } : {}), note }));
-    setSubmitted(new Set([...sent, ...refsSent]));
-    setTaskSkill(skill);
-    filmAtSend.current = film;
-    setFollowing(true);
-    setWorking(true);
-    setSuggestion('');
-    recall.current = null;
-    // What this message names and stops of the skills, as the main process records it with the message.
-    const named = sentChips.filter((name) => !heldSkills.includes(name));
-    const removed = heldSkills.filter((name) => !sentChips.includes(name));
-    const skillsSaid = named.length || removed.length ? { skills: { ...(named.length ? { named } : {}), ...(removed.length ? { removed } : {}) } } : {};
-    setItems((current) => [...current, { kind: 'user', text, at: Date.now(), marks: shown, refs: refsSent, version, ...skillsSaid }]);
-    // The composer is free for the next message while the turn runs; a message that fails comes back to it.
-    if (original !== queued) setEntry(current => current.text.trim() === text ? { text: '' } : current);
+    interrupting.current = false;
+    startTurn({ text, marks: sent, refs: refsSent, version, skills: sentChips, task: skill });
+    onSent(sent, refsSent);
+    if (original || brief) setEntry(current => current === entry && current.text.trim() === text ? { text: '' } : current);
     const giveBack = () => {
+      if (interrupting.current || activeId.current || latest.current.draft || latest.current.tray) return;
       setTaskSkill(undefined);
-      setEntry(current => current.text ? current : original ?? { text, literal: true });
+      const returned = original ?? { text, literal: true };
+      setReturnedEntry(returned);
+      setEntry(current => current.text ? current : returned);
+      if (version === latest.current.version) onRestore(sent, refsSent, version);
+      else onRestore([], refsSent.filter(ref => !ofPicture(ref)), latest.current.version);
     };
     try {
       const outcome = await window.studio.sendMessage(text, sent, refsSent, version, sentChips, skill?.key);
-      setHeldSkills(sentChips);
-      setWorking(false);
+      if (!outcome.ok) giveBack();
       void refreshUsage();
-      if (outcome.ok) onSent();
-      else giveBack();
     } catch (e) {
       giveBack();
+      setHeldSkills(heldSkills);
       try {
-        setItems((await window.studio.conversation()).items);
+        const conversation = await window.studio.conversation();
+        if (!activeId.current) setItems(conversation.items);
       } catch {
         /* Keep the visible conversation when the disk is unavailable. */
       }
-      setItems((current) => [...current, { kind: 'notice', text: reason(e), error: true }]);
-      setWorking(false);
+      notice(e);
     } finally {
-      setSubmitted(null);
+      if (!activeId.current) setWorking(false);
     }
   }
 
@@ -1457,7 +1510,7 @@ export function Assistant({
     } catch (e) {
       setItems((current) => [...current, { kind: 'notice', text: reason(e), error: true }]);
     } finally {
-      setWorking(false);
+      if (!activeId.current) setWorking(false);
       setCompressing(false);
     }
   }
@@ -1619,6 +1672,7 @@ export function Assistant({
   const ownAnswer = !!pendingAsk && answeringOwn === pendingAsk.tool.id;
   /** The question's options stand in the composer's place, the conversation dimmed behind them. */
   const asking = !!pendingAsk && pendingAsk.tool.ask.options.length > 0 && !ownAnswer;
+  const enqueuing = !!queue.items.length && !pendingAsk && !working;
 
   /** Whether there is anything for a reset to forget: a conversation with no reset as its last word. */
   const final = items.at(-1);
@@ -1898,16 +1952,16 @@ export function Assistant({
             // What the Studio could not keep after a finished turn is followed by that turn's row: no model or agent to fix.
             const next = items[i + 1];
             const last = !working && items.slice(i + 1).every((row) => row.kind === 'turn') && !(next?.kind === 'turn' && next.outcome !== 'failed');
-            const returned = last && draft.trim() !== '';
+            const returned = last && entry === returnedEntry && draft.trim() !== '';
             if (item.limit || (!item.need && isRateLimit(item.text))) {
               const limit = item.limit;
               const choice = current === 'built-in' ? active?.model : agents?.settings[current]?.model;
               const changed = !!limit && (current !== limit.agent || !!(limit.model && choice && choice !== limit.model));
               const original = last ? items.slice(0, i).findLast(row => row.kind === 'user') : undefined;
               const unchanged = original?.kind === 'user' && original.text === draft && !original.marks?.length && !original.refs?.length;
-              const canRetry = returned && ready && !disabled && !queued;
+              const canRetry = returned && ready && !disabled && !editingQueue;
               return <RateLimitCard key={i} text={item.text} limit={limit} last={last} changed={changed} grok={(limit?.agent ?? current) === 'grok'}
-                retry={canRetry ? () => void send() : undefined}
+                retry={canRetry ? () => void send(undefined, false, true) : undefined}
                 schedule={!!limit?.canSchedule && !!choice && choice === limit.model && unchanged && !marks.length && !sending.length}
                 switchModel={() => setAgentMenu({ target: current === 'built-in' ? (active ? {service: active.id} : null) : {agent: current} })} />;
             }
@@ -1929,7 +1983,7 @@ export function Assistant({
                       </button>
                     )}
                     {returned && (
-                      <button type="button" className={`button${models ? '' : ' primary'}`} disabled={!ready || disabled} onClick={() => void send()}>
+                      <button type="button" className={`button${models ? '' : ' primary'}`} disabled={!ready || disabled} onClick={() => void send(undefined, false, true)}>
                         {tr("Try again")}
                       </button>
                     )}
@@ -2089,7 +2143,7 @@ export function Assistant({
               <button
                 type="button"
                 className="icon-button"
-                disabled={working}
+                disabled={submitting}
                 aria-label={tr("Remove reference {0}", {0: ref.label})}
                 onClick={() => (ref === selectionRef ? onDropSelection() : onRemoveRef(i))}
               >
@@ -2119,7 +2173,7 @@ export function Assistant({
                 }}
                 value={mark.note}
                 maxLength={MARK_NOTE}
-                disabled={working}
+                disabled={submitting}
                 aria-label={tr("What should change at mark {0}", {0: i + 1})}
                 placeholder={tr("What should change here?")}
                 onChange={(e) => onNoteMark(i, e.target.value)}
@@ -2133,7 +2187,7 @@ export function Assistant({
               <button
                 type="button"
                 className="quiet mark-remove"
-                disabled={working}
+                disabled={submitting}
                 aria-label={tr("Remove mark {0}", {0: i + 1})}
                 onClick={() => onRemoveMark(i)}
               >
@@ -2145,27 +2199,18 @@ export function Assistant({
       )}
         </div>
       )}
-      {queued && (
-        <div className="queued" role="status">
-          <Clock size={13} />
-          <span>
-            <strong>{stale ? changed : queued.steer ? tr("Stopping, then sending") : tr("Sends when the turn ends")}</strong>
-            {queued.text}
-          </span>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={tr("Take the waiting message back")}
-            data-tip={tr("Take it back")}
-            onClick={() => {
-              setEntry({ text: queued.text, task: queued.task, literal: queued.literal });
-              setChips(queued.skills);
-              setQueued(null);
-            }}
-          >
-            <X size={12} />
-          </button>
-        </div>
+      {!queue.items.length && queue.error && <SystemMessage text={queue.error} error />}
+      {queue.items.length > 0 && (
+        <MessageQueue queue={queue} stale={stale} onEditing={setEditingQueue}
+          canResume={ready && !disabled && !pendingAsk}
+          agent={agents?.harnesses.find(h => h.kind === current)?.name ?? tr('Built-in agent')}
+          takeBack={draft || tray || submitting ? undefined : item => {
+            setEntry({ text: item.text, task: item.task, literal: item.literal });
+            setChips(item.skills);
+            const staleFrame = item.staleFrame || version !== item.version;
+            onRestore(staleFrame ? [] : item.marks, item.refs.filter(ref => !staleFrame || !ofPicture(ref)), item.version);
+            composer.current?.focus();
+          }} />
       )}
       {taskSkill && (working || pendingAsk) && (
         <div className="command-status" role="status">
@@ -2202,12 +2247,12 @@ export function Assistant({
         </div>
       )}
       <form
-        data-update-draft={!!(draft || queued || addingFiles || refs.some(ref => !submitted?.has(ref)) || marks.some(mark => !submitted?.has(mark)))}
+        data-update-draft={!!(draft || submitting || addingFiles || refs.length || marks.length)}
         className={`composer${dropping ? ' dropping' : ''}`}
         onSubmit={send}
         hidden={asking}
         onDragOver={(event) => {
-          if (!carriesAsset(event) || working) return;
+          if (!carriesAsset(event) || disabled) return;
           event.preventDefault();
           event.dataTransfer.dropEffect = 'copy';
           setDropping(true);
@@ -2218,7 +2263,7 @@ export function Assistant({
         onDrop={(event) => {
           setDropping(false);
           const asset = droppedAsset(event);
-          if (!asset || working) return;
+          if (!asset || disabled) return;
           event.preventDefault();
           onDropAsset(assetReference(asset));
         }}
@@ -2253,9 +2298,7 @@ export function Assistant({
           placeholder={
             offered ||
             (working
-              ? marks.length || sending.length
-                ? tr("Marks and references wait until the turn ends")
-                : tr("Enter adds to the turn, or sends when it ends; Ctrl+Enter stops it and sends")
+              ? tr('Write another message')
               : marks.length
                 ? tr("Anything else? Refer to marks by number (1, 2…)")
                 : tr("Ask for a film, or a change to this one"))
@@ -2280,7 +2323,7 @@ export function Assistant({
           onPaste={(event) => {
             // Words paste as words; files alone (copied from the computer, or a screenshot) go to the next message.
             const files = [...event.clipboardData.files];
-            if (!files.length || event.clipboardData.getData('text/plain') || working) return;
+            if (!files.length || event.clipboardData.getData('text/plain') || disabled) return;
             event.preventDefault();
             onPasteFiles(files);
           }}
@@ -2300,7 +2343,7 @@ export function Assistant({
               aria-haspopup="menu"
               aria-expanded={adding}
               data-tip={tr("Add files, assets or a motion")}
-              disabled={working || disabled}
+              disabled={disabled}
               onClick={() => setAdding(!adding)}
             >
               <Plus size={15} />
@@ -2336,7 +2379,7 @@ export function Assistant({
             aria-label={tr("Point at a scene, layer, line, asset, motion or reference")}
             data-tip={tr("Point at something")}
             data-key="@"
-            disabled={working}
+            disabled={disabled}
             onPointerDown={(e) => e.preventDefault()}
             onClick={startMention}
           >
@@ -2350,39 +2393,29 @@ export function Assistant({
             catalogue={catalogue}
             onPickModel={onPickModel}
             agents={agents}
-            disabled={working}
+            disabled={working || editingQueue || submitting}
             onUseAgent={onUseAgent}
             onRefreshAgents={onRefreshAgents}
             onAgentSettings={onAgentSettings}
             onSettings={onSettings}
             openRequest={agentMenu}
           />
-          {working ? (
-            <button
-              type="button"
-              className="send stop"
-              aria-label={tr("Stop")}
-              data-tip={tr("Stop")}
+          {working && <>
+            <button type="button" className="icon-button stop" data-action="stop" aria-label={tr('Stop')} data-tip={tr('Stop')}
               onClick={() => {
-                window.studio.stopAgent().catch((e) => setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }]));
-              }}
-            >
+                interrupting.current = true;
+                void window.studio.stopAgent().catch(error => { interrupting.current = false; notice(error); });
+              }}>
               <Square size={11} fill="currentColor" />
-              <Translated text="Stop" />
             </button>
-          ) : (
-            <button
-              type="submit"
-              aria-label={tr("Send")}
-              data-tip={tr("Send")}
-              data-key="Enter"
-              className={tray ? 'send with-tray' : 'send'}
-              disabled={(!draft.trim() && !marks.length && !sending.length) || !ready || disabled}
-            >
-              {tray > 0 && <span>{tr("Send")} {tray}</span>}
-              <ArrowUp size={16} />
-            </button>
-          )}
+            <SendPicker mode={sendMode} canSteer={canSteer} onChange={next => { setMode(next); composer.current?.focus(); }} />
+          </>}
+          {enqueuing && <span className="queue-send-label">{tr('Queue message')}</span>}
+          <button type="submit" data-action="send" aria-label={enqueuing ? tr('Queue message') : tr('Send')} data-tip={working || enqueuing ? tr(sendModes[sendMode]) : tr('Send')}
+            data-key="Enter" className={tray && !working && !enqueuing ? 'send with-tray' : 'send'} disabled={!canSubmit || !!problem}>
+            {tray > 0 && !working && !enqueuing && <span>{tr('Send')} {tray}</span>}
+            <ArrowUp size={16} />
+          </button>
         </div>
       </form>
       {shown && (

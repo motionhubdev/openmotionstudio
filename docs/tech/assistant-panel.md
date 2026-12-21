@@ -1,6 +1,6 @@
 # The assistant panel
 
-> **Status:** Current · **Updated:** 2026-12-20
+> **Status:** Current · **Updated:** 2026-12-21
 
 How the assistant panel was rebuilt around turns, in five slices, each its own pull request driven in the app: what each turn did, what it cost and how long it took, a composer that gathers what the next message carries, and the settings of the person's own coding agent. How it looks now is in `design.md`, how it works in `architecture.md`.
 
@@ -9,7 +9,7 @@ The mock agreed with the developer is the
 working turn, a question, an error, an empty conversation). It borrows from HyperFrames' desktop Studio (its docs in
 `references/hyperframes/docs/studio-app/`) and VisoTalk's assistant (`references/visotalk/apps/web/src/components/studio/
 assistant.tsx`, `timeline.tsx`, `run-progress.tsx`, `ref-chip.tsx`). Not borrowed: a mascot, a storyboard to approve
-before building (a feature, not the panel), pause (no agent the Studio drives can), and time estimates from past runs.
+before building (a feature, not the panel), pausing a running turn (the queue can pause between turns), and time estimates from past runs.
 
 ## What each agent reports
 
@@ -67,7 +67,9 @@ work block is red only when its last call failed, since a turn that fixed what f
 - **While it works**: the agent's plan as a card when it reported one (folded into the turn when it ends), what it is
   doing now (writing, the call under way, the plan's step, else thinking; reconnecting, with the agent's reason under
   it, while it asks its model again for a reply that broke off: a `retrying` event, which Codex sends) and the clock.
-  Send becomes Stop. The fixed
+  Stop and Send are separate. The [message queue](creator-workflow.md#sending-while-the-agent-works) above the
+  composer shows pending instructions, not copies of messages already accepted by the agent. Editing a queued
+  message temporarily pauses dispatch. An unfinished edit is a draft, unlike the saved queue. The fixed
   row of phases this slice built was replaced by these in phase 3 of [the agent harness](agent-harness.md).
 - **Pictures** (ADR 0066): a tool's picture and a marked frame are shown whole, from `.oms/pictures/<sha256>.<ext>` on
   the preview scheme (`oms-preview://picture/<name>`), whatever size the agent was sent; an earlier release's inline

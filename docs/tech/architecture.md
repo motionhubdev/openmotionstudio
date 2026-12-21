@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-20
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-21
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -139,6 +139,7 @@ skills/                public packages for the Film plugin, online command catal
 | `project` | The folder is the truth: files on disk, git if the person uses it. The Studio's own state for a project is `.oms/` (the film's bundle in `build/`, the agent and the conversation the person sees in `agent.json` (ADR 0040), its pictures whole in `pictures/<sha256>.<ext>` (ADR 0066), the built-in agent's native session in `native-session.json` (an earlier release's `session.json` is left as it was), an earlier release's past conversations in `conversations/<ms>.json` (left as they were, no longer read), the checkpoints in `history/` (each file's bytes once in `blobs/<sha256>`, the entries naming them in `entries.json`, ADR 0036), the timeline's scene frames in `thumbs/`, each turn's tokens and time in `usage.jsonl` (ADR 0009), each Blender render job's `job.json` and bounded `log.txt` in `jobs/<id>/`, the twenty newest kept, with its frames there only while it runs (ADR 0042), the last final verification in `verified.json` against the film's content revision, its export smoke test in `verify/` only while it runs (ADR 0043), the GitHub repositories agents read in `repos/github.com/<owner>/<name>/` (ADR 0060)), which a new project's `.gitignore` leaves out | Keep a copy of the project elsewhere |
 | `film/*` | Turning `film.tsx` into a playable preview, a still at a time, and an MP4 | Know about the agent or the UI |
 | `agent` | The conversation, the tools, what the agent may do | Hold a key longer than a turn, or write the Studio's state, a motion from motionhub, dependencies or git |
+| `message-queue` | Unsent instructions for one project in userData ([ADR 0069](../adr/0069-the-studio-queues-messages-by-project.md)) | Execute an instruction merely because a project was opened |
 | `providers` | The providers and the app's preferences (theme, language, first-run state) in `settings.json` (userData); each key sealed with `safeStorage` in `keys.json`, opened for a call | Put a key in a reply to the renderer, a log, an error or a project |
 | `motions` | Reading the public catalogue and taking a motion into a project, the way `@motionhub/cli get` does | Publish; a person's motion reaches the catalogue as a pull request to `motionhubdev/motionhub` |
 | renderer | Panels, selection, marks, settings | Reach the disk or network except through preload (posters from motionhub.dev, and openmotion.studio's playbook posters, are the exceptions) |
@@ -155,7 +156,8 @@ its `BaseWindow`; a second window for the same project is never needed.
 
 - **Close.** Home and a running editor have independent reminders (`backgroundNoticeSeen` and
   `editorBackgroundNoticeSeen`). A request for input remains pending and gets its own warning. A closed editor can
-  keep agents, voice generation, exports and pending replies alive. Protect drafts before releasing a workspace.
+  keep agents, enabled message queues, voice generation, exports and pending replies alive. Protect unsaved drafts
+  before releasing a workspace; saved queue entries are not unsaved composer text.
   A hidden or minimised view, a page replaced by another page, or switching to a different Studio window silences
   playback, not work. Switching to another app leaves playback alone.
 - **Return.** Home and the tray expose project status. The project list includes unseen background completions and
@@ -165,6 +167,24 @@ its `BaseWindow`; a second window for the same project is never needed.
   New editors try separate positions. Restored bounds fit the available display's work area.
 - **Quit.** Ask before stopping work. On exit the app closes agents and MCP servers, settles pending writes and
   releases views. It is not a system service and cannot resume a turn across exit or machine restart.
+
+### Message queues
+
+The main process owns the queue for a resolved project folder. `userData/message-queues/<hash>.json` stores only
+unsent messages; the hash is SHA-256 of the path (lowercased on Windows). The Studio moves the queue on a project
+rename without replacing another nonempty queue. Importing a film cannot supply a queue. The path hash is not
+encryption: message contents are local user data. Neither the native agent session nor the visible conversation
+is the authority for unsent work.
+
+`messageQueue` and `onMessageQueue` give the editor its state; `changeQueue` applies one change. Serialize edits,
+reordering and taking the first entry, replacing the file before publishing the change. Restore a rejected start
+at the front, paused, but never retry an already delivered request as if it had not started. A newly loaded queue
+waits for explicit resumption. A mark or a reference to a scene, layer or line belongs to a successful preview
+build, not just a project. Require its original build version and reject these selections from a reloaded queue
+even if a new workspace happens to reuse that number. The person can remove the request and select the picture
+again. See [the sending rules](creator-workflow.md#sending-while-the-agent-works).
+
+### Shared services
 
 Stills and exports use headless Chrome ([ADR 0021](../adr/0021-the-studio-draws-stills-and-exports-in-the-headless-chrome-oms-uses.md)).
 IPC is routed by the caller's webContents id and main frame. Provider settings, preferences, keys and the project
@@ -530,7 +550,7 @@ conversation and the tools, tool calls are executed in `main`, their results app
   is answered as not run, so the conversation stays valid. What the person sees is not read from it: the panel's
   items are kept in `.oms/agent.json`, as for every agent (ADR 0040).
 - **The step hook** (`Turn.step`, built): before each model call `runTurn` hands the conversation to one function, and
-  sends what it returns. The built-in adapter's joins what the person sent while the turn runs (steer: after the last
+  sends what it returns. The built-in adapter adds an explicit correction to this turn (steer: after the last
   tool results, or as a message of its own once the model has answered, which then answers it), keeping it in
   the native session and in the panel's items where it was sent; and replaces every picture in a tool's result but the latest
   three (`KEEP_STILLS`: a before, an after and one more, about 3,600 tokens) by a line naming it, in what is sent only,
@@ -609,7 +629,7 @@ changes is who runs the loop.
 Every agent, the built-in one too, runs behind one interface, `AgentSession` in `harness.ts`, with one adapter each in
 its own module: `BuiltInAdapter` (`builtin.ts`), `ClaudeAdapter` (`claude.ts`), `CodexAdapter` (`codex.ts`) and
 `AcpAdapter` (`acp.ts`). A session runs a turn into the panel's events and returns `{ ok, notice?, spent }`, takes a
-message mid-turn through `steer` where its `AgentCaps` say `steer` (the built-in agent and Claude Code), and closes. The person's
+plain-text correction through `steer` where its `AgentCaps` allow it, and closes. The person's
 own agent's adapter (`OutsideSession`) also opens or resumes the project's native session before each turn, with an
 `Opening`: the thread `.oms/agent.json` keeps, the skill, the Studio's MCP address, the relayed servers and the
 person's settings; what it does on a new session, a resume, a changed setting or MCP set and an exit is its own. A new
@@ -691,13 +711,13 @@ src/main/agent/
   `result`, Codex's `turn/completed`), every file that changed becomes the turn's checkpoint, and the turn ends with it
   as the built-in agent's does; a protected file that changed anyway is put back from the note and reported.
   `undoTurn` restores the files; the agent's memory of the turn stays, and the panel says so.
-- **While it works**: a message sent during a turn goes into it (a further user line for Claude Code, which takes it
-  mid-turn, as the built-in agent does; for Codex and ACP agents, it waits for the turn). The renderer follows
-  `steerAgent`'s answer, not the agent's name. The message stays inside that turn in the panel's items (`steered`):
+- **While it works**: a message waits in the [project queue](#message-queues) by default. The person can explicitly
+  add text to the current turn [where supported](agent-harness.md#each-agent). Only an accepted addition becomes
+  a `steered` message within that turn in the panel:
   the turn keeps its one plan card, its work and its Undo. Claude Code runs with `--replay-user-messages`,
   so each message is echoed (`isReplay`) when it is taken in: one taken in before the turn's `result` joins that turn,
   one taken in after runs as a turn of its own, and the Studio's turn ends at the first `result` by which every message
-  written has been echoed. Words only: a message with marks or references waits. Stop interrupts (`turn/interrupt`;
+  written has been echoed. Stop interrupts (`turn/interrupt`;
   for Claude Code, stream-json's `control_request` `interrupt`, which ends the turn with its `result`, usage and cost
   included, and keeps the process; one with no `result` within 5 s, or with a steered message it had not taken in, is
   ended and resumed from its session for the next message). Claude Code writes a turn's totals and cost only in its `result`, so a turn ended before it is counted
@@ -761,7 +781,7 @@ panels, built and planned, each a projection of the project:
 
 | Panel | What it does | Writes |
 | --- | --- | --- |
-| **Assistant** | The conversation, the agent's words as Markdown, each run of tool calls one line of plain words with its stills beside it (one clicked seeks to its moment and opens large), what each turn changed in the film, the agent's questions as cards, a message waiting for the turn or steering it (built); the turn's spend is planned | Through the agent |
+| **Assistant** | The conversation, the agent's words as Markdown, each run of tool calls one line of plain words with its stills beside it (one clicked seeks to its moment and opens large), what each turn changed in the film, the agent's questions as cards, the project's message queue and explicit corrections where supported; the turn's spend is planned | Through the agent |
 | **Preview** | The film's preview with transport and full screen; the mark tools (pick an element, drag a region) ask what should change there and attach it to the next message, flagged on the timeline. A picked element's words, type, colours and opacity can be tried on the picture (`oms:tweak`, a rule on that element inside the frame, gone at the next pick or when the mark closes) and go with the mark as exact changes (`Mark.changes`, validated against `TWEAKABLE`) for the agent to make in film.tsx. The film's size and rate open the usual sizes and rates, one chosen asked of the agent as an exact request (`specRequest`) (built) | Through the agent |
 | **Voice** | A view across the workspace: the script by scene, each line played in place and added to the message, and the voice and voicing beside it (built) | Through `voiceFilm` and the agent |
 | **Motion** | A view across the workspace: the project's motions as poster cards, each marked used when the film's code names it (`projectSource`); one opened shows its colours, its components with their previews and its MOTION.md (`motionDetail`); the whole catalogue from the start, narrowed by words and tags, a reel played on a poster pointed at; Apply to the video takes a motion and asks the agent to restyle the film with it; a hub motion the film does not use is removed with its line in the lock (`removeMotion`) (built) | Through `useMotion`, `removeMotion` and the agent |

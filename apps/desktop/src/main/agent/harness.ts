@@ -101,8 +101,8 @@ export interface AgentSession {
    * failure ends it with a notice, and leaves the conversation as it was.
    */
   compact?(emit: (event: AgentEvent) => void, signal: AbortSignal): Promise<TurnOutcome>;
-  /** Sends the person's message into the running turn; false when it cannot, so the message waits for the next. */
-  steer(content: Anthropic.Beta.BetaContentBlockParam[]): boolean;
+  /** True on acceptance, false only if safe to queue. Throw if delivery is uncertain: never send twice. */
+  steer(content: Anthropic.Beta.BetaContentBlockParam[]): boolean | Promise<boolean>;
   close(): void;
 }
 

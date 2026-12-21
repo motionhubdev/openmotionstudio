@@ -1,4 +1,4 @@
-import type { StudioUpdate } from '../../src/shared/api';
+import type { StudioUpdate, MessageQueueState, QueueAction } from '../../src/shared/api';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from '../../src/renderer/src/app';
@@ -52,6 +52,14 @@ let attempts = 0;
 const sentSkills: (string | undefined)[] = [];
 const settingsListeners = new Set<() => void>();
 let finishTurn: () => void;
+let queue: MessageQueueState = { items: [], canSteer: true };
+let queueListener = (_state: MessageQueueState) => {};
+const steered: string[] = [];
+const updates: QueueAction[] = [];
+function publishQueue(change: Partial<MessageQueueState>) {
+  queue = { ...queue, ...change };
+  queueListener(queue);
+}
 const api = {
   references: async () => ({ references: [] }), takeBrief: async () => null,
   skills: async () => editor ? [{ name: 'export', description: 'My old export skill', bytes: 1, origin: null }] : !personal ? [] : [
@@ -80,8 +88,25 @@ const api = {
   skillCommands: async () => [breakdown, remake, extract].filter(p => installed.has(p.id)).map(p => ({ ...p, current: installed.get(p.id) })),
   onSettingsChanged: (listener: () => void) => { settingsListeners.add(listener); return () => settingsListeners.delete(listener); },
   onAgentEvent: (listen: typeof agentEvent) => { agentEvent = listen; return () => {}; },
+  messageQueue: async () => queue,
+  onMessageQueue: (listener: typeof queueListener) => { queueListener = listener; return () => {}; },
+  steerAgent: async (text: string) => { steered.push(text); return true; },
+  changeQueue: async (action: QueueAction) => {
+    updates.push(action);
+    if ('message' in action) publishQueue({ items: [...queue.items, { ...action.message, id: String(updates.length) }] });
+    if (action.type === 'pause') publishQueue({ paused: 'manual' });
+    if (action.type === 'resume') publishQueue({ paused: undefined });
+    if (action.type === 'remove') publishQueue({ items: queue.items.filter(item => item.id !== action.id) });
+    if (action.type === 'edit') publishQueue({ items: queue.items.map(item => item.id === action.id ? { ...item, text: action.text } : item) });
+  },
+  stopAgent: async () => { finishTurn(); },
   sendMessage: async (_text: string, _marks: unknown, _refs: unknown, _version: number, _chips: string[], skill?: string) => {
     sentSkills.push(skill);
+    if (_text === 'Stop this turn') {
+      await new Promise<void>(resolve => { finishTurn = resolve; });
+      agentEvent({ type: 'end' });
+      return { ok: false };
+    }
     if (_text === '/review first pass') await new Promise<void>(resolve => { finishTurn = resolve; });
     if (sentSkills.length === 1 || _text === 'Plan my film') {
       if (_text === 'Plan my film') agentEvent({ type: 'builtin-task', id: 'storyboard' });
@@ -565,14 +590,57 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await type('first pass');
   await enter();
   assert(sentSkills[6] === 'builtin:review' && finishTurn, 'The selected command should send on Enter');
+  const queueClick = (key: string) => action(() => document.querySelector<HTMLButtonElement>('[data-action="' + key + '"]')!.click());
+  assert(document.querySelector('.composer .stop') && document.querySelector('.composer .send'), 'Stop and Send should be separate');
+  await type('first queued');
+  await enter();
+  await type('second queued');
+  await enter();
+  assert(!hasDraft() && queue.items.length === 2 && !steered.length, 'Enter must queue multiple messages, not steer or block closing');
+  await queueClick('toggle-queue');
+  assert(!document.querySelector('[data-queue-item]'), 'Collapse must hide the pending list');
+  await queueClick('toggle-queue');
+  await type('newer draft');
+  await queueClick('edit-queued');
+  const edit = document.querySelector<HTMLTextAreaElement>('[data-queue-item] textarea')!;
+  assert(queue.paused === 'manual' && edit.value === 'first queued', 'Pending message must not start while being edited');
+  await action(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(edit, 'edited');
+    edit.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await queueClick('save-queued');
+  assert(queue.items[0]?.text === 'edited' && !queue.paused && field.value === 'newer draft', 'Saving must preserve draft and previous queue state');
+  await queueClick('pause-queue');
+  await queueClick('prioritize-queued');
+  assert(updates.at(-1)?.type === 'first', 'Prioritizing must not interrupt the turn');
+  await queueClick('resume-queue');
+  await queueClick('remove-queued');
+  await queueClick('remove-queued');
+  await action(() => publishQueue({ canSteer: false }));
+  await queueClick('send-mode');
+  assert(!document.querySelector('[data-mode=steer]'), 'Do not offer unsupported steering');
+  await action(() => publishQueue({ canSteer: true }));
+  await action(() => document.querySelector<HTMLButtonElement>('[data-mode=steer]')!.click());
+  await enter();
+  assert(steered[0] === 'newer draft' && !queue.items.length && !hasDraft(), 'The selected mode steers plain text once');
   await type('/video-recreate make an intro');
   await enter();
-  assert(document.querySelector('.queued')?.textContent?.includes('make an intro'), 'Task should wait instead of steering');
+  assert(document.querySelector('.message-queue')?.textContent?.includes('make an intro'), 'Task should wait instead of steering');
   await action(() => { installed.set(remake.id, '2.0.0'); settingsListeners.forEach(listener => listener()); });
   await action(() => finishTurn());
-  assert(sentSkills.length === 7 && document.querySelector('.queued')?.textContent?.includes('unavailable'), 'A changed command must not run automatically');
+  await action(() => publishQueue({ paused: 'agent' }));
+  await type('Wait for my confirmation');
+  await enter();
+  assert(queue.paused === 'agent' && queue.items.length === 2 && updates.at(-1)?.type === 'add', 'Adding after a switch cannot implicitly resume the queue');
+  await action(() => document.querySelectorAll<HTMLButtonElement>('[data-action="remove-queued"]')[1]!.click());
+  assert(sentSkills.length === 7 && document.querySelector('.message-queue')?.textContent?.includes('unavailable'), 'A changed command must not run automatically');
   await action(() => button('Take the waiting message back').click());
   assert(field.value === 'make an intro' && document.querySelector('.command-chip')?.textContent?.includes('/video-recreate'), 'A stale queue must retain the draft and the selected command');
+  await action(() => document.querySelector<HTMLButtonElement>('.command-chip')!.click());
+  await type('Stop this turn');
+  await enter();
+  await queueClick('stop');
+  assert(!hasDraft() && field.value === '', 'Stopping must not recreate the submitted message as an unsaved draft');
   await action(() => root.render(<></>));
   editor = false; language = 'zh-CN'; complete = false;
   await action(() => root.render(<PreferencesProvider><App /></PreferencesProvider>));

@@ -1,5 +1,6 @@
 // A project owns its session: closing its editor window need not stop its work.
 
+import { MessageQueue } from './message-queue';
 import { studioLanguage, studioTranslator } from './providers';
 import { BrowserWindow, app, clipboard, dialog, nativeImage, powerSaveBlocker, shell, type BaseWindow, type IpcMainInvokeEvent, type OpenDialogOptions, type WebContents } from 'electron';
 import { copyFile, cp, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -22,7 +23,12 @@ import {
   type HarnessView,
   type Project,
   projectTitle,
+  openQuestion,
   type ProjectTask,
+  type MessageDraft,
+  type QueuedMessage,
+  type QueueAction,
+  type MessageQueueState,
   type PlaybookEntry,
   type TitleAnswer,
   type PlaybookNeed,
@@ -73,6 +79,7 @@ import { studioScripts } from './film/preview';
 import ffmpegStatic from 'ffmpeg-static';
 import { filePeaks, soundPeaks } from './film/mix';
 import { voiceFilm, type VoiceRequest } from './narration';
+import { commandAvailable } from '../shared/skill-commands';
 import { BUILTIN_COMMANDS, type BuiltinId } from '../shared/builtin-commands';
 import { officialSkills } from './skill-catalog';
 import { commandGuide, selectedBuiltin, skillCommands } from './agent/commands';
@@ -147,6 +154,31 @@ const projectOwners = new Map<string, WorkspaceHost>();
 
 /** How long one export_film call waits on the agent's export before saying how far it is: under an agent's tool limit. */
 const AGENT_EXPORT_WAIT_MS = 50_000;
+
+function messageDraft(raw: unknown): MessageDraft {
+  const draft = raw as Partial<MessageDraft> | null;
+  if (typeof draft?.text !== 'string' || typeof draft.version !== 'number' || !Number.isSafeInteger(draft.version)) throw new Error('Invalid queue action.');
+  const marks = readMarks(draft.marks);
+  const refs = readReferences(draft.refs);
+  if (!draft.text.trim() && !marks.length && !refs.length) throw new Error('Write a message first.');
+  const task = draft.task;
+  if (task !== undefined && (typeof task?.key !== 'string' || !task.key || (task.version !== undefined && typeof task.version !== 'string'))) throw new Error('Invalid queue action.');
+  return { text: draft.text, marks, refs, version: draft.version, skills: readChips(draft.skills),
+    ...(task && { task: { key: task.key, version: task.version } }), ...(draft.literal === true && { literal: true }) };
+}
+
+function queueAction(raw: unknown): QueueAction {
+  const action = raw as QueueAction;
+  switch (action?.type) {
+    case 'pause': if (action.id === undefined || typeof action.id === 'string') return { type: 'pause', id: action.id }; break;
+    case 'resume': return { type: 'resume', onlyManual: action.onlyManual === true };
+    case 'add': case 'interrupt': return { type: action.type, message: messageDraft(action.message) };
+    case 'edit': if (typeof action.text === 'string' && typeof action.id === 'string') return { type: action.type, text: action.text, id: action.id }; break;
+    case 'move': if (Number.isInteger(action.index) && typeof action.id === 'string') return { type: action.type, index: action.index, id: action.id }; break;
+    case 'first': case 'remove': if (typeof action.id === 'string') return { type: action.type, id: action.id }; break;
+  }
+  throw new Error('Invalid queue action.');
+}
 
 type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown;
 
@@ -233,6 +265,93 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   let asked = false;
   // ask_person ends its turn; a separate export or import does not answer the question.
   let question: ProjectTask | null = null;
+  let queue: MessageQueue | undefined;
+  let queueError: string | undefined;
+  let active: QueuedMessage | undefined;
+  let dispatching = false;
+  let dispatchHeld: { resume(): void; settled: Promise<void> } | undefined;
+  let starting: ProjectTask | undefined;
+  let cancelDispatch = false;
+  let interrupting: ProjectTask | undefined;
+  let addingReferences = false;
+  let queueEdits = 0;
+  let switchingAgent = false;
+  let restoredFrames = new Set<string>();
+  let sendMessage: (text: unknown, marks: unknown, refs: unknown, version: unknown, skills: unknown, skillId: unknown) => Promise<{ ok: boolean }>;
+
+  function frameChanged(item: QueuedMessage) {
+    return !!(item.marks.length || item.refs.some(ofPicture)) &&
+      (restoredFrames.has(item.id) || !open?.build?.ok || open.build.version !== item.version);
+  }
+  function queueState(): MessageQueueState {
+    const kind = open?.agent?.kind;
+    const protocol = kind && kind !== 'built-in' ? agentPlugin(kind)?.protocol : undefined;
+    const canSteer = open?.session?.caps.steer ?? (kind === 'built-in' || protocol === 'claude-stream' || protocol === 'codex-app-server');
+    const items = queue?.items ?? [];
+    for (const item of items) if (frameChanged(item)) item.staleFrame = true;
+    return { items, active, error: queueError, canSteer,
+      paused: queue?.paused ?? (queue?.size && (unanswered() || task?.status === 'waiting') ? 'waiting' : undefined) };
+  }
+  function publishQueue() {
+    if (!disposing && !host.isDestroyed()) host.webContents.send(EVENTS.messageQueue, queueState());
+  }
+  function unanswered() { return !!question || (!talking && !!open?.agent && !!openQuestion(open.agent.items)); }
+  function runnable() { return !!queue?.size && !queue.paused && !unanswered() && !queueError; }
+
+  // Only the main process advances the queue, including while the editor is detached. Never overlap writers.
+  function advance() {
+    if (!open || disposing || dispatchHeld || dispatching || inFlight || working || exporting || addingReferences || switchingAgent || queueEdits || !runnable()) return;
+    dispatching = true;
+    cancelDispatch = false;
+    const first = queue!.head!;
+    const startedAt = Date.now();
+    const pendingTask: ProjectTask = starting = { project: open.project, kind: 'agent', title: first.text.trim().slice(0, 160),
+      startedAt, updatedAt: startedAt, activity: 'Thinking', status: 'running', background: false };
+    const operation = deliver(queue!, open, first).catch(async error => {
+      logFailure('queue.dispatch', error);
+      queueError = 'Could not save the message queue.';
+      await queue!.pause('failed');
+    }).finally(() => {
+      pending.delete(operation);
+      if (!active && queueError) task = { ...pendingTask, status: 'failed', activity: queueError, updatedAt: Date.now() };
+      dispatching = false;
+      starting = undefined;
+      active = undefined;
+      publishQueue();
+      advance();
+      changed();
+    });
+    pending.add(operation);
+  }
+
+  async function deliver(messages: MessageQueue, state: NonNullable<typeof open>, first: QueuedMessage) {
+    const command = first.task;
+    const staleFrame = frameChanged(first);
+    const staleCommand = command && !commandAvailable(command, BUILTIN_COMMANDS, skillCommands());
+    if (staleCommand || staleFrame) {
+      queueError = staleFrame ? 'The preview changed. Remove this message and select the frame again.' : 'The queued command changed. Remove it and select it again.';
+      await messages.pause('changed');
+      return;
+    }
+    const item = await messages.take(first.id);
+    if (!item) return;
+    if (dispatchHeld) await dispatchHeld.settled;
+    if (disposing || open !== state || cancelDispatch) {
+      await messages.restore(item, cancelDispatch ? 'stopped' : 'restart');
+      return;
+    }
+    active = item;
+    publishQueue();
+    const args = [item.text, item.marks, item.refs, item.version, item.skills, item.task?.key] as const;
+    const previous = state.agent?.items;
+    try {
+      await runTask(CHANNELS.sendMessage, 'agent', state.project, [item.text], () => sendMessage(...args));
+    } catch (error) {
+      queueError = error instanceof Error ? error.message : String(error);
+      // Only a rejected start returns to the queue. Never replay a turn already recorded in the conversation.
+      if (state.agent?.items === previous) await messages.restore(item, 'failed');
+    }
+  }
   const taskKinds = new Map<string, ProjectTask['kind']>([
     [CHANNELS.sendMessage, 'agent'], [CHANNELS.compactConversation, 'agent'],
     [CHANNELS.exportFilm, 'export'], [CHANNELS.exportFilmFile, 'export'], [CHANNELS.exportRemotion, 'export'],
@@ -267,7 +386,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       } else {
         current.status = 'done';
         current.activity = 'Completed';
-        if (channel === CHANNELS.undoTurn || channel === CHANNELS.restoreCheckpoint) question = null;
+        if (channel === CHANNELS.undoTurn || channel === CHANNELS.restoreCheckpoint) {
+          await queue?.pause('changed');
+          question = null;
+          if (queue?.size) publishQueue();
+        }
       }
       return value;
     } catch (error) {
@@ -280,12 +403,26 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (current.status === 'stopped') current.activity = 'Stopped';
       current.updatedAt = Date.now();
       log('task.finished', { channel, kind, projectPath: project.path, status: current.status, elapsedMs: current.updatedAt - current.startedAt });
-      inFlight = false;
       if (question) task = question;
+      if (kind === 'agent') {
+        const replaced = interrupting === current;
+        if (replaced) interrupting = undefined;
+        if (unsaved.size) {
+          current.status = 'failed';
+          current.activity = 'Failed';
+          await queue?.pause('failed');
+        } else if (!replaced && (current.status === 'failed' || current.status === 'stopped')) await queue?.pause(current.status);
+        if (queue?.size || active) publishQueue();
+      }
+      inFlight = false;
     }
   }
   const handle = (channel: string, listener: Handler) => handlers.set(channel, (event, ...args) => {
     if (disposing) throw new Error('The window was closed.');
+    if ((dispatching || switchingAgent || inFlight) && (channel === CHANNELS.sendMessage || channel === CHANNELS.compactConversation ||
+      channel === CHANNELS.useAgent || channel === CHANNELS.resetConversation || (!inFlight && taskKinds.has(channel)))) {
+      return Promise.reject(new Error('Wait for the current task to finish.'));
+    }
     // The handler decides which calls may overlap. An MP4 export takes over the person's preview check.
     const kind = !inFlight && !exporting && (!working || (working === reviewing && channel === CHANNELS.exportFilm))
       ? taskKinds.get(channel) : undefined;
@@ -294,6 +431,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     if (!(result instanceof Promise)) return result;
     const operation = result.finally(() => {
       pending.delete(operation);
+      advance();
       if (!disposing && (kind || (open && !pending.size && !host.isDestroyed() && !host.isVisible()))) changed();
     });
     pending.add(operation);
@@ -544,6 +682,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     lastTurn?: { checkpoint: string; start: number; native?: number };
     /** The project's agent, read from `.oms/agent.json` the first time it is asked for. */
     agent?: AgentState;
+    loadingAgent?: Promise<AgentState>;
     /**
      * The project's agent session (harness.ts): the built-in agent's, or the person's own agent's (Claude Code, Codex
      * or an ACP agent), made on its first message to it and ended when the project closes or changes agent.
@@ -676,6 +815,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   /** The open project's agent: the one it chose, else, the first time it opens, the one a new project talks to. */
   async function agentOf(state: NonNullable<typeof open>): Promise<AgentState> {
     if (state.agent) return state.agent;
+    // The conversation and queue are read together on mount. Both must share the same mutable turn history.
+    return state.loadingAgent ??= loadAgent(state).finally(() => { delete state.loadingAgent; });
+  }
+  async function loadAgent(state: NonNullable<typeof open>): Promise<AgentState> {
     try {
       const saved = JSON.parse(await readFile(agentFile(state.project.path), 'utf8')) as Partial<AgentState>;
       state.agent = {
@@ -901,6 +1044,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   let waitingForWindow = false;
   function updateWaiting(current: ProjectTask): void {
     if (current.status !== 'running' && current.status !== 'waiting') return;
+    const previous = current.status;
     const reason = approvals.size ? 'Needs your approval' : interviews.waiting ? 'Needs your answer'
       : waitingForWindow ? 'Open the editor to continue browsing' : null;
     if (reason) {
@@ -910,6 +1054,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       current.status = 'running';
       current.activity = 'Thinking';
     }
+    if (queue?.size && current.status !== previous) publishQueue();
   }
 
   function send(channel: string, value: unknown): void {
@@ -970,7 +1115,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
 
   /** Makes `project` the open one: remembers it and, for a film, starts bundling it. */
   async function use(project: Project): Promise<Project> {
-    if (opening || working || exporting) throw new Error('Finish or stop the current task before switching projects.');
+    if (opening || working || exporting || dispatching || queueEdits) throw new Error('Finish or stop the current task before switching projects.');
     opening = true;
     let reserved = false;
     try {
@@ -995,6 +1140,15 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       open = state;
       exported = null;
       task = question = null;
+      queueError = undefined;
+      queue = undefined;
+      try {
+        queue = await MessageQueue.open(app.getPath('userData'), path, messageDraft);
+        restoredFrames = new Set(queue.items.map(item => item.id));
+      } catch (error) {
+        logFailure('queue.open', error);
+        queueError = 'The saved message queue is invalid.';
+      }
       host.setTitle(`${projectTitle(project)} — OpenMotionStudio`);
       if (project.film) {
         const watcher = await watchFilm(project.path, (result, inputs) => {
@@ -2018,9 +2172,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.references, () => referenceList(requireOpen().project.path));
     const takeReferences = async (pick: () => Promise<string[] | Buffer | null>) => {
       const state = requireOpen();
-      if (working || exporting) throw new Error('Finish the current task before adding a reference.');
-      const controller = new AbortController();
-      working = controller;
+      if (addingReferences || (working && working !== talking) || exporting) throw new Error('Finish the current task before adding a reference.');
+      addingReferences = true;
       try {
         const paths = await pick();
         if (!paths) return { ...(await referenceList(state.project.path)), taken: [] };
@@ -2029,7 +2182,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (paths.length > BRIEF_FILES) throw new Error(`Add up to ${BRIEF_FILES} files from your computer.`);
         return await addReferences(state.project.path, ffmpegPath(), paths);
       } finally {
-        if (working === controller) working = null;
+        addingReferences = false;
       }
     };
     handle(CHANNELS.addReferences, (event) =>
@@ -2814,7 +2967,41 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (!waiting) throw new Error('That request was already answered, or its turn ended.');
       waiting(answer);
     });
+    handle(CHANNELS.messageQueue, async () => {
+      await agentOf(requireOpen());
+      return queueState();
+    });
+    handle(CHANNELS.changeQueue, async (_event, raw: unknown) => {
+      const state = requireOpen();
+      const action = queueAction(raw);
+      const messages = queue;
+      if (!messages) throw new Error('The saved message queue is invalid.');
+      if (switchingAgent) throw new Error('Wait for the current task to finish.');
+      const current = task;
+      queueEdits++;
+      try {
+        await agentOf(state);
+        if (action.type === 'resume' && unanswered() && !action.onlyManual) throw new Error('Answer the question to continue.');
+        await messages.change(action);
+        queueError = undefined;
+        if (action.type === 'interrupt' && current && current === task && inFlight && current.kind === 'agent') {
+          interrupting = current;
+          current.status = 'stopped';
+          talking?.abort();
+        }
+      } finally {
+        queueEdits--;
+        publishQueue();
+        changed();
+      }
+    });
     handle(CHANNELS.useAgent, async (_event, kind: unknown) => {
+      if (queueEdits) throw new Error('Wait for the current task to finish.');
+      switchingAgent = true;
+      try { return await switchAgent(kind); }
+      finally { switchingAgent = false; publishQueue(); }
+    });
+    async function switchAgent(kind: unknown) {
       const state = requireOpen();
       if (typeof kind !== 'string' || (kind !== 'built-in' && !agentPlugin(kind))) throw new Error('Choose an agent.');
       if (working || exporting) throw new Error('Finish the current task before changing the agent.');
@@ -2823,6 +3010,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (outside && outside.state !== 'ready') throw new Error(`${outside.name} is not ready on this computer. Models says what it needs.`);
       const agent = await agentOf(state);
       if (agent.kind !== kind) {
+        await queue?.pause('agent');
         // The conversation the person sees stays, marked where the agent changed; the new agent starts with no native
         // session (no thread, an empty built-in session), as does an agent switched back to (ADR 0040).
         const text = kind === 'built-in' ? 'Now talking to the built-in agent.' : `Now talking to ${agentPlugin(kind)!.name}.`;
@@ -2840,14 +3028,21 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
       await providers().saveLastAgent(kind);
       return agents('known');
-    });
+    }
     handle(CHANNELS.conversation, async () => {
       const agent = open ? await agentOf(open) : null;
       return { items: agent?.items ?? [], running: talking !== null, skills: (agent?.skills ?? []).map((skill) => skill.name) };
     });
     handle(CHANNELS.resetConversation, async () => {
+      if (queueEdits) throw new Error('Wait for the current task to finish.');
+      switchingAgent = true;
+      try { await resetConversation(); }
+      finally { switchingAgent = false; publishQueue(); }
+    });
+    async function resetConversation() {
       const state = requireOpen();
       if (working || exporting) throw new Error('Finish the current task before resetting the agent.');
+      await queue?.pause('changed');
       // The conversation the person sees stays, marked once where the agent started afresh; its native session goes
       // (no thread, an empty built-in session), and with it what pended on that session: the last turn's Undo and what
       // the person allowed for it. Nothing above the marker is handed to the next session (handoffFor).
@@ -2865,10 +3060,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       state.allowed.clear();
       await savePanel(state.project.path, state.agent);
       if (question) { question = task = null; changed(); }
-    });
-    handle(CHANNELS.stopAgent, () => {
-      if (working && task && inFlight && working !== reviewing) task.status = 'stopped';
-      working?.abort();
+    }
+    handle(CHANNELS.stopAgent, async () => {
+      interrupting = undefined;
+      if (dispatching && !inFlight) cancelDispatch = true;
+      if (task && inFlight && task.kind === 'agent' && (!working || working !== reviewing)) task.status = 'stopped';
+      talking?.abort();
+      if (queue) { await queue.pause('stopped'); publishQueue(); }
     });
     // The person's Compress: the project's agent compacts its conversation now, as a turn of its own with no message,
     // finished as every turn is. Its marker goes to the panel as the agent's event; only the native session changes.
@@ -2916,8 +3114,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.steerAgent, async (_event, text: unknown) => {
       const state = requireOpen();
       if (typeof text !== 'string' || !text.trim()) throw new Error('Write a message first.');
-      const agent = await agentOf(state);
-      if (!working || !state.session?.caps.steer || !state.session.steer([{ type: 'text', text: text.trim() }])) return false;
+      const turn = talking;
+      if (!turn || turn.signal.aborted || !state.session?.caps.steer || !state.agent) return false;
+      const agent = state.agent;
+      const accepted = await state.session.steer([{ type: 'text', text: text.trim() }]);
+      if (!accepted) { publishQueue(); return false; }
       // Taken into the turn that runs: the turn's plan, its work and its Undo stay the turn's.
       agent.items = [...agent.items, { kind: 'user', text: text.trim(), at: Date.now(), marks: [], steered: true }];
       return true;
@@ -2926,7 +3127,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.officialSkills, (_event, refresh) => officialSkills().list(refresh === 'local' ? 'local' : refresh === true));
     handle(CHANNELS.changeOfficialSkill, (_event, id, digest) => officialSkills().change(id, digest));
     handle(CHANNELS.skillCommands, () => skillCommands());
-    handle(CHANNELS.sendMessage, async (_event, text: unknown, rawMarks: unknown, rawRefs: unknown, version: unknown, rawSkills: unknown, skillId: unknown) => {
+    handle(CHANNELS.sendMessage, (_event, text, marks, refs, version, skills, skillId) => sendMessage(text, marks, refs, version, skills, skillId));
+    sendMessage = async (text, rawMarks, rawRefs, version, rawSkills, skillId) => {
       const action = selectedBuiltin(skillId);
       const guide = commandGuide(skillId);
       const state = requireOpen();
@@ -2953,6 +3155,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (working || exporting) throw new Error('Wait for the current task to finish.');
       const controller = new AbortController();
       working = talking = controller;
+      if (task?.status === 'stopped') controller.abort();
       question = null;
       try {
         const agent = await agentOf(state);
@@ -3114,7 +3317,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (working === controller) working = null;
         if (talking === controller) talking = null;
       }
-    });
+    };
 
     handle(CHANNELS.exportFilm, async (event, presetId: unknown) => {
       const state = requireOpen();
@@ -3290,7 +3493,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   }
 
   registerHandlers();
-  const busy = () => inFlight || !!working || !!exporting || approvals.size > 0 || interviews.waiting || waitingForWindow || !!question;
+  const busy = () => dispatching || runnable() || addingReferences || inFlight || !!working || !!exporting || approvals.size > 0 || interviews.waiting || waitingForWindow || !!question;
   return {
     handlers,
     open: use,
@@ -3309,14 +3512,33 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     /** The project's view moved to another window, or left its window: its browser goes with it. */
     moved: () => open?.browser?.moved(),
     busy,
+    holdDispatch(hold: boolean) {
+      if (hold) {
+        if (dispatchHeld) return;
+        let resume!: () => void;
+        const settled = new Promise<void>(resolve => { resume = resolve; });
+        dispatchHeld = { resume, settled };
+      } else {
+        dispatchHeld?.resume();
+        dispatchHeld = undefined;
+        advance();
+      }
+    },
     unsavedConversation: () => unsaved.size > 0,
     canRelease: () => !opening && !disposing && !busy() && !pending.size && !unsaved.size,
     /** The open project's build, and the share of a running export drawn (null while none runs): for a dev build's control. */
     state: () => ({ build: open?.build ? { ok: open.build.ok, version: open.build.version, errors: open.build.errors } : null, exporting: exporting ? exportShare : null }),
     // A task is shown with its project as it is now: its title may have changed since the task began.
-    task: (): ProjectTask | null => task ? { ...task, ...(open?.project.path === task.project.path ? { project: open.project } : {}), background: host.isDestroyed() || !host.isVisible() } : null,
+    task(): ProjectTask | null {
+      const current = (!active && starting) || task;
+      if (!current) return null;
+      const continuing = (dispatching || runnable()) && !question && current.status !== 'waiting' && (!inFlight || interrupting === current);
+      return { ...current, ...(continuing && { status: 'running' as const, activity: 'Thinking' }),
+        ...(open?.project.path === current.project.path && { project: open.project }), background: host.isDestroyed() || !host.isVisible() };
+    },
     async dispose() {
       disposing = true;
+      dispatchHeld?.resume();
       // Only an explicit shutdown aborts active work. Keep the project and its writer until every call has settled.
       exporting?.abort();
       working?.abort();

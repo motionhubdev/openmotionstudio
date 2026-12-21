@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-21 — Queue follow-up messages while the agent works
+
+- **What:** Queue several requests in one project, edit or reorder them, pause the queue or move a request to the front. Stop and send interrupts the current turn and puts a new request first. The built-in agent, Claude Code and supported Codex sessions also take text corrections during a turn.
+- **Why:** Plan the next edits without interrupting the current one or waiting by the editor.
+- **Breaking:** While an agent works, Enter queues by default instead of trying to add text to that turn. Stopping does not undo changes.
+- **Upgrade:** No migration. Use the send menu to correct a running task. Pending messages are saved locally and wait for you to resume after a restart or a change of agent.
+- **Refs:** [Message queues](docs/tech/creator-workflow.md#sending-while-the-agent-works), [ADR 0069](docs/adr/0069-the-studio-queues-messages-by-project.md)
+
 ## 2026-12-21 — Start playbook examples on click
 
 - **What:** Playbook cards have no play badge. Examples open paused. Click the picture or the player control to play or pause.

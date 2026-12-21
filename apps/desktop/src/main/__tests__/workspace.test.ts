@@ -181,7 +181,8 @@ it('keeps a hidden editor’s task running and reports progress without replacin
   expect(editor.state.task()).toMatchObject({ status: 'running', title: 'Keep creating', activity: 'Time the captions', background: true });
   expect(mocks.turns[0].context.signal.aborted).toBe(false);
   await expect(call(editor.state, CHANNELS.sendMessage, 'A duplicate', [], [], 1)).rejects.toThrow('current task');
-  await expect(call(editor.state, CHANNELS.addDroppedReferences, [])).rejects.toThrow('before adding a reference');
+  // Inputs for the next message are accepted during a turn, and still checked before reading any file.
+  await expect(call(editor.state, CHANNELS.addDroppedReferences, [])).rejects.toThrow('Drop files from your computer');
   await expect(call(editor.state, CHANNELS.references)).resolves.toMatchObject({ references: [] });
   await call(editor.state, CHANNELS.setTitle, 'New title');
   expect(editor.state.task()).toMatchObject({ title: 'Keep creating', status: 'running', project: { title: 'New title' } });
@@ -191,6 +192,110 @@ it('keeps a hidden editor’s task running and reports progress without replacin
   await pending;
   expect(editor.state.task()).toMatchObject({ status: 'done', activity: 'Completed' });
   expect(editor.state.canRelease()).toBe(true);
+});
+
+const draft = (text: string) => ({ text, marks: [], refs: [], version: 1, skills: [] });
+async function runningQueue() {
+  const { state, window } = workspace();
+  await state.open(projectAt(a));
+  await call(state, CHANNELS.saveProvider, { name: 'Local', protocol: 'openai', baseUrl: 'http://localhost:1234/v1', model: 'qa' });
+  const current = call(state, CHANNELS.sendMessage, 'First', [], [], 1);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
+  const change = (action: unknown) => call(state, CHANNELS.changeQueue, action);
+  const add = (text: string) => change({ type: 'add', message: draft(text) });
+  const queue = () => call(state, CHANNELS.messageQueue);
+  return { state, window, current, change, add, queue };
+}
+
+it('does not dispatch behind a quit dialog or after a confirmed exit', async () => {
+  const { state, current, add } = await runningQueue();
+  await add('Next');
+  await add('Not before next launch');
+  state.holdDispatch(true);
+  mocks.turns[0].done({ ok: true });
+  await current;
+  expect(state.task()?.status).toBe('running');
+  expect(mocks.turns).toHaveLength(1);
+  state.holdDispatch(false);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(2));
+  state.holdDispatch(true);
+  mocks.turns[1].done({ ok: true });
+  await state.dispose();
+  const reopened = workspace().state;
+  await reopened.open(projectAt(a));
+  expect(await call(reopened, CHANNELS.messageQueue)).toMatchObject({ paused: 'restart', items: [{ text: 'Not before next launch' }] });
+  expect(mocks.turns).toHaveLength(2);
+});
+
+it('never mistakes a conversation reset for a reply to a pending question', async () => {
+  const { state, current, add, queue } = await runningQueue();
+  await add('Must not answer');
+  const { context, done } = mocks.turns[0];
+  context.emit({ type: 'tool', name: 'ask_person', id: 'q', summary: 'Colour?', ask: { question: 'Colour?', options: [] } });
+  done({ ok: true });
+  await current;
+  expect(await queue()).toMatchObject({ paused: 'waiting' });
+  await call(state, CHANNELS.resetConversation);
+  expect(await queue()).toMatchObject({ paused: 'changed', items: [{ text: 'Must not answer' }] });
+  expect(state.canRelease()).toBe(true);
+  expect(mocks.turns).toHaveLength(1);
+});
+
+it('advances a detached queue in order without a renderer or a false completion between turns', async () => {
+  const { state, window, current, add, queue } = await runningQueue();
+  window.isVisible.mockReturnValue(false);
+  await Promise.all([add('Second'), add('Third')]);
+  expect(await queue()).toMatchObject({ canSteer: true, items: [{ text: 'Second' }, { text: 'Third' }] });
+  mocks.turns[0].done({ ok: true });
+  await current;
+  expect(state.task()?.status).toBe('running');
+  expect(state.canRelease()).toBe(false);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(2));
+  expect(await queue()).toMatchObject({ active: { text: 'Second' }, items: [{ text: 'Third' }] });
+  mocks.turns[1].done({ ok: true });
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(3));
+  expect(state.task()?.title).toBe('Third');
+  mocks.turns[2].done({ ok: true });
+  await vi.waitFor(() => expect(state.canRelease()).toBe(true));
+  expect(state.task()).toMatchObject({ status: 'done', background: true });
+});
+
+it('waits for cancellation to settle before the priority turn, without losing subsequent work', async () => {
+  const { state, current, change, add, queue } = await runningQueue();
+  mocks.delayAbort = true;
+  await add('Keep me');
+  await change({ type: 'interrupt', message: draft('Priority') });
+  expect(mocks.turns[0].context.signal.aborted).toBe(true);
+  expect(mocks.turns).toHaveLength(1);
+  mocks.turns[0].done({ ok: false });
+  await current;
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(2));
+  expect(state.task()?.title).toBe('Priority');
+  mocks.turns[1].done({ ok: false, notice: { text: 'Failure', error: true } });
+  await vi.waitFor(() => expect(state.canRelease()).toBe(true));
+  expect(await queue()).toMatchObject({ items: [{ text: 'Keep me' }], paused: 'failed' });
+  await change({ type: 'resume' });
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(3));
+  expect(state.task()?.title).toBe('Keep me');
+  mocks.turns[2].done({ ok: true });
+  await vi.waitFor(() => expect(state.canRelease()).toBe(true));
+});
+
+it('rejects malformed queue input and does not send stale frame references or reuse version numbers after reopening', async () => {
+  const { state, change, current, queue } = await runningQueue();
+  await expect(change({ type: 'deleteAll' })).rejects.toThrow('Invalid queue action');
+  await expect(change({ type: 'add', message: { ...draft('Invalid'), refs: [{ kind: 'asset', label: 'File', path: '../private' }] } })).rejects.toThrow('asset');
+  await change({ type: 'add', message: { ...draft('Look'), refs: [{ kind: 'scene', label: 'Scene' }] } });
+  await call(state, CHANNELS.stopAgent);
+  await current;
+  expect(await queue()).toMatchObject({ paused: 'stopped' });
+  await state.dispose();
+  const other = workspace().state;
+  await other.open(projectAt(a));
+  expect(await call(other, CHANNELS.messageQueue)).toMatchObject({ paused: 'restart', items: [{ text: 'Look', staleFrame: true }] });
+  await call(other, CHANNELS.changeQueue, { type: 'resume' });
+  await vi.waitFor(async () => expect(await call(other, CHANNELS.messageQueue)).toMatchObject({ paused: 'changed', items: [{ text: 'Look' }] }));
+  expect(mocks.turns).toHaveLength(1);
 });
 
 it.each(['inline', 'asked'])('retains pending approvals and a follow-up question (%s) after the editor disappears', async source => {
@@ -308,6 +413,25 @@ it('restores only the correct project’s trusted export after releasing its bac
   expect(renamedExport({ ...snapshot, exportedFilm: join(a, 'video.mp4') }, projectAt(moved))).toEqual({
     dir: moved, exported: file, exportedFilm: join(moved, 'video.mp4'),
   });
+});
+
+it('leaves queued instructions paused for review when the project changes agents', async () => {
+  const { state } = workspace();
+  await mkdir(join(a, '.oms'), { recursive: true });
+  await writeFile(join(a, '.oms', 'agent.json'), JSON.stringify({ kind: 'codex', items: [] }));
+  await state.open(projectAt(a));
+  const plugin = { id: 'codex', protocol: 'codex-app-server', name: 'Codex' };
+  const spy = vi.spyOn(registry, 'agentPlugin').mockReturnValue(plugin as never);
+  try {
+    state.holdDispatch(true);
+    await call(state, CHANNELS.changeQueue, { type: 'add', message: draft('For Codex') });
+    await call(state, CHANNELS.useAgent, 'built-in');
+    state.holdDispatch(false);
+    await call(state, CHANNELS.changeQueue, { type: 'add', message: draft('Another instruction') });
+    expect(await call(state, CHANNELS.messageQueue)).toMatchObject({ paused: 'agent', items: [{ text: 'For Codex' }, { text: 'Another instruction' }] });
+    expect(state.canRelease()).toBe(true);
+    expect(mocks.turns).toHaveLength(0);
+  } finally { spy.mockRestore(); }
 });
 
 it('releases an external turn awaiting its start reply on quit, after saving the interrupted conversation', async () => {

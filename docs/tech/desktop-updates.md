@@ -1,6 +1,6 @@
 # Desktop updates
 
-> **Status:** Current · **Updated:** 2026-12-20
+> **Status:** Current · **Updated:** 2026-12-21
 
 How can an installed Studio receive a new version while a creator's films, drafts and background jobs remain safe?
 
@@ -21,7 +21,7 @@ Existing clients need one manual upgrade from the Studio website to install a bu
 
 1. The packaged application checks after startup and every six hours. Settings → General offers an automatic-check preference and a manual check. Concurrent checks share one operation. Eligible updates download with `electron-updater` and are checked against the release manifest.
 2. When an update is ready, select **Restart to update** or **Later**. A dismissed update stays available in Settings. On macOS, the ZIP is passed to the native updater for signature verification and staging only after the restart request.
-3. The restart transition checks all retained workspaces for active tasks and asks every renderer whether it has a draft. It defers when a view is unavailable, a workspace is busy, or a draft remains. New work is gated during the transition. Once approved, Studio disposes idle workspaces and relaunches. Linux prepares and verifies a copy alongside the existing AppImage before atomically replacing it at the same path. [Session lifecycle](../adr/0068-home-and-project-editors-have-separate-windows.md)
+3. The restart transition checks all retained workspaces for active tasks and asks every renderer whether it has a draft. It defers when a view is unavailable, a workspace is busy, or a draft remains. A pending [message queue](../adr/0069-the-studio-queues-messages-by-project.md) that is saved and paused is not a draft. An edit in progress is. Reloaded queues wait for the person to resume. New work is gated during the transition. Once approved, Studio disposes idle workspaces and relaunches. Linux prepares and verifies a copy alongside the existing AppImage before atomically replacing it at the same path. [Session lifecycle](../adr/0068-home-and-project-editors-have-separate-windows.md)
 
 ## Build and publication
 

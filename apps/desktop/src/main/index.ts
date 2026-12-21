@@ -11,14 +11,15 @@ import { createUpdateDownloader } from './installer-update';
 import { BaseWindow, BrowserWindow, Menu, Notification, screen, Tray, app, dialog, ipcMain, nativeImage, nativeTheme, webContents, session, shell, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, realpath, open as openFile, rm } from 'node:fs/promises';
-import { basename, isAbsolute, join } from 'node:path';
+import { MessageQueue } from './message-queue';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { BRIEF_FILES, CHANNELS, EVENTS, MAX_BRIEF, referenceVideo, type AgentKind, type StudioApi, type ChatItem, type Project, type ProjectTask, type SettingsTarget, projectTitle, type Reference } from '../shared/api';
 import { keepFilmsInPlace, registerPreviewScheme, SCHEME, servePreview } from './film/preview';
 import { allowSoftwareWebGL } from './film/stage';
 import { startFilm } from './film/film';
 import { type CarriedAsk, settlePlaybook, playbookInWorkspace, playbookSource } from './playbooks';
 import { OMS_EXTENSION, filmFileQueue, filmFilesIn, takeProject } from './oms-file';
-import { createInWorkspace, duplicateProject, filmName, forgetProject, inLibrary, openProject, projectAt, projectLibrary, projectPlaybook, rememberProject, renameProject } from './project';
+import { createInWorkspace, duplicateProject, filmName, folderName, forgetProject, inLibrary, openProject, projectAt, projectLibrary, projectPlaybook, rememberProject, renameProject } from './project';
 import { restorePlaybookCatalog } from './playbook-catalog';
 import { askCatalogue } from './models/catalogue';
 import { providers, studioTranslator } from './providers';
@@ -61,7 +62,8 @@ interface Editor {
   workspace: Workspace;
   host: BaseWindow | null;
   closing?: boolean;
-  background?: boolean;
+  /** A detached view can be settling a short write without any unread work. */
+  background?: 'settling' | 'working';
   releasing?: boolean;
   previous?: ProjectTask;
   ready: Promise<void>;
@@ -302,12 +304,11 @@ async function closeEditor(entry: Editor, window: BaseWindow): Promise<void> {
     await unlockView(entry.view.webContents);
     return closeEditor(entry, window);
   }
+  entry.background = running || waiting || entry.workspace.task()?.status === 'running' ? 'working' : 'settling';
   if (entry.workspace.canRelease()) {
-    entry.background = running || waiting;
     await retire(entry);
     return;
   }
-  entry.background = true;
   editorBounds.remember(entry.project.path, window);
   detach(entry);
   window.destroy();
@@ -325,7 +326,7 @@ function openEditor(entry: Editor): void {
   const { maximized, ...bounds } = editorBounds.forProject(entry.project.path);
   const window = new BaseWindow({ ...bounds, title: projectTitle(shown(entry)) + ' — OpenMotionStudio', icon: icon(), show: false });
   entry.host = window;
-  entry.background = false;
+  entry.background = undefined;
   inbox.clear(entry.project.path);
   window.contentView.addChildView(entry.view);
   entry.view.setVisible(true); fit(entry); entry.workspace.moved();
@@ -373,6 +374,7 @@ async function editorFor(project: Project, brief: Editor['brief'] = null): Promi
   };
   const workspace = createWorkspace(host, () => {
     const task = entry?.workspace.task();
+    if (entry?.background === 'settling' && task?.status === 'running') entry.background = 'working';
     if (!quitting && task && inbox.observe(task, !!entry.host?.isFocused())) {
       void notifyTask(task).catch(error => logFailure('task.notification', error));
     }
@@ -408,7 +410,7 @@ async function retire(entry: Editor): Promise<void> {
   if (!key) return;
   editors.delete(key);
   surfaces.delete(entry.view.webContents.id);
-  inbox.closed(entry.project.path, entry.workspace.task(), !!entry.background, entry.workspace.exportSnapshot());
+  inbox.closed(entry.project.path, entry.workspace.task(), entry.background === 'working', entry.workspace.exportSnapshot());
   if (entry.host) {
     const window = entry.host;
     editorBounds.remember(entry.project.path, window);
@@ -444,7 +446,14 @@ async function renameKnown(path: string, name: unknown): Promise<void> {
   if (entry) await retire(entry);
   let project;
   try {
+    const data = app.getPath('userData');
+    await MessageQueue.assertDestination(data, path, join(dirname(path), folderName(name)));
     project = await renameProject(path, name);
+    try { await MessageQueue.rename(data, path, project.path); }
+    catch (error) {
+      await renameProject(project.path, basename(path));
+      throw error;
+    }
   } catch (error) {
     if (shown) {
       // The editor comes back on the folder as it was, so a refused name loses nothing.
@@ -634,6 +643,7 @@ let checkingQuit = false;
 async function requestQuit(): Promise<void> {
   if (checkingQuit || quitting || installingUpdate) return;
   checkingQuit = true;
+  for (const workspace of surfaces.values()) workspace.holdDispatch(true);
   const frozen: WebContents[] = [];
   try {
     const tr = await studioTranslator();
@@ -674,6 +684,7 @@ async function requestQuit(): Promise<void> {
   } finally {
     checkingQuit = false;
     if (!quitting) {
+      for (const workspace of surfaces.values()) workspace.holdDispatch(false);
       for (const contents of frozen) void unlockView(contents).catch(error => logFailure('quit.unlock', error));
       changed();
     }
@@ -934,7 +945,7 @@ if (!primary) {
         if (channel === CHANNELS.installUpdate) return await installUpdate();
         if (installingUpdate) throw new Error('An update restart is in progress.');
         if (channel === CHANNELS.checkForUpdates) return updates.check();
-        if (checkingQuit && ([CHANNELS.openProject, CHANNELS.openRecent, CHANNELS.openTask, CHANNELS.createProject, CHANNELS.newFromPlaybook, CHANNELS.libraryAction, CHANNELS.showHome] as string[]).includes(channel)) throw new Error('Finish the quit dialog first.');
+        if (checkingQuit && ([CHANNELS.openProject, CHANNELS.openRecent, CHANNELS.openTask, CHANNELS.createProject, CHANNELS.newFromPlaybook, CHANNELS.libraryAction, CHANNELS.showHome, CHANNELS.changeQueue, CHANNELS.sendMessage, CHANNELS.steerAgent] as string[]).includes(channel)) throw new Error('Finish the quit dialog first.');
         pendingActions++;
         tracked = true;
         if (channel === CHANNELS.dismissUpdate) return updates.dismiss(args[0]);

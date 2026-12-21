@@ -2961,16 +2961,29 @@ button.status:hover {
   color: var(--bg);
 }
 
-/* While the agent works, Send is Stop. */
-.composer .send.stop {
-  width: auto;
-  display: inline-flex;
-  gap: 6px;
-  padding: 0 10px;
-  background: var(--bad);
-  color: var(--sheet);
+.composer .stop { color: var(--bad); }
+.composer-actions:has(.send-picker, .queue-send-label) .agent-picker {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: 0;
+}
+.composer-actions:has(.send-picker, .queue-send-label) .agent-chip { max-width: 100%; }
+.composer-actions:has(.send-picker, .queue-send-label) .agent-chip-name { min-width: 0; }
+.queue-send-label { font-size: 12px; color: var(--muted); white-space: nowrap; margin-right: 5px; }
+.send-picker { position: relative; flex: none; }
+.send-picker > button.quiet {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px;
+  white-space: nowrap;
   font-size: 12px;
-  font-weight: 600;
+}
+.send-picker .menu { top: auto; bottom: calc(100% + 6px); min-width: 190px; }
+.send-picker .menu [role='menuitemradio'] {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
 }
 
 /* The motion panel. */
@@ -5737,7 +5750,7 @@ kbd {
   border-radius: var(--r-button);
 }
 
-/* Import and @ at the box's start; Send, or Stop while a turn runs, at its end. */
+/* Import and @ at the box's start; Send and, during a turn, Stop at its end. */
 .composer-actions {
   display: flex;
   align-items: center;
@@ -6306,35 +6319,42 @@ kbd {
   white-space: pre-wrap;
 }
 
-/* A message waiting for the agent's turn to end. */
-.queued {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 10px 10px 0;
-  padding: 8px 6px 8px 10px;
-  border: 1px dashed var(--line);
-  border-radius: var(--r-button);
-  font-size: 12px;
-  color: var(--text2);
-}
-
-.queued > span {
+/* Pending messages belong to the project. Only an edit in progress is an unsaved draft. */
+.message-queue {
+  flex: 0 1 auto;
+  min-height: 34px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  flex: 1;
+  margin: 8px 10px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-button);
+  background: var(--bg);
+  color: var(--text2);
+  font-size: 12px;
+  overflow: auto;
+}
+.queue-head, .message-queue li, .queue-head button.quiet {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
-  overflow-wrap: anywhere;
 }
-
-.queued strong {
-  font-size: 10px;
-  font-weight: 500;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
+.queue-head { justify-content: space-between; padding: 3px 5px; }
+.queue-head button.quiet { padding: 4px; font-size: inherit; white-space: nowrap; }
+.queue-head button:first-child { flex: none; color: var(--text); font-weight: 500; }
+.queue-head button span, .queue-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.message-queue p { margin: 0 10px 6px; color: var(--muted); overflow-wrap: anywhere; }
+.message-queue p[role='alert'] { color: var(--bad); }
+.message-queue ol { margin: 0; padding: 0; max-height: min(20vh, 148px); overflow-y: auto; }
+.message-queue li { border-top: 1px solid var(--line); padding: 4px; gap: 0; }
+.message-queue .icon-button { width: 24px; height: 24px; flex: none; }
+.message-queue .queue-grip { cursor: grab; }
+.message-queue .queue-target { background: var(--s2); box-shadow: inset 2px 0 var(--cobalt); }
+.queue-text { min-width: 0; flex: 1; padding: 1px 5px 1px 1px; }
+.queue-text > * { display: block; }
+.queue-text small { color: var(--muted); font-size: 11px; }
+.queue-edit textarea { flex: 1; min-width: 0; resize: none; font-size: inherit; }
+.queue-edit > span { max-width: 28%; overflow-wrap: anywhere; }
 
 /* While the film still loads an asset (useAsset), the stage marks the frame drawn without it, over its bottom left. */
 .stage-loading {

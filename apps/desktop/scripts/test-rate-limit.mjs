@@ -53,14 +53,17 @@ const text = wc => js(wc, 'document.body.innerText');
 
 function pass(label) { console.log('PASS '+label); }
 
+let local;
 {
   const cp = require('node:child_process');
   const { spawn, execFile } = cp;
   const grok = file => /^(grok|agent)(\\.exe)?$/i.test(path.basename(file));
   require('node:os').homedir = () => temp;
-  cp.spawn = (file, args, options) => grok(file)
-    ? spawn(process.execPath, [path.join(temp, 'fake.cjs')], { ...options, env: { ...options.env, ELECTRON_RUN_AS_NODE: '1' } })
-    : spawn(file, args, options);
+  cp.spawn = (file, args, options) => {
+    if (!grok(file)) return spawn(file, args, options);
+    local = spawn(process.execPath, [path.join(temp, 'fake.cjs')], { ...options, env: { ...options.env, ELECTRON_RUN_AS_NODE: '1' } });
+    return local;
+  };
   cp.execFile = (file, args, ...rest) => {
     if (!grok(file)) return execFile(file, args, ...rest);
     setImmediate(() => rest.at(-1)(null, args[0] === 'usage' ? JSON.stringify({ status: 'ok', period: 'weekly', usedPercent: 11.8 }) : 'grok 2.0.21'));
@@ -82,9 +85,9 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await until(()=>has(ed,'.composer textarea'),'composer');
   const send = async message=>{
     await js(ed,'(()=>{const t=document.querySelector(".composer textarea");Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(t,'+JSON.stringify(message)+');t.dispatchEvent(new Event("input",{bubbles:true}))})()');
-    await until(()=>has(ed,'.composer .send:not(.stop):enabled'),'send enabled');
+    await until(()=>has(ed,'.composer .send:enabled'),'send enabled');
     await click(ed,'.composer .send');
-    await until(()=>has(ed,'.send.stop'),'started');
+    await until(()=>has(ed,'.composer .stop'),'started');
   };
   const message = 'Review the video quality';
   const attempts = async () => (await fs.readFile(path.join(temp,'attempts'),'utf8')).trim().split('\\n').map(line=>JSON.parse(line));
@@ -97,7 +100,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   // Simulate foreground visibility in the hidden test window for the scheduled retry.
   await js(ed,'Object.defineProperty(document,"visibilityState",{configurable:true,value:"visible"}) && true');
   await click(ed,'.rate-limit .ask-options .quiet');
-  await until(()=>has(ed,'.send.stop'),'scheduled send');
+  await until(()=>has(ed,'.composer .stop'),'scheduled send');
   await until(()=>js(ed,'document.querySelectorAll(".rate-limit").length === 2'),'second rate limit');
   await js(ed,'delete document.visibilityState');
   await click(ed,'.rate-limit div:not(.ask-options) > .quiet');
@@ -115,6 +118,24 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert.deepEqual(sent.map(([model])=>model),['gemini-4-neon','gemini-4-neon','grok-4.7']);
   assert.ok(sent.every(([,prompt])=>prompt.includes(message)));
   pass('Grok ACP 429, usage, countdown, explicit switch and retry');
+  // Hold back the current CLI response so the next submission cannot race a fast local model.
+  await until(async()=>!await has(ed,'.composer .stop'),'retry finished');
+  const first = 'Adjust the scene timing.', second = 'Then add captions.';
+  local.stdout.pause();
+  await send(first);
+  await until(async()=>(await attempts()).length===4,'first local prompt');
+  await click(ed,'[data-action="send-mode"]');
+  assert.deepEqual(await js(ed,'Array.from(document.querySelectorAll(".send-picker [data-mode]"), b => b.dataset.mode)'),['queue','interrupt']);
+  await click(ed,'[data-mode="queue"]');
+  await send(second);
+  await until(()=>has(ed,'[data-queue-item]'),'queued follow-up for local agent');
+  assert.equal((await attempts()).length,4,'sent a second prompt before the local agent finished');
+  local.stdout.resume();
+  await until(async()=>(await attempts()).length===5 && !await has(ed,'.composer .stop') && !await has(ed,'[data-queue-item]'),'queued local turn finished');
+  const turns = (await attempts()).slice(3);
+  assert.equal(turns.length,2);
+  assert(turns[0][1].includes(first) && !turns[0][1].includes(second) && turns[1][1].includes(second));
+  pass('Grok offers only queue and interrupt, and delivers the follow-up as a separate local turn');
   app.exit(0);
 })().catch(error=>{console.error(error);console.error('Artifacts: '+temp);app.exit(1);});
 `);

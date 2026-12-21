@@ -1422,6 +1422,33 @@ export interface WorkspaceSettings {
   path: string;
 }
 
+/** A snapshot of the composer's input, including the preview revision for frame-bound material. */
+export interface MessageDraft {
+  text: string;
+  marks: Mark[];
+  refs: Reference[];
+  version: number;
+  skills: string[];
+  task?: { key: string; version?: string };
+  literal?: boolean;
+}
+export interface QueuedMessage extends MessageDraft { id: string; staleFrame?: boolean }
+export type QueuePause = 'manual' | 'restart' | 'failed' | 'stopped' | 'agent' | 'waiting' | 'changed';
+export interface MessageQueueState {
+  items: QueuedMessage[];
+  paused?: QueuePause;
+  active?: QueuedMessage;
+  error?: string;
+  canSteer: boolean;
+}
+export type QueueAction =
+  | { type: 'add' | 'interrupt'; message: MessageDraft }
+  | { type: 'edit'; id: string; text: string }
+  | { type: 'remove' | 'first'; id: string }
+  | { type: 'move'; id: string; index: number }
+  | { type: 'pause'; id?: string }
+  | { type: 'resume'; onlyManual?: boolean };
+
 /** A task in this app run, including one whose editor was closed to the background. */
 export interface ProjectTask {
   project: Project;
@@ -1741,6 +1768,9 @@ export interface StudioApi {
    * runs, and the words should wait for the turn's end.
    */
   steerAgent(text: string): Promise<boolean>;
+  messageQueue(): Promise<MessageQueueState>;
+  changeQueue(action: QueueAction): Promise<void>;
+  onMessageQueue(listener: (state: MessageQueueState) => void): () => void;
   /**
    * Compacts the conversation the project's agent holds, as a turn of its own, between turns: a summary takes the place
    * of its older turns in what the agent reads, and the panel keeps every item. Resolves when that turn ends.
@@ -2062,6 +2092,8 @@ export const CHANNELS = {
   sendMessage: 'agent:send',
   stopAgent: 'agent:stop',
   steerAgent: 'agent:steer',
+  messageQueue: 'agent:queue',
+  changeQueue: 'agent:queue-change',
   compactConversation: 'agent:compact',
   resetConversation: 'agent:reset',
   projectUsage: 'agent:usage',
@@ -2077,6 +2109,7 @@ export const CHANNELS = {
 
 /** Events the main process sends. */
 export const EVENTS = {
+  messageQueue: 'agent:queue-state',
   update: 'updates:changed',
   viewVisibility: 'view:visibility',
   mcpIcon: 'mcp:icon',

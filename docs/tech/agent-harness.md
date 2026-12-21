@@ -1,6 +1,6 @@
 # The agent harness
 
-> **Status:** Current · **Updated:** 2026-12-20
+> **Status:** Current · **Updated:** 2026-12-21
 
 How every agent the Studio drives (its built-in agent and the person's own coding agents) runs behind one turn
 pipeline with the same habits, while each keeps what it does best.
@@ -39,13 +39,26 @@ pipeline with the same habits, while each keeps what it does best.
 | --- | --- | --- | --- | --- |
 | Loop | `loop.ts`; Anthropic Messages (`model.ts`) and Chat Completions (`openai.ts`) | `claude -p` stream-json | `codex app-server` | ACP JSON-RPC |
 | Commands | `shell`, in the OS sandbox, cards beyond it (ADR 0037) | `Bash` in its sandbox, cards beyond it (ADR 0038); `CLAUDE_TOOLS` otherwise reads, writes and has `TodoWrite` | in its sandbox, cards beyond it | its own shell, cards through `session/request_permission` |
-| Steer | yes, at the next step | yes, a further user line | no: the message waits | no: the message waits |
+| Add to this turn (text only) | at the next step | another user line | `turn/steer` on a supported active turn | not offered |
 | Stop | the turn's signal, at the next step | stream-json's `interrupt` `control_request`: the turn ends with its `result` and the process goes on; ended after 5 s without one | `turn/interrupt` | `session/cancel` |
 | Native plan | `update_plan` | `TodoWrite`, unasked | `turn/plan/updated` | `plan` |
 | Context | after each model call: its input with the cache, the window from the catalogue | at each `result`: the last call's input with the cache, the window from `modelUsage` | `thread/tokenUsage/updated` | none: ACP's usage is unstable |
 | Compaction | at a turn's start past 75% of the window; old stills pruned from what is sent | native; `compact_boundary` as a divider | native; a `contextCompaction` item as a divider | the agent's own, not reported |
 | Compress (on request) | the same summary, keeping the latest turn | not offered: `--disable-slash-commands` may take `/compact` with it | `thread/compact/start` | the agent's own `/compact`, only where its session lists it |
 | Person's configuration | none read | off (`--setting-sources ''`, `--strict-mcp-config`) | hooks, notify, memories, skills list, apps, plugins and MCP servers off (`ISOLATION`); global `AGENTS.md` and rules have no switch | the agent's own files apply; trust files noticed |
+
+**Queue message** and **Stop and send** work with every agent. They run in the Studio, not in the protocols above
+([ADR 0069](../adr/0069-the-studio-queues-messages-by-project.md)). The first is the default during a turn; the
+second puts a new message first and waits for the current turn to settle. They do not require native steering.
+
+### Codex corrections
+
+For **Add to this turn**, send only text with the current thread and the `expectedTurnId` returned by `turn/start`.
+The reply must name that turn. A turn still starting, already ended or stopped, or being compacted cannot take the
+message. A definite refusal can leave the message for a separate turn; a missing method disables steering for that
+session. A lost connection, unexpected error or mismatched acknowledgement leaves delivery uncertain: report it and
+let the person check the conversation rather than sending the text twice. A completion event can arrive before the
+reply: settle outstanding deliveries before finishing the turn.
 
 ### Grok CLI
 
@@ -73,7 +86,8 @@ and run with `--only-media`.
   particular agent's turn ([ADR 0068](../adr/0068-home-and-project-editors-have-separate-windows.md)).
 - **`AgentSession`** opens or resumes the project's native session, runs a turn into an event sink, steers when it can,
   compacts on request when it can, and closes. `AgentCaps` holds what something branches on, `steer` and `compact`:
-  the renderer follows `steerAgent`'s answer and reads `Agents.compact`, never the agent's name.
+  the renderer reads `MessageQueueState.canSteer` and `Agents.compact`, never the agent's name. `steerAgent`
+  still checks the active session when the message arrives.
 - **The workspace keeps one session per open project** (`state.session`). The outside adapters also implement
   `OutsideSession.open(opening)`, which opens or resumes the native session before a turn: Claude Code started again,
   resumed, on a changed setting, skill or relayed set; an ACP agent reopened on a changed MCP set; Codex's
@@ -140,7 +154,7 @@ pending by its id until answered, stopped or reset.
 | Capability | How |
 | --- | --- |
 | Step hook | `runTurn` calls `Turn.step` before each model call and once more when the model ends its turn, so a message sent during its last call is answered |
-| Steer | a message sent while a turn runs joins at the next step, after the last tool results or as a message of its own; words after the last step stay in the conversation unanswered |
+| Steer | a correction joins at the next step, after the last tool results or as a message of its own, even if the model was writing its final reply; stopping can leave it unanswered |
 | Still pruning | all but the latest three stills (`KEEP_STILLS`) go as a line naming them; every still stays in `.oms/native-session.json` |
 | Anthropic context management | `clear_tool_uses` past half the window (at most 200k tokens), keeping six tool uses and `ask_person` (`clearing` in `model.ts`) |
 | Compaction | at a turn's first step, when the last call read 75% of the window or more (`COMPACT_AT`), a summary takes the place of all but the latest finished turn and the new message in the native session, cut only at a message of the person's; a failed summary changes nothing and is said at the turn's end; a `compacted` marker. Compress does the same between turns |

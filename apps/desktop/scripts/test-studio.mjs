@@ -68,7 +68,7 @@ async function button(wc, label, scope='') {
   await sleep(150);
 }
 async function input(wc, selector, value) {
-  await js(wc, '('+((selector,value)=>{ const el=document.querySelector(selector);Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true})); }).toString()+')('+JSON.stringify(selector)+','+JSON.stringify(value)+')'); await sleep(100);
+  await js(wc, '('+((selector,value)=>{ const el=document.querySelector(selector);Object.getOwnPropertyDescriptor(el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true})); }).toString()+')('+JSON.stringify(selector)+','+JSON.stringify(value)+')'); await sleep(100);
 }
 async function choice(wc, label, option) { await click(wc,'[role="combobox"][aria-label="'+label+'"]'); await js(wc, '('+(option=>[...document.querySelectorAll('[role="option"]')].find(e=>e.textContent===option)?.click()).toString()+')('+JSON.stringify(option)+')'); await sleep(150); }
 async function shot(wc,name) {
@@ -80,10 +80,14 @@ async function shot(wc,name) {
 function pass(label) { console.log('PASS '+label); }
 // Simulate only model decisions. The project, tool restrictions, verification and export are real.
 const decisions = [], requests = [];
-async function modelResponse(body) {
+async function modelResponse(body, signal) {
   requests.push(JSON.parse(body));
   const step = await decisions.shift();
   assert(step, 'unexpected model call');
+  if (step.waitForStop) {
+    signal.throwIfAborted();
+    return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+  }
   const delta = typeof step === 'string' ? { content: step } : { tool_calls: [{ index: 0, id: 'call_' + requests.length,
     type: 'function', function: { name: step.name, arguments: JSON.stringify(step.args ?? {}) } }] };
   const chunk = { choices: [{ index: 0, delta, finish_reason: delta.content ? 'stop' : 'tool_calls' }] };
@@ -101,7 +105,7 @@ app.whenReady().then(() => {
       deepseek: { baseUrl:'https://api.deepseek.com', protocol:'openai', models:[{id:'deepseek-flash', name:'DeepSeek Flash'}] },
     } });
     if (String(url) === 'http://localhost:11434/v1/models') return Response.json({ data:[{id:'local-model'}] });
-    if (String(url).startsWith('https://api.deepseek.com/')) return modelResponse(init.body);
+    if (String(url).startsWith('https://api.deepseek.com/')) return modelResponse(init.body, init.signal);
     if (String(url) !== 'https://openmotion.studio/playbooks/index.json') return request(url, init);
     if (++reads === 1) return new Response(null, { status: 503 });
     return Response.json({ playbooks: [{ id: 'recovered', name: 'Recovered playbook', version: 1,
@@ -116,6 +120,17 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   const editors = () => webContents.getAllWebContents().filter(w => w !== home && w.getURL() === home.getURL());
   const tasks = () => js(home,'window.studio.tasks()');
   const taskFor = async dir => (await tasks()).find(t => t.project.path === dir);
+  const queueProject = 'Reading app launch teaser calm, warm';
+  const afterStop = 'Save this direction for later.';
+  const queue = wc => js(wc,'window.studio.messageQueue()');
+  const waitingTexts = async wc => (await queue(wc)).items.map(item => item.text);
+  const lastInput = () => JSON.stringify(requests.at(-1)?.messages.at(-1));
+  async function compose(wc, value, enter = false) {
+    await input(wc,'.composer textarea',value);
+    if (enter) await js(wc, 'document.querySelector(".composer textarea").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))');
+    else await click(wc,'.composer .send:enabled');
+    await until(()=>js(wc,'document.querySelector(".composer textarea").value === ""'),'composer accepted: '+value);
+  }
   const editorFor = async dir => until(async () => {
     for (const contents of editors()) {
       if (!editorWindow(contents) || contents.isLoading() || !await has(contents,'.composer textarea')) continue;
@@ -135,7 +150,10 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
     const dir = (await js(contents,'window.studio.currentProject()')).path;
     const host = editorWindow(contents);
     host.close();
-    await until(async () => host.isDestroyed() && contents.isDestroyed() && !await taskFor(dir),'idle project released: '+dir);
+    await until(async () => host.isDestroyed() && contents.isDestroyed() && !await taskFor(dir),'idle project released: '+dir).catch(async error => {
+      console.error('Release state', { closed: host.isDestroyed(), released: contents.isDestroyed(), status: (await taskFor(dir))?.status, prompt: prompts.at(-1)?.message });
+      throw error;
+    });
   }
   async function respond(action, response, checkboxChecked = false) {
     const index = prompts.length;
@@ -155,7 +173,23 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
     pass('restart preserves completed onboarding, library, preferences and providers');
     assert((await js(home,'window.studio.agents()')).harnesses.some(h=>h.kind==='kimi'),'an installed agent was not kept');
     assert(!(await js(home,'window.studio.voicePlugins()')).some(p=>p.id==='azure'),'an uninstalled voice came back');
-    pass('restart keeps the plugins installed and uninstalled'); app.exit(0); return;
+    pass('restart keeps the plugins installed and uninstalled');
+    const project = (await js(home,'window.studio.projectLibrary()')).find(p => p.name === queueProject);
+    assert(project, 'queued project missing on restart');
+    await js(home,'window.studio.openRecent('+JSON.stringify(project.path)+')');
+    const restored = await editorFor(project.path);
+    await until(()=>has(restored,'[data-action="resume-queue"]:enabled'),'restored queue awaits confirmation');
+    assert((await queue(restored)).paused);
+    assert.deepEqual(await waitingTexts(restored),[afterStop]);
+    assert.equal(requests.length,0,'a saved message ran on restart without consent');
+    decisions.push('Resumed only when asked.');
+    await click(restored,'[data-action="resume-queue"]:enabled');
+    await until(async()=> (await taskFor(project.path))?.status==='done' && (await text(restored)).includes('Resumed only when asked.'),'resumed queue finished');
+    assert.equal(requests.length,1);
+    assert(lastInput().includes(afterStop));
+    assert.deepEqual(await waitingTexts(restored),[]);
+    await release(restored);
+    pass('restart keeps unsent messages paused until explicit resume'); app.exit(0); return;
   }
   assert.equal((await until(()=>firstRun(home),'onboarding ready')).replace(/ /g,''),'准备好，开始第一个视频。');
   assert((await text(home)).includes('界面偏好')); pass('first-run onboarding');
@@ -382,12 +416,12 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   const beforeBrief = requests.length;
   decisions.push(firstTurn.promise);
   const brief='Reading app launch teaser: calm, warm, 15 seconds';
-  await js(home,'('+((value)=>{ const el=document.querySelector('.home-prompt textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true})); }).toString()+')('+JSON.stringify(brief)+')'); await sleep(100);
+  await input(home,'.home-prompt textarea',brief);
   const known=new Set(webContents.getAllWebContents().map(w=>w.id));
   await click(home,'.home-prompt button[type="submit"]');
   const briefed=await until(()=>webContents.getAllWebContents().find(w=>!known.has(w.id)&&w.getURL()===home.getURL()),'briefed editor');
   const briefedProject=await until(()=>js(briefed,'window.studio.currentProject()'),'briefed project');
-  assert.equal(briefedProject.name,'Reading app launch teaser calm, warm');
+  assert.equal(briefedProject.name,queueProject);
   await until(async()=>(await text(briefed)).includes(brief),'brief in the assistant');
   assert.equal(await js(briefed,'window.studio.takeBrief()'),null,'a brief is taken once');
   const attached = (await js(briefed,'window.studio.references()')).references;
@@ -401,6 +435,13 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   // Keep a model request in flight until the real editor has been closed and reopened. A second request is a bug.
   const running = editorWindow(briefed);
   const status = () => taskFor(briefedProject.path);
+  const followUps = ['Use a wider opening shot.', 'Finish with the reading app logo.'];
+  await compose(briefed,followUps[0],true);
+  await compose(briefed,followUps[1]);
+  await until(()=>js(briefed,'document.querySelectorAll("[data-queue-item]").length === 2'),'two visible queue items');
+  assert.deepEqual(await waitingTexts(briefed),followUps);
+  assert.equal(requests.length,beforeBrief+1,'queue started another request in parallel');
+  pass('Enter and Send both queue separate follow-ups during a built-in turn');
   const cancelled = await respond(()=>running.close(),0);
   assert.equal(cancelled.message,'作品将在后台继续运行');
   assert.match(cancelled.detail,/我的作品/);
@@ -408,7 +449,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert.equal(editorWindow(briefed),running);
   assert.equal((await status()).status,'running');
   await respond(()=>running.close(),1,true);
-  await until(async()=>running.isDestroyed() && (await status())?.background,'editor hidden during work');
+  await until(async()=>running.isDestroyed() && (await status())?.background && await js(briefed,'!document.body.inert'),'editor hidden and unlocked during work');
   assert(!briefed.isDestroyed(),'working renderer retired early');
   const quitting = await respond(()=>trayMenu.items.at(-1).click(),0);
   assert.equal(quitting.buttons[1],'停止任务并退出');
@@ -432,9 +473,10 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   const pendingMenu = await until(()=>trayMenu.items.find(item=>item.label.endsWith('等待您的回答')),'pending project in tray');
   pendingMenu.click();
   await until(()=>editorWindow(briefed)?.isFocused(),'tray restores the pending editor');
-  assert.equal(requests.length,beforeBrief+1,'reopening answered a question');
+  assert.equal(requests.length,beforeBrief+1,'reopening or a queued follow-up answered a question');
+  assert.deepEqual(await waitingTexts(briefed),followUps);
   assert((await text(briefed)).includes('Which look?'));
-  pass('pending input remains pending and can be reopened from the tray');
+  pass('queued messages wait for an explicit answer even after reopening from the tray');
 
   const secondTurn = Promise.withResolvers();
   decisions.push(secondTurn.promise);
@@ -447,7 +489,18 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   win.close();
   await until(()=>!win.isVisible(),'all windows closed');
   const notificationCount = notifications.length;
+  const wide = Promise.withResolvers(), logo = Promise.withResolvers();
+  decisions.push(wide.promise,logo.promise);
   secondTurn.resolve('Received both references.');
+  await until(()=>decisions.length===1,'first queued message in the background');
+  assert(lastInput().includes(followUps[0]) && !lastInput().includes(followUps[1]),'queue reordered or merged inputs');
+  assert((await status())?.background && !editorWindow(briefed) && !win.isVisible());
+  wide.resolve('Opening widened.');
+  await until(()=>!decisions.length,'second queued message in the background');
+  assert(lastInput().includes(followUps[1]));
+  assert(JSON.stringify(requests.at(-1).messages).includes('Opening widened.'),'successive messages must share conversation history');
+  assert.equal(notifications.length,notificationCount,'intermediate completion notified before the queue drained');
+  logo.resolve('Closing logo added.');
   await until(async()=>briefed.isDestroyed() && (await status())?.status==='done','release after background completion');
   const notice = await until(()=>notifications[notificationCount],'completion notification');
   assert.match(notice.body,/任务已完成/);
@@ -458,11 +511,25 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   notice.emit('click');
   const restored=await editorFor(briefedProject.path);
   checkWindows(1);
-  await until(async()=>(await text(restored)).includes('Received both references.'),'completed answer restored from disk');
-  assert.equal(requests.length,beforeBrief+2,'notification click restarted work');
+  await until(async()=>(await text(restored)).includes('Closing logo added.'),'completed answer restored from disk');
+  assert((await text(restored)).includes('Received both references.'));
+  assert.deepEqual(await waitingTexts(restored),[]);
+  assert.equal(requests.length,beforeBrief+4,'notification click restarted work');
+  pass('all windows closed, ordered background queue, one unread result and notification restore');
+
+  decisions.push({waitForStop:true});
+  await compose(restored,'Wait for a manual stop.');
+  await until(()=>!decisions.length,'request to stop in flight');
+  await compose(restored,afterStop);
+  await until(async()=> (await waitingTexts(restored))[0]===afterStop,'follow-up before stopping');
+  await click(restored,'.composer .stop:enabled');
+  await until(async()=> (await status())?.status==='stopped' && (await queue(restored)).paused && !await has(restored,'.composer .stop'),'manual stop pauses the queue');
+  assert.deepEqual(await waitingTexts(restored),[afterStop]);
+  assert.equal(await js(restored,'document.querySelector(".composer textarea").value'),'','stopping must not turn a sent message back into a draft');
   await release(restored);
   await until(async()=>!await has(home,'.open-projects-list'),'viewed result removed');
-  pass('all windows closed, background completion, unread result, notification restore and resource release');
+  assert.equal(requests.length,beforeBrief+5,'manual stop sent the pending message');
+  pass('stopping leaves the queue paused, persisted and safe to close');
   // The assistant picked under the prompt is the new project's own from its first message.
   const pickedKnown=new Set(webContents.getAllWebContents().map(w=>w.id));
   await js(home,'window.studio.createProject("A film for Claude Code", "claude")');
@@ -474,7 +541,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   const draftWarning = await respond(()=>editorWindow(picked).close(),0);
   assert.equal(draftWarning.message,'此窗口中有尚未保存的内容。');
   assert.equal(await js(picked,'document.querySelector(".composer textarea").value'),'A film for Claude Code');
-  await js(picked,'('+(()=>{ const el=document.querySelector('.composer textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'');el.dispatchEvent(new Event('input',{bubbles:true})); }).toString()+')()');
+  await input(picked,'.composer textarea','');
   await until(()=>has(picked,'.composer[data-update-draft="false"]'),'draft cleared');
   await release(picked);
   assert.match(await js(home,'window.studio.createProject("Another", "someone").then(()=>"made",e=>String(e))'),/Choose an agent/);

@@ -77,10 +77,10 @@ async function press(wc, finder, label, ms) { await go(wc, finder, label, ms); a
 async function type(wc, text, perChar = 38) { for (const ch of text) { wc.insertText(ch); await sleep(perChar + (ch === ' ' ? 20 : 0)); } }
 const key = (wc, keyCode) => { wc.sendInputEvent({ type: 'keyDown', keyCode }); wc.sendInputEvent({ type: 'keyUp', keyCode }); };
 
-/** The agent's turn: it starts (the send button turns to stop), then ends, however long it takes. */
+/** The agent's turn: it starts (Stop appears beside Send), then ends, however long it takes. */
 async function turn(wc, label) {
-  await until(() => exists(wc, `() => document.querySelector('.send.stop')`), `${label} starts`, 60000).catch(() => {});
-  await until(async () => !(await exists(wc, `() => document.querySelector('.send.stop')`)), `${label} ends`, 15 * 60 * 1000);
+  await until(() => exists(wc, `() => document.querySelector('.composer .stop')`), `${label} starts`, 60000).catch(() => {});
+  await until(async () => !(await exists(wc, `() => document.querySelector('.composer .stop')`)), `${label} ends`, 15 * 60 * 1000);
 }
 
 /** Plays the film from its start with the pointer out of the picture's way; paused after `pause` ms, if given. */

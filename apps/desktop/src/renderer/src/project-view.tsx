@@ -97,8 +97,8 @@ const SHORTCUTS: [group: string, keys: string[], what: string][] = [
   ['Pointing', ['Esc'], 'Let a mark go, then put the tool down, then clear the selection'],
   ['Timeline', ['+', '−'], 'Zoom in or out (Ctrl and the wheel, about the pointer)'],
   ['Timeline', ['Shift', 'Z'], 'Fit the whole film'],
-  ['Message', ['Enter'], 'Send the message; during a turn, add it to the turn (Claude Code) or keep it until the turn ends'],
-  ['Message', ['Ctrl', 'Enter'], 'Stop the turn and send'],
+  ['Message', ['Enter'], 'Send the message; during a turn, queue it unless another mode is selected'],
+  ['Message', ['Ctrl/⌘', 'Enter'], 'Stop the turn and send'],
   ['Message', ['Shift', 'Enter'], 'A new line in the message'],
   ['Workspace', ['['], 'Show or hide the assistant'],
   ['Workspace', [']'], 'Show or hide the project tools'],
@@ -549,7 +549,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
   }
   const [fileDrop, setFileDrop] = useState(false);
   const [addingFiles, setAddingFiles] = useState<string[] | null>(null);
-  const dropBlocked = busy || importing || checking || progress !== null;
+  const dropBlocked = importing || checking || progress !== null;
   useEffect(() => {
     if (!fileDrop) return;
     const cancel = () => setFileDrop(false);
@@ -651,8 +651,6 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
     try {
       setAgents(await window.studio.useAgent(kind));
       setSwitches((n) => n + 1);
-      setRefs([]);
-      setMarks([]);
     } catch (e) {
       setToast({ text: reason(e), error: true });
     }
@@ -957,12 +955,11 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
   );
 
   useEffect(() => {
-    const kept = briefRefs.current;
-    if (!busy && (marks.length || refs.length > kept.length))
+    if (marks.length || refs.some(ofPicture))
       setToast({ text: "The preview changed. Select references again for this version.", error: false });
     setMarks([]);
-    // Files are not of a version: the brief's stay until it goes.
-    setRefs(kept);
+    // A file attached to a later message survives the current turn's rebuild.
+    setRefs(current => current.filter(ref => !ofPicture(ref)));
     setSelected(null);
     setSelection(null);
   }, [build?.version]);
@@ -982,7 +979,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
     if (next.end !== undefined) setNoteRequest((r) => ({ index: marks.length, n: r.n + 1 }));
   }
   function reference(ref: Reference) {
-    if (busy || importing || checking || progress !== null) return;
+    if (dropBlocked) return;
     if (!build?.ok && ofPicture(ref)) {
       setToast({ text: "Fix the current build before referencing the picture.", error: true });
       return;
@@ -1254,11 +1251,18 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
               selection={selection}
               onDropSelection={() => setSelection(null)}
               onDropAsset={reference}
-              onSent={() => {
-                setMarks([]);
-                setRefs([]);
-                setSelection(null);
+              onSent={(sentMarks, sentRefs) => {
+                setMarks(current => current.filter(mark => !sentMarks.includes(mark)));
+                setRefs(current => current.filter(ref => !sentRefs.includes(ref)));
+                setSelection(current => current && sentRefs.includes(current) ? null : current);
                 setLit(null);
+              }}
+              onRestore={(sentMarks, sentRefs, version) => {
+                const sameVersion = version === build?.version;
+                if (!sameVersion && (sentMarks.length || sentRefs.some(ofPicture)))
+                  setToast({ text: 'The preview changed. Select references again for this version.', error: false });
+                if (sameVersion) setMarks(current => current.length ? current : sentMarks);
+                setRefs(current => current.length ? current : sentRefs.filter(ref => sameVersion || !ofPicture(ref)));
               }}
               onSeek={seek}
               onSelect={select}
@@ -1347,7 +1351,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
               ) : null
             }
             onFix={(label, detail) => reference({ kind: 'issue', label, detail })}
-            disabled={busy || importing || checking || !build?.ok}
+            disabled={dropBlocked || !build?.ok}
             canApply={canAsk}
             onAsk={ask}
             onDropAsset={(asset, next) => {
