@@ -147,7 +147,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   api.playbooks = async () => { await pending; return readPlaybooks(); };
   await action(() => root.render(<PreferencesProvider><App /></PreferencesProvider>));
   assert(document.querySelector('.home-start[inert] .home-composer'), 'Missing Home loading layout');
-  await nav('我的项目');
+  await nav('我的作品');
   assert(document.querySelector('.home-projects.grid .skeleton') && !document.querySelector('.home-hero'), 'Projects borrowed the Home skeleton');
   await nav('制作手册');
   assert(document.querySelector('.home-playbooks .skeleton') && !document.querySelector('.home-hero'), 'Playbooks borrowed the Home skeleton');
@@ -164,7 +164,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   api.playbooks = readPlaybooks;
   await action(() => root.render(<PreferencesProvider key="empty"><App /></PreferencesProvider>));
   assert(document.documentElement.lang === 'zh-CN', 'Document language not applied');
-  assert(text().includes('导入项目') && text().includes('做一个什么样的视频'), 'Home not localized');
+  assert(text().includes('导入作品') && text().includes('做一个什么样的视频'), 'Home not localized');
   // With no projects Home is its title and composer alone.
   assert(!document.querySelector('.home-recent, .home-playbooks'), 'Home shows more than the composer before any project');
   await nav('通用');
@@ -284,7 +284,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   assert(text().includes('Current guide'), 'Installed instructions unavailable offline');
   const uninstall = () => action(() => document.querySelector<HTMLButtonElement>('dialog footer button')!.click());
   await uninstall();
-  assert(installed.has(breakdown.id) && text().includes('从所有项目中移除此命令'), 'Confirmation missing');
+  assert(installed.has(breakdown.id) && text().includes('从所有作品中移除此命令'), 'Confirmation missing');
   await uninstall();
   assert(!installed.has(breakdown.id) && !document.querySelector('[data-skill-id="video-breakdown"]') &&
     feedback('已卸载 /video-breakdown').parentElement === document.body, 'Offline uninstall failed');
@@ -315,7 +315,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await action(() => button('重新检查').click());
   assert(text().includes('浏览器会打开它的登录页面'), 'Retry must render the refreshed status');
   await nav('通用');
-  assert(text().includes('已有项目仍保留在原位置'), 'Workspace help not localized');
+  assert(text().includes('已有作品仍保留在原位置'), 'Workspace help not localized');
   assert(!document.querySelector('.home-nav button[aria-label="诊断"]'), 'Diagnostics still has a sidebar entry');
   offline = true;
   await nav('帮助');
@@ -358,7 +358,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   assert(openedLogs === 1, 'Help did not open the logs folder');
   await nav('通用');
   await switchLanguage('en');
-  assert(text().includes('Default workspace') && !text().includes('已有项目仍保留在原位置'), 'Settings did not switch back live');
+  assert(text().includes('Default workspace') && !text().includes('已有作品仍保留在原位置'), 'Settings did not switch back live');
   await action(() => root.render(<></>));
   editor = true; language = 'zh-CN';
   await action(() => root.render(<PreferencesProvider><App /></PreferencesProvider>));
@@ -428,7 +428,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await action(() => button('键盘快捷键').click());
   assert(text().includes('显示或隐藏助手') && text().includes('播放或暂停'), 'Shortcut help not localized');
   await action(() => button('关闭').click());
-  if (document.querySelector('.rail-side')) await action(() => button('显示项目工具').click());
+  if (document.querySelector('.rail-side')) await action(() => button('显示创作工具').click());
   await action(() => button('素材').click());
   assert(text().includes('图片、字体与声音') && text().includes('原始文件保持不变'), 'Assets help not localized');
   await action(() => button('动效库').click());
@@ -486,7 +486,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   assert(firstRun() === 'Make room for your first film.' && text().includes('Explore playbooks first'), 'First-run guide not localized');
   await switchLanguage('zh-CN');
   await action(() => button('继续').click());
-  assert(text().includes('视频保存在哪里'), 'Workspace step missing');
+  assert(text().includes('作品保存在哪里'), 'Workspace step missing');
   await action(() => button('继续').click());
   assert(text().includes('选择创作方式'), 'Assistant step missing');
   await action(() => Array.from(document.querySelectorAll<HTMLButtonElement>('.setup-options button')).find(node => node.textContent?.includes('添加 API Key'))!.click());
@@ -503,8 +503,8 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   library = [{name:'English project name',path:'/test',display:'/test',film:true,lastOpened:1000,modified:1000,missing:true}];
   await action(() => root.render(<PreferencesProvider><App /></PreferencesProvider>));
   assert(!document.querySelector('.onboarding') && text().includes('继续创作'), 'Existing user was forced through onboarding');
-  assert(text().includes('找不到项目文件夹') && text().includes('重新定位项目文件夹'), 'Missing project not recoverable');
-  await action(() => button('项目操作').click());
+  assert(text().includes('找不到作品文件夹') && text().includes('重新定位作品文件夹'), 'Missing project not recoverable');
+  await action(() => button('作品操作').click());
   await action(() => button('从列表移除').click());
   assert(library.length === 0, 'Library removal failed');
   await act(async () => root.unmount());

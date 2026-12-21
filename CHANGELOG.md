@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-20 — Call editable projects 作品 in Chinese
+
+- **What:** The Chinese interface uses 作品 for editable projects, 作品文件 for shareable archives and 视频 for video exports. English labels and Remotion terminology stay unchanged.
+- **Why:** Make it easier to tell what can be edited again from what can be played back.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `apps/desktop/src/shared/translations.ts`, `docs/design.md`
+
 ## 2026-12-20 — Drop files anywhere in the editor
 
 - **What:** A full-window drop target shows when the editor can receive files. The assistant shows preparation, then file cards with previews and a remove button.

@@ -359,7 +359,7 @@ each message is looked up by its English text in `src/shared/translations.ts`. A
 names, a model's reply and every identifier (a model, a path, a key's name) are never translated. In Chinese, an
 English error the Studio has no translation for is summarized, with its exact text one click away.
 
-The Chinese keeps one word for each thing: a project (a folder) is 项目, a film (`film.tsx`) is 视频, the workspace is
+The Chinese keeps one word for each thing: an editable project is 作品, its folder is 作品文件夹, its shareable archive is 作品文件, a film (`film.tsx`) is 视频, the workspace is
 工作空间, a playbook is 制作手册, a motion is 动效, and an agent stays Agent.
 
 The project's menu is about this project alone, each row led by its icon, under the film's title (its folder's name,

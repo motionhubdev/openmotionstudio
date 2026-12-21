@@ -51,8 +51,8 @@ export const BUILTIN_COMMANDS = [
   action('Review', 'review', 'Review the film', '全面审片',
     'Check the current cut and suggest fixes by time without changing the film.', '检查当前影片，按时间列出问题和建议，不自动修改。',
     'Review this cut for legibility, pacing and technical issues.', '检查这版影片的文字可读性、节奏和技术问题。', ['check', '检查', '审查']),
-  action('Export', 'export', 'Export the film', '导出影片',
-    'Verify the current film and export an MP4 into the project folder.', '验证当前影片，将 MP4 导出到项目文件夹。',
+  action('Export', 'export', 'Export the film', '导出视频',
+    'Verify the current film and export an MP4 into the project folder.', '验证当前视频，将 MP4 导出到作品文件夹。',
     'Export the latest cut as an MP4.', '把最新版本导出为 MP4 视频。', ['delivery', '视频', '交付']),
 ] satisfies SkillCommand[];
 
