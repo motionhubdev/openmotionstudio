@@ -1,0 +1,170 @@
+[
+  {
+    "id": "hard",
+    "legacy": {
+      "cuts": {
+        "hits": 1,
+        "extra": 0,
+        "missed": 0
+      },
+      "lastSeek": 3.92,
+      "visual": null,
+      "audio": null,
+      "offsetMs": null
+    }
+  },
+  {
+    "id": "fast",
+    "legacy": {
+      "cuts": {
+        "hits": 19,
+        "extra": 0,
+        "missed": 0
+      },
+      "lastSeek": 2.3,
+      "visual": null,
+      "audio": null,
+      "offsetMs": null
+    }
+  },
+  {
+    "id": "flash",
+    "legacy": {
+      "cuts": {
+        "hits": 0,
+        "extra": 2,
+        "missed": 0
+      },
+      "lastSeek": 3.92,
+      "visual": null,
+      "audio": null,
+      "offsetMs": null
+    }
+  },
+  {
+    "id": "local-flash",
+    "legacy": {
+      "cuts": {
+        "hits": 0,
+        "extra": 0,
+        "missed": 0
+      },
+      "lastSeek": 3.92,
+      "visual": null,
+      "audio": null,
+      "offsetMs": null
+    }
+  },
+  {
+    "id": "panel",
+    "legacy": {
+      "cuts": {
+        "hits": 0,
+        "extra": 0,
+        "missed": 0
+      },
+      "lastSeek": 3.92,
+      "visual": null,
+      "audio": null,
+      "offsetMs": null
+    }
+  },
+  {
+    "id": "double",
+    "legacy": {
+      "cuts": {
+        "hits": 0,
+        "extra": 0,
+        "missed": 0
+      },
+      "lastSeek": 3.92,
+      "visual": null,
+      "audio": null,
+      "offsetMs": null
+    }
+  },
+  {
+    "id": "one-frame",
+    "legacy": {
+      "cuts": {
+        "hits": 0,
+        "extra": 0,
+        "missed": 0
+      },
+      "lastSeek": 3.92,
+      "visual": null,
+      "audio": null,
+      "offsetMs": null
+    }
+  },
+  {
+    "id": "syncopation",
+    "legacy": {
+      "cuts": {
+        "hits": 0,
+        "extra": 0,
+        "missed": 0
+      },
+      "lastSeek": 3.92,
+      "visual": null,
+      "audio": null,
+      "offsetMs": null
+    }
+  },
+  {
+    "id": "tempo-change",
+    "legacy": {
+      "cuts": {
+        "hits": 0,
+        "extra": 0,
+        "missed": 0
+      },
+      "lastSeek": 3.92,
+      "visual": null,
+      "audio": null,
+      "offsetMs": null
+    }
+  },
+  {
+    "id": "steady-bed",
+    "legacy": {
+      "cuts": {
+        "hits": 0,
+        "extra": 0,
+        "missed": 0
+      },
+      "lastSeek": 3.92,
+      "visual": null,
+      "audio": null,
+      "offsetMs": null
+    }
+  },
+  {
+    "id": "steady-beat",
+    "legacy": {
+      "cuts": {
+        "hits": 0,
+        "extra": 0,
+        "missed": 0
+      },
+      "lastSeek": 3.92,
+      "visual": null,
+      "audio": null,
+      "offsetMs": null
+    }
+  },
+  {
+    "id": "silent",
+    "legacy": {
+      "cuts": {
+        "hits": 0,
+        "extra": 0,
+        "missed": 0
+      },
+      "lastSeek": 3.92,
+      "visual": null,
+      "audio": null,
+      "offsetMs": null
+    }
+  }
+]

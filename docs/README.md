@@ -19,6 +19,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [Sound, narration and captions](tech/sound-and-captions.md) — plan: music and effects in and out, captions from lines, a narration per line that times them.
 - [Your own voice (technical)](tech/your-own-voice.md) — what reaches the disk, the IPC surface, the microphone, the cleaning pipeline, cloning through MiniMax and ElevenLabs plugins, filling, the agent and `oms`, the export label, tests, and what is still open.
 - [Remaking a reference](tech/reference-remake.md) — a reference video studied by the agent, its look as a project motion and its shots in `shots.md`, compared beside the film; three slices.
+- [Audiovisual reference analysis](tech/reference-av.md) — shared evidence, sound direction, reconstruction and benchmark gates.
 - [The assistant panel](tech/assistant-panel.md) — how it was rebuilt in five slices: turns' tokens and time, turns as blocks, the coding agents' settings, the composer, questions and errors.
 
 - [Plugins](tech/plugins.md) — the voices, coding agents, recommended MCP servers and the film skill as the Studio's own plugins, installed from its catalogue into userData and checked: voices in sandboxed pages (and oms's Chrome) that reach only their own hosts, keys added outside the page; the model protocols stay its own code.

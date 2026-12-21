@@ -1,5 +1,11 @@
 # OMS for Claude Code and Codex
 
+Run `oms reference reference.mp4 --from 0 --to 15` for local JSON evidence from a source or export. Each call scans up to 30 seconds. Check visual changes, sound onsets, levels and tempo candidates against the footage. A missing audio stream returns `audio: null`.
+
+For one shot use `oms reference clip.mp4 --from 1 --to 4 --track 0.4,0.6` to follow a textured point from the first frame. Coordinates are normalized to the picture. The maximum tracking window is six seconds. Null positions indicate missing evidence. The JSON includes a separate background translation estimate, fixed highlight measurements, spectral attacks, tentative pulses and optional R128 loudness.
+
+Add `--detail` to `oms reference` for a short-window motion field, layer implementation suggestions and a 100 ms sound envelope. Read `video.dynamics.samples` and `audio.envelope` if audio exists. Values use seconds on the input timeline. Keep the report outside the target project. See [the trial protocol](../../docs/tech/reference-av-autonomous.md) for fields and limitations.
+
 The `oms` command and its skill let Claude Code or Codex author a film folder that the Studio opens as it is. Install
 it from npm (Node 22.12 or newer), then its skill for your host:
 
@@ -39,3 +45,11 @@ Render renders with your own ffmpeg (OMS_FFMPEG, else the one on the PATH; brew 
 
 To run the installed-package regression test, pass the installed package directory to
 `node apps/cli/scripts/test-installed.mjs <installed-package-directory>` from the repository.
+
+### Compare local rendering trials
+
+Run `oms reference compare source.mp4 trial-a trial-b --at 0.25,0.5,0.9`. Supply one to six local video files or folders of numbered PNG stills (0.png through N−1.png in checkpoint order). Supply two to twelve increasing seconds, with the same presentation clock in each video. The JSON ranks aligned RGB differences at 96×54. Lower loss means closer color (50%), edge strength (20%) and signed frame-to-frame change (30%). This is a quick visual trial, independent of the audio and full-film gates. Check untested poses and genuine occlusions before selecting a renderer. In Studio, `compare_reference` with `detail:true` measures the padded paired JPEG sheet. Compare scores within the same host and frame pairs.
+
+The detailed reference scan also includes apparent translation, zoom, roll, radial zones, contrast and light radius. For audio, `audio.micro` holds complete 20 ms RMS dBFS blocks from the interval start. In the recreation skill add `--micro 0.9` to shape.py for optional short-window adjustment on an independently composed mono PCM16 WAV. Check transient timing and listen for pumping.
+
+The detailed scan suggests before/peak/after times in video.dynamics.brackets. Deduplicate times near endpoints. Rescan one shot if a hard cut dominates.

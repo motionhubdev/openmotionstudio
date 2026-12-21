@@ -2,6 +2,8 @@
 // .oms/references/ under its hash and listed in .oms/references.json, for the agent to study and
 // the person to compare against, never for a film to draw (film.ts refuses it). Paths entering this module come only
 // from the native picker or a drop; nothing here touches Electron, so oms's build can read the list too.
+import { promisify } from 'node:util';
+import { sheetErrors } from './reference-compare';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -11,6 +13,7 @@ import { basename, extname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { isReferenceVideo, type ReferenceList, type ReferenceVideo } from '../shared/api';
+import { forgetScan } from './reference-scan';
 import { STATE_DIR } from './project';
 
 export const MAX_REFERENCES = 10;
@@ -243,6 +246,7 @@ export const removeReference = (dir: string, id: unknown, trash: (file: string) 
   list.references = list.references.filter((r) => r !== ref);
   if (list.shown === ref.id) delete list.shown;
   await saveList(dir, list);
+  forgetScan(referenceFile(dir, ref));
   if (!ref.missing) await trash(referenceFile(dir, ref));
   return referenceList(dir);
   });
@@ -277,7 +281,10 @@ export async function referenceResponse(dir: string, pathname: string, range: st
 export const removeReferences = (dir: string, trash: (file: string) => Promise<void>): Promise<ReferenceList> =>
   serial(dir, async () => {
     const list = await referenceList(dir);
-    for (const ref of list.references) if (!ref.missing) await trash(referenceFile(dir, ref));
+    for (const ref of list.references) {
+      forgetScan(referenceFile(dir, ref));
+      if (!ref.missing) await trash(referenceFile(dir, ref));
+    }
     await saveList(dir, { references: [] });
     return { references: [] };
   });
@@ -300,7 +307,14 @@ export function studyTimes(ref: Pick<ReferenceVideo, 'seconds' | 'cuts'>, from: 
     if (times.length < count && times.every((u) => Math.abs(u - t) >= 0.1)) times.push(t);
   };
   add(at(from));
-  for (const cut of ref.cuts) if (cut > from && cut < to) add(at(cut + 0.1));
+  const cuts = ref.cuts.filter(cut => cut > from && cut < to);
+  if (cuts.length >= count) {
+    // Include the last shot even on a dense montage. Leave full coverage to paged scans.
+    for (let i = 1; i < count; i++) {
+      const j = Math.round(i * cuts.length / (count - 1)) - 1;
+      add(at((cuts[j]! + (cuts[j + 1] ?? to)) / 2));
+    }
+  } else for (const cut of cuts) add(at(cut + 0.1));
   const candidates = Array.from({ length: count * 4 }, (_, i) => at(from + ((to - from) * (i + 1)) / (count * 4 + 1)));
   while (times.length < count) {
     const gap = (t: number) => Math.min(...times.map((u) => Math.abs(u - t)));
@@ -312,7 +326,8 @@ export function studyTimes(ref: Pick<ReferenceVideo, 'seconds' | 'cuts'>, from: 
 }
 
 /** One picture of the frames at `times`, tiled left to right and top to bottom, at most SHEET_WIDTH wide, as JPEG. */
-export async function contactSheet(ffmpeg: string, file: string, times: number[], paired?: Buffer[]): Promise<Buffer> {
+export async function contactSheet(ffmpeg: string, file: string, times: number[], paired?: Buffer[],
+    onErrors?: (errors:ReturnType<typeof sheetErrors>)=>void): Promise<Buffer> {
   if (paired && paired.length !== times.length) throw new Error('Each reference frame needs one film frame.');
   const columns = Math.min(4, times.length);
   const rows = Math.ceil(times.length / columns);
@@ -339,6 +354,12 @@ export async function contactSheet(ffmpeg: string, file: string, times: number[]
       const out = join(scratch, 'pairs.jpg');
       const filter = [...fit, inputs + `xstack=inputs=${cells}:grid=2x${paired.length}`].join(';');
       await run(ffmpeg, ['-loglevel', 'error', ...args, '-filter_complex', filter, '-frames:v', '1', '-y', out], 60000);
+      if (onErrors && paired.length>=2) {
+        const {stdout}=await promisify(execFile)(ffmpeg,['-nostdin','-v','error','-i',out,
+          '-vf', 'scale=192:'+54*paired.length+':flags=area','-frames:v','1','-pix_fmt','rgb24','-f','rawvideo','pipe:1'],
+          {encoding:'buffer',windowsHide:true,timeout:30000});
+        onErrors(sheetErrors(stdout,paired.length));
+      }
       return await readFile(out);
     }
     // A short last row is filled by repeating nothing: the tile is exactly as large as the frames it holds.

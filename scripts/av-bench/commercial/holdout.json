@@ -1,0 +1,16 @@
+[
+  {
+    "id": "airpods",
+    "extension": ".mp4",
+    "start": 34,
+    "seconds": 6,
+    "page": "https://www.apple.com/airpods-pro/",
+    "source": "https://www.apple.com/105/media/us/airpods-pro/2025/7acffb13-4adb-40b1-9393-8f1c99bc6c90/films/product/airpods-pro-product-tpl-us-2025_16x9.m3u8",
+    "sha256": "727ceab0f30309ceb935b720e545e753cc3295d67acfdbcb34676bd8b7c2a7ec",
+    "probes": [
+      "darkArea",
+      "green",
+      "edgeY"
+    ]
+  }
+]

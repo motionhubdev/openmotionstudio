@@ -1,0 +1,509 @@
+{
+  "amazon-original": {
+    "self": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "columnContrast": 1.0,
+      "flash": 1.0,
+      "blueExcess": 1.0,
+      "levelDb": 1.0,
+      "attack20ms": 1.0,
+      "centroid20ms": 1.0,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 0.0,
+      "bandDistance": 0.0,
+      "matches": 12,
+      "expected": 12,
+      "detected": 12,
+      "eventF1": 1.0
+    },
+    "slip": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "columnContrast": 1.0,
+      "flash": 1.0,
+      "blueExcess": 1.0,
+      "levelDb": 0.0846,
+      "attack20ms": -0.0275,
+      "centroid20ms": 0.0066,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 8.4314,
+      "bandDistance": 0.3982,
+      "matches": 5,
+      "expected": 12,
+      "detected": 12,
+      "eventF1": 0.4167
+    },
+    "previous": {
+      "layout": 0.7701,
+      "motion": 0.6708,
+      "columnContrast": 0.9301,
+      "flash": 0.8169,
+      "blueExcess": 0.9647,
+      "levelDb": 0.9869,
+      "attack20ms": 0.5627,
+      "centroid20ms": 0.5519,
+      "gridMae": 0.0883,
+      "motionRatio": 0.8769,
+      "levelMaeDb": 0.6352,
+      "bandDistance": 0.058,
+      "matches": 7,
+      "expected": 12,
+      "detected": 20,
+      "eventF1": 0.4375
+    },
+    "agent": {
+      "layout": 0.7685,
+      "motion": 0.6053,
+      "columnContrast": 0.8507,
+      "flash": 0.7657,
+      "blueExcess": 0.9495,
+      "levelDb": 0.9999,
+      "attack20ms": 0.9935,
+      "centroid20ms": 0.5271,
+      "gridMae": 0.0912,
+      "motionRatio": 0.9334,
+      "levelMaeDb": 0.4332,
+      "bandDistance": 0.0609,
+      "matches": 11,
+      "expected": 12,
+      "detected": 11,
+      "eventF1": 0.9565
+    },
+    "checkpoints": [
+      1.625,
+      2.5,
+      3.041667
+    ],
+    "candidates": [
+      {
+        "name": "B",
+        "loss": 0.1918
+      },
+      {
+        "name": "A",
+        "loss": 0.1937
+      }
+    ],
+    "ablation": {
+      "coarse": {
+        "matches": 6,
+        "expected": 12,
+        "detected": 7,
+        "eventF1": 0.6316,
+        "attack20ms": 0.7185
+      },
+      "fine": {
+        "matches": 11,
+        "expected": 12,
+        "detected": 11,
+        "eventF1": 0.9565,
+        "attack20ms": 0.9934
+      }
+    }
+  },
+  "build": {
+    "self": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "edgeX": 1.0,
+      "edgeY": 1.0,
+      "shadow": 1.0,
+      "levelDb": 1.0,
+      "attack20ms": 1.0,
+      "centroid20ms": 1.0,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 0.0,
+      "bandDistance": 0.0,
+      "matches": 52,
+      "expected": 52,
+      "detected": 52,
+      "eventF1": 1.0
+    },
+    "slip": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "edgeX": 1.0,
+      "edgeY": 1.0,
+      "shadow": 1.0,
+      "levelDb": 0.1076,
+      "attack20ms": 0.1168,
+      "centroid20ms": -0.018,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 4.375,
+      "bandDistance": 0.3611,
+      "matches": 23,
+      "expected": 52,
+      "detected": 52,
+      "eventF1": 0.4423
+    },
+    "previous": {
+      "layout": 0.5434,
+      "motion": 0.5099,
+      "edgeX": 0.6595,
+      "edgeY": 0.6288,
+      "shadow": 0.8855,
+      "levelDb": 0.9773,
+      "attack20ms": 0.3644,
+      "centroid20ms": 0.6518,
+      "gridMae": 0.1419,
+      "motionRatio": 0.6559,
+      "levelMaeDb": 1.8162,
+      "bandDistance": 0.1011,
+      "matches": 31,
+      "expected": 52,
+      "detected": 46,
+      "eventF1": 0.6327
+    },
+    "agent": {
+      "layout": 0.5251,
+      "motion": 0.6285,
+      "edgeX": 0.9333,
+      "edgeY": 0.5509,
+      "shadow": 0.8413,
+      "levelDb": 0.9898,
+      "attack20ms": 0.9847,
+      "centroid20ms": 0.6674,
+      "gridMae": 0.1403,
+      "motionRatio": 0.8805,
+      "levelMaeDb": 1.6198,
+      "bandDistance": 0.1282,
+      "matches": 45,
+      "expected": 52,
+      "detected": 47,
+      "eventF1": 0.9091
+    },
+    "checkpoints": [
+      2.5,
+      3.375,
+      4.5
+    ],
+    "candidates": [
+      {
+        "name": "B",
+        "loss": 0.1753
+      },
+      {
+        "name": "A",
+        "loss": 0.1765
+      }
+    ],
+    "ablation": {
+      "coarse": {
+        "matches": 37,
+        "expected": 52,
+        "detected": 54,
+        "eventF1": 0.6981,
+        "attack20ms": 0.4897
+      },
+      "fine": {
+        "matches": 45,
+        "expected": 52,
+        "detected": 47,
+        "eventF1": 0.9091,
+        "attack20ms": 0.9848
+      }
+    }
+  },
+  "f7": {
+    "self": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "gold": 1.0,
+      "brightSpread": 1.0,
+      "edgeX": 1.0,
+      "levelDb": 1.0,
+      "attack20ms": 1.0,
+      "centroid20ms": 1.0,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 0.0,
+      "bandDistance": 0.0,
+      "matches": 25,
+      "expected": 25,
+      "detected": 25,
+      "eventF1": 1.0
+    },
+    "slip": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "gold": 1.0,
+      "brightSpread": 1.0,
+      "edgeX": 1.0,
+      "levelDb": 0.0994,
+      "attack20ms": -0.0617,
+      "centroid20ms": -0.0714,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 5.5534,
+      "bandDistance": 0.2915,
+      "matches": 4,
+      "expected": 25,
+      "detected": 25,
+      "eventF1": 0.16
+    },
+    "previous": {
+      "layout": 0.7752,
+      "motion": 0.7347,
+      "gold": 0.884,
+      "brightSpread": 0.6072,
+      "edgeX": 0.9648,
+      "levelDb": 0.9868,
+      "attack20ms": 0.123,
+      "centroid20ms": 0.7742,
+      "gridMae": 0.0895,
+      "motionRatio": 0.986,
+      "levelMaeDb": 0.5662,
+      "bandDistance": 0.0419,
+      "matches": 2,
+      "expected": 25,
+      "detected": 11,
+      "eventF1": 0.1111
+    },
+    "agent": {
+      "layout": 0.7871,
+      "motion": 0.7033,
+      "gold": 0.8452,
+      "brightSpread": 0.7846,
+      "edgeX": 0.9289,
+      "levelDb": 0.9999,
+      "attack20ms": 0.9677,
+      "centroid20ms": 0.7445,
+      "gridMae": 0.0802,
+      "motionRatio": 0.9485,
+      "levelMaeDb": 1.6029,
+      "bandDistance": 0.0445,
+      "matches": 21,
+      "expected": 25,
+      "detected": 23,
+      "eventF1": 0.875
+    },
+    "checkpoints": [
+      1.583333,
+      2.5,
+      3.5
+    ],
+    "candidates": [
+      {
+        "name": "A",
+        "loss": 0.1267
+      },
+      {
+        "name": "B",
+        "loss": 0.1392
+      }
+    ],
+    "ablation": {
+      "coarse": {
+        "matches": 8,
+        "expected": 25,
+        "detected": 33,
+        "eventF1": 0.2759,
+        "attack20ms": 0.0821
+      },
+      "fine": {
+        "matches": 19,
+        "expected": 25,
+        "detected": 21,
+        "eventF1": 0.8261,
+        "attack20ms": 0.9692
+      }
+    }
+  },
+  "fios-on-demand": {
+    "self": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "centerLight": 1.0,
+      "radialMotion": 1.0,
+      "red": 1.0,
+      "levelDb": 1.0,
+      "attack20ms": 1.0,
+      "centroid20ms": 1.0,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 0.0,
+      "bandDistance": 0.0,
+      "matches": 34,
+      "expected": 34,
+      "detected": 34,
+      "eventF1": 1.0
+    },
+    "slip": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "centerLight": 1.0,
+      "radialMotion": 1.0,
+      "red": 1.0,
+      "levelDb": 0.1724,
+      "attack20ms": 0.1326,
+      "centroid20ms": 0.3128,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 2.5243,
+      "bandDistance": 0.2693,
+      "matches": 15,
+      "expected": 34,
+      "detected": 34,
+      "eventF1": 0.4412
+    },
+    "previous": {
+      "layout": 0.7844,
+      "motion": 0.4544,
+      "centerLight": 0.8793,
+      "radialMotion": 0.6858,
+      "red": 0.9514,
+      "levelDb": 0.9895,
+      "attack20ms": 0.2875,
+      "centroid20ms": 0.6756,
+      "gridMae": 0.0711,
+      "motionRatio": 1.3663,
+      "levelMaeDb": 0.3578,
+      "bandDistance": 0.0862,
+      "matches": 13,
+      "expected": 34,
+      "detected": 16,
+      "eventF1": 0.52
+    },
+    "agent": {
+      "layout": 0.6649,
+      "motion": 0.4946,
+      "centerLight": 0.9021,
+      "radialMotion": 0.2592,
+      "red": 0.934,
+      "levelDb": 0.9994,
+      "attack20ms": 0.9867,
+      "centroid20ms": 0.6492,
+      "gridMae": 0.0881,
+      "motionRatio": 1.1469,
+      "levelMaeDb": 0.13,
+      "bandDistance": 0.0793,
+      "matches": 25,
+      "expected": 34,
+      "detected": 25,
+      "eventF1": 0.8475
+    },
+    "checkpoints": [
+      6.04167,
+      8,
+      9.66667
+    ],
+    "candidates": [
+      {
+        "name": "B",
+        "loss": 0.176
+      },
+      {
+        "name": "A",
+        "loss": 0.1837
+      }
+    ],
+    "ablation": {
+      "coarse": {
+        "matches": 15,
+        "expected": 34,
+        "detected": 20,
+        "eventF1": 0.5556,
+        "attack20ms": 0.1398
+      },
+      "fine": {
+        "matches": 25,
+        "expected": 34,
+        "detected": 25,
+        "eventF1": 0.8475,
+        "attack20ms": 0.9871
+      }
+    }
+  },
+  "airpods": {
+    "self": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "darkArea": 1.0,
+      "green": 1.0,
+      "edgeY": 1.0,
+      "levelDb": 1.0,
+      "attack20ms": 1.0,
+      "centroid20ms": 1.0,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 0.0,
+      "bandDistance": 0.0,
+      "matches": 26,
+      "expected": 26,
+      "detected": 26,
+      "eventF1": 1.0
+    },
+    "slip": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "darkArea": 1.0,
+      "green": 1.0,
+      "edgeY": 1.0,
+      "levelDb": 0.1134,
+      "attack20ms": -0.0008,
+      "centroid20ms": 0.0781,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 5.3396,
+      "bandDistance": 0.3524,
+      "matches": 8,
+      "expected": 26,
+      "detected": 27,
+      "eventF1": 0.3019
+    },
+    "agent": {
+      "layout": 0.8627,
+      "motion": 0.8123,
+      "darkArea": 0.8696,
+      "green": 0.9926,
+      "edgeY": 0.87,
+      "levelDb": 0.9997,
+      "attack20ms": 0.9861,
+      "centroid20ms": 0.4925,
+      "gridMae": 0.0296,
+      "motionRatio": 0.743,
+      "levelMaeDb": 0.0999,
+      "bandDistance": 0.1018,
+      "matches": 22,
+      "expected": 26,
+      "detected": 22,
+      "eventF1": 0.9167
+    },
+    "checkpoints": [
+      4.25,
+      5.125,
+      5.875
+    ],
+    "candidates": [
+      {
+        "name": "B",
+        "loss": 0.0223
+      },
+      {
+        "name": "A",
+        "loss": 0.0226
+      }
+    ],
+    "ablation": {
+      "coarse": {
+        "matches": 10,
+        "expected": 26,
+        "detected": 20,
+        "eventF1": 0.4348,
+        "attack20ms": 0.3072
+      },
+      "fine": {
+        "matches": 22,
+        "expected": 26,
+        "detected": 22,
+        "eventF1": 0.9167,
+        "attack20ms": 0.987
+      }
+    }
+  }
+}

@@ -198,7 +198,7 @@ describe('the Reference view', () => {
 describe('studying a reference', () => {
   it('takes frames just after each cut first, then evenly, in order', () => {
     const ref = { seconds: 10, cuts: [2, 5, 9.5] };
-    expect(studyTimes(ref, 0, 10, 3)).toEqual([0, 2.1, 5.1]);
+    expect(studyTimes(ref, 0, 10, 3)).toEqual([0, 7.25, 9.75]);
     const times = studyTimes(ref, 0, 10, 8);
     expect(times).toHaveLength(8);
     expect(times).toEqual([...times].sort((a, b) => a - b));

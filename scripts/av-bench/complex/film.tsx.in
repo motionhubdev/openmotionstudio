@@ -1,0 +1,267 @@
+import { Film, Scene, Layer, Line, Sound, Video, useTime } from '@motionhub/runtime';
+import { useLayoutEffect, useRef } from 'react';
+import * as THREE from 'three';
+import inset from './media/ridge.mp4';
+
+export const film = { width:640, height:360, fps:24 };
+const gpu = __GPU__;
+const tau = 2*Math.PI;
+const clamp = (x:number)=>Math.max(0,Math.min(1,x));
+const ease = (t:number,start:number,duration:number)=>{
+  const u=clamp((t-start)/duration);
+  return u*u*(3-2*u);
+};
+const night='#080f23', gold='#ffad68', paper='#eff4ff', cyan='#8cd7f1';
+const fill={position:'absolute',inset:0} as const;
+const base={...fill,background:night,color:paper,fontFamily:'sans-serif'};
+const orbitAngle=(t:number)=>[1.92,5.9,11.1,14.8].reduce((a,x)=>a+ease(t,x,1.26)*tau/4,0);
+function Canvas({draw}:{draw:(c:CanvasRenderingContext2D)=>void}){
+  const el=useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(()=>{const c=el.current!.getContext('2d')!;c.clearRect(0,0,640,360);c.save();draw(c);c.restore()});
+  return <canvas ref={el} width={640} height={360}/>;
+}
+
+function Space({t,galaxy=false}:{t:number;galaxy?:boolean}){
+  const el=useRef<HTMLCanvasElement>(null);
+  const render=useRef<(time:number)=>void>(()=>{});
+  useLayoutEffect(()=>{
+    const renderer=new THREE.WebGLRenderer({canvas:el.current!,alpha:true,antialias:true,preserveDrawingBuffer:true});
+    renderer.setSize(640,360,false);
+    const scene=new THREE.Scene();
+    const cam=new THREE.OrthographicCamera(-320,320,180,-180,.1,1200);
+    cam.position.z=600;
+    const clock={value:0};
+    if(galaxy){
+      scene.add(new THREE.Mesh(new THREE.PlaneGeometry(640,360),new THREE.ShaderMaterial({
+        uniforms:{clock},
+        vertexShader:'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+        fragmentShader:fragment
+      })));
+      render.current=time=>{clock.value=time;renderer.render(scene,cam)};
+    }else{
+      const globe=(size:number,color:number)=>{
+        const geo=new THREE.SphereGeometry(size,72,48);
+        const pos=geo.attributes.position, colors=[];
+        for(let i=0;i<pos.count;i++){
+          const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+          const q=.79+.13*Math.cos(x*.15+y*.09)+.08*Math.sin(z*.67-y*.13);
+          colors.push(q,q,q);
+        }
+        geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+        const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,roughness:1,vertexColors:true}));
+        scene.add(mesh);
+        return mesh;
+      };
+      const moon=globe(72,0xfff3db),planet=globe(23,0x80c9fa),sat=globe(17,0xfff2dd);
+      moon.position.set(220,64,0);planet.position.set(-80,24,0);
+      const sun=new THREE.DirectionalLight(0xfff4da,3.6);
+      scene.add(sun,new THREE.AmbientLight(0x526799,.06));
+      render.current=time=>{
+        const a=orbitAngle(time);
+        sat.position.set(-80+116*Math.cos(a),24+116*Math.sin(a),0);
+        // The orbit diagram is always lit from the right, the observer view changes phase.
+        sun.position.set(1,.05,.18);
+        renderer.autoClear=true;moon.visible=false;planet.visible=sat.visible=true;
+        renderer.render(scene,cam);
+        renderer.autoClear=false;moon.visible=true;planet.visible=sat.visible=false;
+        sun.position.set(Math.sin(a),.02,-Math.cos(a));
+        moon.rotation.y=.1*a;
+        renderer.render(scene,cam);
+      };
+    }
+    return ()=>{
+      scene.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();o.material.dispose()}});
+      renderer.dispose();renderer.forceContextLoss();
+    };
+  },[galaxy]);
+  useLayoutEffect(()=>render.current(t),[t]);
+  return <canvas ref={el} width={640} height={360}/>;
+}
+
+function Orbit(){
+  const t=useTime(),a=orbitAngle(t),sx=240+116*Math.cos(a),sy=156-116*Math.sin(a);
+  const side=a>Math.PI?-1:1;
+  const limb=Array.from({length:81},(_,i)=>{
+    const b=i*Math.PI/80;
+    return [72*Math.sin(b),72*Math.cos(b)];
+  });
+  const phase=[...limb,...limb.slice().reverse().map(([x,y])=>[x*Math.cos(a),y])];
+  return <div style={{...base,background:'radial-gradient(circle at 105% 40%,#47332a,#0b152d 29%,#070d20 80%)'}}>
+    <svg width="640" height="360" style={fill}>
+      <circle cx="240" cy="156" r="116" fill="none" stroke="#42516a" strokeDasharray="2 4"/>
+      <path d={`M240 156 L${sx} ${sy}`} stroke="#6c89a6"/>
+      {[0,1,2,3,4].map(i=><path key={i} d={`M448 ${90+30*i} h-44 l7 -3 m-7 3 l7 3`} fill="none" stroke={gold}/>)}
+      {!gpu&&<>
+        <circle cx="240" cy="156" r="23" fill="#417fae"/><circle cx="232" cy="156" r="21" fill="#071022"/>
+        <circle cx={sx} cy={sy} r="17" fill="#e5d8be"/><circle cx={sx-7} cy={sy} r="15" fill="#151c29"/>
+        <circle cx="540" cy="116" r="72" fill="#04060d"/>
+        <polygon points={phase.map(p=>p.join(',')).join(' ')} transform={`translate(540 116) scale(${side} 1)`} fill="#e2d6bd"/>
+      </>}
+    </svg>
+    {gpu&&<Space t={t}/>}
+    <div style={{position:'absolute',left:22,top:20,color:cyan,fontSize:12,letterSpacing:2}}>01 / ORBIT</div>
+    <div style={{position:'absolute',top:202,right:4,width:192,textAlign:'center',fontWeight:700,fontSize:18}}>
+      {['New moon','First quarter','Full moon','Last quarter','New moon'][Math.round(a*4/tau)]}
+      <div style={{fontSize:12,letterSpacing:2,color:cyan,marginTop:6}}>DAY {(29.53*a/tau).toFixed(1)}</div>
+    </div>
+    <div style={{position:'absolute',left:44,bottom:24,fontSize:16}}>One orbit  ·  Four views of the sunlit half</div>
+  </div>;
+}
+
+const ridge=[0,.06,.51,.11,.15,.27,.39,.71,.39,.64,.57,.63,.12,.49,.42,.44,.78,.49,.22,.1,.36,.24,.53,.16,.25,.66,.24,.31,.56,.24,0];
+function Ridge(){
+  const t=useTime(),u=ease(t,2.58,1.62),v=ease(t,15,1.75);
+  const points=ridge.map((z,i)=>{
+    const f=i/(ridge.length-1),b=f*tau+2.38;
+    const x=292+122*Math.cos(b)+51*Math.sin(b)+22*z;
+    const y=151+93*Math.sin(b)-26*z;
+    return [x*(1-u)+(138+f*450)*u,y*(1-u)+(244-126*z)*u];
+  });
+  let height=0;
+  const segments=points.slice(1).map(([x,y],i)=>{
+    const [px,py]=points[i], rise=Math.max(0,py-y)*.39;
+    const k=ease(t,16.43+i*.075,.85);
+    const warp=(x:number,y:number,h:number)=>[(x+(392-x)*v*.26)*(1-k)+411*k,y*(1-k)+(280-h)*k];
+    const p=warp(px,py,height);height+=rise;
+    return {p,q:warp(x,y,height),alpha:rise>0?1:1-ease(t,15.28,.9)};
+  });
+  const opacity=ease(t,5,.34)*(1-ease(t,13.12,.46));
+  return <div style={{...base,background:'radial-gradient(ellipse at 48% 45%,#273345,#091127 66%)'}}>
+    <svg width="640" height="360" style={fill}>
+      {Array.from({length:34},(_,j)=><polygon key={j} fill="none" stroke="#a7bdc9" strokeOpacity={.09*(1-.68*u)} points={Array.from({length:90},(_,i)=>{
+        const b=i*tau/90,r=(j+5)*(4+.55*Math.sin(6*b+j*.05)+.24*Math.cos(13*b));
+        return [310+r*Math.cos(b)+.48*r*Math.sin(b),150+r*.8*Math.sin(b)].join(',');
+      }).join(' ')}/>)}
+      {!gpu&&segments.map(({p,q,alpha},i)=><line key={i} x1={p[0]} y1={p[1]} x2={q[0]} y2={q[1]} stroke={gold} strokeWidth={3} strokeLinecap="round" opacity={alpha}/>)}
+    </svg>
+    {gpu&&<Canvas draw={c=>{
+      c.lineCap='round';c.lineWidth=3;c.strokeStyle=gold;c.shadowBlur=7;c.shadowColor='#ff7522';
+      segments.forEach(({p,q,alpha})=>{c.globalAlpha=alpha;c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(q[0],q[1]);c.stroke()});
+    }}/>}
+    <div style={{position:'absolute',left:32,top:31+v*67,fontSize:28,fontWeight:700}}>
+      {t<2?'The circuit':t<15?'Elevation profile':'Total ascent'}
+      <div style={{fontSize:14,color:cyan,marginTop:7}}>{t<2?'Alpine traverse':t<15?'From ridge to valley':'Uphill sections only'}</div>
+    </div>
+    {[0,1].map(i=><div key={i} style={{position:'absolute',left:46,top:233-i*79,fontSize:15,opacity:ease(t,5+i*1.4,.45)*(1-v)}}>{i?'2,500':'1,000'} m</div>)}
+    <div style={{position:'absolute',right:18,top:12,width:194,height:122,opacity,border:'1px solid white',overflow:'hidden'}}>
+      <Video src={inset} startAt={5}/>
+    </div>
+  </div>;
+}
+
+const fragment=`
+uniform float clock;
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.54);}
+void main(){
+  float t=clock;
+  vec2 xy=(gl_FragCoord.xy-vec2(320.,180.))/180.;
+  float grow=.035+smoothstep(4.05,4.55,t)*(1.-smoothstep(10.28,11.24,t));
+  xy.y/=1.-.89*smoothstep(9.85,10.7,t);
+  float r=length(xy)/grow, a=atan(xy.y,xy.x);
+  float angle=a+2.15*sqrt(r)-.54*t;
+  float dust=hash(floor(xy*170.+vec2(t*7.,0.)));
+  float arms=pow(max(.0,.5+.5*cos(5.*angle+dust*.78)),5.);
+  float flux=exp(-r*r*1.75)*(.27+3.8*arms)*(.4+dust)+.63*exp(-r*8.);
+  vec3 col=vec3(.025,.047,.112)+vec3(1.,.37,.07)*flux+vec3(.4,.6,.48)*pow(flux,2.)*.24;
+  gl_FragColor=vec4(col,1.);
+}`;
+const dust=Array.from({length:5200},(_,i)=>[(i*.618034)%1,(i*.3711)%1,(i*.8837)%1]);
+function Vortex(){
+  const t=useTime(),bloom=ease(t,6.4,1.3)*(1-ease(t,10.15,.42));
+  const tiles=t<11.45?0:t<12.4?1:t<13.4?2:4;
+  return <div style={base}>
+    {gpu?<Space t={t} galaxy/>:<Canvas draw={c=>{
+      const g=.035+ease(t,4.05,.5)*(1-ease(t,10.28,.96));
+      c.translate(320,180);c.scale(g,g*(1-.89*ease(t,9.85,.85)));c.globalCompositeOperation='lighter';
+      dust.forEach(([radius,d,j],i)=>{
+        const r=radius*209;
+        const a=(i%5)*tau/5+2.15*Math.sqrt(r/180)-.54*t+(d-.5)*(.12+j*.58);
+        c.globalAlpha=(1-radius*.84)*.53;
+        c.fillStyle=j>.7?'#ffc76a':'#ff5621';
+        c.fillRect(Math.cos(a)*r,Math.sin(a)*r,1+j*4,1+j*4);
+      });
+    }}/>}
+    <svg style={fill} width="640" height="360">
+      <g transform={`translate(320 180) scale(${bloom}) rotate(${t*30})`}>
+        <circle r="48" fill="#ec313d"/>
+        {Array.from({length:18},(_,i)=><ellipse key={i} cy="-20" rx="4" ry="17" fill="#fff1cd" transform={`rotate(${i*20})`}/>)}
+      </g>
+      {Array.from({length:tiles*tiles},(_,i)=>{
+        const x=i%tiles*640/tiles,y=Math.floor(i/tiles)*360/tiles;
+        const colors=['#f3b439','#e2343c','#243371','#ffe9bd'];
+        return <g key={i}>
+          <rect x={x} y={y} width={640/tiles} height={360/tiles} fill={colors[i%4]}/>
+          <g transform={`translate(${x+320/tiles} ${y+180/tiles}) scale(${1/tiles}) rotate(${t*43+i*8})`}>
+            {Array.from({length:16},(_,j)=><ellipse key={j} cy="-83" rx={12+i%4*3} ry="78" fill={colors[(i+1+j%2)%4]} transform={`rotate(${j*22.5})`}/>)}
+          </g>
+        </g>;
+      })}
+    </svg>
+  </div>;
+}
+
+function Interface(){
+  const t=useTime(),dark=t<1.66||t>=8.91;
+  // Render the same editable display list through HTML layout and SVG geometry.
+  const nodes:any[]=[];
+  function box(x:number,y:number,w:number,h:number,bg:string,r=0){
+    const key=nodes.length;
+    nodes.push(gpu?<rect key={key} x={x} y={y} width={w} height={h} rx={r} fill={bg}/>:
+      <div key={key} style={{position:'absolute',left:x,top:y,width:w,height:h,borderRadius:r,background:bg}}/>);
+  }
+  function label(x:number,y:number,text:string,size:number,color='#211e1c',weight=600){
+    const key=nodes.length;
+    nodes.push(gpu?<text key={key} x={x} y={y+size*.85} fill={color} fontWeight={weight} fontSize={size}>{text}</text>:
+      <div key={key} style={{position:'absolute',left:x,top:y,fontSize:size,lineHeight:1,color,fontWeight:weight,whiteSpace:'nowrap'}}>{text}</div>);
+  }
+  const red='#ca3924';
+  if(dark){
+    const inset=t<2?30*(1-ease(t,.43,.46)):0;
+    box(inset,inset*.55,640-inset*2,360-inset*1.1,'#19191c',8);
+    box(132,48,365,207,night,4);
+    label(46,39,'PROJECT',10,'#ddddde');
+    label(519,39,'LAYERS',10,'#ddddde');
+    for(let i=0;i<8;i++){
+      box(45,67+i*18,44+(i%3)*8,4,'#57585a',2);
+      box(516,67+i*17,55-i*2,5,'#44454a',2);
+      box(132+i*46,284,42,14,i===2?red:'#636376',2);
+    }
+    box(266,91,114,114,'#e4cfaa',57);
+    box(264+t*3,91,84,114,'#161c28',52);
+    box(143+t*18,270,2,44,paper);
+  }else if(t<3.16){
+    const text='Start with a thought.'.slice(0,Math.floor(24*(t-1.66)));
+    label(106,161,text+'|',38);
+  }else if(t<5.3){
+    box(94,116,452,132,'white',11);
+    label(111,134,'A short guide to the night sky.'.slice(0,Math.floor((t-3.16)*21))+'|',21);
+    box(497,201,34,34,red,17);
+    label(508,208,'↑',18,'white');
+    label(112,212,'NEW PROJECT',10,red);
+  }else if(t>=5.7){
+    label(161,109,'Building your sequence',25);
+    ['Script','Layout','Review'].forEach((s,i)=>{
+      const v=ease(t,6+i*.95,.37);
+      if(v===0)return;
+      const x=24+i*199,y=152+(1-v)*68;
+      box(x,y,183,149,'white',9);
+      label(x+12,y+13,'0'+(i+1)+'   '+s,16);
+      if(i===0)for(let j=0;j<5;j++)box(x+14,y+48+j*15,144-j*12,4,'#c0bdb8',2);
+      else for(let j=0;j<4;j++){
+        const a=x+12+(j%2)*82,b=y+44+Math.floor(j/2)*49;
+        box(a,b,76,44,night,3);box(a+24,b+9,24,24,j%2?gold:cyan,12);
+      }
+    });
+  }
+  return <div style={{...base,background:'#f3f1eb'}}>{gpu?<svg width="640" height="360">{nodes}</svg>:nodes}</div>;
+}
+
+export default function Main(){
+  return <Film>
+    <Sound src="media/score.wav"/>
+    <Scene id="orbit" duration={16}><Line id="luna">The lunar cycle</Line><Layer id="planets"><Orbit/></Layer></Scene>
+    <Scene id="ridge" duration={20}><Line id="climb">Elevation</Line><Layer id="course"><Ridge/></Layer></Scene>
+    <Scene id="vortex" duration={14}><Line id="arms">In rotation</Line><Layer id="spiral"><Vortex/></Layer></Scene>
+    <Scene id="interface" duration={10}><Line id="ui">Building a sequence</Line><Layer id="editor"><Interface/></Layer></Scene>
+  </Film>;
+}

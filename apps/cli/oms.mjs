@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { constants, existsSync } from 'node:fs';
-import { cp, copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, copyFile, stat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const usage = 'oms install <claude|codex> [--skill <name>] | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | playbook list | playbook new <playbook> <folder> | playbook save <folder> --name <name> [--description <text>] [--leave <folder,…>] [--markdown <PLAYBOOK.md>] | playbook rule <folder> --rule <text> [--because <text>] | playbook pack <playbook|folder> [--out <file.omp>] [--rules] [--lessons] [--fill <film folder>] | playbook import <file.omp> --yes [--update | --keep-both] | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] [--with-playbook [--rules] [--lessons]] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] [--no-pauses] [--no-fillers] [--denoise] | voice --list <minimax|elevenlabs|openai|azure>';
+const usage = 'oms install <claude|codex> [--skill <name>] | reference compare <video> <trial...> --at <s,s,...> | reference <video> [--from <s> --to <s>] [--track <x,y>] [--detail] | init <folder> | check <folder> [--json] | confirm <folder> <reminder> | playbook list | playbook new <playbook> <folder> | playbook save <folder> --name <name> [--description <text>] [--leave <folder,…>] [--markdown <PLAYBOOK.md>] | playbook rule <folder> --rule <text> [--because <text>] | playbook pack <playbook|folder> [--out <file.omp>] [--rules] [--lessons] [--fill <film folder>] | playbook import <file.omp> --yes [--update | --keep-both] | still <folder> --at <seconds> --out <new.png> | render <folder> --out <new.mp4> [--preset <original|web|speech|broadcast>] | player <folder> --out <new folder> | pack <folder> [--out <file.oms>] [--with-playbook [--rules] [--lessons]] | preview <folder> [--port <n>] | motion search <words…> [--json] | motion use <@scope/slug> <folder> | sound <folder> --cues <at:role,…> --seconds <s> --out <new.wav> [--motion <id>] | media search <image|video|sound> <words…> | media use <id> <folder> --name <name> [--from <s>] [--seconds <s>] | font <folder> --family <name[:400,400i,700]>… [--weights 400,700] | voice <folder> [--recording <file> [--transcribe <minimax|openai|elevenlabs>] | --clips <folder>] [--no-pauses] [--no-fillers] [--denoise] | voice --list <minimax|elevenlabs|openai|azure>';
 
 /** `oms motion search <words…> [--json]` and `oms motion use <@scope/slug> <folder>`: motions from motionhub, on demand. */
 async function motion(args) {
@@ -245,6 +245,24 @@ async function playbook(args) {
 async function run() {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === '--help') return console.log(usage);
+  if (command === 'reference' && args[0] === 'compare' && args.length>1) {
+    const {positionals,values}=parseArgs({args:args.slice(1),allowPositionals:true,options:{at:{type:'string'}}});
+    if (!values.at || positionals.length<2) throw new Error('Use oms reference compare <video> <trial...> --at <s,s,...>');
+    const worker=createRequire(import.meta.url)(join(root,'dist/worker.cjs'));
+    const [source,...trials]=positionals.map(p=>resolve(p));
+    const times=values.at.split(',').map(s=>s.trim()?Number(s):NaN);
+    return console.log(JSON.stringify(await worker.compareTrials(source,trials,times)));
+  }
+  if (command === 'reference') {
+    const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { from: { type: 'string' }, to: { type: 'string' }, track: { type: 'string' }, detail: { type: 'boolean' } } });
+    if (positionals.length !== 1) throw new Error('Use oms reference <video> [--from <s> --to <s>] [--track <x,y>] [--detail]');
+    const file = resolve(positionals[0]);
+    if (!(await stat(file)).isFile()) throw new Error('Expected a local video file.');
+    const worker = createRequire(import.meta.url)(join(root, 'dist/worker.cjs'));
+    const report = await worker.scanVideo(file, Number(values.from ?? 0), values.to === undefined ? undefined : Number(values.to),
+      values.track?.split(',').map(x => x.trim() ? Number(x) : NaN), values.detail);
+    return console.log(JSON.stringify(report));
+  }
   if (command === 'motion') return motion(args);
   if (command === 'media') return media(args);
   if (command === 'sound') return sound(args);

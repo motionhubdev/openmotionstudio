@@ -29,6 +29,14 @@ it('ships independent skill packages with working relative links and shared work
     const guide = guides[name.slice(4)];
     expect(guide).toContain(md.split('\n## Workflow\n')[1]!.trim());
     expect(guide).toContain('study_reference');
+    expect(guide).toContain('scan:true');
+    expect(guide).toContain('track:[');
+    expect(guide).toContain('detail:true');
+    expect(guide).toContain('Select the renderer by layer');
+    expect(await at(name + '/references/cli.md')).toContain('--detail');
+    expect(await at(name + '/references/cli.md')).toContain('--track');
+    expect(Buffer.byteLength(guide)).toBeLessThan(32000);
+    expect(await at(name + '/references/cli.md')).toContain('oms reference');
     expect(guide).not.toContain('references/cli.md');
     expect(await at(name + '/references/cli.md')).toContain('ffprobe');
   }

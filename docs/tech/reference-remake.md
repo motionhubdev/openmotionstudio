@@ -1,5 +1,7 @@
 # Remaking a reference
 
+See [audiovisual analysis and acceptance](reference-av.md) for the new tools, command workflows and measurements.
+
 > **Status:** Current · **Updated:** 2026-12-18
 
 How a person remakes a video they admire in the Studio, end to end: what they do, what lands on the disk, and what the

@@ -1,0 +1,1021 @@
+{
+  "windows": [
+    {
+      "source": "studio-loop.en",
+      "sha256": "ab9529ac36d089eade79447f503705b550bb056d0a449e551b6f0bf21213918e",
+      "start": 0,
+      "seconds": 8,
+      "split": "dev",
+      "frames": 240,
+      "changes": 9,
+      "onsets": 14,
+      "tempo": [],
+      "attacks": 22,
+      "pulse": null
+    },
+    {
+      "source": "studio-loop.en",
+      "sha256": "ab9529ac36d089eade79447f503705b550bb056d0a449e551b6f0bf21213918e",
+      "start": 32,
+      "seconds": 8,
+      "split": "dev",
+      "frames": 240,
+      "changes": 14,
+      "onsets": 24,
+      "tempo": [],
+      "attacks": 47,
+      "pulse": {
+        "bpm": 130,
+        "phase": 32.374,
+        "first": 32.376,
+        "last": 39.756,
+        "hits": 17,
+        "support": 1
+      }
+    },
+    {
+      "source": "studio-loop.en",
+      "sha256": "ab9529ac36d089eade79447f503705b550bb056d0a449e551b6f0bf21213918e",
+      "start": 64,
+      "seconds": 8,
+      "split": "dev",
+      "frames": 240,
+      "changes": 7,
+      "onsets": 13,
+      "tempo": [],
+      "attacks": 30,
+      "pulse": null
+    },
+    {
+      "source": "original",
+      "sha256": "194b93622c2ade54c275a756f6581c284450178cb944510eece8d68618a53bed",
+      "start": 0,
+      "seconds": 6,
+      "split": "dev",
+      "frames": 144,
+      "changes": 0,
+      "onsets": null,
+      "tempo": null
+    },
+    {
+      "source": "revised",
+      "sha256": "41a6f14dd72e99497e7db1e13e84997996c1b615ff45e898ad0ea1032475aea0",
+      "start": 0,
+      "seconds": 6,
+      "split": "dev",
+      "frames": 144,
+      "changes": 0,
+      "onsets": null,
+      "tempo": null
+    },
+    {
+      "source": "let-it-move/film",
+      "sha256": "31e5872ff9810ce031ad2436a15893acb4aa1b8ec0a4000bcb0e891c7e2f9345",
+      "start": 0,
+      "seconds": 8,
+      "split": "dev",
+      "frames": 480,
+      "changes": 26,
+      "onsets": 37,
+      "tempo": [
+        128,
+        64
+      ],
+      "attacks": 55,
+      "pulse": null
+    },
+    {
+      "source": "let-it-move/film",
+      "sha256": "31e5872ff9810ce031ad2436a15893acb4aa1b8ec0a4000bcb0e891c7e2f9345",
+      "start": 36,
+      "seconds": 8,
+      "split": "dev",
+      "frames": 480,
+      "changes": 7,
+      "onsets": 31,
+      "tempo": [
+        128,
+        64
+      ],
+      "attacks": 63,
+      "pulse": null
+    },
+    {
+      "source": "let-it-move/film",
+      "sha256": "31e5872ff9810ce031ad2436a15893acb4aa1b8ec0a4000bcb0e891c7e2f9345",
+      "start": 70,
+      "seconds": 8,
+      "split": "dev",
+      "frames": 480,
+      "changes": 17,
+      "onsets": 28,
+      "tempo": [
+        128
+      ],
+      "attacks": 59,
+      "pulse": null
+    },
+    {
+      "source": "moon-phases/film",
+      "sha256": "21fc1aa1c3ccf7a5a5d099b44959e52899d2f0beb20452d4fe96a1d03ef720ef",
+      "start": 0,
+      "seconds": 8,
+      "split": "dev",
+      "frames": 240,
+      "changes": 0,
+      "onsets": 22,
+      "tempo": [],
+      "attacks": 31,
+      "pulse": null
+    },
+    {
+      "source": "moon-phases/film",
+      "sha256": "21fc1aa1c3ccf7a5a5d099b44959e52899d2f0beb20452d4fe96a1d03ef720ef",
+      "start": 48,
+      "seconds": 8,
+      "split": "dev",
+      "frames": 240,
+      "changes": 1,
+      "onsets": 15,
+      "tempo": [],
+      "attacks": 25,
+      "pulse": null
+    },
+    {
+      "source": "moon-phases/film",
+      "sha256": "21fc1aa1c3ccf7a5a5d099b44959e52899d2f0beb20452d4fe96a1d03ef720ef",
+      "start": 92,
+      "seconds": 8,
+      "split": "dev",
+      "frames": 240,
+      "changes": 2,
+      "onsets": 19,
+      "tempo": [],
+      "attacks": 23,
+      "pulse": null
+    },
+    {
+      "source": "city-impressions/film",
+      "sha256": "6602bde56795d099847ac4ddeb95017825af5aebf7168f8f18cab649e5a9e841",
+      "start": 0,
+      "seconds": 8,
+      "split": "holdout",
+      "frames": 192,
+      "changes": 8,
+      "onsets": 10,
+      "tempo": [],
+      "attacks": 23,
+      "pulse": {
+        "bpm": 115,
+        "phase": 0.243,
+        "first": 0.246,
+        "last": 6.536,
+        "hits": 12,
+        "support": 0.923
+      }
+    },
+    {
+      "source": "city-impressions/film",
+      "sha256": "6602bde56795d099847ac4ddeb95017825af5aebf7168f8f18cab649e5a9e841",
+      "start": 8,
+      "seconds": 8,
+      "split": "holdout",
+      "frames": 192,
+      "changes": 5,
+      "onsets": 14,
+      "tempo": [],
+      "attacks": 36,
+      "pulse": {
+        "bpm": 75,
+        "phase": 8.266,
+        "first": 8.276,
+        "last": 14.666,
+        "hits": 8,
+        "support": 0.889
+      }
+    },
+    {
+      "source": "look-clay-world",
+      "sha256": "8f6c8b29628a4726eea519542cb3ab6924d42a03fc5eaff0806ec6fb7abc6311",
+      "start": 0,
+      "seconds": 8,
+      "split": "dev",
+      "frames": 240,
+      "changes": 4,
+      "onsets": null,
+      "tempo": null
+    },
+    {
+      "source": "look-ink-scroll",
+      "sha256": "0958eaa62e5bfd3b887341231accf192e51ebe18fa008f96f2ce6d68ef9201ae",
+      "start": 0,
+      "seconds": 8,
+      "split": "dev",
+      "frames": 240,
+      "changes": 0,
+      "onsets": null,
+      "tempo": null
+    },
+    {
+      "source": "look-pixel-quest",
+      "sha256": "da8802633b874240beaa71540f4166a3ae34bb5e6e47be9c03b73941fc62a438",
+      "start": 0,
+      "seconds": 8,
+      "split": "dev",
+      "frames": 240,
+      "changes": 5,
+      "onsets": null,
+      "tempo": null
+    },
+    {
+      "source": "look-riso-pop",
+      "sha256": "69d1ba43c11f722521f6886c2361b15a00257e84ee90d35f3d6d583a524e505d",
+      "start": 0,
+      "seconds": 8,
+      "split": "dev",
+      "frames": 240,
+      "changes": 5,
+      "onsets": null,
+      "tempo": null
+    },
+    {
+      "source": "look-stage-light",
+      "sha256": "a31662ea6c352370f7c330fd1fd901ed9f748acba5ab8923dbc0efee454f45ae",
+      "start": 0,
+      "seconds": 8,
+      "split": "dev",
+      "frames": 240,
+      "changes": 1,
+      "onsets": null,
+      "tempo": null
+    },
+    {
+      "source": "utmb/film",
+      "sha256": "11a3c52362e0bfbf561a8634e4064a410f0edf8fdcdb4cd16a53f9aefab012f8",
+      "start": 0,
+      "seconds": 8,
+      "split": "holdout",
+      "frames": 240,
+      "changes": 0,
+      "onsets": 13,
+      "tempo": [],
+      "attacks": 24,
+      "pulse": null
+    },
+    {
+      "source": "utmb/film",
+      "sha256": "11a3c52362e0bfbf561a8634e4064a410f0edf8fdcdb4cd16a53f9aefab012f8",
+      "start": 50,
+      "seconds": 8,
+      "split": "holdout",
+      "frames": 240,
+      "changes": 0,
+      "onsets": 20,
+      "tempo": [],
+      "attacks": 28,
+      "pulse": null
+    },
+    {
+      "source": "utmb/film",
+      "sha256": "11a3c52362e0bfbf561a8634e4064a410f0edf8fdcdb4cd16a53f9aefab012f8",
+      "start": 98,
+      "seconds": 8,
+      "split": "holdout",
+      "frames": 240,
+      "changes": 0,
+      "onsets": 14,
+      "tempo": [],
+      "attacks": 25,
+      "pulse": null
+    },
+    {
+      "source": "the-oldest-light/en/film",
+      "sha256": "40ec7a73b3166cda8ea150ad2632924b110633bbe9867e57ef71c9c61e86ee73",
+      "start": 0,
+      "seconds": 8,
+      "split": "holdout",
+      "frames": 240,
+      "changes": 2,
+      "onsets": 44,
+      "tempo": [
+        146
+      ],
+      "attacks": 23,
+      "pulse": null
+    },
+    {
+      "source": "the-oldest-light/en/film",
+      "sha256": "40ec7a73b3166cda8ea150ad2632924b110633bbe9867e57ef71c9c61e86ee73",
+      "start": 160,
+      "seconds": 8,
+      "split": "holdout",
+      "frames": 240,
+      "changes": 0,
+      "onsets": 6,
+      "tempo": [],
+      "attacks": 18,
+      "pulse": null
+    },
+    {
+      "source": "the-oldest-light/en/film",
+      "sha256": "40ec7a73b3166cda8ea150ad2632924b110633bbe9867e57ef71c9c61e86ee73",
+      "start": 384,
+      "seconds": 8,
+      "split": "holdout",
+      "frames": 240,
+      "changes": 0,
+      "onsets": 7,
+      "tempo": [],
+      "attacks": 18,
+      "pulse": null
+    }
+  ],
+  "musicControl": {
+    "duration": 20,
+    "fps": 30,
+    "from": 0,
+    "to": 20,
+    "video": {
+      "frames": 600,
+      "firstPts": 0,
+      "lastPts": 19.966667,
+      "changes": [
+        {
+          "time": 4,
+          "region": 10,
+          "strength": 56,
+          "kind": "cut"
+        },
+        {
+          "time": 4.033333,
+          "region": 10,
+          "strength": 24,
+          "kind": "local"
+        },
+        {
+          "time": 4.266667,
+          "region": 0,
+          "strength": 45,
+          "kind": "local"
+        },
+        {
+          "time": 4.5,
+          "region": 0,
+          "strength": 42,
+          "kind": "local"
+        },
+        {
+          "time": 4.766667,
+          "region": 4,
+          "strength": 57,
+          "kind": "local"
+        },
+        {
+          "time": 5,
+          "region": 1,
+          "strength": 52,
+          "kind": "local"
+        },
+        {
+          "time": 5.266667,
+          "region": 8,
+          "strength": 57,
+          "kind": "local"
+        },
+        {
+          "time": 5.5,
+          "region": 5,
+          "strength": 60,
+          "kind": "local"
+        },
+        {
+          "time": 5.766667,
+          "region": 2,
+          "strength": 49,
+          "kind": "local"
+        },
+        {
+          "time": 6,
+          "region": 6,
+          "strength": 52,
+          "kind": "local"
+        },
+        {
+          "time": 6.266667,
+          "region": 6,
+          "strength": 66,
+          "kind": "local"
+        },
+        {
+          "time": 6.5,
+          "region": 6,
+          "strength": 76,
+          "kind": "local"
+        },
+        {
+          "time": 6.766667,
+          "region": 7,
+          "strength": 62,
+          "kind": "local"
+        },
+        {
+          "time": 7,
+          "region": 7,
+          "strength": 63,
+          "kind": "local"
+        },
+        {
+          "time": 7.266667,
+          "region": 11,
+          "strength": 57,
+          "kind": "local"
+        },
+        {
+          "time": 7.5,
+          "region": 3,
+          "strength": 42,
+          "kind": "local"
+        },
+        {
+          "time": 7.766667,
+          "region": 3,
+          "strength": 45,
+          "kind": "local"
+        },
+        {
+          "time": 8,
+          "region": 12,
+          "strength": 140,
+          "kind": "cut"
+        },
+        {
+          "time": 8.5,
+          "region": 4,
+          "strength": 183,
+          "kind": "cut"
+        },
+        {
+          "time": 9,
+          "region": 7,
+          "strength": 90,
+          "kind": "cut"
+        },
+        {
+          "time": 9.5,
+          "region": 5,
+          "strength": 106,
+          "kind": "cut"
+        },
+        {
+          "time": 10,
+          "region": 0,
+          "strength": 141,
+          "kind": "cut"
+        },
+        {
+          "time": 10.5,
+          "region": 4,
+          "strength": 183,
+          "kind": "cut"
+        },
+        {
+          "time": 11,
+          "region": 7,
+          "strength": 90,
+          "kind": "cut"
+        },
+        {
+          "time": 11.5,
+          "region": 5,
+          "strength": 106,
+          "kind": "cut"
+        },
+        {
+          "time": 12,
+          "region": 9,
+          "strength": 124,
+          "kind": "cut"
+        },
+        {
+          "time": 16,
+          "region": 12,
+          "strength": 90,
+          "kind": "cut"
+        },
+        {
+          "time": 16.5,
+          "region": 9,
+          "strength": 20,
+          "kind": "local"
+        },
+        {
+          "time": 17.5,
+          "region": 9,
+          "strength": 20,
+          "kind": "local"
+        },
+        {
+          "time": 18,
+          "region": 1,
+          "strength": 90,
+          "kind": "cut"
+        },
+        {
+          "time": 18.033333,
+          "region": 9,
+          "strength": 25,
+          "kind": "local"
+        }
+      ],
+      "omitted": 0
+    },
+    "audio": {
+      "spectrum": [
+        {
+          "time": 0,
+          "fractions": [
+            0.693,
+            0.163,
+            0.138,
+            0.006
+          ]
+        },
+        {
+          "time": 1,
+          "fractions": [
+            0.788,
+            0.191,
+            0.016,
+            0.005
+          ]
+        },
+        {
+          "time": 2,
+          "fractions": [
+            0.734,
+            0.133,
+            0.128,
+            0.005
+          ]
+        },
+        {
+          "time": 3,
+          "fractions": [
+            0.823,
+            0.165,
+            0.007,
+            0.005
+          ]
+        },
+        {
+          "time": 4,
+          "fractions": [
+            0.927,
+            0.059,
+            0.013,
+            0.002
+          ]
+        },
+        {
+          "time": 5,
+          "fractions": [
+            0.918,
+            0.063,
+            0.016,
+            0.003
+          ]
+        },
+        {
+          "time": 6,
+          "fractions": [
+            0.898,
+            0.086,
+            0.014,
+            0.002
+          ]
+        },
+        {
+          "time": 7,
+          "fractions": [
+            0.828,
+            0.105,
+            0.026,
+            0.041
+          ]
+        },
+        {
+          "time": 8,
+          "fractions": [
+            0.894,
+            0.089,
+            0.013,
+            0.004
+          ]
+        },
+        {
+          "time": 9,
+          "fractions": [
+            0.826,
+            0.14,
+            0.03,
+            0.004
+          ]
+        },
+        {
+          "time": 10,
+          "fractions": [
+            0.829,
+            0.139,
+            0.028,
+            0.004
+          ]
+        },
+        {
+          "time": 11,
+          "fractions": [
+            0.853,
+            0.106,
+            0.038,
+            0.003
+          ]
+        },
+        {
+          "time": 12,
+          "fractions": [
+            0.086,
+            0.744,
+            0.169,
+            0.001
+          ]
+        },
+        {
+          "time": 13,
+          "fractions": [
+            0.095,
+            0.817,
+            0.088,
+            0.001
+          ]
+        },
+        {
+          "time": 14,
+          "fractions": [
+            0.09,
+            0.778,
+            0.132,
+            0.001
+          ]
+        },
+        {
+          "time": 15,
+          "fractions": [
+            0.142,
+            0.682,
+            0.066,
+            0.11
+          ]
+        },
+        {
+          "time": 16,
+          "fractions": [
+            0.948,
+            0.041,
+            0.008,
+            0.004
+          ]
+        },
+        {
+          "time": 17,
+          "fractions": [
+            0.918,
+            0.067,
+            0.012,
+            0.003
+          ]
+        },
+        {
+          "time": 18,
+          "fractions": [
+            0.807,
+            0.164,
+            0.026,
+            0.004
+          ]
+        },
+        {
+          "time": 19,
+          "fractions": [
+            0.195,
+            0.761,
+            0.045,
+            0
+          ]
+        }
+      ],
+      "sections": [
+        {
+          "time": 0,
+          "pulse": {
+            "bpm": 120,
+            "phase": 0.006,
+            "first": 0.026,
+            "last": 5.996,
+            "hits": 13,
+            "support": 1
+          }
+        },
+        {
+          "time": 6,
+          "pulse": null
+        },
+        {
+          "time": 12,
+          "pulse": {
+            "bpm": 113,
+            "phase": 12.817,
+            "first": 12.816,
+            "last": 17.596,
+            "hits": 10,
+            "support": 1
+          }
+        },
+        {
+          "time": 18,
+          "pulse": null
+        }
+      ],
+      "attacks": [
+        0.026,
+        0.506,
+        0.696,
+        0.766,
+        0.886,
+        0.996,
+        1.176,
+        1.296,
+        1.506,
+        1.706,
+        2.006,
+        2.506,
+        2.746,
+        2.816,
+        3.006,
+        3.276,
+        3.366,
+        3.506,
+        3.996,
+        4.256,
+        4.506,
+        4.756,
+        4.996,
+        5.256,
+        5.496,
+        5.756,
+        5.996,
+        6.076,
+        6.196,
+        6.256,
+        6.376,
+        6.496,
+        6.576,
+        6.756,
+        6.896,
+        6.996,
+        7.076,
+        7.256,
+        7.376,
+        7.496,
+        7.576,
+        7.756,
+        7.996,
+        8.256,
+        8.506,
+        8.596,
+        8.756,
+        8.996,
+        9.056,
+        9.256,
+        9.506,
+        9.756,
+        9.826,
+        9.996,
+        10.066,
+        10.126,
+        10.266,
+        10.336,
+        10.496,
+        10.566,
+        10.626,
+        10.766,
+        10.836,
+        10.996,
+        11.066,
+        11.126,
+        11.266,
+        11.336,
+        11.496,
+        11.566,
+        11.626,
+        11.766,
+        11.836,
+        12.006,
+        12.746,
+        12.816,
+        13.056,
+        13.296,
+        13.366,
+        13.586,
+        13.826,
+        13.896,
+        14.136,
+        14.426,
+        14.666,
+        14.906,
+        14.976,
+        15.216,
+        15.436,
+        15.506,
+        15.566,
+        15.996,
+        16.256,
+        16.406,
+        16.496,
+        16.596
+      ],
+      "attacksOmitted": 18,
+      "pulse": {
+        "bpm": 60,
+        "phase": -0.004,
+        "first": 0.026,
+        "last": 19.056,
+        "hits": 18,
+        "support": 0.9
+      },
+      "pulseBand": "full",
+      "levels": [
+        {
+          "time": 0,
+          "rmsDbFS": -17.8,
+          "lowRatio": 0.614
+        },
+        {
+          "time": 1,
+          "rmsDbFS": -18.1,
+          "lowRatio": 0.678
+        },
+        {
+          "time": 2,
+          "rmsDbFS": -17.7,
+          "lowRatio": 0.628
+        },
+        {
+          "time": 3,
+          "rmsDbFS": -18.4,
+          "lowRatio": 0.697
+        },
+        {
+          "time": 4,
+          "rmsDbFS": -15.6,
+          "lowRatio": 0.743
+        },
+        {
+          "time": 5,
+          "rmsDbFS": -15.6,
+          "lowRatio": 0.739
+        },
+        {
+          "time": 6,
+          "rmsDbFS": -16.4,
+          "lowRatio": 0.769
+        },
+        {
+          "time": 7,
+          "rmsDbFS": -17.6,
+          "lowRatio": 0.712
+        },
+        {
+          "time": 8,
+          "rmsDbFS": -14.7,
+          "lowRatio": 0.815
+        },
+        {
+          "time": 9,
+          "rmsDbFS": -16.6,
+          "lowRatio": 0.702
+        },
+        {
+          "time": 10,
+          "rmsDbFS": -16.4,
+          "lowRatio": 0.717
+        },
+        {
+          "time": 11,
+          "rmsDbFS": -17.3,
+          "lowRatio": 0.734
+        },
+        {
+          "time": 12,
+          "rmsDbFS": -25.5,
+          "lowRatio": 0.269
+        },
+        {
+          "time": 13,
+          "rmsDbFS": -21.7,
+          "lowRatio": 0.286
+        },
+        {
+          "time": 14,
+          "rmsDbFS": -21,
+          "lowRatio": 0.276
+        },
+        {
+          "time": 15,
+          "rmsDbFS": -22.5,
+          "lowRatio": 0.264
+        },
+        {
+          "time": 16,
+          "rmsDbFS": -15,
+          "lowRatio": 0.851
+        },
+        {
+          "time": 17,
+          "rmsDbFS": -16.2,
+          "lowRatio": 0.749
+        },
+        {
+          "time": 18,
+          "rmsDbFS": -14.7,
+          "lowRatio": 0.789
+        },
+        {
+          "time": 19,
+          "rmsDbFS": -28.1,
+          "lowRatio": 0.372
+        }
+      ],
+      "onsets": [
+        0.5,
+        1,
+        1.41,
+        1.5,
+        1.94,
+        2,
+        2.5,
+        2.81,
+        3,
+        3.34,
+        3.5,
+        4,
+        4.25,
+        4.5,
+        4.75,
+        5,
+        5.25,
+        5.5,
+        5.75,
+        6,
+        6.5,
+        7,
+        7.5,
+        8,
+        9,
+        9.5,
+        10,
+        10.5,
+        11,
+        11.5,
+        12,
+        12.57,
+        13.03,
+        13.1,
+        13.63,
+        13.82,
+        14.13,
+        14.66,
+        15.19,
+        15.41,
+        15.5,
+        16,
+        17,
+        17.5,
+        18
+      ],
+      "omitted": 0,
+      "tempoCandidates": [
+        {
+          "bpm": 120,
+          "pairs": 28
+        },
+        {
+          "bpm": 60,
+          "pairs": 24
+        }
+      ],
+      "loudness": {
+        "integratedLufs": -15.7,
+        "truePeakDbtp": -0.3
+      }
+    }
+  }
+}

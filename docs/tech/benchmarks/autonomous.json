@@ -1,0 +1,298 @@
+{
+  "orbit": {
+    "self": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "illuminatedArea": 1.0,
+      "satelliteX": 1.0,
+      "satelliteY": 1.0,
+      "levelDb": 1.0,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 0.0,
+      "bandDistance": 0.0
+    },
+    "frozen": {
+      "layout": null,
+      "motion": null,
+      "illuminatedArea": null,
+      "satelliteX": null,
+      "satelliteY": null,
+      "levelDb": 1.0,
+      "gridMae": 0.0249,
+      "motionRatio": 0.0,
+      "levelMaeDb": 0.0,
+      "bandDistance": 0.0
+    },
+    "muted": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "illuminatedArea": 1.0,
+      "satelliteX": 1.0,
+      "satelliteY": 1.0,
+      "levelDb": null,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 37.7384,
+      "bandDistance": 0.9312
+    },
+    "audioSlip": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "illuminatedArea": 1.0,
+      "satelliteX": 1.0,
+      "satelliteY": 1.0,
+      "levelDb": -0.3032,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 26.7117,
+      "bandDistance": 0.7199
+    },
+    "delayed": {
+      "layout": 0.8053,
+      "motion": -0.0256,
+      "illuminatedArea": 0.8187,
+      "satelliteX": 0.8278,
+      "satelliteY": 0.8176,
+      "levelDb": -0.3032,
+      "gridMae": 0.0083,
+      "motionRatio": 1.0052,
+      "levelMaeDb": 26.7117,
+      "bandDistance": 0.7199
+    },
+    "agent": {
+      "layout": 0.998,
+      "motion": 0.9495,
+      "illuminatedArea": 0.9978,
+      "satelliteX": 0.9998,
+      "satelliteY": 0.9999,
+      "levelDb": 0.9536,
+      "gridMae": 0.0078,
+      "motionRatio": 0.9275,
+      "levelMaeDb": 4.3558,
+      "bandDistance": 0.2544
+    }
+  },
+  "ridge": {
+    "self": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "routeSpread": 1.0,
+      "insetLight": 1.0,
+      "insetMotion": 1.0,
+      "levelDb": 1.0,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 0.0,
+      "bandDistance": 0.0
+    },
+    "frozen": {
+      "layout": -0.0,
+      "motion": null,
+      "routeSpread": null,
+      "insetLight": null,
+      "insetMotion": null,
+      "levelDb": 1.0,
+      "gridMae": 0.0872,
+      "motionRatio": 0.0,
+      "levelMaeDb": 0.0,
+      "bandDistance": 0.0
+    },
+    "muted": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "routeSpread": 1.0,
+      "insetLight": 1.0,
+      "insetMotion": 1.0,
+      "levelDb": null,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 42.4922,
+      "bandDistance": 1.0
+    },
+    "audioSlip": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "routeSpread": 1.0,
+      "insetLight": 1.0,
+      "insetMotion": 1.0,
+      "levelDb": 0.1149,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 14.331,
+      "bandDistance": 0.4978
+    },
+    "delayed": {
+      "layout": 0.7427,
+      "motion": 0.0503,
+      "routeSpread": 0.6838,
+      "insetLight": 0.8137,
+      "insetMotion": -0.0744,
+      "levelDb": 0.1149,
+      "gridMae": 0.0181,
+      "motionRatio": 1.1967,
+      "levelMaeDb": 14.331,
+      "bandDistance": 0.4978
+    },
+    "agent": {
+      "layout": 0.9769,
+      "motion": 0.8427,
+      "routeSpread": 0.9903,
+      "insetLight": 0.9856,
+      "insetMotion": 0.8295,
+      "levelDb": 0.9483,
+      "gridMae": 0.0207,
+      "motionRatio": 0.8398,
+      "levelMaeDb": 2.9547,
+      "bandDistance": 0.1311
+    }
+  },
+  "vortex": {
+    "self": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "arms": 1.0,
+      "core": 1.0,
+      "verticalExtent": 1.0,
+      "levelDb": 1.0,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 0.0,
+      "bandDistance": 0.0
+    },
+    "frozen": {
+      "layout": null,
+      "motion": null,
+      "arms": null,
+      "core": null,
+      "verticalExtent": null,
+      "levelDb": 1.0,
+      "gridMae": 0.1257,
+      "motionRatio": 0.0,
+      "levelMaeDb": 0.0,
+      "bandDistance": 0.0
+    },
+    "muted": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "arms": 1.0,
+      "core": 1.0,
+      "verticalExtent": 1.0,
+      "levelDb": null,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 51.2436,
+      "bandDistance": 0.9998
+    },
+    "audioSlip": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "arms": 1.0,
+      "core": 1.0,
+      "verticalExtent": 1.0,
+      "levelDb": 0.0405,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 5.095,
+      "bandDistance": 0.4254
+    },
+    "delayed": {
+      "layout": 0.2169,
+      "motion": 0.2185,
+      "arms": 0.3604,
+      "core": 0.5385,
+      "verticalExtent": 0.3111,
+      "levelDb": 0.0405,
+      "gridMae": 0.1173,
+      "motionRatio": 1.0578,
+      "levelMaeDb": 5.095,
+      "bandDistance": 0.4254
+    },
+    "agent": {
+      "layout": 0.9398,
+      "motion": 0.7496,
+      "arms": 0.9295,
+      "core": 0.9073,
+      "verticalExtent": 0.9158,
+      "levelDb": 0.8147,
+      "gridMae": 0.0342,
+      "motionRatio": 0.8252,
+      "levelMaeDb": 1.0954,
+      "bandDistance": 0.086
+    }
+  },
+  "interface": {
+    "self": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "editor": 1.0,
+      "cards": 1.0,
+      "cursorAndType": 1.0,
+      "levelDb": 1.0,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 0.0,
+      "bandDistance": 0.0
+    },
+    "frozen": {
+      "layout": -0.0,
+      "motion": null,
+      "editor": null,
+      "cards": null,
+      "cursorAndType": null,
+      "levelDb": 1.0,
+      "gridMae": 0.4994,
+      "motionRatio": 0.0,
+      "levelMaeDb": 0.0,
+      "bandDistance": 0.0
+    },
+    "muted": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "editor": 1.0,
+      "cards": 1.0,
+      "cursorAndType": 1.0,
+      "levelDb": null,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 42.5755,
+      "bandDistance": 1.0
+    },
+    "audioSlip": {
+      "layout": 1.0,
+      "motion": 1.0,
+      "editor": 1.0,
+      "cards": 1.0,
+      "cursorAndType": 1.0,
+      "levelDb": 0.1533,
+      "gridMae": 0.0,
+      "motionRatio": 1.0,
+      "levelMaeDb": 9.8369,
+      "bandDistance": 0.4433
+    },
+    "delayed": {
+      "layout": 0.4616,
+      "motion": 0.024,
+      "editor": 0.4674,
+      "cards": 0.2289,
+      "cursorAndType": 0.5753,
+      "levelDb": 0.1533,
+      "gridMae": 0.1875,
+      "motionRatio": 1.0748,
+      "levelMaeDb": 9.8369,
+      "bandDistance": 0.4433
+    },
+    "agent": {
+      "layout": 0.9752,
+      "motion": 0.4636,
+      "editor": 0.9748,
+      "cards": 0.9688,
+      "cursorAndType": 0.9741,
+      "levelDb": 0.9763,
+      "gridMae": 0.0199,
+      "motionRatio": 0.9831,
+      "levelMaeDb": 1.1848,
+      "bandDistance": 0.083
+    }
+  }
+}

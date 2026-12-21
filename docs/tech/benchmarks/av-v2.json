@@ -1,0 +1,238 @@
+[
+  {
+    "id": "hard",
+    "sheetLastSeek": 3.92,
+    "cuts": {
+      "hits": 1,
+      "extra": 0,
+      "missed": 0
+    },
+    "visual": {
+      "hits": 1,
+      "extra": 0,
+      "missed": 0
+    },
+    "audio": {
+      "hits": 1,
+      "extra": 0,
+      "missed": 0
+    },
+    "offsetErrorMs": 0
+  },
+  {
+    "id": "fast",
+    "sheetLastSeek": 3.9,
+    "cuts": {
+      "hits": 19,
+      "extra": 0,
+      "missed": 0
+    },
+    "visual": {
+      "hits": 19,
+      "extra": 0,
+      "missed": 0
+    },
+    "audio": {
+      "hits": 8,
+      "extra": 0,
+      "missed": 0
+    },
+    "offsetErrorMs": null
+  },
+  {
+    "id": "flash",
+    "sheetLastSeek": 3.92,
+    "cuts": {
+      "hits": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "visual": {
+      "hits": 2,
+      "extra": 0,
+      "missed": 0
+    },
+    "audio": {
+      "hits": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "offsetErrorMs": null
+  },
+  {
+    "id": "local-flash",
+    "sheetLastSeek": 3.92,
+    "cuts": {
+      "hits": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "visual": {
+      "hits": 2,
+      "extra": 0,
+      "missed": 0
+    },
+    "audio": {
+      "hits": 1,
+      "extra": 0,
+      "missed": 0
+    },
+    "offsetErrorMs": 0
+  },
+  {
+    "id": "panel",
+    "sheetLastSeek": 3.92,
+    "cuts": {
+      "hits": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "visual": {
+      "hits": 1,
+      "extra": 0,
+      "missed": 0
+    },
+    "audio": {
+      "hits": 1,
+      "extra": 0,
+      "missed": 0
+    },
+    "offsetErrorMs": 0
+  },
+  {
+    "id": "double",
+    "sheetLastSeek": 3.92,
+    "cuts": {
+      "hits": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "visual": {
+      "hits": 2,
+      "extra": 0,
+      "missed": 0
+    },
+    "audio": {
+      "hits": 2,
+      "extra": 0,
+      "missed": 0
+    },
+    "offsetErrorMs": 0
+  },
+  {
+    "id": "one-frame",
+    "sheetLastSeek": 3.92,
+    "cuts": {
+      "hits": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "visual": {
+      "hits": 2,
+      "extra": 0,
+      "missed": 0
+    },
+    "audio": null,
+    "offsetErrorMs": null
+  },
+  {
+    "id": "syncopation",
+    "sheetLastSeek": 3.92,
+    "cuts": {
+      "hits": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "visual": {
+      "hits": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "audio": {
+      "hits": 12,
+      "extra": 0,
+      "missed": 0
+    },
+    "offsetErrorMs": null
+  },
+  {
+    "id": "tempo-change",
+    "sheetLastSeek": 3.92,
+    "cuts": {
+      "hits": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "visual": {
+      "hits": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "audio": {
+      "hits": 9,
+      "extra": 0,
+      "missed": 0
+    },
+    "offsetErrorMs": null
+  },
+  {
+    "id": "steady-bed",
+    "sheetLastSeek": 3.92,
+    "cuts": {
+      "hits": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "visual": {
+      "hits": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "audio": {
+      "hits": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "offsetErrorMs": null
+  },
+  {
+    "id": "steady-beat",
+    "sheetLastSeek": 3.92,
+    "cuts": {
+      "hits": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "visual": {
+      "hits": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "audio": {
+      "hits": 8,
+      "extra": 0,
+      "missed": 0
+    },
+    "offsetErrorMs": null
+  },
+  {
+    "id": "silent",
+    "sheetLastSeek": 3.92,
+    "cuts": {
+      "hits": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "visual": {
+      "hits": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "audio": {
+      "hits": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "offsetErrorMs": null
+  }
+]

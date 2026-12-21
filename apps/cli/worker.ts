@@ -13,6 +13,8 @@ import { buildFilmOnce, located } from '../desktop/src/main/film/film';
 import { soundFile } from '../desktop/src/main/film/mix';
 import { reviewBuild } from '../desktop/src/main/film/review';
 import { exportFrames, renderStages } from '../desktop/src/main/film/capture';
+import { probeVideo } from '../desktop/src/main/references';
+import { scanReference, SCAN_SECONDS } from '../desktop/src/main/reference-scan';
 import { findFfmpeg } from './ffmpeg';
 import { describePath, drawPath, findChrome, openChromeStage } from '../desktop/src/main/film/chrome';
 import { voiceFilm } from '../desktop/src/main/narration';
@@ -373,3 +375,14 @@ export async function keepCover(dir: string, scratch: string): Promise<void> {
 
 /** The voice providers oms speaks through: its voice plugins' ids. */
 export const voiceIds = (): string[] => voicePlugins().map((p) => p.id);
+
+/** Same evidence as Studio for a local video, including a rendered MP4. */
+export async function scanVideo(file: string, from: number, to?: number, track?: number[], detailed=false) {
+  const ffmpeg = await findFfmpeg();
+  const ref = await probeVideo(ffmpeg, file);
+  if (!ref) throw new Error('Expected a readable local video.');
+  const end = to ?? Math.min(ref.seconds, from + (track ? 6 : SCAN_SECONDS));
+  if (end > ref.seconds + .01) throw new Error('Scan exceeds the video duration.');
+  return { duration: ref.seconds, fps: ref.fps, ...await scanReference(ffmpeg, file, from, Math.min(end, ref.seconds), ref.audio, track, detailed) };
+}
+export { compareTrials } from './compare';
