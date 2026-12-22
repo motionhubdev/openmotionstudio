@@ -16,7 +16,8 @@ import { basename, dirname, join, normalize, posix, relative, resolve, sep } fro
 import { FILM, FILM_MD, buildFilmOnce } from './film/film';
 import { NOTE_MAX_BYTES } from './history';
 import { CHECKLIST, HOUSE_RULES, LESSONS, PLAYBOOK_MD, chapterOf, editRule, PLAYBOOK_MD_BYTES, addLesson, houseRules, parsePlaybookMd, withLessonsOf, withoutRules, addRule, changedChapters, checkChapterName, lineChanges, ruleBullet, chapterBody, chapterTextProblem, decideLesson, removeRule, playbookMdIn, playbookMdPage, makerUpdated, withoutLessons, writeChapter, writePlaybookMd } from './playbook-md';
-import { mediaImports, missingMedia } from './film/series';
+import { EPISODE_AV, PLACEHOLDER_TAG, isPlaceholder, mediaImports, missingMedia } from './film/series';
+import { ffmpegPath, runFfmpeg } from './media';
 import { CARRIED_PLAYBOOK, type PackedKind, packedFiles, tarOf, unpackedFiles } from './oms-file';
 import { COVER, STATE_DIR, createInWorkspace, originFile, projectAt, projectPlaybook, readTitle, requireEmpty } from './project';
 import type { ToolContext } from './agent/tools';
@@ -713,11 +714,14 @@ function keptFiles(files: string[], keep: unknown): string[] {
  * The folders a playbook leaves and the files it keeps, made whole for the film a new project starts from: every file
  * its build reaches from film.tsx (the code and media it imports) is kept, and a folder left to each film that holds
  * one is kept rather than left (its fonts, say). What the build does not reach keeps its choice, as a series' folder
- * each episode fills; what no playbook can keep stays missing, for the build to refuse.
+ * each episode fills; omitted episode clips and sounds get placeholders in the staged copy.
  */
 async function withImports(dir: string, leave: string[], keep: unknown): Promise<{ leave: string[]; found: Awaited<ReturnType<typeof playbookFiles>>; files: string[] }> {
   const everything = await playbookFiles(dir, []);
   const reached = await bundled(dir, new Set([...everything.files, ...everything.left]));
+  for (const path of reached) {
+    if (path.startsWith('media/') && EPISODE_AV.test(path) && leave.some((folder) => path === folder || path.startsWith(folder + '/'))) reached.delete(path);
+  }
   for (;;) {
     const found = await playbookFiles(dir, leave);
     const needed = leave.filter((folder) => [...reached].some((path) => path === folder || path.startsWith(`${folder}/`)));
@@ -849,8 +853,6 @@ export async function savePlaybook(dir: string, as: SaveAs, library = playbookLi
   if (as.markdown !== undefined && !as.markdown.trim()) throw new Error('A playbook needs its PLAYBOOK.md: write at least its Brief.');
   const playbookMd = as.markdown ?? (await playbookMdIn(dir)) ?? playbookMdScaffold(name);
   if (Buffer.byteLength(playbookMd) > PLAYBOOK_MD_BYTES) throw new Error(`A PLAYBOOK.md is at most ${PLAYBOOK_MD_BYTES / 1024} KB.`);
-  // The media its code names that the playbook does not keep: a new film does not build until it replaces them.
-  const unmet = [...new Set((await mediaImports(dir)).filter(({ from, path }) => kept.has(from) && !kept.has(path)).map(({ path }) => path))].sort();
   const partial = join(library, `.${slug}-${process.pid}`);
   await rm(partial, { recursive: true, force: true });
   try {
@@ -858,7 +860,9 @@ export async function savePlaybook(dir: string, as: SaveAs, library = playbookLi
       await mkdir(dirname(join(partial, 'files', file)), { recursive: true });
       await cp(join(dir, file), join(partial, 'files', file));
     }
-    await builds(join(partial, 'files'), unmet);
+    const staged = join(partial, 'files');
+    const unmet = await fillEpisodeMedia(dir, staged);
+    await builds(staged);
     await writePlaybookMd(partial, playbookMd);
     // Its cover is the still the Studio keeps of the project's film.
     await cp(join(dir, STATE_DIR, COVER), join(partial, COVER));
@@ -888,16 +892,38 @@ export async function savePlaybook(dir: string, as: SaveAs, library = playbookLi
   }
 }
 
-/**
- * Refuses a playbook whose files do not build as the film a new project starts from them: what it imports that it does
- * not keep (`missing`), or any other error the bundler gives, said before anything is written.
- */
-async function builds(files: string, missing: string[]): Promise<void> {
+/** Only stand in for actual project files, never a typo or an arbitrary path from source text. */
+async function fillEpisodeMedia(dir: string, staged: string): Promise<string[]> {
+  const paths = [...new Set((await missingMedia(staged)).map(({ path }) => path))].sort();
+  if (!paths.some((path) => EPISODE_AV.test(path))) return paths;
+  const { files, left } = await playbookFiles(dir);
+  const available = new Set([...files, ...left]);
+  const samples = new Map<string, string>();
+  for (const path of paths) {
+    const ext = EPISODE_AV.exec(path)?.[1]?.toLowerCase();
+    if (!ext || !available.has(path)) continue;
+    const target = join(staged, path);
+    await mkdir(dirname(target), { recursive: true });
+    const sample = samples.get(ext);
+    if (sample) {
+      await cp(sample, target);
+      continue;
+    }
+    const video = /^(mp4|mov|m4v|webm|mkv)$/.test(ext);
+    const source = video ? 'color=c=0x222938:s=320x180:r=2,drawgrid=w=40:h=40:t=1:c=0x40495b' : 'anullsrc=r=24000:cl=mono';
+    await runFfmpeg(ffmpegPath(), ['-f', 'lavfi', '-i', source, '-t', '1', '-metadata', `comment=${PLACEHOLDER_TAG}`, target]);
+    if (!(await isPlaceholder(target))) throw new Error(`Could not mark ${path} for replacement.`);
+    samples.set(ext, target);
+  }
+  return paths;
+}
+
+/** Report the real build errors, not unrelated paths mentioned in the film. */
+async function builds(files: string): Promise<void> {
   const output = join(tmpdir(), `oms-playbook-check-${process.pid}-${randomUUID()}`);
   try {
     const result = await buildFilmOnce(files, output);
     if (result.ok) return;
-    if (missing.length) throw new Error(`A film started from this playbook would not build, so it was not saved: it imports ${missing.join(', ')}, which a playbook cannot keep.`);
     throw new Error(`A film started from this playbook would not build, so it was not saved:\n${result.errors.slice(0, 3).join('\n')}`);
   } finally {
     await rm(output, { recursive: true, force: true });
@@ -913,6 +939,8 @@ async function formOf(dir: string, library: string): Promise<{ folder: string; p
   if (!found?.origin.folder) return null;
   const { files } = await playbookFiles(dir, found.playbook.leave ?? []);
   const had = new Map((await filesUnder(join(found.folder, 'files'))).map((file) => [file.path, file.bytes]));
+  // A replacement under the same name is still episode footage, never a shared asset.
+  for (const path of had.keys()) if (await isPlaceholder(join(found.folder, 'files', path))) had.delete(path);
   const changes: FormChanges = { name: found.playbook.name, changed: [], added: [], removed: [], left: [] };
   const take: string[] = [];
   for (const path of files) {
@@ -959,6 +987,7 @@ export async function takeForm(dir: string, library = playbookLibrary(), shown?:
           await mkdir(dirname(join(next, file)), { recursive: true });
           await cp(join(dir, file), join(next, file));
         }
+        await fillEpisodeMedia(dir, next);
       }),
   }), projectName(dir));
   return playbook;
@@ -1527,7 +1556,9 @@ export async function sharing(folder: string, films: string[] = []): Promise<Sha
 async function unkeptMedia(folder: string): Promise<string[]> {
   const raw = JSON.parse(await readFile(join(folder, PLAYBOOK_JSON), 'utf8')) as { leave?: unknown };
   const leave = Array.isArray(raw.leave) ? raw.leave.map(String) : [];
-  const missing = (await missingMedia(join(folder, 'files')).catch(() => [])).map(({ path }) => path);
+  // Playable placeholders travel as-is; sharing must never pull the original footage back in.
+  const root = join(folder, 'files');
+  const missing = (await mediaImports(root)).map(({ path }) => path).filter((path) => !existsSync(join(root, path)));
   return [...new Set(missing)].filter((path) => !leave.some((left) => path === left || path.startsWith(`${left}/`))).sort();
 }
 

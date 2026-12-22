@@ -2,12 +2,22 @@
 // its media's folders, read from the project each time so it never goes stale; and what the episode's code imports that
 // the playbook left to each episode, so the agent replaces it before anything else.
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
+
 import { join, posix } from 'node:path';
 import type { FilmIssue } from '../../shared/api';
 import { STATE_DIR, originFile } from '../project';
 import { NOT_SOURCES, SOURCE, files } from './reminders';
 
+export const PLACEHOLDER_TAG = 'OpenMotionStudio:replace-episode-media';
+export const EPISODE_AV = /\.(mp4|mov|m4v|webm|mkv|mp3|wav|m4a|ogg|flac)$/i;
+
+/** A small, playable stand-in stays outstanding until the episode replaces it. */
+export async function isPlaceholder(file: string): Promise<boolean> {
+  if (!EPISODE_AV.test(file)) return false;
+  const info = await lstat(file).catch(() => null);
+  return !!info?.isFile() && info.size <= 128 * 1024 && (await readFile(file)).includes(PLACEHOLDER_TAG);
+}
 /** The most the inventory says, in characters: a few hundred tokens beside PLAYBOOK.md. */
 const INVENTORY_CHARS = 3 * 1024;
 /** Where a series keeps its logos, each the official mark of a tool or model named on screen. */
@@ -27,7 +37,7 @@ export async function mediaImports(dir: string): Promise<{ from: string; path: s
     for (const match of text.matchAll(MEDIA_PATH)) {
       const named = match[1]!;
       const path = named.startsWith('.') ? posix.normalize(posix.join(posix.dirname(from), named)) : named;
-      if (path.startsWith('media/')) found.push({ from, path });
+      if (path.startsWith('media/') && !path.includes('\\') && !path.split('/').includes('..')) found.push({ from, path });
     }
   }
   return found;
@@ -35,7 +45,13 @@ export async function mediaImports(dir: string): Promise<{ from: string; path: s
 
 /** The media files the sources name that the project does not have: what a playbook left to each episode, say. */
 export async function missingMedia(dir: string): Promise<{ from: string; path: string }[]> {
-  return (await mediaImports(dir)).filter(({ path }) => !existsSync(join(dir, path)));
+  const imports = await mediaImports(dir);
+  const missing = new Set<string>();
+  for (const path of new Set(imports.map((item) => item.path))) {
+    const file = join(dir, path);
+    if (!existsSync(file) || (await isPlaceholder(file))) missing.add(path);
+  }
+  return imports.filter(({ path }) => missing.has(path));
 }
 
 /** An exported component of the series' parts, with the comment above it that says what it is for. */

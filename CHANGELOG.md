@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-22 — Save playbooks without episode footage
+
+- **What:** Playbooks can use placeholder clips and silence for omitted episode media. New films still identify what needs replacing.
+- **Why:** An imported clip over 20 MB could prevent saving the entire playbook.
+- **Breaking:** None
+- **Upgrade:** Retry saving the existing draft.
+- **Refs:** [Playbook files](docs/tech/playbook-files.md)
+
 ## 2026-12-21 — Keep a selected answer when typing spaces
 
 - **What:** An interview's single choice stays selected until a nonblank custom answer replaces it. Multiple choices still allow extra text.

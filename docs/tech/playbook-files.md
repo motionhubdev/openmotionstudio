@@ -1,6 +1,6 @@
 # Playbook files
 
-> **Status:** Current · **Updated:** 2026-12-18
+> **Status:** Current · **Updated:** 2026-12-22
 
 How playbooks are built ([ADR 0047](../adr/0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md),
 [ADR 0048](../adr/0048-templates-travel-as-omt-from-openmotion-studios-catalog.md),
@@ -147,8 +147,9 @@ playbook is not here; `name` is the playbook's when the project was made from it
   draft left it out (`withImports`, as in the draft); the files the person left out, but pictures, clips and sounds, are
   added to `leave`, so a later form does not bring them back. Before the playbook is renamed into place, its files
   are built once as the film a new project starts from (`buildFilmOnce`, into a temporary folder): one that does not
-  build is refused and nothing is written, naming what it imports that a playbook cannot keep (footage too large, a
-  file of the project's own), else the bundler's errors.
+  build is refused with the bundler's errors. For omitted clips and sounds named under media/ that exist in the
+  project, save and form updates generate a small grid clip or silence at the same path. A comment tag marks them for
+  replacement in the next episode. Sharing carries the placeholders, never the original footage.
   It is refused while the agent's turn runs.
 - `takeForm(dir)` (*Start every film from this one's form*, offered after an export where `formChanges(dir)` finds the
   film's files differ from its playbook's `files/`): the film's kept files become `files/`, but pictures, clips and

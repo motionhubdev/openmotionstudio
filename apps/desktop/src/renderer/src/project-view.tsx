@@ -904,7 +904,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
       const playbook = await action();
       void readSeries();
       const unmet = playbook.unmet?.length
-        ? ` ${translate("Its code names {0} media files it leaves to each film: a new film replaces them first.", false, { 0: playbook.unmet.length })}`
+        ? ` ${translate("Replace {0} media files in each new film. Placeholder clips and silence stand in for omitted footage and sound.", false, { 0: playbook.unmet.length })}`
         : '';
       setToast({ text: translate(done, false, { 0: playbook.name }) + unmet, error: false });
     } catch (e) {

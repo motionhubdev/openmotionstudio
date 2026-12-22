@@ -103,7 +103,7 @@ export function DraftCard({ item }: { item: DraftItem }) {
           </p>
           <small>
             <Check size={12} /> {tr('Saved as the playbook “{0}”.', { 0: item.saved })}
-            {unmet.length > 0 && ` ${tr('Its code names {0} media files it leaves to each film: a new film replaces them first.', { 0: unmet.length })}`}
+            {unmet.length > 0 && ` ${tr('Replace {0} media files in each new film. Placeholder clips and silence stand in for omitted footage and sound.', { 0: unmet.length })}`}
           </small>
         </>
       ) : (

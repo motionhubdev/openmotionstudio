@@ -119,14 +119,9 @@ import { getRepository } from './repositories';
 import type Anthropic from '@anthropic-ai/sdk';
 import { packProject } from './oms-file';
 import { takeFont } from './font';
-import { CREDITS, searchMedia, takeMedia } from './media';
+import { CREDITS, ffmpegPath, searchMedia, takeMedia } from './media';
 import OFL from './ofl.txt?raw';
-
-/** The ffmpeg shipped with the app; inside a package it is unpacked beside the archive. */
-export function ffmpegPath(): string {
-  if (!ffmpegStatic) throw new Error('No ffmpeg is available for this platform.');
-  return app.isPackaged ? ffmpegStatic.replace('app.asar', 'app.asar.unpacked') : ffmpegStatic;
-}
+export { ffmpegPath };
 
 const libraryFile = (): string => join(app.getPath('userData'), 'projects.json');
 

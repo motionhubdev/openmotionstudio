@@ -84,7 +84,8 @@ it('leaves the folders a series names to each episode, now and at every update',
   const { playbook, unmet } = await savePlaybook(episode, { name: 'Weekly', leave: ['media/clips/'] }, library);
   expect(playbook.leave).toEqual(['media/clips']);
   expect(unmet).toEqual(['media/clips/builder.mp4']);
-  await expect(readFile(join(library, 'weekly', 'files', 'media', 'clips', 'builder.mp4'))).rejects.toThrow();
+  const { isPlaceholder } = await import('../film/series');
+  expect(await isPlaceholder(join(library, 'weekly', 'files', 'media', 'clips', 'builder.mp4'))).toBe(true);
   expect(await readFile(join(library, 'weekly', 'files', 'media', 'logo.svg'), 'utf8')).toBe('<svg/>');
 });
 
@@ -516,7 +517,7 @@ it("refuses to share a playbook whose files name media they do not keep, unless 
   await rm(join(film, 'media', 'clips'), { recursive: true });
   await mkdir(join(root, 'elsewhere'), { recursive: true });
   await writeFile(join(root, 'elsewhere', 'builder.mp4'), 'clip');
-  await symlink(join(root, 'elsewhere'), join(film, 'media', 'clips'));
+  await symlink(join(root, 'elsewhere'), join(film, 'media', 'clips'), process.platform === 'win32' ? 'junction' : 'dir');
   expect((await sharing(at, [film])).fill).toBeUndefined();
 });
 
@@ -720,10 +721,34 @@ describe('a film becomes a playbook', () => {
     const { playbook } = await savePlaybook(episode, draft, library);
     expect(await readFile(join(library, 'city', 'files', 'media', 'fonts', 'face.ttf'), 'utf8')).toBe('a face');
     expect(playbook.leave).not.toContain('media/fonts');
-    // A file no playbook can keep (footage over its size) is missing from every film started from it: refused, unwritten.
-    await writeFile(join(episode, 'film.tsx'), "import clip from './media/clip.mp4';\nexport default () => clip;\n");
-    await expect(savePlaybook(episode, { ...draft, name: 'Clip' }, library)).rejects.toThrow('would not build, so it was not saved: it imports media/clip.mp4, which a playbook cannot keep.');
-    expect(existsSync(join(library, 'clip'))).toBe(false);
+  });
+
+  it('stands in for oversized footage and excluded sound without taking replacements into the series', async () => {
+    const { missingMedia } = await import('../film/series');
+    const film = join(episode, 'film.tsx');
+    const code = "import clip from './media/clip.mp4';\nimport song from './media/audio/song.mp3';\nexport default () => [clip, song, 'media/audio/beat.m4a'];\n";
+    await mkdir(join(episode, 'media/audio'));
+    for (const name of ['song.mp3', 'beat.m4a']) await writeFile(join(episode, 'media/audio', name), 'original');
+    await writeFile(film, code);
+    const draft = { name: 'Clip', leave: ['media/audio'] };
+    const { unmet } = await savePlaybook(episode, draft, library);
+    expect(unmet).toEqual(['media/audio/beat.m4a', 'media/audio/song.mp3', 'media/clip.mp4']);
+    const staged = join(library, 'clip', 'files');
+    const pending = async () => (await missingMedia(staged)).map(({ path }) => path).sort();
+    expect(await pending()).toEqual(unmet);
+    expect(await missingMedia(episode)).toEqual([]);
+    expect((await sharing(join(library, 'clip'), [episode])).missing).toEqual([]);
+    const next = join(root, 'Next episode');
+    await newFromPlaybook({ folder: 'clip' }, next, library);
+    expect((await missingMedia(next)).map(({ path }) => path).sort()).toEqual(unmet);
+    await writeFile(join(episode, 'media/clip.mp4'), 'replacement');
+    expect(await formChanges(episode, library)).toBeNull();
+    await writeFile(film, code + '// updated');
+    await takeForm(episode, library);
+    expect(await pending()).toEqual(unmet);
+    await writeFile(film, code + "import './media/typo.mp4';");
+    await expect(savePlaybook(episode, { ...draft, name: 'Broken' }, library)).rejects.toThrow('typo.mp4');
+    expect(existsSync(join(library, 'broken'))).toBe(false);
   });
 
   it('saves only the files kept, refuses one outside the project, and changes no file of the film', async () => {

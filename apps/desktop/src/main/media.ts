@@ -10,6 +10,13 @@ import { execFile } from 'node:child_process';
 import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import ffmpegStatic from 'ffmpeg-static';
+
+/** The packaged binary lives outside Electron's archive. */
+export function ffmpegPath(): string {
+  if (!ffmpegStatic) throw new Error('No ffmpeg is available for this platform.');
+  return ffmpegStatic.replace(/([\\/])app\.asar([\\/])/, '$1app.asar.unpacked$2');
+}
 
 export type MediaKind = 'image' | 'video' | 'sound';
 

@@ -33,7 +33,6 @@ const systemTemplates = [
   '{0} is not a video, image, font or sound the Studio takes.', '{0} is not a file.', '{0} is not a sound the Studio can read.',
   '{0} must be a file smaller than 50 MB.', '{0} is larger than 2 GB.', '{0} is not a video the Studio can read.',
   '{0} is longer than 10 minutes: cut the part you want to study first.',
-  'A film started from this playbook would not build, so it was not saved: it imports {0}, which a playbook cannot keep.',
   'A film started from this playbook would not build, so it was not saved:\n{0}',
   'Opening {0}', 'Pressing {0}', 'Keeping {0} from the page', 'Switching to the tab {0}', 'Recording the take {0}',
   'Studying {0}', 'Searching for footage of "{0}"', 'Taking {0} into the project', 'Taking the font {0}',
