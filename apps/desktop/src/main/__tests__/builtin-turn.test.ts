@@ -6,7 +6,7 @@ import { CHANNELS, EVENTS, type AgentEvent, type ChatItem, openQuestion } from '
 import { BuiltInAdapter } from '../agent/builtin';
 import { CodexAdapter } from '../agent/codex';
 import { ProjectHistory } from '../history';
-import type { Message, MessageParam } from '../agent/model';
+import type { Message, MessageParam } from '@motionhub/harness';
 import { createWorkspace } from '../workspace';
 import { projectAt } from '../project';
 import { askCatalogue, forgetCatalogue } from '../models/catalogue';
@@ -52,8 +52,8 @@ vi.mock('../providers', async (original) => {
     }),
   };
 });
-vi.mock('../agent/harness', async (original) => ({
-  ...(await original<typeof import('../agent/harness')>()),
+vi.mock('../agent/external', async (original) => ({
+  ...(await original<typeof import('../agent/external')>()),
   findAgent: vi.fn(async () => ({ state: 'found', command: 'agent', prefix: [], version: '9.9.9' })),
   claudeSignedIn: vi.fn(async () => true),
 }));
@@ -257,7 +257,7 @@ describe('one visible conversation for every agent', () => {
   });
 
   it('answers a window opening from the agents last checked by any window, and asks them again only when told to', async () => {
-    const { findAgent } = await import('../agent/harness');
+    const { findAgent } = await import('../agent/external');
     // Windows with no project open, as Home is: each its own workspace.
     const window2 = () => {
       const workspace = createWorkspace(window() as never, vi.fn());
@@ -355,6 +355,55 @@ describe('one visible conversation for every agent', () => {
     expect(end.checkpoint).toBeTruthy();
     expect(await call(sent, CHANNELS.undoTurn, end.checkpoint)).toEqual({ text: 'Write a note' });
     expect(await onDisk('native-session.json')).toEqual([]);
+  });
+
+  it('undoes the files of a turn compacted part way, and says the agent still remembers it', async () => {
+    let calls = 0;
+    mocks.calling = async () => {
+      calls++;
+      if (calls === 8) return reply([{ type: 'text', text: 'Earlier: notes were written.' }]);
+      if (calls === 9) return reply([{ type: 'text', text: 'Written.' }]);
+      const read = calls === 7 ? 990_000 : 10;
+      return { ...reply([{ type: 'tool_use', id: `w${calls}`, name: 'write_file', input: { path: `note${calls}.txt`, content: 'hi' } }], 'tool_use'), usage: { input_tokens: read } } as unknown as Message;
+    };
+    const w = window();
+    const workspace = createWorkspace(w as never, vi.fn());
+    workspaces.push(workspace);
+    await workspace.open(projectAt(dir));
+    expect(await call(workspace, CHANNELS.sendMessage, 'Write notes', [], [], 1)).toEqual({ ok: true });
+    expect(calls).toBe(9);
+    const end = w.webContents.send.mock.calls.map(([, e]) => e as AgentEvent).findLast((e) => e.type === 'end') as Extract<AgentEvent, { type: 'end' }>;
+    const native = await onDisk('native-session.json');
+    await call(workspace, CHANNELS.undoTurn, end.checkpoint);
+    // The summary holds steps of the turn, so cutting the session at its message would not forget them.
+    expect(await onDisk('native-session.json')).toEqual(native);
+    expect((await shown(workspace)).at(-1)).toMatchObject({ kind: 'notice', text: 'The files are back as they were. The agent still remembers the turn you undid.' });
+  });
+
+  it('keeps what the agent remembers when an undone turn’s message went into a summary', async () => {
+    let calls = 0;
+    const w = window();
+    const workspace = createWorkspace(w as never, vi.fn());
+    workspaces.push(workspace);
+    mocks.calling = async () => {
+      calls++;
+      if (calls === 1) return reply([{ type: 'text', text: 'Hello.' }]);
+      if (calls === 2) {
+        await workspace.handlers.get(CHANNELS.steerAgent)!({} as never, 'And a second one');
+        return reply([{ type: 'text', text: 'Written.' }]);
+      }
+      if (calls === 3) return { ...reply([{ type: 'tool_use', id: 'w3', name: 'write_file', input: { path: 'note.txt', content: 'hi' } }], 'tool_use'), usage: { input_tokens: 990_000 } } as unknown as Message;
+      return reply([{ type: 'text', text: calls === 4 ? 'Earlier: notes were asked for.' : 'Both written.' }]);
+    };
+    await workspace.open(projectAt(dir));
+    await call(workspace, CHANNELS.sendMessage, 'Hello', [], [], 1);
+    await call(workspace, CHANNELS.sendMessage, 'Write notes', [], [], 2);
+    expect(calls).toBe(5);
+    const end = w.webContents.send.mock.calls.map(([, e]) => e as AgentEvent).findLast((e) => e.type === 'end') as Extract<AgentEvent, { type: 'end' }>;
+    const native = await onDisk('native-session.json');
+    expect(JSON.stringify(native)).toContain('Earlier: notes were asked for.');
+    await call(workspace, CHANNELS.undoTurn, end.checkpoint);
+    expect(await onDisk('native-session.json')).toEqual(native);
   });
 
   it('keeps a turn’s one plan updating in place across words steered into it, and undoes the turn whole', async () => {

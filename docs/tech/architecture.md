@@ -26,6 +26,8 @@ One Electron app, and the `oms` command beside it ([ADR 0016](../adr/0016-termin
 Packages are split out only when something is published on its own.
 
 ```
+packages/harness/      the agent loop other products share (ADR 0070): a turn (loop.ts), the two model protocols
+                       (messages.ts, chat.ts), what of a conversation is sent and compacted (context.ts), token counts
 apps/desktop/
   src/main/            Node: the only process that touches the disk, the network and child processes
     index.ts           Home, dedicated project windows, background work, the tray and IPC routing
@@ -88,12 +90,12 @@ apps/desktop/
       verify.ts        the final verification (ADR 0043): the review, a loop's ends compared, a live 3D film's first
                        second exported, kept in .oms/verified.json against the film's content revision
     agent/
-      loop.ts          one turn: call the model, run the tools it asks for, until it ends its turn
+      loop.ts          one turn on the shared loop (packages/harness, ADR 0070), given the Studio's tools, the panel's
+                       events and what the person reads when it ends early
       builtin.ts       the loop as an AgentSession (below), kept for the project, opened for each turn with its
                        native session, .oms/native-session.json; its step hook joins steered words, prunes old stills
                        and compacts a conversation that filled most of the model's window
-      model.ts         a call to the model: a Messages server through the official SDK, or Chat Completions
-      openai.ts        the Chat Completions translation, to and from the Messages shape
+      model.ts         the call a provider's protocol takes, through the Studio's network, and what a failed one says
       tools.ts         what the agent may do to the project
       marks.ts         the places a person marked on the picture, as the agent receives them
       references.ts    the scenes, layers, lines, assets, motions and issues a message refers to, checked and sent as a
@@ -553,15 +555,17 @@ conversation and the tools, tool calls are executed in `main`, their results app
   sends what it returns. The built-in adapter adds an explicit correction to this turn (steer: after the last
   tool results, or as a message of its own once the model has answered, which then answers it), keeping it in
   the native session and in the panel's items where it was sent; and replaces every picture in a tool's result but the latest
-  three (`KEEP_STILLS`: a before, an after and one more, about 3,600 tokens) by a line naming it, in what is sent only,
-  so the native session and the panel's items keep every still. At a turn's first step it also compacts (below).
+  three (`KEEP_PICTURES`: a before, an after and one more, about 3,600 tokens) by a line naming it, in what is sent only,
+  so the native session and the panel's items keep every still. It also compacts (below).
 - **Context used** (built): after each model call the loop emits `context`: that call's input, cache read and cache write
   tokens, against the model's context window where the catalogue's models from openmotion.studio know it (`contextWindow`).
 - **Compaction** (built): at a turn's first step, when the conversation's last model call read at least three quarters
   of the model's context window (`COMPACT_AT`; never with no window from the catalogue), a model call on the same
   system prompt writes a summary of everything before the latest finished turn, and the summary (a user message opening
   `<oms-summary>`) takes its place; that turn and the new message are kept as they were. The cut is always at a message
-  of the person's, so no tool call is parted from its result. The compacted conversation is saved to the native
+  of the person's, so no tool call is parted from its result. A turn that fills the window by itself is compacted at a
+  later step the same way: the summary takes in its steps but the last two, and what the person asked stays after it;
+  such a turn's undo puts the files back and leaves the session, whose summary holds its steps. The compacted conversation is saved to the native
   session (`.oms/native-session.json`) before the one in hand changes; a summary that fails or cannot be saved leaves both as they were,
   the turn goes on, and its end says so: as its notice, or beside the turn's own (`TurnOutcome.compaction`, logged and
   added to the end's `unsaved`). The summary call counts in the turn's usage, and a `compacted` marker is
@@ -572,7 +576,8 @@ conversation and the tools, tool calls are executed in `main`, their results app
   be taken back (`undoTurn`): its files restored and the conversation cut back to before the person's message, whose
   words come back to the composer. A background request for input, completion or failure can notify the person
   without bringing a window forward.
-- **A turn has a limit** of 40 model calls; a token budget the person sets is not built.
+- **A turn has a limit** of 40 model calls, and ends sooner when five steps in a row do nothing or two replies in a row
+  are cut at their length limit; a token budget the person sets is not built.
 
 ## Providers
 
@@ -593,13 +598,15 @@ with the app; each way in's models are asked of `https://openmotion.studio/api/m
   results (context editing: from half the model's context window, at most 200k tokens, the oldest results go in
   batches of at least a quarter of that, the last six and the person's answers kept), and every Messages server
   gets its system prompt marked for caching. A Chat Completions server is called with `fetch` at
-  `<address>/chat/completions`, streamed (`agent/openai.ts`): each tool use becomes a tool call, each tool result a
+  `<address>/chat/completions`, streamed (`packages/harness`, `chat.ts`): each tool use becomes a tool call, each tool result a
   `tool` message, and a still's picture follows those as a user message of its own (a `tool` message carries text only);
   the answer's text and tool-call fragments are assembled back into a message, `finish_reason` mapped to a stop reason
   (tool calls win over a server that says `stop`), and arguments that are not JSON reach the tool, which refuses them.
   A thinking model's `reasoning_content` (DeepSeek, Kimi) is kept as a thinking block marked with the address that
   wrote it and sent back to that address on its assistant message, empty included: DeepSeek answers 400 to a tool
   exchange whose reasoning is missing. Another server never gets it, and a Messages server never sees those blocks.
+  Thinking a server puts in the text itself, in `<think>` tags opening the reply, is left out. A stream that stops with
+  neither a `finish_reason` nor `[DONE]` is a failed call, never a finished answer.
   No `max_tokens` is sent, since servers' ceilings differ; a reply cut off at the server's is reported.
 - A provider is `{id, name, protocol, baseUrl, model, offering?, pictureChecked?}` in `settings.json` in the app's
   userData, with the active one: `offering` the catalogue's way in it was made from, `pictureChecked` that a model added
@@ -613,7 +620,7 @@ with the app; each way in's models are asked of `https://openmotion.studio/api/m
 ## External agents
 
 > Under way ([ADR 0008](../adr/0008-the-persons-own-coding-agent.md)): Codex answers in the panel, works with the
-> Studio's tools, and asks the person for what lies beyond its sandbox (steps 7.1 to 7.3: `harness.ts` for Codex,
+> Studio's tools, and asks the person for what lies beyond its sandbox (steps 7.1 to 7.3: `external.ts` for Codex,
 > `codex.ts`, `studio-mcp.ts`, the turn's checkpoint, approval cards, the agent in the composer) and shows where it
 > stands in Models, with Codex's sign-in started from there (7.5). Claude Code answers in the panel the same way,
 > with the Studio's tools and a fixed set of its own (7.4). Every agent is an agent plugin, and Kimi Code, Antigravity
@@ -626,7 +633,7 @@ Code's stream-json, Codex's app-server, or ACP. Everything the person sees of th
 references, the agent's words, its tool calls folded into lines, the turn's changes and its undo, its questions; what
 changes is who runs the loop.
 
-Every agent, the built-in one too, runs behind one interface, `AgentSession` in `harness.ts`, with one adapter each in
+Every agent, the built-in one too, runs behind one interface, `AgentSession` in `external.ts`, with one adapter each in
 its own module: `BuiltInAdapter` (`builtin.ts`), `ClaudeAdapter` (`claude.ts`), `CodexAdapter` (`codex.ts`) and
 `AcpAdapter` (`acp.ts`). A session runs a turn into the panel's events and returns `{ ok, notice?, spent }`, takes a
 plain-text correction through `steer` where its `AgentCaps` allow it, and closes. The person's
@@ -661,7 +668,7 @@ src/main/agent/
   acp.ts             an ACP agent's session, the Studio's file service where the agent uses it,
                      its updates translated into AgentEvent and its permission requests into answers or cards
   rpc.ts             a JSON-RPC child over stdio, one message a line: Codex's app-server and every ACP agent
-  harness.ts         AgentSession, the interface every agent's adapter implements; finding each agent where its
+  external.ts        AgentSession, the interface every agent's adapter implements; finding each agent where its
                      plugin says its vendor installs it (a program, or an npm install's script and the node beside
                      it), its version against the plugin's, Claude Code's sign-in, and the folders an agent's own
                      settings trust

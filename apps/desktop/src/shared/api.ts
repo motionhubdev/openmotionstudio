@@ -2,6 +2,10 @@
 // implements it with ipcRenderer on the channels below; the main process registers a
 // handler for each and validates whatever the renderer sends.
 
+import type { Plan as AgentPlan, PlanStep } from '@motionhub/harness/plan';
+import type { Tokens } from '@motionhub/harness/tokens';
+
+export type { PlanStep };
 export interface Project {
   /** The folder's name, as the Studio shows it. */
   name: string;
@@ -822,21 +826,11 @@ export type ChatItem =
  */
 export type TitleAnswer = { used: string; was?: string } | 'kept' | 'replaced';
 
-/** One step of an agent's plan, and where it stands. */
-export interface PlanStep {
-  text: string;
-  status: 'pending' | 'active' | 'done' | 'blocked' | 'skipped';
-}
-
 /**
  * An agent's plan as it stands, whole: each snapshot replaces the one before it in the turn. `revision` rises with
  * each snapshot of a turn, from 1.
  */
-export interface Plan {
-  goal?: string;
-  steps: PlanStep[];
-  revision: number;
-}
+export type Plan = AgentPlan & { revision: number };
 
 /** A turn in the conversation that is not a message: what was compacted, recovered, switched or reset, said once. */
 export type MarkerKind = 'compacted' | 'recovered' | 'switched' | 'reset';
@@ -887,19 +881,6 @@ export type AgentEvent =
    * `usage`, what the turn took; `unsaved`, what the Studio could not keep for the turn, which leaves its outcome alone.
    */
   | { type: 'end'; notice?: Notice; checkpoint?: string; files?: number; usage?: TurnUsage; unsaved?: string[] };
-
-/**
- * The tokens an agent reported for a turn, on one footing for every agent: `input` excludes what was read from or
- * written to the prompt cache, which `cacheRead` and `cacheWrite` count; `reasoning` is the part of `output` spent
- * thinking.
- */
-export interface Tokens {
-  input: number;
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
-  reasoning: number;
-}
 
 /** What a turn took: its time from the message to its end, its model calls and tokens, and its model where known. */
 export interface TurnUsage extends Tokens {

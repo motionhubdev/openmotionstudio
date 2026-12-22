@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-21 — The built-in agent stops when it gets nowhere, and keeps long turns going
+
+- **What:** The built-in agent's loop is a package, `@motionhub/harness`. A turn that fills the model's window is compacted part way instead of failing; one whose attempts keep failing ends and says so; a call cut at the length limit is sent again shorter; an answer whose connection dropped is reported instead of kept as finished; thinking a server puts in the reply's text is no longer shown.
+- **Why:** DSH Teamwork's assistant runs the same loop, so a fix in one reaches both.
+- **Breaking:** A plan's `goal` is `title` in `.oms/agent.json`: a plan from before keeps its steps and loses its heading.
+- **Upgrade:** Nothing.
+- **Refs:** [ADR 0070](docs/adr/0070-the-agent-loop-is-a-package-other-products-share.md), [the agent harness](docs/tech/agent-harness.md#the-built-in-agent)
+
 ## 2026-12-21 — Send a selected queued message
 
 - **What:** Send a pending message from its row. The red Stop square has a rounded outline. Queue pause and resume use icons only.

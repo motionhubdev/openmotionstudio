@@ -17,10 +17,11 @@ import type { AgentChoice, AgentEvent, NoticeNeed } from '../../shared/api';
 import type { Approval, ApprovalAnswer } from '../../shared/api';
 import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
 import type { Place } from './codex';
-import { type Launch, type Opening, type OutsideSession, type TurnOutcome, AgentProblem, COMPACTED, claudeEnv, claudeSignedIn, planStatus, recovered, relayedServers, withHandoff } from './harness';
+import { type Launch, type Opening, type OutsideSession, type TurnOutcome, AgentProblem, COMPACTED, claudeEnv, claudeSignedIn, planStatus, recovered, relayedServers, withHandoff } from './external';
 import { protectedBesideScratch } from './shell';
 import { moment, question, summary } from './loop';
-import { NO_TOKENS, type Spent, addSpent, claudeResult, messageTokens } from '../usage';
+import { NO_TOKENS, messageTokens } from '@motionhub/harness';
+import { type Spent, addSpent, claudeResult } from '../usage';
 import { PERMISSION_PATH } from './studio-mcp';
 import { STATE_DIR } from '../project';
 import { COMMANDS, COMMANDS_LABEL, OUTSIDE_EDITS, OUTSIDE_EDITS_LABEL, TOOL_LABEL, forSession, toolScope } from '../approvals';
@@ -306,7 +307,7 @@ export const CLAUDE_LOST = /No conversation found with session ID/i;
  * Claude Code for one project (OutsideSession): its `claude -p` process, started on the project's first message and
  * started again, resumed, for the next message once it ended (its own exit, or a Stop it did not answer) or once what it was started with
  * changed: the person's settings, the servers relayed to it, or the skill (the project's AGENTS.md, say). A resume
- * Claude Code cannot make (CLAUDE_LOST) starts a new session in the same turn, given the handoff (harness.ts Opening).
+ * Claude Code cannot make (CLAUDE_LOST) starts a new session in the same turn, given the handoff (external.ts Opening).
  */
 export class ClaudeAdapter implements OutsideSession {
   /**

@@ -1,8 +1,9 @@
 import ffmpegStatic from 'ffmpeg-static';
 import { describe, expect, it, vi } from 'vitest';
 import { type AgentEvent, type ChatItem, applyEvent, openQuestion } from '../../../shared/api';
-import { KEEP_STILLS, MAX_CALLS, SUMMARY_TAG, compact, compactionCut, pruneStills, runTurn, answerUnanswered } from '../loop';
-import type { Message, MessageParam } from '../model';
+import { KEEP_PICTURES, MAX_CALLS, answerUnanswered, turnCut } from '@motionhub/harness';
+import { SUMMARY_TAG, compact, pruneStills, runTurn } from '../loop';
+import type { Message, MessageParam } from '@motionhub/harness';
 import type { ToolContext } from '../tools';
 
 vi.mock('electron', () => ({}));
@@ -76,10 +77,13 @@ describe('runTurn', () => {
   });
 
   it('answers every tool call even when the reply is cut off, so the conversation stays valid', async () => {
-    const { messages, turn } = setup([reply([use('t1', 'write_file', { path: 'film.tsx' })], 'max_tokens')]);
+    const cut = (id: string) => reply([use(id, 'write_file', { path: 'film.tsx' })], 'max_tokens');
+    const { events, messages, turn } = setup([cut('t1'), cut('t2')]);
     const outcome = await runTurn(turn, String);
-    expect(messages.at(-1)!.content).toEqual([{ type: 'tool_result', tool_use_id: 't1', is_error: true, content: 'Not run.' }]);
-    expect(outcome).toMatchObject({ ok: false, notice: { error: true } });
+    expect(messages.at(-1)!.content).toEqual([{ type: 'tool_result', tool_use_id: 't2', is_error: true, content: expect.stringMatching(/^Not run: /) }]);
+    // Neither ran, so the panel shows no step, and the turn ends once a second reply is cut.
+    expect(events.filter((e) => e.type === 'tool')).toEqual([]);
+    expect(outcome).toMatchObject({ ok: false, notice: { text: 'The reply was cut off at its length limit.', error: true } });
   });
 
   it('stops after MAX_CALLS model calls', async () => {
@@ -224,8 +228,8 @@ describe('context', () => {
 
 describe('update_plan', () => {
   it('emits each plan whole with a revision rising from 1, answers in one line and shows no step of its own', async () => {
-    const first = { goal: 'A calm opener', steps: [{ text: 'Draw the title', status: 'active' }, { text: 'Check it', status: 'pending' }] };
-    const second = { goal: 'A calm opener', steps: [{ text: 'Draw the title', status: 'done' }, { text: 'Check it', status: 'active' }] };
+    const first = { title: 'A calm opener', steps: [{ text: 'Draw the title', status: 'active' }, { text: 'Check it', status: 'pending' }] };
+    const second = { title: 'A calm opener', steps: [{ text: 'Draw the title', status: 'done' }, { text: 'Check it', status: 'active' }] };
     const { events, messages, turn } = setup([
       reply([use('p1', 'update_plan', first)], 'tool_use'),
       reply([use('p2', 'update_plan', second), use('s1', 'search_motions', {})], 'tool_use'),
@@ -303,7 +307,7 @@ describe('pruneStills', () => {
     const sent = pruneStills(messages);
     const parts = sentPictures(sent);
     expect(parts.filter((p) => p.type === 'image').map((p) => (p as ReturnType<typeof picture>).source.data)).toEqual(['frame7', 'frame8', 'frame9']);
-    expect(KEEP_STILLS).toBe(3);
+    expect(KEEP_PICTURES).toBe(3);
     expect(parts[0]).toEqual({ type: 'text', text: '[The still at 0.00 s was here, left out to save room. Call still again to see it.]' });
     expect(parts[2]).toEqual({ type: 'text', text: '[The still at 0.50 s was here, left out to save room. Call still again to see it.]' });
     // Its caption stays beside it.
@@ -350,14 +354,14 @@ describe('compaction', () => {
 
   it('cuts at the start of a turn of the person’s, never between a tool call and its result', () => {
     const messages = conversation();
-    expect(compactionCut(messages, 1)).toBe(6);
-    expect(compactionCut(messages, 2)).toBe(2);
+    expect(turnCut(messages, 1)).toEqual({ at: 6, kept: [] });
+    expect(turnCut(messages, 2)).toEqual({ at: 2, kept: [] });
     // Nothing older than the turns kept: nothing to compact.
-    expect(compactionCut(messages, 3)).toBe(0);
-    expect(compactionCut([], 1)).toBe(0);
+    expect(turnCut(messages, 3)).toBeUndefined();
+    expect(turnCut([], 1)).toBeUndefined();
     // Wherever it cuts, every tool call kept has its result kept after it.
     for (const keep of [1, 2]) {
-      const kept = messages.slice(compactionCut(messages, keep));
+      const kept = messages.slice(turnCut(messages, keep)!.at);
       const uses = kept.flatMap((m) => (Array.isArray(m.content) ? m.content : []).flatMap((b) => (b.type === 'tool_use' ? [b.id] : [])));
       const results = kept.flatMap((m) => (Array.isArray(m.content) ? m.content : []).flatMap((b) => (b.type === 'tool_result' ? [b.tool_use_id] : [])));
       expect(results).toEqual(uses);
@@ -372,7 +376,7 @@ describe('compaction', () => {
       sent.push(m);
       return reply([say('The film is blue and red.')], 'end_turn', { input_tokens: 900, output_tokens: 30 });
     });
-    const done = await compact(messages, 1, call, new AbortController().signal, String);
+    const done = await compact(messages, turnCut(messages, 1)!, call, new AbortController().signal, String);
     expect(done).toEqual({ ok: true, tokens: { input: 900, cacheRead: 0, cacheWrite: 0, output: 30, reasoning: 0 }, calls: 1 });
     // The model read the older turns and the ask for a summary, and nothing of what is kept.
     expect(sent[0]!.slice(0, 6)).toEqual(conversation().slice(0, 6));
@@ -383,7 +387,7 @@ describe('compaction', () => {
     expect(summary[0]!.text.startsWith(SUMMARY_TAG)).toBe(true);
     expect(summary[0]!.text).toContain('The film is blue and red.');
     // Compacted again with nothing newer, there is nothing more to compact.
-    expect(compactionCut(messages, 1)).toBe(0);
+    expect(turnCut(messages, 1)).toBeUndefined();
   });
 
   it.each([
@@ -393,7 +397,7 @@ describe('compaction', () => {
     ['the reply is cut off', async () => reply([say('Half a')], 'max_tokens'), 'The model did not write a summary.', 1],
   ])('leaves the conversation exactly as it was when %s', async (_name, answer, reason, calls) => {
     const messages = conversation();
-    const done = await compact(messages, 1, vi.fn(answer) as never, new AbortController().signal, (e) => `Failed: ${String(e)}`);
+    const done = await compact(messages, turnCut(messages, 1)!, vi.fn(answer) as never, new AbortController().signal, (e) => `Failed: ${String(e)}`);
     expect(done).toMatchObject({ ok: false, reason, calls });
     expect(messages).toEqual(conversation());
   });
@@ -414,10 +418,10 @@ describe('a tool call left without its result', () => {
     expect(call).toHaveBeenCalledTimes(1);
     expect(messages[2]!.content).toEqual([
       { type: 'tool_result', tool_use_id: 's1', content: 'ok' },
-      { type: 'tool_result', tool_use_id: 's2', is_error: true, content: 'Not run: the Studio closed before it ran.' },
+      { type: 'tool_result', tool_use_id: 's2', is_error: true, content: 'No result was recorded: this may or may not have run. Check before you do it again.' },
     ]);
     expect(messages[4]!.content).toEqual([
-      { type: 'tool_result', tool_use_id: 's3', is_error: true, content: 'Not run: the Studio closed before it ran.' },
+      { type: 'tool_result', tool_use_id: 's3', is_error: true, content: 'No result was recorded: this may or may not have run. Check before you do it again.' },
       { type: 'text', text: 'Any notes?' },
     ]);
     expect(messages.slice(5).map((m) => m.role)).toEqual(['user', 'assistant']);
@@ -429,7 +433,7 @@ describe('a tool call left without its result', () => {
       { role: 'assistant', content: [use('s1', 'shell', { command: 'ls' })] },
     ];
     answerUnanswered(messages);
-    expect(messages[2]).toEqual({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 's1', is_error: true, content: 'Not run: the Studio closed before it ran.' }] });
+    expect(messages[2]).toEqual({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 's1', is_error: true, content: 'No result was recorded: this may or may not have run. Check before you do it again.' }] });
     const whole = structuredClone(messages);
     answerUnanswered(messages);
     expect(messages).toEqual(whole);

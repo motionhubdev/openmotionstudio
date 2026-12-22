@@ -399,7 +399,7 @@ not agents or exports. Switching to another application leaves playback alone.
   at its right, and what changed under it folded into one muted line ("Changed 3 scenes · 5 layers · 12 lines", a
   chevron before it) that opens onto small pills, each selecting what it names (a removed one struck through; past
   thirty, a count of the rest); for turns run while the project is open. While a turn runs, the conversation ends unframed in the agent's plan when it reported one (a sheet
-  card: "The plan", how many steps are done in mono, the goal, and each step with its mark: a green tick done, a
+  card: "The plan", how many steps are done in mono, its title, and each step with its mark: a green tick done, a
   cobalt ring under way and in ink at 500, a hollow ring to do, `--bad` with a warning blocked, a dash and struck
   through skipped), a later plan replacing it whole; then one line of what the agent is doing, the busy mark before
   it (three dots in the colour of the words beside them hop in a wave, gather into the middle one, which turns from a circle to the eased square and
@@ -410,7 +410,7 @@ not agents or exports. Switching to another application leaves playback alone.
   its thoughts (an ACP agent) is thinking, its newest five lines in muted italics, the oldest fading once they are
   clipped, gone once it speaks or calls a tool and kept nowhere; and a red Stop square sits inside a rounded outline in the composer. When the
   turn ends its plan folds into the turn as a framed line like its work
-  ("The plan · goal · 2 of 4 done", the steps behind it), and a turn without one shows no checklist. A divider (a
+  ("The plan · title · 2 of 4 done", the steps behind it), and a turn without one shows no checklist. A divider (a
   context compacted, a session recovered, an agent switched, a reset) is a hairline across the log with what the
   person was told in muted 11 px in its middle. A question the agent asks with
   answers takes the composer's place as a floating sheet with an ink edge, the conversation dimmed to 45% behind it:

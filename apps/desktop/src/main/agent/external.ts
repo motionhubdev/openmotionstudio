@@ -48,6 +48,8 @@ export interface TurnOutcome {
   thread?: string;
   /** Why the agent's compaction at the turn's start failed, when the turn ended with a notice of its own to say. */
   compaction?: string;
+  /** The agent compacted part of this turn into its summary, so the turn can no longer be taken out of what it remembers. */
+  folded?: boolean;
 }
 
 /**

@@ -1,5 +1,6 @@
 packages:
   - apps/*
+  - packages/*
 
 # Dependencies whose install script fetches their binary.
 onlyBuiltDependencies:

@@ -9,10 +9,12 @@ pipeline with the same habits, while each keeps what it does best.
 
 - **One contract for every agent**: the Studio's tools, the panel's events, approvals and questions, checkpoints and
   the turn's account, and the project's state in `.oms/`. Each agent joins it through an adapter behind
-  `AgentSession` (`agent/harness.ts`): `builtin.ts`, `claude.ts`, `codex.ts`, `acp.ts`.
+  `AgentSession` (`agent/external.ts`): `builtin.ts`, `claude.ts`, `codex.ts`, `acp.ts`.
 - **One place a turn ends**: `finishTurn`, for both turn paths; a finished turn stays finished whatever fails after it.
 - **The built-in agent runs on the Studio's own loop** ([ADR 0039](../adr/0039-the-built-in-agent-runs-on-the-studios-own-loop.md)),
-  with a step hook that carries steer, still pruning, compaction and its plan. No agent framework is embedded.
+  with a step hook that carries steer, still pruning, compaction and its plan. No agent framework is embedded. The loop
+  is a package of its own, `@motionhub/harness` ([ADR 0070](../adr/0070-the-agent-loop-is-a-package-other-products-share.md));
+  `agent/loop.ts` gives it the Studio's tools, events and words.
 - **[Built-in actions](slash-skills.md)** narrow Studio's tool dispatch for a task, whether selected explicitly or through `read_command`. That restriction includes Studio's third-party relay but not a coding agent's independent file or shell access.
 - **Outside a restricted action, agents other than DeepSeek Harness can run shell commands in a sandbox and ask beyond it**: the built-in agent through its `shell`
   ([ADR 0037](../adr/0037-the-built-in-agent-runs-commands-in-a-sandbox-and-asks-beyond-it.md)), Claude Code through
@@ -37,13 +39,13 @@ pipeline with the same habits, while each keeps what it does best.
 
 | | Built-in | Claude Code | Codex | ACP (Kimi, Gemini, Antigravity, Grok, DeepSeek Harness) |
 | --- | --- | --- | --- | --- |
-| Loop | `loop.ts`; Anthropic Messages (`model.ts`) and Chat Completions (`openai.ts`) | `claude -p` stream-json | `codex app-server` | ACP JSON-RPC |
+| Loop | `packages/harness`: `loop.ts`; Anthropic Messages (`messages.ts`) and Chat Completions (`chat.ts`) | `claude -p` stream-json | `codex app-server` | ACP JSON-RPC |
 | Commands | `shell`, in the OS sandbox, cards beyond it (ADR 0037) | `Bash` in its sandbox, cards beyond it (ADR 0038); `CLAUDE_TOOLS` otherwise reads, writes and has `TodoWrite` | in its sandbox, cards beyond it | its own shell (not exposed for DeepSeek Harness), cards through `session/request_permission` |
 | Add to this turn (text only) | at the next step | another user line | `turn/steer` on a supported active turn | not offered |
 | Stop | the turn's signal, at the next step | stream-json's `interrupt` `control_request`: the turn ends with its `result` and the process goes on; ended after 5 s without one | `turn/interrupt` | `session/cancel` |
 | Native plan | `update_plan` | `TodoWrite`, unasked | `turn/plan/updated` | `plan` |
 | Context | after each model call: its input with the cache, the window from the catalogue | at each `result`: the last call's input with the cache, the window from `modelUsage` | `thread/tokenUsage/updated` | none: ACP's usage is unstable |
-| Compaction | at a turn's start past 75% of the window; old stills pruned from what is sent | native; `compact_boundary` as a divider | native; a `contextCompaction` item as a divider | the agent's own, not reported |
+| Compaction | at a turn's start, or inside a long one, past 75% of the window; old stills pruned from what is sent | native; `compact_boundary` as a divider | native; a `contextCompaction` item as a divider | the agent's own, not reported |
 | Compress (on request) | the same summary, keeping the latest turn | not offered: `--disable-slash-commands` may take `/compact` with it | `thread/compact/start` | the agent's own `/compact`, only where its session lists it |
 | Person's configuration | none read | off (`--setting-sources ''`, `--strict-mcp-config`) | hooks, notify, memories, skills list, apps, plugins and MCP servers off (`ISOLATION`); global `AGENTS.md` and rules have no switch | the agent's own files apply; trust files noticed; see [DeepSeek Harness](#deepseek-harness-desktop) for desktop settings |
 
@@ -132,7 +134,7 @@ and run with `--only-media`.
 
 | Event | From | Shown as |
 | --- | --- | --- |
-| `plan`: a full snapshot (goal, steps `pending`, `active`, `done`, `blocked`, `skipped`), with a revision | ACP `plan`, Codex `turn/plan/updated`, Claude Code `TodoWrite`, the built-in `update_plan` | a compact card while the turn runs, folded into the turn after; one plan per turn, its last snapshot |
+| `plan`: a full snapshot (title, steps `pending`, `active`, `done`, `blocked`, `skipped`), with a revision | ACP `plan`, Codex `turn/plan/updated`, Claude Code `TodoWrite`, the built-in `update_plan` | a compact card while the turn runs, folded into the turn after; one plan per turn, its last snapshot |
 | `context`: tokens used and the window | the built-in agent, Codex token usage, Claude Code's `result` (for a turn ended before it, its last call, in the window the last `result` said) | a meter in the panel's head; Compress beside it where the agent compacts on request |
 | `marker`: compacted, recovered, switched, reset | the pipeline and adapters | a divider in the conversation |
 
@@ -174,11 +176,15 @@ pending by its id until answered, stopped or reset.
 | --- | --- |
 | Step hook | `runTurn` calls `Turn.step` before each model call and once more when the model ends its turn, so a message sent during its last call is answered |
 | Steer | a correction joins at the next step, after the last tool results or as a message of its own, even if the model was writing its final reply; stopping can leave it unanswered |
-| Still pruning | all but the latest three stills (`KEEP_STILLS`) go as a line naming them; every still stays in `.oms/native-session.json` |
-| Anthropic context management | `clear_tool_uses` past half the window (at most 200k tokens), keeping six tool uses and `ask_person` (`clearing` in `model.ts`) |
-| Compaction | at a turn's first step, when the last call read 75% of the window or more (`COMPACT_AT`), a summary takes the place of all but the latest finished turn and the new message in the native session, cut only at a message of the person's; a failed summary changes nothing and is said at the turn's end; a `compacted` marker. Compress does the same between turns |
-| `reasoning_content` | a thinking model's reasoning on Chat Completions, kept and returned where the provider requires it (`openai.ts`) |
+| Still pruning | all but the latest three stills (`KEEP_PICTURES` in `packages/harness`) go as a line naming them; every still stays in `.oms/native-session.json` |
+| Anthropic context management | `clear_tool_uses` past half the window (at most 200k tokens), keeping six tool uses and `ask_person` (`clearing` in `packages/harness`) |
+| Compaction | at a turn's first step, when the last call read 75% of the window or more (`COMPACT_AT`), a summary takes the place of all but the latest finished turn and the new message in the native session, cut only at a message of the person's; later in a turn of six steps or more, of all but its last two steps and what the person asked (`stepCut`), or of the turns before a shorter one; a failed summary changes nothing and is said at the turn's end; a `compacted` marker. Compress does the same between turns |
+| `reasoning_content` | a thinking model's reasoning on Chat Completions, kept and returned where the provider requires it (`chat.ts`) |
 | `update_plan` | emits `plan`, its revision rising from 1 in the turn |
+| Getting nowhere | five steps in a row in which every call failed (`MAX_FAILURES`), or two replies in a row cut at their length limit, end the turn and say so; a word from the person starts the count again. A cut reply's calls are not run |
+| A stream that stops | a Chat Completions answer with neither a `finish_reason` nor `[DONE]` fails the turn (`AnswerLost`), so half an answer is never kept as a whole one |
+| A reply that says nothing | is not kept in the conversation, since no server takes an empty message back |
+| `<think>` in the text | thinking a server puts at the start of the reply's text is left out of the answer (`withoutThinking`) |
 | `context` | after each model call |
 | `shell` | ADR 0037 |
 | `AGENTS.md` | read each turn after the film skill, its first 8 KB (`AGENTS_MD_BYTES`), never through a symbolic link (`film/film.ts`) |
@@ -224,7 +230,7 @@ pending by its id until answered, stopped or reset.
 ## When to revisit the built-in loop
 
 Embedding a framework is reconsidered when any of these holds: a third wire protocol is needed (OpenAI's Responses API,
-Gemini's native API, a signed cloud endpoint); provider quirks in `openai.ts` keep growing (three fixes like
+Gemini's native API, a signed cloud endpoint); provider quirks in `chat.ts` keep growing (three fixes like
 `reasoning_content` in a quarter); or a framework's feature would cost more to write than to adopt.
 
 Findings from the review of 2026-12-07, from the packages' code, not yet run:
@@ -232,7 +238,7 @@ Findings from the review of 2026-12-07, from the packages' code, not yet run:
 - **AI SDK** (`ai` 7.x, Apache-2.0, three dependencies): its Anthropic provider covers server-side fallbacks, effort,
   prompt caching, thinking signatures and context management; `prepareStep` fits the step hook. But its
   OpenAI-compatible provider serialises an image in a tool result into the tool message's text unless multi-part tool
-  content is turned on, where `openai.ts` sends the still as a user message; and a model named by a string goes
+  content is turned on, where `chat.ts` sends the still as a user message; and a model named by a string goes
   through Vercel's gateway. A spike would check both.
 - **pi** (`@earendil-works/pi-agent-core` 1.x, MIT): the core has steering but no compaction; compaction, sessions and
   settings are in `pi-coding-agent` (28 MB unpacked, with a terminal UI and its own MCP client). `pi-ai` falls back to

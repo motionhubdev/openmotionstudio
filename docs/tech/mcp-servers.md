@@ -260,7 +260,7 @@ and listens for the browser's return.
 
 - **Names.** An outside agent sees each server by its id: Claude Code gets `mcp__<id>__<tool>`, the same as any MCP
   server. The built-in agent's tool list is `TOOLS` plus `<id>__<tool>`, trimmed to `[A-Za-z0-9_-]{1,64}`, since both
-  protocols in `model.ts` accept that. `caller()` takes the list per turn instead of the constant, and `runTool` gets a
+  protocols in `packages/harness` accept that. `caller()` takes the list per turn instead of the constant, and `runTool` gets a
   front step that sends a prefixed name to the gateway. `loop.ts`'s `summary()` names an MCP tool by its server and
   title.
 - **Results.** Text and images pass as they are; `mcpContent()` already maps images both ways. Audio, video and

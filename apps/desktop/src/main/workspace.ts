@@ -59,7 +59,7 @@ import { studioQuestions } from './agent/interviews';
 import { Interviews } from './agent/interviews';
 import { RpcError } from './agent/rpc';
 import { isRateLimit, retryDeadline } from '../shared/rate-limit';
-import { grokUsage, AgentProblem, type AgentSession, type Found, type OutsideSession, type TurnOutcome, claudeSignedIn, findAgent, recovered, withHandoff } from './agent/harness';
+import { grokUsage, AgentProblem, type AgentSession, type Found, type OutsideSession, type TurnOutcome, claudeSignedIn, findAgent, recovered, withHandoff } from './agent/external';
 import { ClaudeAdapter, claudeApproval } from './agent/claude';
 import { keeping } from './approvals';
 import { AcpAdapter, agentFiles, listAcpModels } from './agent/acp';
@@ -68,7 +68,8 @@ import { BuiltInAdapter, NATIVE_SESSION } from './agent/builtin';
 import { contextWindow } from './models/catalogue';
 import { markedMessage, readMarks, sentMarks } from './agent/marks';
 import { keptEvent, keptItem } from './pictures';
-import { type MessageParam, caller, failure } from './agent/model';
+import type { MessageParam } from '@motionhub/harness';
+import { caller, failure } from './agent/model';
 import { seesPicture, serviceModels, testProvider } from './agent/test-connection';
 import { allowsBuiltinTool, BROWSE_TOOLS, PLAYBOOK_TOOLS, TOOLS, type ToolContext, placeIn } from './agent/tools';
 import { findSandbox } from './agent/shell';
@@ -108,7 +109,8 @@ import { COVER, STATE_DIR, checkTitle, fileNameOf, inLibrary, projectAt, project
 import { describeReferences, readReferences } from './agent/references';
 import { filmSpans } from '../shared/spans';
 import { type FileNote, ProjectHistory, changesBetween, inProject, noteFiles, putBack, recordAround } from './history';
-import { NO_TOKENS, type Spent, readUsage, recordUsage, totals } from './usage';
+import { NO_TOKENS } from '@motionhub/harness';
+import { type Spent, readUsage, recordUsage, totals } from './usage';
 import { count } from './statistics';
 import { randomUUID } from 'node:crypto';
 import { isAbsolute, relative, resolve } from 'node:path';
@@ -686,7 +688,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     agent?: AgentState;
     loadingAgent?: Promise<AgentState>;
     /**
-     * The project's agent session (harness.ts): the built-in agent's, or the person's own agent's (Claude Code, Codex
+     * The project's agent session (external.ts): the built-in agent's, or the person's own agent's (Claude Code, Codex
      * or an ACP agent), made on its first message to it and ended when the project closes or changes agent.
      */
     session?: OutsideSession | BuiltInAdapter;
@@ -2570,12 +2572,13 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           agent.items = agent.items.slice(0, turn.start);
           await savePanel(state.project.path, agent);
         } else {
-          // The files go back; an outside agent's own record of the turn stays, and the panel says so.
+          // The files go back; an outside agent's own record of the turn stays, as does the built-in agent's summary of
+          // one compacted part way, and the panel says so.
           agent.items = [
             ...agent.items.slice(0, turn.start),
             {
               kind: 'notice',
-              text: `The files are back as they were. ${agentPlugin(agent.kind)?.name ?? agent.kind} still remembers the turn you undid.`,
+              text: `The files are back as they were. ${agent.kind === 'built-in' ? 'The agent' : agentPlugin(agent.kind)?.name ?? agent.kind} still remembers the turn you undid.`,
               error: false,
             },
           ];
@@ -3302,8 +3305,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           },
           controller.signal,
         );
-        // The message is answered once its turn is finished. Where the turn begins is found after it, by the message
-        // itself: a compaction at its start moved it.
+        const from = messages.findLastIndex((m) => m.content === sent);
+        // The message is answered once its turn is finished.
         return await settle(await finishTurn(state, {
           agent: 'built-in',
           name: 'The agent',
@@ -3314,8 +3317,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           history,
           start,
           // Where the turn begins in the native session, found after it by the message itself: a compaction at its
-          // start moved it.
-          native: Math.max(0, messages.findLastIndex((m) => m.content === sent)),
+          // start moved it. One that took in part of the turn itself leaves nothing to go back to, so an undo leaves
+          // the session as it is and says so.
+          ...(outcome.folded || from < 0 ? {} : { native: from }),
           kept: agent,
           emit: show,
         }));

@@ -1,92 +1,40 @@
-// The agent's turn: the model is called with the conversation, the tools it asks for are
-// run in order, their results go back, and so on until it ends its turn, the person stops
-// it, or it reaches MAX_CALLS. The conversation is kept as the protocol's own messages, so
-// it can be sent back exactly as it was (thinking blocks included).
+// The built-in agent's turn: the shared loop (`@motionhub/harness`) with the Studio's tools, the panel's events for each
+// step, and what the person reads when the turn ends early.
 
-import type Anthropic from '@anthropic-ai/sdk';
-import { type AgentEvent, type Notice, type Question, SUGGEST_TOOL, type Tokens, type TurnUsage } from '../../shared/api';
-import type { Call, MessageParam } from './model';
-import { type ToolContext, type ToolOutcome, askOf, runTool } from './tools';
-import { NO_TOKENS, addTokens, messageTokens } from '../usage';
+import {
+  type Call,
+  type Cut,
+  MAX_CALLS,
+  MAX_FAILURES,
+  type MessageParam,
+  PLAN_TOOL,
+  type Turn as SharedTurn,
+  type Tokens,
+  type TurnEnd,
+  compact as compactShared,
+  prunePictures,
+  runTurn as runShared,
+} from '@motionhub/harness';
+import { type AgentEvent, type Notice, type Question, SUGGEST_TOOL, type TurnUsage } from '../../shared/api';
+import { type ToolContext, askOf, runTool } from './tools';
 
-/** Model calls in one turn before the agent is stopped. */
-export const MAX_CALLS = 40;
-
-export interface Turn {
-  messages: MessageParam[];
-  /** The person's message: their words, and anything that goes with them (marks.ts). */
-  content: string | Anthropic.Beta.BetaContentBlockParam[];
-  call: Call;
+export interface Turn extends Pick<SharedTurn, 'messages' | 'call' | 'save' | 'step' | 'signal'> {
+  content: NonNullable<SharedTurn['content']>;
   tools: ToolContext;
   emit(event: AgentEvent): void;
-  /** Called after every step, to keep the conversation on disk. */
-  save(messages: MessageParam[]): Promise<void>;
-  /**
-   * The step hook: called before each model call with the conversation, it returns what is sent. It may add to the
-   * conversation itself (a message the person sent mid-turn), keeping what it adds; what it leaves out of what is sent
-   * (an old still) stays in the conversation. Called once more when the model ends its turn: a conversation it grew
-   * then goes to the model, and the turn goes on. None sends the conversation as it is.
-   */
-  step?(messages: MessageParam[]): Promise<MessageParam[]>;
   /** The model's context window, in tokens, where the catalogue knows it. */
   window?: number;
-  signal: AbortSignal;
 }
 
-/** Stills kept whole in what is sent to the model; older ones become a placeholder (`pruneStills`). */
-export const KEEP_STILLS = 3;
-
-/**
- * The conversation as it is sent, with every picture in a tool's result but the latest `keep` replaced by a line naming
- * it: a still is about 1,200 tokens and would otherwise go again in every request. The conversation itself is left as it
- * is, so the native session and the panel keep every still. A picture the person sent with their words is kept.
- */
-export function pruneStills(messages: MessageParam[], keep = KEEP_STILLS): MessageParam[] {
-  const named = new Map<string, { name: string; input: unknown }>();
-  const pictures: { message: number; block: number }[] = [];
-  messages.forEach((message, m) => {
-    if (!Array.isArray(message.content)) return;
-    message.content.forEach((block, b) => {
-      if (block.type === 'tool_use') named.set(block.id, { name: block.name, input: block.input });
-      else if (block.type === 'tool_result' && Array.isArray(block.content) && block.content.some((c) => c.type === 'image')) {
-        pictures.push({ message: m, block: b });
-      }
-    });
-  });
-  const dropped = pictures.slice(0, Math.max(0, pictures.length - keep));
-  if (!dropped.length) return messages;
-  const sent = [...messages];
-  for (const { message, block } of dropped) {
-    // A tool's result is only ever in the person's side of the conversation.
-    const original = sent[message] as Extract<MessageParam, { role: 'user' }>;
-    const content = [...(original.content as Anthropic.Beta.BetaContentBlockParam[])];
-    const result = content[block] as Anthropic.Beta.BetaToolResultBlockParam;
-    const use = named.get(result.tool_use_id);
-    content[block] = {
-      ...result,
-      content: (result.content as Exclude<typeof result.content, string | undefined>).map((c) =>
-        c.type === 'image' ? { type: 'text' as const, text: placeholder(use?.name, use?.input) } : c,
-      ),
-    };
-    sent[message] = { ...original, content };
-  }
-  return sent;
-}
+/** What is sent of the conversation: every still but the latest few becomes a line naming it. */
+export const pruneStills = (messages: MessageParam[], keep?: number): MessageParam[] => prunePictures(messages, placeholder, keep);
 
 /** The line an old picture becomes: what it showed, and how to see it again. */
-function placeholder(name: string | undefined, input: unknown): string {
-  const time = moment(name ?? '', input);
+function placeholder(name: string, input: unknown): string {
+  const time = moment(name, input);
   if (time !== undefined) return `[The still at ${time.toFixed(2)} s was here, left out to save room. Call still again to see it.]`;
-  return `[A picture from ${name ?? 'a tool'} was here, left out to save room. Call it again to see it.]`;
+  return `[A picture from ${name || 'a tool'} was here, left out to save room. Call it again to see it.]`;
 }
-
-/**
- * The share of the model's context window at which the built-in agent compacts, at the start of a turn. Past it, the
- * turn about to run (the person's message with its stills, a film read whole, a few checks) and the summary call itself,
- * which reads the whole conversation once more and writes a few thousand tokens, still fit: at 75% a 200k window keeps
- * 50k free, and a 32k one 8k.
- */
-export const COMPACT_AT = 0.75;
 
 /** What opens the message a compaction's summary is kept in, so what reads the native session knows it. */
 export const SUMMARY_TAG = '<oms-summary>';
@@ -94,51 +42,22 @@ export const SUMMARY_TAG = '<oms-summary>';
 /** What the model is asked for when its older turns are compacted. */
 const SUMMARY_ASK = `The conversation above is about to be replaced by a summary of it, to save room in your context. Write that summary now, for yourself to go on from: what the person asked for and decided, the film's state (its scenes, files and assets by their paths), what you changed and checked, what failed and why, and what is still open or was promised. Keep exact names, paths, times and numbers. Write only the summary, in plain text, and call no tool.`;
 
-/** Whether a message is one the person wrote: a user message with no tool's result in it. */
-const isAsked = (message: MessageParam): boolean =>
-  message.role === 'user' && !(Array.isArray(message.content) && message.content.some((b) => b.type === 'tool_result'));
-
 /**
- * Where the conversation is cut to compact it, keeping the latest `keep` turns as they are: the index of the message
- * that opens the `keep`-th last turn (a message of the person's, the first of a run of them), or 0 when nothing older
- * than those turns is left to compact. A turn's start never falls between a tool call and its result, which are always
- * an assistant message and the user message after it.
- */
-export function compactionCut(messages: MessageParam[], keep: number): number {
-  const starts = messages.flatMap((message, m) => (isAsked(message) && !(m > 0 && isAsked(messages[m - 1]!)) ? [m] : []));
-  // A summary opens the run of the person's messages after it, so a conversation that is a summary and the kept turns
-  // has nothing more to compact.
-  return starts.at(-keep) ?? 0;
-}
-
-/**
- * Compacts `messages` in place: a model call writes a summary of everything before the latest `keep` turns, and the
- * summary takes their place. What the call took is returned, for the turn's usage, with `ok` false and a reason when it
- * gave no summary, in which case the conversation is left exactly as it was: nothing is lost either way.
+ * Compacts `messages` in place, all before `cut` (`@motionhub/harness`), with the reason the person reads
+ * when it did not.
  */
 export async function compact(
   messages: MessageParam[],
-  keep: number,
+  cut: Cut,
   call: Call,
   signal: AbortSignal,
   failure: (error: unknown) => string,
 ): Promise<{ ok: true; tokens: Tokens; calls: number } | { ok: false; reason: string; tokens: Tokens; calls: number }> {
-  const cut = compactionCut(messages, keep);
-  if (!cut) return { ok: false, reason: 'There is nothing to compact yet.', tokens: NO_TOKENS, calls: 0 };
-  const older = pruneStills(messages.slice(0, cut));
-  let reply: Awaited<ReturnType<Call>>;
-  try {
-    reply = await call([...older, { role: 'user', content: [{ type: 'text', text: SUMMARY_ASK }] }], () => {}, signal);
-  } catch (error) {
-    return { ok: false, reason: signal.aborted ? 'Stopped.' : failure(error), tokens: NO_TOKENS, calls: 0 };
-  }
-  const tokens = messageTokens(reply.usage);
-  const summary = reply.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n').trim();
-  if (reply.stop_reason !== 'end_turn' || reply.content.some((b) => b.type === 'tool_use') || !summary)
-    return { ok: false, reason: 'The model did not write a summary.', tokens, calls: 1 };
-  if (signal.aborted) return { ok: false, reason: 'Stopped.', tokens, calls: 1 };
-  messages.splice(0, cut, { role: 'user', content: [{ type: 'text', text: `${SUMMARY_TAG}\nA summary of the conversation before this point, which it replaces:\n\n${summary}` }] });
-  return { ok: true, tokens, calls: 1 };
+  const kept = (summary: string) => `${SUMMARY_TAG}\nA summary of the conversation before this point, which it replaces:\n\n${summary}`;
+  const { not, ...spent } = await compactShared(messages, cut, call, signal, { ask: SUMMARY_ASK, keep: kept }, pruneStills);
+  if (!not) return { ok: true, ...spent };
+  const reasons = { stopped: 'Stopped.', 'no-summary': 'The model did not write a summary.' };
+  return { ok: false, reason: not.why === 'failed' ? failure(not.error) : reasons[not.why], ...spent };
 }
 
 /** The question an ask_person call puts, or nothing for any other call or one that does not read. */
@@ -271,34 +190,25 @@ export function summary(name: string, input: unknown): string {
   }
 }
 
-/** What answers a tool call the Studio never ran because it closed while the call waited or ran. */
-const NOT_RUN = 'Not run: the Studio closed before it ran.';
-
-/**
- * Answers, in place, every tool call in `messages` left without its result: the assistant's message is kept before its
- * tools run, so a Studio that closes meanwhile leaves its calls unanswered, and every provider refuses a conversation
- * with one. The results go at the start of the user message that follows, or in one of their own.
- */
-export function answerUnanswered(messages: MessageParam[]): void {
-  for (let at = 0; at < messages.length; at++) {
-    const message = messages[at]!;
-    if (message.role !== 'assistant' || !Array.isArray(message.content)) continue;
-    const ids = message.content.flatMap((block) => (block.type === 'tool_use' ? [block.id] : []));
-    if (!ids.length) continue;
-    const next = messages[at + 1];
-    const following = next?.role === 'user' ? (typeof next.content === 'string' ? [{ type: 'text' as const, text: next.content }] : next.content) : undefined;
-    const answered = new Set(following?.flatMap((block) => (block.type === 'tool_result' ? [block.tool_use_id] : [])));
-    const missing = ids
-      .filter((id) => !answered.has(id))
-      .map((id) => ({ type: 'tool_result' as const, tool_use_id: id, is_error: true, content: NOT_RUN }));
-    if (!missing.length) continue;
-    if (!following) {
-      messages.splice(at + 1, 0, { role: 'user', content: missing });
-      continue;
-    }
-    const results = following.filter((block) => block.type === 'tool_result');
-    const rest = following.filter((block) => block.type !== 'tool_result');
-    messages[at + 1] = { role: 'user', content: [...results, ...missing, ...rest] };
+/** What the person reads of a turn that ended early. */
+function noticeOf(end: TurnEnd, failure: (error: unknown) => string): Notice | undefined {
+  switch (end.why) {
+    // The Studio holds a turn while its card waits, so none ends waiting.
+    case 'waiting':
+    case 'done':
+      return undefined;
+    case 'stopped':
+      return { text: 'Stopped.', error: false };
+    case 'limit':
+      return { text: `Stopped after ${MAX_CALLS} model calls. Send a message to let it go on.`, error: false };
+    case 'stuck':
+      return { text: `Stopped after ${MAX_FAILURES} attempts in a row that failed. Say what to change and send it again.`, error: false };
+    case 'refused':
+      return { text: 'The model declined to go on with this.', error: true };
+    case 'cut':
+      return { text: 'The reply was cut off at its length limit.', error: true };
+    case 'failed':
+      return { text: failure(end.error), error: true };
   }
 }
 
@@ -310,103 +220,30 @@ export async function runTurn(
   turn: Turn,
   failure: (error: unknown) => string,
 ): Promise<{ ok: boolean; notice?: Notice; usage: TurnUsage }> {
-  const { messages, emit, signal } = turn;
-  const step = turn.step ?? (async (conversation: MessageParam[]) => conversation);
+  const { messages, content, call, save, step, signal, emit, window } = turn;
   const started = Date.now();
-  let tokens = NO_TOKENS;
-  let made = 0;
   // Each plan the agent writes is the turn's next revision, from 1.
   let revision = 0;
   const tools: ToolContext = { ...turn.tools, plan: (plan) => emit({ type: 'plan', plan: { ...plan, revision: ++revision } }) };
-  // After words that came too late for the last turn (builtin.ts), this follows another user message: the Messages API
-  // combines consecutive user turns into one, and Chat Completions takes them as two.
-  answerUnanswered(messages);
-  messages.push({ role: 'user', content: turn.content });
-  await turn.save(messages);
-  let notice: Notice | undefined;
-  /** What the step hook gave when the model ended its turn and the conversation grew, sent next. */
-  let next: MessageParam[] | undefined;
-  try {
-    for (let calls = 0; ; calls++) {
-      if (calls === MAX_CALLS) {
-        notice = { text: `Stopped after ${MAX_CALLS} model calls. Send a message to let it go on.`, error: false };
-        break;
-      }
-      const sent = next ?? (await step(messages));
-      next = undefined;
-      const reply = await turn.call(sent, (text) => emit({ type: 'text', text }), signal);
-      const spent = messageTokens(reply.usage);
-      tokens = addTokens(tokens, spent);
-      made++;
-      // What this call read: its whole prompt, cached or not, against the model's window.
-      emit({ type: 'context', used: spent.input + spent.cacheRead + spent.cacheWrite, ...(turn.window ? { window: turn.window } : {}) });
-      messages.push({ role: 'assistant', content: reply.content });
-      await turn.save(messages);
-
-      const uses = reply.content.filter((block) => block.type === 'tool_use');
-      if (reply.stop_reason === 'refusal') {
-        notice = { text: 'The model declined to go on with this.', error: true };
-      } else if (reply.stop_reason === 'max_tokens') {
-        notice = { text: 'The reply was cut off at its length limit.', error: true };
-      }
-      if (uses.length === 0 || notice) {
-        // A tool call the model never finished is answered, so the conversation stays valid.
-        if (uses.length) {
-          messages.push({
-            role: 'user',
-            content: uses.map((use) => ({ type: 'tool_result' as const, tool_use_id: use.id, is_error: true, content: 'Not run.' })),
-          });
-          await turn.save(messages);
-        }
-        if (notice || signal.aborted) break;
-        // A message the person sent while the model wrote its answer joins now, and the model answers it.
-        const length = messages.length;
-        const grown = await step(messages);
-        if (messages.length === length) break;
-        next = grown;
-        continue;
-      }
-
-      const results: { id: string; outcome: ToolOutcome }[] = [];
-      for (const use of uses) {
-        if (signal.aborted) {
-          results.push({ id: use.id, outcome: { ok: false, content: 'Stopped by the person.', text: 'Stopped.' } });
-          continue;
-        }
-        // A plan is shown as the plan it gives (`plan`), and a suggestion in the composer (`suggestion`), not as a step.
-        if (use.name === 'update_plan' || use.name === SUGGEST_TOOL) {
-          results.push({ id: use.id, outcome: await runTool(use.name, use.input, tools) });
-          continue;
-        }
-        emit({
-          type: 'tool',
-          id: use.id,
-          name: use.name,
-          summary: summary(use.name, use.input),
-          command: commandOf(use.name, use.input),
-          at: moment(use.name, use.input),
-          ask: question(use.name, use.input),
-        });
-        const outcome = await runTool(use.name, use.input, tools);
-        emit({ type: 'tool-result', id: use.id, ok: outcome.ok, text: outcome.text, image: outcome.image });
-        results.push({ id: use.id, outcome });
-      }
-      messages.push({
-        role: 'user',
-        content: results.map(({ id, outcome }) => ({
-          type: 'tool_result' as const,
-          tool_use_id: id,
-          content: outcome.content,
-          ...(outcome.ok ? {} : { is_error: true }),
-        })),
-      });
-      await turn.save(messages);
+  const { end, tokens, calls } = await runShared({
+    messages,
+    content,
+    call,
+    save,
+    step,
+    signal,
+    onText: (text) => emit({ type: 'text', text }),
+    onContext: (used) => emit({ type: 'context', used, ...(window ? { window } : {}) }),
+    async run({ id, name, input }) {
+      // A plan is shown as the plan it gives (`plan`), and a suggestion in the composer (`suggestion`), not as a step.
+      const shown = name !== PLAN_TOOL && name !== SUGGEST_TOOL;
+      if (shown) emit({ type: 'tool', id, name, summary: summary(name, input), command: commandOf(name, input), at: moment(name, input), ask: question(name, input) });
+      const outcome = await runTool(name, input, tools);
+      if (shown) emit({ type: 'tool-result', id, ok: outcome.ok, text: outcome.text, image: outcome.image });
       // A question ends the turn: the person's answer is their next message.
-      if (signal.aborted || results.some(({ id, outcome }) => outcome.ok && uses.find((u) => u.id === id)?.name === 'ask_person')) break;
-    }
-  } catch (error) {
-    notice = signal.aborted ? { text: 'Stopped.', error: false } : { text: failure(error), error: true };
-  }
-  if (signal.aborted && !notice) notice = { text: 'Stopped.', error: false };
-  return { ok: !notice?.error && !signal.aborted, notice, usage: { ...tokens, calls: made, seconds: (Date.now() - started) / 1000 } };
+      return { ok: outcome.ok, content: outcome.content, ends: outcome.ok && name === 'ask_person' };
+    },
+  });
+  const notice = noticeOf(end, failure);
+  return { ok: !notice?.error && !signal.aborted, notice, usage: { ...tokens, calls, seconds: (Date.now() - started) / 1000 } };
 }

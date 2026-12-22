@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '../../../shared/api';
 import { BuiltInAdapter, type BuiltInOpening } from '../builtin';
-import type { Message, MessageParam } from '../model';
+import type { Message, MessageParam } from '@motionhub/harness';
 import type { ToolContext } from '../tools';
 
 vi.mock('electron', () => ({}));
@@ -199,6 +199,20 @@ describe('the built-in agent’s compaction', () => {
     const { outcome } = await turn('Now fade it in');
     expect(messages.slice(0, 4)).toEqual(before);
     expect(outcome.notice).toEqual({ text: 'The compacted conversation could not be kept: disk full It goes on as it was.', error: false });
+  });
+
+  it('compacts inside a turn that fills the window by itself, keeping what the person asked and its latest steps', async () => {
+    // Each step reads a little more; the seventh call passes three quarters of the window, and the eighth is the summary.
+    const step = (i: number, used: number) => ({ ...reply([use(`t${i}`, 'nothing_here', {}), use(`p${i}`, 'update_plan', { steps: [{ text: 'Draw', status: 'active' }] })], 'tool_use'), usage: { input_tokens: used } }) as unknown as Message;
+    const { messages, sent, turn } = compacting([...Array.from({ length: 6 }, (_, i) => step(i, 100)), step(6, 800), summary, reading(200, 'Done.')]);
+    const { events, outcome } = await turn('A long film');
+    expect(outcome).toMatchObject({ ok: true, notice: undefined });
+    expect(events.filter((e) => e.type === 'marker')).toEqual([marker]);
+    expect(JSON.stringify(messages[0])).toContain('Earlier: a film was made.');
+    expect(messages[1]).toEqual({ role: 'user', content: words('A long film') });
+    expect(messages.map((m) => m.role)).toEqual(['user', 'user', 'assistant', 'user', 'assistant', 'user', 'assistant']);
+    // The last call read the compacted conversation.
+    expect(sent.at(-1)).toHaveLength(6);
   });
 
   it('compacts on request between turns, keeping the latest turn, and counts the call', async () => {

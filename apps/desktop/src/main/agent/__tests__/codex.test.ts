@@ -22,8 +22,8 @@ import {
   type Reading,
 } from '../codex';
 import { RpcError } from '../rpc';
-import { NO_TOKENS } from '../../usage';
-import { agentEnv, atLeast, launchesOf, versionOf } from '../harness';
+import { NO_TOKENS } from '@motionhub/harness';
+import { agentEnv, atLeast, launchesOf, versionOf } from '../external';
 import { agentPlugin } from '../../plugins/registry';
 import { STUDIO_TOOLS } from '../studio-mcp';
 
@@ -414,7 +414,7 @@ describe('Codex turns replayed from recorded protocol lines', () => {
         {
           type: 'plan',
           plan: {
-            goal: 'Bigger first, then the fade.',
+            title: 'Bigger first, then the fade.',
             steps: [
               { text: 'Make the title bigger', status: 'active' },
               { text: 'Fade the title in', status: 'pending' },

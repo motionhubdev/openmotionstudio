@@ -12,9 +12,10 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
 import type { AgentChoice, AgentEvent, AgentModel, Approval, ApprovalAnswer } from '../../shared/api';
-import { NO_TOKENS, type Spent } from '../usage';
+import { NO_TOKENS } from '@motionhub/harness';
+import type { Spent } from '../usage';
 import type { Place } from './codex';
-import { type AgentCaps, AgentProblem, COMPACTED, type Launch, type Opening, type OutsideSession, envOf, planStatus, recovered, relayedServers, trustedFolder, withHandoff } from './harness';
+import { type AgentCaps, AgentProblem, COMPACTED, type Launch, type Opening, type OutsideSession, envOf, planStatus, recovered, relayedServers, trustedFolder, withHandoff } from './external';
 import { GROK_MEDIA } from './grok-media';
 import { dshPatch } from './dsh';
 import { isRateLimit, retryDeadline } from '../../shared/rate-limit';
@@ -836,7 +837,7 @@ export class AcpAdapter implements OutsideSession {
     if (this.plugin.id === 'grok') skill += '\nFor explicitly requested AI-generated image or video assets, use GenerateImage or GenerateVideo. After each generation call open_motion_studio import_grok_media with the actual output basename (often .jpg even for a .png request). Use its returned media/ path, dimensions and duration. Do not use shell commands to copy or probe the files. Report any generation failure. Never substitute a placeholder without asking. For a question use either ask_person or native AskQuestion, never both for the same choice.';
     const thread = await acp.open(this.dir, skill, opening.studioUrl, before, relayedServers(opening.relayed));
     this.listed(acp.choosing.models);
-    // A new session is given the handoff with the message; one that replaced a lost session says so (harness.ts Opening).
+    // A new session is given the handoff with the message; one that replaced a lost session says so (external.ts Opening).
     const handoff = thread !== before ? await opening.handoff?.() : undefined;
     if (handoff && before) opening.emit(recovered(name));
     await acp.choose(opening.settings);

@@ -1,31 +1,16 @@
 // The OpenAI Chat Completions protocol, for the servers that speak only it (OpenAI,
 // OpenRouter, DeepSeek, Gemini's compatible endpoint, Ollama, LM Studio). The agent keeps
-// its conversation in the Messages shape (model.ts); this module translates a call into a
+// its conversation in the Messages shape (message.ts); this module translates a call into a
 // chat completion and its streamed answer back into a message, so the loop and the saved
 // conversation never know which protocol a provider speaks.
 //
 // A thinking model's reasoning (`reasoning_content`: DeepSeek, Kimi and others) is kept as a thinking block marked
 // with the address that wrote it, and goes back to that address on its assistant message: DeepSeek answers 400 to a
 // tool exchange whose reasoning is not passed back, and Kimi keeps its reasoning across turns. A Messages server
-// never sees these blocks (model.ts), and a Chat Completions server never sees another's.
+// never sees these blocks (messages.ts), and a Chat Completions server never sees another's.
 
-import type Anthropic from '@anthropic-ai/sdk';
-import { studioFetch } from '../network';
-import type { Provider } from '../providers';
-import type { Call, Message, MessageParam } from './model';
-import { chatTokens } from '../usage';
-
-type Tool = Anthropic.Beta.BetaTool;
-
-/** A provider's answer that is not a success: its status and its own words. */
-export class ProviderError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+import { AnswerLost, type Call, type Endpoint, type Message, type MessageParam, ProviderError, type Tool } from './message';
+import { chatTokens } from './tokens';
 
 type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
 export type ChatMessage =
@@ -47,7 +32,7 @@ export const isChatReasoning = (signature: string): boolean => signature.startsW
 
 /**
  * The conversation as chat messages, for the server at `baseUrl`. A tool's picture follows the tool messages as the person's, and the person's own
- * pictures (each marked frame) go with their words: the model reads images (ADR 0031).
+ * pictures (each marked frame) go with their words: the model reads images.
  */
 export function toChat(system: string, messages: MessageParam[], baseUrl: string): ChatMessage[] {
   const mark = reasoningMark(baseUrl);
@@ -63,6 +48,8 @@ export function toChat(system: string, messages: MessageParam[], baseUrl: string
       );
       // Only the reasoning this server wrote goes back, as it came: '' included, where it reasoned nothing aloud.
       const reasoning = blocks.flatMap((b) => (b.type === 'thinking' && b.signature === mark ? [b.thinking] : []));
+      // A reply that said and called nothing: servers refuse a message with neither.
+      if (!text && !calls.length) continue;
       out.push({
         role: 'assistant',
         content: text || null,
@@ -115,7 +102,44 @@ interface Chunk {
   error?: { message?: string };
 }
 
-/** Reads the event stream of the server at `baseUrl` into a message in the Messages shape. */
+const OPEN = '<think>';
+const CLOSE = '</think>';
+
+/**
+ * Takes a reply's text as it streams and gives what is the answer: some servers put a model's thinking in the text,
+ * inside `<think>` tags that open the reply. A tag may come in pieces, so what might still be one is held back; the same
+ * tag further on is the answer's own words.
+ */
+export function withoutThinking(): (piece: string, last?: boolean) => string {
+  let held = '';
+  let where: 'start' | 'thinking' | 'after' | 'answer' = 'start';
+  return (piece, last = false) => {
+    if (where === 'answer') return piece;
+    held += piece;
+    if (where === 'start') {
+      const text = held.trimStart();
+      if (!last && text.length < OPEN.length && OPEN.startsWith(text)) return '';
+      if (text.startsWith(OPEN)) where = 'thinking';
+      else {
+        where = 'answer';
+        return held;
+      }
+    }
+    if (where === 'thinking') {
+      const end = held.indexOf(CLOSE);
+      if (end < 0) return '';
+      held = held.slice(end + CLOSE.length);
+      where = 'after';
+    }
+    // The blank lines between the thinking and the answer are neither's.
+    held = held.trimStart();
+    if (!held) return '';
+    where = 'answer';
+    return held;
+  };
+}
+
+/** Reads the event stream of the server at `baseUrl` into a message in the Messages shape; one cut short is `AnswerLost`. */
 export async function readStream(
   body: ReadableStream<Uint8Array>,
   model: string,
@@ -126,7 +150,13 @@ export async function readStream(
   // Undefined until the server sends the field: a model that does not reason sends none, or null.
   let reasoning: string | undefined;
   let finish: string | null = null;
-  // In the Messages shape, the cached prompt apart (usage.ts chatTokens).
+  let ended = false;
+  const answer = withoutThinking();
+  const say = (piece: string) => {
+    text += piece;
+    if (piece) onText(piece);
+  };
+  // In the Messages shape, the cached prompt apart (tokens.ts).
   let usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, reasoning_tokens: 0 };
   const calls = new Map<number, { id: string; name: string; args: string }>();
   const decoder = new TextDecoder();
@@ -135,7 +165,8 @@ export async function readStream(
   const take = (line: string) => {
     if (!line.startsWith('data:')) return;
     const data = line.slice(5).trim();
-    if (!data || data === '[DONE]') return;
+    if (data === '[DONE]') ended = true;
+    if (!data || ended) return;
     const chunk = JSON.parse(data) as Chunk;
     if (chunk.error) throw new ProviderError(500, chunk.error.message ?? 'The provider reported an error mid-answer.');
     if (chunk.usage) {
@@ -145,10 +176,7 @@ export async function readStream(
     for (const choice of chunk.choices ?? []) {
       const delta = choice.delta ?? {};
       if (typeof delta.reasoning_content === 'string') reasoning = (reasoning ?? '') + delta.reasoning_content;
-      if (delta.content) {
-        text += delta.content;
-        onText(delta.content);
-      }
+      if (delta.content) say(answer(delta.content));
       for (const [i, call] of (delta.tool_calls ?? []).entries()) {
         const index = call.index ?? i;
         const known = calls.get(index) ?? { id: '', name: '', args: '' };
@@ -170,7 +198,14 @@ export async function readStream(
     pending = lines.pop() ?? '';
     lines.forEach(take);
   }
-  take(pending);
+  try {
+    take(pending);
+  } catch (error) {
+    // Half a line, where the connection closed: whether the answer was whole is decided below.
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+  if (!ended && !finish) throw new AnswerLost();
+  say(answer('', true));
 
   const content: Message['content'] = [];
   if (reasoning !== undefined) {
@@ -191,13 +226,19 @@ export async function readStream(
   return { id: 'chat', type: 'message', role: 'assistant', model, content, stop_reason: stop, usage } as unknown as Message;
 }
 
-export function chatCaller(provider: Provider, system: string, tools: Tool[]): Call {
+/** What a host asks of each answer: the most it may write, and how hard the model reasons. The server's own without them. */
+export interface ChatOptions {
+  maxTokens?: number;
+  effort?: string;
+}
+
+export function chatCaller(provider: Endpoint, system: string, tools: Tool[], { maxTokens, effort }: ChatOptions = {}): Call {
   const functions = tools.map((t) => ({
     type: 'function' as const,
     function: { name: t.name, description: t.description, parameters: t.input_schema },
   }));
   return async (messages, onText, signal) => {
-    const response = await studioFetch(`${provider.baseUrl}/chat/completions`, {
+    const response = await provider.fetch(`${provider.baseUrl}/chat/completions`, {
       method: 'POST',
       signal,
       headers: {
@@ -207,7 +248,9 @@ export function chatCaller(provider: Provider, system: string, tools: Tool[]): C
       body: JSON.stringify({
         model: provider.model,
         messages: toChat(system, messages, provider.baseUrl),
-        tools: functions,
+        ...(functions.length ? { tools: functions } : {}),
+        ...(maxTokens ? { max_tokens: maxTokens } : {}),
+        ...(effort ? { reasoning_effort: effort } : {}),
         stream: true,
         stream_options: { include_usage: true },
       }),

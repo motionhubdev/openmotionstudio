@@ -1,13 +1,12 @@
 import { type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { MessageParam } from '../model';
-import { forMessages } from '../model';
-import { ProviderError, chatCaller, readStream, reasoningMark, toChat } from '../openai';
+import { AnswerLost, type MessageParam, ProviderError } from '../message';
+import { forMessages } from '../messages';
+import { chatCaller, readStream, reasoningMark, toChat } from '../chat';
 
 const BASE = 'https://api.deepseek.com';
 
-vi.mock('electron', () => ({}));
 
 const conversation: MessageParam[] = [
   { role: 'user', content: 'A title card' },
@@ -240,6 +239,28 @@ describe('readStream', () => {
     expect(filtered.stop_reason).toBe('refusal');
   });
 
+  it('fails on a stream that stopped before its end, and takes one that ended either way', async () => {
+    const half = { choices: [{ delta: { content: 'Half a' } }] };
+    await expect(readStream(stream([half]), 'm', BASE, () => {})).rejects.toBeInstanceOf(AnswerLost);
+    expect((await readStream(stream([half, '[DONE]']), 'm', BASE, () => {})).stop_reason).toBe('end_turn');
+    expect((await readStream(stream([half, { choices: [{ delta: {}, finish_reason: 'stop' }] }]), 'm', BASE, () => {})).stop_reason).toBe('end_turn');
+  });
+
+  it.each([
+    [['<think>Hmm.</think>\n\nDone.'], 'Done.'],
+    [['<th', 'ink>Hmm', '.</thi', 'nk>', '\n\n', 'Do', 'ne.'], 'Done.'],
+    [['\n<think>\n</think>Done.'], 'Done.'],
+    [['Use <think> here.'], 'Use <think> here.'],
+    [['<', 'b>'], '<b>'],
+    [['<thi'], '<thi'],
+    [['<think>never closed'], ''],
+  ])('leaves out the thinking a server puts in the text: %j', async (pieces, answer) => {
+    const heard: string[] = [];
+    const read = await readStream(stream([...pieces.map((content) => ({ choices: [{ delta: { content } }] })), '[DONE]']), 'm', BASE, (t) => heard.push(t));
+    expect(read.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')).toBe(answer);
+    expect(heard.join('')).toBe(answer);
+  });
+
   it('fails on an error the server sends mid-answer', async () => {
     await expect(readStream(stream([{ error: { message: 'overloaded' } }]), 'm', BASE, () => {})).rejects.toThrow('overloaded');
   });
@@ -256,7 +277,7 @@ describe('chatCaller', () => {
   }
 
   const provider = (baseUrl: string, key: string) =>
-    ({ id: 'p', name: 'P', protocol: 'openai', baseUrl, model: 'deepseek-chat', images: false, key }) as const;
+    ({ baseUrl, model: 'deepseek-chat', key, fetch });
 
   it('posts the chat with the tools as functions and the key as a bearer, and reads the answer', async () => {
     let seen: { url?: string; auth?: string; body?: Record<string, unknown> } = {};
@@ -305,6 +326,29 @@ describe('chatCaller', () => {
     await call(messages, () => {}, new AbortController().signal);
     expect(bodies[0]!.messages.some((m) => 'reasoning_content' in m)).toBe(false);
     expect(bodies[1]!.messages[2]).toMatchObject({ role: 'assistant', reasoning_content: 'Check it.' });
+  });
+
+  it('asks for the output and the effort the host names, and names no tools where there are none', async () => {
+    let asked: Record<string, unknown> = {};
+    const base = await serve(async (request, response) => {
+      const parts: Buffer[] = [];
+      for await (const part of request) parts.push(part as Buffer);
+      asked = JSON.parse(Buffer.concat(parts).toString()) as Record<string, unknown>;
+      response.end('data: {"choices":[{"delta":{"content":"Hi."},"finish_reason":"stop"}]}\n\n');
+    });
+    await chatCaller(provider(base, 'k'), 'S', [], { maxTokens: 900, effort: 'high' })([{ role: 'user', content: 'Hi' }], () => {}, new AbortController().signal);
+    expect(asked).toMatchObject({ max_tokens: 900, reasoning_effort: 'high' });
+    expect(asked).not.toHaveProperty('tools');
+  });
+
+  it('leaves out a reply that said nothing, and reads an answer whose stream closed inside a later line', async () => {
+    expect(toChat('S', [{ role: 'user', content: 'Hi' }, { role: 'assistant', content: [] }, { role: 'user', content: 'Hello?' }], 'http://h')).toHaveLength(3);
+    const ends = async (last: string) => {
+      const base = await serve((_request, response) => response.end(last));
+      return chatCaller(provider(base, ''), 'S', [])([{ role: 'user', content: 'Hi' }], () => {}, new AbortController().signal);
+    };
+    await expect(ends('data: {"choices":[{"delta":{"content":"Hi."},"finish_reason":"stop"}]}\n\ndata: {"usa')).resolves.toMatchObject({ content: [{ text: 'Hi.' }] });
+    await expect(ends('data: {"choices":[{"delta":{"content":"Hi."}}]}\n\ndata: {"cho')).rejects.toBeInstanceOf(AnswerLost);
   });
 
   it('sends no authorization to a server that needs no key, and reports a refusal with its status', async () => {

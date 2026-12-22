@@ -799,7 +799,7 @@ async function startControl(): Promise<void> {
         await sleep(500);
       }
       const task = entry.workspace.task()!;
-      const items = await inView<ChatItem[]>(entry.view.webContents, 'conversation');
+      const { items } = await inView<{ items: ChatItem[] }>(entry.view.webContents, 'conversation');
       const reply = [...items].reverse().find((item) => item.kind === 'assistant') as { text: string } | undefined;
       return { status: task.status, activity: task.activity, seconds: (task.updatedAt - task.startedAt) / 1000, reply: reply?.text ?? null, usage: await turnLog(entry) };
     },
