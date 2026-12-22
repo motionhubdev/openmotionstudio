@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-21 — Keep a selected answer when typing spaces
+
+- **What:** An interview's single choice stays selected until a nonblank custom answer replaces it. Multiple choices still allow extra text.
+- **Why:** The Studio and Teamwork now share the same answer rules through `@motionhub/harness/conversation`.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `@motionhub/harness` 0.1.1, [the agent harness](docs/tech/agent-harness.md).
+
 ## 2026-12-21 — The built-in agent stops when it gets nowhere, and keeps long turns going
 
 - **What:** The built-in agent's loop is a package, `@motionhub/harness`. A turn that fills the model's window is compacted part way instead of failing; one whose attempts keep failing ends and says so; a call cut at the length limit is sent again shorter; an answer whose connection dropped is reported instead of kept as finished; thinking a server puts in the reply's text is no longer shown.
