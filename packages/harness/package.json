@@ -1,6 +1,6 @@
 {
   "name": "@motionhub/harness",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The rules an agent runs by, for a host to give storage, tools and a face: the turn, its model protocols and its context.",
   "license": "Apache-2.0",
   "author": "motionhub",
@@ -12,6 +12,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./conversation": "./src/conversation.ts",
     "./plan": "./src/plan.ts",
     "./tokens": "./src/tokens.ts"
   },
@@ -19,13 +20,14 @@
     "access": "public",
     "exports": {
       ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+      "./conversation": { "types": "./dist/conversation.d.ts", "default": "./dist/conversation.js" },
       "./plan": { "types": "./dist/plan.d.ts", "default": "./dist/plan.js" },
       "./tokens": { "types": "./dist/tokens.d.ts", "default": "./dist/tokens.js" }
     }
   },
   "files": ["dist", "!dist/__tests__"],
   "scripts": {
-    "prepack": "rm -rf dist && esbuild src/index.ts src/plan.ts src/tokens.ts --bundle --splitting --format=esm --platform=neutral --packages=external --outdir=dist && tsc --noEmit false --declaration --emitDeclarationOnly --rootDir src --outDir dist",
+    "prepack": "rm -rf dist && esbuild src/index.ts src/conversation.ts src/plan.ts src/tokens.ts --bundle --splitting --format=esm --platform=neutral --packages=external --outdir=dist && tsc --noEmit false --declaration --emitDeclarationOnly --rootDir src --outDir dist",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

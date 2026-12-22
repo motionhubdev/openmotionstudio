@@ -4,6 +4,7 @@
 // turn ends, what it changed in the film, with a way to undo it; a question the agent asks is a card
 // whose answers send themselves. The workspace owns queued turns, even while this editor is closed.
 
+import { type AnswerDraft, hasAnswer, selectOption, writeAnswer } from '@motionhub/harness/conversation';
 import { MessageQueue, SendPicker, type SendMode } from './message-queue';
 import { RateLimitCard } from './rate-limit-card';
 import { isRateLimit } from '../../shared/rate-limit';
@@ -246,37 +247,35 @@ const APPROVAL_LINES = 4;
 
 function InterviewCard({ id, questions }: { id: string; questions: NonNullable<Tool['interview']> }) {
   const { t: tr } = usePreferences();
-  const [answers, setAnswers] = useState<string[][]>(() => questions.map(() => []));
-  const [custom, setCustom] = useState(() => questions.map(() => ''));
+  const [drafts, setDrafts] = useState<AnswerDraft[]>(() => questions.map(() => ({ selected: [], text: '' })));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const values = answers.map((list, i) => custom[i]?.trim() ? [...list, custom[i]!.trim()] : list);
+  function update(index: number, change: (draft: AnswerDraft) => AnswerDraft) {
+    setDrafts(current => current.map((draft, i) => i === index ? change(draft) : draft));
+  }
   function submit(value: string[][] | null) {
     setBusy(true);
     window.studio.answerInterview(id, value).catch(e => { setBusy(false); setError(reason(e)); });
   }
-  return <div className="question-sheet interview" data-update-draft={values.some(list => list.length > 0)} role="group" aria-label={tr("The agent asks")}>
+  return <div className="question-sheet interview" data-update-draft={drafts.some(hasAnswer)} role="group" aria-label={tr("The agent asks")}>
     <span className="eyebrow">{tr("The agent asks")}</span>
     {questions.map((q, i) => <div className="question-options" key={i}>
       <p>{q.question}</p>
       {q.options.map(({ label, description }, n) => {
-        const picked = answers[i]!.includes(label);
-        return <button key={n} type="button" disabled={busy} aria-pressed={picked} onClick={() => {
-          if (!q.multiSelect) setCustom(custom.map((s, j) => j === i ? '' : s));
-          setAnswers(answers.map((a, j) => j !== i ? a : !q.multiSelect ? [label] : picked ? a.filter(v => v !== label) : [...a, label]));
-        }}>
+        const picked = drafts[i]!.selected.includes(label);
+        return <button key={n} type="button" disabled={busy} aria-pressed={picked} onClick={() => update(i, draft => selectOption(draft, label, !!q.multiSelect))}>
           <span>{q.multiSelect ? picked ? '\u2611 ' : '\u2610 ' : picked ? '\u25cf ' : '\u25cb '}{label}</span>
           {description && <small>{description}</small>}
         </button>;
       })}
-      <input aria-label={q.question} placeholder={tr("Something else…")} disabled={busy} value={custom[i]} onChange={e => {
-        if (!q.multiSelect) setAnswers(answers.map((a, j) => j === i ? [] : a));
-        setCustom(custom.map((s, j) => j === i ? e.target.value : s));
+      <input aria-label={q.question} placeholder={tr("Something else…")} disabled={busy} value={drafts[i]!.text} onChange={e => {
+        const text = e.target.value;
+        update(i, draft => writeAnswer(draft, text, !!q.multiSelect));
       }} />
     </div>)}
     {error && <small role="alert">{error}</small>}
     <div className="ask-options">
-      <button type="button" className="button" disabled={busy || values.some(a => !a.length)} onClick={() => submit(values)}>{tr("Send")}</button>
+      <button type="button" className="button" disabled={busy || !drafts.every(hasAnswer)} onClick={() => submit(drafts.map(({ selected, text }) => text.trim() ? [...selected, text.trim()] : selected))}>{tr("Send")}</button>
       <button type="button" className="quiet" disabled={busy} onClick={() => submit(null)}>{tr("Cancel")}</button>
     </div>
   </div>;
