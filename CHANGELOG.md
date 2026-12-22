@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-22 — Keep MCP servers connected when several requests need a fresh sign-in token
+
+- **What:** Concurrent requests share one refresh and retry with the renewed token. A late failure cannot erase a newer sign-in.
+- **Why:** Servers that replace refresh tokens after each use could leave the Studio disconnected when several calls expired together.
+- **Breaking:** None
+- **Upgrade:** Sign in once more if the server already shows that it needs a sign-in.
+- **Refs:** [MCP servers](docs/tech/mcp-servers.md)
+
 ## 2026-12-22 — Save playbooks without episode footage
 
 - **What:** Playbooks can use placeholder clips and silence for omitted episode media. New films still identify what needs replacing.

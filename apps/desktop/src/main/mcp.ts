@@ -219,8 +219,8 @@ ${said.slice(-600)}` : ''}`);
   }
   const url = new URL(c.url);
   // A server signed in to sends its token, refreshed by the client package when the server refuses it.
-  const authProvider = c.signIn && (await signedIn(c.url, c.signIn));
-  const options = { fetch: studioFetch, requestInit: { headers: c.headers }, ...(authProvider ? { authProvider } : {}) };
+  const authorization = c.signIn && (await signedIn(c.url, c.signIn));
+  const options = { requestInit: { headers: c.headers }, ...(authorization ?? { fetch: studioFetch }) };
   let connected = client();
   try {
     await connected.connect(new StreamableHTTPClientTransport(url, options));

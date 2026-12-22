@@ -76,10 +76,11 @@ async function vendor(): Promise<Vendor> {
         v.valid = 'access-1';
         return json(200, { access_token: v.valid, refresh_token: 'refresh-1', token_type: 'Bearer', expires_in: 3600 });
       }
-      if (form.get('grant_type') === 'refresh_token' && form.get('refresh_token') === 'refresh-1') {
+      if (form.get('grant_type') === 'refresh_token') {
         v.refreshes++;
+        if (form.get('refresh_token') !== `refresh-${v.refreshes}`) return json(400, { error: 'invalid_grant' });
         v.valid = `access-refreshed-${v.refreshes}`;
-        return json(200, { access_token: v.valid, refresh_token: 'refresh-1', token_type: 'Bearer', expires_in: 3600 });
+        return json(200, { access_token: v.valid, refresh_token: `refresh-${v.refreshes + 1}`, token_type: 'Bearer', expires_in: 3600 });
       }
       return json(400, { error: 'invalid_grant' });
     }
@@ -142,9 +143,9 @@ describe('signing in to a remote MCP server in the browser (ADR 0034)', () => {
 
     // A connection sends the token, and refreshes it when the server stops taking it, keeping the new one.
     const connect = async () => {
-      const authProvider = await signedIn(`${v.base}/mcp`, store);
+      const options = await signedIn(`${v.base}/mcp`, store);
       const client = new Client({ name: 'test', version: '0.0.0' });
-      await client.connect(new StreamableHTTPClientTransport(new URL(`${v.base}/mcp`), { authProvider: authProvider! }));
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${v.base}/mcp`), options));
       const { tools } = await client.listTools();
       await client.close();
       return tools.map((t) => t.name);
@@ -160,6 +161,74 @@ describe('signing in to a remote MCP server in the browser (ADR 0034)', () => {
     // Signing in again on the same loopback address uses the client registered before.
     await signIn(`${v.base}/mcp`, store, browser(seen), page);
     expect(v.registered).toHaveLength(1);
+  });
+
+  it('replays four refused calls across two clients after one rotation, including a late 401', async () => {
+    const store = memory();
+    const url = `${v.base}/mcp`;
+    await signIn(url, store, browser([]), page);
+    let count = 0;
+    let release!: () => void;
+    let late!: () => void;
+    const together = new Promise<void>((resolve) => { release = resolve; });
+    const retried = new Promise<void>((resolve) => { late = resolve; });
+    const clients = await Promise.all([1, 2].map(async () => {
+      const options = (await signedIn(url, store))!;
+      const client = new Client({ name: 'test', version: '1' });
+      await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+        ...options,
+        async fetch(input, init) {
+          const response = await options.fetch(input, init);
+          if (response.status === 401) {
+            if (++count === 4) {
+              release();
+              await retried;
+            } else await together;
+          }
+          return response;
+        },
+      }));
+      return client;
+    }));
+    try {
+      v.valid = 'expired';
+      const calls = clients.flatMap((client) => [client.listTools(), client.listTools()]);
+      await Promise.race(calls).finally(late);
+      for (const result of await Promise.all(calls)) expect(result.tools[0]?.name).toBe('find');
+      expect(count).toBe(4);
+      expect(v.refreshes).toBe(1);
+      expect(store.kept?.tokens?.refresh_token).toBe('refresh-2');
+      v.valid = 'expired-again';
+      await clients[0]!.listTools();
+      expect(v.refreshes).toBe(2);
+      expect(store.kept?.tokens?.refresh_token).toBe('refresh-3');
+    } finally {
+      await Promise.all(clients.map((client) => client.close()));
+    }
+  });
+
+  it('clears a genuinely expired grant and allows another refresh after signing back in', async () => {
+    const store = memory();
+    const url = `${v.base}/mcp`;
+    await signIn(url, store, browser([]), page);
+    store.kept!.tokens!.refresh_token = 'revoked';
+    v.valid = 'expired';
+    const connect = async () => {
+      const client = new Client({ name: 'test', version: '1' });
+      try {
+        await client.connect(new StreamableHTTPClientTransport(new URL(url), await signedIn(url, store)));
+      } finally {
+        await client.close();
+      }
+    };
+    await expect(connect()).rejects.toThrow();
+    expect(v.refreshes).toBe(1);
+    expect(store.kept?.tokens).toBeUndefined();
+    await signIn(url, store, browser([]), page);
+    v.refreshes = 0;
+    v.valid = 'expired';
+    await connect();
+    expect(store.kept?.tokens?.refresh_token).toBe('refresh-2');
   });
 
   it('hears only the browser that comes back with this sign-in’s state', async () => {

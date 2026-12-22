@@ -579,6 +579,15 @@ describe('MCP servers in settings (ADR 0032)', () => {
     const [notion] = await store.mcpConnections();
     expect(notion).toMatchObject({ id: 'notion', transport: 'http', url: 'https://mcp.notion.com/mcp', headers: {} });
     expect(await (notion as { signIn: { read(): Promise<unknown> } }).signIn.read()).toEqual(signIn);
+    const handle = store.signInStore('notion');
+    expect(store.signInStore('notion')).toBe(handle);
+    expect(store.signInStore('linear')).not.toBe(handle);
+    // An old refresh can neither erase a newer token nor bring a signed-out account back.
+    const newer = { ...signIn, tokens: { ...signIn.tokens, access_token: 'newer' } };
+    await Promise.all([handle.write(newer), handle.write(undefined, signIn)]);
+    expect(await handle.read()).toEqual(newer);
+    await Promise.all([handle.write(undefined), handle.write(signIn, newer)]);
+    expect(await handle.read()).toBeUndefined();
     // A sign-in kept for another address is none.
     await store.signInStore('notion').write({ ...signIn, url: 'https://evil.example/mcp' });
     expect(await view('notion')).toMatchObject({ needs: 'sign-in', signedIn: false });

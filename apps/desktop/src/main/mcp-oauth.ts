@@ -4,7 +4,7 @@
 // a token on a 401); this file keeps what it saves, sealed in keys.json as `mcp:<id>:@oauth` (providers.ts) and bound
 // to the address it was made for, and answers the browser.
 
-import { auth, type OAuthClientMetadata, type OAuthClientProvider, type OAuthDiscoveryState, type StoredOAuthClientInformation, type StoredOAuthTokens } from '@modelcontextprotocol/client';
+import { auth, extractWWWAuthenticateParams, UnauthorizedError, type AuthProvider, type OAuthClientMetadata, type OAuthClientProvider, type OAuthDiscoveryState, type StoredOAuthClientInformation, type StoredOAuthTokens } from '@modelcontextprotocol/client';
 import { randomBytes } from 'node:crypto';
 import { type ServerResponse, type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -24,7 +24,8 @@ export interface McpSignIn {
 /** Where one server's sign-in is kept. */
 export interface SignInStore {
   read(): Promise<McpSignIn | undefined>;
-  write(signIn: McpSignIn | undefined): Promise<void>;
+  /** Compare inside the store's write queue: a refresh must not undo a newer sign-in or sign-out. */
+  write(signIn: McpSignIn | undefined, expected?: McpSignIn): Promise<void>;
 }
 
 /** A server asked for a sign-in the Studio cannot make without the person: theirs lapsed or was refused. */
@@ -130,10 +131,53 @@ class SealedSignIn implements OAuthClientProvider {
   }
 }
 
-/** The client package's provider for a connection: the sign-in kept for this address, or none when there is none. */
-export async function signedIn(url: string, store: SignInStore): Promise<OAuthClientProvider | undefined> {
-  const kept = await store.read();
-  return kept?.url === url && kept.tokens ? new SealedSignIn(url, kept.redirect, store, null) : undefined;
+/** Connections and windows using the same saved sign-in share the entire refresh, including persistence. */
+const refreshing = new WeakMap<SignInStore, { url: string; done: Promise<void> }>();
+
+export async function signedIn(url: string, store: SignInStore): Promise<{ authProvider: AuthProvider; fetch: typeof fetch } | undefined> {
+  if (!hasSignIn(await store.read(), url)) return undefined;
+  // The SDK passes the response, not the request, to onUnauthorized. A late 401 may refer to a retired token.
+  const refused = new WeakMap<Response, string | null>();
+  const authProvider: AuthProvider = {
+    async token() {
+      const current = await store.read();
+      return current?.url === url ? current.tokens?.access_token : undefined;
+    },
+    async onUnauthorized({ response, serverUrl, fetchFn }) {
+      const pending = refreshing.get(store);
+      if (pending?.url === url) return pending.done;
+      const refresh = async () => {
+        const current = await store.read();
+        if (current?.url !== url || !current.tokens) throw new SignInNeeded('The sign-in has lapsed.');
+        if (refused.get(response) !== `Bearer ${current.tokens.access_token}`) return;
+        // Stage SDK writes together, including invalid_grant cleanup. Only commit against the sign-in we started with.
+        let staged: McpSignIn | undefined = current;
+        const provider = new SealedSignIn(url, current.redirect, {
+          read: async () => staged,
+          write: async (value) => { staged = value; },
+        }, null);
+        const { resourceMetadataUrl, scope } = extractWWWAuthenticateParams(response);
+        try {
+          if (await auth(provider, { serverUrl, fetchFn, resourceMetadataUrl, scope }) !== 'AUTHORIZED') throw new UnauthorizedError();
+        } finally {
+          if (staged !== current) await store.write(staged, current);
+        }
+      };
+      const done = refresh().finally(() => {
+        if (refreshing.get(store)?.done === done) refreshing.delete(store);
+      });
+      refreshing.set(store, { url, done });
+      return done;
+    },
+  };
+  return {
+    authProvider,
+    fetch: async (input, init) => {
+      const response = await studioFetch(input, init);
+      if (response.status === 401) refused.set(response, new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get('authorization'));
+      return response;
+    },
+  };
 }
 
 /** Whether a kept sign-in holds tokens for this address. */

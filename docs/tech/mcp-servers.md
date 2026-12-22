@@ -1,6 +1,6 @@
 # MCP servers
 
-> **Status:** Current · **Updated:** 2026-12-21
+> **Status:** Current · **Updated:** 2026-12-22
 
 How the person's MCP servers reach every agent: the built-in one and the coding agents the Studio drives. Covers the
 Studio as the one MCP client and a gateway, the recommended catalogue, custom servers, keys, permissions, and the
@@ -62,7 +62,10 @@ Slices 1 to 5, in `main/mcp.ts`, `main/mcp-stdio.ts`, `main/mcp-oauth.ts`, `agen
   server's authorization page in the person's browser and waits for it to come back to `127.0.0.1:<port>/callback`
   (5 minutes at most, its `state` checked, one sign-in at a time), which shows "Signed in to X" in the person's
   language. The client package does discovery, dynamic registration as a public client, PKCE and the code's exchange,
-  and refreshes a token the server refuses. What it saves is sealed as `mcp:<id>:@oauth`, bound to the address; a
+  and refreshes a token the server refuses. Connections across windows share one refresh per saved sign-in and address.
+  A late 401 for a replaced token retries with the current token instead. Refresh writes, including invalidation, only
+  apply if the original credentials still match inside the write queue.
+  What it saves is sealed as `mcp:<id>:@oauth`, bound to the address; a
   custom server loses it with a new address. A custom server that answers 401 with no header is said to ask for a
   sign-in; a recommended one with `oauth` waits for it as one with a key waits for its key (a red dot, "Needs a
   sign-in").

@@ -955,13 +955,21 @@ export class ProviderStore {
     }
   }
 
-  /** Where a server's sign-in in the browser is kept (ADR 0034): sealed, as a key is, and written one change at a time. */
+  /** Stable identity across windows for refresh coordination. These handles never cache credentials. */
+  private readonly signIns = new Map<string, SignInStore>();
+
   signInStore(id: string): SignInStore {
-    return {
+    const existing = this.signIns.get(id);
+    if (existing) return existing;
+    const store: SignInStore = {
       read: async () => this.openSignIn(await this.keys(), id),
-      write: (signIn) =>
+      write: (signIn, expected) =>
         this.change(async () => {
           const keys = await this.keys();
+          if (expected) {
+            const current = this.openSignIn(keys, id);
+            if (current?.url !== expected.url || current.tokens?.access_token !== expected.tokens?.access_token || current.tokens?.refresh_token !== expected.tokens?.refresh_token) return;
+          }
           if (signIn) {
             if (!safeStorage.isEncryptionAvailable()) throw new Error('This system has no keychain to keep a key in.');
             keys[`mcp:${id}:${SIGN_IN}`] = safeStorage.encryptString(JSON.stringify(signIn)).toString('base64');
@@ -969,6 +977,8 @@ export class ProviderStore {
           await writeJson(this.keysFile, keys);
         }),
     };
+    this.signIns.set(id, store);
+    return store;
   }
 
   /** A voice provider with its key opened, for one call; the form's own, not saved, when given (a sample before saving). */
