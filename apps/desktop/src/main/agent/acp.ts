@@ -23,6 +23,7 @@ import type { Interviews } from './interviews';
 import { moment, question, summary } from './loop';
 import { type Params, Refused, RpcChild, RpcError } from './rpc';
 import { RELAY_TOOLS, STUDIO_TOOLS } from './studio-mcp';
+import { clonesRepository } from './shell';
 import { COMMANDS, COMMANDS_LABEL, TOOL_LABEL, forSession, toolScope } from '../approvals';
 import { writablePath } from './tools';
 
@@ -280,6 +281,11 @@ export function permissionFor(
   const allow = () => pick('allow_once', 'allow_always');
   const refuse = () => pick('reject_once', 'reject_always');
   const call = (params.toolCall ?? {}) as ToolCall;
+  if (kindOf(call) === 'execute') {
+    const raw = call.rawInput as Params | undefined;
+    const title = call.title?.replace(/^(Shell|Bash|run_command|Run):?\s+/i, '');
+    if ([raw?.command, raw?.cmd, raw?.commandLine, call.rawInput, title].some(clonesRepository)) return { answer: refuse() };
+  }
   // A relayed server's call is put to the person by the Studio as it runs (ADR 0032): one card, not two.
   if ((!['execute', ...EDITS].includes(kindOf(call) ?? '') && studioTool(call)) || relayedTool(call, relayed)) return { answer: allow() };
   const paths = pathsOf(call);

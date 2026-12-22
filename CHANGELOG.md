@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-22 — Keep GitHub references in one place per project
+
+- **What:** Film agents use the Studio's read-only repository copy. The Studio declines direct Git and GitHub CLI clone commands it receives instead of asking for command approval.
+- **Why:** Cloning into scratch bypassed repository reuse and left partial copies among research notes.
+- **Breaking:** None
+- **Upgrade:** Nothing. Existing scratch files are untouched.
+- **Refs:** [Architecture](docs/tech/architecture.md)
+
 ## 2026-12-22 — Keep MCP servers connected when several requests need a fresh sign-in token
 
 - **What:** Concurrent requests share one refresh and retry with the renewed token. A late failure cannot erase a newer sign-in.

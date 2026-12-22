@@ -17,6 +17,7 @@ import { type Spent, addSpent, codexTokens } from '../usage';
 import { type Launch, type Opening, type OutsideSession, COMPACTED, agentEnv, planStatus, recovered, relayedServers, withHandoff } from './external';
 import { type Params, Refused, RpcChild, RpcError } from './rpc';
 import { PROJECT_TOOLS, STUDIO_TOOLS } from './studio-mcp';
+import { clonesRepository } from './shell';
 import { COMMANDS, COMMANDS_LABEL, OUTSIDE_EDITS, OUTSIDE_EDITS_LABEL, TOOL_LABEL, forSession, toolScope } from '../approvals';
 
 /** The name the Studio's MCP server has in a Codex session. */
@@ -393,6 +394,7 @@ export function approvalFor(
       return { answer: { action: ours ? 'accept' : 'decline', content: ours ? {} : null, _meta: null } };
     }
     case 'item/commandExecution/requestApproval':
+      if (clonesRepository(params.command)) return { answer: decision('deny') };
       return {
         ask: { title: 'Codex asks to run a command', detail: String(params.command ?? 'a command'), ...(reason ? { reason } : {}), ...forSession(COMMANDS, COMMANDS_LABEL) },
         answer: decision,

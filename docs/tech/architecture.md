@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-21
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-22
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -104,7 +104,10 @@ apps/desktop/
     providers.ts       the providers, and their keys sealed with safeStorage
     mcp.ts             the person's MCP servers: a client each, opened on first use, their tools and calls (ADR 0032)
     repositories.ts    get_repository (ADR 0060): a github.com repository cloned one commit deep with isomorphic-git
-                       into .oms/repos/, its links written as files, a private one read with GitHub's MCP token
+                       into .oms/repos/github.com/<owner>/<name>/, its links written as files, a private one read
+                       with GitHub's MCP token. The shared film skill directs agents here. The built-in shell and
+                       outside command approval handlers decline direct git clone and gh repo clone requests;
+                       commands an outside agent runs without consulting the Studio are outside this check.
     mcp-stdio.ts       a local MCP server started through npx or uvx found where its vendor installs it, with a
                        declared environment and its stderr masked (ADR 0033)
     mcp-oauth.ts       a remote MCP server signed in to in the person's browser, its sign-in sealed (ADR 0034)

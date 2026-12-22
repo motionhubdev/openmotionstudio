@@ -262,6 +262,7 @@ describe('what Claude Code asks leave for (ADR 0038)', () => {
   });
 
   it('asks before a command, once, every command for the session, or deny: one reaching the Studio runs outside a sandbox', () => {
+    expect(claudeApproval({ tool_name: 'Bash', input: { command: 'gh repo clone acme/site' } }, place)).toMatchObject({ answer: { behavior: 'deny', message: expect.stringContaining('get_repository') } });
     for (const input of [{ command: 'npm run build', description: 'Build it', dangerouslyDisableSandbox: true }, { command: 'rm tmp.txt' }]) {
       const decided = claudeApproval({ tool_name: 'Bash', input }, place);
       if (!('ask' in decided)) throw new Error('Not asked.');

@@ -18,7 +18,7 @@ import type { Approval, ApprovalAnswer } from '../../shared/api';
 import type { AgentManifest } from '../../../../../plugins/sdk/plugin';
 import type { Place } from './codex';
 import { type Launch, type Opening, type OutsideSession, type TurnOutcome, AgentProblem, COMPACTED, claudeEnv, claudeSignedIn, planStatus, recovered, relayedServers, withHandoff } from './external';
-import { protectedBesideScratch } from './shell';
+import { clonesRepository, protectedBesideScratch, REPOSITORY_GUIDANCE } from './shell';
 import { moment, question, summary } from './loop';
 import { NO_TOKENS, messageTokens } from '@motionhub/harness';
 import { type Spent, addSpent, claudeResult } from '../usage';
@@ -585,6 +585,7 @@ export function claudeApproval(
     return { ask: { title: 'Claude Code asks to change a file outside the project', detail: path || JSON.stringify(input).slice(0, 600), ...forSession(OUTSIDE_EDITS, OUTSIDE_EDITS_LABEL) }, answer: once };
   }
   if (name === 'Bash') {
+    if (clonesRepository(input.command)) return { answer: deny(REPOSITORY_GUIDANCE) };
     const command = typeof input.command === 'string' ? input.command : '';
     const description = typeof input.description === 'string' && input.description ? `\n# ${input.description}` : '';
     return {

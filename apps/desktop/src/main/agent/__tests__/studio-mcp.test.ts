@@ -31,6 +31,13 @@ describe('the Studio tools an outside agent gets', () => {
     expect(listed.result.tools.every((t) => typeof t.inputSchema === 'object')).toBe(true);
   });
 
+  it('routes outside agents through the same repository store as the built-in agent', async () => {
+    const getRepository = vi.fn(async () => '.oms/repos/github.com/acme/site/');
+    const result = await answer({ id: 1, method: 'tools/call', params: { name: 'get_repository', arguments: { repo: 'acme/site', ref: 'main' } } }, { ...tools, getRepository }, '1.0.0');
+    expect(getRepository).toHaveBeenCalledWith('acme/site', 'main');
+    expect(result).toMatchObject({ result: { content: [{ text: '.oms/repos/github.com/acme/site/' }], isError: false } });
+  });
+
   it('runs a tool as the built-in agent would, and refuses any other', async () => {
     const called = (await answer({ id: 2, method: 'tools/call', params: { name: 'search_motions', arguments: { words: 'calm' } } }, tools, '1.0.0')) as {
       result: { content: { type: string; text: string }[]; isError: boolean };

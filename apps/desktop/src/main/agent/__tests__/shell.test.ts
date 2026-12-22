@@ -69,6 +69,21 @@ describe('which command is asked, and how', () => {
     expect(shellEnv('/t', [], { PATH: '.:bin:/usr/bin::./node_modules/.bin' }, 'linux').PATH).toBe('/usr/bin');
   });
 
+  it('routes direct reference clones to get_repository even outside the sandbox, without blocking inspection', () => {
+    for (const command of [
+      'git clone --depth 1 --filter=blob:none --no-checkout https://github.com/acme/site.git .oms/scratch/site',
+      'cd media && git -c core.longpaths=true clone https://github.com/acme/site',
+      'git -C "folder name" clone org/repo .',
+      'gh repo clone acme/site',
+      'bash -lc "git clone https://github.com/acme/site"',
+      'pwsh.exe -NoProfile -Command "git.exe clone https://github.com/acme/site"',
+      '& "C:\\Program Files\\Git\\bin\\git.exe" clone https://github.com/acme/site',
+    ]) expect(() => readRequest({ command, beyond: 'everything' }, '/p'), command).toThrow('get_repository');
+    for (const command of ['git status', 'git -C .oms/repos/github.com/acme/site log', 'gh repo view acme/site', 'echo "git clone example"']) {
+      expect(readRequest({ command }, '/p').command).toBe(command);
+    }
+  });
+
   it('reads a request: a folder inside the project, a timeout held to its most', () => {
     expect(readRequest({ command: ' ls ', cwd: 'media', timeout: 9999 }, '/p')).toEqual({ command: 'ls', dir: '/p', cwd: resolve('/p', 'media'), timeout: 600 });
     expect(() => readRequest({ command: 'ls', cwd: '../elsewhere' }, '/p')).toThrow(/outside the project/);

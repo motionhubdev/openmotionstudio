@@ -1,6 +1,6 @@
 # Playbooks
 
-> **Status:** Plan · **Updated:** 2026-12-12
+> **Status:** Plan · **Updated:** 2026-12-22
 
 How a person who makes the same kind of film again and again works with the Studio: what a playbook is, how the first
 film becomes one, and how every film after it is made. How it is built is [the technical plan](../tech/playbooks.md).
@@ -178,14 +178,10 @@ Every change is written to the playbook at once, so a version is a day's changes
 - **Sharing leaves out what is the person's.** A `.omt` carries the handbook whole, lessons included, which name their
   projects and clients; 0048 left them out for that reason. Sharing leaves out Lessons and asks before including the
   house rules.
-- **An agent's working files have one place, `.oms/scratch/`.** A probe, a one-off script, a contact sheet or a
-  repository cloned to read go there: inside the Studio's state, so never packed into a `.oms`, a playbook or git, and
-  kept across turns until the person clears them. The export check already sends a loose file there
-  (`film/reminders.ts`), but no agent can write it: the built-in agent's `write_file` and shell sandbox, Claude Code's
-  sandbox, Codex's and ACP agents' checks all refuse `.oms/`, and the shell's own temp folder goes when its command
-  ends, so scripts land in the project and are packed. All of them are opened for `.oms/scratch/` alone (never when it
-  is a link), and every agent is told at the start: what is read for reference
-  goes in scratch; code the film uses goes in `parts/`; a script every film runs is the playbook's, in its files and
+- **Working files and reference repositories stay separate.** Research notes, probes, one-off scripts and contact
+  sheets go in `.oms/scratch/`. The Studio keeps read-only GitHub references in `.oms/repos/` and reuses them across
+  turns. Neither belongs in a film pack, playbook or git. Agents can write in scratch, never through a link.
+  Code the film uses goes in `parts/`; a script every film runs is the playbook's, in its files and
   named in Craft. Code copied from someone else's repository is not yet credited as media is (its source and licence);
   that is a later step.
 

@@ -147,6 +147,10 @@ export default function Main() { return null; }
 });
 
 describe("the agent's skill", () => {
+  it('directs every film agent to the managed repository tool, not scratch', () => {
+    expect(filmSkill()).toMatch(/get_repository[^\n]*\.oms\/repos\/github\.com\//);
+  });
+
   it('asks for the motion spec the Studio checks a project motion against', async () => {
     const { SPECS } = await import('@motionhub/cli');
     const projectSpec = 'motion/0.5';

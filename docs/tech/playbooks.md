@@ -1,6 +1,6 @@
 # Playbooks: the technical plan
 
-> **Status:** Plan · **Updated:** 2026-12-20
+> **Status:** Plan · **Updated:** 2026-12-22
 
 How the [playbooks plan](../prd/playbooks.md) is built on today's playbook files ([playbook files](playbook-files.md), slice 1's rename of templates): what changes on
 disk, in the main process, for the agent, in the windows, in `oms` and on openmotion.studio, in what order, and what
@@ -264,8 +264,8 @@ released Studio reads it (templates came after v0.3.0), and its `index.json` is 
   after them, only when neither `.oms` nor `scratch` is a symbolic link (a bind follows a link, and a planted one would
   open its target): Seatbelt an `allow file-write*` for its `subpath` after the `keep` deny (a later rule wins),
   bubblewrap a `--bind` after the `keep` `--ro-bind`s. Claude Code's sandbox denies writes by path, so it is given
-  `.oms/`'s other entries instead of `.oms/` whole. History already skips `.oms/` (`history.ts`), so a clone in scratch
-  does not fill `.oms/history/`. Every agent is told of scratch in the film skill, not only in the export check.
+  `.oms/`'s other entries instead of `.oms/` whole. History skips `.oms/` (`history.ts`), including research notes in
+  `.oms/scratch/` and read-only GitHub repositories in `.oms/repos/` (ADR 0060). The film skill distinguishes them.
 - **Sharing** leaves out Lessons, and House rules unless asked (`packPlaybook`).
 
 ## Order of work

@@ -80,6 +80,9 @@ describe('what an ACP agent is answered when it asks leave', () => {
   });
 
   it('puts a command to the person, offering every command for the session, which the Studio keeps (ADR 0062)', () => {
+    for (const toolCall of [{ title: 'Shell: git clone https://github.com/acme/site' }, { kind: 'execute', rawInput: { command: ['gh', 'repo', 'clone', 'acme/site'] } }]) {
+      expect(permissionFor({ options, toolCall }, kimi(), place)).toEqual({ answer: { outcome: { outcome: 'selected', optionId: 'no' } } });
+    }
     const shell = { options, toolCall: { title: 'echo hi', kind: 'execute', rawInput: { command: 'echo hi' } } };
     for (const plugin of [kimi(), antigravity()]) {
       const asked = permissionFor(shell, plugin, place);

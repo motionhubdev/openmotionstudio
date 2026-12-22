@@ -58,7 +58,10 @@ describe('projectPath', () => {
 
   it('lets the agent write its working files in .oms/scratch/, and nowhere else in .oms/', () => {
     expect(projectPath(dir, '.oms/scratch/sheet.jpg', true)).toBe(join(dir, '.oms', 'scratch', 'sheet.jpg'));
-    expect(projectPath(dir, '.oms/scratch/repo/src/a.ts', true)).toBe(join(dir, '.oms', 'scratch', 'repo', 'src', 'a.ts'));
+    expect(projectPath(dir, '.oms/scratch/notes/src/a.ts', true)).toBe(join(dir, '.oms', 'scratch', 'notes', 'src', 'a.ts'));
+    const reference = '.oms/repos/github.com/acme/site/src/a.ts';
+    expect(projectPath(dir, reference, false)).toBe(join(dir, reference));
+    expect(() => projectPath(dir, reference, true)).toThrow();
     for (const path of ['.oms/scratch', '.oms/scratch/', '.oms/scratch/../session.json', '.oms/history/x', '.oms/scratchy/x', '.OMS/scratch/x', '.oms/Scratch/x']) {
       expect(() => projectPath(dir, path, true), path).toThrow();
     }

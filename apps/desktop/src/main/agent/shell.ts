@@ -116,11 +116,33 @@ export async function protectedPaths(dir: string): Promise<string[]> {
   return out;
 }
 
+export const REPOSITORY_GUIDANCE = 'Use get_repository for GitHub references. It reuses or updates the read-only copy in .oms/repos/github.com/<owner>/<name>/. Do not clone into the project or scratch.';
+
+/** Recognize direct clone commands before session approval, not prose such as `echo "git clone ..."`.
+ * Outside agents only expose the commands they submit for approval; this is not an OS sandbox. */
+export function clonesRepository(command: unknown): boolean {
+  if (Array.isArray(command)) command = command.join(' ');
+  if (typeof command !== 'string') return false;
+  // Shell command boundaries, including the shell launchers used by Codex on Windows and Unix.
+  const parts = command.split(/[;&|\n(]/);
+  return parts.some((part) => {
+    const line = part.trim()
+      .replace(/^.*?\b(?:bash|sh|zsh|powershell|pwsh|cmd)(?:\.exe)?["']?\s+.*?(?:-c|-lc|-command|\/c)\s+/i, '')
+      .replace(/^(?:env\s+)?(?:\w+=\S+\s+)+|^(?:sudo|command)\s+/i, '')
+      .replace(/^["']/, '');
+    const invocation = /^(?:(?:[a-z]:)?[\\/][^;&|\n]*?[\\/])?(git|gh)(?:\.exe)?['"]?\s+(.+)/i.exec(line);
+    if (!invocation) return false;
+    const args = invocation[2]!.replace(/^(?:(?:-[cC]|--git-dir|--work-tree|--config-env|--repo|-R)\s+(?:"[^"]*"|'[^']*'|\S+)\s+|--[\w-]+(?:=\S+)?\s+)*/, '');
+    return invocation[1]!.toLowerCase() === 'git' ? /^clone\b/i.test(args) : /^repo\s+clone\b/i.test(args);
+  });
+}
+
 /** The request a shell call makes, checked: a command, a folder inside the project, a timeout, what it needs beyond. */
 export function readRequest(input: Record<string, unknown>, dir: string): ShellRequest {
   const command = input.command;
   if (typeof command !== 'string' || !command.trim()) throw new Error('A command is needed.');
   if (command.length > 8_000) throw new Error('The command is too long; write a script into the project and run that.');
+  if (clonesRepository(command)) throw new Error(REPOSITORY_GUIDANCE);
   let cwd = dir;
   if (input.cwd !== undefined && input.cwd !== '') {
     if (typeof input.cwd !== 'string') throw new Error('cwd must be a folder of the project.');

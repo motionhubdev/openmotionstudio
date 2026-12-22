@@ -231,6 +231,10 @@ describe('what Codex asks leave to do', () => {
     ]);
   });
 
+  it('declines a direct clone before asking for command approval', () => {
+    expect(approvalFor('item/commandExecution/requestApproval', { command: 'git clone --depth 1 https://github.com/acme/site .oms/scratch/site' }, [], place)).toEqual({ answer: { decision: 'decline' } });
+  });
+
   it('asks before a command, and grants permissions only as asked', () => {
     expect(approvalFor('item/commandExecution/requestApproval', { command: 'npm install' }, [], place)).toMatchObject({ ask: { title: 'Codex asks to run a command', detail: 'npm install', scope: 'commands', labels: { session: 'Allow all commands for this session' } } });
     const network = approvalFor('item/permissions/requestApproval', { permissions: { network: { enabled: true }, fileSystem: null } }, [], place);
