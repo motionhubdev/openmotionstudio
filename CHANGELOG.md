@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-22 — Keep the outline timeline continuous
+
+- **What:** The line between scene markers stays connected when scenes are expanded or collapsed.
+- **Why:** The line stopped short at the gap between rows.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** Outline panel
+
 ## 2026-12-22 — Keep GitHub references in one place per project
 
 - **What:** Film agents use the Studio's read-only repository copy. The Studio declines direct Git and GitHub CLI clone commands it receives instead of asking for command approval.

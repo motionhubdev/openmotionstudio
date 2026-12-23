@@ -4229,7 +4229,8 @@ kbd {
 }
 /* The outline: a count and fold-all, the film's own layers in a dashed group, then the scenes on the playhead's rail. */
 .side-content > .body.outline-panel {
-  gap: 2px;
+  --outline-gap: 2px;
+  gap: var(--outline-gap);
   padding: 4px 8px 16px 6px;
 }
 .outline-tools {
@@ -4278,7 +4279,7 @@ kbd {
   position: absolute;
   left: 8px;
   top: 0;
-  bottom: 0;
+  bottom: calc(-1 * var(--outline-gap));
   width: 2px;
   background: var(--line);
 }
