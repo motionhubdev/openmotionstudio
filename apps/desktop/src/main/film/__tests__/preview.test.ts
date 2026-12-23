@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { filmMayNavigate } from '../preview';
-import { byteRange, filmFile, filmPolicy, MODEL_PAGE, safePreviewFile, within } from '../serve';
+import { SEEK_FORMAT, byteRange, filmFile, filmPolicy, MODEL_PAGE, safePreviewFile, within } from '../serve';
 
 vi.mock('electron', () => ({ app: {}, protocol: {} }));
 
@@ -114,11 +114,13 @@ it("draws an export's clip from its copy to seek in, and the rest from the build
     const build = join(root, '.oms', 'build');
     await mkdir(join(build, 'seek'), { recursive: true });
     await writeFile(join(build, 'clip-AB12.mp4'), 'recorded');
-    await writeFile(join(build, 'seek', 'clip-AB12.mp4'), 'seekable');
+    await writeFile(join(build, 'seek', SEEK_FORMAT + 'clip-AB12.mp4'), 'seekable');
     await writeFile(join(build, 'other-CD34.mp4'), 'no copy');
     const serve = (name: string, seek: boolean) =>
       filmFile(root, build, join(root, 'studio'), `/build/${name}`, seek ? { seeks: join(build, 'seek') } : {}).then((found) => found?.body.toString());
     expect(await serve('clip-AB12.mp4', true)).toBe('seekable');
+    expect(await serve('other-CD34.mp4', true)).toBe('no copy');
+    await writeFile(join(build, 'seek', 'other-CD34.mp4'), 'old timing');
     expect(await serve('other-CD34.mp4', true)).toBe('no copy');
     // The preview plays the clip as it was recorded.
     expect(await serve('clip-AB12.mp4', false)).toBe('recorded');

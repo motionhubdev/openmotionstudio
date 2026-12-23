@@ -967,6 +967,7 @@ export const zh: Record<string, string> = {
   "Failed to fetch": "网络请求失败，请检查网络和服务地址。",
   "fetch failed": "网络请求失败，请检查网络和服务地址。",
   "Operation could not be completed.": "操作未能完成，请查看技术详情。",
+  "Could not draw {0} at {1} s in the film.": "影片第 {1} 秒无法绘制素材「{0}」。",
   "Technical details": "技术详情",
   "Hide details": "收起详情",
   "Additional information": "补充信息",

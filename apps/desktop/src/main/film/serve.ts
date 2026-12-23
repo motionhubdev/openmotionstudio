@@ -105,10 +105,11 @@ export async function safePreviewFile(root: string, urlPath: string, project = f
 
 /**
  * Where the Studio keeps the copies of a film's clips an export seeks in, inside the build that names them:
- * `.oms/build/seek` (ADR 0063; oms keeps them in its cache instead). A copy has its clip's build name, which holds a
- * hash of its bytes. A build's files are listed as files, so the folder is not one of them.
+ * `.oms/build/seek` (ADR 0063; oms keeps them in its cache instead).
  */
 export const seekDir = (output: string): string => join(output, 'seek');
+/** Unprefixed copies could have reordered samples with incorrect frame durations. */
+export const SEEK_FORMAT = 'ordered-v1-';
 
 /**
  * The file a film's page asks for at `pathname` (`/`, `/model`, `/studio/…`, `/build/…`, `/reels/…`, `/project/…`), from
@@ -134,7 +135,8 @@ export async function filmFile(
   for (const [prefix, root] of roots) {
     if (!pathname.startsWith(prefix)) continue;
     // A file that is not there (a clip with no copy to seek in) is looked for under the next root.
-    const file = await safePreviewFile(root, pathname.slice(prefix.length), prefix === '/project/').catch((error: NodeJS.ErrnoException) => {
+    const name = pathname.slice(prefix.length);
+    const file = await safePreviewFile(root, root === seeks ? SEEK_FORMAT + name : name, prefix === '/project/').catch((error: NodeJS.ErrnoException) => {
       if (error.code !== 'ENOENT') throw error;
       return null;
     });

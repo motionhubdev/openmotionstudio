@@ -119,10 +119,11 @@ export function SystemMessage({ text, error = false }: { text: string; error?: b
   const [expanded, setExpanded] = useState(false);
   const localized = system(text);
   const untranslatedEnglish = localized === text && /[A-Za-z]{3}/.test(text) && !/[㐀-鿿]/.test(text);
-  if (!chinese || !error || !untranslatedEnglish) return <>{localized}</>;
+  const clip = error && /^Could not draw (.+?) at (\d+\.\d+) s in the film\. /.exec(text);
+  if (!clip && (!chinese || !error || !untranslatedEnglish)) return <>{localized}</>;
   return (
     <span className="system-message">
-      {t('Operation could not be completed.')}{' '}
+      {clip ? t('Could not draw {0} at {1} s in the film.', {0: clip[1]!, 1: clip[2]!}) : t('Operation could not be completed.')}{' '}
       <button type="button" className="quiet" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         {t(expanded ? 'Hide details' : 'Technical details')}
       </button>

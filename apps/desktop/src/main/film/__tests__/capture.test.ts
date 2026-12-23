@@ -1,3 +1,4 @@
+import { SEEK_FORMAT } from '../serve';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -155,28 +156,46 @@ describe('the copies of a build\'s clips an export seeks in', () => {
     await writeFile(join(output, 'film-3.js'), 'const clip = "./clip-AB12.mp4";');
     await mkdir(join(output, 'seek'));
     await writeFile(join(output, 'seek', 'gone-EF56.mp4'), 'a copy of a clip no longer in the film');
+    const cached = SEEK_FORMAT + 'clip-AB12.mp4';
+    await writeFile(join(output, 'seek', 'clip-AB12.mp4'), 'legacy copy');
     const shares: number[] = [];
     await seekCopies(output, 3, ffmpeg, new AbortController().signal, (share) => shares.push(share));
-    expect(await readdir(join(output, 'seek'))).toEqual(['clip-AB12.mp4']);
+    expect(await readdir(join(output, 'seek'))).toEqual([cached]);
     expect(shares.at(-1)).toBe(1);
     const recorded = shown(join(output, 'clip-AB12.mp4'));
-    const copy = shown(join(output, 'seek', 'clip-AB12.mp4'));
+    const copy = shown(join(output, 'seek', cached));
     expect(copy.map(({ at }) => at)).toEqual(recorded.map(({ at }) => at));
     expect(copy.flatMap(({ key }, i) => (key ? [i] : []))).toEqual([0, 12, 24, 36, 48, 60, 72]);
 
     // Made once: a second export finds it.
-    const made = (await stat(join(output, 'seek', 'clip-AB12.mp4'))).mtimeMs;
+    const made = (await stat(join(output, 'seek', cached))).mtimeMs;
     await seekCopies(output, 3, ffmpeg, new AbortController().signal);
-    expect((await stat(join(output, 'seek', 'clip-AB12.mp4'))).mtimeMs).toBe(made);
+    expect((await stat(join(output, 'seek', cached))).mtimeMs).toBe(made);
 
     // A folder every film shares, oms's cache, keeps other films' copies, and finds this film's.
     const shared = join(dir, 'cache');
     await mkdir(shared);
     await writeFile(join(shared, 'another-film-GH78.mp4'), "another film's copy");
-    await writeFile(join(shared, 'clip-AB12.mp4'), 'copied by an earlier render');
+    await writeFile(join(shared, cached), 'copied by an earlier render');
     await seekCopies(output, 3, ffmpeg, new AbortController().signal, () => {}, shared);
-    expect((await readdir(shared)).sort()).toEqual(['another-film-GH78.mp4', 'clip-AB12.mp4']);
-    expect(await readFile(join(shared, 'clip-AB12.mp4'), 'utf8')).toBe('copied by an earlier render');
+    expect((await readdir(shared)).sort()).toEqual(['another-film-GH78.mp4', cached].sort());
+    expect(await readFile(join(shared, cached), 'utf8')).toBe('copied by an earlier render');
+  }, 60_000);
+
+  it('holds the preceding picture across a missing frame without resampling the clip', async () => {
+    const output = buildDir(dir);
+    const src = 'arm-AB12.mp4';
+    await writeFile(join(output, 'film-3.js'), JSON.stringify(src));
+    execFileSync(ffmpeg, ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=128x96:rate=60:duration=2',
+      '-vf', "select='not(eq(n,77))'", '-fps_mode', 'passthrough', '-c:v', 'libx264', join(output, src)]);
+    await seekCopies(output, 3, ffmpeg, new AbortController().signal);
+    const copy = join(output, 'seek', SEEK_FORMAT + src);
+    const times = shown(copy).map(frame => frame.at);
+    expect(times).toEqual(shown(join(output, src)).map(frame => frame.at));
+    expect(times[76]).toBeCloseTo(76 / 60, 4);
+    expect(times[77]).toBeCloseTo(1.3, 4);
+    const info = spawnSync(ffmpeg, ['-i', copy, '-vf', 'showinfo', '-f', 'null', '-'], { encoding: 'utf8' }).stderr;
+    expect(info).not.toContain('type:B');
   }, 60_000);
 
   it('leaves a clip it cannot copy, or whose alpha a copy would drop, to be drawn as it is', async () => {
@@ -240,6 +259,19 @@ describe('an export drawn by several stages', () => {
     });
     return { open, opened };
   }
+
+  it('identifies a failed clip by name and film time even when rendering in parallel', async () => {
+    const open = async () => {
+      const stage = await stages().open();
+      stage.png = async (t) => {
+        if (Math.round(t * small.fps) === 7) throw new Error('Error: <Video> "arm.mp4": timed out');
+        return png(t);
+      };
+      return stage;
+    };
+    await expect(exportFrames(dir, 1, join(dir, 'failure.mp4'), () => {}, new AbortController().signal, open, ffmpeg,
+      { output: buildDir(dir), stages: 2 })).rejects.toThrow('Could not draw arm.mp4 at ' + (7 / small.fps).toFixed(3) + ' s in the film.');
+  });
 
   const frames = (file: string) =>
     execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', file, '-f', 'framemd5', '-'], { encoding: 'utf8' })

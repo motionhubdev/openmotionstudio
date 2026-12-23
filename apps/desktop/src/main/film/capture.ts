@@ -15,7 +15,7 @@ export type { Stage } from './stage';
 import type { ExportProgress, ExportStep, SceneStills } from '../../shared/api';
 import { COVER, STATE_DIR } from '../project';
 import { buildDir } from './film';
-import { seekDir } from './serve';
+import { SEEK_FORMAT, seekDir } from './serve';
 import { srt } from './captions';
 import { MIX_FORMAT, loudnessFinish, mixFinish, mixSounds, soundInputs } from './mix';
 import { spokenSound } from '../../shared/sound';
@@ -203,7 +203,7 @@ export type ExportReport = Omit<ExportProgress, 'kind' | 'seconds' | 'ended' | '
 
 /** What a segment's pixels depend on: the build's files, the film's size, rate and length, and the encoder. */
 async function segmentsName(output: string, version: number, film: { width: number; height: number; fps: number }, frames: number): Promise<string> {
-  const hash = createHash('sha256').update(JSON.stringify([VIDEO, film.width, film.height, film.fps, frames]));
+  const hash = createHash('sha256').update(JSON.stringify([VIDEO, SEEK_FORMAT, film.width, film.height, film.fps, frames]));
   // film-<n>.js are the builds a watch kept: only this export's counts, under one name.
   const files = (await readdir(output, { withFileTypes: true }))
     .filter((entry) => entry.isFile() && (!/^film-\d+\.js$/.test(entry.name) || entry.name === `film-${version}.js`))
@@ -247,7 +247,7 @@ const hasAlpha = (ffmpeg: string, file: string) =>
  * Makes the copies of build `version`'s clips that an export's stages seek in (chrome.ts serves them): the same frames at
  * their own times, with a key frame every SEEK_KEY frames. A clip as it was recorded has one every few seconds, and a
  * stage seeks to each of the film's frames, which decodes every frame from the key frame before it: one film's wall of
- * clips drew 1.5 frames a second, and 10 from such copies (ADR 0063). A copy is made once into `seeks`, named as its
+ * clips drew 1.5 frames a second, and 10 from such copies (ADR 0063). A copy is made once into `seeks`, named by the seek format and its
  * clip's build file (which holds a hash of its bytes). The Studio's own folder (serve.ts seekDir) loses the copies no
  * clip of this build names; a folder shared by every film, oms's cache, is pruned by oms. A clip ffmpeg cannot copy is
  * drawn from as it is. Reports the share of the clips' bytes copied.
@@ -257,11 +257,12 @@ export async function seekCopies(output: string, version: number, ffmpeg: string
   const clips = (await readdir(output)).filter((name) => SEEKABLE.test(name) && bundle.includes(name));
   await mkdir(seeks, { recursive: true });
   const own = seeks === seekDir(output);
-  if (own) for (const name of await readdir(seeks)) if (!clips.includes(name)) await rm(join(seeks, name), { force: true });
+  const expected = new Set(clips.map(name => SEEK_FORMAT + name));
+  if (own) for (const name of await readdir(seeks)) if (!expected.has(name)) await rm(join(seeks, name), { force: true });
   const kept = new Set(await readdir(seeks));
   // A shared folder is pruned by age: the copies this film uses are new again.
-  if (!own) for (const name of clips.filter((name) => kept.has(name))) await utimes(join(seeks, name), new Date(), new Date());
-  const wanted = clips.filter((name) => !kept.has(name));
+  if (!own) for (const name of clips.filter((name) => kept.has(SEEK_FORMAT + name))) await utimes(join(seeks, SEEK_FORMAT + name), new Date(), new Date());
+  const wanted = clips.filter((name) => !kept.has(SEEK_FORMAT + name));
   const sizes = await Promise.all(wanted.map(async (name) => (await stat(join(output, name))).size));
   const total = sizes.reduce((a, b) => a + b, 0);
   let copied = 0;
@@ -272,9 +273,10 @@ export async function seekCopies(output: string, version: number, ffmpeg: string
     const partial = join(seeks, `${name}.${randomUUID()}.partial.mp4`);
     try {
       if (!(await hasAlpha(ffmpeg, clip))) {
-        // passthrough: each frame keeps its own time, as footage.tsx checks a frame by it.
-        await run(ffmpeg, ['-i', clip, '-map', '0:v:0', '-an', '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-g', String(SEEK_KEY), '-keyint_min', String(SEEK_KEY), '-pix_fmt', 'yuv420p', '-fps_mode', 'passthrough', '-movflags', '+faststart', '-f', 'mp4', partial], signal);
-        await rename(partial, join(seeks, name));
+        // MP4 durations follow decode order. B-frames can assign a short duration to a held frame,
+        // making Chrome seek into the next picture early. Keep presentation and decode order identical.
+        await run(ffmpeg, ['-i', clip, '-map', '0:v:0', '-an', '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-bf', '0', '-g', String(SEEK_KEY), '-keyint_min', String(SEEK_KEY), '-pix_fmt', 'yuv420p', '-fps_mode', 'passthrough', '-movflags', '+faststart', '-f', 'mp4', partial], signal);
+        await rename(partial, join(seeks, SEEK_FORMAT + name));
       }
     } catch (error) {
       await rm(partial, { force: true });
@@ -557,7 +559,12 @@ async function drawSegment(
       for (let i = first; i < e; i += drawing.length) {
         if (broken) throw broken;
         if (signal.aborted) throw new Error('The export was cancelled.');
-        const png = await unlessCancelled(photographer.png(i / film.fps));
+        const time = i / film.fps;
+        const png = await unlessCancelled(photographer.png(time)).catch((error: unknown) => {
+          const clip = error instanceof Error && /<Video> "([^"\n]+)":/.exec(error.message);
+          if (!clip) throw error;
+          throw new Error(`Could not draw ${clip[1]} at ${time.toFixed(3)} s in the film. ${error.message}`);
+        });
         await unlessCancelled(turn(i));
         if (broken) throw broken;
         await unlessCancelled(write(encoder.stdin, png));

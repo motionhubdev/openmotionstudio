@@ -354,6 +354,9 @@ function StillFootage({ src, t, props, style }: { src: string; t: number; props:
         own.height = picture.height;
       }
       own.getContext('2d')?.drawImage(picture, 0, 0);
+    }).catch((error: unknown) => {
+      const name = src.split(/[?#]/)[0]!.split('/').pop()?.replace(/-[A-Z0-9]{8}(?=\.[^.]+$)/, '');
+      throw new Error(`<Video> ${JSON.stringify(name)}: ${error instanceof Error ? error.message : String(error)}`);
     });
     waitFor(job);
     job.catch((error: unknown) => fail(src, error));

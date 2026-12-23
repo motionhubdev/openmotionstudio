@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-22 — Keep variable-rate clips in sync during export
+
+- **What:** Export keeps each picture on screen for its intended interval. A clip that still fails to draw is identified by name and time in the film.
+- **Why:** Reordered frames in an export copy could make the renderer skip ahead and time out while waiting for the preceding picture.
+- **Breaking:** None
+- **Upgrade:** The next export rebuilds old clip copies and does not resume segments drawn with the old timing. Original media is unchanged.
+- **Refs:** [Rendering](docs/tech/architecture.md)
+
 ## 2026-12-22 — Review playbook checks and request specific fixes before export
 
 - **What:** The agent records its findings when it finishes a film. Export shows which items passed, failed or remain unchecked for this cut. Ask for a recheck without edits, or select items and ask the agent to fix only those. Neither action starts an export. Technical errors still block export; checklist results do not.
