@@ -31,6 +31,11 @@ it('keeps search, consultation and planning separate from edits or paid actions'
   expect(builtinGuide('voice-generate')).toContain('{"lines":"all"}');
   expect(builtinGuide('voice-update')).toContain('never "all"');
   expect(builtinGuide('review')).toContain('Do not edit the film or call export_film');
+  expect(builtinGuide('review')).toContain('call checklist');
+  for (const guide of [film, builtinGuide('review')]) {
+    expect(guide).toContain('ok: false');
+    expect(guide).toContain('evidence');
+  }
   expect(builtinGuide('export')).toContain('verify_film');
   expect(builtinGuide('export')).toContain('export_film');
 });

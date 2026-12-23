@@ -90,8 +90,10 @@ correct becomes their house rules.
    film's own changes. A request against a rule is asked about first: *This goes against "the logo sits top right":
    this film only, or change the rule?* A change the agent proposes to another chapter (Craft shown wrong by this
    film) is shown as its lines removed and added, and written only when the person accepts it.
-5. Before export, the playbook's checklist is shown with the agent's own check of each item; it reminds and never
-   blocks.
+5. When the film is ready, the agent checks each item in the playbook's checklist and records its findings without
+   waiting for an export request. Export shows which items passed, failed or have not been checked for this cut.
+   The person can ask for a fresh check without edits, or select items and ask the agent to fix only those. Neither
+   action starts an export. Checklist results are advisory; technical errors still block export.
 6. After export, nothing is carried back, since the rules went as they were agreed. Only when this film changed the
    form does the Studio ask: *Start every film from this one's form from now on?* A yes replaces the playbook's
    starting files with this film's, its own content left out as when a film becomes a playbook.
@@ -130,8 +132,8 @@ The film's window keeps one way in to its playbook and asks in the conversation;
   (each opened read-only), and the lessons waiting, kept small.
 - **In the conversation:** the opening from the playbook and the last film, the missing needs as a line, *Every film
   from now on?*, a rule's conflict, and a proposed change as its lines; all of them cards of the assistant.
-- **Export** shows the checklist with the agent's check of each item; afterwards, the offer to save a playbook (a film
-  from none) or to take this film's form (a film that changed it).
+- **Export** shows the agent's findings separately from the person's selection of items to fix. After export, the
+  Studio offers to save a playbook (a film from none) or to take this film's form (a film that changed it).
 - **The project's menu:** *Save as a playbook*, a new one from this film.
 - Gone: the turn-end offer to carry lessons back, and carrying the handbook back as a new version.
 

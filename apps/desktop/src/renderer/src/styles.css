@@ -1317,8 +1317,65 @@ button.status:hover {
   gap: 8px;
   margin: 12px 0;
 }
-.share-choices label,
-.export-checklist label {
+.export-checklist {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  column-gap: 10px;
+}
+.checklist-heading {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.checklist-item {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: start;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.checklist-item > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  min-width: 6em;
+}
+.checklist-item svg {
+  flex-shrink: 0;
+}
+.checklist-item > .passed { color: var(--good); }
+.checklist-item > .attention { color: var(--bad); }
+.checklist-item > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.checklist-item .note { margin: 3px 0 0; }
+.checklist-item button {
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-button);
+  color: var(--muted);
+  background: transparent;
+  font-size: 12px;
+  cursor: pointer;
+}
+.checklist-item button:hover,
+.checklist-item button[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.export-checklist > button {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+.share-choices label {
   display: flex;
   align-items: flex-start;
   gap: 8px;

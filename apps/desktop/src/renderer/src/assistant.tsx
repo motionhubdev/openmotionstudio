@@ -1000,6 +1000,8 @@ interface Props {
 export interface AssistantHandle {
   /** Sends words of the workspace's own, without what is in the tray. */
   send(text: string): void;
+  /** Checklist requests omit composer attachments and use the restricted review command for inspection. */
+  checklist(text: string, review: boolean): Promise<boolean>;
   /** Sends the composer and its tray, as the send button does. */
   submit(): void;
   /** Puts words of the workspace's own in the composer, in place of what is there, for the person to read and send. */
@@ -1478,7 +1480,7 @@ export function Assistant({
     const giveBack = () => {
       if (interrupting.current || activeId.current || latest.current.draft || latest.current.tray) return;
       setTaskSkill(undefined);
-      const returned = original ?? { text, literal: true };
+      const returned = original ?? (skill ? { text: `/${commandId(skill.key)} ${text}`, task: skill } : { text, literal: true });
       setReturnedEntry(returned);
       setEntry(current => current.text ? current : returned);
       if (version === latest.current.version) onRestore(sent, refsSent, version);
@@ -1488,6 +1490,7 @@ export function Assistant({
       const outcome = await window.studio.sendMessage(text, sent, refsSent, version, sentChips, skill?.key);
       if (!outcome.ok) giveBack();
       void refreshUsage();
+      return outcome.ok;
     } catch (e) {
       giveBack();
       setHeldSkills(heldSkills);
@@ -1530,6 +1533,7 @@ export function Assistant({
   };
   useImperativeHandle(ref, () => ({
     send: (text: string) => void sendText(text, [], []),
+    checklist: async (text: string, review: boolean) => !!(await sendText(text, [], [], review ? builtinTask('review') : undefined, [])),
     submit: () => void send(),
     prefill,
     ask: (text: string) => (working || !ready || disabled ? prefill(text) : void sendText(text, [], [])),

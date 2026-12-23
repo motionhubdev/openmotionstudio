@@ -160,7 +160,7 @@ const commandTools: Record<BuiltinId, readonly string[]> = {
   'voice-generate': narrationTools,
   'voice-update': narrationTools,
   'media-search': ['search_media'],
-  review: ['check', 'still', 'study_reference', 'compare_reference', 'verify_film'],
+  review: ['check', 'still', 'study_reference', 'compare_reference', 'verify_film', 'checklist'],
   export: ['check', 'verify_film', 'checklist', 'export_film'],
 };
 
@@ -497,7 +497,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'checklist',
     description:
-      "Records your check of the film against its playbook's Checklist, item by item, for the person to see when they export: each item with your result beside it, which they tick themselves. When the film is done, check it as it is now (check, still, verify_film), then call this once with every item of the Checklist chapter, in its words. The export never waits on it.",
+      "Record the current film's playbook review after making or revising it and on review, not just at export. Use check, still and verify_film where available. Submit the whole Checklist in one call, copying each item verbatim. Give evidence for every result. Mark unmet or unverifiable items false and explain why. Recording a review does not authorize edits or export.",
     input_schema: {
       type: 'object',
       properties: {
@@ -507,8 +507,8 @@ export const TOOLS: Tool[] = [
             type: 'object',
             properties: {
               item: { type: 'string', description: 'The Checklist item, in its words.' },
-              ok: { type: 'boolean', description: 'Whether the film as it is now meets it.' },
-              note: { type: 'string', description: 'What you saw, in a few words: what is wrong, where it is not met.' },
+              ok: { type: 'boolean', description: 'True only when evidence establishes every part of the item.' },
+              note: { type: 'string', description: 'Brief evidence (timestamp, source or check result), or what failed or could not be verified and why.' },
             },
             required: ['item', 'ok'],
           },

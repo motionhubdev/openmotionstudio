@@ -98,7 +98,7 @@ import { type EarlierFilm, builtinFolder, carriedPlaybook, peekPlaybook, decideP
 import { catalogListing, downloadPlaybook, knownCatalog, playbookCatalog } from './playbook-catalog';
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
-import { currentVerification, isLive3d, verifyFilm } from './film/verify';
+import { contentRevision, currentVerification, isLive3d, readVerified, verifyFilm } from './film/verify';
 import { agentSkills, checkSkillDestination, checkSkillName, givenAt, skillFileOf, installSkill, listSkills, namedSkillsOf, openSkill, previewAgentSkill, previewSkill, previewSkillAddress, readChips, readSkillAddress, saveSkill, skillTurn, uninstallSkill, type NamedSkill } from './skills';
 import { FILM, FILM_MD, type PlaybookForAgent, buildDir, buildFilmOnce, filmSkill, handoff, playbookNotice, playbookSection, titleNotice, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
 import { seriesInventory } from './film/series';
@@ -1786,6 +1786,15 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     };
   }
 
+  /** Use verification's content identity, including the media it discovered, not the session's build number. */
+  async function checklistRevision(state: NonNullable<typeof open>): Promise<string | null> {
+    const { build, inputs, project: { path } } = state;
+    if (!build?.ok || open !== state) return null;
+    const record = await readVerified(path);
+    const revision = await contentRevision(path, inputs, record?.files ?? [], app.getVersion());
+    return open === state && state.build?.version === build.version ? revision : null;
+  }
+
   function studioTools(state: NonNullable<typeof open>, took: (taken: (path: string) => boolean) => Promise<void> = async () => {}): ToolContext {
     const dir = state.project.path;
     return {
@@ -1802,7 +1811,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         state.builtinId = id;
         send(EVENTS.agent, { type: 'builtin-task', id });
       },
-      checklist: (items) => writeChecklist(dir, items),
+      checklist: async (items) => {
+        const revision = await checklistRevision(state);
+        if (!revision) throw new Error('Check the Checklist again once the film builds and stops changing.');
+        return writeChecklist(dir, items, revision);
+      },
       build: async () => {
         if (open !== state || !state.watcher) throw new Error('The project was closed.');
         await state.watcher.rebuild();
@@ -2269,7 +2282,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       await editFilmRule(state.project.path, was, now);
       return filmPlaybookTab(state);
     });
-    handle(CHANNELS.filmChecklist, () => filmChecklist(requireOpen().project.path));
+    handle(CHANNELS.filmChecklist, () => {
+      const state = requireOpen();
+      return filmChecklist(state.project.path, () => checklistRevision(state));
+    });
     handle(CHANNELS.savePlaybookDraft, async (_event, id: unknown, draft: unknown, stay: unknown) => {
       const state = requireOpen();
       // The film as it is once the agent's turn has ended, not halfway through one.

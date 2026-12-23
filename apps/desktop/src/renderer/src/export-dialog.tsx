@@ -12,6 +12,9 @@ export function ExportDialog({
   review,
   checking,
   stale,
+  version,
+  canAsk,
+  onChecklist,
   error,
   onCheck,
   onClose,
@@ -21,6 +24,9 @@ export function ExportDialog({
   review: FilmReview | null;
   checking: boolean;
   stale: boolean;
+  version?: number;
+  canAsk: boolean;
+  onChecklist(selected: string[]): void;
   error: string;
   onCheck(): void;
   onClose(): void;
@@ -33,18 +39,23 @@ export function ExportDialog({
     const kept = localStorage.getItem(PRESET_KEY);
     return EXPORT_PRESETS.some((p) => p.id === kept) ? kept! : 'original';
   });
-  // The playbook's Checklist, each item with the agent's last check: the person ticks it; the export never waits on it.
   const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
-  const [ticked, setTicked] = useState<Set<number>>(new Set());
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [readFailed, setReadFailed] = useState(false);
   useEffect(() => {
+    let live = true;
+    setChecklist([]);
+    setReadFailed(false);
+    setSelected(new Set());
     window.studio.filmChecklist().then(
-      (items) => {
-        setChecklist(items);
-        setTicked(new Set(items.flatMap((item, index) => (item.ok ? [index] : []))));
+      (items) => { if (live) setChecklist(items); },
+      (e: unknown) => {
+        console.error('Reading the playbook’s checklist failed:', e);
+        if (live) setReadFailed(true);
       },
-      (e: unknown) => console.error('Reading the playbook’s checklist failed:', e),
     );
-  }, []);
+    return () => { live = false; };
+  }, [version]);
   // Only a check of this build that found an error holds the export back: while one runs, or after the film changed,
   // the export checks the film itself as the person chooses where to save it (workspace.ts, exportTo).
   const blocked = !!review && !stale && review.issues.some((i) => i.severity === 'error');
@@ -137,35 +148,43 @@ export function ExportDialog({
           </div>
         )
       )}
+      {readFailed && <p role="alert" className="note">{tr('Could not load the checklist. Reopen export to try again.')}</p>}
       {checklist.length > 0 && (
         <div className="export-checklist">
-          <strong>{tr("The playbook's checklist")}</strong>
-          {checklist.map((item, index) => (
-            <label key={index}>
-              <input
-                type="checkbox"
-                checked={ticked.has(index)}
-                onChange={(event) =>
-                  setTicked((was) => {
+          <div className="checklist-heading">
+            <strong>{tr('Agent checklist')}</strong>
+            <button className="button" disabled={!canAsk} onClick={() => onChecklist([])}>
+              {tr('Check without editing')}
+            </button>
+          </div>
+          {checklist.map(({ item, ok, note }, index) => {
+            const status = ok ? tr('Passed') : ok === false ? tr('Needs attention') : tr('Not checked');
+            const Icon = ok ? Check : ok === false ? TriangleAlert : Circle;
+            const chosen = selected.has(index);
+            return (
+              <div className="checklist-item" key={index}>
+                <span className={ok ? 'passed' : ok === false ? 'attention' : ''}>
+                  <Icon size={15} aria-hidden="true" />{status}
+                </span>
+                <div className="verbatim">{item}{note && <div className="note">{note}</div>}</div>
+                <button type="button" aria-pressed={chosen} aria-label={tr('Select for improvement: {0}', {0: item})}
+                  onClick={() => setSelected((was) => {
                     const next = new Set(was);
-                    if (event.target.checked) next.add(index);
-                    else next.delete(index);
+                    if (next.has(index)) next.delete(index);
+                    else next.add(index);
                     return next;
-                  })
-                }
-              />
-              <span>
-                <span className="verbatim">{item.item}</span>
-                {item.ok !== undefined && (
-                  <span className="note">
-                    {' · '}
-                    {item.ok ? tr("the agent found it met") : tr("the agent found it not met")}
-                    {item.note ? <span className="verbatim">{`: ${item.note}`}</span> : null}
-                  </span>
-                )}
-              </span>
-            </label>
-          ))}
+                  })}>
+                  {chosen ? tr('Selected') : tr('Select')}
+                </button>
+              </div>
+            );
+          })}
+          {selected.size > 0 && (
+            <button className="button primary" disabled={!canAsk}
+              onClick={() => onChecklist(checklist.filter((_, i) => selected.has(i)).map(({ item }) => item))}>
+              {tr('Improve selected ({0})', {0: selected.size})}
+            </button>
+          )}
         </div>
       )}
       <div className="dialog-actions">

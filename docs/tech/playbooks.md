@@ -62,7 +62,8 @@ versions/<n>/     PLAYBOOK.md and playbook.json as they were before version n; f
 - `film.md`, the brief the agent writes before a film (creator-workflow.md), is what the earlier films list shows as
   what each film settled: its first lines.
 - `.oms/scratch/`: the agent's working files, writable by every agent ([Fixes](#fixes)).
-- `.oms/checklist.json`: the agent's last check of the playbook's checklist, `{ at, items: [{ item, ok, note }] }`.
+- `.oms/checklist.json`: the agent's last item-by-item findings for a specific film revision (see
+  [Playbook files](playbook-files.md)). An older or missing revision leaves the checklist unchecked.
 
 ### Built-in playbooks: `apps/desktop/resources/playbooks/<id>/`
 
@@ -226,9 +227,11 @@ part of the plan for the least: a chapter is edited by hand on the page, and a f
   project's own editor, not a second read-only view.
 - **The cards** in the conversation: `add_rule` and `propose_change` approvals, Undo notices, and the conflict question,
   which is `ask_person`.
-- **Export** (`export-dialog.tsx`): the checklist's items with `.oms/checklist.json`'s results, ticked by the person;
-  **Export** never waits on them. After an export: for a film of no playbook, *Save it as a playbook* (once); for a
-  film whose kept files differ from the playbook's `files/`, *Start every film from this one's form*.
+- **Export** (`export-dialog.tsx`): each item shows the agent's result for this cut (unchecked, failed or passed).
+  The person can request a recheck without edits, or select items to ask for fixes in one message. Selection does
+  not change the findings. The agent should fix only those items and neither request starts an export. Technical
+  errors still block export; checklist results do not. After an export: for a film of no playbook, *Save it as a
+  playbook* (once); for a film whose kept files differ from the playbook's `files/`, *Start every film from this one's form*.
 - **The project's menu**: *Save as a playbook*.
 - **The draft panel** (`playbook-draft.tsx`): the agent's draft in plain words, *each film settles / every film keeps /
   your rules / it needs / files kept and left*, name and cover; editable; **Save** calls `savePlaybook`.

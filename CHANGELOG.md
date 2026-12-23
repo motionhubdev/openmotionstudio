@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-22 — Review playbook checks and request specific fixes before export
+
+- **What:** The agent records its findings when it finishes a film. Export shows which items passed, failed or remain unchecked for this cut. Ask for a recheck without edits, or select items and ask the agent to fix only those. Neither action starts an export. Technical errors still block export; checklist results do not.
+- **Why:** A tick could mean the agent had checked an item or the person had clicked it. Results could also belong to an earlier cut.
+- **Breaking:** Earlier checklist results without a film revision stay on disk but appear as unchecked.
+- **Upgrade:** Ask for a recheck in Export to see results for the current cut. No film files need to change.
+- **Refs:** [Playbooks](docs/prd/playbooks.md), [Playbook files](docs/tech/playbook-files.md)
+
 ## 2026-12-22 — Keep player shortcuts active after scrubbing
 
 - **What:** Space and K play or pause after dragging the timeline. Frame, scene and zoom shortcuts work there too.

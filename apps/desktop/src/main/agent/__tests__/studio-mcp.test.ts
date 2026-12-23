@@ -102,7 +102,8 @@ describe('the person’s MCP servers, relayed (ADR 0032)', () => {
     const relay = { tools: async () => [search], call: vi.fn() };
     let active: ReturnType<NonNullable<ToolContext['builtinId']>>;
     const importGrokMedia = vi.fn();
-    server = await startStudioMcp({ ...tools, builtinId: () => active, selectBuiltin: id => { active = id; }, importGrokMedia }, '1', relay);
+    const checklist = vi.fn(async () => 'Recorded');
+    server = await startStudioMcp({ ...tools, builtinId: () => active, selectBuiltin: id => { active = id; }, importGrokMedia, checklist }, '1', relay);
     const url = server.url;
     const call = async (name: string, args = {}, suffix = '') =>
       (await rpc(url + suffix, { id: 2, method: 'tools/call', params: { name, arguments: args } }, { accept: 'application/json' })).json();
@@ -118,6 +119,10 @@ describe('the person’s MCP servers, relayed (ADR 0032)', () => {
     active = undefined;
     expect(await call('read_command', { id: 'review' })).toMatchObject({ result: { isError: false } });
     expect(await call('search_motions')).toMatchObject({ result: { isError: true } });
+    const items = [{ item: 'Voice is clear.', ok: false, note: 'No audio available to listen to.' }];
+    expect(await call('checklist', { items })).toMatchObject({ result: { isError: false } });
+    expect(checklist).toHaveBeenCalledWith(items);
+    expect(await call('export_film')).toMatchObject({ result: { isError: true } });
   });
 
   it('lists a server’s tools at its own path, and nothing at a path for none', async () => {

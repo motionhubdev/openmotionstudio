@@ -1254,7 +1254,7 @@ const checklistItems = (md: string): string[] =>
  * Keeps an agent's check of the film in `dir` against its playbook's Checklist (`checklist`): each item with whether
  * the film meets it and what the agent saw, in .oms/checklist.json, which the export shows beside the item.
  */
-export async function writeChecklist(dir: string, raw: unknown, library = playbookLibrary()): Promise<string> {
+export async function writeChecklist(dir: string, raw: unknown, revision: string, library = playbookLibrary()): Promise<string> {
   const found = await filmPlaybook(dir, library).catch(() => null);
   const items = found?.folder ? checklistItems(found.md) : [];
   if (!items.length) return 'This film\'s playbook has no Checklist chapter with items to check.';
@@ -1269,7 +1269,7 @@ export async function writeChecklist(dir: string, raw: unknown, library = playbo
   const unknown = checked.filter(({ item }) => !known.has(itemKey(item))).map(({ item }) => item);
   const left = items.filter((item) => !checked.some((c) => itemKey(c.item) === itemKey(item)));
   await mkdir(join(dir, STATE_DIR), { recursive: true });
-  await writeFile(join(dir, STATE_DIR, `${CHECKLIST_FILE}.partial`), `${JSON.stringify({ items: checked }, null, 2)}\n`);
+  await writeFile(join(dir, STATE_DIR, `${CHECKLIST_FILE}.partial`), `${JSON.stringify({ revision, items: checked }, null, 2)}\n`);
   await rename(join(dir, STATE_DIR, `${CHECKLIST_FILE}.partial`), join(dir, STATE_DIR, CHECKLIST_FILE));
   const failed = checked.filter(({ ok }) => !ok).length;
   return [
@@ -1282,19 +1282,20 @@ export async function writeChecklist(dir: string, raw: unknown, library = playbo
 }
 
 /**
- * The film in `dir`'s playbook's Checklist, each item with its agent's last check where it made one (writeChecklist);
- * empty for a film of no playbook or a Checklist with no items.
+ * Only show answers for this revision. Avoid hashing film inputs unless there is a saved check to compare.
  */
-export async function filmChecklist(dir: string, library = playbookLibrary()): Promise<ChecklistItem[]> {
+export async function filmChecklist(dir: string, revision: () => Promise<string | null>, library = playbookLibrary()): Promise<ChecklistItem[]> {
   const found = await filmPlaybook(dir, library).catch(() => null);
   const items = found?.folder ? checklistItems(found.md) : [];
   if (!items.length) return [];
   // A checklist.json cut short or edited by hand counts as no answer, not as a failure to show the Checklist.
-  const kept = await readFile(join(dir, STATE_DIR, CHECKLIST_FILE), 'utf8')
-    .then((text) => (JSON.parse(text) as { items?: ChecklistItem[] }).items ?? [])
-    .catch(() => []);
+  const record = await readFile(join(dir, STATE_DIR, CHECKLIST_FILE), 'utf8')
+    .then((text) => JSON.parse(text) as { revision?: string; items?: ChecklistItem[] })
+    .catch(() => null);
+  if (!record?.revision || !Array.isArray(record.items) || record.revision !== await revision()) return items.map((item) => ({ item }));
+  const kept = record.items;
   return items.map((item) => {
-    const check = Array.isArray(kept) ? kept.find((c) => typeof c?.item === 'string' && itemKey(c.item) === itemKey(item)) : undefined;
+    const check = kept.find((c) => typeof c?.item === 'string' && itemKey(c.item) === itemKey(item));
     return { item, ...(typeof check?.ok === 'boolean' ? { ok: check.ok } : {}), ...(typeof check?.note === 'string' && check.note ? { note: check.note } : {}) };
   });
 }

@@ -121,9 +121,10 @@ playbook is not here; `name` is the playbook's when the project was made from it
   are that version's, its lessons stay as they are now, and its `files/` are those of the first kept version from it
   on that has any, else unchanged.
 - `playbookStatus(dir)` and `editFilmRule(dir, was, now)` are the editor's Playbook tab (below).
-- `writeChecklist(dir, items)` and `filmChecklist(dir)`: the `checklist` tool's answer, `.oms/checklist.json`
-  (`[{ item, ok, note? }]`, at most 50 items of 500 characters), matched to the bullets of the playbook's Checklist
-  chapter by their words; an item not in the chapter is refused and named, and one left out is named as not checked.
+- `writeChecklist` and `filmChecklist` store and read the agent's findings in `.oms/checklist.json`, tied to the
+  film revision checked. Results for a different revision or with no revision count as unchecked. Entries
+  (`{ item, ok, note? }`, at most 50 items of 500 characters) match the Checklist chapter's bullets by their words.
+  The tool names unknown items and leaves them out. A bullet without a matching result is unchecked.
 - A film becomes a playbook through the agent: `draft_playbook` (below) puts `draftFor(dir, draft)` on a card in the
   conversation (`ChatItem` `playbook-draft`): the agent's name, summary, `PLAYBOOK.md`, files kept, folders left and
   needs, checked against the film (a path to keep must be one of the project's files, outside dot-folders, renders,
@@ -195,8 +196,9 @@ The tools (`agent/tools.ts`, offered to the built-in agent only for a film of a 
   Text that would start another chapter (`## `) or leave a fence open is refused.
 - `add_lesson { title, text, rule? }`: the person's note under Lessons, asking nothing; a line that reads as a heading,
   a fence or a lesson's state is quoted, and no agent reads a lesson until the person promotes it.
-- `checklist { items: [{ item, ok, note? }] }`: the agent checks the film against the playbook's Checklist before an
-  export; the export dialog shows each item, ticked where the agent found it met, and never waits on them.
+- `checklist { items: [{ item, ok, note? }] }`: the agent records its check of each item when it finishes the film.
+  The export dialog reads these findings, not manual approvals. A recheck requests new findings without edits;
+  a request for fixes names only the items the person selected. Neither request exports the film.
 - `draft_playbook { name?, summary, markdown, keep?, leave?, needs? }`: offered to every agent, with or without a
   playbook; puts the draft on its card (above) and saves nothing. Unnamed, the playbook takes the film's title
   (`film.md`'s first heading), else its folder's name. `oms playbook save <folder> --name … --markdown
