@@ -1,5 +1,23 @@
+// @vitest-environment jsdom
 import { expect, it } from 'vitest';
-import { TILE, ZOOM, scrollToKeep, stripOf, zoomBy } from '../timeline';
+import { TILE, ZOOM, editorShortcut, scrollToKeep, stripOf, zoomBy } from '../timeline';
+
+it('keeps player keys after scrubbing, but leaves fields, other sliders and dialogs alone', () => {
+  const probe = (html: string, key = ' ', options: KeyboardEventInit = {}) => {
+    document.body.innerHTML = html;
+    const target = document.body.firstElementChild as HTMLElement;
+    target.focus();
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, ...options });
+    document.activeElement!.dispatchEvent(event);
+    return editorShortcut(event);
+  };
+  const seek = '<input type="range" class="timeline-seek">';
+  for (const key of [' ', 'k', 'ArrowLeft', 'ArrowDown', 'Home', 'End', '+']) expect(probe(seek, key)).toBe(true);
+  expect(probe(seek, ' ', { isComposing: true })).toBe(false);
+  expect(probe(seek, 'k', { ctrlKey: true })).toBe(false);
+  for (const field of ['<input>', '<textarea></textarea>', '<select></select>', '<input type="range">', seek + '<dialog open></dialog>']) expect(probe(field)).toBe(false);
+  document.body.replaceChildren();
+});
 
 it('fills a scene’s strip with as many frames as fit, each the nearest in time', () => {
   const frames = ['a', 'b', 'c', 'd', 'e', 'f'];

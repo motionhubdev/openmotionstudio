@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-22 — Keep player shortcuts active after scrubbing
+
+- **What:** Space and K play or pause after dragging the timeline. Frame, scene and zoom shortcuts work there too.
+- **Why:** The editor treated the seek bar like a text field.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** Editor timeline
+
 ## 2026-12-22 — Keep the outline timeline continuous
 
 - **What:** The line between scene markers stays connected when scenes are expanded or collapsed.

@@ -16,6 +16,14 @@ import { changeKey } from './activity';
 import { type FilmSound, soundGain, soundRegion, soundSpan } from '../../shared/sound';
 import { reason } from './reason';
 
+/** The seek slider keeps focus after scrubbing but belongs to the player's keyboard controls. */
+export function editorShortcut(event: KeyboardEvent): boolean {
+  if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return false;
+  if (document.querySelector('.studio-settings, dialog[open], [role=dialog]')) return false;
+  const target = event.target;
+  return !(target instanceof HTMLElement) || (!target.isContentEditable && !target.matches('input:not(.timeline-seek), textarea, select'));
+}
+
 type Waveform = { seconds: number; peaks: number[] };
 
 /** Each sound's file read for its waveform, by src: null while it is read, a string for why it could not be. */
@@ -295,9 +303,7 @@ export function Timeline({
   keys.current = { zoomTo };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (event.ctrlKey || event.metaKey || event.altKey || document.querySelector('[role=dialog]')) return;
-      if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
+      if (!editorShortcut(event)) return;
       const { zoomTo: to } = keys.current;
       if (event.key === '+' || event.key === '=') to(zoomBy(zoomNow.current, 1.25));
       else if (event.key === '-' || event.key === '_') to(zoomBy(zoomNow.current, 0.8));

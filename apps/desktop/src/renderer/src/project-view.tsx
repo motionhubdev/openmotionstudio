@@ -69,7 +69,7 @@ import { LIMITS, Splitter, useLayout } from './layout';
 import { MotionLibrary } from './motion-library';
 import { ReferencePane, shownReference } from './reference-view';
 import { Stage, silence, usePlayer } from './preview';
-import { Fold, Timeline } from './timeline';
+import { editorShortcut, Fold, Timeline } from './timeline';
 import { reason } from './reason';
 import { TaskRing } from './task-ring';
 
@@ -305,10 +305,6 @@ function ProjectMenu({ project, onResult, onError, onVersions, onReferences }: {
     </div>
   );
 }
-
-/** Whether a key press belongs to a field the person is typing in. */
-const typing = (target: EventTarget | null) =>
-  target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
 interface Props {
   project: Project;
@@ -722,14 +718,13 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
       if (document.querySelector('.studio-settings')) return;
       if (event.key === 'Escape' && shortcuts) return setShortcuts(false);
       if (event.key === 'Escape' && menu) return setMenu(false);
-      if (document.querySelector('dialog[open], [role=dialog]')) return;
-      if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (!editorShortcut(event)) return;
       const film = player.film;
       if (event.key === '?') {
         setShortcuts((open) => !open);
       } else if (event.key === ' ' || event.key === 'k' || event.key === 'K') {
         event.preventDefault();
-        player.toggle();
+        if (!event.repeat) player.toggle();
       } else if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && film?.scenes.length) {
         event.preventDefault();
         // A scene back from a little way into one goes to its own start, as a player's previous does.
